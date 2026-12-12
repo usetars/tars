@@ -57,8 +57,10 @@ import * as path from 'node:path';
  * 14. gemini: that file cannot be written (the app's data folder not writable, a file where its folder should be, a
  *     locked folder), and the error stops the start: the gemini agent no longer starts at all, where it started
  *     before (QA's NO-MERGE on e09921bdd0, task-never-started.test.ts). It starts, with no exception. gemini has no
- *     other switch for its updater (no variable, no flag: SOURCES.md; DEV=true means a run from its source), so it
- *     starts with its updater on, and its terminal says why, where the user sees the agent start, not only in a log.
+ *     other switch for its updater (no variable, no flag: SOURCES.md; DEV=true means a run from its source), so
+ *     Tars could not turn it off, and the agent's terminal says so and why, where the user sees the agent start, not
+ *     only in a log. It says no more than Tars knows: not that the updater is on (the user's or the project's own
+ *     settings may turn it off), and no folder to fix when the app could not even say where its data folder is.
  */
 
 const spawnCalls: Array<{ args: string[]; env: Record<string, string>; terminal: unknown }> = [];
@@ -81,9 +83,17 @@ vi.mock('node-pty', async () => {
   };
 });
 vi.mock('uuid', () => ({ v4: vi.fn(() => 'test-uuid') }));
-/** The app's data folder, which a test can make one Tars cannot write (14). */
-const appPaths = vi.hoisted(() => ({ userData: '' }));
-vi.mock('electron', () => ({ app: { getPath: () => appPaths.userData || os.tmpdir() }, BrowserWindow: vi.fn(), Notification: vi.fn() }));
+/** The app's data folder, which a test can make one Tars cannot write, or one the app cannot name (14). */
+const appPaths = vi.hoisted(() => ({ userData: '', fails: false }));
+vi.mock('electron', () => ({
+  app: {
+    getPath: () => {
+      if (appPaths.fails) throw new Error('Failed to get \'userData\' path');
+      return appPaths.userData || os.tmpdir();
+    },
+  },
+  BrowserWindow: vi.fn(), Notification: vi.fn(),
+}));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
@@ -136,6 +146,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const [k, v] of Object.entries(saved)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   appPaths.userData = '';
+  appPaths.fails = false;
 });
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'tars-updates-off-'));
@@ -323,7 +334,9 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     expect(env, 'gemini pointed at a file that is not there').toEqual({});
     expect(notes.length).toBe(1);
     expect(notes[0]).toContain(path.join(dir, 'system-settings.json'));
-    expect(notes[0]).toMatch(/updater is on/);
+    expect(notes[0].startsWith('[Tars] Tars could not turn off Gemini\'s updater for this agent: ')).toBe(true);
+    expect(notes[0], 'more than Tars knows: the user\'s or the project\'s settings may turn it off').not.toMatch(/updater is on/);
+    expect(notes[0]).toMatch(/Make that folder writable/);
     expect(notes[0]).not.toMatch(/[\u2013\u2014]/);
   });
 
@@ -337,6 +350,19 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     } finally {
       fs.chmodSync(parent, 0o755);
     }
+  });
+
+  it('the app cannot name its data folder: what failed, and no folder to fix', () => {
+    appPaths.fails = true;
+    const notes: string[] = [];
+    let env: Record<string, string> | undefined;
+    expect(() => { env = updatesOff.geminiUpdatesOffEnv({ platform: 'linux', env: {}, exists: () => false, notes }); }).not.toThrow();
+    expect(env).toEqual({});
+    expect(notes.length).toBe(1);
+    expect(notes[0].startsWith('[Tars] Tars could not turn off Gemini\'s updater for this agent: ')).toBe(true);
+    expect(notes[0]).toContain('Failed to get \'userData\' path');
+    expect(notes[0], 'a folder nobody can name').not.toMatch(/folder writable|that folder/);
+    expect(notes[0]).not.toMatch(/[\u2013\u2014]/);
   });
 
   it('nothing to say when it was written', () => {
@@ -357,7 +383,7 @@ describe('gemini: a file Tars cannot write never stops the agent, and the user i
     if (!adminHere()) {
       expect(shown, 'the terminal says nothing of the updater left on').toContain('[Tars] ');
       expect(shown).toContain(path.join(appPaths.userData, 'gemini', 'system-settings.json'));
-      expect(shown).toMatch(/updater is on/);
+      expect(shown).toContain('[Tars] Tars could not turn off Gemini\'s updater for this agent: ');
     }
   });
 

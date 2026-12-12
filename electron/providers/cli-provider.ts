@@ -354,7 +354,7 @@ export function enforcesOrchestratorMode(binaryName: string): boolean {
  * claude binary get them. Every other CLI Tars starts gets its own updater's
  * switch instead, the one it reads (providers/updates-off.ts, 2.0.8): an update
  * screen at start would take the Enter of a task Tars types. A switch Tars cannot
- * set leaves that updater on and says why in `notes`, for the agent's terminal.
+ * set is not set, and `notes` says so and why, for the agent's terminal.
  */
 export function managedCliEnv(binaryName: string, notes?: string[]): Record<string, string> {
   if (binaryName !== 'claude') return updatesOffEnv(binaryName, notes);

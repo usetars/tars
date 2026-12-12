@@ -45,8 +45,8 @@ const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> 
 
 /**
  * The environment that turns off the updater of the CLI `binaryName` names, for one run; {} for another binary.
- * Never throws: a switch Tars cannot set leaves the updater on and the CLI starts, with a line for its terminal in
- * `notes` that says why.
+ * Never throws: a switch Tars cannot set is not set, and the CLI starts, with a line for its terminal in `notes`
+ * that says so and why.
  */
 export function updatesOffEnv(binaryName: string, notes?: string[]): Record<string, string> {
   return UPDATES_OFF[binaryName]?.(notes) ?? {};
@@ -94,12 +94,21 @@ function writeFixedFile(file: string, text: string): void {
   }
 }
 
-/** What the agent's terminal shows when the file could not be written. */
-function geminiUpdaterOnNote(file: string | undefined, err: unknown): string {
+/**
+ * What the agent's terminal shows when the file could not be written. No more than Tars knows: not that the updater
+ * is on, which the user's or the project's own settings may turn off; and a folder to fix only when there is one, not
+ * when the app could not say where its data folder is (the Audit's two words on 19983ad36c).
+ */
+function geminiUpdaterNote(file: string | undefined, err: unknown): string {
   const why = (err as NodeJS.ErrnoException)?.code ?? (err as Error)?.message ?? String(err);
-  return `[Tars] Gemini's updater is on for this agent: Tars could not write ${file ?? 'its settings file'} (${why}), `
-    + 'the file that turns it off, and Gemini has no other switch for it. Gemini may show an update notice or update '
-    + 'itself in this terminal. Make that folder writable, then restart the agent.';
+  const head = '[Tars] Tars could not turn off Gemini\'s updater for this agent: ';
+  const after = 'Gemini may show an update notice or update itself in this terminal.';
+  if (!file) {
+    return `${head}it could not find the app's data folder (${why}), where the file that turns it off goes, and Gemini `
+      + `has no other switch for it. ${after}`;
+  }
+  return `${head}it could not write ${file} (${why}), the file that turns it off, and Gemini has no other switch for `
+    + `it. ${after} Make that folder writable, then restart the agent.`;
 }
 
 /**
@@ -113,15 +122,15 @@ function geminiUpdaterOnNote(file: string | undefined, err: unknown): string {
  * is not an administrator's.
  *
  * A file Tars cannot write (the app's data folder not writable, a file where its folder should be) never stops the
- * start: before 2.0.8 a gemini agent started with its updater on, and it still does then, since gemini has no other
- * switch for it (no variable, no flag: SOURCES.md; DEV=true means a run from its source). Nothing is named, and a
- * line in `notes` says why, which spawnAgentPty prints in the agent's terminal (QA's NO-MERGE on e09921bdd0).
+ * start: it starts as it did before 2.0.8, Tars not turning its updater off, since gemini has no other switch for it
+ * (no variable, no flag: SOURCES.md; DEV=true means a run from its source). Nothing is named, and a line in `notes`
+ * says so and why, which spawnAgentPty prints in the agent's terminal (QA's NO-MERGE on e09921bdd0).
  */
 export function geminiUpdatesOffEnv({ platform = process.platform, env = process.env, dir, exists = fs.existsSync, notes }: {
   platform?: NodeJS.Platform; env?: NodeJS.ProcessEnv; dir?: string; exists?: (file: string) => boolean; notes?: string[];
 } = {}): Record<string, string> {
   const updaterOn = (file: string | undefined, err: unknown): Record<string, string> => {
-    const note = geminiUpdaterOnNote(file, err);
+    const note = geminiUpdaterNote(file, err);
     console.warn(note);
     notes?.push(note);
     return {};
