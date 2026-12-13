@@ -98,7 +98,7 @@ it off (JeanBrasse, 12/10). Off, the app draws exactly as before. On:
 | Surface | Frames |
 |---|---|
 | The new shell: main menu (Chat, Projects, then Dashboard, Kanban and Schedules), New chat, the fixed first entry Tars, all projects (today's room, /chat), the chat list, More at the foot | `tars-redesign.pen`: Shell · chats · empty, Shell · chats · list, a chat open |
-| More open: Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
+| More open: Agents, Review, Logs, Vault, Extensions, Usage, Traces, Load window, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
 | A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
 | The chat list, read from the chats' records (#361): Pinned, Active, Working, Snoozed and Settled, the last two folded; each row with its title, project and number, and its runner's state; the project filter; "No chats yet" before a project has an orchestrator | `tars-redesign.pen`: Shell · chats · list, a chat open, Shell · chats · empty |
@@ -374,3 +374,21 @@ For 2.0.6 (the terminals, the agent that cannot start and the MEMORY.md notice a
 - What the window shows of a note, the waiting digest, both zones and the owner's words: nothing new, said in Messages
   (2.0.6) · a note, the waiting digest, both zones · what the window shows (and its light copy). PR 561 gives the window
   no mark of a note, which never goes through a Chat room.
+
+For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
+in 2.0.8 by #896, frames brought into this document on 14/12):
+- Where it shows: a 32 px row above More in the sidebar, from any page, while a window waits for the owner or runs;
+  it opens the window as a card of More, `Load window`, which More lists too: Shell · Load window · a window waits,
+  in the sidebar (and its light copy).
+- The approval, the only place a window is approved (a click of the owner; no agent, token or message can): Shell ·
+  Load window card · approval, · approval, refused lines, · approval, a private repo refused, · nothing to approve
+  (each with its light copy).
+- The window at work and after it: Shell · Load window card · running, · ended (each with its light copy).
+- Shell · Load window · notes: where it shows and why, every state, and the four stop reasons (window end, the
+  switch, the disk floor, an error), each in its sentence.
+- Where the owner allows a project for load windows, the card's second view (a Window | Projects switch in its head,
+  on every Load window card frame): Shell · Load window card · projects (and its light copy), one project per state:
+  allowed (public), allowed by name (private), not allowed, no endpoint yet, refused because its traces are off. Each
+  sets the endpoint, the model and the harnesses its load agents use. The approval links each refused project there.
+- The load agents in the fleet: Shell · Load window · load agents on the project page (and its light copy), a Load
+  agents card under the team, each marked, with its endpoint and model, and the memory line.
