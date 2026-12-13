@@ -19,7 +19,12 @@
  *    kept with git's reason and its path, and nothing wait on the lock. Here a folder without write permission stands
  *    for the lock (chmod cannot make one on Windows, see READ_ONLY_REASON), which git refuses the same way.
  *
- * Cases 1, 4, 5 and 6 slow git down with a stand-in placed first on the PATH, a shell script that runs the real git:
+ * 8. (BAC-648 on BAC-647, the merge of #885 into #886) Who uses the worktree is looked at again before git is asked,
+ *    but git does not start at once: it first reads the repository's filters (`git config --get-regexp`), awaited. An
+ *    agent that comes to work in the worktree then loses its files to `git worktree remove --force`. The last look must
+ *    come right before git starts, with nothing awaited between.
+ *
+ * Cases 1, 4, 5, 6 and 8 slow git down with a stand-in placed first on the PATH, a shell script that runs the real git:
  * POSIX only. On Windows the same code runs the same git, detached the same way (spawn's `detached`, which there gives
  * git a console group of its own), and e2e/agent-remove-in-background.spec.ts drives the real app there.
  *
@@ -94,6 +99,20 @@ function slowGit(seconds: number, refusal?: string): void {
   fs.writeFileSync(path.join(bin, 'git'), [
     '#!/bin/sh',
     `case " $* " in *" worktree remove "*) sleep ${seconds}; ${then};; esac`,
+    `exec "${realGit}" "$@"`,
+    '',
+  ].join('\n'), { mode: 0o755 });
+  savedPath = process.env.PATH;
+  process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
+}
+
+/** git, with its filter lookup in `project` slowed: it marks `mark`, waits `seconds`, then runs the real git. */
+function slowLookup(project: string, mark: string, seconds: number): void {
+  const realGit = execFileSync('/bin/sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  const bin = fs.mkdtempSync(path.join(tmpHome, 'bin-'));
+  fs.writeFileSync(path.join(bin, 'git'), [
+    '#!/bin/sh',
+    `if [ "$(pwd -P)" = "${project}" ]; then case " $* " in *" --get-regexp "*) : > "${mark}"; sleep ${seconds};; esac; fi`,
     `exec "${realGit}" "$@"`,
     '',
   ].join('\n'), { mode: 0o755 });
@@ -253,5 +272,25 @@ describe('deleting an agent while git deletes its worktree', () => {
     } finally {
       fs.chmodSync(sub, 0o755);
     }
+  });
+
+  it.skipIf(!posix)('8. an agent that comes to work in the worktree while git reads its filters keeps it, named', async () => {
+    const mark = path.join(tmpHome, `lookup-${Date.now()}`);
+    slowLookup(repo, mark, 1.5);
+
+    const removing = handlers.get('agent:remove')!({}, 'w1') as Promise<{ success: boolean; worktreeKept?: string; worktreeRemoving?: string }>;
+    expect(await until(() => fs.existsSync(mark), 5_000)).toBe(true);
+    // While git reads the filters, before it removes anything: another agent starts working in that folder.
+    agents.set('w2', {
+      id: 'w2', name: 'Night Worker', status: 'running', projectPath: repo, worktreePath: wt, branchName: 'feat/x',
+      skills: [], output: [], lastActivity: '',
+    } as unknown as AgentStatus);
+    fs.writeFileSync(path.join(wt, 'night-work.txt'), 'not committed\n');
+
+    const result = await removing;
+    await sleep(300);
+    expect(result.worktreeKept, 'the worktree went while another agent had come to work in it').toBe(`Night Worker works in ${wt}, so its worktree was kept at ${wt}`);
+    expect(fs.existsSync(path.join(wt, 'night-work.txt'))).toBe(true);
+    expect(agents.has('w1')).toBe(false);
   });
 });
