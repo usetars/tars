@@ -19,6 +19,9 @@ export const CHANGELOG: Release[] = [
       'A task delegated to an agent whose CLI exits as it starts now fails within seconds, saying what the CLI wrote, where it used to wait 15 minutes for a turn that would never begin.',
       'Deleting an agent or a chat no longer freezes Tars while its worktree is deleted: the window and its agents keep working, Delete no longer waits for git to finish a large worktree, and git finishes it even if you quit Tars. If git cannot delete it while Tars is open, a notification says why and where the folder stays.',
       'Deleting an agent or a chat now keeps its worktree whenever something else still uses it: another agent or chat working in it or in a folder inside it, or a project of your list that is that folder or inside it, even one added through a link. Until now only another agent in the very same folder kept it, and the rest lost their files. Tars says who uses it, and checks again right before deleting.',
+      'Deploying a team can now set up its project in the same yes: make the folder a git repository, create its private repository on GitHub, add the CI workflow and write CLAUDE.md, in that order, each said in one sentence. Delivering the CI branch as a pull request is then the orchestrator\'s first task, instead of a step left to you.',
+      'Signing in to GitHub and creating a private repository for a project no longer send you to a shell: gh auth login runs in a Tars terminal, and gh repo create runs in the project, named after its folder.',
+      'Once Claude Code is signed in, agents\' terminals no longer open on its own first screens, its theme and then its security notes: Tars marks its onboarding done, as it already did for your other Claude accounts.',
     ],
   },
   {
