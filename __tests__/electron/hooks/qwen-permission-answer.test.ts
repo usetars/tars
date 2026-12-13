@@ -14,6 +14,9 @@
  *   and never applies a late answer (r6, r9c).
  * - The hook's input names no tool call: `session_id`, `prompt_id` (one per prompt, shared by every call of the
  *   turn), `tool_name`, `tool_input`. Parallel calls start parallel hooks.
+ * - Every PermissionRequest hook qwen finds runs at once, Tars's (system settings) and the project's own
+ *   (`.qwen/settings.json`, which the agent can write): a deny wins, and when Tars's hook says nothing, another
+ *   hook's allow runs the command (r11). So Tars's hook never says nothing on the path it answers.
  *
  * How it can fail, and what each test shows instead (F = the Audit's §5 item 7; Q = qwen's own):
  *
@@ -28,24 +31,29 @@
  * F4. A key typed into the terminal. No answer, of any kind, writes a byte into the agent's terminal: the hook's
  *     stdout is the only way out (E2E: the terminal's input log is empty of it).
  * F5. A hook timeout taken for allow. Tars unreachable, refused (401, 403, 404, 5xx), slow past the hook's own
- *     budget, an answer that is not JSON, a decision that is not allow or deny, `pending` at the last ask, jq or
- *     curl missing: the hook prints nothing, exits 0, and qwen's dialog asks. Never allow.
+ *     budget, an answer that is not JSON, a decision that is not allow or deny, `pending` at the last ask: the hook
+ *     prints a deny with a reason the model reads (Tars could not ask), never allow, and never nothing, since a
+ *     silent hook lets a project hook's allow run the command (r11). jq or curl missing: the same deny, written
+ *     without them.
  * F6. An agent's forged answer accepted. No API route takes an answer: only the window answers (as for
  *     claude). An agent's shell posting to /api/hooks/permission only asks, under its own agent's id, and its
  *     token names no other agent (the existing 403). What stays open, and goes into SECURITY.md as a convenience,
- *     not a boundary: the agent's own process can write Tars's qwen settings files under ~/.tars and the
- *     project's `.qwen/settings.json`, whose hooks qwen also runs (to measure before the code: does a project
- *     hook's allow win over Tars's?).
- * Q1. Held past qwen's limit. Tars holds a qwen question at most 50 s (not `permissionAskMinutes`), shows that
- *     deadline in the window, and at it refuses with a reason the model reads (as claude's delay does), so the
- *     agent goes on instead of stopping at a dialog nobody answers at night. Never a hold that outlives the hook.
- * Q2. The legacy millisecond trap. Tars writes the hook's `timeout` as a value qwen reads as intended (seconds
- *     under 1000), never a number of seconds of 1000 or more.
+ *     not a boundary: the agent's own process can write Tars's qwen settings files under ~/.tars. The project's
+ *     `.qwen/settings.json` hooks also run (r11): a project hook's allow never wins over Tars's deny, and Tars's
+ *     hook is never silent on the path it answers (F5, Q1), so it never wins over a pending question either.
+ * Q1. Held past qwen's limit. Tars holds a qwen question at most 50 s (not `permissionAskMinutes`), and at 50 s
+ *     refuses it with a reason the model reads: the user did not answer in time, it may ask again later or do
+ *     otherwise; never "refused by the user" (the orchestrator's decision, 13/12). The window shows it expired at
+ *     50 s, "qwen's limit" (its words come from Design-3's frame, not invented here). Never a hold that outlives
+ *     the hook, and nothing falls into qwen's dialog in the terminal.
+ * Q2. The legacy millisecond trap. Tars writes the hook's `timeout` in seconds, under 1000 (qwen reads 1000 or
+ *     more as milliseconds: 660 would be 0.66 s, r9), above the 50 s hold.
  * Q3. A qwen older than 0.25.2, the only version measured: the hook keeps today's behaviour (the agent shown
  *     waiting, qwen's dialog asks). The version is the one qwen hands its hooks (QWEN_CODE_STARTUP_VERSION).
  * Q4. Windows. Today's behaviour (status only, qwen's dialog) until the hook's Windows form is run: no ask goes to
  *     Tars from win32.
- * Q5. A session that is not the agent's current one, a stopped agent, a missing agent id: `ask`, qwen's dialog.
+ * Q5. A session that is not the agent's current one, a stopped agent, a missing agent id: Tars answers `ask`, and
+ *     the hook writes a deny with a reason, never nothing (F5).
  * Q6. A file tool asked without its content (qwen's write_file, edit, replace): never allowable in the window, as
  *     for claude's file tools; held and refused for an agent in bypass, back to qwen's dialog for any other.
  * Q7. A second question while one is held for the same agent (parallel calls): the first goes back to qwen's
@@ -59,13 +67,13 @@ describe('qwen-code permission questions answered in the window', () => {
   it.todo('F2 an answer after qwen gave up on the hook is applied to nothing, now or later');
   it.todo('F3 the hook writes behavior allow or deny only, never an always rule');
   it.todo('F4 no answer writes into the agent terminal');
-  it.todo('F5 every failure of the ask prints nothing, so qwen asks; never allow');
+  it.todo('F5 every failure of the ask prints a deny with a reason; never allow, never nothing');
   it.todo('F6 no API route takes an answer; an agent token asks only for its own agent');
-  it.todo('Q1 a qwen question is held at most 50 s, then refused with a reason');
-  it.todo('Q2 the hook timeout is written as qwen reads it');
+  it.todo('Q1 a qwen question is held at most 50 s, then refused with a reason that is not the user refusing');
+  it.todo('Q2 the hook timeout is written in seconds under 1000, above the 50 s hold');
   it.todo('Q3 a qwen older than 0.25.2 keeps the dialog');
   it.todo('Q4 on win32 no ask goes to Tars');
-  it.todo('Q5 a foreign session, a stopped or unknown agent gets ask');
+  it.todo('Q5 a foreign session, a stopped or unknown agent gets a deny, never nothing');
   it.todo('Q6 a qwen file tool without its content is never allowable');
   it.todo('Q7 a second question sends the first back to the dialog');
   it.todo('Q8 a window answer about a question shown cut is never allow');
