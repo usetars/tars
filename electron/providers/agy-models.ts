@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFileHeld } from '../core/held-exec';
 
 /**
  * The models the account agy is signed in with runs (BAC-701).
@@ -33,7 +33,7 @@ export function parseAgyModels(text: string): AgyModel[] {
 function runModels(binaryPath: string): Promise<{ code: number; stdout: string }> {
   return new Promise((resolve) => {
     try {
-      execFile(binaryPath, ['models'], {
+      execFileHeld(binaryPath, ['models'], {
         timeout: RUN_TIMEOUT_MS, encoding: 'utf8', windowsHide: true,
         env: { ...process.env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
       }, (error, stdout) => {

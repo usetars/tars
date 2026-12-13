@@ -25,6 +25,7 @@ export const CHANGELOG: Release[] = [
       'In the first run, that setup is one list under the folder, with only what the folder still needs: every line ticked, the private GitHub repository, the CI workflow and CLAUDE.md each with see it, and nothing written before you deploy. A GitHub CLI that is not signed in gets its sign-in button there. After the deploy, each step says what it did until you continue.',
       'The first run\'s Claude step no longer offers Sign in while Tars is still asking Claude Code whether it is signed in, so a signed-in user is not led to sign in again.',
       'The team deploys from the first run in one click, with its first task typed beside it; Edit the team opens New team on the folder, which applies the same list. The note on the team\'s permission level, a choice already made, is gone.',
+      'Quitting Tars now ends the commands it started outside the agents\' terminals, such as the codex sign-in check, git, gh or gws, on every system. Until now one still running went on after Tars was gone, and on Linux it held open what Tars was started with, so a script or a test waiting for Tars to close never saw it close. Each command first gets a second to end itself, so that on macOS and Linux git removes its lock, and none starts once the quit has begun.',
     ],
   },
   {
