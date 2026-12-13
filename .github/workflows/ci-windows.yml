@@ -65,11 +65,11 @@ jobs:
 
       - name: Type check (renderer)
         if: ${{ !cancelled() }}
-        run: npx tsc --noEmit
+        run: npx --no-install tsc --noEmit
 
       - name: Type check (main process)
         if: ${{ !cancelled() }}
-        run: npx tsc -p electron/tsconfig.json
+        run: npx --no-install tsc -p electron/tsconfig.json
 
       - name: Lint
         if: ${{ !cancelled() }}
@@ -121,7 +121,7 @@ jobs:
         shell: bash
         run: |
           for try in 1 2 3; do
-            npx install-electron && exit 0
+            npx --no-install install-electron && exit 0
             echo "Electron's download failed (try $try of 3), trying again in 30 s"
             sleep 30
           done
@@ -129,7 +129,7 @@ jobs:
 
       # Nothing in the E2E path compiles the main process (OPERATIONS.md).
       - name: Build the main process
-        run: npx tsc -p electron/tsconfig.json
+        run: npx --no-install tsc -p electron/tsconfig.json
 
       # The runner's display is 1024x768; the specs that capture and click the
       # real screen need their window on it (.github/scripts/display-resolution.ps1).
@@ -142,7 +142,7 @@ jobs:
       - name: Run E2E
         env:
           E2E_TRACE: 'on'
-        run: npx playwright test
+        run: npx --no-install playwright test
 
       - name: Upload the Playwright report
         if: failure()

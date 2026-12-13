@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * their unchanged decoder rebuilds, so the spec holds there too.
  *
  * Artefacts in the run directory: memory.png, projects.png, values.json.
- * Reproduce: `E2E_PORT_OFFSET=40 npx playwright test e2e/claude-projects-paths.spec.ts`
+ * Reproduce: `E2E_PORT_OFFSET=40 npx --no-install playwright test e2e/claude-projects-paths.spec.ts`
  */
 
 const MARKER = 'Remember: the fleet ships on Fridays.';

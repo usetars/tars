@@ -341,7 +341,7 @@ function runMatrix() {
 }
 
 function playwright(args, env) {
-  const npx = npmCommand('npx', ['playwright', ...args]);
+  const npx = npmCommand('npx', ['--no-install', 'playwright', ...args]);
   const child = execFile(npx.command, npx.args, { cwd: process.cwd(), env });
   child.stdout?.pipe(process.stdout);
   child.stderr?.pipe(process.stderr);

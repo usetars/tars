@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/draft-kept.live.spec.ts (E2E_CLAUDE names the claude; by
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/draft-kept.live.spec.ts (E2E_CLAUDE names the claude; by
 // default the 2.1.306 of ~/.local/share/claude/versions, the version of JeanBrasse's report, else the claude on PATH).
 //
 // JeanBrasse's draft is sacred (his report of 22/10, Tars 2.0.3, Claude Code 2.1.306, « ça a delete mon message »):

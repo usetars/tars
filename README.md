@@ -389,12 +389,12 @@ npm run electron:dev
 Before you call anything done:
 
 ```bash
-npx tsc --noEmit                       # renderer
-npx tsc -p electron/tsconfig.json --noEmit
-npx vitest run                         # unit
-npx eslint .
+npx --no-install tsc --noEmit          # renderer
+npx --no-install tsc -p electron/tsconfig.json --noEmit
+npx --no-install vitest run            # unit
+npx --no-install eslint .
 node scripts/design-lint.mjs           # the design rules that can be linted
-npx playwright test                    # boots the real app and walks every surface
+npx --no-install playwright test       # boots the real app and walks every surface
 ```
 
 The E2E suite launches Electron against a sandboxed `HOME` seeded with fixture

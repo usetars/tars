@@ -147,7 +147,7 @@ export function satisfies(version, range) {
  * checkout's. Measured by the Audit on 24/09: that node_modules held Electron
  * 43.4.1 while package.json asked ^44.4.4, and nothing looked, so a release
  * from there would have shipped 43. The binary is checked too: since Electron
- * 44 no postinstall downloads it, and `npx install-electron` is a step of its own.
+ * 44 no postinstall downloads it, and `npx --no-install install-electron` is a step of its own.
  */
 export function checkElectron(root) {
   const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
@@ -165,24 +165,24 @@ export function checkElectron(root) {
   try {
     manifest = createRequire(join(root, 'package.json')).resolve('electron/package.json');
   } catch {
-    throw new Refusal('electron is not installed where this checkout finds it: run npm ci, then npx install-electron');
+    throw new Refusal('electron is not installed where this checkout finds it: run npm ci, then npx --no-install install-electron');
   }
   const installed = JSON.parse(readFileSync(manifest, 'utf8')).version;
   const where = dirname(manifest);
   if (!satisfies(installed, range)) {
-    throw new Refusal(`electron ${installed} is installed (${where}), and package.json asks ${range}: run npm ci, then npx install-electron`);
+    throw new Refusal(`electron ${installed} is installed (${where}), and package.json asks ${range}: run npm ci, then npx --no-install install-electron`);
   }
   if (installed !== locked) {
-    throw new Refusal(`package-lock.json locks electron ${locked}, and ${installed} is installed (${where}): run npm ci, then npx install-electron`);
+    throw new Refusal(`package-lock.json locks electron ${locked}, and ${installed} is installed (${where}): run npm ci, then npx --no-install install-electron`);
   }
   let binary;
   try {
     binary = readFileSync(join(where, 'dist', 'version'), 'utf8').trim();
   } catch {
-    throw new Refusal(`no electron binary is installed in ${join(where, 'dist')}: run npx install-electron`);
+    throw new Refusal(`no electron binary is installed in ${join(where, 'dist')}: run npx --no-install install-electron`);
   }
   if (binary !== installed) {
-    throw new Refusal(`the electron binary is ${binary} and its package ${installed} (${where}): run npx install-electron`);
+    throw new Refusal(`the electron binary is ${binary} and its package ${installed} (${where}): run npx --no-install install-electron`);
   }
   return installed;
 }

@@ -33,7 +33,7 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * Windows only. Every run leaves values.json and the screenshots, native
  * chrome included, in its output folder.
  *
- *   E2E_PORT_OFFSET=70 npx playwright test e2e/desktop-shell.win32.spec.ts
+ *   E2E_PORT_OFFSET=70 npx --no-install playwright test e2e/desktop-shell.win32.spec.ts
  *
  * Real input takes the foreground for a moment: the helper refuses to type or
  * click unless the sandbox window is in front at that instant.
@@ -44,7 +44,7 @@ test.describe.configure({ mode: 'serial' });
 
 const DIST = path.resolve('electron', 'dist');
 const HELPER = path.resolve('e2e', 'win32-desktop.ps1');
-const COMMAND = 'E2E_PORT_OFFSET=70 npx playwright test e2e/desktop-shell.win32.spec.ts';
+const COMMAND = 'E2E_PORT_OFFSET=70 npx --no-install playwright test e2e/desktop-shell.win32.spec.ts';
 
 function desktop(args: string[]): string {
   return execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', HELPER, ...args], { encoding: 'utf8' }).trim();

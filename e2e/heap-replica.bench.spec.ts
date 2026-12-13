@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * is written: the clone and the copy live in the sandbox, removed at the end.
  *
  * Out of every suite (playwright.config.ts): run on purpose with
- * `HEAP_HUNT_OUT=<dir> TARS_HEAP_BENCH=1 npx playwright test --project=bench e2e/heap-replica.bench.spec.ts`.
+ * `HEAP_HUNT_OUT=<dir> TARS_HEAP_BENCH=1 npx --no-install playwright test --project=bench e2e/heap-replica.bench.spec.ts`.
  */
 
 /** Where the samples go: HEAP_HUNT_OUT, else this run's own output folder. */

@@ -1,6 +1,6 @@
 // Opt-in live E2E with the owner's own Claude in Chrome:
 //   E2E_LIVE_CHROME=1 E2E_CHROME_SIGNED_IN_URL=<a page the owner is signed in to> \
-//   E2E_CHROME_X_THREAD_URL=<an x.com thread> npx playwright test e2e/chrome-without-asking.live.spec.ts
+//   E2E_CHROME_X_THREAD_URL=<an x.com thread> npx --no-install playwright test e2e/chrome-without-asking.live.spec.ts
 //
 // The owner's report of 10/11 (chrome-and-permissions-general.md): every Claude in Chrome call of an agent in bypass
 // was held for Tars's window, which could not allow it, and refused at the delay; "ask in terminal" seemed to do

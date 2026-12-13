@@ -18,8 +18,8 @@
  * through launchSandboxed (e2e/fixture.mjs), in a sandbox it seeds, never
  * hand-made. From the repository's root, on Node 22:
  *
- *   npx tsc -p electron/tsconfig.json
- *   npx next dev -H 127.0.0.1 -p 3100     (3100 + E2E_PORT_OFFSET when set, as e2e/ports.mjs says)
+ *   npx --no-install tsc -p electron/tsconfig.json
+ *   npx --no-install next dev -H 127.0.0.1 -p 3100     (3100 + E2E_PORT_OFFSET when set, as e2e/ports.mjs says)
  *   node e2e/new-interface-pictures.mjs   writes the four files
  *   PICTURES_DIR=/some/folder node e2e/new-interface-pictures.mjs   writes them there, by name
  *
@@ -101,7 +101,7 @@ const SCRIPTS = [
       { tool: 'Grep', input: { pattern: 'scrollTop', path: 'src/components/TerminalsView' } },
       { from: ['Frontend Engineer', 'fe'], text: 'Fixed: the grid follows new output only while you are at the bottom of it. QA\'s test passes.' },
       { text: 'Both are in. I am running QA\'s test and the grid\'s on the fix before I tell you.' },
-      { tool: 'Bash', input: { command: 'npx vitest run __tests__/components/terminal-scroll-lock.test.tsx __tests__/components/terminal-grid.test.tsx' } },
+      { tool: 'Bash', input: { command: 'npx --no-install vitest run __tests__/components/terminal-scroll-lock.test.tsx __tests__/components/terminal-grid.test.tsx' } },
     ],
   },
   {
@@ -301,7 +301,7 @@ try {
   const main = page.getByRole('main');
   const thread = main.getByRole('log', { name: 'Conversation' });
   await thread.getByText('Both are in.', { exact: false }).waitFor({ timeout: 60_000 });
-  await thread.locator('[data-kind="tool"]').filter({ hasText: 'Bash: npx vitest run' }).first().waitFor({ timeout: 60_000 });
+  await thread.locator('[data-kind="tool"]').filter({ hasText: 'Bash: npx --no-install vitest run' }).first().waitFor({ timeout: 60_000 });
   await page.getByRole('complementary', { name: 'Sidebar' }).locator('[data-chats-working]').filter({ hasText: '2 of 3 working' }).waitFor({ timeout: 60_000 });
   const composer = main.getByRole('group', { name: 'Message composer' });
   await composer.getByRole('textbox', { name: 'Message' }).fill('Also check it with two terminals side by side.');

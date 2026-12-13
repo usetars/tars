@@ -56,7 +56,7 @@ test('the extra PATH list keeps a drive path through save and reload', async () 
     const reloaded = await (await openCliPaths(page)).inputValue();
     await stepShot(page, 'reloaded');
 
-    recordValues({ platform: process.platform, typed: TYPED, saved, reloaded, command: 'E2E_PORT_OFFSET=20 npx playwright test e2e/cli-paths-extra-path.spec.ts' });
+    recordValues({ platform: process.platform, typed: TYPED, saved, reloaded, command: 'E2E_PORT_OFFSET=20 npx --no-install playwright test e2e/cli-paths-extra-path.spec.ts' });
     console.log('CLI-PATHS saved   :', JSON.stringify(saved));
     console.log('CLI-PATHS reloaded:', JSON.stringify(reloaded));
 

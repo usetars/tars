@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/turn-usage.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/turn-usage.live.spec.ts
 //
 // Each turn's usage in the task ledger (mods step 4, JeanBrasse's go of 2026-10-06),
 // in a sandbox Tars with real Claude Code against the fake Messages API

@@ -18,7 +18,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. lead's delegate_task starts its session and returns its real answer, read from its transcript, with tokens and cost;
  * 3. a second task has it call send_message through Tars's MCP server with its own identity: lead's terminal
  *    receives it from that agent, by its name and id.
- * Run: QWEN_LIVE=1 E2E_TRACE=on npx playwright test e2e/qwen-code.live.spec.ts --project=
+ * Run: QWEN_LIVE=1 E2E_TRACE=on npx --no-install playwright test e2e/qwen-code.live.spec.ts --project=
  */
 
 const QWEN = process.env.QWEN_BIN || path.join(os.homedir(), '.local', 'bin', 'qwen');

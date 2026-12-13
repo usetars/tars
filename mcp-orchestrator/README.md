@@ -32,7 +32,7 @@ Or for development:
   "mcpServers": {
     "claude-mgr-orchestrator": {
       "command": "npx",
-      "args": ["tsx", "/path/to/tars/mcp-orchestrator/src/index.ts"]
+      "args": ["--no-install", "tsx", "/path/to/tars/mcp-orchestrator/src/index.ts"]
     }
   }
 }

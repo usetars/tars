@@ -55,7 +55,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * in a fresh app: on the old build 8 idle quits of 16 exited 0xC0000409, and
  * each of three runs of this spec failed.
  *
- *   E2E_PORT_OFFSET=40 npx playwright test e2e/quit-time.win32.spec.ts
+ *   E2E_PORT_OFFSET=40 npx --no-install playwright test e2e/quit-time.win32.spec.ts
  *   E2E_QUIT_LOAD=8 ...  the same on a busy machine, times recorded only
  */
 
@@ -69,7 +69,7 @@ const LEFTOVER_BUDGET_MS = 3_000;
 const AFTER_EXIT_BUDGET_MS = 60_000;
 // Worst benign main linger measured: ~10.5 s past `exit` (loaded, 2026-09-28); the hang this spec is for lives in main.
 const MAIN_AFTER_EXIT_BUDGET_MS = 20_000;
-const COMMAND = 'E2E_PORT_OFFSET=40 npx playwright test e2e/quit-time.win32.spec.ts';
+const COMMAND = 'E2E_PORT_OFFSET=40 npx --no-install playwright test e2e/quit-time.win32.spec.ts';
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 
 /**
