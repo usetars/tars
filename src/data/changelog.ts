@@ -30,6 +30,7 @@ export const CHANGELOG: Release[] = [
       'Tars\'s hooks and Claude Code\'s status line now run when Tars, or your home folder, is in a folder whose name holds a space, such as "Tars Sandbox.app": every prompt and every tool of a Claude agent printed "hook failed" with "No such file or directory", and Gemini\'s hooks and the status line failed the same way. A hook of your own with the same file name as one of Tars\'s is no longer taken for Tars\'s and repointed.',
       'A build an agent runs no longer signs itself with your Developer ID because it found it in your keychain: Tars tells every agent\'s tools not to look for one. Only the release build signs. It prevents the accident, it is not a lock: the key on a hardware token will be.',
       'A release of Tars now carries native code only from the two libraries it runs, better-sqlite3 and node-pty, and the release check refuses any other: next\'s compiler and the sharp image library, which only Tars\'s build uses, are no longer in the app.',
+      'A Gemini CLI started from inside another agent\'s terminal no longer takes that agent\'s session: its hooks now name the gemini that runs them, and that agent goes on being heard.',
     ],
   },
   {
