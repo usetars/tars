@@ -32,6 +32,7 @@ export const CHANGELOG: Release[] = [
       'A release of Tars now carries native code only from the two libraries it runs, better-sqlite3 and node-pty, and the release check refuses any other: next\'s compiler and the sharp image library, which only Tars\'s build uses, are no longer in the app.',
       'A Gemini CLI started from inside another agent\'s terminal no longer takes that agent\'s session: its hooks now name the gemini that runs them, and that agent goes on being heard.',
       'Agents no longer get Claude Code\'s own computer use, the tool that lets Claude see your whole screen and click and type on it. If you had turned it on in Claude Code, your agents in Tars lose it: it would have acted on your screen with nothing of Tars asking you first, and Tars\'s own way to let an agent use the computer is still being built.',
+      'When you answer a question an orchestrator asks you in its terminal, Tars now keeps your answer as your own words, with the question and its options, so that orchestrator can pass it to another one under Tars\'s mark, as it already could with what you send from a chat or Telegram. Tars reads the answer where Claude Code records it, only right after you answered that question from the window; on one account, a program can still forge some answers (SECURITY.md §8). Claude Code agents only.',
     ],
   },
   {
