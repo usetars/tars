@@ -22,6 +22,16 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const N = 12;
 const ids = Array.from({ length: N }, (_, i) => `a${i + 1}`);
 
+/**
+ * How far a panel's width or height may be from the first's, in pixels. react-grid-layout places each cell at a
+ * fractional width, and the browser rounds each box to whole pixels on its own, so two cells of one size can come out
+ * a pixel or two apart. Measured under Linux on 13/12 (QA's run s651r, six runs alternated): the classic board's
+ * columns came out 437 and 439 px on main itself, once in three, and 438 and 439 the other times; a slack of 1 px
+ * failed main then. 2 px holds that rounding and nothing more: a column 3 px or 6 px wider than the others fails
+ * (QA's two mutants, which widen the second panel).
+ */
+const SIZE_SLACK_PX = 2;
+
 function standIn(home: string): string {
   return writeNodeCli(path.join(home, 'stand-in.cjs'), [
     "const fs = require('fs'); const path = require('path');",
@@ -69,8 +79,8 @@ for (const newInterface of [false, true]) {
       const boxes = await panels.evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { id: el.getAttribute('data-agent-panel'), w: Math.round(r.width), h: Math.round(r.height) }; }));
       seen.boxes = boxes;
       for (const b of boxes) {
-        expect(Math.abs(b.w - boxes[0].w), `${b.id} as wide as the first`).toBeLessThanOrEqual(1);
-        expect(Math.abs(b.h - boxes[0].h), `${b.id} as tall as the first`).toBeLessThanOrEqual(1);
+        expect(Math.abs(b.w - boxes[0].w), `${b.id} as wide as the first`).toBeLessThanOrEqual(SIZE_SLACK_PX);
+        expect(Math.abs(b.h - boxes[0].h), `${b.id} as tall as the first`).toBeLessThanOrEqual(SIZE_SLACK_PX);
       }
 
       // The board scrolls, and the wheel over a panel header brings the last row into view.
