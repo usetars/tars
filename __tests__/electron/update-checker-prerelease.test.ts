@@ -18,6 +18,11 @@ import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider';
  *       update, though Tars publishes none (scripts/release.mjs creates v<x.y.z> only, as the latest release).
  * 2. The engine's tags are read as versions: with the setting they are never read, whatever their name.
  * 3. A stable version changes: it reads /releases/latest before and after (the control).
+ * 4. The notes the window shows are another release's. electron-updater takes them from releases.atom (the entry of
+ *    the tag, else the feed's first), which keeps about the 10 newest releases of the repository: past ten engine
+ *    releases after the app's last one, the window showed an engine release's notes over the app's update (Tars-Backend's
+ *    note, stream C). Never a wrong file: the version and the files come from the tag. The notes are the release
+ *    v<version>'s own, read from it, as the fallback reads them; nothing when GitHub does not answer.
  * The same on the three systems: only the name of the feed file differs (latest-mac.yml, latest.yml,
  * latest-linux.yml), and the setting is the app's, not the system's.
  *
@@ -35,15 +40,6 @@ vi.mock('../../electron/constants', () => ({ GITHUB_REPO: 'usetars/tars' }));
 const RELEASES = '/usetars/tars/releases';
 /** Newest first, as GitHub's feed lists them: the engine's two prereleases, an app prerelease, the app's release. */
 const FEED_TAGS = ['engine-latest', 'engine-v3.0.0', 'v3.0.1-beta.1', 'v2.0.8'];
-const FEED = `<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-${FEED_TAGS.map((tag) => `  <entry>
-    <id>tag:github.com,2008:Repository/1/${tag}</id>
-    <link rel="alternate" type="text/html" href="https://github.com${RELEASES}/tag/${tag}"/>
-    <title>${tag}</title>
-    <content type="html">notes of ${tag}</content>
-  </entry>`).join('\n')}
-</feed>`;
 const YML = [
   'version: 2.0.8',
   'files:',
@@ -56,13 +52,26 @@ const YML = [
   '',
 ].join('\n');
 
+/** The feed as GitHub serves it, newest first, `tags` only. */
+const feedOf = (tags: string[]) => `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+${tags.map((tag) => `  <entry>
+    <id>tag:github.com,2008:Repository/1/${tag}</id>
+    <link rel="alternate" type="text/html" href="https://github.com${RELEASES}/tag/${tag}"/>
+    <title>${tag}</title>
+    <content type="html">notes of ${tag}</content>
+  </entry>`).join('\n')}
+</feed>`;
+const FEED = feedOf(FEED_TAGS);
+let feedNow = FEED;
+
 /** GitHub as the provider asks it. Anything else, a feed file of another tag among them, is not there. */
 const asked: string[] = [];
 const executor = {
   request: async (options: { path?: string }) => {
     const at = String(options.path);
     asked.push(at);
-    if (at === `${RELEASES}.atom`) return FEED;
+    if (at === `${RELEASES}.atom`) return feedNow;
     if (at === `${RELEASES}/latest`) return JSON.stringify({ tag_name: 'v2.0.8' });
     if (new RegExp(`^${RELEASES}/download/v2\\.0\\.8/latest[-a-z0-9]*\\.yml$`).test(at)) return YML;
     throw new HttpError(404);
@@ -70,7 +79,12 @@ const executor = {
 };
 
 /** The app at `version`, update-checker.ts loaded over it, and electron-updater's provider asked what to update to. */
-async function latestFor(version: string, platform: 'darwin' | 'win32' | 'linux'): Promise<string | null> {
+async function latestFor(version: string, platform: 'darwin' | 'win32' | 'linux', feed = FEED): Promise<string | null> {
+  return (await updateFor(version, platform, feed))?.tag ?? null;
+}
+
+/** What electron-updater's provider finds for the app at `version`, or why it refused. */
+async function updateFor(version: string, platform: 'darwin' | 'win32' | 'linux', feed = FEED): Promise<(Record<string, unknown> & { tag?: string }) | string> {
   for (const key of Object.keys(updater)) delete updater[key];
   const prerelease = semver.prerelease(version);
   Object.assign(updater, {
@@ -86,8 +100,9 @@ async function latestFor(version: string, platform: 'darwin' | 'win32' | 'linux'
   const provider = new GitHubProvider({ provider: 'github', owner: 'usetars', repo: 'tars' }, updater as never, {
     executor: executor as never, isUseMultipleRangeRequest: false, platform,
   } as never);
+  feedNow = feed;
   try {
-    return (await provider.getLatestVersion()).tag ?? null;
+    return await provider.getLatestVersion() as never;
   } catch (err) {
     return `refused: ${(err as Error).message.split('\n')[0]}`;
   }
@@ -111,4 +126,50 @@ describe('the app updates from its latest release, never from a prerelease (1, 2
       expect(await latestFor('2.0.7', platform)).toBe('v2.0.8');
     });
   }
+});
+
+describe('the notes the window shows are the app release\'s own (4)', () => {
+  /** Eleven engine releases since the app's last one: v2.0.8 is out of the feed GitHub serves. */
+  const CROWDED = feedOf(['engine-latest', ...Array.from({ length: 10 }, (_, i) => `engine-v3.0.${10 - i}`)]);
+  const api: string[] = [];
+  beforeEach(() => {
+    api.length = 0;
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      api.push(String(url));
+      if (String(url) === 'https://api.github.com/repos/usetars/tars/releases/tags/v2.0.8') {
+        return { ok: true, json: async () => ({ tag_name: 'v2.0.8', body: 'notes of v2.0.8' }) };
+      }
+      return { ok: false, status: 404, json: async () => ({}) };
+    }));
+  });
+
+  /** The app's handler of electron-updater's update-available, given what the provider found, and what it sent. */
+  async function shown(info: Record<string, unknown>): Promise<Record<string, unknown> | undefined> {
+    const send = vi.fn();
+    const { initAutoUpdater } = await import('../../electron/services/update-checker');
+    initAutoUpdater(() => ({ webContents: { send } }) as never);
+    const on = updater.on as ReturnType<typeof vi.fn>;
+    const handler = on.mock.calls.filter(([name]) => name === 'update-available').pop()?.[1] as (i: unknown) => unknown;
+    await handler(info);
+    await vi.waitFor(() => expect(send).toHaveBeenCalled());
+    return send.mock.calls.find(([channel]) => channel === 'app:update-available')?.[1];
+  }
+
+  for (const platform of ['darwin', 'win32', 'linux'] as const) {
+    it(`${platform}: with the feed full of engine releases, the update is v2.0.8 and its notes are v2.0.8's`, async () => {
+      const found = await updateFor('2.0.7', platform, CROWDED);
+      expect(typeof found === 'object' && found.version, 'the files are the tag\'s, as before').toBe('2.0.8');
+      const sent = await shown(found as Record<string, unknown>);
+      expect(sent?.latestVersion).toBe('2.0.8');
+      expect(sent?.releaseNotes, 'an engine release\'s notes over the app\'s update').toBe('notes of v2.0.8');
+    });
+  }
+
+  it('GitHub does not answer: no notes, rather than another release\'s', async () => {
+    const found = await updateFor('2.0.7', 'darwin', CROWDED);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
+    const sent = await shown(found as Record<string, unknown>);
+    expect(sent?.latestVersion).toBe('2.0.8');
+    expect(sent?.releaseNotes).toBe('');
+  });
 });

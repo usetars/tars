@@ -15,12 +15,33 @@ autoUpdater.autoInstallOnAppQuit = true;
 // site's download link read /releases/latest too.
 autoUpdater.allowPrerelease = false;
 
+/**
+ * The notes of the app's release v<version>, read from that release, as the fallback below reads them. Not
+ * electron-updater's: it takes them from releases.atom, the entry of the tag or else the feed's first, and that feed
+ * keeps about the 10 newest releases of the repository, the engine's prereleases among them (3.0.0). Past ten engine
+ * releases after the app's last one, the window showed an engine release's notes over the app's update. '' when
+ * GitHub does not answer: no notes rather than another release's. Never rejects.
+ */
+async function releaseNotesOf(version: string): Promise<string> {
+  try {
+    const response = await fetch(`https://api.github.com/repos/${GITHUB_REPO}/releases/tags/v${encodeURIComponent(version)}`, {
+      headers: { 'Accept': 'application/vnd.github.v3+json', 'User-Agent': 'Tars-App' },
+    });
+    if (!response?.ok) return '';
+    const data = await response.json();
+    return typeof data?.body === 'string' ? data.body : '';
+  } catch {
+    return '';
+  }
+}
+
 export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
-  autoUpdater.on('update-available', (info: UpdateInfo) => {
+  autoUpdater.on('update-available', async (info: UpdateInfo) => {
+    const releaseNotes = await releaseNotesOf(info.version);
     getMainWindow()?.webContents.send('app:update-available', {
       currentVersion: autoUpdater.currentVersion.version,
       latestVersion: info.version,
-      releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : '',
+      releaseNotes,
       hasUpdate: true,
     });
   });
