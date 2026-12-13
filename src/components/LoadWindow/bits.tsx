@@ -32,12 +32,12 @@ export function Chip({ children, tone }: { children: ReactNode; tone?: AnyTone }
 }
 
 /** A figure with its caption and its line, the running and ended windows' counts. */
-export function Stat({ caption, value, sub, tone }: { caption: string; value: number | string; sub: string; tone?: 'waiting' }) {
+export function Stat({ caption, value, sub, tone }: { caption: string; value: number | string; sub?: string; tone?: 'waiting' }) {
   return (
     <div className="flex-1 min-w-0 border border-border bg-card px-4 pt-3 pb-3">
       <PanelCaption>{caption}</PanelCaption>
       <p className={`mt-1 font-serif text-[30px] leading-[1.15] ${tone ? 'text-status-waiting' : 'text-foreground'}`}>{value}</p>
-      <p className="mt-1 font-mono text-[10.5px] leading-snug text-muted-foreground">{sub}</p>
+      {sub && <p className="mt-1 font-mono text-[10.5px] leading-snug text-muted-foreground">{sub}</p>}
     </div>
   );
 }

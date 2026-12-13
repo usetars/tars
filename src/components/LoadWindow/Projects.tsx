@@ -70,7 +70,7 @@ export function Projects() {
   return (
     <div data-load-projects className="flex-1 min-h-0 overflow-y-auto px-[26px] pt-[18px] pb-[22px] flex flex-col gap-2.5">
       <div className="flex items-center gap-4">
-        <p className="flex-1 min-w-0 text-[12.5px] text-text-secondary">Which projects a load window may run, its endpoint and model, and the harnesses its load agents use. Only you set this, here: no agent, token or message can.</p>
+        <p className="flex-1 min-w-0 text-[12.5px] text-text-secondary">Only you can set this.</p>
         <span className="font-mono text-[10.5px] text-muted-foreground shrink-0">{view.projects.length} project{view.projects.length === 1 ? '' : 's'} · {allowed} allowed</span>
       </div>
       {view.projects.map(p => {
@@ -132,7 +132,6 @@ export function Projects() {
           </section>
         );
       })}
-      <p className="text-[11px] text-muted-foreground">Kept in ~/.tars-private, which no agent is handed. A project is allowed only once it is traced; a private repository only by its name.</p>
     </div>
   );
 }

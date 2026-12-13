@@ -183,14 +183,14 @@ export function Approval({ proposal, changedSince, staleShown, busy, error, onAp
                 <p className="text-[11.5px] leading-[1.45] text-muted-foreground">Kept between windows. {MEMORY_LINE}</p>
               </div>
             </Box>
-            <p className="text-[11.5px] leading-[1.45] text-muted-foreground">Each task runs in a fresh session of its load agent, in its own worktree, at its base commit. Push is blocked. Nothing starts until you approve here: no agent, token or message can.</p>
+            <p className="text-[11.5px] leading-[1.45] text-muted-foreground">Only you can approve.</p>
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-3 px-[26px] py-3 border-t border-border shrink-0">
         <span className="flex-1 min-w-0 text-[12px] text-muted-foreground">
-          {error ? <span data-load-error className="text-status-error">{error}</span> : 'Approve starts the window now, with these values.'}
+          {error && <span data-load-error className="text-status-error">{error}</span>}
         </span>
         <Button onClick={onNotNow} disabled={busy}>Not now</Button>
         <Button variant="primary" disabled={busy || bad.length > 0 || proposal.runnable === 0}

@@ -73,7 +73,7 @@ export function Running({ run, onStop, stopError, stopping }: { run: LoadRunView
           <div className="flex gap-3">
             <Stat caption="Planned" value={run.planned} sub={`arrivals in ${run.window.window_min} min, seed ${run.window.seed}`} />
             <Stat caption="Started" value={run.started} sub={`${run.finishedCount} finished, ${run.runningNow} running`} />
-            <Stat caption="Blocked" value={blocked} sub="by reason, below" tone={blocked ? 'waiting' : undefined} />
+            <Stat caption="Blocked" value={blocked} tone={blocked ? 'waiting' : undefined} />
           </div>
 
           <Box caption="Load agents" meta={`${atWork} of ${run.agents.length} at work`}>
@@ -116,9 +116,11 @@ export function Running({ run, onStop, stopError, stopping }: { run: LoadRunView
                 </span>
               </div>
             ))}
-            <p className="px-4 py-2.5 border-t border-border text-[11.5px] text-muted-foreground">
-              {finished.length > 3 ? `${finished.length - 3} more. ` : finished.length === 0 ? 'None yet. ' : ''}A test not run is not a failure, and never stops the window.
-            </p>
+            {(finished.length > 3 || finished.length === 0) && (
+              <p className="px-4 py-2.5 border-t border-border text-[11.5px] text-muted-foreground">
+                {finished.length > 3 ? `${finished.length - 3} more.` : 'None yet.'}
+              </p>
+            )}
           </Box>
 
           <Box caption="Blocked arrivals" meta="recorded, not queued">
@@ -142,7 +144,6 @@ export function Running({ run, onStop, stopError, stopping }: { run: LoadRunView
                 <span className="text-[13px] text-foreground">Stop the window</span>
                 <Toggle label="Stop the window" enabled={stopping} disabled={stopping} onChange={onStop} />
               </div>
-              <p className="text-[11.5px] leading-[1.45] text-muted-foreground">No new arrival starts, and the running sessions are stopped where they are, each in its worktree.</p>
               {stopError && <p data-load-error className="text-[11.5px] text-status-error">{stopError}</p>}
             </div>
           </Box>
@@ -191,8 +192,8 @@ export function Ended({ run }: { run: LoadRunView }) {
           </div>
           <div className="flex gap-3">
             <Stat caption="Planned" value={run.planned} sub={`seed ${run.window.seed}`} />
-            <Stat caption="Started" value={run.started} sub="tests below" />
-            <Stat caption="Blocked" value={blocked} sub="by reason, below" tone={blocked ? 'waiting' : undefined} />
+            <Stat caption="Started" value={run.started} />
+            <Stat caption="Blocked" value={blocked} tone={blocked ? 'waiting' : undefined} />
             <Stat caption="At cap" value={atCap} sub="stopped at its time cap" tone={atCap ? 'waiting' : undefined} />
           </div>
           <Box caption="Tests" meta={`${run.started} started`}>
@@ -202,7 +203,7 @@ export function Ended({ run }: { run: LoadRunView }) {
                 <Chip tone={tests.not_run ? 'idle' : undefined}>not run {tests.not_run}</Chip><Chip tone={atCap ? 'waiting' : undefined}>at cap {atCap}</Chip>
               </div>
               <p className="text-[11.5px] text-muted-foreground">
-                {notRunReasons.length ? `Not run: ${notRunReasons.join('; ')} (${tests.not_run}). Not a failure. ` : ''}Sessions {hm(sessionMs)} in all; waiting for the slot {hm(waitMs)}, counted apart.
+                {notRunReasons.length ? `Not run: ${notRunReasons.join('; ')} (${tests.not_run}). ` : ''}Sessions {hm(sessionMs)} in all; waiting for the slot {hm(waitMs)}, counted apart.
               </p>
             </div>
           </Box>
@@ -246,9 +247,6 @@ export function Nothing({ last }: { last?: LoadRunView }) {
     <div data-load-nothing className="flex-1 min-h-0 flex flex-col items-center justify-center gap-3 px-[26px] text-center">
       <Gauge className="w-6 h-6 text-muted-foreground" />
       <h3 className="font-serif text-[24px] leading-[1.15] text-foreground">No load window waits for you</h3>
-      <p className="max-w-[560px] text-[12.5px] leading-[1.5] text-text-secondary">
-        Tars proposes one when a pool of tasks is written under ~/.tars/load-pools. It shows here, and in the sidebar, until you approve it or say not now. Nothing starts before.
-      </p>
       {last?.stop && (
         <p className="font-mono text-[11px] text-muted-foreground">
           Last window: {clockOf(last.approvedAt)} to {clockOf(last.stop.at)}, {last.started} started, {blockedTotal(last)} blocked, {STOP_SHORT[last.stop.reason]}.
