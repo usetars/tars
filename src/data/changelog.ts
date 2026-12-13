@@ -26,6 +26,7 @@ export const CHANGELOG: Release[] = [
       'The first run\'s Claude step no longer offers Sign in while Tars is still asking Claude Code whether it is signed in, so a signed-in user is not led to sign in again.',
       'The team deploys from the first run in one click, with its first task typed beside it; Edit the team opens New team on the folder, which applies the same list. The note on the team\'s permission level, a choice already made, is gone.',
       'Quitting Tars now ends the commands it started outside the agents\' terminals, such as the codex sign-in check, git, gh or gws, on every system. Until now one still running went on after Tars was gone, and on Linux it held open what Tars was started with, so a script or a test waiting for Tars to close never saw it close. Each command first gets a second to end itself, so that on macOS and Linux git removes its lock, and none starts once the quit has begun.',
+      'The CLIs Tars starts no longer update themselves from an agent\'s terminal: Gemini, OpenCode, Pi, Grok and Amp now start with their own updater off, as Claude Code and Qwen Code already did, so a task Tars types can never answer an update screen, and nothing gets installed into your global packages behind your back. Updating a CLI stays yours, from your own terminal.',
     ],
   },
   {
