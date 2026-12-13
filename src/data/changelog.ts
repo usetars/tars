@@ -9,11 +9,12 @@ export const CHANGELOG: Release[] = [
   {
     id: 65,
     version: '2.0.8',
-    date: '2026-12-10',
+    date: '2026-12-13',
     updates: [
       'The instructions Tars gives agents on Claude Code and the providers that run it no longer stall one working alone: they no longer tell it to enter plan mode, whose way out waits for your approval.',
       'Those agents are now told to go on without asking on work they can undo, and to send back to whoever handed them the task, instead of doing it, an action their brief does not cover that deletes, publishes or reaches outside your machine (a force push, a merge, a release, a post). They are told not to ask you any more often than before.',
       'Agents are told to keep in their memory what will help later sessions, and to delete a note as soon as it becomes wrong, instead of saving every correction as a standing rule.',
+      'Agents can run on Google\'s Antigravity CLI (agy). Sign in with your Google account in the agent\'s terminal the first time: Tars types nothing there while agy shows its sign-in. Tars reads a task\'s report, the tokens it used and their cost from agy\'s own transcript, and puts an agy agent to sleep after 30 minutes at rest and wakes it on its own conversation, as it does the others. All of this was checked against agy 1.5.27 without a Google account; a signed-in session is still to be tried.',
     ],
   },
   {
