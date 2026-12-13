@@ -113,6 +113,10 @@ import { windowsHomeSpellings } from '../../electron/platform/home-spellings';
  *     (The orchestrator, after the Audit's MERGE at af38d946e2, before its code.) Or the turn's commits are gone and
  *     the judged head is not in the folder either (pruned, or made in another clone): the turn passes as gone with no
  *     ancestor check at all, and the check says clear. A gone turn passes only when the judged head is in the folder.
+ * Added by QA at b84423bb7f (13/12), after the code: its mutant `ancestorslate` lived, no case reading `incomplete`
+ * on a check that is not known.
+ * 34. An ancestor check on the pull request's branch that is not known (past its time, or exit 128: a head the folder
+ *     lacks) is counted as asked: the answer leaves its turns out without saying `incomplete`, as if git had said no.
  */
 
 let home: string;
@@ -541,6 +545,17 @@ describe('gate verdicts', () => {
     session('gone', repo, 'feat/x', ['f'.repeat(40)], T + 600_000, { agentId: 'qa-agent', starts: ['e'.repeat(40)] });
     expect(await recordVerdict(deps(), caller(), v({ pr: 87, head: 'd'.repeat(40), branch: undefined })))
       .toMatchObject({ recorded: false, refused: 'unchecked' });
+  });
+
+  it('34: an ancestor check on the branch that is not known, late or 128, leaves its turns out and says incomplete', async () => {
+    // On feat/x, c1 (s1's first turn) is the one head besides the judged c2: its check is the only git call made.
+    const late: VerdictDeps['git'] = () => pastItsTime();
+    const lacking: VerdictDeps['git'] = () => Promise.reject(Object.assign(new Error('fatal: Not a valid commit name'), { code: 128 }));
+    for (const [pr, g] of [[91, late], [92, lacking]] as const) {
+      const r = await recordVerdict(deps({ git: g, deadlineMs: 60_000 }), caller(), v({ pr }));
+      expect(r, `pr ${pr}`).toMatchObject({ recorded: true, incomplete: true });
+      expect(r.linked.map(l => `${l.traceId}:${l.turnIndex}`).sort(), `pr ${pr}`).toEqual(['s1:1', 's1:2', 's2:0']);
+    }
   });
 
   it('22, 23: the command stays here, its SHA-256 goes; a gate with no command gets no hash', async () => {

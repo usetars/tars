@@ -22,6 +22,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * (3, the notice saying it, went with the notice, 01/12: one share switch. The preview is read in the main process.)
  * Red on the base (feat/traces-window at 69c8f3f08): the e-mail, the phone number, the other home and the name go
  * as typed, the account's home as `~`, and the session has no counts.
+ * The account's own git name is one the masker hides too, and the sandbox's (e2e/fixture.mjs, "Tars E2E") made it mask
+ * "Tars" in the task's own header, Tars's name, so the author came second (`<PERSON_2>`; the train's gate, 14/12). The
+ * spec writes its own ~/.gitconfig, a name the task does not hold: the masker stays as strict, the numbers stay ours.
  * The artefact: values.json, the preview, the stand-in endpoint's log, the app's log, the window.
  */
 
@@ -42,7 +45,9 @@ test('a traced session\'s upload preview masks e-mails, phone numbers, home path
   const project = path.join(home, 'projects', 'probe');
   const dir = path.join(home, '.tars');
   for (const d of [project, dir]) fs.mkdirSync(d, { recursive: true });
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home, GIT_AUTHOR_NAME: AUTHOR, GIT_AUTHOR_EMAIL: 'author@example.invalid', GIT_COMMITTER_NAME: AUTHOR, GIT_COMMITTER_EMAIL: 'author@example.invalid' } }).trim();
+  // The account's git identity, before the fixture writes its own (see the header): no word of it is in the task.
+  fs.writeFileSync(path.join(home, '.gitconfig'), '[user]\n\tname = Wren Lowe\n\temail = wren@example.invalid\n');
+  const git =(...args: string[]) => execFileSync('git', args, { cwd: project, encoding: 'utf8', env: { ...process.env, HOME: home, GIT_AUTHOR_NAME: AUTHOR, GIT_AUTHOR_EMAIL: 'author@example.invalid', GIT_COMMITTER_NAME: AUTHOR, GIT_COMMITTER_EMAIL: 'author@example.invalid' } }).trim();
   git('init', '-q', '-b', 'main');
   fs.writeFileSync(path.join(project, 'README.md'), 'probe\n');
   git('add', 'README.md');

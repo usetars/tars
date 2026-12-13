@@ -36,7 +36,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
-const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Settings', "What's New"];
+// Load window between Traces and Resources, as its frames draw it (2.0.8, LOAD-WINDOW-FRAMES.md).
+const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Load window', 'Resources', 'Brain', 'Settings', "What's New"];
 
 test('with the new interface on, the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards; turned off, the shell before', async () => {
   test.setTimeout(300_000);

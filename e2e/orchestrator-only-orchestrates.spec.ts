@@ -114,7 +114,7 @@ for (const newInterface of [false, true]) {
       expect.soft(seen.role, "1. the role file").toContain(RULE);
       expect.soft(seen.role, "1. the role file").not.toContain('reading the code to check a fact');
       // 2.
-      expect.soft([...seen.denied].sort(), "2. the denied tools").toEqual(['Edit', 'Glob', 'Grep', 'LSP', 'NotebookEdit', 'Task', 'WebFetch', 'WebSearch', 'Workflow', 'Write']);
+      expect.soft([...seen.denied].sort(), "2. the denied tools").toEqual(['Edit', 'Glob', 'Grep', 'LSP', 'NotebookEdit', 'Task', 'WebFetch', 'WebSearch', 'Workflow', 'Write', 'mcp__computer-use']);
       // 3.
       expect.soft(seen.identity, "3. the claude identity").toContain(RULE);
       expect.soft(seen.identity, "3. the claude identity").toContain(CREATE);

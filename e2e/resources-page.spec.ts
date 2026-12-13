@@ -13,7 +13,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * How it can fail, written before the page:
  * 1. no Resources entry, or one out of place: it sits between Traces and Brain (between Usage and Brain until 2.0.7
- *    put Traces after Usage, #599), in the classic sidebar and in the new interface's More;
+ *    put Traces after Usage, #599), in the classic sidebar; in the new interface's More, between Load window and
+ *    Brain since 2.0.8 (the Load window's frames put it after Traces);
  * 2. the page does not open, or opens on a view other than Heavy runs;
  * 3. the views do not switch, or ?view= does not open the one it names;
  * 4. the free disk card says a figure the machine did not give: it must be system.disk's free space;
@@ -81,8 +82,8 @@ for (const newInterface of [false, true]) {
         const labels = (await more.getByRole('menuitem').allInnerTexts()).map((t) => t.trim());
         seen.entries = labels;
         const at = labels.indexOf('Resources');
-        expect(at).toBeGreaterThan(0);
-        expect(labels[at - 1]).toBe('Traces');
+        expect(at).toBeGreaterThan(1);
+        expect(labels.slice(at - 2, at)).toEqual(['Traces', 'Load window']);
         expect(labels[at + 1]).toBe('Brain');
         await more.getByRole('menuitem', { name: 'Resources' }).click();
         return p.getByRole('dialog', { name: 'Resources' });
