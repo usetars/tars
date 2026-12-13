@@ -36,6 +36,7 @@ export const CHANGELOG: Release[] = [
       'When Tars cannot load its own window, the window is no longer left blank: one line says which address failed and why, with a Reload button that loads Tars again.',
       'On Mac, Tars has its own menu: Settings opens from it and with Cmd+comma, Help leads to Tars on GitHub and to its issue page, and the version you download has no Reload or Developer Tools in it.',
       'On Linux, Tars no longer shows a menu bar, as on Windows: its shortcuts, Ctrl+W and Ctrl+R among them, are keys the terminals use.',
+      'Tars\'s window now has a content security policy: a script runs in it only if it ships with Tars, and the window loads nothing from another site but the plugin marketplace\'s lists. A vault note shows only the pictures kept in the vault, and never loads a picture from the web.',
     ],
   },
   {
