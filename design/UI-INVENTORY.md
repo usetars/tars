@@ -383,12 +383,17 @@ in 2.0.8 by #896, frames brought into this document on 14/12):
 - The approval, the only place a window is approved (a click of the owner; no agent, token or message can): Shell ·
   Load window card · approval, · approval, refused lines, · approval, a private repo refused, · nothing to approve
   (each with its light copy).
-- The window at work and after it: Shell · Load window card · running, · ended (each with its light copy).
+- The approval when its pool moves or main refuses it: Shell · Load window card · approval, the pool written again,
+  · approval, shown again after a stale approval, · approval, an error at its foot (each with its light copy).
+- The window at work and after it: Shell · Load window card · running, · ended, · ended, no task started (each with its
+  light copy).
 - Shell · Load window · notes: where it shows and why, every state, and the four stop reasons (window end, the
   switch, the disk floor, an error), each in its sentence.
 - Where the owner allows a project for load windows, the card's second view (a Window | Projects switch in its head,
   on every Load window card frame): Shell · Load window card · projects (and its light copy), one project per state:
   allowed (public), allowed by name (private), not allowed, no endpoint yet, refused because its traces are off. Each
   sets the endpoint, the model and the harnesses its load agents use. The approval links each refused project there.
+  A folder that is not a git work tree, its row without controls: Shell · Load window card · projects, a folder that
+  is not a git work tree (and its light copy).
 - The load agents in the fleet: Shell · Load window · load agents on the project page (and its light copy), a Load
   agents card under the team, each marked, with its endpoint and model, and the memory line.
