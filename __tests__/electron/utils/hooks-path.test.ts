@@ -13,15 +13,21 @@ import * as path from 'path';
  * H3. A path with a space (macOS's "Tars Sandbox.app", a home with a space) is cut or changed anywhere but its end.
  * H4. A checkout (no asar anywhere) is not given its own `hooks` folder.
  * H5. A folder above the app whose name holds `app.asar` is changed, rather than the app's own `app.asar` alone.
+ * H6. Windows: the same, with its separators (`C:\…\resources\app.asar`), whatever system runs the tests; a separator
+ *     at the end is no segment of its own.
  */
 
 const { appPath } = vi.hoisted(() => ({ appPath: { value: '' } }));
 vi.mock('electron', () => ({ app: { getAppPath: () => appPath.value } }));
 
 async function hooksFor(p: string): Promise<string> {
+  return (await load(p)).getHooksPath();
+}
+
+/** The module, with the app at `p`: for hooksPathFor, which takes the system's path rules (H6). */
+async function load(p = ''): Promise<typeof import('../../../electron/utils/hooks-path')> {
   appPath.value = p;
-  const { getHooksPath } = await import('../../../electron/utils/hooks-path');
-  return getHooksPath();
+  return import('../../../electron/utils/hooks-path');
 }
 
 beforeEach(() => { vi.resetModules(); });
@@ -48,5 +54,21 @@ describe('getHooksPath: the hooks folder every CLI is pointed at', () => {
 
   it('H5. a folder above the app named with app.asar is left as it is', async () => {
     expect(await hooksFor('/srv/app.asar.backups/Tars/resources/app.asar')).toBe(path.join('/srv/app.asar.backups/Tars/resources/app.asar.unpacked', 'hooks'));
+  });
+
+  it('H6. Windows separators: only the app\'s own app.asar, never twice, a folder above left as it is', async () => {
+    const { hooksPathFor } = await load();
+    const w = path.win32;
+    const app = 'C:\\Users\\some one\\AppData\\Local\\Programs\\Tars\\resources';
+    expect(hooksPathFor(`${app}\\app.asar`, w)).toBe(`${app}\\app.asar.unpacked\\hooks`);
+    expect(hooksPathFor(`${app}\\app.asar.unpacked`, w)).toBe(`${app}\\app.asar.unpacked\\hooks`);
+    expect(hooksPathFor('D:\\app.asar.old\\Tars\\resources\\app.asar', w)).toBe('D:\\app.asar.old\\Tars\\resources\\app.asar.unpacked\\hooks');
+    expect(hooksPathFor(`${app}\\app.asar\\`, w)).toBe(`${app}\\app.asar.unpacked\\hooks`);
+    expect(hooksPathFor('C:\\src\\tars', w)).toBe('C:\\src\\tars\\hooks');
+  });
+
+  it('H6. a separator at the end is no segment of its own (posix)', async () => {
+    const { hooksPathFor } = await load();
+    expect(hooksPathFor('/opt/Tars/resources/app.asar/', path.posix)).toBe('/opt/Tars/resources/app.asar.unpacked/hooks');
   });
 });
