@@ -18,6 +18,7 @@ export const CHANGELOG: Release[] = [
       'An Antigravity agent signed in with a Google account is offered only the models that account runs, read from agy itself. A model the account does not run is refused when it is set, and never passed at a start: agy starts on its own choice, and the agent\'s output says which model was refused. Without a sign-in, or with an API key, agy lists no models, and the window keeps its own list.',
       'A task delegated to an agent whose CLI exits as it starts now fails within seconds, saying what the CLI wrote, where it used to wait 15 minutes for a turn that would never begin.',
       'Deleting an agent or a chat no longer freezes Tars while its worktree is deleted: the window and its agents keep working, Delete no longer waits for git to finish a large worktree, and git finishes it even if you quit Tars. If git cannot delete it while Tars is open, a notification says why and where the folder stays.',
+      'Deleting an agent or a chat now keeps its worktree whenever something else still uses it: another agent or chat working in it or in a folder inside it, or a project of your list that is that folder or inside it, even one added through a link. Until now only another agent in the very same folder kept it, and the rest lost their files. Tars says who uses it, and checks again right before deleting.',
     ],
   },
   {

@@ -14,6 +14,7 @@ import { dropPermissionAsks } from '../services/permission-asks';
 import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../services/save-worktree-work';
 import { gitRefusal } from './chat-slots';
 import { endBornOf } from './agent-stop';
+import { folderUsers, userInside } from './worktree-users';
 
 export interface RemovedAgent {
   success: true;
@@ -49,7 +50,8 @@ export interface RemovedAgent {
  * Out of the fleet first, before anything is awaited (the Audit's L1 on #533): while its terminal's tree ends, a
  * start would have given it a new terminal, left with no agent. And a worktree another agent of the fleet works in
  * (the window lets two agents share one) is kept, with that agent's name, and nothing saved in this one's (M1):
- * removing it took the folder from under an agent still running there.
+ * removing it took the folder from under an agent still running there. So is one a chat, a project or another agent
+ * works in, or in a folder inside it, links followed, looked at again right before git runs (BAC-648).
  */
 export async function removeAgent(id: string): Promise<RemovedAgent> {
   const agent = agents.get(id);
@@ -70,12 +72,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   const processes = agent ? await endBornOf(agent) : undefined;
 
   let savedTo: string | undefined;
-  let worktreeKept: string | undefined;
-  const sharer = agent?.worktreePath ? agentWorkingIn(agent.worktreePath) : undefined;
-  if (sharer) {
-    worktreeKept = `${sharer.name || sharer.id} works in it too, so its worktree was kept at ${agent!.worktreePath}`;
-    console.warn(`[agent:remove] ${worktreeKept}`);
-  }
+  let worktreeKept = agent?.worktreePath ? keptForUsers(agent.worktreePath) : undefined;
   if (!worktreeKept && agent?.worktreePath && agent?.branchName && fs.existsSync(agent.worktreePath)) {
     try {
       const saved = await saveUncommittedWork(agent.worktreePath, agent.name || agent.id);
@@ -108,9 +105,13 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   }
 
   // Its worktree, by a git of its own (BAC-647): Delete waits for it a moment, and past that answers while it goes on.
+  // Who uses it is looked at again right before that git starts, with nothing awaited between (BAC-648): an agent may
+  // have come to work in it while its terminal ended, its work was saved, or git read the repository's filters (T3
+  // Code's #49599).
   let worktreeRemoving: string | undefined;
   if (agent?.worktreePath && agent?.branchName && !worktreeKept) {
-    const removal = removeWorktree(agent.projectPath, agent.worktreePath);
+    const folder = agent.worktreePath;
+    const removal = removeWorktree(agent.projectPath, folder, () => keptForUsers(folder));
     let timer: NodeJS.Timeout | undefined;
     const ended = await Promise.race([removal, new Promise<'later'>(r => { timer = setTimeout(() => r('later'), REMOVAL_WAIT_MS); })]);
     clearTimeout(timer);
@@ -132,14 +133,16 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   return { success: true, ...(savedTo ? { savedTo } : {}), ...(worktreeKept ? { worktreeKept } : {}), ...(worktreeRemoving ? { worktreeRemoving } : {}), ...(processes ? { processes } : {}) };
 }
 
-/** An agent of the fleet whose worktree is this folder, compared by real path (the removed one is out of it already). */
-function agentWorkingIn(folder: string): AgentStatus | undefined {
-  const real = (p: string) => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
-  const target = real(folder);
-  for (const other of agents.values()) {
-    if (other.worktreePath && real(other.worktreePath) === target) return other;
-  }
-  return undefined;
+/**
+ * Why a worktree is kept for what still uses it (core/worktree-users.ts): another agent, a chat's runner, a project of
+ * the Projects list or another agent's project, working in it or in a folder inside it, links followed (BAC-648).
+ */
+function keptForUsers(folder: string): string | undefined {
+  const user = userInside(folder, folderUsers(agents.values()));
+  if (!user) return undefined;
+  const kept = `${user.who} works in ${user.folder}, so its worktree was kept at ${folder}`;
+  console.warn(`[agent:remove] ${kept}`);
+  return kept;
 }
 
 /**
@@ -161,16 +164,18 @@ export function worktreeBeingRemoved(folder: string): boolean {
  * `git worktree remove --force`, in a process group of its own (safeGitDetached): a quit of Tars, or a signal to its
  * group, does not stop it halfway, so a worktree is never left half deleted by Tars going. Never rejects: why the
  * folder was kept, or nothing. On Windows a file another program holds open cannot be deleted: git says so, and its
- * reason is the one said, the folder kept with what could not go.
+ * reason is the one said, the folder kept with what could not go. `lastLook` is asked right before git starts (who
+ * uses the folder, BAC-648): its reason keeps the folder, and git is never started.
  */
-async function removeWorktree(projectPath: string, folder: string): Promise<{ kept?: string }> {
+async function removeWorktree(projectPath: string, folder: string, lastLook: () => string | undefined): Promise<{ kept?: string }> {
   const key = pathKey(path.resolve(folder));
   removing.add(key);
   try {
     console.log(`Removing worktree at ${folder}`);
     // argv, not a shell string (an apostrophe in the project path once made this fail silently), in the C locale:
     // gitRefusal reads git's "fatal:", which a translated git would not write.
-    const { code, stderr } = await safeGitDetached(projectPath, ['worktree', 'remove', folder, '--force'], { env: { LC_ALL: 'C' } });
+    const { code, stderr, refused } = await safeGitDetached(projectPath, ['worktree', 'remove', folder, '--force'], { env: { LC_ALL: 'C' }, lastLook });
+    if (refused) return { kept: refused };
     if (code === 0) {
       console.log('Worktree removed successfully');
       return {};
