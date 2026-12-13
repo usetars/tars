@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/left-fullscreen.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/left-fullscreen.live.spec.ts
 //
 // The renderer side of #127 (#132), proved in a sandbox Tars with real Claude
 // Code against a fake Messages API (e2e/live/fake-messages-api.mjs), on its own

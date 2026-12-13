@@ -157,7 +157,7 @@ for (const newInterface of [false, true]) {
       fs.writeFileSync(path.join(out, 'matrix.md'), [`# CLI matrix, live (${newInterface ? 'new interface' : 'classic shell'})`, '', 'A (row) to B (column): delegate.reaches, delegate.answer, turn, reply; G green, r red.', '',
         `| A \\ B | ${ps.join(' | ')} |`, `|---|${ps.map(() => '---').join('|')}|`,
         ...ps.map((f) => `| ${f} | ${ps.map((t) => (f === t ? (cells.find((c) => c.from === f && c.step === 'starts')?.result === 'green' ? 'starts' : 'DEAD') : mark(f, t))).join(' | ')} |`), ''].join('\n'));
-      fs.writeFileSync(path.join(out, 'reproduce.txt'), 'TARS_CLI_MATRIX_LIVE=1 npx playwright test e2e/cli-matrix.live.spec.ts\n');
+      fs.writeFileSync(path.join(out, 'reproduce.txt'), 'TARS_CLI_MATRIX_LIVE=1 npx --no-install playwright test e2e/cli-matrix.live.spec.ts\n');
       keep({ cells, tried });
       expect(cells.filter((c) => c.step !== 'starts').length, 'every pair has its cells').toBe(agents.length * (agents.length - 1) * 4);
     } finally {

@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/mod-permissions.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/mod-permissions.live.spec.ts
 //
 // Permissions decided by Tars (mods step 2), in a sandbox Tars with real Claude
 // Code against the fake Messages API (e2e/live/fake-messages-api.mjs), whose

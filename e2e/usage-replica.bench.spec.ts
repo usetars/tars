@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *   at each new figure), timed in the main process around its handler;
  * - the main process's heap, and each window's renderer heap, every 30 s.
  * USAGE_BENCH_MINUTES sets the length (default 10). Self-contained, so the same file runs on the 1.9.5 tag. Nothing
- * of the real home is written. Run on purpose: `USAGE_BENCH=1 TARS_HEAP_BENCH=1 npx playwright test --project=bench
+ * of the real home is written. Run on purpose: `USAGE_BENCH=1 TARS_HEAP_BENCH=1 npx --no-install playwright test --project=bench
  * e2e/usage-replica.bench.spec.ts` (on 1.9.5, without --project).
  */
 

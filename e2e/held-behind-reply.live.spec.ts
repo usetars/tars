@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/held-behind-reply.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/held-behind-reply.live.spec.ts
 //
 // The held-message bug of 04/10 (bug-held-forever-05-10.md): three agents idle at their prompt, each with a message
 // HELD for hours, its draft read as not empty. This drives a real Claude Code (E2E_CLAUDE, or the claude on PATH)

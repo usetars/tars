@@ -54,8 +54,8 @@ npm ci
 `package-lock.json` is the only lockfile, and the one CI uses.
 
 Since Electron 44 the `electron` package has no install script: its binary is downloaded the first time
-something asks for it (`require('electron')`, `npx electron`, Playwright's launch), into
-`node_modules/electron/dist`. `npx install-electron` fetches it ahead of time, which a first E2E run wants.
+something asks for it (`require('electron')`, `npx --no-install electron`, Playwright's launch), into
+`node_modules/electron/dist`. `npx --no-install install-electron` fetches it ahead of time, which a first E2E run wants.
 The six MCP servers under `mcp-*/` have **their own** `package.json` and are installed
 separately by the build scripts (`cd mcp-memory && npm install && npm run build`, ×6). You do
 not need them installed to run `npm run dev` or `npm test`.
@@ -117,7 +117,7 @@ work.
 ### Compile just the main process
 
 ```bash
-npx tsc -p electron/tsconfig.json
+npx --no-install tsc -p electron/tsconfig.json
 ```
 
 `electron/tsconfig.json` emits CommonJS into `electron/dist/`, and its `include` list is
@@ -226,8 +226,8 @@ or a mock:
    another PATH sets it in its `env`.
 3. **Assert** on what the user sees or the main process reports: the DOM,
    `window.electronAPI.agent.list()`, the files written. Never on a mock.
-4. **Leave the artefact.** `npx tsc -p electron/tsconfig.json`, then
-   `E2E_TRACE=on npx playwright test e2e/<feature>.spec.ts`. Every run writes into its own
+4. **Leave the artefact.** `npx --no-install tsc -p electron/tsconfig.json`, then
+   `E2E_TRACE=on npx --no-install playwright test e2e/<feature>.spec.ts`. Every run writes into its own
    directory, `test-results/runs/<stamp>` (or `E2E_RUN_DIR`), which holds `command.txt`: the
    commit and the command that reproduce it. In the spec, `recordValues({...})`
    (`e2e/fixture.mjs`) writes the values asserted to `values.json`, and
@@ -320,11 +320,11 @@ real window is the E2E specs' to prove.
 ### E2E surface sweep: `npm run e2e`
 
 ```bash
-npx tsc -p electron/tsconfig.json    # REQUIRED, see below
+npx --no-install tsc -p electron/tsconfig.json    # REQUIRED, see below
 npm run e2e
 ```
 
-`playwright.config.ts` starts `npx next dev -p 3100` (reusing an existing server if one is
+`playwright.config.ts` starts `npx --no-install next dev -p 3100` (reusing an existing server if one is
 already up) and runs `e2e/surfaces.spec.ts` with `workers: 1`, `fullyParallel: false`: one
 Electron instance drives every surface serially.
 
@@ -374,7 +374,7 @@ change that moves a surface turns its Windows picture red in the `e2e` job of `c
 as it turns the macOS one red locally. Either take the new pictures from that run: download
 its `e2e-runs-windows` artifact, look at each `<name>-diff.png`, and copy `<name>-actual.png`
 over `e2e/__screenshots__/win32/<name>.png` for the surfaces the change was meant to move. Or,
-on a Windows machine, run `npm run e2e:update` (with `npx tsc -p electron/tsconfig.json` first)
+on a Windows machine, run `npm run e2e:update` (with `npx --no-install tsc -p electron/tsconfig.json` first)
 and review `git diff --stat e2e/__screenshots__/win32/` as below.
 
 The manifest is `e2e/surfaces.mjs`: **21 pages + 19 settings sections + 3 overlays = 43
@@ -402,7 +402,7 @@ Traces are `retain-on-failure`.
 ### The CLI matrix: `npm run e2e:matrix`
 
 ```bash
-npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
+npx --no-install tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
 npm run e2e:matrix                                               # both shells, about 14 minutes each
 E2E_MATRIX_ONLY=claude,amp,grok npm run e2e:matrix               # the pairs of these CLIs only
 E2E_MATRIX_SHELL=classic npm run e2e:matrix                      # one shell (classic or new)
@@ -545,7 +545,7 @@ anything Tars says to an agent, a model or the window.
 ### CI
 
 `.github/workflows/ci.yml` runs on PRs to `main` and pushes to `main`: `ubuntu-latest`,
-Node 22, `npm ci`, Electron's binary (`npx install-electron`, from a cache keyed on its version,
+Node 22, `npm ci`, Electron's binary (`npx --no-install install-electron`, from a cache keyed on its version,
 three tries when it has to download: GitHub answered that download 500 or 503 twice on 2026-10-01),
 `npm test`. **That is all the ubuntu job does**: no lint, no design lint, no E2E, no
 build. The macOS E2E suite needs a display and a Mac; run it locally before you merge anything
@@ -556,7 +556,7 @@ on `windows-latest` without blocking, until every Windows failure is understood.
 `.github/workflows/ci-windows.yml` adds two jobs on the same events, both `continue-on-error`,
 each run whatever the other did: `checks` (both `tsc`, `npm run lint`, `npm run lint:design`,
 `npm run check:dashes`, `npm run e2e:guard`, each run even when one before it failed) and `e2e`
-(`npx playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
+(`npx --no-install playwright test` against `e2e/__screenshots__/win32/`, on a display set to 1920x1080
 first by `.github/scripts/display-resolution.ps1`, with `E2E_TRACE=on`). `npm test` runs once on
 Windows, in `test-windows`. A red Windows job shows in the run and fails nothing; read it as a
 finding, as the Linux job is read. When the E2E job fails, the Playwright report and the run
@@ -594,7 +594,7 @@ anything reads the data folder, with no dialog (`electron/core/sandbox-guard.ts`
 means its own single-instance lock, so it would otherwise start beside the real Tars, on its
 agents, settings, tokens, bots and port. Start it with `scripts/sandbox.sh`. It never checks for
 updates either. `e2e/sandbox-build.packed.spec.ts` checks a packed build:
-`TARS_PACKED_APP="release/mac-arm64/Tars Sandbox.app" npx playwright test e2e/sandbox-build.packed.spec.ts`.
+`TARS_PACKED_APP="release/mac-arm64/Tars Sandbox.app" npx --no-install playwright test e2e/sandbox-build.packed.spec.ts`.
 
 Note `electron:pack` does **not** run `next build`: it packages whatever is already in `out/`.
 Run `npm run build:renderer` first if the renderer changed.
@@ -881,7 +881,7 @@ a build of the version being released.
    Electron the build will package is the one `package.json` accepts and `package-lock.json`
    locks, package and binary (`dist/version`), found where Node finds it from the checkout,
    which from a worktree is the main checkout's `node_modules` (the Audit, 2026-09-24: 43.4.1
-   installed under a `^44.4.4`; the fix is `npm ci` then `npx install-electron`),
+   installed under a `^44.4.4`; the fix is `npm ci` then `npx --no-install install-electron`),
    `v<version>` exists on GitHub neither as a release nor as a tag, the top entry of the
    changelog is that version, and no newer version is published. A GitHub it cannot ask is a
    refusal, not a pass. Then the signing preflight (*Signing and notarization*): a Developer ID
@@ -1983,7 +1983,7 @@ terminal, and the question seemed to vanish. The Dashboard's panel and an agent 
   read. A refused answer says why: `{ success: false, code, error }`, `code` `another-question` (the agent asked about
   another call meanwhile), `read-first` (an allow naming no fingerprint: every allow names one since #588's audit),
   `withheld`, `no-question` (gone) or `not-a-decision`. Proven with real claude by
-  `E2E_LIVE=1 npx playwright test e2e/approve-everywhere.live.spec.ts` (a Write of 8,692 characters, shown whole and
+  `E2E_LIVE=1 npx --no-install playwright test e2e/approve-everywhere.live.spec.ts` (a Write of 8,692 characters, shown whole and
   allowed, the file written byte for byte, no dialog); its negative witness runs #582's mod
   (`E2E_STATE_MOD_DIR=<folder holding its tars-state>`), which withholds the content: the question never reaches Tars.
   Bash's timeout, background and sandbox fields are shown as words after the command. The
@@ -2009,7 +2009,7 @@ terminal, and the question seemed to vanish. The Dashboard's panel and an agent 
   `{ "chromeActsWithoutAsking": true }` into `~/.tars-private/owner-switches.json`, start Tars (a key in
   `~/.tars/app-settings.json` turns nothing on, since every agent can write that file); an agent started before keeps the
   classifier until its next start. Proven with the owner's own extension by
-  `E2E_LIVE_CHROME=1 npx playwright test e2e/chrome-without-asking.live.spec.ts`.
+  `E2E_LIVE_CHROME=1 npx --no-install playwright test e2e/chrome-without-asking.live.spec.ts`.
 When the turn, the session or the agent ends, or the window answers `ask`, it goes back to Claude
 Code, which then shows its own dialog, and the `PermissionRequest` hook reports it as before. An agent
 waiting with no `permissionAsk` is at its terminal's dialog: the mod did not load, or the question
@@ -2441,10 +2441,10 @@ an existing Hermes profile; a task cannot be created `scheduled`, nor moved from
 - **A note that could not be written**: the "Claimed by" and "Released by" comments, when the
   gateway refuses them, are said in the tool's answer, never dropped.
 - **Against a real Hermes**: `TARS_HERMES_TREE=<a Hermes source tree> TARS_HERMES_PYTHON=<its
-  python> npx vitest run __tests__/electron/services/kanban-hermes-live.test.ts`: two agents
+  python> npx --no-install vitest run __tests__/electron/services/kanban-hermes-live.test.ts`: two agents
   file, claim, report, finish, release and delete while the dispatcher ticks, and none of their
   tasks is spawned, promoted or listed for decomposition. Skipped where no Hermes is. In the
-  real app, with the same two variables: `npx playwright test e2e/kanban-hermes.live.spec.ts`
+  real app, with the same two variables: `npx --no-install playwright test e2e/kanban-hermes.live.spec.ts`
   (through `pw-slot.sh`). Each agent's own kanban server (`mcp-kanban/dist/bundle.js`, built
   first) runs with the identity Tars hands it; two agents of one project file, list, read,
   claim, report, finish (one with no summary), release, hand a task to each other and delete

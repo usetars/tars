@@ -47,7 +47,7 @@ jobs:
         run: |
           export electron_config_cache="$HOME/.cache/electron-download"
           for try in 1 2 3; do
-            npx install-electron && exit 0
+            npx --no-install install-electron && exit 0
             echo "Electron's download failed (try $try of 3), trying again in 30 s"
             sleep 30
           done

@@ -10,7 +10,7 @@
  *
  * So: the same sandboxed app, the same seeded fixture, no mask.
  *
- *   npx next dev -p 3100        (or let the e2e webServer be running)
+ *   npx --no-install next dev -p 3100        (or let the e2e webServer be running)
  *   node scripts/readme-shots.mjs                     # writes screenshots/
  *   README_SHOTS_DIR=/some/folder node scripts/readme-shots.mjs
  *   README_SHOTS_DASHBOARD=1 node scripts/readme-shots.mjs   # the Dashboard too

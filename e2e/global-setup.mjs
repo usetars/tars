@@ -27,8 +27,8 @@ export default async function globalSetup(config) {
     try { commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(); } catch { /* not a checkout */ }
     fs.writeFileSync(path.join(runDir, 'command.txt'), [
       `# commit ${commit}, ${new Date().toISOString()}`,
-      'npx tsc -p electron/tsconfig.json',
-      [...shaping, 'npx playwright', ...process.argv.slice(2)].join(' '),
+      'npx --no-install tsc -p electron/tsconfig.json',
+      [...shaping, 'npx --no-install playwright', ...process.argv.slice(2)].join(' '),
       '',
     ].join('\n'));
     console.log(`[e2e] run directory: ${runDir}`);

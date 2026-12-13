@@ -30,7 +30,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Artefacts in each test's output folder: agents.png, orchestrator-window.png,
  * code-panel.png, chat.png and values.json.
- * Reproduce: `E2E_PORT_OFFSET=80 npx playwright test e2e/project-names.spec.ts`
+ * Reproduce: `E2E_PORT_OFFSET=80 npx --no-install playwright test e2e/project-names.spec.ts`
  */
 
 let app: ElectronApplication;

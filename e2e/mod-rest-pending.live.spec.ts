@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/mod-rest-pending.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/mod-rest-pending.live.spec.ts
 //
 // What the state mod tells Tars at a Stop about the work an agent leaves waiting
 // inside its CLI (QA's gate of #322, run with the mod on): Claude Code hands the

@@ -1,4 +1,4 @@
-// Opt-in live E2E: E2E_LIVE=1 npx playwright test e2e/approve-everywhere.live.spec.ts
+// Opt-in live E2E: E2E_LIVE=1 npx --no-install playwright test e2e/approve-everywhere.live.spec.ts
 //
 // Every permission question allowable from the window (approve-everywhere.md, the owner's question of 10/11: "pourquoi
 // ouvrir le terminal et ne plutôt remplacer 'ask in terminal' par 'approve' ???"). A sandbox Tars, real Claude Code

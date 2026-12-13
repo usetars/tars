@@ -50,7 +50,7 @@ export default defineConfig({
       testMatch: /known-errors\.spec\.ts$/,
     },
     // The heap benches (e2e/*.bench.spec.ts), there only when asked for:
-    // TARS_HEAP_BENCH=1 npx playwright test --project=bench <file>.
+    // TARS_HEAP_BENCH=1 npx --no-install playwright test --project=bench <file>.
     ...(process.env.TARS_HEAP_BENCH === '1' ? [{ name: 'bench', testMatch: /\.bench\.spec\.ts$/ }] : []),
     // The CLI matrix (e2e/cli-matrix.spec.ts, and its live twin, opt-in on top),
     // there only when asked for: every CLI delegating to, messaging and hearing
@@ -65,7 +65,7 @@ export default defineConfig({
     // On the loopback only: the server runs with the runner's own HOME, and
     // src/app/api/claude/sessions reads ~/.claude/projects from it. Unless told
     // otherwise, next dev listens on every interface.
-    command: `npx next dev -H 127.0.0.1 -p ${DEV_PORT}`,
+    command: `npx --no-install next dev -H 127.0.0.1 -p ${DEV_PORT}`,
     url: `http://localhost:${DEV_PORT}`,
     reuseExistingServer: true,
     // The first request compiles the dashboard, in whatever the machine has to

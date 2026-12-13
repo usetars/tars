@@ -254,7 +254,7 @@ for (const newInterface of [false, true]) {
         '',
       ].join('\n'));
       for (const f of ['fake-cli.jsonl', 'fake-codex.jsonl']) if (fs.existsSync(path.join(home, f))) fs.copyFileSync(path.join(home, f), path.join(out, f));
-      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_TRACE=on npx playwright test e2e/cli-matrix.spec.ts\n`);
+      fs.writeFileSync(path.join(out, 'reproduce.txt'), `npx --no-install tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build) && E2E_TRACE=on npx --no-install playwright test e2e/cli-matrix.spec.ts\n`);
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(1_500);
       await stepShot(page, newInterface ? 'cli-matrix-agents-after-new-interface' : 'cli-matrix-agents-after');

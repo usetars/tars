@@ -5,6 +5,6 @@
 import { spawn } from 'node:child_process';
 import { npmCommand } from '../scripts/npm-command.mjs';
 
-const npx = npmCommand('npx', ['playwright', 'test', '--project=matrix', ...process.argv.slice(2)]);
+const npx = npmCommand('npx', ['--no-install', 'playwright', 'test', '--project=matrix', ...process.argv.slice(2)]);
 const child = spawn(npx.command, npx.args, { stdio: 'inherit', env: { ...process.env, E2E_MATRIX: '1' } });
 child.on('close', (code) => process.exit(code ?? 1));

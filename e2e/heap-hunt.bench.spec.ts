@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * HEAP_HUNT_MINUTES sets the length (default 16).
  *
  * Out of every suite (playwright.config.ts): run on purpose with
- * `HEAP_HUNT_OUT=<dir> TARS_HEAP_BENCH=1 npx playwright test --project=bench e2e/heap-hunt.bench.spec.ts`.
+ * `HEAP_HUNT_OUT=<dir> TARS_HEAP_BENCH=1 npx --no-install playwright test --project=bench e2e/heap-hunt.bench.spec.ts`.
  */
 
 const HOOKS = path.resolve('hooks');

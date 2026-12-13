@@ -191,7 +191,7 @@ Never the other way round. Do not "build it then draw it". If a surface is new, 
 | Download link | `landing/src/app/api/download/route.ts` | It resolves the latest GitHub release at request time, so it needs **no edit**, but a new version is only downloadable once it has actually been published, and publishing goes through `npm run release`, never `gh release create` by hand. Check `gh release list --repo usetars/tars` before claiming a version is available |
 | The docs that are now wrong | `README.md`, `SPECS.md`, `OPERATIONS.md`, `DESIGN.md` | Whichever ones the change falsified. A version number in the Tech Stack table, a file path in the structure tree, a limitation in §13 that is no longer true |
 | No em dashes | everywhere | `—` and `–` never appear in anything a user reads: interface copy, the changelog, the agent prompts Tars writes, the landing page, or the repo's own documents. JeanBrasse has asked for this twice. Rewrite the sentence rather than swapping in ` - ` every time. The one exception is the `next dev` block at the tail of this file, which is regenerated on every run |
-| Screenshots | `screenshots/` | If a surface changed. They come from `npx playwright test --update-snapshots`, which photographs the real app against a seeded sandbox, never hand-made or reused from an older UI |
+| Screenshots | `screenshots/` | If a surface changed. They come from `npx --no-install playwright test --update-snapshots`, which photographs the real app against a seeded sandbox, never hand-made or reused from an older UI |
 
 **Draw through the `pen` CLI, not the `pencil` MCP tools.** Measured on 2026-09-11: the
 MCP server is launched `--app desktop`, so it is bound to whatever document the Pen window
@@ -255,8 +255,8 @@ Nothing is complete until all of these pass. Run them from the repo root on Node
 
 ```bash
 nvm use                                  # 22, per .nvmrc
-npx tsc --noEmit                         # renderer + shared
-npx tsc -p electron/tsconfig.json        # main process (also emits electron/dist, needed by e2e)
+npx --no-install tsc --noEmit            # renderer + shared
+npx --no-install tsc -p electron/tsconfig.json  # main process (also emits electron/dist, needed by e2e)
 npm test                                 # vitest, __tests__/**/*.test.ts
 npm run lint                             # eslint
 npm run lint:design                      # radius / shadows / gradients / raw palette / hex
@@ -264,6 +264,8 @@ npm run check:names                      # no private name, from the list outsid
 npm run e2e:guard                        # every inventory page is covered by the manifest
 npm run e2e                              # Playwright drives the real Electron app, 43 surfaces
 ```
+
+Every `npx` in the repository's scripts, workflows, specs and documents is `npx --no-install <tool>`, through `scripts/npm-command.mjs` when a script spawns it: a tool missing from `node_modules` then fails the command, where a bare `npx` fetches and runs whatever package of that name the registry holds, with the caller's environment (2026-12-14, a bare `npx pen` on the VM ran the npm package `pen` with a secret in its environment). Never `npx -y`, `pnpm dlx` or `bunx` of an unpinned name. A test under `__tests__/scripts/` refuses one.
 
 `npm run e2e` boots Electron in a sandbox through `launchSandboxed` (`e2e/fixture.mjs`). `HOME` pointed at a temp dir moves `~/.tars` and `~/.claude` and nothing else: Electron finds its profile through macOS, so until 2026-09-16 every run opened `~/Library/Application Support/tars`, the installed Tars's own profile. `--user-data-dir` and `CFFIXED_USER_HOME` move it now, and the launch fails if the app reports any of its folders outside the sandbox. It asserts zero uncaught page errors per surface as well as the screenshot. Re-run `tsc -p electron/tsconfig.json` before it or you test a stale main process. `npm test` runs in a throwaway `HOME` too (`__tests__/setup/home-isolation.ts`), and fails a file that writes into the real one.
 
