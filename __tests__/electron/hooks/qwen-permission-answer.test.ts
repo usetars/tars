@@ -56,8 +56,9 @@
  * Q1. Held past qwen's limit. Tars holds a qwen question at most 50 s (not `permissionAskMinutes`), and at 50 s
  *     refuses it with a reason the model reads: the user did not answer in time, it may ask again later or do
  *     otherwise; never "refused by the user" (the orchestrator's decision, 13/12). The words are Design-3's frame
- *     6.148 "ask-expired" (design/full-b/work3/asm/ch6_asks.pen): the window shows "50 s · qwen stops waiting at
- *     60 s", and the reason reads "Denied: no answer from the user within 50 s.", followed by what the model may do
+ *     6.148 "ask-expired" (design/full-b/work3/asm/ch6_asks.pen, clean at the design reviewer, 13/12; it goes into
+ *     design/tars-redesign.pen with 3.0.0's frames): the window shows "expired 0:50" and "limit · 50 s · qwen stops
+ *     waiting at 60 s", and the reason reads "Denied: no answer from the user within 50 s.", followed by what the model may do
  *     (ask again later, or do otherwise). Never a hold that outlives the hook, and nothing falls into qwen's dialog
  *     in the terminal.
  * Q2. The legacy millisecond trap. Tars writes the hook's `timeout` in seconds, under 1000 (qwen reads 1000 or
