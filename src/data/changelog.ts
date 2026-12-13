@@ -15,6 +15,8 @@ export const CHANGELOG: Release[] = [
       'Those agents are now told to go on without asking on work they can undo, and to send back to whoever handed them the task, instead of doing it, an action their brief does not cover that deletes, publishes or reaches outside your machine (a force push, a merge, a release, a post). They are told not to ask you any more often than before.',
       'Agents are told to keep in their memory what will help later sessions, and to delete a note as soon as it becomes wrong, instead of saving every correction as a standing rule.',
       'Agents can run on Google\'s Antigravity CLI (agy). Sign in with your Google account in the agent\'s terminal the first time: Tars types nothing there while agy shows its sign-in. Tars reads a task\'s report, the tokens it used and their cost from agy\'s own transcript, and puts an agy agent to sleep after 30 minutes at rest and wakes it on its own conversation, as it does the others. All of this was checked against agy 1.5.27 without a Google account; a signed-in session is still to be tried.',
+      'An Antigravity agent signed in with a Google account is offered only the models that account runs, read from agy itself. A model the account does not run is refused when it is set, and never passed at a start: agy starts on its own choice, and the agent\'s output says which model was refused. Without a sign-in, or with an API key, agy lists no models, and the window keeps its own list.',
+      'A task delegated to an agent whose CLI exits as it starts now fails within seconds, saying what the CLI wrote, where it used to wait 15 minutes for a turn that would never begin.',
     ],
   },
   {
