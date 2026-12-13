@@ -2,6 +2,7 @@ import type { AgentProvider, AppSettings, AgentPermissionMode, AgentEffort } fro
 import { loadSettingsWithSecrets } from '../services/settings-secrets';
 import { updatesOffEnv } from './updates-off';
 import { shellQuote } from '../utils/shell-quote';
+import { approvalsAsHeld } from '../services/endpoint-approvals';
 
 /**
  * Synchronously read the persisted app settings. Providers use this in
@@ -9,8 +10,9 @@ import { shellQuote } from '../utils/shell-quote';
  * initAgentPty and the automation handlers already use).
  */
 export function readAppSettingsFromDisk(): Partial<AppSettings> {
-  // With their secrets, from ~/.tars-private (services/settings-secrets.ts).
-  return loadSettingsWithSecrets();
+  // With their secrets, from ~/.tars-private (services/settings-secrets.ts), and each endpoint's approval held to the
+  // owner's own record there (services/endpoint-approvals.ts): the file alone approves nothing.
+  return approvalsAsHeld(loadSettingsWithSecrets());
 }
 
 /**

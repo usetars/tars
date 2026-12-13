@@ -103,7 +103,10 @@ export interface ProbeEnd {
  * `<binary> <args>`, run so that the quit ends it, in a process group of its own, ended whole at its time and at
  * the quit. Resolves with how it ended; rejects when it could not be started, did not answer in `timeoutMs`, was
  * ended by the quit, or was asked for during it (`what` names it then). Also what codex is asked at an agent's
- * launch (providers/codex-cli.ts, BAC-670: two `codex login status` outlived the quit on Linux).
+ * launch (providers/codex-cli.ts, BAC-670: two `codex login status` outlived the quit on Linux). `cwd`: the folder it
+ * runs in. Without one it runs in Tars's own (`/` packaged on macOS, the install folder on Windows, the home from a
+ * Linux desktop entry), where a CLI that reads or writes relative to its working folder touches the owner's folders:
+ * a probe that must not (the traces' harness version) gives its throwaway folder.
  */
 export function probeCli(
   binary: string,
@@ -111,6 +114,7 @@ export function probeCli(
   env: NodeJS.ProcessEnv,
   timeoutMs: number,
   what: string,
+  cwd?: string,
 ): Promise<ProbeEnd> {
   try {
     refuseWhileQuitting(what);
@@ -128,7 +132,7 @@ export function probeCli(
     // the binary alone would leave what it started running. Not on Windows,
     // where it would open a console of its own and taskkill ends the tree.
     const child = spawn(cli.file, [...cli.prefixArgs, ...args], {
-      env, detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
+      env, ...(cwd ? { cwd } : {}), detached: process.platform !== 'win32', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
     });
     const release = holdForQuit(child);
     let stdout = '';
@@ -152,12 +156,14 @@ export function probeCli(
   });
 }
 
+/** `cwd`: the folder the probe runs in (probeCli). */
 export async function probeVersion(
   binary: string,
   env: NodeJS.ProcessEnv,
   timeoutMs = 8000,
+  cwd?: string,
 ): Promise<{ stdout: string; stderr: string }> {
-  const { code, signal, stdout, stderr } = await probeCli(binary, ['--version'], env, timeoutMs, 'version probe');
+  const { code, signal, stdout, stderr } = await probeCli(binary, ['--version'], env, timeoutMs, 'version probe', cwd);
   if (code === 0) return { stdout, stderr };
   throw new Error(`${binary} --version ${signal ? `was ended by ${signal}` : `exited with ${code}`}${stderr ? `: ${stderr.trim()}` : ''}`);
 }

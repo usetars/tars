@@ -138,13 +138,20 @@ export interface SafeGitOptions {
   env?: GitEnv;
   maxBuffer?: number;
   timeout?: number;
+  /** How stdout is decoded (utf8 by default); latin1 keeps every byte, for a blob read back as a Buffer. */
+  encoding?: BufferEncoding;
 }
 
 /** git, asynchronously, with no program of the repository's: what execFile('git', ...) promisified gave. */
 export async function safeGit(cwd: string, args: string[], opts: SafeGitOptions = {}): Promise<{ stdout: string; stderr: string }> {
   const env = safeGitEnv(process.env, opts.env);
+  // The bound is held-exec's (core/held-exec.ts), not execFile's own `timeout`, which cut git's output off at its time
+  // and handed back a git that exited 0 then (it was ending as the bound fell, or it was told to stop and stopped
+  // cleanly) as a success with its output lost. Past its time the call fails, whatever git exits with, what it wrote
+  // kept, and git and what it started are ended whole (G12).
+  const bound = opts.timeout ?? 30_000;
   const call = (argv: string[], o: ExecFileOptions = {}) => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-    execFileHeld(gitCommand(), argv, { cwd, env, encoding: 'utf8', maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, timeout: opts.timeout ?? 30_000, windowsHide: true, ...o }, (err, stdout, stderr) => {
+    execFileHeld(gitCommand(), argv, { cwd, env, encoding: opts.encoding ?? 'utf8', maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, timeout: bound, windowsHide: true, ...o }, (err, stdout, stderr) => {
       if (err) reject(Object.assign(err, { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }));
       else resolve({ stdout: String(stdout), stderr: String(stderr) });
     });
