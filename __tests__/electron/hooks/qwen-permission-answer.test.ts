@@ -34,13 +34,25 @@
  *     budget, an answer that is not JSON, a decision that is not allow or deny, `pending` at the last ask: the hook
  *     prints a deny with a reason the model reads (Tars could not ask), never allow, and never nothing, since a
  *     silent hook lets a project hook's allow run the command (r11). jq or curl missing: the same deny, written
- *     without them.
+ *     without them. And the hook itself never falls silent (the Audit's B on #909):
+ *     - its stdout is exactly one JSON object on every path; the status post, curl and anything else go to stderr;
+ *     - that JSON stays valid for any reason (quotes, a newline, a backslash, non-ASCII), built without jq;
+ *     - it keeps its own clock: at 50 s from its start it prints the deny and exits, a request to Tars still open
+ *       or not, so qwen (about 60 s) never kills it silent.
  * F6. An agent's forged answer accepted. No API route takes an answer: only the window answers (as for
  *     claude). An agent's shell posting to /api/hooks/permission only asks, under its own agent's id, and its
  *     token names no other agent (the existing 403). What stays open, and goes into SECURITY.md as a convenience,
  *     not a boundary: the agent's own process can write Tars's qwen settings files under ~/.tars. The project's
  *     `.qwen/settings.json` hooks also run (r11): a project hook's allow never wins over Tars's deny, and Tars's
- *     hook is never silent on the path it answers (F5, Q1), so it never wins over a pending question either.
+ *     hook is never silent on the path it answers (F5, Q1, Q6, Q7), so it never wins over a pending question.
+ * F7. The project skips the question (r12, r12b). A project PreToolUse allow and the project's approval keys skip
+ *     nothing (measured). A project `tools.allowed` or `permissions.allow` naming a tool runs it with no question:
+ *     Tars's per-agent file pins `tools.allowed: []` and puts every tool that asks in `permissions.ask` (ask beats
+ *     allow; `*` does not work, each tool named). What cannot be pinned is said in the plan and SECURITY.md.
+ * F8. Tars's qwen settings out of the agents' reach (the Audit's D, its own PR to main first): the hook table built
+ *     by code, never read back from ~/.tars/qwen-code/hooks.json; each agent's file in the app's userData, fresh at
+ *     each launch, 0444, a link replaced and never followed; QWEN_CODE_SYSTEM_SETTINGS_PATH there; ~/.tars no longer
+ *     in qwen's --include-directories. #909 rests on that PR.
  * Q1. Held past qwen's limit. Tars holds a qwen question at most 50 s (not `permissionAskMinutes`), and at 50 s
  *     refuses it with a reason the model reads: the user did not answer in time, it may ask again later or do
  *     otherwise; never "refused by the user" (the orchestrator's decision, 13/12). The window shows it expired at
@@ -48,16 +60,21 @@
  *     the hook, and nothing falls into qwen's dialog in the terminal.
  * Q2. The legacy millisecond trap. Tars writes the hook's `timeout` in seconds, under 1000 (qwen reads 1000 or
  *     more as milliseconds: 660 would be 0.66 s, r9), above the 50 s hold.
- * Q3. A qwen older than 0.25.2, the only version measured: the hook keeps today's behaviour (the agent shown
- *     waiting, qwen's dialog asks). The version is the one qwen hands its hooks (QWEN_CODE_STARTUP_VERSION).
+ * Q3. A qwen outside the measured range (Q9): the hook keeps today's behaviour (the agent shown waiting, qwen's
+ *     dialog asks), silent as today, which SECURITY.md says. The version is the one qwen hands its hooks (QWEN_CODE_STARTUP_VERSION).
  * Q4. Windows. Today's behaviour (status only, qwen's dialog) until the hook's Windows form is run: no ask goes to
  *     Tars from win32.
  * Q5. A session that is not the agent's current one, a stopped agent, a missing agent id: Tars answers `ask`, and
  *     the hook writes a deny with a reason, never nothing (F5).
  * Q6. A file tool asked without its content (qwen's write_file, edit, replace): never allowable in the window, as
- *     for claude's file tools; held and refused for an agent in bypass, back to qwen's dialog for any other.
- * Q7. A second question while one is held for the same agent (parallel calls): the first goes back to qwen's
- *     dialog (`ask`), never allowed by the answer to the second.
+ *     for claude's file tools; the hook prints a deny with a reason ("Tars could not show this file change
+ *     whole"), never back to qwen's dialog, which is a silence (the Audit's A).
+ * Q7. A second question while one is held for the same agent (parallel calls): the earlier one is refused with a
+ *     reason ("another question of this agent is waiting; ask again"), never allowed by the answer to the second,
+ *     never back to qwen's dialog (the Audit's A).
+ * Q9. The version range: the answer path only for the qwen versions where r9c's 60 s and r11/r12's rules were
+ *     measured (0.25.2 today): a ceiling as well as the floor, today's behaviour outside it (the Audit's E). Each
+ *     version added later gets those runs first, a line in the CLI matrix.
  * Q8. An answer from the window for a question it never showed whole (a field cut): refused, never allowed.
  */
 import { describe, it } from 'vitest';
@@ -74,7 +91,12 @@ describe('qwen-code permission questions answered in the window', () => {
   it.todo('Q3 a qwen older than 0.25.2 keeps the dialog');
   it.todo('Q4 on win32 no ask goes to Tars');
   it.todo('Q5 a foreign session, a stopped or unknown agent gets a deny, never nothing');
-  it.todo('Q6 a qwen file tool without its content is never allowable');
-  it.todo('Q7 a second question sends the first back to the dialog');
+  it.todo('Q6 a qwen file tool without its content is refused with a reason, never back to the dialog');
+  it.todo('Q7 a second question refuses the first with a reason, never back to the dialog');
   it.todo('Q8 a window answer about a question shown cut is never allow');
+  it.todo('B1 the hook stdout is exactly one JSON object on every path');
+  it.todo('B2 the deny stays valid JSON for quotes, newlines, backslashes and non-ASCII, without jq');
+  it.todo('B3 the hook prints its deny at 50 s from its start, Tars still silent');
+  it.todo('F7 the agent file pins tools.allowed empty and names every asking tool in permissions.ask');
+  it.todo('Q9 outside the measured versions the hook keeps today behaviour');
 });
