@@ -104,14 +104,14 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
     }
   }
 
-  // Who uses it, looked at again with nothing awaited before git runs: an agent may have come to work in it while its
-  // terminal ended and its work was saved (T3 Code's #49599).
-  if (agent?.worktreePath && agent?.branchName && !worktreeKept) worktreeKept = keptForUsers(agent.worktreePath);
-
   // Its worktree, by a git of its own (BAC-647): Delete waits for it a moment, and past that answers while it goes on.
+  // Who uses it is looked at again right before that git starts, with nothing awaited between (BAC-648): an agent may
+  // have come to work in it while its terminal ended, its work was saved, or git read the repository's filters (T3
+  // Code's #49599).
   let worktreeRemoving: string | undefined;
   if (agent?.worktreePath && agent?.branchName && !worktreeKept) {
-    const removal = removeWorktree(agent.projectPath, agent.worktreePath);
+    const folder = agent.worktreePath;
+    const removal = removeWorktree(agent.projectPath, folder, () => keptForUsers(folder));
     let timer: NodeJS.Timeout | undefined;
     const ended = await Promise.race([removal, new Promise<'later'>(r => { timer = setTimeout(() => r('later'), REMOVAL_WAIT_MS); })]);
     clearTimeout(timer);
@@ -164,16 +164,18 @@ export function worktreeBeingRemoved(folder: string): boolean {
  * `git worktree remove --force`, in a process group of its own (safeGitDetached): a quit of Tars, or a signal to its
  * group, does not stop it halfway, so a worktree is never left half deleted by Tars going. Never rejects: why the
  * folder was kept, or nothing. On Windows a file another program holds open cannot be deleted: git says so, and its
- * reason is the one said, the folder kept with what could not go.
+ * reason is the one said, the folder kept with what could not go. `lastLook` is asked right before git starts (who
+ * uses the folder, BAC-648): its reason keeps the folder, and git is never started.
  */
-async function removeWorktree(projectPath: string, folder: string): Promise<{ kept?: string }> {
+async function removeWorktree(projectPath: string, folder: string, lastLook: () => string | undefined): Promise<{ kept?: string }> {
   const key = pathKey(path.resolve(folder));
   removing.add(key);
   try {
     console.log(`Removing worktree at ${folder}`);
     // argv, not a shell string (an apostrophe in the project path once made this fail silently), in the C locale:
     // gitRefusal reads git's "fatal:", which a translated git would not write.
-    const { code, stderr } = await safeGitDetached(projectPath, ['worktree', 'remove', folder, '--force'], { env: { LC_ALL: 'C' } });
+    const { code, stderr, refused } = await safeGitDetached(projectPath, ['worktree', 'remove', folder, '--force'], { env: { LC_ALL: 'C' }, lastLook });
+    if (refused) return { kept: refused };
     if (code === 0) {
       console.log('Worktree removed successfully');
       return {};

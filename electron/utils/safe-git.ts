@@ -159,14 +159,22 @@ export async function safeGit(cwd: string, args: string[], opts: SafeGitOptions 
 /**
  * git, the same way, in a process group of its own (a console group on Windows) and with no time limit: what must
  * finish even if Tars quits or its group is signalled halfway, a worktree's removal (core/agent-remove.ts). It never
- * rejects: its exit code (null when a signal ended it) and its stderr.
+ * rejects: its exit code (null when a signal ended it) and its stderr. `lastLook` is asked right before git starts,
+ * once the filters are read, with nothing awaited between: a reason it gives starts nothing and comes back as
+ * `refused` (who uses the worktree, BAC-648: an agent could come to work in it while the filters were read).
  */
-export async function safeGitDetached(cwd: string, args: string[], opts: Pick<SafeGitOptions, 'env'> = {}): Promise<{ code: number | null; stderr: string }> {
+export async function safeGitDetached(
+  cwd: string,
+  args: string[],
+  opts: Pick<SafeGitOptions, 'env'> & { lastLook?: () => string | undefined } = {},
+): Promise<{ code: number | null; stderr: string; refused?: string }> {
   const env = safeGitEnv(process.env, opts.env);
   let filters: string[] = [];
   if (needsFilters(args)) {
-    filters = await safeGit(cwd, [...LOOKUP], opts).then((r) => filterOverrides(r.stdout), () => []);
+    filters = await safeGit(cwd, [...LOOKUP], { env: opts.env }).then((r) => filterOverrides(r.stdout), () => []);
   }
+  const refused = opts.lastLook?.();
+  if (refused) return { code: null, stderr: '', refused };
   return new Promise((resolve) => {
     let stderr = '';
     const child = spawn(gitCommand(), argvOf(args, filters), { cwd, env, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
