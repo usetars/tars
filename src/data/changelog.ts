@@ -31,6 +31,7 @@ export const CHANGELOG: Release[] = [
       'A build an agent runs no longer signs itself with your Developer ID because it found it in your keychain: Tars tells every agent\'s tools not to look for one. Only the release build signs. It prevents the accident, it is not a lock: the key on a hardware token will be.',
       'A release of Tars now carries native code only from the two libraries it runs, better-sqlite3 and node-pty, and the release check refuses any other: next\'s compiler and the sharp image library, which only Tars\'s build uses, are no longer in the app.',
       'A Gemini CLI started from inside another agent\'s terminal no longer takes that agent\'s session: its hooks now name the gemini that runs them, and that agent goes on being heard.',
+      'Agents no longer get Claude Code\'s own computer use, the tool that lets Claude see your whole screen and click and type on it. If you had turned it on in Claude Code, your agents in Tars lose it: it would have acted on your screen with nothing of Tars asking you first, and Tars\'s own way to let an agent use the computer is still being built.',
     ],
   },
   {
