@@ -7,6 +7,13 @@ import { installerAssetFor, offersUpdate } from '../platform';
 autoUpdater.autoDownload = false;
 // Install on next quit after download completes
 autoUpdater.autoInstallOnAppQuit = true;
+// The app's latest release only, never a prerelease, whatever the app's own version. electron-updater turns
+// allowPrerelease on by itself for an app whose version is a prerelease (AppUpdater.js), and then reads GitHub's feed
+// of releases instead of /releases/latest: an x.y.z-0 build took the feed's first entry, and from 3.0.0 that is the
+// engine's prerelease engine-latest, in the same repository (the Audit's note, reports/server/CT-REVIEW-TARS.md). Tars
+// publishes no prerelease of the app (scripts/release.mjs: v<x.y.z>, as the latest). The fallback below and the
+// site's download link read /releases/latest too.
+autoUpdater.allowPrerelease = false;
 
 export function initAutoUpdater(getMainWindow: () => BrowserWindow | null) {
   autoUpdater.on('update-available', (info: UpdateInfo) => {
