@@ -31,6 +31,9 @@ import { app } from 'electron';
  *   ui/utils/updateCheck.ts:60) and general.enableAutoUpdate (the install, utils/handleAutoUpdate.ts:137-139), in a
  *   system settings file of Tars's that GEMINI_CLI_SYSTEM_SETTINGS_PATH names (config/settings.ts:124-127), which
  *   gemini applies over the user's and the project's (settings.ts:291-306). Below, geminiUpdatesOffEnv.
+ * - agy: AGY_CLI_DISABLE_AUTO_UPDATE=true. Closed source and undocumented: the variable and "Auto-update disabled via
+ *   environment variable %s" are in the strings of its binary, and on 1.5.27 "true" stopped it (that line logged, no
+ *   check written) where "1" did not (the project's reports/antigravity/MEASURE.md). No config key or flag for it.
  * - qwen: general.enableAutoUpdate false, in the settings file of Tars's each agent runs with (services/qwen-code.ts).
  * - codex: `-c check_for_update_on_startup=false` on its command line (codex-provider.ts, #863).
  */
@@ -40,6 +43,7 @@ const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> 
   pi: () => ({ PI_SKIP_VERSION_CHECK: '1' }),
   grok: () => ({ GROK_DISABLE_AUTOUPDATER: '1' }),
   amp: () => ({ AMP_SKIP_UPDATE_CHECK: '1' }),
+  agy: () => ({ AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }),
   gemini: (notes) => geminiUpdatesOffEnv({ notes }),
 };
 

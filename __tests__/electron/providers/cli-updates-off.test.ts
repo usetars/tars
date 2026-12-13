@@ -25,16 +25,22 @@ import * as path from 'node:path';
  *             general.enableAutoUpdateNotification: false   updateCheck.ts:60; no variable turns it off, so a
  *             in a system settings file of Tars's, named   file of Tars's named by GEMINI_CLI_SYSTEM_SETTINGS_PATH
  *             by GEMINI_CLI_SYSTEM_SETTINGS_PATH           (settings.ts:124-127), applied over the user's (291-306)
+ *   agy       AGY_CLI_DISABLE_AUTO_UPDATE=true             closed source: the strings of its binary (the variable,
+ *                                                          "Auto-update disabled via environment variable %s"), and
+ *                                                          measured on 1.5.27: "true" stops it, "1" does not.
+ *                                                          Undocumented. No config key or flag in the strings
  *
  * How it fails, written before the code:
  *  1. A CLI Tars starts keeps its updater on: nothing in its environment turns it off (gemini, opencode, pi and grok
  *     on main). Its check at start draws an update screen or a notice a key reaches, or installs a new version into
  *     the user's global prefix from an agent's terminal.
  *  2. The switch is a name or a value the CLI does not read: opencode reads "1" or "true" only, grok refuses "0",
- *     "false", "off" and "no", pi takes any non-empty value, gemini reads its settings and no variable.
+ *     "false", "off" and "no", pi takes any non-empty value, gemini reads its settings and no variable, agy reads
+ *     "true" and not "1" (measured).
  *  3. The switch reaches one spawn path and not the other: initAgentPty (the window, a restore) or spawnAgentSession
  *     (every delegation, /message, /start). DISABLE_AUTOUPDATER shipped on one of the two once.
- *  4. The user's shell exports the opposite (OPENCODE_DISABLE_AUTOUPDATE=0, GROK_DISABLE_AUTOUPDATER=off) and wins.
+ *  4. The user's shell exports the opposite (OPENCODE_DISABLE_AUTOUPDATE=0, GROK_DISABLE_AUTOUPDATER=off,
+ *     AGY_CLI_DISABLE_AUTO_UPDATE=1, which agy does not read) and wins.
  *  5. The switch is written into the user's own configuration (~/.gemini/settings.json, opencode.json,
  *     ~/.grok/config.toml), so the CLI stops updating in the user's own terminals too. Per process only.
  *  6. The administrator's lockdown is taken instead, which also refuses an update the user types (`claude update`,
@@ -46,7 +52,8 @@ import * as path from 'node:path';
  *  9. gemini: a Tars started from a gemini agent's terminal inherits the path of Tars's own file, and reads it as an
  *     administrator's: Tars's own file is never an administrator's.
  * 10. A CLI Tars learns to start later comes in with its updater on: every binary the registry starts is classified
- *     below, by hand, and a new one fails here until it says what turns its updater off.
+ *     below, by hand, and a new one fails here until it says what turns its updater off. agy came in that way (#871
+ *     left its updater on, while its switch was known): it gets its own.
  * 11. Another CLI's switch, given to a binary that does not read it, passes for coverage: each binary gets its own.
  * 12. gemini: Tars's system settings file sits where any agent can write (~/.tars is in every agent's --add-dir) and
  *     goes over every setting of every gemini agent: one agent changes them all, their sandbox or their approvals
@@ -99,6 +106,11 @@ vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() })
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
 vi.mock('../../../electron/services/tasmania-client', () => ({ getTasmaniaStatus: vi.fn(async () => ({ status: 'stopped' })) }));
 vi.mock('../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn(() => '/usr/bin') }));
+// An agy launch first asks `agy models`: never the real agy of the machine running the suite.
+vi.mock('../../../electron/providers/agy-models', async (load) => ({
+  ...(await load<typeof import('../../../electron/providers/agy-models')>()),
+  agyAccountModels: vi.fn(async () => []),
+}));
 
 import { managedCliEnv } from '../../../electron/providers/cli-provider';
 import * as updatesOff from '../../../electron/providers/updates-off';
@@ -117,6 +129,7 @@ const READS: Record<string, (env: Record<string, string | undefined>) => boolean
   pi: (env) => !!env.PI_SKIP_VERSION_CHECK,
   grok: (env) => env.GROK_DISABLE_AUTOUPDATER !== undefined && !['', '0', 'false', 'off', 'no'].includes(env.GROK_DISABLE_AUTOUPDATER.trim().toLowerCase()),
   amp: (env) => env.AMP_SKIP_UPDATE_CHECK === '1',
+  agy: (env) => env.AGY_CLI_DISABLE_AUTO_UPDATE === 'true',
 };
 
 /**
@@ -132,11 +145,11 @@ const WHERE: Record<string, string> = {
   gemini: 'a system settings file of Tars\'s',
   qwen: 'its settings file of Tars\'s (qwen-code.ts)',
   codex: 'its command line (#863)',
-  agy: 'nothing: Tars leaves agy\'s updater on (SPECS, the Antigravity CLI, #871), which AGY_CLI_DISABLE_AUTO_UPDATE=true would stop (measured, undocumented); to decide',
+  agy: 'env',
 };
 
 /** Variables these tests make claims about: an agent's terminal running the suite may hand them down. */
-const AMBIENT = ['DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'OPENCODE_DISABLE_AUTOUPDATE', 'PI_SKIP_VERSION_CHECK', 'PI_OFFLINE', 'GROK_DISABLE_AUTOUPDATER', 'AMP_SKIP_UPDATE_CHECK', 'GEMINI_CLI_SYSTEM_SETTINGS_PATH', 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH'];
+const AMBIENT = ['DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'OPENCODE_DISABLE_AUTOUPDATE', 'PI_SKIP_VERSION_CHECK', 'PI_OFFLINE', 'GROK_DISABLE_AUTOUPDATER', 'AMP_SKIP_UPDATE_CHECK', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'GEMINI_CLI_SYSTEM_SETTINGS_PATH', 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH'];
 let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   spawnCalls.length = 0;
@@ -288,23 +301,27 @@ describe('gemini: the file is Tars\'s alone, whatever an agent did to it (13)', 
 });
 
 describe('it reaches the process, whoever starts it and whatever the shell says (3, 4)', () => {
-  it('the window\'s and a restore\'s path: an opencode, a pi and a grok agent start with their switches', async () => {
-    for (const provider of ['opencode', 'pi', 'grok'] as const) {
+  it('the window\'s and a restore\'s path: an opencode, a pi, a grok and an agy agent start with their switches', async () => {
+    for (const provider of ['opencode', 'pi', 'grok', 'antigravity'] as const) {
       await initAgentPty(agent({ id: `w-${provider}`, provider }), null, vi.fn(), vi.fn());
     }
-    expect(spawnCalls.length).toBe(3);
+    expect(spawnCalls.length).toBe(4);
     expect(READS.opencode(spawnCalls[0].env)).toBe(true);
     expect(READS.pi(spawnCalls[1].env)).toBe(true);
     expect(READS.grok(spawnCalls[2].env)).toBe(true);
+    expect(READS.agy(spawnCalls[3].env), spawnCalls[3].env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe(true);
   });
 
   it('a shell that exports the opposite does not win (4)', async () => {
     process.env.OPENCODE_DISABLE_AUTOUPDATE = '0';
     process.env.GROK_DISABLE_AUTOUPDATER = 'off';
+    process.env.AGY_CLI_DISABLE_AUTO_UPDATE = '1';
     await initAgentPty(agent({ id: 'w-oc', provider: 'opencode' }), null, vi.fn(), vi.fn());
     await initAgentPty(agent({ id: 'w-grok', provider: 'grok' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'w-agy', provider: 'antigravity' }), null, vi.fn(), vi.fn());
     expect(READS.opencode(spawnCalls[0].env), spawnCalls[0].env.OPENCODE_DISABLE_AUTOUPDATE).toBe(true);
     expect(READS.grok(spawnCalls[1].env), spawnCalls[1].env.GROK_DISABLE_AUTOUPDATER).toBe(true);
+    expect(READS.agy(spawnCalls[2].env), spawnCalls[2].env.AGY_CLI_DISABLE_AUTO_UPDATE).toBe(true);
   });
 
   it('a gemini agent starts with Tars\'s system settings file, or its administrator\'s', async () => {
