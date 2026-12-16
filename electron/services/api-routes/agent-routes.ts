@@ -40,7 +40,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
-import { agentGuideSection, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
+import { agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -75,6 +75,7 @@ import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/age
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
 import { envelopeValue } from '../../utils/envelope-value';
+import { agentWritten, selfOrderRefusal, sharedNameText, teamOf, unknownAgentText } from '../../core/agent-names';
 import { replyTargetOf } from '../../core/reply-target';
 import { oneTaskQueue, neverStarted, workerOrderRefusal, workerStopRefusal, isReportTo, noteFrom, behindText, unknownTaskText, terminalTurnOf, holdsMessages, type Busy, type QueuedTask } from '../../core/one-task';
 import { chatIdentityOf, chatOfAsker, orchestratorMoved } from '../../core/chat-identity';
@@ -691,6 +692,33 @@ function visibleAgent(req: RouteRequest): AgentStatus | undefined {
   const agent = agents.get(req.params.id);
   const caller = callerProject(req);
   return agent && (!caller || agent.projectPath === caller) ? agent : undefined;
+}
+
+/** The agent whose token made this call. Its project is the caller's: never one the call declares. */
+function callerAgent(req: RouteRequest): AgentStatus | undefined {
+  const callerId = resolveCallerId(req);
+  return callerId ? agents.get(callerId) : undefined;
+}
+
+/** The id, name or word in the address as it was written: a name goes in encoded. What does not decode names nobody. */
+function writtenId(req: RouteRequest): string {
+  try { return decodeURIComponent(req.params.id); } catch { return req.params.id; }
+}
+
+/** The one refusal of an agent that is not there, or that the caller may not see: its own team, with the ids (core/agent-names.ts). */
+function refuseUnknown(req: RouteRequest, sendJson: SendJson): void {
+  const caller = callerAgent(req);
+  sendJson({ error: unknownAgentText(caller, caller ? teamOf(caller, agents) : []) }, 404);
+}
+
+/** A name two agents of the caller's project have: refused, never chosen between. */
+function refuseShared(shared: AgentStatus[], sendJson: SendJson): void {
+  sendJson({ error: sharedNameText(shared), code: 'name_is_shared' }, 409);
+}
+
+/** A task its own caller would run: its turn would wait for the task, and the task for its turn (BAC-890). */
+function refuseTaskToOneself(caller: AgentStatus, sendJson: SendJson): void {
+  sendJson({ error: selfOrderRefusal(caller, teamOf(caller, agents)), code: 'task_to_oneself' }, 409);
 }
 
 // callerId and callerProject live in ./utils: the bus routes ask the same two
@@ -1884,7 +1912,7 @@ const NO_REQUESTER = 'There is no agent to send it to: your current task came fr
   + 'and you are your project\'s orchestrator. Answer in your turn: the user reads it in Tars. To reach them away from the window, use ask_user.';
 
 /**
- * The agent a message names (the Audit's R5): an id reaches that agent;
+ * The agent a message names (the Audit's R5): an id reaches that agent, and so does its exact name in the caller's project;
  * "requester" reaches the agent the caller's current task came from, in any
  * project; "orchestrator", or the orchestrator's name, reaches whoever asked
  * the caller when that is a chat's runner of its project, else the project's
@@ -1895,10 +1923,18 @@ const NO_REQUESTER = 'There is no agent to send it to: your current task came fr
  * cross-project guard then lets through.
  */
 function messageTarget(req: RouteRequest, sendJson: SendJson): { agent: AgentStatus; reply: SendJson; toRequester: boolean } | undefined {
-  const found = replyTargetOf(req.params.id, req.callerAgentId, agents);
+  const asked = writtenId(req);
+  const written = agentWritten(asked, callerAgent(req), agents);
+  // A name two agents have is nobody's, the orchestrator's too. The words "requester" and "orchestrator" are no names.
+  if (written && 'shared' in written && !/^(requester|orchestrator)$/i.test(asked.trim())) {
+    refuseShared(written.shared, sendJson);
+    return undefined;
+  }
+  const found = replyTargetOf(asked, req.callerAgentId, agents)
+    ?? (written && 'agent' in written ? { agentId: written.agent.id, how: 'id' as const } : null);
   const agent = found ? agents.get(found.agentId) : undefined;
   if (!found || !agent) {
-    sendJson({ error: 'Agent not found' }, 404);
+    refuseUnknown(req, sendJson);
     return undefined;
   }
   if (found.how === 'self') {
@@ -2225,7 +2261,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.get(/^\/api\/agents\/([^/]+)\/wait$/, (req, sendJson) => {
     const agent = visibleAgent(req);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
 
@@ -2363,7 +2399,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.get(/^\/api\/agents\/([^/]+)$/, async (req, sendJson) => {
     const agent = visibleAgent(req);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     const full = req.url.searchParams.get('full') === 'true';
@@ -2407,20 +2443,9 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.get(/^\/api\/agents\/([^/]+)\/bootstrap$/, (req, sendJson) => {
     const agent = visibleAgent(req);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
-
-    // The orchestration rules go with the orchestrator's powers (core/agent-role.ts).
-    const isOrchestrator = hasOrchestratorPowers(agent);
-
-    // A chat's runner is a conversation with the orchestrator, not a teammate
-    // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
-    const teammates = Array.from(agents.values())
-      .filter(a => a.projectPath === agent.projectPath && a.id !== agent.id && a.kind !== 'chat')
-      .map(a => `- "${a.name || a.id}" (id: ${a.id}): ${a.role || 'worker'}, status: ${a.status}` +
-                (a.branchName ? `, branch: ${a.branchName}` : '') +
-                (a.skills?.length ? `, skills: ${a.skills.join(', ')}` : ''));
 
     const lines = [
       `# Tars agent identity`,
@@ -2433,28 +2458,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // A chat's runner: which chat, and that others may run beside it (core/chat-identity.ts).
     const inChat = chatIdentityOf(agent);
     if (inChat) lines.push(inChat);
-    if (agent.savedPrompt) {
-      lines.push(``, `## Your role`, agent.savedPrompt);
-    }
-    lines.push(``, `## Your team (project ${agent.projectPath})`);
-    lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
-    if (isOrchestrator) {
-      lines.push(
-        ``,
-        `## Orchestration rules`,
-        `- Delegate ONLY to your project's team: the agents listed above, and those you create in it with create_agent. Other projects' agents are off-limits and the API rejects cross-project actions.`,
-        `- Use delegate_task with the agent id for one-shot delegation; list_agents already returns only your project's agents.`,
-        `- No greeting ritual is needed: this roster is current as of session start, and each agent receives its own identity automatically when you delegate.`
-      );
-    } else {
-      lines.push(
-        ``,
-        `## Working rules`,
-        `- You may receive tasks from your project's orchestrator. Work autonomously, never ask for confirmation, and end with a clear report: the orchestrator reads your final message.`,
-        `- To write to whoever asked you for your current task, send_message to "requester": one of the project's chats may have asked, not only the orchestrator. An agent's id always reaches that agent.`,
-        `- Your turn ending is that report. Wait for the builds and tests you started before you answer: a delegated task ends with your turn, and whoever gave it to you is told it is done, with what you left running in the background, which goes on in your session (~/.tars/CLAUDE.md, "Waiting on work you started").`
-      );
-    }
+    // Its role, its team and its rules (services/agent-guide.ts), the same words a CLI with no such hook starts on.
+    lines.push(``, teamSection(agent));
 
     // How Tars works, for this role, and the project's folder (services/agent-guide.ts).
     lines.push(``, agentGuideSection(agent));
@@ -2489,7 +2494,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.get(/^\/api\/agents\/([^/]+)\/health$/, (req, sendJson) => {
     const agent = visibleAgent(req);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     const ptyAlive = !!(agent.ptyId && ptyProcesses.has(agent.ptyId));
@@ -2508,7 +2513,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.get(/^\/api\/agents\/([^/]+)\/output$/, (req, sendJson) => {
     const agent = visibleAgent(req);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     const lines = parseInt(req.url.searchParams.get('lines') || '100', 10);
@@ -2670,7 +2675,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.post(/^\/api\/agents\/([^/]+)\/update$/, async (req, sendJson) => {
     const agent = agents.get(req.params.id);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     if (!mayUpdate(req, agent, sendJson)) return;
@@ -2708,7 +2713,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     if (!driver) return;
     const agent = agents.get(req.params.id);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     if (driver.kind !== 'agent' || driver.agent.id !== agent.id) {
@@ -2731,7 +2736,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.post(/^\/api\/agents\/([^/]+)\/start$/, async (req, sendJson) => {
     const agent = agents.get(req.params.id);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     if (!assertMayDriveAgent(req, agent, sendJson)) return;
@@ -2788,6 +2793,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   // loop, eliminating the GET-status-then-POST race that MCP tools had when
   // they made that decision client-side on stale status.
   app_.post(/^\/api\/agents\/([^/]+)\/dispatch$/, async (req, sendJsonToCaller) => {
+    // A task to oneself, by this door too. Asked first: an orchestrator's own name is a word messageTarget answers otherwise.
+    const self = callerAgent(req);
+    if (self && (req.body as { intent?: unknown } | undefined)?.intent === 'task') {
+      const written = agentWritten(writtenId(req), self, agents);
+      if (written && 'agent' in written && written.agent.id === self.id) {
+        refuseTaskToOneself(self, sendJsonToCaller);
+        return;
+      }
+    }
     const target = messageTarget(req, sendJsonToCaller);
     if (!target) return;
     const { agent, reply: sendJson } = target;
@@ -2899,9 +2913,14 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
    * the final answer from the transcript, what the turn used, why it ended.
    */
   app_.post(/^\/api\/agents\/([^/]+)\/run-task$/, async (req, sendJson) => {
-    const agent = agents.get(req.params.id);
+    const written = agentWritten(writtenId(req), callerAgent(req), agents);
+    if (written && 'shared' in written) {
+      refuseShared(written.shared, sendJson);
+      return;
+    }
+    const agent = written?.agent;
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
     if (!assertMayDriveAgent(req, agent, sendJson)) return;
@@ -2935,6 +2954,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // followed by it (GET /api/tasks/:id?wait=). Held to the task's end, the
     // request outlived undici's 300 s on any long task.
     const answerAtStart = answer === 'started';
+    if (resolveCallerId(req) === agent.id) {
+      refuseTaskToOneself(agent, sendJson);
+      return;
+    }
 
     await withReceipt(req, sendJson, { route: 'run-task', agentId: agent.id, payload: { task, ...(model ? { model } : {}), ...asGate } }, async (sendJson, receipt) => {
       const callerId = resolveCallerId(req);
@@ -3092,7 +3115,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.post(/^\/api\/agents\/([^/]+)\/stop$/, async (req, sendJson) => {
     const agent = agents.get(req.params.id);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
 
@@ -3243,7 +3266,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   app_.delete(/^\/api\/agents\/([^/]+)$/, async (req, sendJson) => {
     const agent = agents.get(req.params.id);
     if (!agent) {
-      sendJson({ error: 'Agent not found' }, 404);
+      refuseUnknown(req, sendJson);
       return;
     }
 

@@ -19,6 +19,9 @@
 
 import type { AgentStatus } from '../types';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { agents } from '../core/agent-manager';
+import { teamOf } from '../core/agent-names';
+import { envelopeValue } from '../utils/envelope-value';
 import { ensureProjectFiles } from '../utils/project-files';
 import { needsPromptInjection } from './memory-hub';
 import { notePromptInjection } from './start-context';
@@ -350,6 +353,50 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
 }
 
 /**
+ * An agent's role, its team and the rules that go with its role: what the bootstrap gives a claude session, and what
+ * guideForPrompt gives whoever leads on a CLI with no session hook, in these same words (BAC-890: a codex lead started
+ * with nobody's name but its own). Each name, branch and skill is free text: on one line, and quoted.
+ */
+export function teamSection(agent: AgentStatus): string {
+  // The orchestration rules go with the orchestrator's powers (core/agent-role.ts).
+  const isOrchestrator = hasOrchestratorPowers(agent);
+  // A chat's runner is a conversation with the orchestrator, not a teammate
+  // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
+  const teammates = teamOf(agent, agents)
+    .map(a => `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
+              (a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
+              (a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
+  const lines: string[] = [];
+  if (agent.savedPrompt) lines.push(`## Your role`, agent.savedPrompt, ``);
+  lines.push(`## Your team (project ${agent.projectPath})`);
+  lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
+  if (isOrchestrator) {
+    lines.push(
+      ``,
+      `## Orchestration rules`,
+      `- Delegate ONLY to your project's team: the agents listed above, and those you create in it with create_agent. Other projects' agents are off-limits and the API rejects cross-project actions.`,
+      `- Use delegate_task with the agent id for one-shot delegation; list_agents already returns only your project's agents.`,
+      `- No greeting ritual is needed: this roster is current as of session start, and each agent receives its own identity automatically when you delegate.`
+    );
+  } else {
+    lines.push(
+      ``,
+      `## Working rules`,
+      `- You may receive tasks from your project's orchestrator. Work autonomously, never ask for confirmation, and end with a clear report: the orchestrator reads your final message.`,
+      `- To write to whoever asked you for your current task, send_message to "requester": one of the project's chats may have asked, not only the orchestrator. An agent's id always reaches that agent.`,
+      `- Your turn ending is that report. Wait for the builds and tests you started before you answer: a delegated task ends with your turn, and whoever gave it to you is told it is done, with what you left running in the background, which goes on in your session (~/.tars/CLAUDE.md, "Waiting on work you started").`
+    );
+  }
+  return lines.join('\n');
+}
+
+/** A free text on its line: as it is when it holds nothing that could end it, else quoted (envelopeValue). */
+function oneLine(value: string): string {
+  const quoted = envelopeValue(value);
+  return quoted === `"${value}"` ? value : quoted;
+}
+
+/**
  * An agent's section, as every session gets it: the bootstrap of a terminal
  * with Claude's SessionStart hook, the prompt of a CLI without it, and the
  * prompt of a run over ACP. Its role is the one its launches read (an
@@ -389,7 +436,9 @@ export function identityLine(agent: AgentStatus): string {
  */
 export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, opts: { identity?: boolean } = {}): string {
   if (!needsPromptInjection(providerConfigDir)) return '';
-  const section = agentGuideSection(agent);
+  // Whoever leads starts with its team, as a claude session does from its bootstrap.
+  const team = hasOrchestratorPowers(agent) ? `${teamSection(agent)}\n\n` : '';
+  const section = `${team}${agentGuideSection(agent)}`;
   const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
   // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
   notePromptInjection(agent.id, 'guide', guide);
