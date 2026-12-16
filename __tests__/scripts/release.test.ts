@@ -40,6 +40,24 @@ import { skipOnWindows } from '../setup/platform-limits';
  * Written before the code of the hardening PR (the Audit's H4 on #591, 09/12):
  * S8. A built app whose fuses or archive integrity differ from what Tars ships is
  *     published, or what differs is not said; or the check is skipped.
+ *
+ * How a release in two steps fails, written before the code (16/12): one signed and notarized build, tried by the
+ * owner, then published as it is (`--build-only`, then `--publish-built`).
+ * B1. --build-only publishes, moves or prunes something; or it skips a check of steps 1 to 4.
+ * B2. It leaves no record of what it built, or one that a person could take for a good build after a check failed:
+ *     its own, or the record of an earlier build it wrote over.
+ * B3. --publish-built builds, signs or notarizes again, or asks the keychain: what goes out is not what was tried.
+ * B4. It publishes another commit than the one built: main moved on, HEAD is elsewhere, the record is of another version.
+ * B5. It publishes other bytes than the ones built, though they agree with their own manifest.
+ * B6. It publishes with no record at all, or with one it cannot read.
+ * B7. It trusts the build's own checks and does not do step 3 again: Gatekeeper, the team, the fuses.
+ * B8. It publishes a version already on GitHub, or, from a worktree, one whose build the kept folder then refuses.
+ * B9. An option mistyped, or two that contradict each other, starts the whole release: today an unknown one is ignored,
+ *     so `--build-onyl` would build and publish.
+ * B10. Without an option, something changes; or the record of a build that was written over stays beside the new one.
+ * B11. Publishing is refused for an Electron it does not need: nothing is built then.
+ * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
+ *     refuses the tree.
  */
 
 const VERSION = '2.0.1';
@@ -751,6 +769,292 @@ describe('npm run release, signed and notarized on a Mac', { timeout: 30_000 }, 
     expect(out).toContain('EnableNodeCliInspectArguments is on, expected off');
     expect(code).toBe(1);
     expect(writesToGitHub()).toEqual([]);
+  });
+});
+
+/** What a build is fingerprinted by: the three files a release carries. */
+const CARRIED = [`Tars-${VERSION}-arm64.dmg`, `Tars-${VERSION}-arm64-mac.zip`, 'latest-mac.yml'];
+const RECORD = `Tars-${VERSION}-built.json`;
+
+describe('npm run release in two steps: one build, tried, then published as it is', { timeout: 30_000 }, () => {
+  /** A checkout whose main has been built, its record beside the build. BUILD_ENV, which each build writes, is taken away. */
+  async function built() {
+    const { root, dir } = checkout();
+    buildable(dir);
+    const made = await release(dir, '--build-only');
+    expect(made.out).toContain('built, not published');
+    expect(made.code).toBe(0);
+    fs.rmSync(path.join(dir, 'BUILD_ENV'));
+    const kept = path.join(dir, 'release');
+    return { root, dir, kept, record: path.join(kept, RECORD), head: git(dir, 'rev-parse', 'HEAD').trim() };
+  }
+  const builtAgain = (dir: string) => fs.existsSync(path.join(dir, 'BUILD_ENV'));
+  /** A signing that refuses to sign: what publishing a build already made must never ask for. */
+  function noSigning() {
+    signing.preflight = async () => { throw new Refusal('the keychain was asked'); };
+    signing.finish = async () => { throw new Refusal('the dmg was finished again'); };
+  }
+
+  it.skipIf(noPlutil())('B1, B2. --build-only does steps 1 to 4, publishes nothing, and records the commit and the three fingerprints', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.allowPublishing();
+    const asked: string[] = [];
+    const { finish, verify, hardening } = signing;
+    signing.finish = async (o) => { asked.push('finish'); return finish(o); };
+    signing.verify = async (o) => { asked.push('verify'); return verify(o); };
+    signing.hardening = async (o) => { asked.push('hardening'); return hardening(o); };
+
+    const { code, out } = await release(dir, '--build-only');
+
+    expect(out).toContain('1. checks passed');
+    expect(out).toContain('3. artifacts checked');
+    expect(out).toContain("4. notes:");
+    expect(code).toBe(0);
+    expect(asked).toEqual(['finish', 'verify', 'hardening']);
+    expect(builtAgain(dir), 'it built').toBe(true);
+    expect(writesToGitHub()).toEqual([]);
+    expect(out).not.toMatch(/^[5-8]\. /m);
+    const kept = path.join(dir, 'release');
+    const record = JSON.parse(fs.readFileSync(path.join(kept, RECORD), 'utf8'));
+    expect(record).toMatchObject({ version: VERSION, commit: git(dir, 'rev-parse', 'HEAD').trim(), team: 'STANDIN000' });
+    expect(record.files).toEqual(Object.fromEntries(CARRIED.map(name => [name, sha256(fs.readFileSync(path.join(kept, name)))])));
+    expect(out, 'it says how to publish it').toContain('npm run release -- --publish-built');
+  });
+
+  it.skipIf(noPlutil())('B2. a build that fails a check leaves no record, the record of the build before it included', async () => {
+    const { dir, record } = await built();
+    expect(fs.existsSync(record)).toBe(true);
+    signing.verify = async () => ({ ok: false, failures: ['spctl on the app: rejected'], passed: [] });
+
+    const { code, out } = await release(dir, '--build-only');
+
+    expect(out).toContain('spctl on the app: rejected');
+    expect(code).toBe(1);
+    expect(fs.existsSync(record), 'a record beside a build that failed').toBe(false);
+  });
+
+  it.skipIf(noPlutil())('B3. --publish-built publishes those very files, on that commit: nothing built, signed or asked of the keychain', async () => {
+    const { dir, kept, head } = await built();
+    const before = releasedFrom(kept, VERSION).assets;
+    noSigning();
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain('6. GitHub serves exactly what was built');
+    expect(code).toBe(0);
+    expect(builtAgain(dir), 'it built again').toBe(false);
+    const published = gh.state().releases?.[`v${VERSION}`];
+    expect(published?.assets).toEqual(before.map(asset => ({ ...asset, state: 'uploaded' })));
+    expect(published?.target).toBe(head);
+    expect(published?.notes).toContain("- An agent's change, said the way the app says it");
+    expect(out).toContain(`9. ${path.join(fs.realpathSync(kept), CARRIED[0])}`);
+  });
+
+  it.skipIf(noPlutil())('B4. refuses when main moved on since the build: HEAD is origin/main, and not the commit built', async () => {
+    const { dir, head } = await built();
+    fs.writeFileSync(path.join(dir, 'README.md'), 'merged since the build\n');
+    git(dir, 'commit', '-q', '-am', 'another pull request');
+    git(dir, 'push', '-q', 'origin', 'main');
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(`was built from ${head.slice(0, 7)}`);
+    expect(code).toBe(1);
+    expect(builtAgain(dir)).toBe(false);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B4. refuses when HEAD stayed on the commit built and origin/main went on', async () => {
+    const { root, dir } = await built();
+    const other = path.join(root, 'other');
+    git(root, 'clone', '-q', path.join(root, 'origin.git'), other);
+    fs.writeFileSync(path.join(other, 'README.md'), 'merged since the build\n');
+    git(other, 'commit', '-q', '-am', 'another pull request');
+    git(other, 'push', '-q', 'origin', 'main');
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain('is not origin/main');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil()).each(CARRIED)('B5. refuses when %s is not the file that was built', async (name) => {
+    const { dir, kept } = await built();
+    // Another build of the same version, whole and in agreement with its own manifest, but for the file named here:
+    // only the fingerprint tells. The manifest's own case is a date that changed.
+    const file = path.join(kept, name);
+    if (name === 'latest-mac.yml') fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('2026-09-16T16', '2026-09-17T16'));
+    else {
+      const bytes = fs.readFileSync(file, 'utf8');
+      const other = bytes.replace(/^.../, 'XXX');
+      fs.writeFileSync(file, other);
+      const yml = path.join(kept, 'latest-mac.yml');
+      fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replaceAll(base64Sha512(bytes), base64Sha512(other)));
+      const record = path.join(kept, RECORD);
+      const held = JSON.parse(fs.readFileSync(record, 'utf8'));
+      held.files['latest-mac.yml'] = sha256(fs.readFileSync(yml));
+      fs.writeFileSync(record, JSON.stringify(held));
+    }
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(`${name} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil()).each([
+    ['there is none', (record: string) => fs.rmSync(record), 'no record of a build'],
+    ['it cannot be read', (record: string) => fs.writeFileSync(record, '{'), 'cannot be read'],
+    ['it names no fingerprint of the dmg', (record: string) => {
+      const held = JSON.parse(fs.readFileSync(record, 'utf8'));
+      delete held.files[CARRIED[0]];
+      fs.writeFileSync(record, JSON.stringify(held));
+    }, 'cannot be read'],
+    ['it is of another version', (record: string) => fs.writeFileSync(record, JSON.stringify({ ...JSON.parse(fs.readFileSync(record, 'utf8')), version: '2.0.0' })), 'is of 2.0.0'],
+  ])('B4, B6. refuses a build whose record is no proof: %s', async (_, spoil, refusal) => {
+    const { dir, record } = await built();
+    spoil(record);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(refusal);
+    expect(code).toBe(1);
+    expect(builtAgain(dir)).toBe(false);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B7. does step 3 again: a copy Gatekeeper refuses now is not published, and the team is the one that signed', async () => {
+    const { dir } = await built();
+    const teams: Array<string | undefined> = [];
+    signing.verify = async ({ team }: { team?: string }) => { teams.push(team); return { ok: false, failures: ['spctl on the app: rejected, the certificate was revoked'], passed: [] }; };
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(teams).toEqual(['STANDIN000']);
+    expect(out).toContain('the certificate was revoked');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B7. and the fuses: an app that changed since the build is not published', async () => {
+    const { dir } = await built();
+    signing.hardening = async () => ({ ok: false, failures: ['fuse: RunAsNode differs'], passed: [] });
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain('fuse: RunAsNode differs');
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B8. refuses a version that went out since the build', async () => {
+    const { dir } = await built();
+    gh.setState({ ...BEFORE, releases: { ...BEFORE.releases, [`v${VERSION}`]: { assets: publishedAssets(VERSION) } } });
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(`v${VERSION} is already published on ${REPO}`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B8. from a worktree: refuses before publishing what the kept folder could not take, else moves the build and its record there', async () => {
+    const { root, dir } = checkout();
+    buildable(dir);
+    const worktree = path.join(root, 'worktree');
+    git(dir, 'worktree', 'add', '-q', '--detach', worktree, 'origin/main');
+    const kept = path.join(dir, 'release');
+    expect((await release(worktree, '--build-only')).code).toBe(0);
+    expect(fs.existsSync(kept), '--build-only moved something').toBe(false);
+    gh.allowPublishing();
+
+    fs.mkdirSync(kept);
+    fs.writeFileSync(path.join(kept, CARRIED[0]), 'another build');
+    const refused = await release(worktree, '--publish-built');
+    expect(refused.out).toContain(`${fs.realpathSync(kept)} already holds a build of ${VERSION}`);
+    expect(refused.code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+
+    fs.rmSync(path.join(kept, CARRIED[0]));
+    const done = await release(worktree, '--publish-built');
+    expect(done.out).toContain('7. moved');
+    expect(done.code).toBe(0);
+    for (const name of [...CARRIED, RECORD]) expect(fs.existsSync(path.join(kept, name)), name).toBe(true);
+  });
+
+  it.each([
+    [['--build-onyl'], 'unknown option --build-onyl'],
+    [['--publish'], 'unknown option --publish'],
+    [['build-only'], 'unknown option build-only'],
+    [['--build-only', '--publish-built'], 'one at a time'],
+    [['--dry-run', '--publish-built'], 'one at a time'],
+    [['--dry-run', '--build-only'], 'one at a time'],
+  ])('B9. refuses %j, and nothing is built or published', async (argv, refusal) => {
+    const { dir } = checkout();
+    buildable(dir);
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, ...argv);
+
+    expect(out).toContain(refusal);
+    expect(code).toBe(1);
+    expect(builtAgain(dir)).toBe(false);
+    expect(gh.calls(), 'GitHub was asked').toEqual([]);
+  });
+
+  it.skipIf(noPlutil())('B10. without an option, the release is whole as before, and the record of the build it wrote over is gone', async () => {
+    const { dir, kept, record } = await built();
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir);
+
+    expect(out).toContain(`over an earlier build of ${VERSION}, which was never published`);
+    expect(out).toContain(`5. published v${VERSION}`);
+    expect(code).toBe(0);
+    expect(builtAgain(dir)).toBe(true);
+    expect(fs.existsSync(record)).toBe(false);
+    expect(gh.state().releases?.[`v${VERSION}`]?.assets).toEqual(releasedFrom(kept, VERSION).assets.map(asset => ({ ...asset, state: 'uploaded' })));
+  });
+
+  it.skipIf(noPlutil())('B11. publishes though the electron installed has changed since: nothing is built with it', async () => {
+    const { root, dir } = await built();
+    installElectron(root, '43.4.1');
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out).toContain(`5. published v${VERSION}`);
+    expect(code).toBe(0);
+  });
+
+  it.skipIf(noPlutil())('B12. says, with the build, that it changed a tracked file: the publication would refuse the tree', async () => {
+    const { dir } = checkout();
+    buildable(dir);
+    fs.appendFileSync(path.join(dir, 'build.js'), "fs.writeFileSync('README.md', 'changed by the build');\n");
+    git(dir, 'commit', '-q', '-am', 'a build that changes a tracked file');
+    git(dir, 'push', '-q', 'origin', 'main');
+
+    const { code, out } = await release(dir, '--build-only');
+
+    expect(code).toBe(0);
+    expect(out).toContain('the build changed tracked files');
+    expect(out).toContain('README.md');
+    gh.allowPublishing();
+    const refused = await release(dir, '--publish-built');
+    expect(refused.out).toContain('tracked files differ from HEAD');
+    git(dir, 'checkout', '-q', '--', 'README.md');
+    expect((await release(dir, '--publish-built')).code).toBe(0);
   });
 });
 
