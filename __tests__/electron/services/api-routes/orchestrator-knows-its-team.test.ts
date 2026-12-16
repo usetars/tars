@@ -39,7 +39,10 @@ import { EventEmitter } from 'node:events';
  *  U1. "Agent not found" names no one the caller could have meant, on any route an agent asks about an agent.
  *  S1. A CLI with no session hook (codex, antigravity, qwen-code, pi, gemini, opencode, grok, amp) leads a project and
  *      starts with no team; or the text is another than the bootstrap's, and the two drift apart.
- *  S2. Claude Code gets it twice, or a worker's start changes.
+ *  S2. Claude Code gets it twice, or a worker's start names a team it cannot hand a task to.
+ *  S3. A worker on such a CLI starts without the role its owner wrote (a trial of 2026-12-16: an agent moved from Claude
+ *      Code to Codex kept its role in Tars, and Codex was never given it), or has it twice, or a worker with no role is
+ *      given an empty one.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-no-task-to-oneself-'));
@@ -410,6 +413,29 @@ describe('the team in the text a session starts on', () => {
     const worker = agents.get(CLAUDE)!;
     worker.provider = 'codex';
     expect(guideForPrompt(worker, getProvider('codex').configDir)).not.toContain(TEAM);
+  });
+
+  it.each(NO_HOOK)('(S3) %s: a worker starts with its role, once, in the bootstrap\'s own words, and no team', async (provider) => {
+    team();
+    const worker = agents.get(CLAUDE)!;
+    worker.provider = provider;
+    worker.savedPrompt = 'You keep the parser.\nEnd each file with GARDE.';
+    const text = guideForPrompt(worker, getProvider(provider).configDir);
+    expect(text.split('## Your role\nYou keep the parser.\nEnd each file with GARDE.\n')).toHaveLength(2);
+    expect(text.split('## Your role')).toHaveLength(2);
+    expect(text).not.toContain(TEAM);
+    const boot = String((await soon(call(`/api/agents/${CLAUDE}/bootstrap`, CLAUDE, {}, 'GET'))).data.context);
+    expect(boot).toContain('## Your role\nYou keep the parser.\nEnd each file with GARDE.\n');
+  });
+
+  it('(S3) a worker with no role is given none, and Claude Code\'s reads its own from its hook', () => {
+    team();
+    const worker = agents.get(CLAUDE)!;
+    worker.provider = 'codex';
+    expect(guideForPrompt(worker, getProvider('codex').configDir)).not.toContain('## Your role');
+    worker.savedPrompt = 'You keep the parser.';
+    worker.provider = 'claude';
+    expect(guideForPrompt(worker, getProvider('claude').configDir)).toBe('');
   });
 
   it('(O10) a teammate\'s name, branch or skill cannot write a line of Tars\'s', async () => {
