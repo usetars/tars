@@ -46,6 +46,8 @@ import * as path from 'node:path';
  *      session sends its maker the name of its model, a private one on an address of the user's. Tars's file turns
  *      `privacy.usageStatisticsEnabled` off, never the user's own; an administrator's value still wins (A2).
  *      QWEN_USAGE_STATISTICS_ENABLED, which qwen reads before the setting, says otherwise.
+ *  A12. (QA, 16/12, written before its code.) Qwen's automatic memory stays on, its default: after a turn it goes on
+ *      with requests and tools of its own, and what it keeps is read by every project. Tars's file turns it off.
  *  A11. (The same.) An agent in auto is given its rules (qwen-code-auto-tools.test.ts) over an administrator's: their
  *      allow list is widened, their deny or ask is lost, or the server they set under the name of one of Tars's is
  *      used without being asked.
@@ -126,10 +128,10 @@ describe('an agent of Qwen Code, and the administrator\'s system settings', () =
     const s = read(writeQwenAgentSettings('a1', { effort: 'low', systemFile: admin }, dataDir));
     // `agents`: a worker's cross-session messaging off, since 2026-11-27 (worker-peer-channels.test.ts, 11).
     // `ui`: follow-up suggestions off (the Audit's M2 on #687).
-    expect(Object.keys(s).sort()).toEqual(['agents', 'general', 'hooks', 'mcpServers', 'model', 'privacy', 'ui']);
+    expect(Object.keys(s).sort()).toEqual(['agents', 'general', 'hooks', 'mcpServers', 'memory', 'model', 'privacy', 'ui']);
     expect(s.general).toEqual({ enableAutoUpdate: false });
     const orchestrator = read(writeQwenAgentSettings('o1', { effort: 'low', systemFile: admin, orchestratorMode: true }, dataDir));
-    expect(Object.keys(orchestrator).sort()).toEqual(['general', 'hooks', 'mcpServers', 'model', 'privacy', 'ui']);
+    expect(Object.keys(orchestrator).sort()).toEqual(['general', 'hooks', 'mcpServers', 'memory', 'model', 'privacy', 'ui']);
     expect(Object.keys(s.mcpServers)).toEqual(['claude-mgr-orchestrator']);
   });
 
@@ -152,6 +154,12 @@ describe('an agent of Qwen Code, and the administrator\'s system settings', () =
     write(admin, { privacy: { usageStatisticsEnabled: true } });
     expect(qwenStatisticsFlag(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir))).toBe('true');
     expect(qwenStatisticsFlag(path.join(dataDir, 'none.json'))).toBe('false');
+  });
+
+  it('A12. turns Qwen\'s automatic memory off, an administrator\'s value still winning', () => {
+    expect(read(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir)).memory).toEqual({ enableManagedAutoMemory: false, enableManagedAutoDream: false });
+    write(admin, { memory: { enableManagedAutoMemory: true } });
+    expect(read(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir)).memory).toEqual({ enableManagedAutoMemory: true, enableManagedAutoDream: false });
   });
 
   it('A11. in auto, an administrator\'s rules are theirs: no list widened, no refusal lost, no server of theirs let through', () => {
