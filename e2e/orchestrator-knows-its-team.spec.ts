@@ -11,11 +11,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * (BAC-890, a team's trial of 2026-12-16: a Codex lead was never given an id but its own, handed the task to itself, then
  * wrote a teammate's name and read "Agent not found").
  *
- * The real app on a sandbox HOME. Codex and Antigravity each lead a project of two workers; their CLIs are stand-ins
+ * The real app on a sandbox HOME. Codex, Antigravity and Qwen Code each lead a project of two workers; their CLIs are stand-ins
  * that record their command line and what is typed into them. The lead's tools are the real orchestrator MCP server,
  * with the identity Tars hands that lead.
  *
- * Asserted, for each of the two:
+ * Asserted, for each (for Qwen Code, 1 alone: its stand-in runs none of the hooks Tars waits for before it types to it):
  * 1. started from the window with a task, what it starts on names every teammate with its id, role and CLI, once, and
  *    nobody of the other project;
  * 2. started again with no task, as a resume or a restart is, its first message carries the same team;
@@ -58,7 +58,10 @@ type Api = { electronAPI: { agent: {
 
 const TEAM = '## Your team';
 
-for (const provider of ['codex', 'antigravity'] as const) {
+const BINARY = { codex: 'codex', antigravity: 'agy', 'qwen-code': 'qwen' } as const;
+const PORT = { codex: 31551, antigravity: 31553, 'qwen-code': 31555 } as const;
+
+for (const provider of ['codex', 'antigravity', 'qwen-code'] as const) {
   test(`a ${provider} lead starts with its team in front of it, and can reach it`, async () => {
     test.setTimeout(240_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-team-${provider}-`));
@@ -68,7 +71,7 @@ for (const provider of ['codex', 'antigravity'] as const) {
     const bin = path.join(home, 'bin');
     for (const d of [project, other, dir, bin]) fs.mkdirSync(d, { recursive: true });
     const standInLog = path.join(home, 'stand-in.jsonl');
-    const cli = writeNodeCli(path.join(bin, provider === 'codex' ? 'codex' : 'agy'), STAND_IN(standInLog));
+    const cli = writeNodeCli(path.join(bin, BINARY[provider]), STAND_IN(standInLog));
     const worker = writeNodeCli(path.join(bin, 'opencode'), STAND_IN(standInLog));
     const agent = (id: string, name: string, role: string, of: string, cliOf: string, cliPath: string) => ({
       id, name, character: 'robot', provider: cliOf, cliPath, status: 'idle', role, projectPath: of, skills: [], permissionMode: 'normal',
@@ -84,7 +87,7 @@ for (const provider of ['codex', 'antigravity'] as const) {
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
       autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { additionalPaths: [bin] },
     }));
-    const port = apiPort(provider === 'codex' ? 31551 : 31553);
+    const port = apiPort(PORT[provider]);
     const dist = path.resolve('electron', 'dist');
     const values: Record<string, unknown> = { provider };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -117,6 +120,7 @@ for (const provider of ['codex', 'antigravity'] as const) {
       const first = seen();
       keep({ first });
       namesTheTeam(first, 'what the lead starts on');
+      if (provider === 'qwen-code') return;
 
       // 2. Stopped, then started with no task: the team comes with the first message.
       await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.stop(id), 'lead-1');
