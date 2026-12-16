@@ -108,13 +108,15 @@ describe('create_agent: any provider and any CLI (2.0.2)', () => {
     expect(body).toMatchObject({ provider: 'codex', model: 'gpt-5-codex', effort: 'high', permissionMode: 'normal', cliPath: '/opt/bin/codex' });
   });
 
-  it('7. names every provider of the registry by its id, in the schema the model reads', async () => {
+  it('7. names every provider a new agent may have by its id, in the schema the model reads', async () => {
     const { registerAgentTools } = await import('../../mcp-orchestrator/src/tools/agents.js');
     const server = makeFakeServer();
     registerAgentTools(server as never);
     const description = server.shapes.get('create_agent')!.provider?.description ?? '';
-    const { getAllProviders } = await import('../../electron/providers');
-    for (const p of getAllProviders()) expect(description).toContain(p.id);
+    const { offeredProviderIds } = await import('../../electron/providers/not-offered');
+    for (const id of offeredProviderIds()) expect(description).toContain(id);
+    // No new agent on Gemini CLI (2.0.8): never among the ids to ask for.
+    expect(description).not.toMatch(/\bgemini\b/);
   });
 
   it('8. refuses an effort or a permission mode outside its values before the API', async () => {

@@ -10,8 +10,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * CLI · Codex`, design PR #457), on PR 459's key per CLI (cliKeys.list and cliKeys.set).
  *
  * The real app on a sandbox HOME. Asserted, once with the classic shell and once with the new interface:
- * 1. the page lists the CLIs from the one list every page reads: the eight Tars drives, Grok CLI among them (it was
- *    missing from Providers), Qwen Code under its command `qwen` (it showed `qwen-code`), and the three to come;
+ * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok CLI among them (it was
+ *    missing from Providers), Qwen Code under its command `qwen` (it showed `qwen-code`), and the three to come; never
+ *    Gemini CLI, which takes no new agent since 2.0.8 (gemini-not-offered.spec.ts);
  * 2. Codex's panel has an API key row: with no key it says so; a key pasted and set is saved for Codex (cliKeys.list
  *    says it is set) and never shown back, in the page or its fields;
  * 3. clear asks once, then the key is gone (cliKeys.list says so);
@@ -61,7 +62,8 @@ for (const newInterface of [false, true]) {
       const soon = page.getByRole('list', { name: 'To come' });
       const toCome = (await soon.count()) ? await soon.innerText() : '';
       keep({ listed, toCome, before: await keys() });
-      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Gemini CLI', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI (preview)', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+      expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
       expect.soft(listed, 'Qwen Code under its command').toMatch(/Qwen Code[\s\S]*\bqwen\b/);
       expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
       for (const name of ['oh-my-pi', 'Cline CLI', 'Kilo CLI']) expect.soft(toCome, `${name} is to come`).toContain(name);
@@ -116,7 +118,8 @@ for (const newInterface of [false, true]) {
       await open('AI & Providers', 'CLI Paths');
       const paths = page.locator('main');
       await expect.soft(paths.getByText('Grok CLI', { exact: true }).first(), 'CLI Paths: Grok CLI').toBeVisible({ timeout: 10_000 });
-      await expect.soft(paths.getByText('Gemini CLI', { exact: true }).first(), 'CLI Paths: Gemini CLI').toBeVisible();
+      await expect.soft(paths.getByText('Antigravity CLI (preview)', { exact: true }).first(), 'CLI Paths: Antigravity CLI').toBeVisible();
+      await expect.soft(paths.getByText('Gemini CLI', { exact: true }), 'CLI Paths: no Gemini CLI').toHaveCount(0);
 
       // 5, end. Claude Code's Claude accounts button opens that section.
       await open('AI & Providers', 'Providers');

@@ -712,7 +712,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     await expect.poll(async () => (await agentOf(runnerC.id))?.status, { timeout: 30_000 }).toBe('running');
     const cLaunches = launchesOf(runnerC.id).length;
     const cTurns = promptsOf(runnerC.id).length;
-    expect(await updateFromWindow({ id: 'w1', provider: 'gemini' })).toMatchObject({ success: true });
+    expect(await updateFromWindow({ id: 'w1', provider: 'grok' })).toMatchObject({ success: true });
     const whileRunning = await send(startedChat.id, 'C>> while the lead is off claude');
     // The worker, still in its turn, answers whoever asked for it: C.
     const workerAnswer = await api('/api/agents/requester/message', 'o1', { message: 'ANSWER>> for C' });

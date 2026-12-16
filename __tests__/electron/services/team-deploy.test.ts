@@ -54,6 +54,10 @@
  * 20. A member that cannot be made after the list was applied hides what was written: the failure carries the
  *     list's outcomes too.
  * 21. A deploy with no list (every window before 2.0.8) writes anything: no step runs.
+ * And from the owner's order of 2026-12-16 (Gemini CLI takes no new agent), before the code:
+ * 22. A saved team with a member on gemini is deployed on it, or is refused only once the project's setup is written and
+ *     other members made: refused first, `invalid`, naming the member and why. One already on the project, made before,
+ *     is skipped as any other.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { deployTeam, type TeamDeployDeps, type TeamDeployParams } from '../../../electron/services/team-deploy';
@@ -445,6 +449,16 @@ describe('the project\'s setup list, applied at deploy (FRO-869)', () => {
     const r = await deploy({ setup: { ci: true, claudeMd: true } });
     expect(r).toMatchObject({ success: false, code: 'failed' });
     expect(r.setup.map(s => [s.step, s.done])).toEqual([['ci', true], ['claudeMd', true]]);
+  });
+
+  it('22. a member on gemini is refused before anything is written or made', async () => {
+    const members = [...TEAM, member('QA', { provider: 'gemini' })];
+    const r = await deploy({ members, setup: { ci: true } });
+    expect(r).toMatchObject({ success: false, code: 'invalid', failed: [{ member: 'QA', reason: expect.stringMatching(/Antigravity CLI/) }], setup: [] });
+    expect(!r.success && r.error).toMatch(/^Nothing was made: QA: /);
+    expect(log).toEqual([]);
+    names.add('QA - my-app');
+    expect(await deploy({ members, startOnDeploy: false })).toMatchObject({ success: true, skipped: [{ member: 'QA' }] });
   });
 
   it('21. no list, no step', async () => {
