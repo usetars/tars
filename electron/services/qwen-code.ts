@@ -165,8 +165,9 @@ export function setQwenMcpServer(name: string, server: { command: string; args: 
 }
 
 /**
- * The tools of Tars's servers a Qwen Code agent in auto uses without being asked (2.0.8): reading, and giving and
- * following work in its own team. In auto (`--approval-mode auto-edit`) qwen 0.25.2 approves edits alone and asks before
+ * The tools of Tars's servers a Qwen Code agent in auto uses without being asked (2.0.8): reading, giving and
+ * following work in its own team, and what Tars tells every agent to do with its own (its card, its worktree, its
+ * report in the Vault, the lesson of a correction). In auto (`--approval-mode auto-edit`) qwen 0.25.2 approves edits alone and asks before
  * every tool of an MCP server (its getDefaultPermission, isAutoEditApproved), so an orchestrator stopped at its first
  * delegate_task, with nobody to answer. Tool by tool and never a whole server: the same servers publish (X, Slack,
  * Discord, Telegram), delete, widen what an agent may do (create_agent, update_agent, endpoint_*, relay_owner_words) and
@@ -176,12 +177,19 @@ export const QWEN_AUTO_TOOLS: Readonly<Record<string, readonly string[]>> = {
   'claude-mgr-orchestrator': [
     'whoami', 'list_agents', 'get_agent', 'get_agent_output', 'agent_queue', 'delegate_task', 'send_message', 'wait_for_agent',
     'task_status', 'task_cancel', 'task_move', 'start_agent', 'stop_agent', 'inbox_read', 'checkpoint', 'ask_user', 'tars_guide',
-    'owner_words', 'room_read', 'room_post', 'worktree_list', 'heavy_slot_take', 'heavy_slot_give_back', 'heavy_slot_status',
+    'owner_words', 'room_read', 'room_post', 'lesson_record', 'worktree_list', 'worktree_new', 'heavy_slot_take', 'heavy_slot_give_back', 'heavy_slot_status',
   ],
   'tars-memory': ['memory_read', 'memory_search', 'memory_sources'],
-  'claude-mgr-vault': ['vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search'],
-  'claude-mgr-kanban': ['list_tasks', 'get_task'],
+  'claude-mgr-vault': ['vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search', 'vault_create_document'],
+  'claude-mgr-kanban': ['list_tasks', 'get_task', 'assign_task', 'mark_task_done'],
 };
+
+/**
+ * A tool refused at once in auto rather than asked about: every agent is told to write down what it learns, and one
+ * stopped on that question waits for nobody. Refused, it goes on with its turn. Not allowed, as memory_write takes any
+ * project and the gateway's memory, which every project reads.
+ */
+export const QWEN_AUTO_REFUSED: Readonly<Record<string, readonly string[]>> = { 'tars-memory': ['memory_write'] };
 
 /**
  * Those tools as qwen's rules, for a launch in auto and no other mode. Only of a server that runs Tars's own bundle: one
@@ -189,13 +197,14 @@ export const QWEN_AUTO_TOOLS: Readonly<Record<string, readonly string[]>> = {
  * ask, then the allows, whichever settings file they come from (its evaluateSingle), so the user's and an
  * administrator's refusals win.
  */
-function autoRules(mode: AgentPermissionMode | undefined, servers: McpServers, admin: Record<string, unknown> | null): string[] {
-  if (mode !== 'auto') return [];
+function autoRules(mode: AgentPermissionMode | undefined, servers: McpServers, admin: Record<string, unknown> | null): { allow: string[]; deny: string[] } | undefined {
+  if (mode !== 'auto') return undefined;
   const pinned = admin?.mcpServers;
   const theirs = isPlain(pinned) ? pinned : {};
-  return Object.entries(QWEN_AUTO_TOOLS)
+  const rules = (tools: Readonly<Record<string, readonly string[]>>) => Object.entries(tools)
     .filter(([name]) => isTarsBundleEntry(name, servers[name]) && !Object.prototype.hasOwnProperty.call(theirs, name))
-    .flatMap(([name, tools]) => tools.map((tool) => `mcp__${name}__${tool}`));
+    .flatMap(([name, list]) => list.map((tool) => `mcp__${name}__${tool}`));
+  return { allow: rules(QWEN_AUTO_TOOLS), deny: rules(QWEN_AUTO_REFUSED) };
 }
 
 /** An agent id as a file name: the ids Tars makes, and nothing that climbs out of the folder. */
@@ -301,11 +310,11 @@ export function writeQwenAgentSettings(
     : undefined;
   const model = { ...(effort ? { reasoningEffort: effort } : {}), ...(generationConfig ? { generationConfig } : {}) };
   const servers = qwenMcpServers(dataDir);
-  const allow = autoRules(opts.permissionMode, servers, admin);
+  const permissions = autoRules(opts.permissionMode, servers, admin);
   const tars = {
     hooks: readJson<HookTable>(hooksFile(dataDir), {}),
     mcpServers: servers,
-    ...(allow.length ? { permissions: { allow } } : {}),
+    ...(permissions ? { permissions } : {}),
     ...(Object.keys(model).length ? { model } : {}),
     general: { enableAutoUpdate: false },
     // Its usage statistics, on by default in 0.25.2: each session told its maker the name of its model, a private one
