@@ -15,7 +15,7 @@
 #   rm -rf ~/Tars-sandbox   pour repartir de zéro.
 #
 # Claude's sign-in is not shared: sign in once in the sandbox; it is kept in
-# the sandbox's own keychain, never in yours.
+# the sandbox's ~/.claude/.credentials.json, never in a keychain.
 
 set -e
 
@@ -38,54 +38,104 @@ echo "Sandbox HOME : $SANDBOX"
 echo "API port     : 31499 (prod intacte sur 31415)"
 echo "App          : $APP"
 
-# The sandbox's own keychain. With CFFIXED_USER_HOME, macOS looks for the
-# keychains under the sandbox, where there were none: the claude CLI could
-# neither read a sign-in nor store one, and signing in looped (11/12). Every
-# security call below runs in the sandbox's environment, so it reads and writes
-# the sandbox's keychain list, never yours. macOS only: elsewhere there is no
-# CFFIXED_USER_HOME and no security command.
-#
-# It never opens a window. No call below reads or writes what a keychain holds:
-# only the list, the default, the lock and the settings, and the unlock is given
-# its password (-p). The keychain is unlocked here, at every launch, before the
-# app starts and so before any claude reads it (a locked one would make each
-# read ask for its password in a window), and set to lock neither after a
-# timeout nor on sleep (set-keychain-settings with no -l, -u or -t), once
-# unlocked.
+# No keychain in the sandbox (macOS only). It had one of its own, which this
+# script unlocked once, at the launch. Nothing unlocked it again: locked while the
+# app runs (a restart of macOS's securityd would do it: not proven), it makes any
+# read by a process of the sandbox open a password window. So this script runs no
+# security command at all, and what runs in the sandbox is kept away from the
+# keychain:
+#  - `security` is a stand-in, first on the PATH of the app and of its login
+#    shells, that finds nothing and stores nothing. The claude CLI then keeps its
+#    sign-in in ~/.claude/.credentials.json (0600), as it does on Linux;
+#  - gh calls /usr/bin/security by its full path: it runs where that cannot be
+#    started, and keeps its token in its own file;
+#  - git does not read Apple's configuration, which names the keychain helper;
+#  - Electron seals with a fixed key (--use-mock-keychain).
+# With no keychain there, a read that still reaches macOS is answered "not found",
+# without a window.
+APP_ENV=()
+APP_FLAGS=()
 if [ "$(uname)" = Darwin ]; then
-  KEYCHAIN="$SANDBOX/Library/Keychains/sandbox.keychain-db"
+  refuse() { echo "Refused: $1 The app was not started."; exit 1; }
   SANDBOX_REAL="$(cd "$SANDBOX" && pwd -P)"
-  sandbox_security() { HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" security "$@"; }
-  # Refuse rather than replace the real list: the default keychain this
-  # environment answers must be none yet, or one under the sandbox.
-  CURRENT="$(sandbox_security default-keychain -d user 2>/dev/null | tr -d '" ' || true)"
-  case "$CURRENT" in
-    ""|"$SANDBOX"/*|"$SANDBOX_REAL"/*) ;;
-    *)
-      echo "Refused: the sandbox's default keychain is $CURRENT, outside $SANDBOX. Nothing was changed."
-      exit 1
-      ;;
-  esac
-  # security keeps the list in Library/Preferences, and says nothing when it
-  # cannot: without that folder the settings below are lost (measured 11/12).
-  mkdir -p "$SANDBOX/Library/Keychains" "$SANDBOX/Library/Preferences"
-  if [ ! -f "$KEYCHAIN" ]; then
-    # An empty password on purpose: a throwaway keychain for test sign-ins,
-    # gone with rm -rf ~/Tars-sandbox.
-    sandbox_security create-keychain -p "" "$KEYCHAIN"
-  fi
-  sandbox_security list-keychains -d user -s "$KEYCHAIN"
-  sandbox_security default-keychain -d user -s "$KEYCHAIN"
-  sandbox_security unlock-keychain -p "" "$KEYCHAIN"
-  sandbox_security set-keychain-settings "$KEYCHAIN"
-  CURRENT="$(sandbox_security default-keychain -d user 2>/dev/null | tr -d '" ' || true)"
-  case "$CURRENT" in
-    "$KEYCHAIN"|"$SANDBOX_REAL/Library/Keychains/sandbox.keychain-db") ;;
-    *)
-      echo "The sandbox's keychain could not be made its default (it answers: ${CURRENT:-none}): a sign-in to Claude would loop."
-      exit 1
-      ;;
-  esac
+  # Never through a link: what is moved and edited below must be the sandbox's.
+  for d in Library Library/Keychains Library/Preferences; do
+    [ -e "$SANDBOX/$d" ] || [ -L "$SANDBOX/$d" ] || continue
+    [ "$(cd "$SANDBOX/$d" 2>/dev/null && pwd -P)" = "$SANDBOX_REAL/$d" ] || refuse "$SANDBOX/$d is a link, or not a folder."
+  done
+  # bash reads the first of these that exists, and only that one.
+  BASH_PROFILE="$SANDBOX/.bash_profile"
+  for f in .bash_profile .bash_login .profile; do
+    if [ -e "$SANDBOX/$f" ] || [ -L "$SANDBOX/$f" ]; then BASH_PROFILE="$SANDBOX/$f"; break; fi
+  done
+  for f in "$BASH_PROFILE" "$SANDBOX/.zprofile"; do
+    [ ! -L "$f" ] || refuse "$f is a link."
+  done
+
+  # The keychain of an earlier launch, and the list that makes it the default:
+  # nothing unlocks it any more. Set aside, not deleted.
+  ASIDE="$SANDBOX/Library/Keychains-set-aside/$(date +%Y%m%d-%H%M%S)-$$"
+  for f in "$SANDBOX"/Library/Keychains/*.keychain "$SANDBOX"/Library/Keychains/*.keychain-db "$SANDBOX/Library/Preferences/com.apple.security.plist"; do
+    [ -e "$f" ] || [ -L "$f" ] || continue
+    mkdir -p "$ASIDE"
+    chmod 700 "$ASIDE"
+    mv "$f" "$ASIDE/"
+    echo "Set aside    : $f"
+  done
+
+  # A folder of its own, outside ~/.tars, where Tars writes.
+  NO_KEYCHAIN="$SANDBOX/.no-keychain"
+  mkdir -p "$NO_KEYCHAIN"
+  cat > "$NO_KEYCHAIN/security" <<'STAND_IN'
+#!/bin/bash
+# Tars Sandbox's stand-in for macOS's security, written by scripts/sandbox.sh at
+# each launch: there is no keychain here. It answers in security's own words, with
+# its exit codes, and never says a write succeeded: the claude CLI keeps its sign-in
+# in its own file only when the keychain refuses it.
+case "$1" in
+  find-*|delete-*)
+    echo "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain." >&2
+    exit 44 ;;
+  -i) cat > /dev/null ;; # commands on stdin, secrets among them: read, never repeated
+esac
+echo "security: A default keychain could not be found. (Tars Sandbox has no keychain.)" >&2
+exit 1
+STAND_IN
+  chmod 755 "$NO_KEYCHAIN/security"
+
+  # gh, when there is one.
+  rm -f "$NO_KEYCHAIN/gh"
+  for GH in "$(command -v gh || true)" /opt/homebrew/bin/gh /usr/local/bin/gh; do
+    [ -n "$GH" ] && [ -x "$GH" ] || continue
+    {
+      echo '#!/bin/bash'
+      echo '# Written by scripts/sandbox.sh: gh, unable to start the security it calls by its full path.'
+      printf 'exec sandbox-exec -p %q %q "$@"\n' '(version 1)(allow default)(deny process-exec (literal "/usr/bin/security"))' "$GH"
+    } > "$NO_KEYCHAIN/gh"
+    chmod 755 "$NO_KEYCHAIN/gh"
+    break
+  done
+
+  # macOS's /etc/profile and /etc/zprofile put /usr/bin back in front of the PATH a
+  # login shell is given, and each terminal in Tars is one: put the folder in front
+  # again after them, at the end of the sandbox's own profiles.
+  MARK='# Tars Sandbox: no keychain (scripts/sandbox.sh)'
+  for f in "$BASH_PROFILE" "$SANDBOX/.zprofile"; do
+    KEPT=""
+    if [ -f "$f" ]; then KEPT="$(grep -vF "$MARK" "$f" || true)"; fi
+    { [ -z "$KEPT" ] || printf '%s\n' "$KEPT"; echo "export PATH=\"\$HOME/.no-keychain:\$PATH\" $MARK"; } > "$f.new"
+    mv "$f.new" "$f"
+  done
+
+  APP_ENV=(PATH="$NO_KEYCHAIN:$PATH" GIT_CONFIG_NOSYSTEM=1)
+  APP_FLAGS=(--use-mock-keychain)
+
+  # Asked of the shells themselves, before anything starts: `command -v` runs nothing.
+  for sh in /bin/bash /bin/zsh "${SHELL:-/bin/zsh}"; do
+    [ -x "$sh" ] || continue
+    FOUND="$(env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" "${APP_ENV[@]}" "$sh" -lc 'command -v security' < /dev/null 2>/dev/null | tail -1 || true)"
+    [ "$FOUND" = "$NO_KEYCHAIN/security" ] || refuse "a login shell ($sh) in the sandbox finds ${FOUND:-no security}, not $NO_KEYCHAIN/security: look at its profile in $SANDBOX."
+  done
 fi
 
 LOG="$SANDBOX/tars.log"
@@ -93,6 +143,7 @@ LOG="$SANDBOX/tars.log"
 # son profil (~/Library/Application Support), par le systeme et non par HOME.
 # Sans CFFIXED_USER_HOME, le bac a sable ouvrait le profil de la Tars vivante
 # et app.getPath('home') repondait le vrai dossier (mesure le 16/09).
-HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" DOROTHY_API_PORT=31499 nohup "$BIN" "$@" > "$LOG" 2>&1 &
+env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" DOROTHY_API_PORT=31499 "${APP_ENV[@]}" \
+  nohup "$BIN" "${APP_FLAGS[@]}" "$@" > "$LOG" 2>&1 &
 disown
 echo "PID $! — les deux Tars tournent en parallèle. Logs: $LOG"
