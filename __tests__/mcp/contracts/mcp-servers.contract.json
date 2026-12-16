@@ -163,7 +163,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
                 },
                 "model": {
                   "type": "string",
@@ -219,7 +219,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
                 },
                 "model": {
                   "type": [
@@ -667,7 +667,7 @@
           },
           {
             "name": "owner_words",
-            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, or on Telegram through their Hermes. Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
+            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, on Telegram through their Hermes, or as their answer to an AskUserQuestion you asked in your terminal (claude only). Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -963,6 +963,247 @@
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
               "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_list",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_add",
+            "description": "Add an OpenAI-compatible inference endpoint. It stays unusable until the owner approves it once in Tars's window. Give the key, if any, as a drop file name (key_file), never as text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "A name people will recognise."
+                },
+                "base_url": {
+                  "type": "string",
+                  "description": "http(s), up to the routes, for example https://host.example.com/v1."
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "How long Tars holds a request while the endpoint answers 503 or 429 (or 502 to a GET) before passing the error on (default 120)."
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "name",
+                "base_url"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_update",
+            "description": "Change an endpoint's name, base URL, hold ceiling or extra headers. A new base URL or new extra headers make it wait for the owner's approval again; the rest keeps the approval.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "base_url": {
+                  "type": "string"
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_set_key",
+            "description": "Set or rotate an endpoint's key from a drop file: write the key, one line, into ~/.tars/endpoint-keys/<name>.key, then call this with that name. Tars takes it into its private folder and deletes the file. The key is never readable back. No approval is needed.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                }
+              },
+              "required": [
+                "id",
+                "key_file"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_refresh_models",
+            "description": "Read the endpoint's own model list (/v1/models) again. An agent can only be set on a model the endpoint lists.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_check",
+            "description": "Probe an endpoint (/v1/models with its key): status, latency and the time it was taken.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "record_verdict",
+            "description": "Record a gate's verdict on a pull request's head, as data: gate (qa or audit), the pull request's number, the judged head's full commit hash, merge or no_merge, and the test counts when you ran tests. Recorded in your own name and role, for your project; the latest verdict for a gate, pull request and head stands. Refused on your own work (one of your traced turns committed that head or a commit it holds; a checkout is no work). Tars links it to the traced turns that made that head and puts it in their sessions' outcome; CI's verdict Tars reads itself from the pull request's checks.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "gate": {
+                  "type": "string",
+                  "enum": [
+                    "qa",
+                    "audit"
+                  ],
+                  "description": "Which gate judged."
+                },
+                "pr": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The pull request's number."
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
+                  "description": "The full hash of the commit judged (the pull request's head at the time)."
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "no_merge"
+                  ],
+                  "description": "MERGE or NO-MERGE."
+                },
+                "branch": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The pull request's branch, if you know it: earlier turns on it whose commits the head contains are linked too."
+                },
+                "test_command": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "The test command the gate ran."
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "report": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "The path of the gate's report on this computer (kept here, never uploaded)."
+                }
+              },
+              "required": [
+                "gate",
+                "pr",
+                "head",
+                "verdict"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
             },
             "execution": {
               "taskSupport": "forbidden"
@@ -6001,7 +6242,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
                 },
                 "model": {
                   "type": "string",
@@ -6057,7 +6298,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
                 },
                 "model": {
                   "type": [
@@ -6505,7 +6746,7 @@
           },
           {
             "name": "owner_words",
-            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, or on Telegram through their Hermes. Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
+            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, on Telegram through their Hermes, or as their answer to an AskUserQuestion you asked in your terminal (claude only). Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -6801,6 +7042,247 @@
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
               "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_list",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_add",
+            "description": "Add an OpenAI-compatible inference endpoint. It stays unusable until the owner approves it once in Tars's window. Give the key, if any, as a drop file name (key_file), never as text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "A name people will recognise."
+                },
+                "base_url": {
+                  "type": "string",
+                  "description": "http(s), up to the routes, for example https://host.example.com/v1."
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "How long Tars holds a request while the endpoint answers 503 or 429 (or 502 to a GET) before passing the error on (default 120)."
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "name",
+                "base_url"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_update",
+            "description": "Change an endpoint's name, base URL, hold ceiling or extra headers. A new base URL or new extra headers make it wait for the owner's approval again; the rest keeps the approval.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "base_url": {
+                  "type": "string"
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_set_key",
+            "description": "Set or rotate an endpoint's key from a drop file: write the key, one line, into ~/.tars/endpoint-keys/<name>.key, then call this with that name. Tars takes it into its private folder and deletes the file. The key is never readable back. No approval is needed.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                }
+              },
+              "required": [
+                "id",
+                "key_file"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_refresh_models",
+            "description": "Read the endpoint's own model list (/v1/models) again. An agent can only be set on a model the endpoint lists.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_check",
+            "description": "Probe an endpoint (/v1/models with its key): status, latency and the time it was taken.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "record_verdict",
+            "description": "Record a gate's verdict on a pull request's head, as data: gate (qa or audit), the pull request's number, the judged head's full commit hash, merge or no_merge, and the test counts when you ran tests. Recorded in your own name and role, for your project; the latest verdict for a gate, pull request and head stands. Refused on your own work (one of your traced turns committed that head or a commit it holds; a checkout is no work). Tars links it to the traced turns that made that head and puts it in their sessions' outcome; CI's verdict Tars reads itself from the pull request's checks.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "gate": {
+                  "type": "string",
+                  "enum": [
+                    "qa",
+                    "audit"
+                  ],
+                  "description": "Which gate judged."
+                },
+                "pr": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The pull request's number."
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
+                  "description": "The full hash of the commit judged (the pull request's head at the time)."
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "no_merge"
+                  ],
+                  "description": "MERGE or NO-MERGE."
+                },
+                "branch": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The pull request's branch, if you know it: earlier turns on it whose commits the head contains are linked too."
+                },
+                "test_command": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "The test command the gate ran."
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "report": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "The path of the gate's report on this computer (kept here, never uploaded)."
+                }
+              },
+              "required": [
+                "gate",
+                "pr",
+                "head",
+                "verdict"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
             },
             "execution": {
               "taskSupport": "forbidden"
@@ -7197,7 +7679,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
                 },
                 "model": {
                   "type": "string",
@@ -7253,7 +7735,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
                 },
                 "model": {
                   "type": [
@@ -7701,7 +8183,7 @@
           },
           {
             "name": "owner_words",
-            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, or on Telegram through their Hermes. Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
+            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, on Telegram through their Hermes, or as their answer to an AskUserQuestion you asked in your terminal (claude only). Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -7997,6 +8479,247 @@
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
               "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_list",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_add",
+            "description": "Add an OpenAI-compatible inference endpoint. It stays unusable until the owner approves it once in Tars's window. Give the key, if any, as a drop file name (key_file), never as text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "A name people will recognise."
+                },
+                "base_url": {
+                  "type": "string",
+                  "description": "http(s), up to the routes, for example https://host.example.com/v1."
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "How long Tars holds a request while the endpoint answers 503 or 429 (or 502 to a GET) before passing the error on (default 120)."
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "name",
+                "base_url"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_update",
+            "description": "Change an endpoint's name, base URL, hold ceiling or extra headers. A new base URL or new extra headers make it wait for the owner's approval again; the rest keeps the approval.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "base_url": {
+                  "type": "string"
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_set_key",
+            "description": "Set or rotate an endpoint's key from a drop file: write the key, one line, into ~/.tars/endpoint-keys/<name>.key, then call this with that name. Tars takes it into its private folder and deletes the file. The key is never readable back. No approval is needed.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                }
+              },
+              "required": [
+                "id",
+                "key_file"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_refresh_models",
+            "description": "Read the endpoint's own model list (/v1/models) again. An agent can only be set on a model the endpoint lists.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_check",
+            "description": "Probe an endpoint (/v1/models with its key): status, latency and the time it was taken.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "record_verdict",
+            "description": "Record a gate's verdict on a pull request's head, as data: gate (qa or audit), the pull request's number, the judged head's full commit hash, merge or no_merge, and the test counts when you ran tests. Recorded in your own name and role, for your project; the latest verdict for a gate, pull request and head stands. Refused on your own work (one of your traced turns committed that head or a commit it holds; a checkout is no work). Tars links it to the traced turns that made that head and puts it in their sessions' outcome; CI's verdict Tars reads itself from the pull request's checks.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "gate": {
+                  "type": "string",
+                  "enum": [
+                    "qa",
+                    "audit"
+                  ],
+                  "description": "Which gate judged."
+                },
+                "pr": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The pull request's number."
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
+                  "description": "The full hash of the commit judged (the pull request's head at the time)."
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "no_merge"
+                  ],
+                  "description": "MERGE or NO-MERGE."
+                },
+                "branch": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The pull request's branch, if you know it: earlier turns on it whose commits the head contains are linked too."
+                },
+                "test_command": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "The test command the gate ran."
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "report": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "The path of the gate's report on this computer (kept here, never uploaded)."
+                }
+              },
+              "required": [
+                "gate",
+                "pr",
+                "head",
+                "verdict"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
             },
             "execution": {
               "taskSupport": "forbidden"
@@ -8321,7 +9044,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai. Default claude."
                 },
                 "model": {
                   "type": "string",
@@ -8377,7 +9100,7 @@
                 },
                 "provider": {
                   "type": "string",
-                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
+                  "description": "The provider, by id. Its own CLI: claude, codex, gemini, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai."
                 },
                 "model": {
                   "type": [
@@ -8825,7 +9548,7 @@
           },
           {
             "name": "owner_words",
-            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, or on Telegram through their Hermes. Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
+            "description": "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received (your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the window's chat, on Telegram through their Hermes, or as their answer to an AskUserQuestion you asked in your terminal (claude only). Pass one on to another orchestrator with relay_owner_words, which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -9121,6 +9844,247 @@
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
               "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_list",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "inputSchema": {
+              "$schema": "http://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {}
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_add",
+            "description": "Add an OpenAI-compatible inference endpoint. It stays unusable until the owner approves it once in Tars's window. Give the key, if any, as a drop file name (key_file), never as text.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60,
+                  "description": "A name people will recognise."
+                },
+                "base_url": {
+                  "type": "string",
+                  "description": "http(s), up to the routes, for example https://host.example.com/v1."
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "How long Tars holds a request while the endpoint answers 503 or 429 (or 502 to a GET) before passing the error on (default 120)."
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "name",
+                "base_url"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_update",
+            "description": "Change an endpoint's name, base URL, hold ceiling or extra headers. A new base URL or new extra headers make it wait for the owner's approval again; the rest keeps the approval.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 60
+                },
+                "base_url": {
+                  "type": "string"
+                },
+                "hold_max_seconds": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600
+                },
+                "extra_headers": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Fixed headers Tars adds to every request it sends to this endpoint, as {\"Name\": \"value\"}, at most 16. Every agent can read them, so never a credential: the key goes through key_file. Tars refuses Authorization, x-api-key, Cookie, Host, the connection's own headers and the session headers. Setting or changing them makes the endpoint wait for the owner's approval. {} removes them."
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_set_key",
+            "description": "Set or rotate an endpoint's key from a drop file: write the key, one line, into ~/.tars/endpoint-keys/<name>.key, then call this with that name. Tars takes it into its private folder and deletes the file. The key is never readable back. No approval is needed.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                },
+                "key_file": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,64}\\.key$",
+                  "description": "The name of a file you wrote in Tars's key drop folder (~/.tars/endpoint-keys/<name>.key), one line holding the key. Tars takes the key into its private folder and deletes the file. Never put a key in a tool argument or a message."
+                }
+              },
+              "required": [
+                "id",
+                "key_file"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_refresh_models",
+            "description": "Read the endpoint's own model list (/v1/models) again. An agent can only be set on a model the endpoint lists.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "endpoint_check",
+            "description": "Probe an endpoint (/v1/models with its key): status, latency and the time it was taken.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^ep-[0-9a-f]{6}$"
+                }
+              },
+              "required": [
+                "id"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
+            },
+            "execution": {
+              "taskSupport": "forbidden"
+            }
+          },
+          {
+            "name": "record_verdict",
+            "description": "Record a gate's verdict on a pull request's head, as data: gate (qa or audit), the pull request's number, the judged head's full commit hash, merge or no_merge, and the test counts when you ran tests. Recorded in your own name and role, for your project; the latest verdict for a gate, pull request and head stands. Refused on your own work (one of your traced turns committed that head or a commit it holds; a checkout is no work). Tars links it to the traced turns that made that head and puts it in their sessions' outcome; CI's verdict Tars reads itself from the pull request's checks.",
+            "inputSchema": {
+              "type": "object",
+              "properties": {
+                "gate": {
+                  "type": "string",
+                  "enum": [
+                    "qa",
+                    "audit"
+                  ],
+                  "description": "Which gate judged."
+                },
+                "pr": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The pull request's number."
+                },
+                "head": {
+                  "type": "string",
+                  "pattern": "^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$",
+                  "description": "The full hash of the commit judged (the pull request's head at the time)."
+                },
+                "verdict": {
+                  "type": "string",
+                  "enum": [
+                    "merge",
+                    "no_merge"
+                  ],
+                  "description": "MERGE or NO-MERGE."
+                },
+                "branch": {
+                  "type": "string",
+                  "maxLength": 200,
+                  "description": "The pull request's branch, if you know it: earlier turns on it whose commits the head contains are linked too."
+                },
+                "test_command": {
+                  "type": "string",
+                  "maxLength": 500,
+                  "description": "The test command the gate ran."
+                },
+                "passed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "failed": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "skipped": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "report": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "The path of the gate's report on this computer (kept here, never uploaded)."
+                }
+              },
+              "required": [
+                "gate",
+                "pr",
+                "head",
+                "verdict"
+              ],
+              "additionalProperties": false,
+              "$schema": "http://json-schema.org/draft-07/schema#"
             },
             "execution": {
               "taskSupport": "forbidden"

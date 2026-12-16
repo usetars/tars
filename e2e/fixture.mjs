@@ -31,7 +31,7 @@ const ISO = (daysAgo, hour = 12) => {
 // Relative to the sandbox HOME. Absolute paths outside it are not ours to
 // create - the first attempt used /Users/e2e and died on EACCES.
 const REL_PROJECT = 'projects/tars';
-const REL_SECOND = 'projects/1212-capital';
+const REL_SECOND = 'projects/aspen-meadow';
 let PROJECT = REL_PROJECT;
 let SECOND = REL_SECOND;
 
@@ -305,7 +305,7 @@ function chatJournal(paths) {
     },
   );
 
-  // 1212-capital: the bound reached, ten agent messages and no human since.
+  // aspen-meadow: the bound reached, ten agent messages and no human since.
   const capital = room(paths.capital);
   threads.push({ id: 't-cap', roomId: capital, anchorMessageId: 'm-cap-0', state: 'bounded', round: 5, agentMessageCount: 10, openedAt: ISO(1, 14) });
   messages.push(msg('m-cap-0', capital, 't-cap', 'human', 'human', 'User', 'Why is the migration refusing the connection? Work it out between you.', ISO(1, 14), ['a5', 'a6']));
@@ -594,6 +594,31 @@ function withSandboxPath(full, specEnv) {
 const RENDERING_ARGS = ['--lang=fr-FR', ...(onWindows ? ['--disable-lcd-text'] : [])];
 
 /**
+ * Chromium's own test switch: safeStorage seals with a fixed password and no keychain is asked. CFFIXED_USER_HOME
+ * moves the keychains too, to a home that has none, so the first safeStorage call of a run would have macOS ask on
+ * the screen (__tests__/e2e-sandboxed-launch.test.ts has the measure). Only macOS reads it.
+ */
+const KEYCHAIN_ARGS = ['--use-mock-keychain'];
+
+/**
+ * The owner's approval of each endpoint a spec seeds as approved, written where Tars keeps it: an approval the private
+ * record does not hold is none (services/endpoint-approvals.ts, the Audit's I-2 on #711). Only when the sandbox has
+ * no record yet, so a second launch on the same home reads what the first one left.
+ */
+export function recordSeededApprovals(sandboxHome) {
+  const record = path.join(sandboxHome, '.tars-private', 'endpoint-approvals.json');
+  const settingsFile = path.join(sandboxHome, '.tars', 'app-settings.json');
+  if (fs.existsSync(record) || !fs.existsSync(settingsFile)) return;
+  const seeded = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).inferenceEndpoints ?? [];
+  const held = Object.fromEntries(seeded
+    .filter(e => e && e.approved === true && e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl)
+    .map(e => [e.id, { baseUrl: e.baseUrl, extraHeaders: e.approvedExtraHeaders ?? e.extraHeaders ?? {}, at: new Date().toISOString() }]));
+  if (Object.keys(held).length === 0) return;
+  fs.mkdirSync(path.dirname(record), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(record, `${JSON.stringify(held, null, 2)}\n`, { mode: 0o600 });
+}
+
+/**
  * The one way a spec starts the app: inside its sandbox, Chromium profile
  * included, or not at all.
  *
@@ -620,6 +645,16 @@ const RENDERING_ARGS = ['--lang=fr-FR', ...(onWindows ? ['--disable-lcd-text'] :
  * `profile` names the profile folder in the sandbox, `electron-profile` unless
  * given: Tars is one instance per profile (core/desktop-lifecycle.ts), so a
  * spec that runs two Tars on one home gives the second a profile of its own.
+ *
+ * `appDir` names the app's folder, this checkout ('.') unless given: a spec
+ * hands a link to it, whose path is the one the app reports as its own
+ * (app.getAppPath(), measured on 2026-12-11), to run Tars from a folder whose
+ * path holds a space (e2e/hooks-path-with-space.spec.ts).
+ *
+ * `ownerApprovedSeed` (true unless given): an endpoint a spec seeds as approved
+ * in app-settings.json stands for one the owner approved before, so its approval
+ * is written where Tars keeps the owner's (recordSeededApprovals). A spec that
+ * tests an approval only the settings file holds passes false.
  */
 /**
  * Where a program that follows XDG keeps its cache, configuration and data: the sandbox's, whatever the runner's
@@ -646,12 +681,13 @@ function writeSandboxGitIdentity(home) {
   if (!fs.existsSync(file)) fs.writeFileSync(file, '[user]\n\tname = Tars E2E\n\temail = e2e@tars.invalid\n');
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', ...options } = {}) {
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
+  if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.
-    args: [...(options.executablePath ? [] : ['.']), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...RENDERING_ARGS],
+    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
   // What the app inherited, checked the way its folders are below: a run
@@ -867,7 +903,7 @@ function writeFakeTailscale(home) {
 
 /**
  * The statuses the sweep photographs: the four agents of the tars project
- * that the Dashboard starts are running, the two of 1212-capital idle. It is
+ * that the Dashboard starts are running, the two of aspen-meadow idle. It is
  * what the references were recorded with, and loadAgents sets every agent
  * idle on launch, so the suite sets them once their CLIs hold their terminals.
  */

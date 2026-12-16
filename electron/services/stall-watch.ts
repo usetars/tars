@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFile } from 'child_process';
+import { execFileHeld } from '../core/held-exec';
 import type { AgentStatus } from '../types';
 import { agents } from '../core/agent-manager';
 import { ptyProcesses } from '../core/pty-manager';
@@ -62,7 +62,7 @@ export function parseProcesses(out: string): Proc[] {
 
 export function readProcesses(): Promise<Proc[] | undefined> {
   return new Promise(done => {
-    execFile('ps', ['-A', '-o', 'pid=,ppid=,stat=,etime=,command='], { maxBuffer: 16 * 1024 * 1024, timeout: 5_000 }, (err, stdout) => {
+    execFileHeld('ps', ['-A', '-o', 'pid=,ppid=,stat=,etime=,command='], { maxBuffer: 16 * 1024 * 1024, timeout: 5_000 }, (err, stdout) => {
       done(err ? undefined : parseProcesses(String(stdout)));
     });
   });
@@ -87,12 +87,18 @@ const isCodex = (command: string) => {
   return first === 'codex' || (first === 'node' && (second === 'codex' || second === 'codex.js'));
 };
 
+/** An agy process: Google's native binary (`agy`, `agy.exe` on Windows), never under node. */
+const isAgy = (command: string) => {
+  const first = command.split(/\s+/)[0] ?? '';
+  return /(^|[\\/])agy(\.exe)?$/i.test(first);
+};
+
 /**
- * The CLI process of a terminal, claude's unless `binary` says codex's (the sleep pass, 2.0.4): the terminal's own
- * process when the shell exec'd it, else the first under it.
+ * The CLI process of a terminal, claude's unless `binary` says codex's (the sleep pass, 2.0.4) or agy's (2.0.7): the
+ * terminal's own process when the shell exec'd it, else the first under it.
  */
-export function cliProcess(terminalPid: number, procs: Proc[], binary: 'claude' | 'codex' = 'claude'): Proc | undefined {
-  const isCli = binary === 'codex' ? isCodex : isClaude;
+export function cliProcess(terminalPid: number, procs: Proc[], binary: 'claude' | 'codex' | 'agy' = 'claude'): Proc | undefined {
+  const isCli = binary === 'codex' ? isCodex : binary === 'agy' ? isAgy : isClaude;
   const queue = procs.filter(proc => proc.pid === terminalPid);
   for (let i = 0; i < queue.length && i < 64; i++) {
     if (isCli(queue[i].command)) return queue[i];

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IPty } from 'node-pty';
 
 /**
- * An agent whose CLI asked something before its session takes the tasks sent to it afterwards (2.0.7).
+ * An agent whose CLI asked something before its session takes the tasks sent to it afterwards (2.0.8).
  *
  * Found on a first start: Claude Code asks "Adding a new directory" about a folder handed with --add-dir, before its
  * session starts and with no hook to say so. The arrow and the Enter that answer it go through the agent's terminal
@@ -24,7 +24,7 @@ import type { IPty } from 'node-pty';
  *  8. The hook's second post (session-start.sh sends it again when no reply came) drops a draft typed in between.
  *  9. A task held meanwhile is typed under the person's fingers: the pause after the last key holds as before.
  *
- * The real route, agent-manager, writer and draft model; the terminal records what it is given. Red on 2.0.6 for 1,
+ * The real route, agent-manager, writer and draft model; the terminal records what it is given. Red on 2.0.7 for 1,
  * 2, 3 (the task never goes in) and 9; 4 to 8 are what a wider fix (confirmSubmitted at every start) gets wrong.
  */
 

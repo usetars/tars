@@ -1,3 +1,4 @@
+import { noteTarsEnding, noteTypedForTraces, noteWindowKeys } from '../services/traces-runtime';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
@@ -6,12 +7,12 @@ import { beginQuit, isQuitting, refuseWhileQuitting } from './quit-state';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { resolveShell, shellArgs, childEnv } from '../platform';
-import { holdExitUntilTerminalsExit, killPty as endTerminal, shellStillRuns } from './pty-kill';
+import { holdExitUntilTerminalsExit, killPty as endTerminal, onBeforeKill, shellStillRuns } from './pty-kill';
 import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, isKeystroke } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -73,6 +74,11 @@ const FIRST_READ_MS = 1_000;
  */
 export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
   beginQuit();
+  // Each agent's session told first: the quit ends its terminal (trace feature B3).
+  for (const terminal of ptyProcesses.values()) {
+    const owner = terminalOwner.get(terminal);
+    if (owner) noteTarsEnding(owner, 'quit');
+  }
   const agentMaps = [ptyProcesses, skillPtyProcesses, pluginPtyProcesses];
   const trees = agentMaps.flatMap(map => [...map.values()]);
   const shells = [...quickPtyProcesses.values()];
@@ -397,6 +403,30 @@ export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
 }
 
+/**
+ * Whether this agent's CLI is in a turn where it may draw a dialog Tars cannot see: agy's, whose permission and trust
+ * dialogs are not measured (core/end-of-turn.ts typedOnlyAtRest). Nothing is typed into such a turn, by any path, the
+ * owner's own words included: it waits for the turn's end, as a dialog is waited out (the Audit's L6 on #871). And
+ * while the agent no longer owns this terminal (a stop or a restart took it, and its tree is being ended): it waits
+ * for the terminal's exit, which drops it and tells its sender (terminalExited), never typed into the CLI being
+ * ended (the Audit's M1 on #881). Set by agent-manager, which knows the agents; unset, nothing waits for it.
+ */
+export type RestOnlyProbe = (agentId: string, ptyProcess: pty.IPty) => boolean;
+let restOnlyProbe: RestOnlyProbe | null = null;
+
+export function setRestOnlyProbe(probe: RestOnlyProbe | null): void {
+  restOnlyProbe = probe;
+}
+
+/**
+ * Whether what this terminal holds waits for its CLI's turn to end, or for the terminal's exit (setRestOnlyProbe):
+ * for a sender's receipt, which says why (heldBy 'turn').
+ */
+export function waitsForTurnEnd(ptyProcess: pty.IPty): boolean {
+  const state = inputs.get(ptyProcess);
+  return !!state && !state.gone && unseenDialogPossibleIn(ptyProcess, state);
+}
+
 function turnRunning(agentId: string): boolean {
   try {
     return turnProbe!(agentId);
@@ -414,6 +444,19 @@ function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   } catch (err) {
     // Refusing to write is the side that cannot answer a dialog.
     console.warn('[pty] could not read whether a dialog is open, holding the message:', err);
+    return true;
+  }
+}
+
+/** Whether this terminal's CLI is in a turn where it may draw a dialog Tars cannot see (setRestOnlyProbe). */
+function unseenDialogPossibleIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
+  const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (!restOnlyProbe || !agentId) return false;
+  try {
+    return restOnlyProbe(agentId, ptyProcess);
+  } catch (err) {
+    // As for a dialog: refusing to write is the side that cannot answer one.
+    console.warn('[pty] could not read whether a turn runs where a dialog cannot be seen, holding the message:', err);
     return true;
   }
 }
@@ -459,7 +502,7 @@ export type MessageSender =
    * record of them, never the relaying agent's text. Made by the relay route
    * and nowhere else.
    */
-  | { kind: 'owner-relay'; wordsId: string; at: number; via: 'window' | 'Telegram'; by: { id: string; name?: string };
+  | { kind: 'owner-relay'; wordsId: string; at: number; via: 'window' | 'Telegram' | 'terminal'; by: { id: string; name?: string };
     /** What the words were, in Tars's words (services/owner-words.ts): "an answer to a question", ... */
     about?: string };
 
@@ -661,6 +704,28 @@ export function rememberTerminalOwner(ptyProcess: pty.IPty, agentId: string): vo
   terminalOwner.set(ptyProcess, agentId);
 }
 
+// An agent's terminal Tars kills to replace it (a new folder, key, provider or account; a start over a terminal
+// still there) ends its session's requests too: Tars's cut, unless the caller named another cause just before (a
+// restart, core/agent-restart.ts). Trace feature B3.
+onBeforeKill((terminal) => {
+  const owner = terminalOwner.get(terminal as pty.IPty);
+  if (owner) noteTarsEnding(owner, 'replace', Date.now(), { ifNone: true });
+});
+
+/**
+ * The person's keys into the field, and the lines they sent from the pane that the draft model vouches for: in a
+ * traced session, the turn each opens is theirs (the Audit's M1 on #687). A line it is not sure of is noted by no one,
+ * and a turn it might open stays unattributed, as before; so are the keys held while Tars owns the field, replayed
+ * after its message (they go through feedDraft alone).
+ */
+function feedHumanKeys(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
+  const fed = feedDraftSubmitting(state.draft, data);
+  state.draft = fed.draft;
+  const agentId = terminalOwner.get(ptyProcess);
+  if (!agentId) return;
+  for (const line of fed.submitted) noteTypedForTraces({ agentId, sender: { kind: 'user', via: 'pane' } }, line);
+}
+
 /**
  * What the CLI in a terminal was started without and is owed: how Tars works
  * and the project's memory, for a CLI with no SessionStart hook that started
@@ -738,6 +803,25 @@ export function draftOf(ptyProcess: pty.IPty): Draft {
 }
 
 /**
+ * Who hears of the keys a person types into a dialog: the witness of the owner's answers (services/owner-answers.ts).
+ * Told before the key is written, so it can note the transcript before the CLI answers; never of what Tars types itself.
+ */
+let dialogKeysListener: ((agentId: string, data: string) => void) | null = null;
+
+export function onDialogKeys(listener: ((agentId: string, data: string) => void) | null): void {
+  dialogKeysListener = listener;
+}
+
+function tellDialogKeys(agentId: string | undefined, data: string): void {
+  if (!agentId || !dialogKeysListener) return;
+  try {
+    dialogKeysListener(agentId, data);
+  } catch (err) {
+    console.warn('[pty] the dialog keys listener failed:', err);
+  }
+}
+
+/**
  * A key a person typed into an agent's terminal.
  *
  * Every one of them passes here, which is the only reason the field can be
@@ -758,9 +842,16 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   // while Tars owns the field: a message whose Enter waits out a dialog must
   // not keep the person from answering it (takeField).
   if (dialogOpenIn(ptyProcess, state)) {
+    // Told first: the witness notes where the CLI's transcript ends before the CLI can take this key and write its
+    // answer there (QA's gate of #884, red on a fast machine when told after).
+    tellDialogKeys(state.agentId ?? terminalOwner.get(ptyProcess), data);
     ptyProcess.write(data);
     return;
   }
+  // A lone Esc or Ctrl-C into a traced agent's turn: an interruption, and the cause of the cut it makes (trace feature
+  // B3, services/traces-runtime.ts). Read here, before node-pty writes it, the same bytes on every system.
+  const owner = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (owner) noteWindowKeys(owner, data);
   if (isKeystroke(data)) {
     state.lastKeyAt = Date.now();
     state.lastKeyClosesPanel = data === '\r' || data === '\x1b';
@@ -769,7 +860,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     state.held.push(data);
     return;
   }
-  state.draft = feedDraft(state.draft, data);
+  feedHumanKeys(ptyProcess, state, data);
   ptyProcess.write(data);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
@@ -967,6 +1058,13 @@ function pump(ptyProcess: pty.IPty): void {
   // answer comes as a status change, not as a key in this terminal.
   if (dialogOpenIn(ptyProcess, state)) {
     noteHeld(state, 'its CLI shows a dialog, which the Enter would answer');
+    announce(ptyProcess, state);
+    state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
+    return;
+  }
+  // A turn where the CLI may draw a dialog Tars cannot see (agy's): every message waits for its end, whoever sent it.
+  if (unseenDialogPossibleIn(ptyProcess, state)) {
+    noteHeld(state, 'its CLI is in a turn, where it may show a dialog Tars cannot see, which the Enter would answer');
     announce(ptyProcess, state);
     state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
     return;
@@ -1395,6 +1493,8 @@ export function writeProgrammaticInput(
   // Sanitised once, for both shapes below: the short path has no paste to
   // break out of, and is exactly the one where a lone carriage return works.
   data = asTypedText(data);
+  // Who this is from, for a traced agent's session (services/traces-runtime.ts): the turn it opens is theirs.
+  noteTypedForTraces(origin, data);
   if (!bracketPaste) {
     // Plain shell command for a raw bash/zsh prompt: send directly, or through
     // a file when it holds a tab or a newline (shellLine). Nothing

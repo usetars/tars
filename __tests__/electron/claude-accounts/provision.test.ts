@@ -380,7 +380,7 @@ describe.skipIf(claudeAccountsNotPorted())(".claude.json, the account's own", ()
     expect(after['/work/app'].lastSessionId).toBe('mine');
   });
 
-  // 2.0.7: every agent is handed ~/.tars with --add-dir, and Claude Code asks about a folder its own .claude.json does
+  // 2.0.8: every agent is handed ~/.tars with --add-dir, and Claude Code asks about a folder its own .claude.json does
   // not trust, at every start: trusted in account 1 alone, the question came back on each other account.
   it('copies the trust of ~/.tars, which every agent is handed, with or without a project', () => {
     const entry = { hasTrustDialogAccepted: true };

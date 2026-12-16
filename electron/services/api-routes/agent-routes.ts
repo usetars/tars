@@ -1,3 +1,4 @@
+import { validateEndpointChoice } from '../inference-endpoints';
 import { apiListening, notListening } from '../../core/api-listening';
 import { agentResources } from '../fleet-resources-runtime';
 import type { AgentProcess } from '../fleet-resources';
@@ -13,16 +14,18 @@ import { markNoTerminal } from '../../core/no-terminal';
 import { launchPrompt, noteTurnCut, ptyProcesses, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
-import { spawnAgentPty, cliRunningIn } from '../../core/agent-pty';
+import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
+import { stripAnsi } from '../../utils/ansi';
 import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
-import { hasEndOfTurn } from '../../core/end-of-turn';
+import { hasEndOfTurn, typedOnlyAtRest } from '../../core/end-of-turn';
 import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
 import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
+import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
-import { sessionStarted, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
+import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getAllProviders, getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
@@ -38,6 +41,8 @@ import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
 import { agentGuideSection, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
+import { notePromptInjection } from '../start-context';
+import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -227,6 +232,25 @@ async function spawnAgentSession(
   }
 }
 
+/**
+ * Why a session started through the API opens its terminal: a task that came with a ref, a channel's message, the
+ * owner's own words (their answer on Telegram, or relayed), a start with no task, or a message handed over by an agent
+ * or by Tars. By kind only: who sent it is never kept.
+ */
+function apiStartNote(agent: AgentStatus, prompt: string, opts: SpawnOpts): StartNote {
+  const sender = opts.sender;
+  const asked = opts.taskRef ? agent.taskQueue?.find(r => r.ref === opts.taskRef)?.requesterAgentId : undefined;
+  const asker = asked ?? (sender?.kind === 'agent' ? sender.id : undefined);
+  const requester = asker ? { requesterAgentId: asker } : {};
+  const via = sender?.kind === 'channel' ? VIA_OF_CHANNEL[sender.channel] : 'api';
+  if (opts.taskRef) return { trigger: 'task', via, taskRef: opts.taskRef, ...requester };
+  if (sender?.kind === 'channel') return { trigger: 'channel', via };
+  if (sender?.kind === 'user') return { trigger: 'owner', via: VIA_OF_CHANNEL[sender.via] };
+  if (sender?.kind === 'owner-relay') return { trigger: 'owner', via: 'relay' };
+  if (!prompt.trim()) return { trigger: 'start', via, ...requester };
+  return { trigger: 'task', via, ...requester };
+}
+
 async function spawnAgentSessionInSlot(
   agent: AgentStatus,
   prompt: string,
@@ -328,6 +352,8 @@ async function spawnAgentSessionInSlot(
       });
       const wrapped = wrapDigestForPrompt(digest);
       if (wrapped) memoryBlock = `\n\n${wrapped}`;
+      // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
+      if (wrapped) notePromptInjection(agent.id, 'memory', wrapped);
     } catch {
       // Memory is context, not a precondition: never block a start on it.
     }
@@ -477,6 +503,8 @@ async function spawnAgentSessionInSlot(
   // after a /start typed its message into a claude not yet reading, and it was
   // lost 4 times in 5 while the caller heard 200 (the Audit, gate of #134).
   const launch = launchBegins(agent.id, { withTask: !!prompt.trim() });
+  // Why this terminal opens, for its traced session (core/session-start.ts).
+  noteSessionStart(agent.id, apiStartNote(agent, prompt, opts));
   let ptyProcess: ReturnType<typeof spawnAgentPty>;
   try {
     ptyProcess = spawnAgentPty({
@@ -492,6 +520,8 @@ async function spawnAgentSessionInSlot(
     });
   } catch (err) {
     launchAbandoned(agent.id, launch);
+    // No terminal opened: its note goes with it (core/session-start.ts).
+    clearSessionStart(agent.id);
     // No terminal left on the machine: the agent says why, as the 503 does (core/no-terminal.ts).
     markNoTerminal(agent, err, saveAgents);
     throw err;
@@ -1031,7 +1061,7 @@ function busyText(agent: AgentStatus, ref?: string): string {
  */
 async function waitTurn(agent: AgentStatus, ref: string): Promise<boolean> {
   for (;;) {
-    if (!agents.has(agent.id)) { oneTaskQueue.cancel(ref, 'its agent was removed'); return false; }
+    if (!agents.has(agent.id)) { oneTaskQueue.cancel(ref, 'its agent was removed', 'agent_removed'); return false; }
     if (!oneTaskQueue.find(ref)) return false;
     if (oneTaskQueue.takeTurn(agent.id, ref, terminalTurn(agent))) return true;
     await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS));
@@ -1139,7 +1169,8 @@ function followTask(workerId: string, askerId: string): () => void {
  * UserPromptSubmit post, which opens the ledger's task) and end: every CLI
  * whose hooks say both, or whose turns Tars reads and posts as those hooks
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
- * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), and codex, from
+ * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
+ * hooks/antigravity/, 2.0.7), and codex, from
  * its session log (services/codex-sessions.ts). opencode, amp, pi and grok
  * have no such hook.
  */
@@ -1147,9 +1178,9 @@ function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);
 }
 
-/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's. */
+/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's. */
 function transcriptRead(agent: AgentStatus): boolean {
-  return hasClaudeHooks(agent);
+  return hasClaudeHooks(agent) || agent.provider === 'antigravity';
 }
 
 /** What the asker is told of a task typed into a CLI whose turns Tars cannot see. */
@@ -1187,6 +1218,27 @@ function accountFolderOf(accountId: string | null): string | undefined {
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * A delegated task that never began its turn: the `running` Tars set as it typed the task is undone, or every task
+ * behind this one waited for a turn that would never end (the Audit's L2 on #478). Not when a turn did begin since.
+ */
+/**
+ * The last lines the agent's terminal printed, plain, from its kept output (agent.output, which outlives the terminal
+ * and its mirror): what a CLI said before it exited. Three lines at most, 400 characters, joined by " / ".
+ */
+function lastWordsOf(agent: AgentStatus): string {
+  const tail = stripAnsi((agent.output ?? []).slice(-40).join('')).split(/\r?\n|\r/).map((line) => line.trim()).filter(Boolean);
+  return tail.slice(-3).join(' / ').slice(0, 400);
+}
+
+function undoRunning(agent: AgentStatus, handedAt: number): void {
+  if (agent.status === 'running' && !(Date.parse(agent.lastTurnStartedAt ?? '') >= handedAt)) {
+    agent.status = 'idle';
+    agent.lastActivity = new Date().toISOString();
+    emitAgentStatus(agent.id);
+  }
+}
 
 /**
  * The task, typed into the agent's permanent terminal (or the session it
@@ -1282,16 +1334,19 @@ async function runInTerminal(
       if (withdrawn) return never('it was cancelled', 409, { code: 'cancelled' });
       if (agents.get(agent.id) !== agent) return never('its agent was removed');
       if (agent.status === 'stopped') return never('its agent was stopped before its turn began');
+      // Its CLI exited as it started (agy on a model its account does not run, a CLI that cannot sign in): once the
+      // launch is over, a terminal whose CLI no longer runs begins no turn. Said now, with what the CLI last wrote,
+      // rather than after TURN_START_MAX_MS (BAC-701).
+      const terminalNow = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+      if (!sessionStarting(agent) && (!terminalNow || cliStoppedIn(terminalNow))) {
+        undoRunning(agent, handedAt);
+        const wrote = lastWordsOf(agent);
+        return never(`its CLI exited as it started${wrote ? `; it wrote: ${wrote}` : ''}`);
+      }
       if (Date.now() > latest) {
         // Its CLI never said a turn began (a gemini older than its hooks, or
-        // whose hooks were not installed): the `running` Tars set as it typed
-        // the task is undone, or every task behind this one waited for a turn
-        // that would never end (the Audit's L2 on #478).
-        if (agent.status === 'running' && !(Date.parse(agent.lastTurnStartedAt ?? '') >= handedAt)) {
-          agent.status = 'idle';
-          agent.lastActivity = new Date().toISOString();
-          emitAgentStatus(agent.id);
-        }
+        // whose hooks were not installed).
+        undoRunning(agent, handedAt);
         return never(`its turn did not begin within ${TURN_START_MAX_MS / 60_000} minutes`);
       }
       await sleep(TASK_WAIT_STEP_MS);
@@ -1564,6 +1619,8 @@ async function performDispatchLocked(
     return;
   }
   const taskRef = opts.onAccepted?.() || undefined;
+  // A task whose turn came opens the rest it would wait for: it never waits.
+  if (typedOnlyAtRest(agent) && !opts.turnTaken) opts = { ...opts, untilRest: true };
 
   // BUG 4 guard: kill the PTY if its cwd no longer matches the agent's
   // worktree so the spawn path below restarts it in the right directory.
@@ -1575,7 +1632,7 @@ async function performDispatchLocked(
   // terminal's writer keeps it while the dialog is open, never typing into it,
   // and types it once the dialog closes (pty-manager.ts pump). It was refused
   // (409) until 2.0.5, and a worker's report to an orchestrator at a dialog was
-  // lost (1212 counted 17 on the night of 27/10).
+  // lost (aspen-meadow counted 17 on the night of 27/10).
   // Typed into the session only where a CLI runs, read from the terminal and
   // never from the status. Every turn ends on `idle` (the Stop hook posts it)
   // and a failed one on `error`, both with the CLI at its prompt: /dispatch
@@ -1752,7 +1809,7 @@ export function replayQueuedItem(item: QueuedTask): void {
   const ctx = replayContext;
   const agent = agents.get(item.agentId);
   if (!ctx || !agent) {
-    oneTaskQueue.cancel(item.ref, agent ? 'Tars could not hand it over again' : 'its agent was removed');
+    oneTaskQueue.cancel(item.ref, agent ? 'Tars could not hand it over again' : 'its agent was removed', agent ? 'not_handed_again' : 'agent_removed');
     return;
   }
   const replay = item.replay as DispatchReplay | RunTaskReplay | undefined;
@@ -1776,7 +1833,7 @@ export function replayQueuedItem(item: QueuedTask): void {
     })();
     return;
   }
-  oneTaskQueue.cancel(item.ref, 'Tars could not hand it over again');
+  oneTaskQueue.cancel(item.ref, 'Tars could not hand it over again', 'not_handed_again');
 }
 
 /** Waits for a queued dispatch's turn, then hands it over, its turn kept until it is in the terminal or given up. */
@@ -1888,6 +1945,7 @@ const MODEL_NAME = /^[a-zA-Z0-9._:\/\[\]-]+$/;
 /** What update_agent changes, as POST /api/agents/:id/update takes it. */
 const UPDATE_FIELDS = [
   'name', 'character', 'provider', 'model', 'localModel', 'effort', 'permissionMode', 'cliPath', 'skills', 'secondaryProjectPath',
+  'endpointId', 'traces',
 ] as const;
 const CHARACTERS: readonly AgentCharacter[] = ['robot', 'ninja', 'wizard', 'astronaut', 'knight', 'pirate', 'alien', 'viking'];
 const EFFORTS: readonly AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -1956,7 +2014,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
   }
   if (!UPDATE_FIELDS.some(field => asked[field] !== undefined)) return { status: 400, error: `Nothing to change: name a setting. ${takes}` };
 
-  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath } = asked;
+  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath, endpointId, traces } = asked;
   const update: Omit<AgentUpdate, 'id'> = {};
   if (name !== undefined) {
     if (typeof name !== 'string' || !name.trim()) return { status: 400, error: 'An agent\'s name is a string with at least one character in it.' };
@@ -2017,9 +2075,27 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     if (handed) return { status: 400, error: `Not changed: ${handed}` };
     update.secondaryProjectPath = secondaryProjectPath;
   }
+  if (endpointId !== undefined) {
+    if (endpointId !== null && (typeof endpointId !== 'string' || !/^ep-[0-9a-f]{6}$/.test(endpointId))) {
+      return { status: 400, error: 'endpointId is an inference endpoint\'s id (ep- and 6 hex), or null for the CLI\'s own account.' };
+    }
+    update.endpointId = endpointId;
+  }
+  if (traces !== undefined) {
+    if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
+    update.traces = traces;
+  }
   if (update.provider !== undefined && update.provider !== agent.provider) {
     if (!('model' in update)) update.model = null;
     if (!('cliPath' in update)) update.cliPath = null;
+  }
+  // An endpoint, its harness and its model together (services/inference-endpoints.ts), against the settings the app holds.
+  const endpointAfter = update.endpointId === undefined ? agent.endpointId : update.endpointId ?? undefined;
+  if (update.endpointId !== undefined || (endpointAfter && (update.provider !== undefined || update.model !== undefined))) {
+    const wrong = validateEndpointChoice(ctx.getAppSettings(), {
+      endpointId: endpointAfter, provider: update.provider ?? agent.provider, model: update.model === undefined ? agent.model : update.model,
+    });
+    if (wrong) return { status: 400, error: `Not changed: ${wrong}` };
   }
   // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
   if (update.provider !== undefined || update.permissionMode !== undefined) {
@@ -2383,7 +2459,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // How Tars works, for this role, and the project's folder (services/agent-guide.ts).
     lines.push(``, agentGuideSection(agent));
 
-    sendJson({ context: lines.join('\n') });
+    const context = lines.join('\n');
+    // Part of what the agent's session starts from, when its own hook asks (services/start-context.ts).
+    if (req.callerAgentId === agent.id) noteHookInjection(agent.id, 'bootstrap', context);
+    sendJson({ context });
   });
 
   // GET /api/guide[?topic=]: the tars_guide tool. The guide of the Tars that
@@ -2604,7 +2683,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
-      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true });
+      const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
       if (!result.success) {
         sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' ? 409 : 400);
         return;
@@ -3085,6 +3164,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const behindWork = oneTaskQueue.mustQueue(agent.id, undefined);
       // Typed beside a run, a message is a second copy of the agent at work; the tasks in line may wait for this very message (an answer to a question), so they hold nothing here (the Audit's H-A on 9d9a7ad9).
       const runHolds = !!oneTaskQueue.busyRun(agent.id);
+      // agy's turn holds it too, as /dispatch's `queue` (typedOnlyAtRest).
+      const restHolds = !!noteBy || runHolds || typedOnlyAtRest(agent);
       if ((noCli && behindWork) || (!noCli && runHolds && !noteBy && !report)) {
         sendJson({
           error: `"${agent.name || agent.id}" is working on ${busyText(agent)}: nothing was sent. Send it with /dispatch, which waits its turn.`,
@@ -3140,12 +3221,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           taskRef,
           mark: markFor(agent, req),
           // A note waits for the turn's end, as /dispatch's `queue`; a note or a report, for a run's.
-          untilRest: !!noteBy || runHolds,
+          untilRest: restHolds,
           note: !!noteBy,
         });
         if (outcome === 'refused') dropped(agent, taskRef);
         if (outcome !== 'held' && outcome !== 'refused') handedOver(!noteBy && delivered(agent, taskRef));
-        const waitsForTurn = outcome === 'held' && (!!noteBy || runHolds) && holdsMessages(agent);
+        const waitsForTurn = outcome === 'held' && restHolds && holdsMessages(agent);
         if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, sender, Date.now());
         sendJson({
           success: true,
