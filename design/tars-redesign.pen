@@ -273561,7 +273561,7 @@
           "type": "frame",
           "id": "wDALl",
           "x": 8,
-          "y": 422,
+          "y": 455,
           "name": "More menu",
           "width": 224,
           "fill": "$surface-raised",
@@ -273834,42 +273834,6 @@
                   "name": "label",
                   "fill": "$text-secondary",
                   "content": "Traces",
-                  "lineHeight": 1.4,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "h5Rry",
-              "name": "nav Load window",
-              "width": "fill_container",
-              "height": 32,
-              "gap": 10,
-              "padding": [
-                0,
-                10
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "W2NK8",
-                  "name": "gauge",
-                  "width": 14,
-                  "height": 14,
-                  "icon": "gauge",
-                  "library": "lucide",
-                  "fill": "$text-muted"
-                },
-                {
-                  "type": "text",
-                  "id": "N5eyJ",
-                  "name": "label",
-                  "fill": "$text-secondary",
-                  "content": "Load window",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 13,
@@ -284698,7 +284662,7 @@
           "type": "frame",
           "id": "tpq2N",
           "x": 8,
-          "y": 422,
+          "y": 455,
           "name": "More menu",
           "width": 224,
           "fill": "$surface-raised",
@@ -284971,42 +284935,6 @@
                   "name": "label",
                   "fill": "$text-secondary",
                   "content": "Traces",
-                  "lineHeight": 1.4,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 13,
-                  "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "Wjsko",
-              "name": "nav Load window",
-              "width": "fill_container",
-              "height": 32,
-              "gap": 10,
-              "padding": [
-                0,
-                10
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "icon",
-                  "id": "m4n6Bo",
-                  "name": "gauge",
-                  "width": 14,
-                  "height": 14,
-                  "icon": "gauge",
-                  "library": "lucide",
-                  "fill": "$text-muted"
-                },
-                {
-                  "type": "text",
-                  "id": "ClgYs",
-                  "name": "label",
-                  "fill": "$text-secondary",
-                  "content": "Load window",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 13,
