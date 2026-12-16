@@ -152,11 +152,34 @@ then the sandbox opened the live install's profile, and spawned its agents with 
 `~/.claude/mcp.json`. The main process now takes its home from `os.homedir()` everywhere, and
 `CFFIXED_USER_HOME` moves the profile.
 
-`CFFIXED_USER_HOME` moves the keychains too, so Claude's sign-in is not shared: on macOS the
-script gives the sandbox a keychain of its own (`~/Tars-sandbox/Library/Keychains/sandbox.keychain-db`,
-an empty password, unlocked at each launch), where you sign in once and which yours never sees.
-With an empty password, any process of your account can read a sign-in made there: sign in to the
-sandbox with a test account, or knowing that.
+**The sandbox has no keychain** (macOS). `CFFIXED_USER_HOME` moves the keychains too, so nothing in
+the sandbox sees yours. Until 2026-12-16 the script gave it one of its own, unlocked once, at the
+launch. Nothing unlocked it again: locked while the app runs (a restart of macOS's `securityd` would
+do it: not proven), it makes any read open a password window. Now `scripts/sandbox.sh` runs no
+`security` command, and keeps what runs in the sandbox away from the keychain:
+
+| What | How | Where its secret goes |
+|---|---|---|
+| claude, and anything that calls `security` by name | a stand-in, `~/Tars-sandbox/.no-keychain/security`, first on the PATH of the app and, through `.zprofile` and `.bash_profile` there, of its login shells; it finds nothing and stores nothing | claude's own file, `~/Tars-sandbox/.claude/.credentials.json` (`0600`), as on Linux |
+| `gh` in a terminal, which calls `/usr/bin/security` by its full path | a wrapper beside the stand-in, under a `sandbox-exec` profile that cannot start it | gh's own `hosts.yml`, in the sandbox |
+| git | `GIT_CONFIG_NOSYSTEM=1`: Apple's configuration, which names `osxkeychain`, is not read | none kept |
+| Electron's `safeStorage` (the lessons' key) | `--use-mock-keychain`: a fixed key, so what the sandbox seals is not secret | `~/Tars-sandbox/.tars-private/lessons-key.sealed` |
+
+Sign in to Claude once in the sandbox; it is kept across launches. Any process of your account can
+read that file: use a test account, or know it. A keychain an earlier launch made is moved to
+`~/Tars-sandbox/Library/Keychains-set-aside/`, not deleted, and its sign-in is not carried over. The
+script refuses to start the app when a terminal in the sandbox would still find another `security`
+(it asks an interactive login shell, so `.zshrc` counts), and, before it changes anything, when
+`~/Tars-sandbox` or something it moves or writes in it is a link.
+
+A lessons key sealed by a launch before `--use-mock-keychain` does not open any more, and the sandbox
+then gives and records no lesson: move `~/Tars-sandbox/.tars-private/lessons-key.sealed` away, and the
+next lesson makes a new key (the lessons signed with the old one no longer verify).
+
+What is left: a program in the sandbox that **stores** a secret through macOS's own framework or
+`/usr/bin/security`, without `security` on the PATH, can still make macOS say it finds no keychain
+to store it in. That includes a shell profile you keep there: the stand-in is first for what it runs
+by name, not for a full path. A read there is answered "not found", without a window.
 
 **One Tars per profile, on every platform** (2.0.3; Windows had it before). A second launch on
 the same profile hands over: the first Tars's window comes forward, and the second ends before it
