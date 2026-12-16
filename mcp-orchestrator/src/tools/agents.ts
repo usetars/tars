@@ -139,7 +139,7 @@ async function dispatchToAgent(
   allowCrossProject?: boolean,
   send: { clientRequestId?: string; mode?: SendMode; reason?: string } = {},
 ): Promise<DispatchResult> {
-  return (await sendOnce(`/api/agents/${id}/dispatch`, {
+  return (await sendOnce(`/api/agents/${encodeURIComponent(id)}/dispatch`, {
     message,
     model,
     allowCrossProject,
@@ -409,7 +409,7 @@ async function runTask(
   let backoffMs = FAILURE_BACKOFF_START_MS;
   while (!started) {
     try {
-      started = (await apiRequest(`/api/agents/${id}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
+      started = (await apiRequest(`/api/agents/${encodeURIComponent(id)}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
     } catch (err) {
       // Tars answered: that is the answer (refused, never started, an id used for another request).
       if (answerOf(err)) return problem(`Not delegated: ${(err as Error).message}`);
