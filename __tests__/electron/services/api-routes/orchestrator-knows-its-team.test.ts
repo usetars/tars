@@ -56,7 +56,8 @@ vi.mock('../../../../electron/core/agent-pty', async (original) => ({
   spawnAgentPty: vi.fn(() => { throw new Error('no second terminal'); }),
 }));
 vi.mock('../../../../electron/services/memory-hub', () => ({
-  needsPromptInjection: () => false,
+  // The real rule: every CLI but Claude Code, whose hook gives it the bootstrap.
+  needsPromptInjection: (configDir: string) => path.basename(configDir) !== '.claude',
   assembleDigest: async () => '',
   wrapDigestForPrompt: (d: string) => d,
 }));
@@ -162,7 +163,7 @@ function put(id: string, name: string, over: Partial<AgentStatus> = {}): AgentSt
   ptyProcesses.set(ptyId, terminal as never);
   rememberTerminalOwner(terminal as never, id);
   const agent = {
-    id, name, status: 'waiting', waitingReason: 'idle', provider: 'claude', role: 'worker', projectPath: folder('project'), ptyCwd: folder('project'),
+    id, name, status: 'waiting', waitingReason: 'idle', provider: 'claude', role: 'worker', projectPath: folder('project'), ptyCwd: over.projectPath ?? folder('project'),
     skills: [], output: [], lastActivity: new Date().toISOString(), ptyId, currentSessionId: `sid-${id}`, ...over,
   } as AgentStatus;
   agents.set(id, agent);
@@ -265,7 +266,8 @@ describe('the other ways in', () => {
     const { data, status } = await soon(call(`/api/agents/${LEAD}/dispatch`, LEAD, { message: 'then look at the second file', mode: 'queue' }));
     expect(status, JSON.stringify(data)).toBe(200);
     expect(data.code).toBeUndefined();
-    expect(oneTaskQueue.queued(lead.id)).toHaveLength(0);
+    // Held behind the turn it is in, as any message is.
+    expect(oneTaskQueue.queued(lead.id)).toHaveLength(1);
   });
 
   it('(O9) a task for a teammate, and one Tars itself hands the orchestrator, are still taken', async () => {
