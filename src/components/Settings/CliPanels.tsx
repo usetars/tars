@@ -1,10 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Dropdown, MetaChip, PanelCaption, PasswordInput, StatusSquare } from '@/components/ui';
 import type { CliKeyState } from '@/types/electron';
-import { CLIS, type CliDef } from '@/lib/clis';
+import type { CliDef } from '@/lib/clis';
+import { useShownClis } from '@/hooks/useShownClis';
 import { tildePath } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
 import type { CLIPaths } from './types';
@@ -22,14 +23,9 @@ export type CliVersions = Record<string, { path: string | null; version: string 
  */
 export default function CliPanels({ versions, configuredPaths, claudeRows }: { versions: CliVersions; configuredPaths?: CLIPaths; claudeRows: ReactNode }) {
   const [selected, setSelected] = useState('claude');
-  const [keys, setKeys] = useState<CliKeyState[] | null>(null);
-  const readKeys = useCallback(async () => {
-    const list = await window.electronAPI?.cliKeys?.list().catch(() => null);
-    setKeys(list ?? []);
-  }, []);
-  useEffect(() => { void readKeys(); }, [readKeys]);
+  const { clis, keys, readKeys } = useShownClis();
 
-  const driven = CLIS.filter((c) => !c.soon);
+  const driven = clis.filter((c) => !c.soon);
   const cli = driven.find((c) => c.id === selected) ?? driven[0];
   const v = versions[cli.id];
   const keyState = cli.keyId ? keys?.find((k) => k.id === cli.keyId) ?? null : null;
@@ -67,7 +63,7 @@ export default function CliPanels({ versions, configuredPaths, claudeRows }: { v
         </ul>
         <PanelCaption className="mt-3">TO COME</PanelCaption>
         <ul aria-label="To come" className="mt-1 flex flex-col">
-          {CLIS.filter((c) => c.soon).map((c) => (
+          {clis.filter((c) => c.soon).map((c) => (
             <li key={c.id} className="flex items-center gap-2 px-2.5 py-1 text-[12px] text-muted-foreground">
               <StatusSquare tone="idle" />
               {c.name}

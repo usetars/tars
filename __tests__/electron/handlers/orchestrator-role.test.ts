@@ -560,6 +560,39 @@ describe("plan on a provider that has none (the Audit's Low 2 on #407)", () => {
   });
 });
 
+/**
+ * Gemini CLI takes no new agent (2.0.8, the owner's order of 2026-12-16), through the window's own channels. The window
+ * offers it nowhere; a saved template or a window of before may still ask for it.
+ *
+ * How it fails, written before the code:
+ * 1. agent:create makes a Gemini agent, or opens its terminal before it refuses.
+ * 2. agent:update moves an agent of another provider to it.
+ * 3. An agent already on it is refused the save Edit agent sends, its provider in it, or no longer starts its CLI.
+ */
+describe('Gemini CLI takes no new agent', () => {
+  it('1. agent:create refuses it with the reason, and makes neither agent nor terminal', async () => {
+    const before = agents.size;
+    await expect(create({ name: 'Gem', provider: 'gemini' })).rejects.toThrow(/Gemini CLI.*Antigravity CLI/);
+    expect(agents.size).toBe(before);
+    expect(spawned).toHaveLength(0);
+  });
+
+  it('2. agent:update refuses to move another agent to it, and changes nothing', async () => {
+    const codex = record('c1', { provider: 'codex', name: 'Coder' });
+    expect(await update({ id: 'c1', provider: 'gemini', name: 'Moved' })).toMatchObject({ success: false, error: expect.stringMatching(/Antigravity CLI/) });
+    expect(codex).toMatchObject({ provider: 'codex', name: 'Coder' });
+  });
+
+  it('3. an agent already on it takes its save and starts its own CLI', async () => {
+    const gem = record('g1', { provider: 'gemini', model: 'gemini-3-pro', permissionMode: 'normal' });
+    expect(await update({ id: 'g1', provider: 'gemini', name: 'Renamed' })).toMatchObject({ success: true });
+    expect(gem).toMatchObject({ provider: 'gemini', model: 'gemini-3-pro', name: 'Renamed' });
+    await settled(start('g1'));
+    // gemini's own line: its binary, and its model under -m.
+    expect(launchedAs(gem)).toMatch(/gemini['\\]* -m ['\\]*gemini-3-pro/);
+  });
+});
+
 describe("a chat's runner, from the window (the Audit's M1 and M2 on #379)", () => {
   const runnerFields = (): Partial<AgentStatus> => ({
     role: 'worker', kind: 'chat', chatId: 'c-2', teamOrchestratorId: 'lead', savedPrompt: "the lead's brief",

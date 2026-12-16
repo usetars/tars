@@ -1,4 +1,4 @@
-import type { CliKeyId } from '@/types/electron';
+import type { CliKeyId, CliKeyState } from '@/types/electron';
 
 /**
  * The command-line agents Tars runs, one list for every page that names them:
@@ -20,13 +20,15 @@ export interface CliDef {
   pathKey: string | null;
   /** Listed so the user knows it is planned; Tars does not drive it yet. */
   soon?: true;
+  /** Takes no new agent (electron/providers/not-offered.ts): Settings lists it only as shownClis says. */
+  retired?: true;
 }
 
 export const CLIS: readonly CliDef[] = [
   { id: 'claude', name: 'Claude Code', command: 'claude', provider: 'claude', keyId: null, pathKey: 'claude' },
   { id: 'codex', name: 'Codex', command: 'codex', provider: 'codex', keyId: 'codex', pathKey: 'codex' },
   { id: 'qwen-code', name: 'Qwen Code', command: 'qwen', provider: 'qwen-code', keyId: 'qwen-code', pathKey: 'qwencode' },
-  { id: 'gemini', name: 'Gemini CLI', command: 'gemini', provider: 'gemini', keyId: 'gemini', pathKey: 'gemini' },
+  { id: 'gemini', name: 'Gemini CLI', command: 'gemini', provider: 'gemini', keyId: 'gemini', pathKey: 'gemini', retired: true },
   // Google's Antigravity CLI: signed in with the user's Google account in its terminal, no key from Tars.
   { id: 'antigravity', name: 'Antigravity CLI (preview)', command: 'agy', provider: 'antigravity', keyId: null, pathKey: 'antigravity' },
   { id: 'grok', name: 'Grok CLI', command: 'grok', provider: 'grok', keyId: 'grok', pathKey: 'grok' },
@@ -37,6 +39,19 @@ export const CLIS: readonly CliDef[] = [
   { id: 'cline', name: 'Cline CLI', command: 'cline', provider: null, keyId: 'cline', pathKey: null, soon: true },
   { id: 'kilo', name: 'Kilo CLI', command: 'kilo', provider: null, keyId: 'kilo', pathKey: null, soon: true },
 ];
+
+/**
+ * The CLIs Settings lists: one that takes no new agent only while an agent is on it, or a key is saved for it, which
+ * its user must be able to clear. Neither read yet, it is not listed.
+ */
+export function shownClis(
+  keys: readonly Pick<CliKeyState, 'id' | 'hasKey'>[] | null,
+  agents: readonly { provider?: string }[] | null,
+): CliDef[] {
+  return CLIS.filter((c) => !c.retired
+    || !!keys?.some((k) => k.id === c.keyId && k.hasKey)
+    || !!agents?.some((a) => a.provider === c.provider));
+}
 
 export function cliById(id: string): CliDef | undefined {
   return CLIS.find((c) => c.id === id);

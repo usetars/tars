@@ -30,6 +30,8 @@ export function AgentPanel(props: {
   defaultProjectPath: string;
 
   provider: AgentProvider;
+  /** The provider of the agent being edited, as saved. */
+  ownProvider?: AgentProvider;
   onProviderChange: (p: AgentProvider) => void;
   model: string;
   onModelChange: (m: string) => void;
@@ -147,6 +149,7 @@ export function AgentPanel(props: {
 
       <ProviderAndModel
         provider={props.provider}
+        ownProvider={props.ownProvider}
         onProviderChange={props.onProviderChange}
         model={props.model}
         onModelChange={props.onModelChange}

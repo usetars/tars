@@ -74,6 +74,12 @@ import { EventEmitter } from 'events';
  *        session in its terminal goes on under its old name and skills, its
  *        next session taking the new ones (the Audit's L2 on #480: it said
  *        "now", and "nothing it reads when it starts was changed").
+ *
+ * Gemini CLI takes no new agent (2.0.8, the owner's order of 2026-12-16), written before the code
+ * 17. create_agent makes one, or update_agent moves an agent of another provider to it; or the refusal does not say
+ *     why and what to use instead.
+ * 18. An agent already on it can no longer be changed, its own provider sent or not, or the change moves it off.
+ * 19. An unknown provider's refusal still names gemini among those to ask for.
  */
 
 const mockPtyProcess = { onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn() };
@@ -313,6 +319,36 @@ describe('who may change an agent', () => {
       expect(answer.code).toBe('orchestrator_settings');
     }
     expect(agents.get('runner')!.model).toBeUndefined();
+  });
+});
+
+describe('Gemini CLI takes no new agent', () => {
+  it('17. create_agent and update_agent refuse it, saying why and naming Antigravity, and write nothing', async () => {
+    const size = agents.size;
+    const before = recordOf('w2');
+    for (const { answer, status } of [await create({ projectPath: PROJECT, name: 'Made', provider: 'gemini' }), await update('w2', { provider: 'gemini' })]) {
+      expect(status).toBe(400);
+      expect(String(answer.error)).toMatch(/Gemini CLI/);
+      expect(String(answer.error)).toMatch(/18 June 2026/);
+      expect(String(answer.error)).toMatch(/Antigravity CLI/);
+    }
+    expect(agents.size).toBe(size);
+    expect(recordOf('w2')).toEqual(before);
+    expect(saveAgents).not.toHaveBeenCalled();
+  });
+
+  it('18. an agent already on it is changed as before, and stays on it', async () => {
+    agents.set('gem', agent({ id: 'gem', name: 'Gem', role: 'worker', provider: 'gemini', model: 'gemini-3-pro' }));
+    expect((await update('gem', { model: 'gemini-3-flash' })).status).toBe(200);
+    expect((await update('gem', { provider: 'gemini', effort: 'high' })).status).toBe(200);
+    expect(agents.get('gem')).toMatchObject({ provider: 'gemini', model: 'gemini-3-flash', effort: 'high' });
+  });
+
+  it('19. an unknown provider is answered with the ones to ask for, gemini not among them', async () => {
+    for (const { answer } of [await create({ projectPath: PROJECT, provider: 'nope' }), await update('w2', { provider: 'nope' })]) {
+      expect(String(answer.error)).toMatch(/\bantigravity\b/);
+      expect(String(answer.error)).not.toMatch(/\bgemini\b/);
+    }
   });
 });
 

@@ -26,8 +26,9 @@ import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
 import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
 import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
-import { getAllProviders, getProvider, isValidProvider } from '../../providers';
+import { getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
+import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
@@ -2030,8 +2031,10 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
   }
   if (provider !== undefined) {
     if (typeof provider !== 'string' || !isValidProvider(provider)) {
-      return { status: 400, error: `Unknown provider ${JSON.stringify(provider)}. Providers: ${getAllProviders().map((p) => p.id).join(', ')}.` };
+      return { status: 400, error: `Unknown provider ${JSON.stringify(provider)}. Providers: ${offeredProviderIds().join(', ')}.` };
     }
+    const notOffered = notOfferedRefusal(provider, agent.provider);
+    if (notOffered) return { status: 400, error: `Not changed: ${notOffered}.` };
     update.provider = provider as AgentProvider;
   }
   if (model !== undefined) {
@@ -2562,7 +2565,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
     }
     if (provider !== undefined && !isValidProvider(provider)) {
-      sendJson({ error: `Unknown provider "${provider}". Providers: ${getAllProviders().map((p) => p.id).join(', ')}.` }, 400);
+      sendJson({ error: `Unknown provider "${provider}". Providers: ${offeredProviderIds().join(', ')}.` }, 400);
+      return;
+    }
+    const notOffered = notOfferedRefusal(provider);
+    if (notOffered) {
+      sendJson({ error: `Not created: ${notOffered}.` }, 400);
       return;
     }
     if (permissionMode !== undefined && !['plan', 'normal', 'auto', 'bypass'].includes(permissionMode)) {

@@ -51,6 +51,11 @@ export interface ProviderDef {
    * Checked via cliPaths.detect() for claude/codex/gemini; others default to available.
    */
   requiresCli?: boolean;
+  /**
+   * Takes no new agent: offered nowhere, and kept for the name, the logo and the models of the agents already on it.
+   * Main refuses it by the same id (electron/providers/not-offered.ts).
+   */
+  retired?: true;
   models: ProviderModel[];
   defaultModel: string;
 }
@@ -110,6 +115,8 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-gemini' },
     accent: 'purple-500',
     requiresCli: true,
+    // Google stopped serving it to free, AI Pro and AI Ultra accounts on 2026-06-18, and points to Antigravity (2.0.8).
+    retired: true,
     models: [
       { id: 'gemini-3-pro', name: 'Gemini 3 Pro', description: 'Most capable' },
       { id: 'gemini-3-flash', name: 'Gemini 3 Flash', description: 'Fast & capable' },
@@ -446,6 +453,11 @@ export function computeProviderAvailability(
     'ollama-cloud': keyed(settings?.ollamaCloudEnabled, 'ollamaCloudApiKey'),
     'custom-openai': !!(settings?.customOpenAIEnabled && settings?.customOpenAIBaseUrl && settings?.customOpenAIModel),
   };
+}
+
+/** The providers a new agent may have: every one but those that take none. */
+export function offeredProviders(): ProviderDef[] {
+  return PROVIDER_REGISTRY.filter((p) => !p.retired);
 }
 
 /** Look up a provider definition by ID. */

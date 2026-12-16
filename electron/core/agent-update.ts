@@ -10,6 +10,7 @@ import { orchestratorMoved } from './chat-identity';
 import { launchSettings, changedLaunchSettings, restartForSettings, type RestartOutcome } from './agent-restart';
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
+import { notOfferedRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
 import { handedFolderProblem } from '../utils/handed-folder';
@@ -112,6 +113,9 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (agent.kind === 'chat') {
     return { success: false, error: `${agent.name || agent.id} runs a chat: its settings are the project's orchestrator's. Change them there.` };
   }
+  // A provider that takes no new agent takes no agent of another one either; one already on it keeps it.
+  const notOffered = notOfferedRefusal(params.provider, agent.provider);
+  if (notOffered) return { success: false, error: `Not saved: ${notOffered}.` };
   // Plan on a provider that has none, set here or kept across a move to it, would run as normal (the Audit's Low 2 on #407).
   if (params.provider !== undefined || params.permissionMode !== undefined) {
     const noPlan = planModeRefusal(params.provider ?? agent.provider, params.permissionMode ?? agent.permissionMode);
