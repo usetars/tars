@@ -243,7 +243,8 @@ agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`).
 Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PORT + 2>/v1`), with the terminal's
 token as its key. Measured on 19/11 against a stand-in endpoint, a tool call each:
 - **codex 0.163:** a model provider of Tars's on the command line, Responses only, since it refuses `wire_api = "chat"`
-  at load. The user's `config.toml` is not touched.
+  at load. The user's `config.toml` is not touched. `e2e/codex-real-endpoint.spec.ts` runs the real codex on two
+  endpoints at once (`TARS_HARNESS_CODEX` names its binary; skipped without one).
 - **qwen-code 0.25.2:** `--auth-type openai` with `OPENAI_BASE_URL`, `OPENAI_MODEL`, and the token in
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
@@ -282,6 +283,11 @@ names what its form showed, and is refused when an agent changed the endpoint si
 holds the endpoints to it: an approval `app-settings.json` alone holds, which any agent can write, is none after a
 restart (refused at the proxy and the gate, waiting in the window). Nothing was carried over from the file. Keys come
 from the window, or from an agent's drop file (`~/.tars/endpoint-keys/<name>.key`). SECURITY.md § 14.
+
+An agent runs on a model its endpoint lists (`/v1/models`). Where that list was never read, or its last read failed,
+New agent, Edit agent and main's refusal say why in one sentence (`modelsUnreadOf`: the HTTP status, no connection and
+its code, a redirect, no list, an empty one), never the endpoint's own words, which can hold its address. The last list
+read is kept, and its models can still be chosen.
 
 **Traces.** A session is traced only when all of these hold (`trace-gate.ts`):
 - the project's switch and the agent's are both on (both off by default);
