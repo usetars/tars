@@ -1027,18 +1027,22 @@ does not close: Tars's agent files sit in `~/.tars/qwen-code/agents`, which ever
 can change another Qwen Code agent's file until its next launch rewrites it, as it can `statusline.sh`; and qwen's
 own system defaults file (`system-defaults.json`, the lowest layer) is left to qwen, which reads it as before.
 
-**`~/.tars` is a folder Claude Code trusts** (2.0.7). Tars hands it to every claude agent (`--add-dir`) and marks it
-trusted in `~/.claude.json` before a launch, as it does the agent's project, so Claude Code does not ask about it
-at each start. What that opens is what answering yes opened: Claude Code loads what it finds under `~/.tars/.claude`
-(skills, commands, agents, plugin settings), which can run commands, in every agent's session; and a `claude`
-started in a folder below `~/.tars` (an agent's temporary folder, a project's files folder) asks nothing there
-either, except in a git repository of its own. Every agent can write in `~/.tars`, so an agent in a narrow mode could
-leave something there that a wider one loads. That was already so, and is not a boundary: `~/.tars/CLAUDE.md` is
-read by every agent, and whoever answered yes, or had trusted their home folder, had all of it. Never marked: the
-home folder, whatever `~/.tars` links to (`utils/trust-too-much.ts`), and the folders a person gave an agent, its
-secondary project and its template's. Those are read back from `agents.json` and `templates.json`, which any agent
-can write, so a mark would let an agent have Claude Code trust a folder of its choice: Claude Code asks, and the
-person answers.
+**`~/.tars` is a folder Claude Code trusts** (2.0.7). Tars hands it to every claude agent (`--add-dir`) and
+marks it trusted in `~/.claude.json` before a launch, as it does the agent's project, so Claude Code does not
+ask about it at each start. What that opens is more than answering yes did. That answer held for one session;
+the mark stays. And it is a trust record of the folder's own, which Claude Code wants before it uses some of
+what it finds under `~/.tars/.claude`: the hooks and MCP servers an agent file declares, and the plugins and
+marketplaces its settings turn on. After a yes, or with the home folder trusted, it loaded the skills,
+commands and agents there and could leave those out; now they run too, in every claude agent's session (read
+in the code of Claude Code 2.1.332, whose messages 2.1.347 still has; not run). A `claude` started in a folder
+below `~/.tars` (an agent's temporary folder, a project's files folder) asks nothing there either, except in a
+git repository of its own. Every agent can write in `~/.tars`, so an agent in a narrow mode could leave
+something there that a wider one runs. That was already so, and is not a boundary: every MCP server of Tars
+runs on `~/.tars/bin/tars-mcp-node`, Claude Code runs `statusline.sh` every turn while the status line is on,
+and `~/.tars/CLAUDE.md` is read by every agent. Never marked: the home folder, even when `~/.tars` links to it
+(`utils/trust-too-much.ts`), and the folders a person gave an agent, its secondary project and its template's.
+Those are read back from `agents.json` and `templates.json`, which any agent can write, so a mark would let an
+agent have Claude Code trust a folder of its choice: Claude Code asks, and the person answers.
 
 ## 6. Who the bots answer
 
