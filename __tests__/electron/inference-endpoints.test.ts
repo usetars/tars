@@ -76,6 +76,14 @@ import { cannotSymlink } from '../setup/symlink-privilege';
  * 30. The proxy's target carries an install id when the switch is off, when the session headers are off, or when no
  *     id is given (an install registered with no back-office); or it leaves the id out when all three hold.
  * 31. The view does not say whether the switch is on, so the window cannot show it.
+ * Added before their code (16/12), measured in the app on an endpoint with no /v1/models: Edit agent said "default is no
+ * longer among the endpoint's models: pick another before it starts", where none had ever been read.
+ * 32. An endpoint whose models were never read, or whose last read failed (the network, a 404, a 401, a redirect, an
+ *     answer with no list, an empty list, no answer in time), is said to lack the model, in the view the agent forms show
+ *     or in main's refusal, instead of why its models are not known.
+ * 33. An endpoint whose last read gave a list no longer says the model is not in it.
+ * 34. The sentence holds the key, the endpoint's address or its answer's own words.
+ * 35. A model in the list kept from an earlier read is refused because the last read failed.
  */
 
 const NOW = '2026-11-19T12:00:00.000Z';
@@ -475,6 +483,57 @@ describe('choosing an endpoint for an agent', () => {
     const unapproved = { ...s, inferenceEndpoints: s.inferenceEndpoints!.map(e => ({ ...e, approved: false })) };
     expect(validateEndpointChoice(unapproved, { endpointId: r.endpoint.id, provider: 'qwen-code', model: 'GLM' })).toMatch(/approve/);
     expect(validateEndpointChoice(s, { endpointId: null, provider: 'claude', model: 'x' })).toBeNull();
+  });
+
+  describe('32 to 35: why no model can be chosen', () => {
+    const KEY = 'sk-zzz';
+    const answers = (status: number, body: string) => (async () => new Response(body, { status })) as unknown as typeof fetch;
+    const fails = (message: string, code?: string) => (async () => { throw Object.assign(new TypeError(message), code ? { cause: Object.assign(new Error(`connect ${code} 192.168.50.10:9000`), { code }) } : {}); }) as unknown as typeof fetch;
+    const told = `bad key ${KEY} at http://192.168.50.10:9000/v1`;
+    /** The endpoint after a read that went as `how` says, with the list `kept` from before it. */
+    const after = async (how: typeof fetch | null, kept: string[] = []) => {
+      const r = added(base(), OWNER);
+      const keyed = setEndpointKey(r.settings, r.endpoint.id, KEY);
+      if (!keyed.ok) throw new Error(keyed.error);
+      const before = applyEndpointPatch(keyed.settings, r.endpoint.id, kept.length ? { models: kept, modelsReadAt: NOW } : {});
+      const settings = how ? applyEndpointPatch(before, r.endpoint.id, (await readModels(before, r.endpoint.id, how, NOW)).patch) : before;
+      return {
+        unread: endpointViews(settings, [])[0].modelsUnread,
+        refusal: (model: string) => validateEndpointChoice(settings, { endpointId: r.endpoint.id, provider: 'codex', model }),
+      };
+    };
+    const unreadBecause = (cause: string) => `The models of Remote host could not be read (${cause}). Check it in Settings, Inference endpoints.`;
+
+    it.each([
+      ['never read', null, 'The models of Remote host have not been read yet. Check it in Settings, Inference endpoints.'],
+      ['the connection refused', fails('fetch failed', 'ECONNREFUSED'), unreadBecause('not reached: ECONNREFUSED')],
+      ['a network error with no code', fails('fetch failed'), unreadBecause('not reached')],
+      ['no answer in time', fails('The operation was aborted due to timeout'), unreadBecause('no answer in 15 s')],
+      ['a 404', answers(404, told), unreadBecause('HTTP 404')],
+      ['a 401', answers(401, told), unreadBecause('HTTP 401')],
+      ['a redirect', answers(302, ''), unreadBecause('it answered with a redirect')],
+      ['an answer with no list', answers(200, '<html>login</html>'), unreadBecause('its answer holds no list of models')],
+      ['an empty list', answers(200, '{"object":"list","data":[]}'), unreadBecause('its list is empty')],
+    ])('32, 34: %s', async (_name, how, sentence) => {
+      const e = await after(how);
+      expect(e.unread).toBe(sentence);
+      expect(e.refusal('GLM')).toBe(sentence);
+      expect(`${e.unread}${e.refusal('GLM')}`).not.toMatch(/sk-zzz|192\.168|:\/\//);
+    });
+
+    it('33: a list read, and the model gone from it: main says so as before, and the view has nothing to add', async () => {
+      const e = await after(answers(200, '{"object":"list","data":[{"id":"Qwen"}]}'), ['GLM']);
+      expect(e.unread).toBeUndefined();
+      expect(e.refusal('GLM')).toBe('The endpoint "Remote host" does not list the model "GLM". Refresh its models first.');
+      expect(e.refusal('Qwen')).toBeNull();
+    });
+
+    it('35: a read that failed keeps the last list: its models can still be chosen, another is refused with the cause', async () => {
+      const e = await after(answers(404, told), ['GLM']);
+      expect(e.refusal('GLM')).toBeNull();
+      expect(e.unread).toBe(unreadBecause('HTTP 404'));
+      expect(e.refusal('Qwen')).toBe(unreadBecause('HTTP 404'));
+    });
   });
 
   it('7: no target for an unknown endpoint', () => {
