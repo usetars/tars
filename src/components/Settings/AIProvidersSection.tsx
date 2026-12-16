@@ -9,7 +9,7 @@ import { Toggle } from './Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import CliPanels, { type CliVersions } from './CliPanels';
-import { OFFERED_CLIS } from '@/lib/clis';
+import { CLIS } from '@/lib/clis';
 import { versionNumber } from '@/lib/cli-version';
 import { secretIsSet } from '@/lib/secret-settings';
 import { useCliDetection } from '@/hooks/useCliDetection';
@@ -71,7 +71,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   // not a form you fill top to bottom.
   const [expanded, setExpanded] = useState<string | null>(null);
   const [cliVersions, setCliVersions] = useState<CliVersions>(() =>
-    Object.fromEntries(OFFERED_CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
+    Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
   );
   // Ready is where the one detection found the CLI (CLI Paths shows the same
   // path), and its version is asked of that very binary.
@@ -101,7 +101,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     if (!detected) return;
     let current = true;
     void Promise.all(
-      OFFERED_CLIS.filter((c) => !c.soon).map(async (cli) => {
+      CLIS.filter((c) => !c.soon).map(async (cli) => {
         const path = (cli.pathKey && detected[cli.pathKey]) || null;
         if (!path) return [cli.id, { path: null, version: null, loading: false }] as const;
         try {

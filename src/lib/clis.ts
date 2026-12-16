@@ -1,4 +1,4 @@
-import type { CliKeyId } from '@/types/electron';
+import type { CliKeyId, CliKeyState } from '@/types/electron';
 
 /**
  * The command-line agents Tars runs, one list for every page that names them:
@@ -20,7 +20,7 @@ export interface CliDef {
   pathKey: string | null;
   /** Listed so the user knows it is planned; Tars does not drive it yet. */
   soon?: true;
-  /** Takes no new agent, and no page offers it: kept for the agents already on it (electron/providers/not-offered.ts). */
+  /** Takes no new agent (electron/providers/not-offered.ts): Settings lists it only as shownClis says. */
   retired?: true;
 }
 
@@ -40,8 +40,18 @@ export const CLIS: readonly CliDef[] = [
   { id: 'kilo', name: 'Kilo CLI', command: 'kilo', provider: null, keyId: 'kilo', pathKey: null, soon: true },
 ];
 
-/** The CLIs the pages list: every one but those that take no new agent. */
-export const OFFERED_CLIS: readonly CliDef[] = CLIS.filter((c) => !c.retired);
+/**
+ * The CLIs Settings lists: one that takes no new agent only while an agent is on it, or a key is saved for it, which
+ * its user must be able to clear. Neither read yet, it is not listed.
+ */
+export function shownClis(
+  keys: readonly Pick<CliKeyState, 'id' | 'hasKey'>[] | null,
+  agents: readonly { provider?: string }[] | null,
+): CliDef[] {
+  return CLIS.filter((c) => !c.retired
+    || !!keys?.some((k) => k.id === c.keyId && k.hasKey)
+    || !!agents?.some((a) => a.provider === c.provider));
+}
 
 export function cliById(id: string): CliDef | undefined {
   return CLIS.find((c) => c.id === id);
