@@ -594,6 +594,13 @@ function withSandboxPath(full, specEnv) {
 const RENDERING_ARGS = ['--lang=fr-FR', ...(onWindows ? ['--disable-lcd-text'] : [])];
 
 /**
+ * Chromium's own test switch: safeStorage seals with a fixed password and no keychain is asked. CFFIXED_USER_HOME
+ * moves the keychains too, to a home that has none, so the first safeStorage call of a run would have macOS ask on
+ * the screen (__tests__/e2e-sandboxed-launch.test.ts has the measure). Only macOS reads it.
+ */
+const KEYCHAIN_ARGS = ['--use-mock-keychain'];
+
+/**
  * The owner's approval of each endpoint a spec seeds as approved, written where Tars keeps it: an approval the private
  * record does not hold is none (services/endpoint-approvals.ts, the Audit's I-2 on #711). Only when the sandbox has
  * no record yet, so a second launch on the same home reads what the first one left.
@@ -680,7 +687,7 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.
-    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...RENDERING_ARGS],
+    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
   // What the app inherited, checked the way its folders are below: a run
