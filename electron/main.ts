@@ -161,6 +161,7 @@ import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/code
 import { codexKeyConfig } from './services/cli-keys';
 import { getProvider } from './providers';
 import { scheduleTick } from './utils/agents-tick';
+import { cliPathDirs } from './utils/cli-path-dirs';
 import { terminalTokenOf } from './core/agent-tokens';
 import { codexDialogOnScreen } from './core/terminal-mirror';
 import { startSleepWatch, stopSleepWatch } from './services/agent-sleep';
@@ -979,6 +980,7 @@ app.whenReady().then(async () => {
         home: codexHome(),
         keyed: codexKeyConfig(appSettings).length > 0,
         shellHome: () => loginShellCodexHome(),
+        cliDirs: cliPathDirs(appSettings.cliPaths),
       });
     },
     notSignedIn: (agentId, text) => {

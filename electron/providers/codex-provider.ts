@@ -19,6 +19,7 @@ import { readAppSettingsFromDisk, shellQuote } from './cli-provider';
 import { codexRoleArgs } from '../services/mcp-roles';
 import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, readCodexFlags, readCodexModels } from './codex-cli';
 import { agentCodexDbDir } from '../services/agent-tmp';
+import { cliPathDirs } from '../utils/cli-path-dirs';
 
 /**
  * The models of a ChatGPT account as codex-cli 0.163.0 listed them on 2026-10-18, in its order: what Tars offers
@@ -34,6 +35,9 @@ const CODEX_MODELS_FLOOR: ProviderModel[] = [
   { id: 'gpt-5.6-terra', name: 'GPT-5.6-Terra', description: 'Older balanced model for straightforward work.' },
   { id: 'gpt-5.6-luna', name: 'GPT-5.6-Luna', description: 'Older fast and efficient model.' },
 ];
+
+/** The folders Settings adds to the CLIs' PATH: codex is asked on the PATH its agents' terminals get (codex-cli.ts). */
+const settingsCliDirs = () => cliPathDirs((readAppSettingsFromDisk() as Partial<AppSettings>).cliPaths);
 
 export class CodexProvider implements CLIProvider {
   readonly id = 'codex' as const;
@@ -67,7 +71,7 @@ export class CodexProvider implements CLIProvider {
    * mode since every line may carry `--no-daemon` (below); kept per binary and version, so codex is asked once.
    */
   async prepareLaunch(binaryPath: string): Promise<void> {
-    await readCodexFlags(binaryPath);
+    await readCodexFlags(binaryPath, undefined, settingsCliDirs());
   }
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
@@ -110,15 +114,16 @@ export class CodexProvider implements CLIProvider {
 
     // The mode in flags the installed codex has: 0.163 refuses --full-auto, and
     // every agent in auto or bypass died at launch on it (codex-cli.ts).
-    const accepts = codexAccepts(params.binaryPath);
+    const accepts = codexAccepts(params.binaryPath, settingsCliDirs());
     const permission = codexPermissionArgs(params.permissionMode, accepts);
     if (permission.length) command += ` ${permission.join(' ')}`;
 
     // The turns in this terminal, not in codex's shared background server, which the first codex of a CODEX_HOME
     // starts and the next ones join: a stop ended the terminal and the turn went on in that other agent's server, its
     // shell calls in that agent's environment (measured on 0.163.0 for an orchestrator's line as main built it). A line
-    // with a `-c` of Tars's, the update check's above, did not start or join it there (measured): an effect seen on one
-    // version, so the flag says it outright. codex-commands.test.ts 9. Only where the installed codex lists the flag:
+    // with a `-c` of Tars's, the update check's above, neither starts nor joins it there: codex 0.163.0's own rule
+    // (config_exclusion, codex-rs/tui/src/daemon_startup.rs), which it may change, so the flag says it outright.
+    // codex-commands.test.ts 9. Only where the installed codex lists the flag:
     // an unknown one is exit 2, and one that did not answer is not known to have it.
     const outOfTheDaemon = accepts('--no-daemon');
     if (outOfTheDaemon) command += ' --no-daemon';
@@ -131,8 +136,8 @@ export class CodexProvider implements CLIProvider {
     // A worker's codex on databases of its own: out of reach of `codex queue` from any other session, which writes
     // into the queue every codex of a CODEX_HOME reads, and off the shared daemon (services/agent-tmp.ts,
     // agentCodexDbDir). An orchestrator keeps the shared ones, but not without --no-daemon (its flags unknown, or a
-    // codex that has no such switch): nothing codex promises would keep it out of that daemon, and off another agent's
-    // identity.
+    // codex that has no such switch): only codex's rule on `-c`, above, would then keep it out of that daemon, and off
+    // another agent's identity.
     if (params.orchestratorMode !== true || !outOfTheDaemon) command += ` -c ${shellQuote(codexSqliteHomeArg(agentCodexDbDir(params.agentId)))}`;
 
     // Secondary project, never ~/.tars-private (utils/handed-folder.ts)

@@ -34,8 +34,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    script npm installs, on `env node`: Tars asks it for its flags where there is no node, hears nothing, and starts
  *    it without --no-daemon and, in auto, without codex's automatic review. With node where Tars looks for it, codex
  *    answers; with node known to the user's shell alone, it cannot, and the orchestrator must still end. (Red on main,
- *    both. At 244acc3fd7 the first is red for auto alone, and the second green: a line with a `-c` of Tars's did not
- *    join the server on 0.163.0, measured on 16/12, and that head already had one.)
+ *    both. At 244acc3fd7 the first is red for auto alone, and the second green: codex 0.163.0 keeps a line with a `-c`
+ *    out of the server by a rule of its own, daemon_startup.rs, and that head already had one.)
  *
  * A real codex binary (TARS_HARNESS_CODEX: opt-in, skipped without one) runs in the agent's terminal. Its config.toml
  * points it at the stand-in Responses endpoint below (loopback, no key, no network, no account), which asks for one

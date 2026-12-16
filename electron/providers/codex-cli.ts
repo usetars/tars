@@ -4,10 +4,8 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import { parse as parseToml } from 'smol-toml';
 import { cliFailureText, execCli } from './cli-exec';
-import { readAppSettingsFromDisk } from './cli-provider';
 import { resolveCliBinary, withPath } from '../platform';
 import { buildFullPath } from '../utils/path-builder';
-import { cliPathDirs } from '../utils/cli-path-dirs';
 import { defaultShell } from '../utils/default-shell';
 import { trustsTooMuch } from '../utils/trust-too-much';
 import { updateSharedTextSync } from '../utils/shared-file';
@@ -25,21 +23,21 @@ export function codexHome(env: NodeJS.ProcessEnv = process.env, homeDir: string 
 }
 
 /**
- * The environment codex is asked in: Tars's own, with the PATH an agent's terminal gets (buildFullPath and the folders
- * Settings names). Opened from the Dock, Tars has /usr/bin:/bin:/usr/sbin:/sbin, where a codex installed with npm, a
- * script on `env node`, finds no node and answers nothing, while the agent's terminal runs it (the Audit on #913).
+ * The environment codex is asked in: Tars's own, with the PATH an agent's terminal gets (buildFullPath, with `cliDirs`,
+ * the folders Settings names, which the caller reads: utils/cli-path-dirs.ts). Opened from the Dock, Tars has
+ * /usr/bin:/bin:/usr/sbin:/sbin, where a codex installed with npm, a script on `env node`, finds no node and answers
+ * nothing, while the agent's terminal runs it (the Audit on #913).
  */
-function askedIn(): NodeJS.ProcessEnv {
-  const { cliPaths } = readAppSettingsFromDisk() as { cliPaths?: Record<string, unknown> };
-  return withPath(process.env, buildFullPath(cliPathDirs(cliPaths)), process.platform) as NodeJS.ProcessEnv;
+function askedIn(cliDirs: string[]): NodeJS.ProcessEnv {
+  return withPath(process.env, buildFullPath(cliDirs), process.platform) as NodeJS.ProcessEnv;
 }
 
 /**
  * The file a launch of `binaryPath` runs: a name alone, which is codex with no path in Settings, looked up on the PATH
  * codex is asked on; on Windows, through npm's .cmd to the script it starts. The name itself when nothing has it.
  */
-function codexFile(binaryPath: string): string {
-  const env = askedIn();
+function codexFile(binaryPath: string, cliDirs: string[]): string {
+  const env = askedIn(cliDirs);
   if (process.platform === 'win32') {
     const found = resolveCliBinary(binaryPath, env, 'win32');
     return found.ok ? found.prefixArgs[0] ?? found.file : binaryPath;
@@ -63,11 +61,11 @@ function codexFile(binaryPath: string): string {
  * its time, or ended otherwise, a config it cannot read among them. Signed in, its answer names the account: it is
  * looked at for "Not logged in" only, never kept or logged.
  */
-export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000): Promise<boolean | undefined> {
+export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<boolean | undefined> {
   if (fs.existsSync(path.join(home, 'auth.json'))) return true;
   try {
     await execCli(binaryPath, ['login', 'status'], {
-      encoding: 'utf-8', timeout: timeoutMs, env: { ...askedIn(), CODEX_HOME: home },
+      encoding: 'utf-8', timeout: timeoutMs, env: { ...askedIn(cliDirs), CODEX_HOME: home },
     });
     return true;
   } catch (err) {
@@ -156,10 +154,12 @@ export async function codexSignInGap(opts: {
   keyed: boolean;
   shellHome: () => Promise<string | undefined>;
   homeDir?: string;
+  /** The folders Settings adds to the CLIs' PATH, as the agent's terminal gets them. */
+  cliDirs?: string[];
   signedIn?: (binaryPath: string, home: string) => Promise<boolean | undefined>;
 }): Promise<string | undefined> {
   if (opts.keyed) return undefined;
-  const signedIn = opts.signedIn ?? codexSignedIn;
+  const signedIn = opts.signedIn ?? ((bin: string, home: string) => codexSignedIn(bin, home, undefined, opts.cliDirs));
   if ((await signedIn(opts.binaryPath, opts.home)) !== false) return undefined;
   const other = await opts.shellHome();
   if (!other || sameFolder(other, opts.home)) return undefined;
@@ -232,9 +232,9 @@ function sayUnanswered(key: string, binaryPath: string, why: string): void {
 }
 
 /** A binary and its version, as its flags are kept: its real path, size and time of change, which an update changes. */
-function binaryKey(binaryPath: string): string {
+function binaryKey(binaryPath: string, cliDirs: string[]): string {
   try {
-    const real = fs.realpathSync(codexFile(binaryPath));
+    const real = fs.realpathSync(codexFile(binaryPath, cliDirs));
     const stat = fs.statSync(real);
     return `${real}:${stat.size}:${stat.mtimeMs}`;
   } catch {
@@ -250,13 +250,13 @@ function binaryKey(binaryPath: string): string {
  * stable flags. undefined when codex could not answer (not there, failed, hung past its time, no flag in what it
  * said): that is not kept, the log says why, and the next launch asks again.
  */
-export function readCodexFlags(binaryPath: string, timeoutMs = 10_000): Promise<Set<string> | undefined> {
-  const key = binaryKey(binaryPath);
+export function readCodexFlags(binaryPath: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<Set<string> | undefined> {
+  const key = binaryKey(binaryPath, cliDirs);
   const known = flagsByBinary.get(key);
   if (known) return Promise.resolve(known);
   let ask = asking.get(key);
   if (!ask) {
-    ask = execCli(binaryPath, ['--help'], { encoding: 'utf-8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env: askedIn() })
+    ask = execCli(binaryPath, ['--help'], { encoding: 'utf-8', timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024, env: askedIn(cliDirs) })
       .then(({ stdout }) => {
         const flags = codexFlagsFromHelp(stdout);
         if (flags.size === 0) {
@@ -293,13 +293,13 @@ export function codexSqliteHomeArg(dir: string): string {
  * line built without that answer, or for a codex that could not answer, has the stable flags only, and the flags are
  * read for the next.
  */
-export function codexAccepts(binaryPath: string): (flag: string) => boolean {
+export function codexAccepts(binaryPath: string, cliDirs: string[] = []): (flag: string) => boolean {
   let known: Set<string> | undefined;
   return (flag: string) => {
     if (!known) {
-      known = flagsByBinary.get(binaryKey(binaryPath));
+      known = flagsByBinary.get(binaryKey(binaryPath, cliDirs));
       if (!known) {
-        void readCodexFlags(binaryPath);
+        void readCodexFlags(binaryPath, undefined, cliDirs);
         known = new Set();
       }
     }

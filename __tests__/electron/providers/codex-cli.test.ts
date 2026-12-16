@@ -52,6 +52,7 @@ import {
   codexPermissionArgs, codexEffortArgs, codexModelsFrom, readCodexModels, codexFlagsFromHelp, codexAccepts, codexHome,
   readCodexFlags, codexSignedIn,
 } from '../../../electron/providers/codex-cli';
+import { CodexProvider } from '../../../electron/providers/codex-provider';
 
 /** codex 0.163.0's own models_cache.json, cut to what Tars reads, in its order on disk. */
 const CACHE = {
@@ -226,7 +227,11 @@ describe('which flags the installed codex has', () => {
       fs.mkdirSync(path.dirname(settings), { recursive: true });
       fs.writeFileSync(settings, JSON.stringify({ cliPaths: { additionalPaths: [added(home)] } }));
       try {
-        expect((await readCodexFlags(npmCodex(home)))?.has('--approve-for-me')).toBe(true);
+        const codex = new CodexProvider();
+        const bin = npmCodex(home);
+        await codex.prepareLaunch(bin);
+        expect(codex.buildInteractiveCommand({ binaryPath: bin, prompt: 'go', permissionMode: 'auto', agentId: 'agent-9b' }), 'a launch').toContain('--approve-for-me');
+        expect(await codexSignedIn(bin, path.join(home, '.codex'), undefined, [added(home)]), 'its sign-in').toBe(false);
       } finally {
         fs.rmSync(settings);
       }

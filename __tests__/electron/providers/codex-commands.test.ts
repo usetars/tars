@@ -35,16 +35,16 @@ import * as path from 'node:path';
  *    daemon it starts under CODEX_HOME (or finds there, another agent's or the user's own), detached from the terminal.
  *    Measured on 0.170.0 (20/11) and on 0.163.0 (16/12, in the real app): the agent stopped 3 s into a shell call, the
  *    call ran to its end and its result reached the endpoint 7 s after the stop. On 0.163.0 that is an orchestrator's
- *    case: a line with a `-c` of Tars's, as a worker's, did not join the server there, and its turn
- *    ended. With `--no-daemon` the same stop ended the turn and left no process. So: `--no-daemon` in every mode, resumed and forked alike, on a codex
- *    whose --help lists it; never on one that does not (an unknown flag is exit 2, as in 4); never in `codex exec`,
+ *    case: a line with a `-c` of Tars's, as a worker's, stays out of the server there, by a rule of codex's own, and
+ *    its turn ended. With `--no-daemon` the same stop ended the turn and left no process. So: `--no-daemon` in every
+ *    mode, resumed and forked alike, on a codex whose --help lists it; never on one that does not (an unknown flag is exit 2, as in 4); never in `codex exec`,
  *    whose --help does not list it.
  * 10. codex's update menu in an agent's terminal (measured on 0.163, 2026-12-08: 2 starts of 3 with a newer version
  *     out, "1. Update now (runs `npm install -g @openai/codex`)" selected, before the session): the task waits behind
  *     it, and a message's Enter starts a global install. Every interactive start turns the check off for its run,
  *     `-c check_for_update_on_startup=false`, a session resumed or forked too; e2e/codex-update-menu.spec.ts drives it.
  * 11. An orchestrator whose codex starts without --no-daemon (its flags unknown, since it did not answer, or a codex
- *     that has no such switch) has nothing said on its line that keeps it out of the shared server, and off another
+ *     that has no such switch) has only codex's rule on `-c` to keep it out of the shared server, and off another
  *     agent's identity (the Audit on #913). Such a codex gets databases of its own, as a worker's does; with
  *     --no-daemon it keeps the shared ones, and its queue.
  */
