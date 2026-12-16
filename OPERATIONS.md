@@ -950,7 +950,8 @@ a build of the version being released.
    `better-sqlite3` and `node-pty` alone, since library validation signs every binary with the Team ID.
    `build.files` keeps next's `@next/swc-*`, `sharp` and `@img/sharp-*` out (only the build scripts
    use sharp). A difference stops the release;
-4. writes the notes from that changelog entry, with the footer saying the dmg and the zip are
+4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
+   published (2.0.7 went out inside 2.0.8): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
 5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
    built (`--target`), as the latest release;

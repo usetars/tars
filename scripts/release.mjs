@@ -28,7 +28,8 @@
  *      sha512 it gives the dmg and the zip are the files', and the built app
  *      says this version; then a quarantined copy of the dmg and of its app,
  *      judged as Gatekeeper judges a download;
- *   4. write the notes from that changelog entry;
+ *   4. write the notes from that changelog entry, and from each one under it
+ *      that is newer than the last version published, which never went out;
  *   5. gh release create, on the exact commit built;
  *   6. read back what GitHub serves: the tag on that commit, the digest of every
  *      asset, latest-mac.yml byte for byte, and /releases/latest;
@@ -121,7 +122,7 @@ async function ghJson(args) {
  * TypeScript and evaluated, rather than read with a pattern that would have its
  * own idea of what an escaped quote is.
  */
-export function changelogTop(root) {
+function changelogEntries(root) {
   const ts = createRequire(import.meta.url)('typescript');
   const source = readFileSync(join(root, 'src', 'data', 'changelog.ts'), 'utf8');
   const { outputText } = ts.transpileModule(source, {
@@ -129,11 +130,19 @@ export function changelogTop(root) {
   });
   const compiled = { exports: {} };
   vm.runInNewContext(outputText, { module: compiled, exports: compiled.exports }, { filename: 'changelog.ts' });
-  const top = compiled.exports.CHANGELOG?.[0];
-  if (typeof top?.version !== 'string' || !Array.isArray(top.updates) || top.updates.length === 0) {
-    throw new Refusal('src/data/changelog.ts has no top entry with a version and its updates');
-  }
-  return top;
+  const complete = entry => typeof entry?.version === 'string' && Array.isArray(entry.updates) && entry.updates.length > 0;
+  const entries = compiled.exports.CHANGELOG;
+  if (!complete(entries?.[0])) throw new Refusal('src/data/changelog.ts has no top entry with a version and its updates');
+  return entries.filter(complete);
+}
+
+/**
+ * The entries a release of the top one brings: its own, and every one newer than the last version GitHub has published,
+ * which nobody ever got (2.0.7 went out inside 2.0.8). `published`: the versions GitHub has; none, and it is the first.
+ */
+function entriesBrought(entries, published) {
+  const last = [...published].sort(compareVersions)[0];
+  return entries.filter((entry, i) => i === 0 || (last !== undefined && compareVersions(entry.version, last) < 0));
 }
 
 /**
@@ -232,19 +241,20 @@ export async function checkPreconditions({ root, repo, version, building = true 
     throw new Refusal(`could not check whether the tag v${version} exists on ${repo}: ${firstLine(tag.stderr)}`);
   }
 
-  const top = changelogTop(root);
+  const entries = changelogEntries(root);
+  const [top] = entries;
   if (top.version !== version) {
     throw new Refusal(`the top entry of src/data/changelog.ts is ${top.version}, and package.json says ${version}`);
   }
 
-  const listed = await ghJson(['release', 'list', '--repo', repo, '--limit', '1000', '--json', 'tagName']);
-  const newer = listed
-    .map(r => /^v(\d+\.\d+\.\d+)$/.exec(String(r?.tagName))?.[1])
-    .filter(v => v && compareVersions(v, version) < 0)
+  const listed = await ghJson(['release', 'list', '--repo', repo, '--limit', '1000', '--json', 'tagName,isDraft']);
+  const versionsOf = releases => releases.map(r => /^v(\d+\.\d+\.\d+)$/.exec(String(r?.tagName))?.[1]).filter(v => v);
+  const newer = versionsOf(listed)
+    .filter(v => compareVersions(v, version) < 0)
     .sort(compareVersions);
   if (newer.length) throw new Refusal(`a newer version is already published on ${repo}: v${newer[0]}`);
 
-  return { head, top, electron };
+  return { head, top, brought: entriesBrought(entries, versionsOf(listed.filter(r => !r?.isDraft))), electron };
 }
 
 /** latest-mac.yml as electron-updater reads it. Anything else in it is refused, not skipped. */
@@ -357,11 +367,16 @@ export async function builtAs({ releaseDir, version, head }) {
   return record;
 }
 
-/** Step 4. The v1.7.1 notes are the model; a long dash is refused, not replaced. */
-export function composeNotes(top) {
-  const notes = `## Ce qui change\n\n${top.updates.map(u => `- ${u}`).join('\n')}\n\n---\n\n${NOTES_FOOTER}\n`;
-  if (/[–—]/.test(notes)) throw new Refusal(`the ${top.version} changelog entry has a long dash: rewrite the sentence`);
-  return notes;
+/**
+ * Step 4. The v1.7.1 notes are the model; a long dash is refused, not replaced. `entries`, newest first: more than one
+ * when a version before this one never went out, and each is then under its own.
+ */
+export function composeNotes(entries) {
+  const dashed = entries.find(entry => /[\u2013\u2014]/.test(entry.updates.join('\n')));
+  if (dashed) throw new Refusal(`the ${dashed.version} changelog entry has a long dash: rewrite the sentence`);
+  const lines = entry => entry.updates.map(u => `- ${u}`).join('\n');
+  const said = entries.length === 1 ? lines(entries[0]) : entries.map(entry => `### ${entry.version}\n\n${lines(entry)}`).join('\n\n');
+  return `## Ce qui change\n\n${said}\n\n---\n\n${NOTES_FOOTER}\n`;
 }
 
 function sameBytes(a, b) {
@@ -514,7 +529,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
 
     log(`release: v${version} of ${repo}, from ${root}${inMainCheckout ? '' : ' (a worktree)'}${dryRun ? ', dry run' : buildOnly ? ', building only' : publishBuilt ? ', publishing the build already made' : ''}`);
 
-    const { head, top: entry, electron } = await checkPreconditions({ root, repo, version, building: !publishBuilt });
+    const { head, brought, electron } = await checkPreconditions({ root, repo, version, building: !publishBuilt });
     log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/main, tracked tree clean, ${publishBuilt ? '' : `electron ${electron} installed as locked, `}v${version} not on GitHub, changelog top entry ${version}, nothing newer published`);
 
     // Signed or not at all: without a Developer ID identity and notary credentials electron-builder signs ad hoc
@@ -588,7 +603,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       log('3c. the fuses and the archive integrity are as Tars ships them');
     }
 
-    const notes = composeNotes(entry);
+    const notes = composeNotes(brought);
     log(`4. notes:\n${notes}`);
 
     if (buildOnly) {
