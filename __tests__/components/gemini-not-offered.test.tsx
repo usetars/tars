@@ -9,7 +9,7 @@ import { CLIPathsSection } from '../../src/components/Settings/CLIPathsSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
 import { Dropdown } from '../../src/components/ui';
 import { PROVIDER_REGISTRY, offeredProviders, providerWord } from '../../src/lib/providers';
-import { CLIS, OFFERED_CLIS } from '../../src/lib/clis';
+import { CLIS, shownClis } from '../../src/lib/clis';
 import type { AgentTemplate, TeamTemplateMember } from '../../src/types/electron';
 
 vi.mock('react', async (importOriginal) => ({
@@ -32,7 +32,9 @@ vi.mock('../../src/hooks/useCliDetection', () => ({
  *    cannot be put back on the CLI it has without closing the dialog; or hides its binary.
  * 4. New team offers it to a member, or a saved team that holds one shows that member with no provider.
  * 5. A template's form offers it, or the form of a template already on it shows no provider.
- * 6. Settings > Providers or Settings > CLI Paths lists it.
+ * 6. Settings > Providers or Settings > CLI Paths lists it with no Gemini key saved and no Gemini agent; or does not
+ *    with either one: a key nobody can see any more is a secret its owner cannot take back.
+ * 6b. The key cleared, and no agent on it, its row stays, or the page is left on a CLI it no longer lists.
  * 7. CLI Paths, saved, drops the gemini path set before: the agents on it would lose their binary.
  * 8. Its name and logo leave the registry, so an agent on it reads as another, or as nothing.
  * 9. Google's models leave with it: Antigravity, its models, and OpenRouter's Gemini stay.
@@ -41,8 +43,18 @@ vi.mock('../../src/hooks/useCliDetection', () => ({
 type El = { type: unknown; props: Record<string, unknown> };
 type Option = { value: string; label: string; disabled?: boolean };
 let page: Mount<unknown> | null = null;
+/** What main answers of the keys saved and of the fleet. */
+const saved: { keys: Array<{ id: string; hasKey: boolean }>; agents: Array<{ id: string; provider?: string }> } = { keys: [], agents: [] };
+const KEY = [{ id: 'codex', hasKey: true }, { id: 'gemini', hasKey: true }];
+const NO_KEY = [{ id: 'codex', hasKey: true }, { id: 'gemini', hasKey: false }];
+const AGENT = [{ id: 'a' }, { id: 'g', provider: 'gemini' }];
+const NO_AGENT = [{ id: 'a' }, { id: 'c', provider: 'codex' }];
 beforeEach(() => {
-  vi.stubGlobal('window', { electronAPI: { cliPaths: { detect: async () => ({ claude: '/bin/claude', gemini: '/bin/gemini', antigravity: '/bin/agy' }) } } });
+  saved.keys = NO_KEY;
+  saved.agents = NO_AGENT;
+  vi.stubGlobal('window', { electronAPI: {
+    cliKeys: { list: async () => saved.keys }, agent: { list: async () => saved.agents }, cliPaths: { detect: async () => ({ claude: '/bin/claude', gemini: '/bin/gemini', antigravity: '/bin/agy' }) },
+  } });
 });
 afterEach(() => { page?.unmount(); page = null; vi.unstubAllGlobals(); });
 
@@ -131,28 +143,54 @@ describe('a template', () => {
 });
 
 describe('Settings', () => {
-  it('6. Providers and CLI Paths do not list it', () => {
+  const listed = () => textOf((elements(page!.result) as unknown as El[]).find(el => el.props['aria-label'] === 'Command-line agents')!.props.children as never);
+
+  for (const [what, keys, agents, shown] of [
+    ['a saved key alone', KEY, NO_AGENT, true], ['an agent alone', NO_KEY, AGENT, true], ['neither', NO_KEY, NO_AGENT, false],
+  ] as const) {
+    it(`6. Providers and CLI Paths, with ${what}: ${shown ? 'list it' : 'do not list it'}`, async () => {
+      saved.keys = [...keys];
+      saved.agents = [...agents];
+      page = mount(() => CliPanels({ versions: {}, claudeRows: null }));
+      await settle();
+      expect(listed().includes('Gemini CLI'), 'Providers').toBe(shown);
+      expect(listed()).toContain('Antigravity CLI (preview)');
+      page.unmount();
+      page = mount(() => CLIPathsSection({ appSettings: {} as never, onSaveAppSettings: () => {} }));
+      await settle();
+      const labels = (ofType(page.result, SettingsRow) as unknown as El[]).map(r => r.props.label);
+      expect(labels.includes('Gemini CLI'), 'CLI Paths').toBe(shown);
+      expect(labels).toContain('Antigravity CLI (preview)');
+    });
+  }
+
+  it('6b. its key cleared, with no agent on it, its row goes and the page shows Claude Code', async () => {
+    saved.keys = KEY;
     page = mount(() => CliPanels({ versions: {}, claudeRows: null }));
-    const list = (elements(page.result) as unknown as El[]).find(el => el.props['aria-label'] === 'Command-line agents');
-    const listed = textOf(list!.props.children as never);
-    expect(listed).not.toContain('Gemini');
-    expect(listed).toContain('Antigravity CLI (preview)');
-    page.unmount();
-    page = mount(() => CLIPathsSection({ appSettings: {} as never, onSaveAppSettings: () => {} }));
-    const labels = (ofType(page.result, SettingsRow) as unknown as El[]).map(r => r.props.label);
-    expect(labels).not.toContain('Gemini CLI');
-    expect(labels).toContain('Antigravity CLI (preview)');
+    await settle();
+    const button = (elements(page.result) as unknown as El[]).find(el => el.type === 'button' && textOf(el.props.children as never).startsWith('Gemini CLI'))!;
+    (button.props.onClick as () => void)();
+    const region = () => (elements(page!.result) as unknown as El[]).find(el => el.type === 'section')!.props['aria-label'];
+    expect(region()).toBe('Gemini CLI settings');
+    // The key's row is there to clear it, and tells the page once it is done.
+    const keyRow = (elements(page.result) as unknown as El[]).find(el => typeof el.props.onChanged === 'function')!;
+    expect(keyRow.props.state).toMatchObject({ id: 'gemini', hasKey: true });
+    saved.keys = NO_KEY;
+    await (keyRow.props.onChanged as () => Promise<void>)();
+    await settle();
+    expect(listed()).not.toContain('Gemini');
+    expect(region()).toBe('Claude Code settings');
   });
 
   it('7. CLI Paths, saved after another path changed, keeps the gemini path set before', () => {
-    const saved: Array<{ cliPaths?: Record<string, unknown> }> = [];
+    const writes: Array<{ cliPaths?: Record<string, unknown> }> = [];
     const cliPaths = { claude: '', gemini: '/opt/gemini', additionalPaths: [] };
-    page = mount(() => CLIPathsSection({ appSettings: { cliPaths } as never, onSaveAppSettings: (s) => { saved.push(s as never); } }));
+    page = mount(() => CLIPathsSection({ appSettings: { cliPaths } as never, onSaveAppSettings: (s) => { writes.push(s as never); } }));
     const row = (label: string) => (ofType(page!.result, SettingsRow) as unknown as El[]).find(r => r.props.label === label)!;
     ((row('Claude Code').props.control as El).props.onChange as (e: unknown) => void)({ target: { value: '/opt/claude' } });
     ((row('Save CLI paths').props.control as El).props.onClick as () => void)();
-    expect(saved).toHaveLength(1);
-    expect(saved[0].cliPaths).toMatchObject({ claude: '/opt/claude', gemini: '/opt/gemini' });
+    expect(writes).toHaveLength(1);
+    expect(writes[0].cliPaths).toMatchObject({ claude: '/opt/claude', gemini: '/opt/gemini' });
   });
 });
 
@@ -165,7 +203,8 @@ describe('what stays', () => {
 
   it('9. every other provider and CLI, and Google\'s models on them', () => {
     expect(offeredProviders().map(p => p.id)).toEqual(PROVIDER_REGISTRY.map(p => p.id).filter(id => id !== 'gemini'));
-    expect(OFFERED_CLIS.map(c => c.id)).toEqual(CLIS.map(c => c.id).filter(id => id !== 'gemini'));
+    const without = CLIS.map(c => c.id).filter(id => id !== 'gemini');
+    for (const unread of [null, []]) expect(shownClis(unread, unread).map(c => c.id)).toEqual(without);
     expect(offeredProviders().find(p => p.id === 'antigravity')!.models.some(m => m.id.startsWith('gemini-'))).toBe(true);
     expect(offeredProviders().find(p => p.id === 'openrouter')!.models.some(m => m.id.startsWith('google/gemini-'))).toBe(true);
   });
