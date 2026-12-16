@@ -11,7 +11,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmSubmitted, emptyDraft, feedDraft, isKeystroke } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, isKeystroke } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -785,6 +785,17 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
 export function noteSubmitted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
   state.draft = confirmSubmitted(state.draft);
+  if (state.queue.length > 0) pump(ptyProcess);
+  fieldChanged(ptyProcess);
+}
+
+/**
+ * The CLI in this terminal started or resumed a session: what a question it asked before that left in doubt is
+ * settled (confirmStarted), and a message held behind it goes in.
+ */
+export function noteSessionStarted(ptyProcess: pty.IPty): void {
+  const state = inputOf(ptyProcess);
+  state.draft = confirmStarted(state.draft);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
 }

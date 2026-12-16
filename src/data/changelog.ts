@@ -44,6 +44,7 @@ export const CHANGELOG: Release[] = [
       'A new setting lets Claude in Chrome act with no question at all, for every agent of every project: off unless you turn it on, it takes away the safety review Claude Code gives each browser action (SECURITY.md says what it opens). Until Settings has a switch: quit Tars, write { "chromeActsWithoutAsking": true } into ~/.tars-private/owner-switches.json, start Tars again.',
       'Ask in terminal on a chat\'s page now opens the orchestrator\'s window on its terminal, where Claude Code\'s own dialog waits for your answer. The chat\'s page shows no terminal, so the question seemed to vanish.',
       'A worker agent no longer takes messages other sessions on the computer send it, and no longer has the tools to message them, on Claude Code and the providers that run it, Codex and Qwen Code. Orchestrators keep what their CLI and your own settings give them. And Tars no longer types into the dialog in which Claude Code holds such a message.',
+      'An agent whose Claude Code asks a question as it starts, about a folder it is given for instance, now takes the tasks sent to it once you have answered: the keys of your answer were taken for a draft left in its field, and every task waited behind it for good. Claude Code no longer asks about Tars\'s own folder, ~/.tars, at each start.',
     ],
   },
   {

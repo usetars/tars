@@ -2,7 +2,7 @@ import { agents, saveAgents, noteSessionRegistered, noteTurnStarted, appendAgent
 import { bindTurn } from '../../core/task-requests';
 import { liveTaskLedger, noteTurn, turnUsageOf } from '../task-ledger';
 import { findAgentByIdOrSession } from './utils';
-import { noteSubmitted, ptyProcesses } from '../../core/pty-manager';
+import { noteSessionStarted, noteSubmitted, ptyProcesses } from '../../core/pty-manager';
 import { RouteApp, RouteContext, RouteRequest } from './types';
 import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
@@ -420,6 +420,12 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // Registered by the state mod: the shell hooks' four posts for this
       // session are set aside from now on, and its heartbeat is taken.
       if ((req.body as { via?: unknown }).via === 'mod') noteModSession(agent.id, session_id);
+      // A CLI that started or resumed shows a new field, whatever question it asked before: the keys that answered
+      // it are no draft (input-draft.ts, confirmStarted). Not `compact` nor `clear`, which go on in the same field.
+      if (source === 'startup' || source === 'resume') {
+        const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+        if (terminal) noteSessionStarted(terminal);
+      }
       saveAgents();
       // Not a status change, and so no `status:` event (a /wait answers
       // those), but the fleet did change: what agent-watch held for this agent

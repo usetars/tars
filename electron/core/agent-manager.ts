@@ -42,7 +42,7 @@ import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
 import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
-import { trustsTooMuch } from '../utils/trust-too-much';
+import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
 
 /**
@@ -129,16 +129,23 @@ export function wireDialogProbe(): void {
  * Writing the flag ourselves before we spawn the claude process makes the
  * trust dialog never appear. Safe to call repeatedly and idempotent.
  *
+ * With it, the folder Tars itself hands every claude agent, ~/.tars (--add-dir): Claude Code asks "Adding a new
+ * directory" for one that is not trusted, before its session starts and at every start, on a machine whose home
+ * folder is not itself trusted (2.0.7). Only that one: a secondary project and the template's folders are the
+ * person's choice, read back from files any agent can write, so Claude Code goes on asking for them (SECURITY.md §5).
+ *
  * Every live Claude Code reads and rewrites this file, so it is changed through
  * updateSharedJsonSync: never in place, never when the flag is already there,
  * with its 0600 mode kept. See that function for the risk that remains.
  */
 export function ensureProjectTrusted(projectPath: string): void {
   if (!projectPath) return;
-  if (trustsTooMuch(projectPath)) {
-    console.warn(`ensureProjectTrusted: ${projectPath} would trust every folder below it, left for Claude Code to ask`);
-    return;
-  }
+  const folders = [projectPath, DATA_DIR].filter(folder => {
+    if (!trustsTooMuch(folder)) return true;
+    console.warn(`ensureProjectTrusted: ${folder} would trust every folder below it, left for Claude Code to ask`);
+    return false;
+  });
+  if (folders.length === 0) return;
   const claudeJsonPath = path.join(os.homedir(), '.claude.json');
   type ClaudeConfig = {
     projects?: Record<string, {
@@ -154,13 +161,7 @@ export function ensureProjectTrusted(projectPath: string): void {
   // macOS's /var or /tmp, a checkout linked elsewhere) trusted under the
   // spelling Tars saved alone still showed the dialog, and the agent's first
   // task answered it. Both are written; trustsTooMuch has judged both.
-  const keys = [projectPath];
-  try {
-    const real = fs.realpathSync.native(projectPath);
-    if (real !== projectPath) keys.push(real);
-  } catch {
-    // Not there yet: the saved spelling is all there is.
-  }
+  const keys = [...new Set(folders.flatMap(trustSpellings))];
 
   try {
     const outcome = updateSharedJsonSync<ClaudeConfig>(claudeJsonPath, config => {
@@ -177,11 +178,11 @@ export function ensureProjectTrusted(projectPath: string): void {
       return { ...config, projects };
     });
     if (outcome === 'written') {
-      console.log(`ensureProjectTrusted: marked ${projectPath} trusted in ~/.claude.json`);
+      console.log(`ensureProjectTrusted: marked ${folders.join(' and ')} trusted in ~/.claude.json`);
     } else if (outcome === 'unreadable') {
       console.warn(`ensureProjectTrusted: ${claudeJsonPath} is not valid JSON, left untouched`);
     } else if (outcome === 'busy') {
-      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${projectPath} not written`);
+      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${folders.join(' and ')} not written`);
     }
   } catch (err) {
     console.warn(`ensureProjectTrusted: failed to update ${claudeJsonPath}:`, err);

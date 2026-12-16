@@ -2654,8 +2654,11 @@ The environment is `process.env` plus:
   `--add-dir`;
 - Tasmania env, when applicable.
 
-`ensureProjectTrusted(cwd)` pre-accepts Claude Code's workspace-trust dialog for the cwd, so
-bypass-mode agents never stall on the first-launch prompt.
+`ensureProjectTrusted(cwd)` pre-accepts Claude Code's workspace-trust dialog for the cwd and for `~/.tars`
+(its `--add-dir`), so an agent never stalls on the first-launch prompt. Claude Code still asks about a secondary
+project or a template's folder: answer it in the agent's terminal. A task sent meanwhile waits, and goes in once
+the session has started (until 2.0.7 it stayed held, "it holds a draft Tars cannot read" in the log, until somebody
+pressed Ctrl+C in that terminal).
 
 No agent terminal starts under 2 GB free on the home folder's disk: `/start`, `/dispatch` and
 `/message` answer 507 with `diskFull` and the space left, and the window's start is refused with the same
