@@ -302,13 +302,11 @@ export function writeQwenAgentSettings(
   const file = path.join(qwenDataDir(dataDir), 'agents', `${name}.json`);
   const admin = administratorSettings(opts.systemFile ?? qwenSystemSettingsFile(process.platform, process.env, dataDir));
   const effort = safeEffort(opts.effort);
-  // On an inference endpoint, its model's real limits (trace feature C2, measured on 0.25.2): the context window Qwen
-  // Code compacts against (200,000 for a model it does not know) and the cap it asks for.
+  // On an inference endpoint, the context window its model really has (trace feature C2, measured on 0.25.2): what Qwen
+  // Code compacts against, 200,000 for a model it does not know. Its output cap is in the terminal's environment
+  // (endpoint-harness.ts): with any `samplingParams` here, Qwen Code sends no effort.
   const window = opts.generation?.contextWindow ?? null;
-  const cap = opts.generation?.outputCap ?? null;
-  const generationConfig = window !== null || cap !== null
-    ? { ...(window !== null ? { contextWindowSize: window } : {}), ...(cap !== null ? { samplingParams: { max_tokens: cap } } : {}) }
-    : undefined;
+  const generationConfig = window !== null ? { contextWindowSize: window } : undefined;
   const model = { ...(effort ? { reasoningEffort: effort } : {}), ...(generationConfig ? { generationConfig } : {}) };
   const servers = qwenMcpServers(dataDir);
   const permissions = autoRules(opts.permissionMode, servers, admin);

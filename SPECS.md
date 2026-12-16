@@ -474,7 +474,9 @@ read is kept, and its models can still be chosen.
     the back office's 16 KiB (`trace-upload.ts outcomeWithin`).
 - an endpoint may carry its model's real context window and output cap (the owner's, in the window: a window of 1,024
   to 10,000,000 tokens, a cap of 1 up to it). They reach the harness at launch through its own knob: codex
-  `-c model_context_window` and `-c model_max_output_tokens`, Qwen Code its settings file's `generationConfig` (both
+  `-c model_context_window` and `-c model_max_output_tokens`, Qwen Code its settings file's
+  `generationConfig.contextWindowSize` and, for the cap, `QWEN_CODE_MAX_OUTPUT_TOKENS` in its terminal's environment (a
+  `samplingParams` there silences its effort), so a cap changed later is taken by its next terminal (both
   measured: without them codex takes 258,400 tokens and Qwen Code 200,000 for a model they do not know), pi its
   models.json, opencode its model's `limit` (from their docs). The session keeps what it was given and whether the
   harness compacts on its own (`endpoint-harness.ts`);

@@ -102,11 +102,12 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
         given: { contextWindow: cw, outputCap: out, autoCompaction: 'on' },
       };
     case 'qwen-code':
-      // The limits go into its settings file (qwen-code.ts writeQwenAgentSettings, `given`): measured on 0.25.2,
-      // without them it takes 200,000 tokens; it always compacts on its own (85 % of the window by default).
+      // The window goes into its settings file (qwen-code.ts writeQwenAgentSettings, `given`): measured on 0.25.2,
+      // without it it takes 200,000 tokens; it always compacts on its own (85 % of the window by default). The cap goes
+      // by its variable: as `samplingParams.max_tokens` in that file, 0.25.2 sends no effort (QA, 16/12, its docs too).
       return {
         args: ['--auth-type', 'openai'],
-        env: { OPENAI_BASE_URL: o.proxyBase, OPENAI_MODEL: o.model },
+        env: { OPENAI_BASE_URL: o.proxyBase, OPENAI_MODEL: o.model, ...(out !== null ? { QWEN_CODE_MAX_OUTPUT_TOKENS: String(out) } : {}) },
         tokenVars: ['OPENAI_API_KEY'],
         given: { contextWindow: cw, outputCap: out, autoCompaction: 'on' },
       };
