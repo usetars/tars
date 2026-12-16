@@ -35,14 +35,18 @@ import * as path from 'node:path';
  *    daemon it starts under CODEX_HOME (or finds there, another agent's or the user's own), detached from the terminal.
  *    Measured on 0.170.0 (20/11) and on 0.163.0 (16/12, in the real app): the agent stopped 3 s into a shell call, the
  *    call ran to its end and its result reached the endpoint 7 s after the stop. On 0.163.0 that is an orchestrator's
- *    case: a worker on databases of its own does not join the server, and its turn ended. With `--no-daemon` the same
- *    stop ended the turn and left no process. So: `--no-daemon` in every mode, resumed and forked alike, on a codex
+ *    case: a line with a `-c` of Tars's, as a worker's, did not join the server there, and its turn
+ *    ended. With `--no-daemon` the same stop ended the turn and left no process. So: `--no-daemon` in every mode, resumed and forked alike, on a codex
  *    whose --help lists it; never on one that does not (an unknown flag is exit 2, as in 4); never in `codex exec`,
  *    whose --help does not list it.
  * 10. codex's update menu in an agent's terminal (measured on 0.163, 2026-12-08: 2 starts of 3 with a newer version
  *     out, "1. Update now (runs `npm install -g @openai/codex`)" selected, before the session): the task waits behind
  *     it, and a message's Enter starts a global install. Every interactive start turns the check off for its run,
  *     `-c check_for_update_on_startup=false`, a session resumed or forked too; e2e/codex-update-menu.spec.ts drives it.
+ * 11. An orchestrator whose codex starts without --no-daemon (its flags unknown, since it did not answer, or a codex
+ *     that has no such switch) has nothing said on its line that keeps it out of the shared server, and off another
+ *     agent's identity (the Audit on #913). Such a codex gets databases of its own, as a worker's does; with
+ *     --no-daemon it keeps the shared ones, and its queue.
  */
 
 import { CodexProvider } from '../../../electron/providers/codex-provider';
@@ -180,6 +184,19 @@ describe("codex's shared background server", () => {
     expect(forked.slice(0, 2)).toEqual([bin, 'fork']);
     expect(forked).toContain('--no-daemon');
     expect(forked[forked.length - 1]).toBe(ID);
+  });
+
+  it('11. an orchestrator\'s codex never joins it: without the switch, it gets databases of its own', async () => {
+    const own = (binaryPath: string, orchestratorMode: boolean) =>
+      argvOf(provider.buildInteractiveCommand({ binaryPath, prompt: PROMPT, permissionMode: 'bypass', agentId: 'agent-11', orchestratorMode })).some(w => w.startsWith('sqlite_home='));
+    const { bin } = fakeCodex(HELP_DAEMON);
+    await provider.prepareLaunch(bin, 'bypass');
+    expect(own(bin, true), 'with --no-daemon, the shared ones').toBe(false);
+    expect(own(bin, false), 'a worker').toBe(true);
+    for (const [what, binary] of [['a codex that did not answer', nowhere], ['a codex without the switch', codex016]] as const) {
+      expect(own(binary, true), what).toBe(true);
+      expect(own(binary, false), what).toBe(true);
+    }
   });
 
   it('9. never on a codex that does not list it, nor on one that could not answer, nor in codex exec', async () => {

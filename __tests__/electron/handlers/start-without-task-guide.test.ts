@@ -59,7 +59,9 @@ import { EventEmitter } from 'node:events';
  * whose foreground can be set the way node-pty reports it.
  */
 
-const { tmpHome } = vi.hoisted(() => ({
+const { codexBin, tmpHome } = vi.hoisted(() => ({
+  /** Where a stand-in codex is, first on the PATH Tars builds: never the codex of the machine running the suite. */
+  codexBin: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `tars-start-no-task-codex-${process.pid}-${Date.now()}`),
   tmpHome: process.getBuiltinModule('node:path').join(process.getBuiltinModule('node:os').tmpdir(), `tars-start-no-task-${process.pid}-${Date.now()}`),
 }));
 
@@ -79,6 +81,7 @@ vi.mock('os', async (importOriginal) => {
   const actual = await importOriginal<typeof import('os')>();
   return { ...actual, homedir: () => tmpHome, default: { ...actual, homedir: () => tmpHome } };
 });
+vi.mock('../../../electron/utils/path-builder', () => ({ buildFullPath: () => `${codexBin}:${process.env.PATH}` }));
 vi.mock('node-pty', () => ({
   spawn: vi.fn((file: string): FakePty => {
     const terminal: FakePty = {
@@ -141,11 +144,16 @@ beforeAll(() => {
 });
 afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
 
-// A codex launch first reads the installed codex's flags, a real process (CodexProvider.prepareLaunch, in every mode
+// A codex launch first reads codex's flags from its --help, a real process (CodexProvider.prepareLaunch, in every mode
 // since --no-daemon): read here once, before beforeEach fakes the clock, as a Tars run has by its second codex launch.
 // Under the fake clock that read ends after `settled` has run the clock past the terminal's half second, and the launch
-// then waits for good. Where no codex is installed nothing is kept, and the launch's own read fails before any spawn.
-beforeAll(async () => { await readCodexFlags('codex'); });
+// then waits for good.
+beforeAll(async () => {
+  fs.mkdirSync(codexBin, { recursive: true });
+  fs.writeFileSync(path.join(codexBin, 'codex'), '#!/bin/sh\necho "      --no-daemon"\n', { mode: 0o755 });
+  expect(await readCodexFlags('codex'), 'the stand-in codex answered').toBeDefined();
+});
+afterAll(() => fs.rmSync(codexBin, { recursive: true, force: true }));
 
 const project = path.join(tmpHome, 'project');
 const SECTION = '## How Tars works';

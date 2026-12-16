@@ -8,7 +8,7 @@ import { writeFakeClis } from './fake-clis.mjs';
 
 /**
  * codex's update menu never opens in an agent's terminal: a message Tars types there must not start a global npm
- * install (the measures of 2026-12-08, t-06586365, made its own PR by t-a5da46ed).
+ * install (measured on 2026-12-08).
  *
  * Measured on codex-cli 0.163 that day, started bare in a terminal with a newer version out: in 2 starts of 3 it
  * first drew "Update available · 0.163.0 → <new>", "› 1. Update now (runs `npm install -g @openai/codex`)" selected,

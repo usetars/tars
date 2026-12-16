@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -32,11 +32,25 @@ import * as path from 'node:path';
  *    has the stable flags, and the answer is then kept for the next. The asks made while codex answers share that one
  *    codex; a codex updated (its size or time of change) is asked again; a codex that could not answer (not there,
  *    failed, hung past its time) is asked again at the next launch, its failure never kept for the binary.
+ * 9. codex asked on another PATH than the one it runs on (the Audit on #913, 16/12). Tars opened from the Dock has
+ *    /usr/bin:/bin:/usr/sbin:/sbin, and a codex installed with npm is a script on `env node`: its --help fails there
+ *    ("env: node: No such file or directory"), while the agent's terminal, on the PATH Tars builds for it, runs it.
+ *    (9a) The flags are then taken for missing: auto loses codex's automatic review (measured with the real 0.163.0),
+ *    and an orchestrator starts without --no-daemon. (9b) Only the folders Tars guesses are added, not
+ *    the ones Settings names. (9c) `codex login status` fails the same way, and a codex that is not signed in is never
+ *    said to be.
+ * 10. codex did not answer and nothing says so: not that its flags are unknown, nor why. Or the log says it at every
+ *    ask, for one reason. Or a codex that printed no flag at all is taken for one that answered.
+ * 11. (The Audit's L1 on #913.) A codex with no path in Settings is known by its name alone: from the Dock it is not
+ *     found where the agents' terminals find it (~/.local/bin, nvm's folders), and once it has answered, its answer
+ *     stands for every codex of that name until Tars quits, so an updated one is handed the old one's flags: without
+ *     --no-daemon when it has it, or with it when it has not (exit 2).
+ * 12. (Its L2.) A flag named in a sentence of the help ("--no-daemon is gone") is taken for one codex has: exit 2.
  */
 
 import {
   codexPermissionArgs, codexEffortArgs, codexModelsFrom, readCodexModels, codexFlagsFromHelp, codexAccepts, codexHome,
-  readCodexFlags,
+  readCodexFlags, codexSignedIn,
 } from '../../../electron/providers/codex-cli';
 
 /** codex 0.163.0's own models_cache.json, cut to what Tars reads, in its order on disk. */
@@ -167,6 +181,94 @@ describe('which flags the installed codex has', () => {
     expect(await readCodexFlags(bin, 300)).toBeUndefined();
     expect(Date.now() - asked).toBeLessThan(5_000);
   }, 15_000);
+
+  /** What Tars has for PATH when macOS opens it from the Dock. */
+  const DOCK_PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
+
+  /** Runs `body` as a Tars opened from the Dock on a home of its own, node being in `nodeDir(home)` and nowhere else. */
+  async function fromTheDock(nodeDir: (home: string) => string, body: (home: string) => Promise<void>): Promise<void> {
+    const was = { HOME: process.env.HOME, PATH: process.env.PATH };
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars dock-'));
+    fs.mkdirSync(nodeDir(home), { recursive: true });
+    fs.writeFileSync(path.join(nodeDir(home), 'node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+    process.env.HOME = home;
+    process.env.PATH = DOCK_PATH;
+    try {
+      await body(home);
+    } finally {
+      process.env.HOME = was.HOME;
+      process.env.PATH = was.PATH;
+    }
+  }
+
+  /** A codex as npm installs one: a script on `env node`, not signed in. */
+  function npmCodex(home: string): string {
+    const bin = path.join(home, 'npm', 'bin', 'codex');
+    fs.mkdirSync(path.dirname(bin), { recursive: true });
+    fs.writeFileSync(bin, `#!/usr/bin/env node\nif (process.argv[2] === 'login') { console.error('Not logged in'); process.exit(1); }\nconsole.log(${JSON.stringify(HELP_0163)});\n`, { mode: 0o755 });
+    return bin;
+  }
+  const nvm = (home: string) => path.join(home, '.nvm', 'versions', 'node', 'v22.99.0', 'bin');
+
+  it.skipIf(process.platform === 'win32')('9a, 9c. a codex installed with npm answers a Tars opened from the Dock, its node found where the agents\' terminals find it', async () => {
+    await fromTheDock(nvm, async (home) => {
+      const bin = npmCodex(home);
+      expect((await readCodexFlags(bin))?.has('--approve-for-me'), 'its flags').toBe(true);
+      expect(codexPermissionArgs('auto', codexAccepts(bin))).toEqual(['--approve-for-me']);
+      expect(await codexSignedIn(bin, path.join(home, '.codex')), 'its sign-in').toBe(false);
+    });
+  });
+
+  it.skipIf(process.platform === 'win32')('9b. and where Settings says: the folders the user added to the CLIs\' PATH', async () => {
+    const settings = path.join(os.homedir(), '.tars', 'app-settings.json');
+    const added = (home: string) => path.join(home, 'my node', 'bin');
+    await fromTheDock(added, async (home) => {
+      fs.mkdirSync(path.dirname(settings), { recursive: true });
+      fs.writeFileSync(settings, JSON.stringify({ cliPaths: { additionalPaths: [added(home)] } }));
+      try {
+        expect((await readCodexFlags(npmCodex(home)))?.has('--approve-for-me')).toBe(true);
+      } finally {
+        fs.rmSync(settings);
+      }
+    });
+  });
+
+  it.skipIf(process.platform === 'win32')('11. a codex known by its name alone is found where the agents\' terminals find it, and asked again once updated', async () => {
+    await fromTheDock(nvm, async (home) => {
+      const bin = path.join(home, '.local', 'bin', 'codex');
+      fs.mkdirSync(path.dirname(bin), { recursive: true });
+      const named = `a-codex-of-the-tests-${process.pid}`;
+      const file = path.join(path.dirname(bin), named);
+      fs.writeFileSync(file, `#!/bin/sh\ncat <<'EOF'\n${HELP_OLDER}\nEOF\n`, { mode: 0o755 });
+      expect((await readCodexFlags(named))?.has('--full-auto'), 'found').toBe(true);
+      expect(codexAccepts(named)('--approve-for-me')).toBe(false);
+      fs.writeFileSync(file, `#!/bin/sh\ncat <<'EOF'\n${HELP_0163}\nEOF\n`, { mode: 0o755 });
+      expect((await readCodexFlags(named))?.has('--approve-for-me'), 'the updated one, asked').toBe(true);
+      expect(codexAccepts(named)('--approve-for-me')).toBe(true);
+    });
+  });
+
+  it('12. a flag is one the help lists at the head of a line, never one a sentence names', () => {
+    const flags = codexFlagsFromHelp('Codex CLI\n  Since 1.0, --no-daemon is gone.\n  -s, --sandbox <MODE>  as --old-sandbox was\n      --approve-for-me\n          Not with --full-auto\n');
+    expect([...flags].sort()).toEqual(['--approve-for-me', '--sandbox']);
+  });
+
+  it('10. a codex that did not answer is said in the log, with why, once for one reason; one that names no flag did not answer', async () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const { bin } = fakeCodex(HELP_0163, "echo 'env: node: No such file or directory' >&2; exit 127\n");
+      expect(await readCodexFlags(bin)).toBeUndefined();
+      expect(await readCodexFlags(bin)).toBeUndefined();
+      const said = warned.mock.calls.map(c => c.join(' ')).filter(l => l.includes(bin));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toContain('env: node: No such file or directory');
+      const { bin: mute } = fakeCodex('nothing to see');
+      expect(await readCodexFlags(mute)).toBeUndefined();
+      expect(warned.mock.calls.map(c => c.join(' ')).filter(l => l.includes(mute))).toHaveLength(1);
+    } finally {
+      warned.mockRestore();
+    }
+  });
 
   it('a codex that cannot be asked is handed the stable flags only', async () => {
     const nowhere = path.join(os.tmpdir(), 'no-such-codex-binary');

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -49,11 +49,10 @@ import { QwenCodeProvider } from '../../../electron/providers/qwen-code-provider
  *     held it every codex worker died at launch and its task was typed into the bare shell. Only the two that
  *     config.toml defines are switched off (under the CODEX_HOME Tars hands codex); none when it defines neither,
  *     when it is missing, or when it is not TOML (codex refuses that file anyway, and Tars says nothing more).
- * 11. A test of this file writes a CLI's config folder under the real home. On 20/11 a run without the repository's
- *     setup files (a bench with a vitest config of its own) wrote and then deleted the owner's real
- *     ~/.codex/config.toml through tests 3 and 10. Each test that writes codex's folder now sets HOME and CODEX_HOME
- *     to a folder of its own for its whole body, restores them after, and fails before any write when codex's folder
- *     is the real home's (os.userInfo, which HOME does not move) or anywhere outside its own folder.
+ * 11. A test of this file writes a CLI's config folder under the real home, as it would when run without the
+ *     repository's setup files (a vitest config of its own). Each test that writes codex's folder sets HOME and
+ *     CODEX_HOME to a folder of its own for its whole body, restores them after, and fails before any write when
+ *     codex's folder is the real home's (os.userInfo, which HOME does not move) or anywhere outside its own folder.
  * 12. (The Audit's L1 on #608) A config.toml smol-toml cannot parse switches nothing off, while codex, whose parser
  *     takes more, may still read it and start an orchestrator-only server (X) in a worker: against the owner's rule of
  *     28/10, failing open. When the file does not parse, the two are looked for as text: a table header
@@ -74,6 +73,10 @@ import { QwenCodeProvider } from '../../../electron/providers/qwen-code-provider
  *     place, and the launch throws; (14b) a file saved by a Windows editor, with a byte order mark and CRLF line ends,
  *     hides its first server, or every one; (14c) a CODEX_HOME with a space in its name is cut, or its file not found;
  *     (14d) on Windows the line loses the switch, or its quotes.
+ * 15. (The Audit on #913.) (15a, its L3) A config.toml that is there and cannot be read gives no switch and not a word,
+ *     and a worker may get X in silence. A missing one is normal, and says nothing. (15b, its L5) A crafted file
+ *     freezes Tars: each line opening the servers' inline table read the rest of the file again, 11 s of the main
+ *     thread for 12,000 lines.
  */
 
 let home: string;
@@ -330,6 +333,28 @@ describe('the CLIs that read their own config: a switch per run', () => {
       fs.writeFileSync(toml, text);
       expect(off(codexRoleArgs(false, toml)), JSON.stringify(text)).toEqual(['mcp_servers.claude-mgr-telegram.enabled=false', 'mcp_servers.dorothy-x.enabled=false']);
     }
+  });
+
+  it('15a. codex: a config.toml that is there and cannot be read is said in the log; a missing one is not', () => {
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      expect(codexRoleArgs(false, path.join(home, 'missing.toml'))).toEqual([]);
+      expect(warned).not.toHaveBeenCalled();
+      const folder = path.join(home, 'in-its-place.toml');
+      fs.mkdirSync(folder);
+      expect(codexRoleArgs(false, folder)).toEqual([]);
+      expect(warned.mock.calls.map(c => c.join(' ')).join('\n')).toContain(folder);
+    } finally {
+      warned.mockRestore();
+    }
+  });
+
+  it('15b. codex: a file of inline tables never closed does not hold Tars', () => {
+    const toml = path.join(home, 'crafted.toml');
+    fs.writeFileSync(toml, 'mcp_servers = {\n'.repeat(12_000));
+    const from = Date.now();
+    expect(codexRoleArgs(false, toml)).toEqual([]);
+    expect(Date.now() - from, 'ms on the main thread').toBeLessThan(2_000);
   });
 
   it('14c, 14d. codex: a CODEX_HOME with a space in its name, on this system and on Windows', () => {

@@ -21,15 +21,21 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    [mcp_servers] table, not under a header of its own, in a CODEX_HOME with a space in its name; the orchestrator's
  *    case shows the same stand-in server does start where it should.
  * 3. codex's TUI hands its turns to a shared background server under CODEX_HOME that outlives the terminal: a stop
- *    ends the terminal and the turn goes on, shell calls included. A worker, on databases of its own (sqlite_home),
- *    and an orchestrator, on the shared ones, beside another codex already running on the same CODEX_HOME: the server
- *    is then that neighbour's, which the stopped agent's birth tag does not reach.
+ *    ends the terminal and the turn goes on, shell calls included. A worker, whose line has a `-c` of Tars's, and an
+ *    orchestrator, whose line had none, beside another codex already running on the same CODEX_HOME: the server is
+ *    then that neighbour's, which the stopped agent's birth tag does not reach.
  * 4. Stopping one codex agent takes the server, and so the turns, of its neighbour with it.
  * 5. With a newer version out, codex opens on its update menu, "1. Update now (runs `npm install -g @openai/codex`)"
  *    selected, and the Enter of the next message typed there starts that install. At a first start with no task, as the
  *    window's Start makes, at the resume after Tars restarts, or at the fork a restart of the agent makes: each is
  *    shown with the codex home naming a newer version from that start on, and none before it. (A first start with its
  *    task on the line drew no menu on 0.163.0, 16/12.)
+ * 6. (The Audit on #913.) Tars is opened from the Dock, with /usr/bin:/bin:/usr/sbin:/sbin for PATH, and codex is the
+ *    script npm installs, on `env node`: Tars asks it for its flags where there is no node, hears nothing, and starts
+ *    it without --no-daemon and, in auto, without codex's automatic review. With node where Tars looks for it, codex
+ *    answers; with node known to the user's shell alone, it cannot, and the orchestrator must still end. (Red on main,
+ *    both. At 244acc3fd7 the first is red for auto alone, and the second green: a line with a `-c` of Tars's did not
+ *    join the server on 0.163.0, measured on 16/12, and that head already had one.)
  *
  * A real codex binary (TARS_HARNESS_CODEX: opt-in, skipped without one) runs in the agent's terminal. Its config.toml
  * points it at the stand-in Responses endpoint below (loopback, no key, no network, no account), which asks for one
@@ -121,8 +127,15 @@ function startStandIn(log: string, marker: string): Promise<{ baseUrl: string; c
   }));
 }
 
-for (const { role, neighbour } of [{ role: 'worker', neighbour: false }, { role: 'worker', neighbour: true }, { role: 'orchestrator', neighbour: true }]) {
-  test(`a codex ${role} starts${neighbour ? ' beside another codex' : ''}, and its turn ends when Tars stops it`, async () => {
+/** Where node is for a Tars opened from the Dock: where Tars looks for it, or in the user's shell alone. */
+const DOCK = { nvm: ' from a Tars opened from the Dock', shell: ' from a Tars opened from the Dock, node known to the shell alone' } as const;
+const CASES: Array<{ role: 'worker' | 'orchestrator'; neighbour: boolean; dock?: keyof typeof DOCK }> = [
+  { role: 'worker', neighbour: false }, { role: 'worker', neighbour: true }, { role: 'orchestrator', neighbour: true },
+  { role: 'orchestrator', neighbour: true, dock: 'nvm' }, { role: 'orchestrator', neighbour: true, dock: 'shell' },
+];
+
+for (const { role, neighbour, dock } of CASES) {
+  test(`a codex ${role} starts${neighbour ? ' beside another codex' : ''}${dock ? DOCK[dock] : ''}, and its turn ends when Tars stops it`, async () => {
     const bin = process.env.TARS_HARNESS_CODEX ?? '';
     test.skip(!bin || !fs.existsSync(bin), 'TARS_HARNESS_CODEX names no codex binary: skipped');
     test.setTimeout(6 * 60_000);
@@ -163,7 +176,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
       projectPath, skills: [], cliPath: bin, createdAt: '2026-11-20T08:00:00.000Z', lastActivity: '2026-11-20T08:00:00.000Z',
     });
     fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
-      agentOf(AGENT, 'Cody', role, project), ...(neighbour ? [agentOf(NEIGHBOUR, 'Nell', 'orchestrator', besides)] : []),
+      agentOf(AGENT, 'Cody', role, project), ...(neighbour ? [{ ...agentOf(NEIGHBOUR, 'Nell', 'orchestrator', besides), ...(dock ? { permissionMode: 'auto' } : {}) }] : []),
     ], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project, besides]));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
@@ -174,7 +187,15 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
     // A codex home exported by the shell that runs this spec: never Tars's to write.
     const runnerConfig = process.env.CODEX_HOME?.trim() ? path.join(process.env.CODEX_HOME.trim(), 'config.toml') : undefined;
     const runnerBefore = runnerConfig && fs.existsSync(runnerConfig) ? fs.readFileSync(runnerConfig, 'utf8') : null;
-    const values: Record<string, unknown> = { role, neighbour, bin, version: (() => { try { return execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 20_000 }).trim(); } catch { return null; } })() };
+    // As from the Dock (6): node, which codex's script needs, in the folder nvm would put it in, or named by ~/.bash_profile.
+    const nodeDir = dock === 'shell' ? path.join(home, 'my node') : path.join(home, '.nvm', 'versions', 'node', 'v22.99.0', 'bin');
+    if (dock) {
+      fs.mkdirSync(nodeDir, { recursive: true });
+      fs.writeFileSync(path.join(nodeDir, 'node'), `#!/bin/sh\nexec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+      if (dock === 'shell') fs.writeFileSync(path.join(home, '.bash_profile'), `export PATH='${nodeDir}':"$PATH"\n`);
+    }
+    const dockEnv = dock ? { PATH: '/usr/bin:/bin:/usr/sbin:/sbin', SHELL: '/bin/bash' } : {};
+    const values: Record<string, unknown> = { role, neighbour, dock: dock ?? null, bin, version: (() => { try { return execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 20_000 }).trim(); } catch { return null; } })() };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
     const requests = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []) as Logged[];
     const posts = () => requests().filter(r => r.method === 'POST');
@@ -183,7 +204,7 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
 
     let app: ElectronApplication | undefined;
     try {
-      app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31960), DOROTHY_E2E: '1', CODEX_HOME: codexHome } });
+      app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31960), DOROTHY_E2E: '1', CODEX_HOME: codexHome, ...dockEnv } });
       const appLog = test.info().outputPath('app.log');
       app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
       app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
@@ -200,7 +221,9 @@ require('readline').createInterface({ input: process.stdin }).on('line', (l) => 
         await api('agent', 'start', { id: NEIGHBOUR, prompt: '' });
         await expect.poll(async () => !!(await agent(NEIGHBOUR))?.cliRunning, { timeout: 60_000, message: 'the neighbour\'s codex runs' }).toBe(true);
         await sleep(8000);
-        keep({ neighbourScreen: (await screen(NEIGHBOUR)).slice(-3000), ranBesideNeighbour: runningFrom(home) });
+        const beside = runningFrom(home);
+        keep({ neighbourScreen: (await screen(NEIGHBOUR)).slice(-3000), ranBesideNeighbour: beside });
+        if (dock === 'nvm') expect.soft(beside.some(p => p.command.includes('--approve-for-me')), 'the neighbour, in auto, has codex\'s automatic review').toBe(true);
       }
 
       // codex starts, and the task reaches the endpoint from it.
