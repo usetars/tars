@@ -3459,6 +3459,8 @@ export interface EndpointView {
   models: string[];
   modelsReadAt?: string;
   modelsError?: string;
+  /** Why its models are not known, as main says it, when its last read gave none: an agent form shows it as it is. */
+  modelsUnread?: string;
   /** Who runs on it. */
   agents: Array<{ id: string; name: string; projectPath: string; provider: string; model?: string }>;
   /** false: an agent added it or changed its base URL or its extra headers; the window shows Approve. */

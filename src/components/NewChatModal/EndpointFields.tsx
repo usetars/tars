@@ -110,7 +110,7 @@ export function EndpointFields({ provider, model, onModelChange, projectPath, ch
   const blocked = runsOn !== 'endpoint' ? null
     : !endpoint ? 'pick an endpoint'
       : !endpoint.approved ? `${endpoint.name} waits for your approval`
-        : !served ? `${model} is not among ${endpoint.name}'s models`
+        : !served ? endpoint.modelsUnread ?? `${model} is not among ${endpoint.name}'s models`
           : line.refused ? line.text : null;
   useEffect(() => { onBlocked(blocked); }, [blocked, onBlocked]);
 
@@ -186,7 +186,7 @@ export function EndpointFields({ provider, model, onModelChange, projectPath, ch
                 blocked && blocked !== line.text ? 'text-status-error' : line.tone === 'error' ? 'text-status-error' : line.tone === 'waiting' ? 'text-status-waiting' : 'text-muted-foreground'}`}>
                 {!endpoint ? 'Pick one of the endpoints of Settings, Inference endpoints.'
                   : !endpoint.approved ? `${endpoint.name} waits for your approval, in Settings, Inference endpoints: no agent can use it until then.`
-                    : !served ? `${model} is no longer among the endpoint's models: pick another before it starts.`
+                    : !served ? endpoint.modelsUnread ?? `${model} is no longer among the endpoint's models: pick another before it starts.`
                       : endpoint.modelsError ? `${endpoint.name}'s models were not read${endpoint.modelsReadAt ? `; the list of ${clockOf(endpoint.modelsReadAt)} is kept` : ''}. ${line.text}`
                         : line.text}
               </p>

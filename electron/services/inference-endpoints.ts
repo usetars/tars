@@ -97,6 +97,8 @@ export type EndpointActor = { window: true } | { agentId: string; agentName?: st
 export interface EndpointView {
   id: string; name: string; baseUrl: string; keySet: boolean;
   models: string[]; modelsReadAt?: string; modelsError?: string;
+  /** Why its models are not known, when its last read gave none: the sentence an agent form shows (modelsUnreadOf). */
+  modelsUnread?: string;
   agents: Array<{ id: string; name: string; projectPath: string; provider: string; model?: string }>;
   approved: boolean; approvedBaseUrl?: string; changedBy?: InferenceEndpoint['changedBy'];
   holdMaxSeconds: number;
@@ -321,7 +323,7 @@ export function endpointViews(settings: AppSettings, agents: AgentStatus[]): End
   const keys = settings.endpointKeys ?? {};
   return endpointsOf(settings).map(e => ({
     id: e.id, name: e.name, baseUrl: e.baseUrl, keySet: typeof keys[e.id] === 'string' && keys[e.id] !== '',
-    models: Array.isArray(e.models) ? e.models : [], modelsReadAt: e.modelsReadAt, modelsError: e.modelsError,
+    models: Array.isArray(e.models) ? e.models : [], modelsReadAt: e.modelsReadAt, modelsError: e.modelsError, modelsUnread: modelsUnreadOf(e) ?? undefined,
     agents: agents.filter(a => a.endpointId === e.id).map(a => ({ id: a.id, name: a.name ?? a.id, projectPath: a.projectPath, provider: String(a.provider ?? ''), model: a.model })),
     approved: e.approved === true, approvedBaseUrl: e.approvedBaseUrl, changedBy: e.changedBy,
     holdMaxSeconds: typeof e.holdMaxSeconds === 'number' ? e.holdMaxSeconds : DEFAULT_HOLD_SECONDS,
@@ -356,6 +358,29 @@ export function endpointTarget(settings: AppSettings, id: string, installId?: st
   };
 }
 
+/** The cause of a failed read (readModels' `modelsError`), in a few words: never the answer's own, which can hold an address. */
+function readFailureOf(error: string): string {
+  const status = /^HTTP (\d{3})\b/.exec(error);
+  if (status) return `HTTP ${status[1]}`;
+  if (error === REDIRECT_REFUSED) return 'it answered with a redirect';
+  if (error === EMPTY_LIST) return 'its list is empty';
+  if (error === NO_LIST) return 'its answer holds no list of models';
+  if (/timeout/i.test(error)) return `no answer in ${MODELS_TIMEOUT_MS / 1000} s`;
+  const code = /\(([A-Z][A-Z0-9_]+)\)$/.exec(error);
+  return code ? `not reached: ${code[1]}` : 'not reached';
+}
+
+/**
+ * Why an endpoint's models are not known, or null when its last read gave a list. Said as it is by the window's agent
+ * forms and by validateEndpointChoice, before they say that a model is not in the list: where no list was read, none
+ * can be chosen, and the reason is the endpoint's.
+ */
+export function modelsUnreadOf(e: Pick<InferenceEndpoint, 'name' | 'models' | 'modelsError'>): string | null {
+  const where = 'Check it in Settings, Inference endpoints.';
+  if (e.modelsError) return `The models of ${e.name} could not be read (${readFailureOf(e.modelsError)}). ${where}`;
+  return e.models?.length ? null : `The models of ${e.name} have not been read yet. ${where}`;
+}
+
 /** Why an agent may not run on this endpoint and model with this harness, or null when it may (or has none). */
 export function validateEndpointChoice(
   settings: AppSettings,
@@ -368,7 +393,7 @@ export function validateEndpointChoice(
   if (!e.approved || e.approvedBaseUrl !== e.baseUrl) return `The owner must approve the endpoint "${e.name}" in the window first.`;
   if (!ENDPOINT_HARNESSES.includes(choice.provider as EndpointHarness)) return 'An endpoint runs codex, pi, qwen-code or opencode.';
   if (support[choice.provider!] === 'failed') return `${choice.provider} was measured failing tool calls on an endpoint, so it is not offered.`;
-  if (!choice.model || !(e.models ?? []).includes(choice.model)) return `The endpoint "${e.name}" does not list the model "${choice.model ?? ''}". Refresh its models first.`;
+  if (!choice.model || !(e.models ?? []).includes(choice.model)) return modelsUnreadOf(e) ?? `The endpoint "${e.name}" does not list the model "${choice.model ?? ''}". Refresh its models first.`;
   return null;
 }
 
@@ -467,6 +492,9 @@ function probeOf(settings: AppSettings, e: InferenceEndpoint): { url: string; ke
 
 /** A redirect is never followed: the key, or the probe, would go to an address nobody approved. */
 const REDIRECT_REFUSED = 'The endpoint answered with a redirect, which Tars does not follow.';
+const NO_LIST = 'The endpoint answered, but not with a list of models (/v1/models).';
+const EMPTY_LIST = 'The endpoint answered with an empty list of models (/v1/models).';
+const MODELS_TIMEOUT_MS = 15_000;
 
 /**
  * The endpoint's own /v1/models. A bad answer says why, never the key, and leaves the last list. It hands back a
@@ -480,7 +508,7 @@ export async function readModels(settings: AppSettings, id: string, fetchImpl: t
   const { url, key, headers } = probeOf(settings, e);
   let error: string;
   try {
-    const res = await fetchImpl(url, { headers: { ...headers, Accept: 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, redirect: 'manual', signal: AbortSignal.timeout(15_000) });
+    const res = await fetchImpl(url, { headers: { ...headers, Accept: 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) }, redirect: 'manual', signal: AbortSignal.timeout(MODELS_TIMEOUT_MS) });
     const text = await res.text();
     if (res.status >= 300 && res.status < 400) error = REDIRECT_REFUSED;
     else if (!res.ok) error = `HTTP ${res.status}: ${text.slice(0, 200)}`;
@@ -490,10 +518,12 @@ export async function readModels(settings: AppSettings, id: string, fetchImpl: t
       const data = (parsed as { data?: unknown })?.data;
       const models = Array.isArray(data) ? data.map(m => (m as { id?: unknown })?.id).filter((m): m is string => typeof m === 'string' && m.length > 0) : null;
       if (models && models.length) return { ok: true, models, patch: { models, modelsReadAt: now, modelsError: undefined }, probed };
-      error = 'The endpoint answered, but not with a list of models (/v1/models).';
+      error = Array.isArray(data) && data.length === 0 ? EMPTY_LIST : NO_LIST;
     }
   } catch (err) {
-    error = (err as Error).message;
+    // fetch says only "fetch failed": the system's code, when there is one, is why.
+    const code = (err as { cause?: { code?: unknown } }).cause?.code;
+    error = typeof code === 'string' ? `${(err as Error).message} (${code})` : (err as Error).message;
   }
   const said = withoutKey(error, key).slice(0, 300);
   return { ok: false, error: said, patch: { modelsError: said }, probed };
