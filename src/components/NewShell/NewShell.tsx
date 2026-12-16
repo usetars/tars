@@ -24,7 +24,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
     setOpen(null);
   }, [pathname]);
 
-  // A page of More asked for from a page (a project's Load agents card opens the Load window at Projects).
+  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing.
   const moreRequest = useStore(s => s.moreRequest);
   useEffect(() => {
     const asked = MORE_PAGES.find(p => p.id === moreRequest?.page);

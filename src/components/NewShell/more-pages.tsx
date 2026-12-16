@@ -7,7 +7,7 @@ import { LoadingPanel } from '@/components/ui';
 
 const loading = () => <LoadingPanel what="Opening the page" />;
 
-export type MorePageId = 'agents' | 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'load-window' | 'resources' | 'brain' | 'settings' | 'whats-new';
+export type MorePageId = 'agents' | 'review' | 'logs' | 'vault' | 'extensions' | 'usage' | 'traces' | 'resources' | 'brain' | 'settings' | 'whats-new';
 
 export interface MorePage {
   id: MorePageId;
@@ -23,7 +23,9 @@ export interface MorePage {
 
 /**
  * The pages of More, in the order of `Shell · chats · More open`. Each opens as
- * a card above the app; Settings starts a group of its own, after a rule.
+ * a card above the app; Settings starts a group of its own, after a rule. The
+ * Load window is not one of them: 2.0.8 has no such page (the owner, 01/12),
+ * and nothing in the window leads to `components/LoadWindow`.
  */
 export const MORE_PAGES: MorePage[] = [
   { id: 'agents', label: 'Agents', icon: Bot, Page: dynamic(() => import('@/app/agents/page'), { ssr: false, loading }) },
@@ -33,11 +35,6 @@ export const MORE_PAGES: MorePage[] = [
   { id: 'extensions', label: 'Extensions', icon: Puzzle, Page: dynamic(() => import('@/app/skills/page'), { ssr: false, loading }) },
   { id: 'usage', label: 'Usage', icon: BarChart2, Page: dynamic(() => import('@/app/usage/page'), { ssr: false, loading }) },
   { id: 'traces', label: 'Traces', icon: Waypoints, Page: dynamic(() => import('@/app/traces/page'), { ssr: false, loading }) },
-  {
-    id: 'load-window', label: 'Load window', icon: Gauge, bare: true,
-    Page: dynamic(() => import('@/components/LoadWindow'), { ssr: false, loading }),
-    HeadExtra: dynamic(() => import('@/components/LoadWindow').then(m => m.LoadViewSwitch), { ssr: false }),
-  },
   { id: 'resources', label: 'Resources', icon: Gauge, Page: dynamic(() => import('@/app/resources/page'), { ssr: false, loading }) },
   { id: 'brain', label: 'Brain', icon: Brain, Page: dynamic(() => import('@/app/memory/page'), { ssr: false, loading }) },
   { id: 'settings', label: 'Settings', icon: Settings, Page: dynamic(() => import('@/app/settings/page'), { ssr: false, loading }) },

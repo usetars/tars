@@ -98,7 +98,7 @@ it off (JeanBrasse, 12/10). Off, the app draws exactly as before. On:
 | Surface | Frames |
 |---|---|
 | The new shell: main menu (Chat, Projects, then Dashboard, Kanban and Schedules), New chat, the fixed first entry Tars, all projects (today's room, /chat), the chat list, More at the foot | `tars-redesign.pen`: Shell · chats · empty, Shell · chats · list, a chat open |
-| More open: Agents, Review, Logs, Vault, Extensions, Usage, Traces, Load window, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
+| More open: Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
 | A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
 | The chat list, read from the chats' records (#361): Pinned, Active, Working, Snoozed and Settled, the last two folded; each row with its title, project and number, and its runner's state; the project filter; "No chats yet" before a project has an orchestrator | `tars-redesign.pen`: Shell · chats · list, a chat open, Shell · chats · empty |
@@ -376,9 +376,12 @@ For 2.0.6 (the terminals, the agent that cannot start and the MEMORY.md notice a
   no mark of a note, which never goes through a Chat room.
 
 For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
-in 2.0.8 by #896, frames brought into this document on 14/12):
+by #896, frames brought into this document on 14/12). **Not in 2.0.8**: there is no Load window page (JeanBrasse's
+decision of 01/12). Nothing in the window leads to it or shows it, in any state: no entry in More, no row in the sidebar,
+no Load agents card on a project's page (its load agents are in the team), and its address goes to the Dashboard. Its
+code and these frames stay, without a way in, until they go:
 - Where it shows: a 32 px row above More in the sidebar, from any page, while a window waits for the owner or runs;
-  it opens the window as a card of More, `Load window`, which More lists too: Shell · Load window · a window waits,
+  it opens the window as a card: Shell · Load window · a window waits,
   in the sidebar (and its light copy).
 - The approval, the only place a window is approved (a click of the owner; no agent, token or message can): Shell ·
   Load window card · approval, · approval, refused lines, · approval, a private repo refused, · nothing to approve

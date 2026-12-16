@@ -593,6 +593,9 @@ start.
 A load window runs a pool of tasks against a project's endpoint agents for a set time, so that their sessions are
 traced under a known load. Agents write the pool; only the owner starts it, with a click.
 
+**No page in 2.0.8** (the owner's decision of 01/12): nothing in the window leads to the card this section describes, so
+no load window can be approved from it. The main process and the card's code (`src/components/LoadWindow/`) are unchanged.
+
 **The pool.** `~/.tars/load-pools/<pool>/tasks.jsonl`, one task a line, and optionally `window.json`. Agents write
 them; Tars only reads them, never through a link. Every line is checked, and a line that breaks a rule is listed as
 `tasks.jsonl:<line>` with its reason. A file over 4 MiB, or a line over 64 KiB, is refused. Each task carries:
