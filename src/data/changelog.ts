@@ -9,7 +9,7 @@ export const CHANGELOG: Release[] = [
   {
     id: 65,
     version: '2.0.8',
-    date: '2026-12-13',
+    date: '2026-12-17',
     updates: [
       'Tars goes straight from 2.0.6 to 2.0.8. 2.0.7 was never released on its own, so this version also brings everything listed under 2.0.7.',
       'Coming from 2.0.6 or older on a Mac, put this version in by hand, once: an app that was not signed cannot update itself to a signed one. Open the .dmg and drag Tars into Applications, over the old one. Your agents and settings stay, and later updates go through the app again.',
