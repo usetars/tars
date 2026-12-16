@@ -67,11 +67,6 @@ export interface Draft {
    * Tars takes out before it types (pty-manager.ts, noteTurnCut).
    */
   refilled?: number;
-  /**
-   * `pending` after an Enter on a line that began with `/`: it may have opened a panel that is still up, so the
-   * start of a session proves nothing about it (confirmStarted).
-   */
-  command?: true;
 }
 
 export function emptyDraft(): Draft {
@@ -257,11 +252,6 @@ function pastedText(s: string): string | undefined {
   return text;
 }
 
-/** Enter on a field the model cannot vouch for: most likely empty since, and followed from there. */
-function sentUnsure(d: Draft): Draft {
-  return { text: '', cursor: 0, state: 'pending', ...(d.text.startsWith('/') ? { command: true as const } : {}) };
-}
-
 function apply(d: Draft, t: Token): Draft {
   if (t.k === 'ignore') return d;
   // A click may have moved the caret anywhere in the text: on an empty field
@@ -276,7 +266,7 @@ function apply(d: Draft, t: Token): Draft {
   // settles which it was. Without this an `unknown` field stayed unknown for
   // ever and only Ctrl+C ever got out of it, so a message held behind one
   // waited through a whole submission and a whole turn of the agent.
-  if (t.k === 'enter' && d.state === 'unknown') return sentUnsure(d);
+  if (t.k === 'enter' && d.state === 'unknown') return { text: '', cursor: 0, state: 'pending' };
   // Lost track already: whatever the key.
   if (d.state === 'unknown') return d;
 
@@ -299,7 +289,7 @@ function apply(d: Draft, t: Token): Draft {
       }
       // A slash command can open a dialog instead of emptying the field.
       if (d.state === 'known' && !d.text.startsWith('/')) return emptyDraft();
-      return sentUnsure(d);
+      return { text: '', cursor: 0, state: 'pending' };
     case 'backspace':
       if (d.cursor === 0) return d;
       return { ...d, text: d.text.slice(0, d.cursor - 1) + d.text.slice(d.cursor), cursor: d.cursor - 1 };
@@ -364,24 +354,29 @@ export function feedDraftSubmitting(d: Draft, data: string): { draft: Draft; sub
  * Ctrl+C could ever free, and a message that waited for ever behind it.
  */
 export function confirmSubmitted(d: Draft): Draft {
-  if (d.state === 'pending') return { text: d.text, cursor: d.cursor, state: 'known' };
+  if (d.state === 'pending') return { ...d, state: 'known' };
   return d.state === 'unknown' ? emptyDraft() : d;
 }
 
+/** Whether a person typed text in this chunk, or pasted some: not an arrow, an Enter nor a terminal's reply. */
+export function typesText(data: string): boolean {
+  return tokenize(data).some(t => t.k === 'text' || t.k === 'paste' || t.k === 'newline');
+}
+
 /**
- * The terminal's CLI started a session (SessionStart, `startup` or `resume`): the field it shows is a new one.
+ * The terminal's CLI started a session (SessionStart, `startup` or `resume`), and no text was typed into it before
+ * that: the field it shows is new, and empty.
  *
- * A CLI may ask something before that, with no hook to say so: Claude Code's "Adding a new directory" for a folder
- * handed with --add-dir, its trust question. The arrow and the Enter that answered it were read as keys in the
- * field, which left it `pending`, and no submission ever came to settle it: every task sent to that agent waited
- * for good (2.0.8, found on a first start). The start settles it: that Enter went to the question, and what was
- * typed since is in the new field, followed, and stays the person's draft.
+ * A CLI may ask something before its session, with no hook to say so: Claude Code's "Adding a new directory" for a
+ * folder handed with --add-dir. The arrow and the Enter that answered it were read as keys in the field, which left
+ * it `pending`, and no submission ever came to settle it: every task sent to that agent waited for good (2.0.8,
+ * found on a first start).
  *
- * Unlike a submission, it says nothing more. An `unknown` field stays unknown: a key typed since the last Enter
- * could not be followed, so there may be a draft under it, which no message may be typed into. And an Enter on a
- * `/` line keeps its doubt: the hook can land after the prompt is up, with that command's panel open; the command's
- * own record settles it (pty-manager.ts, fieldProvenEmpty).
+ * Only for a terminal with no text typed (pty-manager.ts, noteSessionStarted). Claude Code 2.1.347 keeps what is
+ * typed at its question and shows it in the field once the session is up ("your text is kept", it says there), so an
+ * Enter that answered says nothing about a field that text went into: it stays in doubt until the person sends it or
+ * clears it. An `unknown` field stays unknown too: no Enter came since the key that could not be followed.
  */
 export function confirmStarted(d: Draft): Draft {
-  return d.state === 'pending' && !d.command ? { ...d, state: 'known' } : d;
+  return d.state === 'pending' ? { ...d, state: 'known' } : d;
 }

@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -662,6 +662,8 @@ interface TerminalInput {
    * key typed after it went into the field (see fieldProvenEmpty).
    */
   lastKeyClosesPanel: boolean;
+  /** Text was typed since the field was last seen to empty: a session's start then settles nothing (noteSessionStarted). */
+  textTyped?: boolean;
   /** Its process has exited: nothing is written into it again (see terminalExited). */
   gone?: boolean;
   /** Non-null while Tars owns the field: keys typed meanwhile land here. */
@@ -835,6 +837,7 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   // sends while Tars writes is replayed into the turn, which qwen queues and an
   // Esc moves back into the field (esc-cut-refilled-field.test.ts, F8).
   if (state.sinceTurnOpened) state.sinceTurnOpened.keys += data;
+  if (typesText(data)) state.textTyped = true;
   // A key typed while the CLI shows a dialog answers the dialog: the field
   // behind it is as it was. Read as a key in the field, the arrow and the Enter
   // that picked an option left a draft Tars could not vouch for, and what the
@@ -876,17 +879,19 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
 export function noteSubmitted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
   state.draft = confirmSubmitted(state.draft);
+  state.textTyped = !!state.draft.text;
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
 }
 
 /**
- * The CLI in this terminal started or resumed a session: what a question it asked before that left in doubt is
- * settled (confirmStarted), and a message held behind it goes in.
+ * The CLI in this terminal started or resumed a session: what the answer to a question it asked before that left in
+ * doubt is settled (confirmStarted), and a message held behind it goes in. Not when text was typed: the CLI may have
+ * kept it for its field, whatever Enter came after.
  */
 export function noteSessionStarted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
-  state.draft = confirmStarted(state.draft);
+  if (!state.textTyped) state.draft = confirmStarted(state.draft);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
 }
@@ -1024,6 +1029,7 @@ function fieldProvenEmpty(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   if (emptiedAt === undefined || emptiedAt < state.lastKeyAt || !state.lastKeyClosesPanel) return false;
   console.log(`[pty] a command typed into ${agentId}'s terminal has finished: its field is empty`);
   state.draft = emptyDraft();
+  state.textTyped = false;
   return true;
 }
 
