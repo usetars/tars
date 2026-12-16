@@ -24,10 +24,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. A task's end or its answer is not read: delegate_task says delivered, or gives another turn's words.
  * 3. A second task starts a second codex, or loses the conversation; a resume after Tars restarts begins anew.
  * 4. A stop in the middle of a turn leaves codex, its command or its server running, or its output still goes out. The
- *    one stopped is the second of two codex on one CODEX_HOME, so that a server they shared would be its neighbour's;
- *    the neighbour goes on working.
- * 5. Two codex agents at once on two endpoints: one's request, or its key, goes to the other's address, or the two
- *    share one token of the proxy's.
+ *    two stopped, a worker and an orchestrator, started after Anna on the same CODEX_HOME, so that a server they shared
+ *    would be hers; she goes on working.
+ * 5. Codex agents at once, each on its own endpoint: one's request, or its key, goes to another's address, or two share
+ *    one token of the proxy's. An orchestrator above all (the Audit on #913): codex reads that token from its
+ *    environment, so an orchestrator whose turns ran in another agent's server would ask with that agent's token, and
+ *    its commands would carry that agent's id. Olga is one, started beside Anna and Ben, who run.
  * 6. A key is in codex's environment, its command line, its command's environment, Tars's log or a file outside
  *    ~/.tars-private.
  * 7. The shared config.toml is changed by an endpoint agent: a provider, a model or anything else that an agent on the
@@ -47,6 +49,8 @@ const ANNA = 'eeee5555-0000-4000-8000-00000000871a';
 const BEN = 'eeee5555-0000-4000-8000-00000000871b';
 const CLEO = 'eeee5555-0000-4000-8000-00000000871c';
 const DORA = 'eeee5555-0000-4000-8000-00000000871d';
+const OLGA = 'eeee5555-0000-4000-8000-00000000871e';
+const NAMES: Record<string, string> = { [ANNA]: 'Anna', [BEN]: 'Ben', [DORA]: 'Dora', [OLGA]: 'Olga' };
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 type Reply = { result?: { content?: Array<{ text?: string }>; isError?: boolean }; error?: unknown };
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
@@ -57,7 +61,8 @@ const SHELL = /^(exec_command|shell|local_shell|shell_command)$/;
 
 /**
  * A strict endpoint. A task is told by its last marker: `RUN-<n>` runs a command and answers with its output,
- * `SLOW-<n>` runs one that sleeps 6 s, `LONG-<n>` one that sleeps 30 s, `RECALL-<n>` answers with every marker of the
+ * `SLOW-<n>` runs one that sleeps 6 s, `LONG-<n>` one that sleeps 30 s, each leaving its environment as it starts and a
+ * mark as it ends, `RECALL-<n>` answers with every marker of the
  * conversation. `models` null: no /v1/models. `key` null: none is asked for, and none must come.
  */
 async function strictEndpoint(name: string, key: string | null, models: string[] | null, envDir: string) {
@@ -84,7 +89,7 @@ async function strictEndpoint(name: string, key: string | null, models: string[]
       const shell = hit.body?.tools?.find(t => SHELL.test(String(t.name ?? ''))) as { name: string; parameters?: { properties?: Record<string, { type?: string }> } } | undefined;
       const secs = mark.startsWith('SLOW') ? 6 : mark.startsWith('LONG') ? 30 : 0;
       const runs = !!shell && /^(RUN|SLOW|LONG)/.test(mark) && last?.role === 'user' && textOf(last).includes(mark);
-      const line = `${secs ? `sleep ${secs}; ` : ''}env > '${envDir}/env-${mark}.txt'; echo out-${mark}`;
+      const line = `env > '${envDir}/env-${mark}.txt'; ${secs ? `sleep ${secs}; ` : ''}touch '${envDir}/end-${mark}'; echo out-${mark}`;
       const props = shell?.parameters?.properties ?? {};
       const args = props.cmd ? { cmd: line, ...(props.yield_time_ms ? { yield_time_ms: 60_000 } : {}) } : props.command?.type === 'array' ? { command: ['sh', '-c', line] } : { command: line };
       const said = mark.startsWith('RECALL') ? `${name} recalls ${[...new Set(marks)].join(' ')}`
@@ -142,18 +147,19 @@ function filesHolding(dir: string, needles: string[], skip: string): string[] {
   return found;
 }
 
-test('the real codex works on its own address and key: tasks, a resume, a stop, and two agents at once', async () => {
+test('the real codex works on its own address and key: tasks, a resume, a stop, and several agents at once', async () => {
   const bin = process.env.TARS_HARNESS_CODEX ?? '';
   test.skip(!bin || !fs.existsSync(bin), 'TARS_HARNESS_CODEX names no codex binary: skipped');
   test.setTimeout(12 * 60_000);
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-codex-endpoint-'));
   const project = path.join(home, 'projects', 'probe');
+  const besides = path.join(home, 'projects', 'probe-b');
   const dir = path.join(home, '.tars');
   const codexHome = path.join(home, '.codex');
   const envDir = path.join(home, 'probe-env');
-  for (const d of [project, dir, codexHome, envDir]) fs.mkdirSync(d, { recursive: true });
-  execFileSync('git', ['init', '-q', project]);
+  for (const d of [project, besides, dir, codexHome, envDir]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [project, besides]) execFileSync('git', ['init', '-q', d]);
   fs.writeFileSync(test.info().outputPath('reproduce.txt'),
     `npm i --prefix <folder> @openai/codex@0.163.0\nnpx tsc -p electron/tsconfig.json\nTARS_HARNESS_CODEX=<folder>/node_modules/.bin/codex npx playwright test e2e/codex-real-endpoint.spec.ts\n`);
 
@@ -162,8 +168,9 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
   const A = await strictEndpoint('endpoint-a', key('a'), ['model-a'], envDir);
   const B = await strictEndpoint('endpoint-b', key('b'), ['model-b'], envDir);
   const C = await strictEndpoint('endpoint-c', key('c'), null, envDir);
+  const E = await strictEndpoint('endpoint-e', key('e'), ['model-e'], envDir);
   const D = await strictEndpoint('endpoint-d', null, ['the-users-own-model'], envDir);
-  const keys = [A.key, B.key, C.key].map(String);
+  const keys = [A.key, B.key, C.key, E.key].map(String);
 
   // The config every codex of this home shares: a user's own, which names another model and provider.
   const config = ['# kept as it is', 'model = "the-users-own-model"', 'model_provider = "mine"', 'check_for_update_on_startup = true', '',
@@ -179,20 +186,21 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     codexAgent(ANNA, 'Anna', 'ep-0a0871', 'model-a'), codexAgent(BEN, 'Ben', 'ep-0b0871', 'model-b'),
     { ...codexAgent(CLEO, 'Cleo', 'ep-0c0871', 'model-a'), model: undefined },
     { ...codexAgent(DORA, 'Dora', '', ''), endpointId: undefined, model: undefined },
+    { ...codexAgent(OLGA, 'Olga', 'ep-0e0871', 'model-e'), role: 'orchestrator', projectPath: besides },
   ], null, 2));
-  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project, besides]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   const endpoint = (id: string, e: typeof A) => ({ id, name: e.name, baseUrl: e.baseUrl, models: [], approved: true, approvedBaseUrl: e.baseUrl, holdMaxSeconds: 10, extraHeaders: {}, approvedExtraHeaders: {} });
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { codex: bin, additionalPaths: [path.dirname(bin)] },
-    inferenceEndpoints: [endpoint('ep-0a0871', A), endpoint('ep-0b0871', B), endpoint('ep-0c0871', C)],
+    inferenceEndpoints: [endpoint('ep-0a0871', A), endpoint('ep-0b0871', B), endpoint('ep-0c0871', C), endpoint('ep-0e0871', E)],
   }, null, 2));
 
   const port = apiPort(31971);
   const dist = path.resolve('electron', 'dist');
   const values: Record<string, unknown> = { bin, version: execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 20_000 }).trim() };
   const brief = (hits: Hit[]) => hits.map(h => ({ at: h.at, method: h.method, url: h.url, status: h.status, key: h.key, model: h.body?.model, items: h.body?.input?.length }));
-  const keep = (more: Record<string, unknown>) => { Object.assign(values, more, { hits: { a: brief(A.hits), b: brief(B.hits), c: brief(C.hits), d: brief(D.hits) } }); recordValues(values); };
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more, { hits: { a: brief(A.hits), b: brief(B.hits), c: brief(C.hits), d: brief(D.hits), e: brief(E.hits) } }); recordValues(values); };
   const mcps: ChildProcessWithoutNullStreams[] = [];
   let app: ElectronApplication | undefined;
   let page!: Page;
@@ -252,15 +260,15 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
   const sessionOf = (id: string) => app!.evaluate((_e, { dist, id }) => process.mainModule!.require(`${dist}/core/agent-manager.js`).agents.get(id)?.resumableSessionId as string | undefined, { dist, id });
   const leaks: Array<{ when: string; where: string; pid: number }> = [];
   const tokens: Record<string, Set<string>> = {};
-  /** Looks for each key in what runs for the two agents (6). */
+  /** Looks for each key in what runs for the agents on an endpoint (6). */
   const lookForKeys = (when: string) => {
-    const seen = processesOf(home, [ANNA, BEN]);
+    const seen = processesOf(home, [ANNA, BEN, OLGA]);
     for (const p of seen) for (const [where, text] of [['environment', p.environ], ['command line', p.command]] as const) if (keys.some(k => text.includes(k))) leaks.push({ when, where, pid: p.pid });
     for (const p of seen) {
       const token = /(?:^|\0)TARS_ENDPOINT_TOKEN=([^\0]*)/.exec(p.environ)?.[1];
       if (p.agent && token) (tokens[p.agent] ??= new Set()).add(token);
     }
-    return seen.map(p => ({ agent: p.agent === ANNA ? 'Anna' : p.agent === BEN ? 'Ben' : null, command: p.command.slice(0, 160), environment: p.environ.length > 0 }));
+    return seen.map(p => ({ agent: p.agent ? NAMES[p.agent] : null, command: p.command.slice(0, 160), environment: p.environ.length > 0 }));
   };
   const proxyRefusals: string[] = [];
   const readProxyRefusals = async () => { proxyRefusals.push(...await app!.evaluate(() => (globalThis as unknown as { refusedByProxy: string[] }).refusedByProxy.splice(0))); };
@@ -270,8 +278,8 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await startTars(1);
 
     // The keys, and each endpoint's own models; the one without /v1/models says why (8).
-    for (const [id, e] of [['ep-0a0871', A], ['ep-0b0871', B], ['ep-0c0871', C]] as const) expect((await api<{ ok: boolean }>('endpoints', 'setKey', id, e.key)).ok, `${e.name}'s key set`).toBe(true);
-    const models = { a: await api('endpoints', 'refreshModels', 'ep-0a0871'), b: await api('endpoints', 'refreshModels', 'ep-0b0871'), c: await api<{ ok: boolean; error?: string }>('endpoints', 'refreshModels', 'ep-0c0871') };
+    for (const [id, e] of [['ep-0a0871', A], ['ep-0b0871', B], ['ep-0c0871', C], ['ep-0e0871', E]] as const) expect((await api<{ ok: boolean }>('endpoints', 'setKey', id, e.key)).ok, `${e.name}'s key set`).toBe(true);
+    const models = { a: await api('endpoints', 'refreshModels', 'ep-0a0871'), b: await api('endpoints', 'refreshModels', 'ep-0b0871'), c: await api<{ ok: boolean; error?: string }>('endpoints', 'refreshModels', 'ep-0c0871'), e: await api('endpoints', 'refreshModels', 'ep-0e0871') };
     const views = await api<Array<{ id: string; models: string[]; modelsError?: string }>>('endpoints', 'list');
     const moved = await api<{ success: boolean; error?: string }>('agent', 'update', { id: CLEO, endpointId: 'ep-0c0871', model: 'model-a' });
     await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
@@ -328,7 +336,7 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     for (const m of mcps.splice(0)) m.kill();
     await app!.close();
     app = undefined;
-    keep({ leftAfterQuit: processesOf(home, [ANNA, BEN]).map(p => p.command.slice(0, 160)) });
+    keep({ leftAfterQuit: processesOf(home, Object.keys(NAMES)).map(p => p.command.slice(0, 160)) });
     expect.soft(values.leftAfterQuit, 'what Tars left behind as it quit').toEqual([]);
     await startTars(2);
     const again = `RECALL-${nonce()}`;
@@ -353,22 +361,26 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     expect.soft(spans[0].first! < spans[1].last! && spans[1].first! < spans[0].last!, '5: the two worked at the same time').toBe(true);
     expect.soft(A.hits.filter(h => carries(h, slowB)).length + B.hits.filter(h => carries(h, slowA)).length, '5: one\'s words at the other\'s address').toBe(0);
 
-    // 4. A stop in the middle of a turn: Ben's, whose codex started after Anna's, which still runs.
-    const long = `LONG-${nonce()}`;
-    const cut = delegate(BEN, `${long} run the long probe`);
-    await expect.poll(() => B.hits.some(h => carries(h, long)), { timeout: 60_000 }).toBe(true);
+    // 5. Olga, an orchestrator, started beside them: her requests reach her own endpoint, with her own token.
+    const [longO, longB] = [`LONG-${nonce()}`, `LONG-${nonce()}`];
+    await api('agent', 'start', { id: OLGA, prompt: `${longO} run the long probe` });
+    await expect.poll(() => E.hits.some(h => carries(h, longO)), { timeout: 60_000, message: 'Olga\'s task reached her endpoint' }).toBe(true);
+    // 4. A stop in the middle of a turn: Ben's and Olga's, whose codex started after Anna's, which still runs.
+    const cut = delegate(BEN, `${longB} run the long probe`);
+    await expect.poll(() => B.hits.some(h => carries(h, longB)), { timeout: 60_000 }).toBe(true);
     await sleep(3000);
     const ranBeforeStop = lookForKeys('in the middle of a turn');
     const stoppedAt = Date.now();
-    await api('agent', 'stop', BEN);
+    await Promise.all([api('agent', 'stop', BEN), api('agent', 'stop', OLGA)]);
     const cutText = await cut;
     await sleep(35_000);
-    const left = processesOf(home, [ANNA, BEN]).filter(p => p.agent === BEN || p.command.includes(long) || p.command.includes(BEN) || p.environ.includes(long));
-    keep({ cut: cutText, ranBeforeStop, left: left.map(p => p.command.slice(0, 160)), afterStop: brief([...A.hits, ...B.hits].filter(h => h.at > stoppedAt)) });
-    expect.soft(ranBeforeStop.some(p => p.command.includes('sleep 30')), '4: the command was running').toBe(true);
+    const left = processesOf(home, [ANNA, BEN, OLGA]).filter(p => p.agent === BEN || p.agent === OLGA || [longB, longO, 'you are agent "Ben"', 'you are agent "Olga"'].some(w => p.command.includes(w)));
+    const late = [A, B, E].flatMap(e => e.hits).filter(h => h.at > stoppedAt);
+    keep({ cut: cutText, ranBeforeStop, left: left.map(p => p.command.slice(0, 160)), afterStop: brief(late) });
+    expect.soft(ranBeforeStop.filter(p => p.command.includes('sleep 30')).map(p => p.agent).filter((v, i, all) => all.indexOf(v) === i).sort(), '4: both commands were running, each its own agent\'s').toEqual(process.platform === 'linux' ? ['Ben', 'Olga'] : []);
     expect.soft(left.map(p => p.command.slice(0, 160)), '4: what ran on after the stop').toEqual([]);
-    expect.soft([...A.hits, ...B.hits].filter(h => h.at > stoppedAt).length, '4: requests after the stop').toBe(0);
-    expect.soft(fs.existsSync(path.join(envDir, `env-${long}.txt`)), '4: its command ran to its end').toBe(false);
+    expect.soft(late.length, '4: requests after the stop').toBe(0);
+    expect.soft([longB, longO].filter(w => fs.existsSync(path.join(envDir, `end-${w}`))), '4: a command that ran to its end').toEqual([]);
     const still = `RUN-${nonce()}`;
     const neighbour = await delegate(ANNA, `${still} run the probe beside a stopped agent`);
     keep({ neighbour });
@@ -376,41 +388,48 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await readProxyRefusals();
 
     // 1. Nothing but the two routes was asked, and each endpoint got its own key alone.
-    const refused = [A, B, D].flatMap(e => e.hits.filter(h => h.status !== 200).map(h => `${e.name} ${h.method} ${h.url} ${h.status}`));
-    const wrongKeys = [A, B, C, D].flatMap(e => e.hits.filter(h => h.key !== 'own').map(h => `${e.name} ${h.method} ${h.url} ${h.key}`));
-    const asked = [...new Set([A, B].flatMap(e => e.hits.map(h => `${h.method} ${h.url.split('?')[0]}`)))].sort();
+    const refused = [A, B, D, E].flatMap(e => e.hits.filter(h => h.status !== 200).map(h => `${e.name} ${h.method} ${h.url} ${h.status}`));
+    const wrongKeys = [A, B, C, D, E].flatMap(e => e.hits.filter(h => h.key !== 'own').map(h => `${e.name} ${h.method} ${h.url} ${h.key}`));
+    const asked = [...new Set([A, B, E].flatMap(e => e.hits.map(h => `${h.method} ${h.url.split('?')[0]}`)))].sort();
     const inLogs = fs.readdirSync(path.dirname(test.info().outputPath('x'))).filter(f => /^app-.*\.log$/.test(f) && keys.some(k => fs.readFileSync(test.info().outputPath(f), 'utf8').includes(k)));
-    const modelsAsked = { a: [...new Set(A.hits.map(h => h.body?.model).filter(Boolean))], b: [...new Set(B.hits.map(h => h.body?.model).filter(Boolean))] };
+    const modelsAsked = { a: [...new Set(A.hits.map(h => h.body?.model).filter(Boolean))], b: [...new Set(B.hits.map(h => h.body?.model).filter(Boolean))], e: [...new Set(E.hits.map(h => h.body?.model).filter(Boolean))] };
     // 6. No key in what ran, in what codex's command was handed, nor in a file outside ~/.tars-private.
-    const commandsEnv = fs.readdirSync(envDir).map(f => ({ file: f, text: fs.readFileSync(path.join(envDir, f), 'utf8') }));
+    const commandsEnv = fs.readdirSync(envDir).filter(f => f.startsWith('env-')).map(f => ({ file: f, text: fs.readFileSync(path.join(envDir, f), 'utf8') }));
     const inCommands = commandsEnv.filter(e => keys.some(k => e.text.includes(k))).map(e => e.file);
+    // Whose id each command carried: its agent's, never a neighbour's.
+    const whose: Record<string, string> = { [own]: DORA, [run]: ANNA, [slowA]: ANNA, [slowB]: BEN, [longB]: BEN, [longO]: OLGA, [still]: ANNA };
+    const ranAs = Object.fromEntries(commandsEnv.map(e => [e.file.slice('env-'.length, -'.txt'.length), NAMES[/^CLAUDE_AGENT_ID=(.*)$/m.exec(e.text)?.[1] ?? ''] ?? null]));
     const inFiles = filesHolding(home, keys, path.join(home, '.tars-private'));
     const privately = filesHolding(path.join(home, '.tars-private'), keys, '');
-    keep({ refused, wrongKeys, asked, modelsAsked, leaks, inCommands, commandsRan: commandsEnv.map(e => e.file), inFiles, inLogs, privately, proxyRefusals, tokensOfEach: { anna: tokens[ANNA]?.size ?? 0, ben: tokens[BEN]?.size ?? 0 } });
+    keep({ refused, wrongKeys, asked, modelsAsked, leaks, inCommands, commandsRan: commandsEnv.map(e => e.file), ranAs, inFiles, inLogs, privately, proxyRefusals, tokensOfEach: Object.fromEntries(Object.entries(tokens).map(([id, t]) => [NAMES[id], t.size])) });
     expect.soft(refused, '1: refused by an endpoint').toEqual([]);
     expect.soft(proxyRefusals, '1: refused by the proxy').toEqual([]);
     expect.soft(asked, '1: the routes asked').toEqual(['GET /v1/models', 'POST /v1/responses']);
     expect.soft(wrongKeys, '5: a request without its endpoint\'s own key').toEqual([]);
-    expect.soft(modelsAsked, '1: the models asked').toEqual({ a: ['model-a'], b: ['model-b'] });
+    expect.soft(modelsAsked, '1: the models asked').toEqual({ a: ['model-a'], b: ['model-b'], e: ['model-e'] });
     if (process.platform === 'linux') expect.soft(ranBoth.filter(p => p.agent && p.environment).length, '6: the agents\' processes, their environment read').toBeGreaterThan(1);
     expect.soft(leaks, '6: a key in what ran').toEqual([]);
-    expect.soft(commandsEnv.length, '6: codex\'s commands, their environment read').toBeGreaterThanOrEqual(3);
+    expect.soft(ranAs, '5: the agent each command ran as').toEqual(Object.fromEntries(Object.entries(whose).map(([mark, id]) => [mark, NAMES[id]])));
     expect.soft(inCommands, '6: a key in codex\'s command\'s environment').toEqual([]);
     expect.soft(inLogs, '6: a key in the log of Tars').toEqual([]);
     if (process.platform === 'linux') {
-      expect.soft(tokens[ANNA]?.size && tokens[BEN]?.size, '5: each has a token of its own').toBeTruthy();
-      expect.soft([...(tokens[ANNA] ?? [])].filter(t => tokens[BEN]?.has(t)), '5: a token the two share').toEqual([]);
+      const all = [ANNA, BEN, OLGA].map(id => [...(tokens[id] ?? [])]);
+      expect.soft(all.every(t => t.length > 0), '5: each has a token of the proxy\'s').toBe(true);
+      expect.soft(new Set(all.flat()).size, '5: a token two of them share').toBe(all.flat().length);
     }
     expect.soft(inFiles, '6: a key in a file outside ~/.tars-private').toEqual([]);
     expect.soft(privately, '6: the keys where Tars keeps them, which shows the search reads').not.toEqual([]);
 
     // 7. The shared config: the user's lines as they were, then what Dora's codex left there, and no more. codex counts
-    // there how often it showed the notice of a new model: the count goes up, whoever starts it.
-    const uncounted = (text: string) => text.replace(/^("[^"\n]+" = )\d+$/gm, '$1n');
+    // there how often it showed the notice of a new model: the count goes up, whoever starts it. Olga works in a folder
+    // of her own, whose trust is written as Dora's was.
+    const trustOf = (folder: string) => `[projects.${JSON.stringify(fs.realpathSync(folder))}]\ntrust_level = "trusted"`;
+    const uncounted = (text: string) => text.replace(trustOf(besides), '').replace(/^("[^"\n]+" = )\d+$/gm, '$1n').replace(/\n{2,}/g, '\n\n').trimEnd();
     const after = fs.readFileSync(configFile, 'utf8');
     keep({ configAfter: after });
     expect.soft(after.startsWith(config.trimEnd()), '7: the user\'s own lines').toBe(true);
-    expect.soft(configOfAll, '7: the folder\'s trust, as every codex agent has it').toContain(`[projects.${JSON.stringify(fs.realpathSync(project))}]\ntrust_level = "trusted"`);
+    expect.soft(configOfAll, '7: the folder\'s trust, as every codex agent has it').toContain(trustOf(project));
+    expect.soft(after, '7: the trust of Olga\'s folder').toContain(trustOf(besides));
     expect.soft(uncounted(after), '7: the same file as before an agent ran on an endpoint').toBe(uncounted(configOfAll));
     expect.soft(D.hits.length, '7: the user\'s own provider was asked nothing by the others').toBe(heardByD);
   } finally {
@@ -418,10 +437,10 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await app?.close().catch(() => undefined);
     // codex's own session logs, as it wrote them.
     if (fs.existsSync(path.join(codexHome, 'sessions'))) fs.cpSync(path.join(codexHome, 'sessions'), test.info().outputPath('codex-sessions'), { recursive: true });
-    fs.writeFileSync(test.info().outputPath('requests.json'), JSON.stringify({ a: A.hits, b: B.hits, c: C.hits, d: D.hits }, null, 1));
+    fs.writeFileSync(test.info().outputPath('requests.json'), JSON.stringify({ a: A.hits, b: B.hits, c: C.hits, d: D.hits, e: E.hits }, null, 1));
     keep({});
-    for (const p of processesOf(home, [ANNA, BEN, DORA])) { try { process.kill(p.pid); } catch { /* gone */ } }
-    for (const e of [A, B, C, D]) await e.close();
+    for (const p of processesOf(home, Object.keys(NAMES))) { try { process.kill(p.pid); } catch { /* gone */ } }
+    for (const e of [A, B, C, D, E]) await e.close();
     await removeHome(home);
   }
 });
