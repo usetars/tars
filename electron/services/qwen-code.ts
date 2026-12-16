@@ -6,6 +6,7 @@ import { nodeHookCommand, shHookCommand, usesNodeHooks } from '../utils/hook-com
 import { safeEffort } from '../providers/cli-provider';
 import type { AgentPermissionMode } from '../types';
 import { writeSharedJsonSync } from '../utils/shared-file';
+import { isTarsBundleEntry } from './mcp-roles';
 
 /**
  * Qwen Code, as Tars runs it (2.0.4). Measured with qwen 0.25.2 (a Gemini CLI
@@ -163,6 +164,40 @@ export function setQwenMcpServer(name: string, server: { command: string; args: 
   writeJson(mcpFile(dataDir), all);
 }
 
+/**
+ * The tools of Tars's servers a Qwen Code agent in auto uses without being asked (2.0.8): reading, and giving and
+ * following work in its own team. In auto (`--approval-mode auto-edit`) qwen 0.25.2 approves edits alone and asks before
+ * every tool of an MCP server (its getDefaultPermission, isAutoEditApproved), so an orchestrator stopped at its first
+ * delegate_task, with nobody to answer. Tool by tool and never a whole server: the same servers publish (X, Slack,
+ * Discord, Telegram), delete, widen what an agent may do (create_agent, update_agent, endpoint_*, relay_owner_words) and
+ * spend (twitter_*). A tool that is not here asks, one added later included (qwen-code-auto-tools.test.ts).
+ */
+export const QWEN_AUTO_TOOLS: Readonly<Record<string, readonly string[]>> = {
+  'claude-mgr-orchestrator': [
+    'whoami', 'list_agents', 'get_agent', 'get_agent_output', 'agent_queue', 'delegate_task', 'send_message', 'wait_for_agent',
+    'task_status', 'task_cancel', 'task_move', 'start_agent', 'stop_agent', 'inbox_read', 'checkpoint', 'ask_user', 'tars_guide',
+    'owner_words', 'room_read', 'room_post', 'worktree_list', 'heavy_slot_take', 'heavy_slot_give_back', 'heavy_slot_status',
+  ],
+  'tars-memory': ['memory_read', 'memory_search', 'memory_sources'],
+  'claude-mgr-vault': ['vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search'],
+  'claude-mgr-kanban': ['list_tasks', 'get_task'],
+};
+
+/**
+ * Those tools as qwen's rules, for a launch in auto and no other mode. Only of a server that runs Tars's own bundle: one
+ * that goes by its name and runs something else, or that an administrator set, asks. qwen reads every deny, then every
+ * ask, then the allows, whichever settings file they come from (its evaluateSingle), so the user's and an
+ * administrator's refusals win.
+ */
+function autoRules(mode: AgentPermissionMode | undefined, servers: McpServers, admin: Record<string, unknown> | null): string[] {
+  if (mode !== 'auto') return [];
+  const pinned = admin?.mcpServers;
+  const theirs = isPlain(pinned) ? pinned : {};
+  return Object.entries(QWEN_AUTO_TOOLS)
+    .filter(([name]) => isTarsBundleEntry(name, servers[name]) && !Object.prototype.hasOwnProperty.call(theirs, name))
+    .flatMap(([name, tools]) => tools.map((tool) => `mcp__${name}__${tool}`));
+}
+
 /** An agent id as a file name: the ids Tars makes, and nothing that climbs out of the folder. */
 const SAFE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 
@@ -231,7 +266,7 @@ function administratorSettings(file: string): Record<string, unknown> | null {
  * The settings file of Tars's one agent runs with, its path for
  * QWEN_CODE_SYSTEM_SETTINGS_PATH: the hooks, Tars's MCP servers, the agent's
  * effort, qwen's own updater off (Tars updates it once for the fleet,
- * cli-updater.ts), and its follow-up suggestions off. No token and no key: the
+ * cli-updater.ts), its follow-up suggestions and its usage statistics off. No token and no key: the
  * identity and the key are in the terminal's environment.
  *
  * That variable names qwen's system settings slot, which an administrator's
@@ -250,7 +285,7 @@ function administratorSettings(file: string): Record<string, unknown> | null {
  */
 export function writeQwenAgentSettings(
   agentId: string,
-  opts: { effort?: string; systemFile?: string; orchestratorMode?: boolean; generation?: { contextWindow: number | null; outputCap: number | null; autoCompaction?: 'on' | 'off' | null } } = {},
+  opts: { effort?: string; systemFile?: string; orchestratorMode?: boolean; permissionMode?: AgentPermissionMode; generation?: { contextWindow: number | null; outputCap: number | null; autoCompaction?: 'on' | 'off' | null } } = {},
   dataDir?: string,
 ): string {
   const name = SAFE_ID.test(agentId) ? agentId : agentId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 80) || 'agent';
@@ -265,11 +300,18 @@ export function writeQwenAgentSettings(
     ? { ...(window !== null ? { contextWindowSize: window } : {}), ...(cap !== null ? { samplingParams: { max_tokens: cap } } : {}) }
     : undefined;
   const model = { ...(effort ? { reasoningEffort: effort } : {}), ...(generationConfig ? { generationConfig } : {}) };
+  const servers = qwenMcpServers(dataDir);
+  const allow = autoRules(opts.permissionMode, servers, admin);
   const tars = {
     hooks: readJson<HookTable>(hooksFile(dataDir), {}),
-    mcpServers: qwenMcpServers(dataDir),
+    mcpServers: servers,
+    ...(allow.length ? { permissions: { allow } } : {}),
     ...(Object.keys(model).length ? { model } : {}),
     general: { enableAutoUpdate: false },
+    // Its usage statistics, on by default in 0.25.2: each session told its maker the name of its model, a private one
+    // on an address of the user's (the Audit, 16/12). QWEN_USAGE_STATISTICS_ENABLED goes before this setting: the
+    // terminal gets it with the same value (qwenStatisticsFlag).
+    privacy: { usageStatisticsEnabled: false },
     // Its follow-up suggestions, on by default in 0.25.2: after each cleanly ended turn, one more request with the
     // whole history, the main system and the tools, for a line nobody reads in an agent's terminal. A traced session
     // took it for a turn, and the endpoint billed it (measured, the Audit's M2 on #687).
@@ -278,4 +320,13 @@ export function writeQwenAgentSettings(
   };
   writeJson(file, admin ? underAdministrator(tars, admin) : tars);
   return file;
+}
+
+/**
+ * QWEN_USAGE_STATISTICS_ENABLED for the terminal, as the agent's settings file says. qwen 0.25.2 reads it before the
+ * setting (resolveUsageStatisticsEnabled), so one left at true in the environment Tars started with sent them all the same.
+ */
+export function qwenStatisticsFlag(settingsFile: string): 'true' | 'false' {
+  const { privacy } = readJson<{ privacy?: { usageStatisticsEnabled?: unknown } }>(settingsFile, {});
+  return privacy?.usageStatisticsEnabled === true ? 'true' : 'false';
 }
