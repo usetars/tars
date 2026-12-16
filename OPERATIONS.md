@@ -904,8 +904,10 @@ npm run release -- --publish-built   # that very build published: steps 1, 3 and
 ```
 
 - `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
-  built, the team that signed, and the sha256 of the dmg, the zip and `latest-mac.yml`. The app to try is
-  `release/mac-arm64/Tars.app`, or the one in the dmg.
+  built, the team that signed, and the sha256 of the dmg, the zip and `latest-mac.yml`.
+- **Try that app through the sandbox script only:** `bash scripts/sandbox.sh release/mac-arm64/Tars.app`. Never open it
+  from the Finder, nor the one in the dmg: it is the real Tars, so with the installed one closed it would run on your
+  real agents, settings and sign-ins.
 - `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
   `origin/main` or not the commit built, when one of the three files is not the one recorded, and when the version is
   on GitHub already.
