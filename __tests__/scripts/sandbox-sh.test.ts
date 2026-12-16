@@ -80,7 +80,9 @@ function stage(uname: string) {
     '',
   ].join('\n'), { mode: 0o755 });
   const sandbox = path.join(home, 'Tars-sandbox');
-  const env = { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, FAKE_STATE: state };
+  // SHELL given: bash fills an unset one from the account running the tests, and the script asks that shell too. A
+  // service account's is /usr/sbin/nologin, which answers no question, so the launch was refused (QA's VM, 16/12).
+  const env = { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, SHELL: '/bin/bash', FAKE_STATE: state };
   const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
   return {
     root, home, bin, sandbox, env,
@@ -227,11 +229,13 @@ describe.skipIf(!posix)('scripts/sandbox.sh', () => {
     launched(s);
     expect(fs.readFileSync(profile, 'utf8')).toBe(once);
 
-    fs.writeFileSync(profile, 'PATH=/usr/bin:/bin\nreturn 0\n');
+    // It finds another security, the tripwire: off a Mac /usr/bin has none, and finding none is not the same refusal.
+    fs.writeFileSync(profile, `PATH="${s.bin}:/usr/bin:/bin"\nreturn 0\n`);
     const run = s.launch();
     expect(run.status).toBe(1);
-    expect(run.stdout).toContain('Refused');
+    expect(run.stdout).toContain(`finds ${path.join(s.bin, 'security')}`);
     expect(s.appStarted()).toBe(false);
+    expect(s.securityCalls()).toBe('');
   }));
 
   it('K8. off macOS, changes nothing of this', () => on('Linux', (s) => {
