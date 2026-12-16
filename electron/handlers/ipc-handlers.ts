@@ -49,6 +49,7 @@ import { resolveWorktreePath } from '../utils/worktree-path';
 import { landsUnderSafeRoot } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
+import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput } from '../core/pty-manager';
@@ -375,6 +376,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // The one creation of an agent from the window: agent:create, and every member of teams:deploy (first-run-handlers.ts).
   const createAgentFromConfig = async (config: AgentCreateConfig) => {
     const id = uuidv4();
+    // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
+    const notOffered = notOfferedRefusal(config.provider);
+    if (notOffered) throw new Error(`Not created: ${notOffered}.`);
     // An endpoint, its harness and its model, before anything is created.
     const endpointWrong = validateEndpointChoice(getAppSettings(), { endpointId: config.endpointId, provider: config.provider, model: config.model });
     if (endpointWrong) throw new Error(`Not created: ${endpointWrong}`);

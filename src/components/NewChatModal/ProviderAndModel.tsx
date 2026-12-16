@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { AgentProvider } from '@/types/electron';
-import { PROVIDER_REGISTRY } from '@/lib/providers';
+import { PROVIDER_REGISTRY, offeredProviders } from '@/lib/providers';
 import { ProviderIconRenderer } from '@/components/ui/ProviderBadge';
 import { Button, Dropdown, PanelCaption, StatusSquare } from '@/components/ui';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
@@ -15,8 +15,8 @@ interface ProviderModel {
   description: string;
 }
 
-/** The four everyday CLIs the frame draws as one row of tiles. */
-const CORE_PROVIDER_IDS = ['claude', 'codex', 'gemini', 'grok'];
+/** The everyday CLIs, one row of tiles. */
+const CORE_PROVIDER_IDS = ['claude', 'codex', 'grok'];
 
 const PROVIDER_MODELS: Record<string, ProviderModel[]> = Object.fromEntries(
   PROVIDER_REGISTRY.map((p) => [p.id, p.models]),
@@ -64,12 +64,13 @@ function modelOption(m: ProviderModel): DropdownOption {
 }
 
 /**
- * "WHAT IT RUNS": the four provider tiles plus the model row underneath -
+ * "WHAT IT RUNS": the provider tiles plus the model row underneath -
  * everything the old Model step held except the effort ladder, which moved
  * into Options since it modifies the task, not the model.
  */
 export function ProviderAndModel({
   provider,
+  ownProvider,
   onProviderChange,
   model,
   onModelChange,
@@ -77,6 +78,8 @@ export function ProviderAndModel({
   hideModel = false,
 }: {
   provider: AgentProvider;
+  /** The provider the agent being edited is on: its tile stays when it takes no new agent, so the agent can keep it. */
+  ownProvider?: AgentProvider;
   onProviderChange: (provider: AgentProvider) => void;
   model: string;
   onModelChange: (model: string) => void;
@@ -112,17 +115,17 @@ export function ProviderAndModel({
   // The other thirteen are NOT reachable through the CLI binary override, which
   // an earlier comment here claimed: that setting picks a binary, while the
   // provider is what decides ANTHROPIC_BASE_URL and which API key is used. With
-  // only the four tiles there was no way to create an agent on DeepSeek, Ollama
+  // only the tiles there was no way to create an agent on DeepSeek, Ollama
   // or Venice at all. They get one compact row of their own below the tiles,
-  // which keeps the frame's single row of four intact and still honours the
+  // which keeps the tiles to a single row and still honours the
   // rule that nothing works only for Claude.
   const tiles = PROVIDER_REGISTRY.filter(
-    (p) => p.id === provider || CORE_PROVIDER_IDS.includes(p.id),
+    (p) => p.id === provider || CORE_PROVIDER_IDS.includes(p.id) || (p.retired && p.id === ownProvider),
   );
 
   // Everything the tiles do not show. Ready ones first, because a provider with
   // no key is a thing to go and fix rather than a thing to pick.
-  const others = PROVIDER_REGISTRY
+  const others = offeredProviders()
     .filter((p) => !tiles.some((t) => t.id === p.id))
     .map((p) => {
       const installed = installedProviders?.[p.id] === true;
@@ -141,7 +144,7 @@ export function ProviderAndModel({
   return (
     <div className="space-y-2.5">
       <PanelCaption>What it runs</PanelCaption>
-      <div className="grid gap-2 grid-cols-4">
+      <div className={`grid gap-2 ${tiles.length === 3 ? 'grid-cols-3' : 'grid-cols-4'}`}>
         {tiles.map(({ id, label, icon, requiresCli }) => {
           const installed = installedProviders?.[id] === true;
           const selected = provider === id;

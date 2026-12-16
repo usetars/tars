@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Button, Input } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
 import type { AppSettings, CLIPaths } from './types';
-import { CLIS } from '@/lib/clis';
+import { OFFERED_CLIS } from '@/lib/clis';
 import { tildePath } from '@/lib/display-path';
 import { useCliDetection } from '@/hooks/useCliDetection';
 
@@ -21,7 +21,7 @@ const ROW_ACTION = 'font-mono lowercase';
 // One row per binary: the command-line agents from the one list every page
 // reads (src/lib/clis.ts), then the tools they reach for.
 const BINARIES: { key: BinaryKey; label: string }[] = [
-  ...CLIS.filter((c) => c.pathKey).map((c) => ({ key: c.pathKey as BinaryKey, label: c.name })),
+  ...OFFERED_CLIS.filter((c) => c.pathKey).map((c) => ({ key: c.pathKey as BinaryKey, label: c.name })),
   { key: 'gws', label: 'Google Workspace (gws)' },
   { key: 'gcloud', label: 'Google Cloud SDK (gcloud)' },
   { key: 'gh', label: 'GitHub CLI (gh)' },

@@ -626,6 +626,7 @@ export default function NewChatModal({
               hiddenProjects={hiddenProjects}
               defaultProjectPath={defaultProjectPath}
               provider={provider}
+              ownProvider={editAgent?.provider}
               onProviderChange={(next) => {
                 setProvider(next);
                 // Only the four open harnesses run on an endpoint: another provider runs on its own account.

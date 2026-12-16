@@ -2,6 +2,7 @@ import * as path from 'path';
 import type { AgentCharacter, AgentEffort, AgentPermissionMode, AgentProvider, AgentRole } from '../types';
 import type { TeamTemplateMember } from '../types/team-template';
 import { isValidBranchName, resolveWorktreePath } from '../utils/worktree-path';
+import { notOfferedRefusal } from '../providers/not-offered';
 
 /**
  * A team deployed in one call, every member made or none (the window's teams:deploy, 2.0.7). From QA's fresh-install
@@ -174,6 +175,13 @@ export async function deployTeam(params: TeamDeployParams, deps: TeamDeployDeps)
       return false;
     });
     if (!toMake.length) return { success: true, agentIds: [], skipped, notStarted: [], setup: [] };
+
+    // A saved team may still hold a member on a provider that takes no new agent (providers/not-offered.ts).
+    const notOffered = toMake.flatMap(m => {
+      const reason = notOfferedRefusal(m.provider);
+      return reason ? [{ member: m.name, reason }] : [];
+    });
+    if (notOffered.length) return refuse('invalid', `Nothing was made: ${notOffered.map(n => `${n.member}: ${n.reason}`).join('; ')}`, notOffered);
 
     // Claude Code there, and signed in on the accounts the Claude members will start on (QA's B3: six terminals asking
     // for a login after the deploy; the Audit's I1: one account signed in among several was taken as enough).

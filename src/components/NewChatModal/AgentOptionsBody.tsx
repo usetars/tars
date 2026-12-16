@@ -141,7 +141,8 @@ export function AgentOptionsBody(props: {
             placeholder="default"
             options={[
               { value: '', label: 'default' },
-              ...detectedClis.map((cli) => ({ value: cli.path, label: cli.label, hint: cli.path })),
+              // Gemini CLI takes no new agent: its binary is listed for an agent already on it.
+              ...detectedClis.filter((cli) => cli.key !== 'gemini' || props.provider === 'gemini').map((cli) => ({ value: cli.path, label: cli.label, hint: cli.path })),
             ]}
             onChange={props.onCliPathChange}
           />

@@ -244,11 +244,14 @@ inventing an answer.
 
 ## Providers
 
-Nine CLIs (Claude Code, Codex, Gemini, Google's Antigravity CLI, Grok, opencode, Pi, Amp and Qwen Code),
+Eight CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Pi, Amp and Qwen Code),
 twelve reached by API key through Claude Code: DeepSeek, Kimi (Moonshot), MiniMax,
 Mimo, NVIDIA, Nous Portal, Ollama Cloud, OpenRouter, Qwen, Venice AI, Zhipu and any OpenAI-compatible
 endpoint you point Tars at yourself, plus Ollama for whatever you run
 locally. Local models also run through Tasmania.
+
+Gemini CLI takes no new agent since 2.0.8: Google stopped serving it to free, AI Pro and AI Ultra
+accounts on 18 June 2026, and points to the Antigravity CLI. An agent already on it keeps working as before.
 
 They are equal citizens. A feature that works only for Claude is a bug here.
 That principle is written down in [ETHOS.md](ETHOS.md) because it kept being

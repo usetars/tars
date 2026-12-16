@@ -150,7 +150,7 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 |---|---|---|---|---|
 | `claude` | Claude Code | `claude` | `~/.claude` | native |
 | `codex` | Codex CLI | `codex` | `~/.codex` | native |
-| `gemini` | Gemini CLI | `gemini` | `~/.gemini` | native |
+| `gemini` | Gemini CLI | `gemini` | `~/.gemini` | native; takes no new agent since 2.0.8 (below) |
 | `antigravity` | Antigravity CLI | `agy` | `~/.gemini/antigravity-cli` | native, signed in with the user's Google account (2.0.7, below) |
 | `grok` | Grok CLI | `grok` | `~/.grok` | native |
 | `opencode` | OpenCode | `opencode` | `~/.opencode` | native |
@@ -172,6 +172,8 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `ollama-cloud` | Ollama Cloud | `claude` | `~/.claude` | `https://ollama.com` |
 
 Plus `local`: the `claude` binary pointed at a running Tasmania server (`ANTHROPIC_BASE_URL` = the endpoint with any `/v1` suffix stripped, since the Claude Code SDK appends `/v1/messages` itself).
+
+**Gemini CLI takes no new agent** (2.0.8, the owner's decision of 2026-12-16). Google said on 2026-05-19 that it stops serving free, AI Pro and AI Ultra accounts on 2026-06-18, and points to the Antigravity CLI; a paid Gemini key or a company licence still works. `notOfferedRefusal` (`electron/providers/not-offered.ts`) refuses a new agent on it, and a move of another agent to it, with that reason: `agent:create`, `agent:update`, `POST /api/agents` (`create_agent`), `POST /api/agents/:id/update` (`update_agent`), and `teams.deploy`, before anything is written. The window leaves it out of New agent, New team, Edit agent, the template form, Settings > Providers and Settings > CLI Paths (`retired` in `src/lib/providers.ts` and `src/lib/clis.ts`). It stays in both registries: an agent already on it keeps its name, logo, hooks, costs and launch, Edit agent still shows its tile, and a key or a CLI path saved for it before is still used.
 
 ### Per-provider capabilities
 
@@ -803,7 +805,7 @@ An stdio MCP server (`@modelcontextprotocol/sdk`) bundled into `extraResources` 
 | `whoami` | Identity handshake: reads `CLAUDE_AGENT_ID` / `CLAUDE_PROJECT_PATH` from its own environment, resolves the agent, returns the project roster |
 | `list_agents` | Scoped to the caller's project by default; `all: true` for the global view |
 | `get_agent` / `get_agent_output` | Detail; `get_agent_output` gives a task's answer by its `taskId`, as `task_status` has it, or else the agent's last task's answer (`lastAnswer` of `GET /api/agents/:id`). An agent's answers, its tasks' reports and the hooks' copy (`lastCleanOutput`, on `GET /api/agents/:id`, its `/wait` and `/update`), are read by the task's asker, the agent itself, its project's orchestrator (or a chat's runner, which has its powers) and Tars, and `GET /api/tasks/:id` answers the same readers; anyone else is told whose they are (`answersWithheld`) and gets neither (the orchestrator's decision on the Audit's L1 on #550), and the hooks' `lastCleanOutput` only when no task has one |
-| `create_agent` | Defaults to the caller's project. Any provider of the registry (`provider`, with `model`, `effort`, `permissionMode`) and any CLI binary (`cliPath`, an absolute path to an executable file); an unknown provider, an API-key provider without its key and a `cliPath` that is not an executable file are refused with the reason (2.0.2) |
+| `create_agent` | Defaults to the caller's project. Any provider of the registry but `gemini`, which takes no new agent since 2.0.8 (`provider`, with `model`, `effort`, `permissionMode`) and any CLI binary (`cliPath`, an absolute path to an executable file); an unknown provider, an API-key provider without its key and a `cliPath` that is not an executable file are refused with the reason (2.0.2) |
 | `update_agent` | `POST /api/agents/:id/update` (2.0.4): an agent of the caller's project changed after its creation (name, provider, model, effort, permission mode, CLI path, skills, character, secondary project path) through `agent:update`'s own path, `core/agent-update.ts`, each value checked as `create_agent`'s. Never its role, its project, nor the settings of an agent with the orchestrator's powers; a worker is refused (`403 worker_may_not_update`), another project too, `allowCrossProject` or not. A turn is never cut: a new provider or CLI path waits for the agent to be stopped (`409 cli_running`). The answer says when the change applies and whether the conversation is kept (see Settings that apply at launch) |
 | `send_message` | Routes to `POST /dispatch`; accepts `message` or `prompt` so the LLM doesn't trip on naming, and a `mode` (see Receipts and send modes). Sends a `clientRequestId`. A worker's `send_message` to another worker is a note (see One task at a time, and who hands work) |
 | `start_agent` | Deprecated in 2.0.4: an alias of `delegate_task` that answers at once with the task's id (`POST /run-task`), refused to a worker |
