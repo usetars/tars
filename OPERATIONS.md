@@ -168,12 +168,18 @@ do it: not proven), it makes any read open a password window. Now `scripts/sandb
 Sign in to Claude once in the sandbox; it is kept across launches. Any process of your account can
 read that file: use a test account, or know it. A keychain an earlier launch made is moved to
 `~/Tars-sandbox/Library/Keychains-set-aside/`, not deleted, and its sign-in is not carried over. The
-script refuses to start the app when a login shell in the sandbox would still find another
-`security`, or when one of the folders or profiles it changes is a link.
+script refuses to start the app when a terminal in the sandbox would still find another `security`
+(it asks an interactive login shell, so `.zshrc` counts), and, before it changes anything, when
+`~/Tars-sandbox` or something it moves or writes in it is a link.
+
+A lessons key sealed by a launch before `--use-mock-keychain` does not open any more, and the sandbox
+then gives and records no lesson: move `~/Tars-sandbox/.tars-private/lessons-key.sealed` away, and the
+next lesson makes a new key (the lessons signed with the old one no longer verify).
 
 What is left: a program in the sandbox that **stores** a secret through macOS's own framework or
 `/usr/bin/security`, without `security` on the PATH, can still make macOS say it finds no keychain
-to store it in. A read there is answered "not found", without a window.
+to store it in. That includes a shell profile you keep there: the stand-in is first for what it runs
+by name, not for a full path. A read there is answered "not found", without a window.
 
 **One Tars per profile, on every platform** (2.0.3; Windows had it before). A second launch on
 the same profile hands over: the first Tars's window comes forward, and the second ends before it

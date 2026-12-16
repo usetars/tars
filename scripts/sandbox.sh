@@ -33,6 +33,11 @@ if [ ! -x "$BIN" ]; then
   exit 1
 fi
 
+refuse() { echo "Refused: $1 The app was not started."; exit 1; }
+# Before anything is touched, on every system: a sandbox that is a link could be
+# your own home, with your agents, your profiles and your keychains in it.
+[ ! -L "$SANDBOX" ] || refuse "$SANDBOX is a link, and the sandbox must be a folder of its own."
+
 mkdir -p "$SANDBOX"
 echo "Sandbox HOME : $SANDBOX"
 echo "API port     : 31499 (prod intacte sur 31415)"
@@ -56,10 +61,10 @@ echo "App          : $APP"
 APP_ENV=()
 APP_FLAGS=()
 if [ "$(uname)" = Darwin ]; then
-  refuse() { echo "Refused: $1 The app was not started."; exit 1; }
   SANDBOX_REAL="$(cd "$SANDBOX" && pwd -P)"
-  # Never through a link: what is moved and edited below must be the sandbox's.
-  for d in Library Library/Keychains Library/Preferences; do
+  NO_KEYCHAIN="$SANDBOX/.no-keychain"
+  # Never through a link: what is moved and written below must be the sandbox's.
+  for d in Library Library/Keychains Library/Preferences Library/Keychains-set-aside .no-keychain; do
     [ -e "$SANDBOX/$d" ] || [ -L "$SANDBOX/$d" ] || continue
     [ "$(cd "$SANDBOX/$d" 2>/dev/null && pwd -P)" = "$SANDBOX_REAL/$d" ] || refuse "$SANDBOX/$d is a link, or not a folder."
   done
@@ -68,7 +73,7 @@ if [ "$(uname)" = Darwin ]; then
   for f in .bash_profile .bash_login .profile; do
     if [ -e "$SANDBOX/$f" ] || [ -L "$SANDBOX/$f" ]; then BASH_PROFILE="$SANDBOX/$f"; break; fi
   done
-  for f in "$BASH_PROFILE" "$SANDBOX/.zprofile"; do
+  for f in "$BASH_PROFILE" "$BASH_PROFILE.new" "$SANDBOX/.zprofile" "$SANDBOX/.zprofile.new" "$NO_KEYCHAIN/security"; do
     [ ! -L "$f" ] || refuse "$f is a link."
   done
 
@@ -84,7 +89,6 @@ if [ "$(uname)" = Darwin ]; then
   done
 
   # A folder of its own, outside ~/.tars, where Tars writes.
-  NO_KEYCHAIN="$SANDBOX/.no-keychain"
   mkdir -p "$NO_KEYCHAIN"
   cat > "$NO_KEYCHAIN/security" <<'STAND_IN'
 #!/bin/bash
@@ -118,23 +122,33 @@ STAND_IN
 
   # macOS's /etc/profile and /etc/zprofile put /usr/bin back in front of the PATH a
   # login shell is given, and each terminal in Tars is one: put the folder in front
-  # again after them, at the end of the sandbox's own profiles.
+  # again after them. At the top of the sandbox's own profiles, for what they run
+  # themselves, and at the end, for what they did to the PATH. A profile may hold a
+  # secret: it keeps its mode, and is private while it is written.
   MARK='# Tars Sandbox: no keychain (scripts/sandbox.sh)'
+  FRONT="export PATH=\"\$HOME/.no-keychain:\$PATH\" $MARK"
   for f in "$BASH_PROFILE" "$SANDBOX/.zprofile"; do
     KEPT=""
     if [ -f "$f" ]; then KEPT="$(grep -vF "$MARK" "$f" || true)"; fi
-    { [ -z "$KEPT" ] || printf '%s\n' "$KEPT"; echo "export PATH=\"\$HOME/.no-keychain:\$PATH\" $MARK"; } > "$f.new"
-    mv "$f.new" "$f"
+    MODE=600
+    if [ -f "$f" ]; then MODE="$(stat -c %a "$f" 2>/dev/null || stat -f %Lp "$f")"; fi # Linux, then macOS
+    rm -f "$f.new"
+    (umask 077; { echo "$FRONT"; [ -z "$KEPT" ] || printf '%s\n%s\n' "$KEPT" "$FRONT"; } > "$f.new")
+    chmod "$MODE" "$f.new"
+    mv -f "$f.new" "$f"
   done
 
   APP_ENV=(PATH="$NO_KEYCHAIN:$PATH" GIT_CONFIG_NOSYSTEM=1)
   APP_FLAGS=(--use-mock-keychain)
 
   # Asked of the shells themselves, before anything starts: `command -v` runs nothing.
+  # Interactive, as a terminal's are, so that .zshrc is read too, and in a session of
+  # their own: an interactive shell takes hold of the terminal it finds.
   for sh in /bin/bash /bin/zsh "${SHELL:-/bin/zsh}"; do
     [ -x "$sh" ] || continue
-    FOUND="$(env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" "${APP_ENV[@]}" "$sh" -lc 'command -v security' < /dev/null 2>/dev/null | tail -1 || true)"
-    [ "$FOUND" = "$NO_KEYCHAIN/security" ] || refuse "a login shell ($sh) in the sandbox finds ${FOUND:-no security}, not $NO_KEYCHAIN/security: look at its profile in $SANDBOX."
+    FOUND="$(env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" "${APP_ENV[@]}" \
+      perl -MPOSIX -e 'POSIX::setsid(); exec { $ARGV[0] } @ARGV' "$sh" -ilc 'command -v security' < /dev/null 2>/dev/null | tail -1 || true)"
+    [ "$FOUND" = "$NO_KEYCHAIN/security" ] || refuse "a terminal ($sh) in the sandbox finds ${FOUND:-no security}, not $NO_KEYCHAIN/security: look at its profiles in $SANDBOX."
   done
 fi
 

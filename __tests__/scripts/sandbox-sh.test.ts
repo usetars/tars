@@ -33,15 +33,24 @@ import { spawnSync } from 'node:child_process';
  *  K4. The keychain #882 made stays the sandbox's default: nothing unlocks it
  *      any more, so it asks for a password at the first read that does not go
  *      through the stand-in. Or it is deleted, with the sign-in it holds.
- *  K5. Library, or a folder under it, is a link out of the sandbox, and the
- *      owner's own keychains are moved; or a shell profile is a link, and the
- *      owner's own is edited.
+ *  K5. Something the script moves or writes is a link out of the sandbox:
+ *      Library or a folder under it, and the owner's own keychains are moved; a
+ *      shell profile, the new copy of one, the stand-in or its folder, and a file
+ *      of the owner's is overwritten. Worst, Tars-sandbox itself is a link to the
+ *      home: everything in it is the owner's.
  *  K6. What does not go through `security` still reaches the keychain: Apple's
  *      git (credential.helper osxkeychain, in its system configuration),
  *      Electron's safeStorage, gh (/usr/bin/security, by its full path).
  *  K7. A profile kept in the sandbox is lost, or grows at every launch; or one
  *      that hides the stand-in does not stop the launch.
  *  K8. Off macOS, any of this is done.
+ *  K9. A .zshrc hides the stand-in: every terminal reads it, after .zprofile, and
+ *      a check that asks a shell that is not interactive does not see it.
+ *  K10. A profile kept in the sandbox runs `security` itself, above the script's
+ *      line: the Mac's, since /etc/profile has just put /usr/bin in front.
+ *  K11. A profile kept private (0600) comes back readable by others.
+ *  K12. The script runs /usr/bin/security by its full path: no tripwire on the
+ *      PATH sees that.
  *
  * No window, ever: no test here runs the Mac's `security`. The one first on the
  * PATH is a tripwire that records its calls, and what a shell would run is asked
@@ -80,7 +89,8 @@ function stage(uname: string) {
     '',
   ].join('\n'), { mode: 0o755 });
   const sandbox = path.join(home, 'Tars-sandbox');
-  const env = { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, FAKE_STATE: state };
+  // SHELL named: unset, bash takes the account's own, which may be nologin on a test machine.
+  const env = { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, SHELL: '/bin/bash', FAKE_STATE: state };
   const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
   return {
     root, home, bin, sandbox, env,
@@ -103,6 +113,16 @@ function stage(uname: string) {
     profile: () => read('profile'),
     done: () => fs.rmSync(root, { recursive: true, force: true }),
   };
+}
+
+/** Every file under a folder, with its content and mode, and where each link points: what must not have moved. */
+function snapshot(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => {
+    const f = path.join(dir, e.name);
+    if (e.isSymbolicLink()) return [`${f} -> ${fs.readlinkSync(f)}`];
+    if (e.isDirectory()) return [`${f}/`, ...snapshot(f)];
+    return [`${f} ${(fs.statSync(f).mode & 0o777).toString(8)} ${fs.readFileSync(f, 'utf8')}`];
+  });
 }
 
 type Stage = ReturnType<typeof stage>;
@@ -183,27 +203,42 @@ describe.skipIf(!posix)('scripts/sandbox.sh', () => {
     expect(s.securityCalls()).toBe('');
   }));
 
-  it.each(['Library', 'Library/Keychains', 'Library/Preferences', '.bash_profile', '.zprofile'])('K5. refuses when the sandbox\'s %s is a link out of it: nothing of the owner\'s moved or edited, no app', (link) => on('Darwin', (s) => {
-    const own = path.join(s.home, link);
-    if (link.startsWith('.')) fs.writeFileSync(own, '# the owner\'s\n');
+  const folders = ['Library', 'Library/Keychains', 'Library/Preferences', 'Library/Keychains-set-aside', '.no-keychain'];
+  const files = ['.bash_profile', '.zprofile', '.bash_profile.new', '.zprofile.new', '.no-keychain/security'];
+  it.each([...folders, ...files])('K5. refuses when the sandbox\'s %s is a link out of it: nothing of the owner\'s moved or written, no app', (link) => on('Darwin', (s) => {
+    const own = path.join(s.home, 'own');
+    if (files.includes(link)) fs.writeFileSync(own, '# the owner\'s\n');
     else {
-      fs.mkdirSync(own, { recursive: true });
-      for (const f of ['login.keychain-db', 'com.apple.security.plist']) fs.writeFileSync(path.join(own, f), 'the owner\'s');
-      if (link === 'Library') {
-        fs.mkdirSync(path.join(own, 'Keychains'));
-        fs.writeFileSync(path.join(own, 'Keychains', 'login.keychain-db'), 'the owner\'s');
-      }
+      fs.mkdirSync(path.join(own, 'Keychains'), { recursive: true });
+      for (const f of ['login.keychain-db', 'Keychains/login.keychain-db', 'com.apple.security.plist', 'security']) fs.writeFileSync(path.join(own, f), 'the owner\'s');
     }
-    const before = spawnSync('ls', ['-R', s.home], { encoding: 'utf8' }).stdout;
+    // A keychain of an earlier launch: something to set aside.
+    if (!['Library', 'Library/Keychains'].includes(link)) {
+      fs.mkdirSync(path.join(s.sandbox, 'Library', 'Keychains'), { recursive: true });
+      fs.writeFileSync(path.join(s.sandbox, 'Library', 'Keychains', 'sandbox.keychain-db'), 'the old sign-in');
+    }
     fs.mkdirSync(path.dirname(path.join(s.sandbox, link)), { recursive: true });
     fs.symlinkSync(own, path.join(s.sandbox, link));
+    const before = snapshot(s.home);
     const run = s.launch();
     expect(run.status, run.stdout + run.stderr).toBe(1);
     expect(run.stdout).toContain('Refused');
     expect(s.appStarted()).toBe(false);
-    fs.renameSync(s.sandbox, path.join(s.root, 'sandbox-after'));
-    expect(spawnSync('ls', ['-R', s.home], { encoding: 'utf8' }).stdout).toBe(before);
-    if (link.startsWith('.')) expect(fs.readFileSync(own, 'utf8')).toBe('# the owner\'s\n');
+    expect(snapshot(s.home)).toEqual(before);
+  }));
+
+  it.each(['Darwin', 'Linux'])('K5. refuses a sandbox that is itself a link to the home, before anything is touched (%s)', (uname) => on(uname, (s) => {
+    for (const f of ['Library/Keychains/login.keychain-db', 'Library/Preferences/com.apple.security.plist', '.zprofile', '.tars/agents.json']) {
+      fs.mkdirSync(path.dirname(path.join(s.home, f)), { recursive: true });
+      fs.writeFileSync(path.join(s.home, f), '# the owner\'s\n');
+    }
+    fs.symlinkSync(s.home, s.sandbox);
+    const before = snapshot(s.home);
+    const run = s.launch();
+    expect(run.status, run.stdout + run.stderr).toBe(1);
+    expect(run.stdout).toContain('Refused');
+    expect(s.appStarted()).toBe(false);
+    expect(snapshot(s.home)).toEqual(before);
   }));
 
   it('K6. git, Electron and gh do not reach a keychain either', () => on('Darwin', (s) => {
@@ -221,11 +256,15 @@ describe.skipIf(!posix)('scripts/sandbox.sh', () => {
     fs.writeFileSync(profile, 'export MINE=1'); // no newline at its end
     launched(s);
     const once = fs.readFileSync(profile, 'utf8');
-    expect(once).toMatch(/^export MINE=1\n/);
+    expect(once).toContain('\nexport MINE=1\n');
     // bash reads the first of .bash_profile, .bash_login and .profile: a new one would hide it.
     expect(fs.existsSync(path.join(s.sandbox, '.bash_profile'))).toBe(false);
     launched(s);
     expect(fs.readFileSync(profile, 'utf8')).toBe(once);
+
+    // One that puts the Mac's folders in front is put right by the line after it.
+    fs.writeFileSync(profile, 'PATH=/usr/bin:/bin:$PATH\n');
+    expect(launched(s).bash).toBe(s.standIn);
 
     fs.writeFileSync(profile, 'PATH=/usr/bin:/bin\nreturn 0\n');
     const run = s.launch();
@@ -241,4 +280,45 @@ describe.skipIf(!posix)('scripts/sandbox.sh', () => {
     expect(fs.readdirSync(s.sandbox)).toEqual(['tars.log']);
     expect(s.securityCalls()).toBe('');
   }));
+
+  it.skipIf(!fs.existsSync('/bin/zsh'))('K9. reads .zshrc as a terminal does: starts behind one that changes nothing, refuses behind one that hides the stand-in', () => on('Darwin', (s) => {
+    fs.mkdirSync(s.sandbox);
+    const zshrc = path.join(s.sandbox, '.zshrc');
+    fs.writeFileSync(zshrc, 'echo a word of its own\n');
+    launched(s);
+    fs.writeFileSync(zshrc, 'export PATH=/usr/bin:/bin\n');
+    const run = s.launch();
+    expect(run.status, run.stdout + run.stderr).toBe(1);
+    expect(run.stdout).toContain('Refused');
+    expect(s.appStarted()).toBe(false);
+  }));
+
+  it('K10. the stand-in is already first for what a profile runs itself', () => on('Darwin', (s) => {
+    fs.mkdirSync(s.sandbox);
+    // Asked with `command -v`, which runs nothing: were it the Mac's, it would not be started here.
+    for (const f of ['.bash_profile', '.zprofile']) fs.writeFileSync(path.join(s.sandbox, f), 'command -v security >> "$HOME/seen"\n');
+    launched(s);
+    const seen = fs.readFileSync(path.join(s.sandbox, 'seen'), 'utf8').trim().split('\n');
+    expect([...new Set(seen)]).toEqual([s.standIn]);
+  }));
+
+  it('K11. a profile keeps its mode, and one the script makes is private', () => on('Darwin', (s) => {
+    fs.mkdirSync(s.sandbox);
+    const mode = (f: string) => (fs.statSync(path.join(s.sandbox, f)).mode & 0o777).toString(8);
+    fs.writeFileSync(path.join(s.sandbox, '.bash_profile'), 'export TOKEN=x\n');
+    for (const m of [0o600, 0o644, 0o400]) {
+      fs.chmodSync(path.join(s.sandbox, '.bash_profile'), m);
+      launched(s);
+      expect(mode('.bash_profile')).toBe(m.toString(8));
+    }
+    expect(mode('.zprofile')).toBe('600');
+    expect(fs.readdirSync(s.sandbox).filter((f) => f.endsWith('.new'))).toEqual([]);
+  }));
+
+  it('K12. names /usr/bin/security in the rule that forbids it, and nowhere else it could run', () => {
+    const code = fs.readFileSync(script, 'utf8').split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    expect(code.match(/\/security\b/g)?.length).toBeGreaterThan(1); // the stand-in's own path, at least
+    expect(code.split('(deny process-exec (literal "/usr/bin/security"))')).toHaveLength(2);
+    expect(code.match(/bin\/security/g)).toHaveLength(1);
+  });
 });
