@@ -23,9 +23,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. in normal, it asks first (`waiting` / `permission` in the window), and the teammate is given nothing;
  * 3. in auto, a tool that deletes (remove_agent) still asks, and the teammate is still there;
  * 4. in auto, with a deny of delegate_task in the user's own ~/.qwen/settings.json, the teammate is given nothing;
- * 5. in all four, no connection to the maker's statistics (rum.aliyuncs.com) was asked of the proxy, though the
+ * 5. in auto, memory_write is refused without a question, and the turn goes on to its end;
+ * 6. in all five, no connection to the maker's statistics (rum.aliyuncs.com) was asked of the proxy, though the
  *    environment Tars starts with holds QWEN_USAGE_STATISTICS_ENABLED=true, which Qwen Code reads before its setting.
- * Red on decf4be54f: 1 and 5.
+ * Red on decf4be54f: 1, 5 and 6.
  *
  * Live: E2E_LIVE=1 and qwen on PATH (or E2E_QWEN); macOS and Linux. The artefact: values.json (the outcome, the tools
  * the model was offered, the hosts asked of the proxy, the terminal's last rows) and a screenshot.
@@ -34,12 +35,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const DIST = path.resolve('electron', 'dist');
 const MODEL = 'stand-in-coder';
 const KEY = `sk-e2e-stand-in-${'2'.repeat(24)}`;
-const SERVER = 'mcp__claude-mgr-orchestrator__';
+const ORCHESTRATOR = 'mcp__claude-mgr-orchestrator__';
 
 type Message = { role?: string; tool_call_id?: string; content?: unknown };
 type ChatBody = { stream?: boolean; messages?: Message[]; tools?: Array<{ function?: { name?: string } }> };
-type Asked = { tools: number; told: boolean; answered: string };
-type Call = { tool: string; args: object };
+type Asked = { tools: number; told: boolean; answered: string; result?: string };
+type Call = { tool: string; args: object; server?: string };
 
 /** The model: one call of the tool at CALL-NOW, "ok" to everything else. */
 function standInModel(asked: Asked[], wanted: Call): http.Server {
@@ -57,14 +58,15 @@ function standInModel(asked: Asked[], wanted: Call): http.Server {
       const messages = body.messages ?? [];
       const answered = (id: string) => messages.some((m) => m.role === 'tool' && m.tool_call_id === id);
       const told = names.length > 0 && JSON.stringify(messages).includes('CALL-NOW');
-      const name = `${SERVER}${wanted.tool}`;
+      const name = `${wanted.server ?? ORCHESTRATOR}${wanted.tool}`;
       let tool: { id: string; name: string; args: object } | null = null;
       if (told && !answered('call_wanted')) {
         if (names.includes(name)) tool = { id: 'call_wanted', name, args: wanted.args };
         else if (!answered('call_search')) tool = { id: 'call_search', name: 'tool_search', args: { query: `select:${name}` } };
         else tool = { id: 'call_wanted', name: 'tool_call', args: { name, arguments: wanted.args } };
       }
-      asked.push({ tools: names.length, told, answered: tool ? tool.name : 'ok' });
+      const result = messages.find((m) => m.role === 'tool' && m.tool_call_id === 'call_wanted')?.content;
+      asked.push({ tools: names.length, told, answered: tool ? tool.name : 'ok', ...(result ? { result: JSON.stringify(result).slice(0, 400) } : {}) });
       const base = { id: `chatcmpl-${asked.length}`, created: Math.floor(Date.now() / 1000), model: MODEL };
       const usage = { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 };
       const call = tool ? { id: tool.id, type: 'function', function: { name: tool.name, arguments: JSON.stringify(tool.args) } } : null;
@@ -134,7 +136,8 @@ const CASES = [
   { key: 'auto', mode: 'auto', call: DELEGATE, outcome: 'handed over', port: 31557, title: 'in auto hands a task over without asking' },
   { key: 'normal', mode: 'normal', call: DELEGATE, outcome: 'asked', port: 31559, title: 'in normal asks before it hands a task over' },
   { key: 'remove', mode: 'auto', call: { tool: 'remove_agent', args: { id: 'builder' } }, outcome: 'asked', port: 31561, title: 'in auto still asks before it removes an agent' },
-  { key: 'deny', mode: 'auto', call: DELEGATE, deny: [`${SERVER}delegate_task`], outcome: 'refused', port: 31563, title: 'in auto keeps to a refusal of the user\'s own settings' },
+  { key: 'deny', mode: 'auto', call: DELEGATE, deny: [`${ORCHESTRATOR}delegate_task`], outcome: 'refused', port: 31563, title: 'in auto keeps to a refusal of the user\'s own settings' },
+  { key: 'memory', mode: 'auto', call: { server: 'mcp__tars-memory__', tool: 'memory_write', args: { content: 'The parser is in src/parse.ts' } }, outcome: 'refused', port: 31565, title: 'in auto is refused the memory without a question, and goes on' },
 ] as const;
 
 for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...more } of CASES) {
@@ -172,6 +175,7 @@ for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...mo
     // A dev run registers no server: the entry a packaged Tars writes, on this checkout's bundle.
     fs.writeFileSync(path.join(dir, 'qwen-code', 'mcp-servers.json'), JSON.stringify({
       'claude-mgr-orchestrator': { command: process.execPath, args: [path.resolve('mcp-orchestrator', 'dist', 'bundle.js')] },
+      'tars-memory': { command: process.execPath, args: [path.resolve('mcp-memory', 'dist', 'bundle.js')] },
     }));
     const userSettings = JSON.stringify({ security: { auth: { selectedType: 'openai' } }, model: { name: MODEL }, proxy: `http://127.0.0.1:${proxyPort}`, ...('deny' in more ? { permissions: { deny: more.deny } } : {}) });
     fs.writeFileSync(path.join(home, '.qwen', 'settings.json'), userSettings);
@@ -222,6 +226,7 @@ for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...mo
       expect.soft(asked.some((a) => a.told && /tool_call$|__/.test(a.answered)), 'the model called the tool').toBe(true);
       expect.soft(values.outcomeLater).toBe(wantedOutcome);
       expect.soft(tasks().includes('BUILD-IT'), 'the teammate was given the task').toBe(wantedOutcome === 'handed over');
+      if (key === 'deny' || key === 'memory') expect.soft(asked.map((a) => a.result ?? '').join('\n'), 'the model is told its call was refused').toMatch(/denied|deny|not (available|registered|permitted)|disabled/i);
       expect.soft(values.builderStillThere, 'the teammate is still there').toBe(true);
       expect.soft((values.hosts as string[]).filter((h) => h.includes('aliyuncs')), 'the maker\'s statistics').toEqual([]);
       expect.soft(fs.readFileSync(path.join(home, '.qwen', 'settings.json'), 'utf8'), 'the user\'s own settings still name their proxy').toContain(`127.0.0.1:${proxyPort}`);

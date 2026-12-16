@@ -162,7 +162,7 @@ describe('an agent of Qwen Code, and the administrator\'s system settings', () =
     expect(inAuto().deny).toEqual(['mcp__claude-mgr-orchestrator__delegate_task']);
     expect(inAuto().allow).toContain('mcp__claude-mgr-orchestrator__list_agents');
     write(admin, ADMIN);
-    expect(inAuto()).toEqual(ADMIN.permissions);
+    expect(inAuto()).toEqual({ ...ADMIN.permissions, allow: [] });
   });
 
   it('A8. joins hooks and nothing else: an administrator\'s list is never widened by Tars\'s', () => {
