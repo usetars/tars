@@ -160,11 +160,14 @@ describe('update_agent', () => {
     expect(said).toContain(ANSWER.text);
   });
 
-  it('names every provider of the registry by its id, as create_agent does', async () => {
+  it('names every provider of the registry by its id, as create_agent does, but Gemini CLI, offered to no new agent', async () => {
     const server = await load();
     const description = server.shapes.get('update_agent')!.provider?.description ?? '';
     const { getAllProviders } = await import('../../electron/providers');
-    for (const p of getAllProviders()) expect(description).toContain(p.id);
+    for (const p of getAllProviders()) {
+      if (p.id === 'gemini') expect(description).not.toContain(p.id);
+      else expect(description).toContain(p.id);
+    }
   });
 });
 

@@ -154,13 +154,13 @@ describe('Settings', () => {
       page = mount(() => CliPanels({ versions: {}, claudeRows: null }));
       await settle();
       expect(listed().includes('Gemini CLI'), 'Providers').toBe(shown);
-      expect(listed()).toContain('Antigravity CLI (preview)');
+      expect(listed()).toContain('Antigravity CLI');
       page.unmount();
       page = mount(() => CLIPathsSection({ appSettings: {} as never, onSaveAppSettings: () => {} }));
       await settle();
       const labels = (ofType(page.result, SettingsRow) as unknown as El[]).map(r => r.props.label);
       expect(labels.includes('Gemini CLI'), 'CLI Paths').toBe(shown);
-      expect(labels).toContain('Antigravity CLI (preview)');
+      expect(labels).toContain('Antigravity CLI');
     });
   }
 

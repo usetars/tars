@@ -140,7 +140,7 @@ const SITES: Site[] = [
   { file: 'electron/services/agent-guide.ts', line: 'const role: GuideRole = … ? \'orchestrator\' : \'worker\';', is: 'powers', why: 'the identity\'s How Tars works section: what an orchestrator uses, a chat\'s runner included' },
   { file: 'electron/services/agent-guide.ts', line: 'if (…) {', is: 'definition', why: 'identitySection: the role handed in by agentGuideSection, read from hasOrchestratorPowers' },
   { file: 'electron/services/agent-guide.ts', line: 'const isOrchestrator = …;', is: 'powers', why: 'teamSection: the bootstrap\'s orchestration rules, and the start text\'s of a CLI with no session hook' },
-  { file: 'electron/services/agent-guide.ts', line: 'const team = … ? `${teamSection(agent)}\\n\\n` : \'\';', is: 'powers', why: 'guideForPrompt: who leads starts with its team, on a CLI with no session hook' },
+  { file: 'electron/services/agent-guide.ts', line: 'const own = … ? `${teamSection(agent)}\\n\\n` : roleLines(agent)', is: 'powers', why: 'guideForPrompt: who leads starts with its role and its team, a worker with its role, on a CLI with no session hook' },
   { file: 'electron/services/agent-sleep.ts', line: 'orchestrator: …,', is: 'identity', why: 'the sleep rule: the orchestrator never sleeps' },
   { file: 'electron/services/agent-sleep.ts', line: "if (…) held(agent, 'orchestrator');", is: 'identity', why: 'who may be put to sleep, and why an orchestrator is not (sleepHeld)' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'const isSuperAgentApi = …;', is: 'powers', why: 'spawnAgentSession: the instructions, the denied tools' },

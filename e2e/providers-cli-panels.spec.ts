@@ -62,7 +62,7 @@ for (const newInterface of [false, true]) {
       const soon = page.getByRole('list', { name: 'To come' });
       const toCome = (await soon.count()) ? await soon.innerText() : '';
       keep({ listed, toCome, before: await keys() });
-      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI (preview)', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
       expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
       expect.soft(listed, 'Qwen Code under its command').toMatch(/Qwen Code[\s\S]*\bqwen\b/);
       expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
@@ -118,7 +118,7 @@ for (const newInterface of [false, true]) {
       await open('AI & Providers', 'CLI Paths');
       const paths = page.locator('main');
       await expect.soft(paths.getByText('Grok CLI', { exact: true }).first(), 'CLI Paths: Grok CLI').toBeVisible({ timeout: 10_000 });
-      await expect.soft(paths.getByText('Antigravity CLI (preview)', { exact: true }).first(), 'CLI Paths: Antigravity CLI').toBeVisible();
+      await expect.soft(paths.getByText('Antigravity CLI', { exact: true }).first(), 'CLI Paths: Antigravity CLI').toBeVisible();
       await expect.soft(paths.getByText('Gemini CLI', { exact: true }), 'CLI Paths: no Gemini CLI').toHaveCount(0);
 
       // 5, end. Claude Code's Claude accounts button opens that section.
