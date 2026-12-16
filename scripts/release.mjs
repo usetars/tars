@@ -40,6 +40,22 @@
  * `--dry-run` does 1, the checks of 2, 3 when release/ holds a build of this
  * version, and 4, and says what the rest would do: nothing is built, published,
  * moved or deleted.
+ *
+ * In two steps, when the build itself is to be tried before anyone gets it:
+ *
+ * `--build-only` does 1 to 4 and stops there. It writes, beside the build,
+ * Tars-<version>-built.json: the commit built, the team that signed it, and the
+ * sha256 of the dmg, the zip and latest-mac.yml. No record is left beside a
+ * build that failed a check, nor beside one another build wrote over.
+ *
+ * `--publish-built` publishes that build, and never builds, signs, or asks for
+ * the signing identity. It does 1 again (but for the electron installed, which nothing
+ * uses), refuses unless HEAD is the commit built and the three files are the
+ * ones recorded, does 3 again, then 4 to 9. So main takes no merge between the
+ * two, or the build is no longer what main holds and is made again.
+ *
+ * One option at a time, and an unknown one is refused: it used to be ignored,
+ * and a mistyped one would have built and published.
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -187,8 +203,8 @@ export function checkElectron(root) {
   return installed;
 }
 
-/** Step 1. Throws the first Refusal met, in the order a person would check. */
-export async function checkPreconditions({ root, repo, version }) {
+/** Step 1. Throws the first Refusal met, in the order a person would check. `building` false: nothing is built with electron. */
+export async function checkPreconditions({ root, repo, version, building = true }) {
   const fetched = await run('git', ['fetch', 'origin'], { cwd: root });
   if (fetched.code !== 0) throw new Refusal(`git fetch origin failed: ${firstLine(fetched.stderr)}`);
   const head = (await git(root, ['rev-parse', 'HEAD'])).trim();
@@ -200,7 +216,7 @@ export async function checkPreconditions({ root, repo, version }) {
   const dirty = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
   if (dirty) throw new Refusal(`tracked files differ from HEAD, so the build would not be the commit:\n${dirty}`);
 
-  const electron = checkElectron(root);
+  const electron = building ? checkElectron(root) : undefined;
 
   const release = await run('gh', ['release', 'view', `v${version}`, '--repo', repo, '--json', 'tagName']);
   if (release.missing) throw new Refusal('gh is not installed');
@@ -299,6 +315,46 @@ export async function verifyArtifacts(releaseDir, version) {
   if (shown.stdout.trim() !== version) throw new Refusal(`the built app says ${shown.stdout.trim()}, not ${version}`);
 
   return { dmg: found.dmg.file, zip: found.zip.file, yml };
+}
+
+/** The record of a build, named as the version's own files are: it moves, and is pruned, with them. */
+const recordName = version => `Tars-${version}-built.json`;
+
+/** The fingerprints of the three files a release carries, by name. */
+async function fingerprints({ dmg, zip, yml }) {
+  const found = {};
+  for (const file of [dmg, zip, yml]) found[basename(file)] = `sha256:${await sha256Of(file)}`;
+  return found;
+}
+
+/**
+ * The build `--build-only` left in `releaseDir`, once it is proven to be that build: the version, the commit HEAD is
+ * on, and each file's bytes. The manifest's own sha512 would not do: another build agrees with its own manifest.
+ */
+export async function builtAs({ releaseDir, version, head }) {
+  const path = join(releaseDir, recordName(version));
+  if (!existsSync(path)) throw new Refusal(`no record of a build of ${version} in ${releaseDir}: npm run release -- --build-only makes one`);
+  let record;
+  try {
+    record = JSON.parse(readFileSync(path, 'utf8'));
+  } catch {
+    record = undefined;
+  }
+  const names = [`Tars-${version}-arm64.dmg`, `Tars-${version}-arm64-mac.zip`, 'latest-mac.yml'];
+  if (typeof record?.version === 'string' && record.version !== version) throw new Refusal(`${path} is of ${record.version}, not ${version}`);
+  if (record?.version !== version || typeof record.commit !== 'string' || typeof record.team !== 'string'
+    || names.some(name => typeof record.files?.[name] !== 'string')) {
+    throw new Refusal(`${path} cannot be read as the record of a build: build again`);
+  }
+  if (record.commit !== head) {
+    throw new Refusal(`the build in ${releaseDir} was built from ${record.commit.slice(0, 7)}, and main is at ${head.slice(0, 7)}: build again`);
+  }
+  for (const name of names) {
+    const file = join(releaseDir, name);
+    if (!existsSync(file)) throw new Refusal(`${file} does not exist`);
+    if (record.files[name] !== `sha256:${await sha256Of(file)}`) throw new Refusal(`${name} is not the file that was built: build again`);
+  }
+  return record;
 }
 
 /** Step 4. The v1.7.1 notes are the model; a long dash is refused, not replaced. */
@@ -434,9 +490,17 @@ async function readBack({ repo, version, head, dmg, zip, yml }) {
   if (latest.tag_name !== `v${version}`) throw new Refusal(`/releases/latest is ${latest.tag_name}, not v${version}`);
 }
 
+const OPTIONS = ['--dry-run', '--build-only', '--publish-built'];
+
 export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), log = console.log, signing = MAC_SIGNING } = {}) {
   const dryRun = argv.includes('--dry-run');
+  const buildOnly = argv.includes('--build-only');
+  const publishBuilt = argv.includes('--publish-built');
   try {
+    const unknown = argv.find(arg => !OPTIONS.includes(arg));
+    if (unknown !== undefined) throw new Refusal(`unknown option ${unknown}: it takes ${OPTIONS.join(', ')}, or nothing for the whole release`);
+    if (argv.length > 1) throw new Refusal(`${argv.join(' ')}: one at a time`);
+
     const toplevel = await run('git', ['rev-parse', '--show-toplevel'], { cwd });
     if (toplevel.code !== 0) throw new Refusal(`${cwd} is not inside a git checkout`);
     const root = toplevel.stdout.trim();
@@ -448,19 +512,28 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
     // By real path: the same temporary folder reads /var or /private/var.
     const inMainCheckout = realpathSync(dirname(canonical.dir)) === realpathSync(root);
 
-    log(`release: v${version} of ${repo}, from ${root}${inMainCheckout ? '' : ' (a worktree)'}${dryRun ? ', dry run' : ''}`);
+    log(`release: v${version} of ${repo}, from ${root}${inMainCheckout ? '' : ' (a worktree)'}${dryRun ? ', dry run' : buildOnly ? ', building only' : publishBuilt ? ', publishing the build already made' : ''}`);
 
-    const { head, top: entry, electron } = await checkPreconditions({ root, repo, version });
-    log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/main, tracked tree clean, electron ${electron} installed as locked, v${version} not on GitHub, changelog top entry ${version}, nothing newer published`);
+    const { head, top: entry, electron } = await checkPreconditions({ root, repo, version, building: !publishBuilt });
+    log(`1. checks passed: HEAD ${head.slice(0, 7)} is origin/main, tracked tree clean, ${publishBuilt ? '' : `electron ${electron} installed as locked, `}v${version} not on GitHub, changelog top entry ${version}, nothing newer published`);
 
     // Signed or not at all: without a Developer ID identity and notary credentials electron-builder signs ad hoc
     // and skips notarization with a warning, and Gatekeeper refuses the download. Never a name or a team ID in
     // the log: the identity's hash, cut.
-    const env = { ...process.env };
-    for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete env[key];
-    const signed = await signing.preflight(env);
-    for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete signed.env[key];
-    log(`1b. signing: a valid Developer ID Application identity (${signed.identity.hash.slice(0, 8)}...), notary credentials: the keychain profile "${signed.credentials.profile}"`);
+    // A build already made is signed: its record says by which team: no identity and no notary credentials are asked for.
+    let signed;
+    let team;
+    if (publishBuilt) {
+      ({ team } = await builtAs({ releaseDir, version, head }));
+      log(`1b. the build in ${releaseDir} is the one made from ${head.slice(0, 7)}: its dmg, its zip and its latest-mac.yml are the files recorded then`);
+    } else {
+      const env = { ...process.env };
+      for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete env[key];
+      signed = await signing.preflight(env);
+      for (const key of ['CI', 'GH_TOKEN', 'GITHUB_TOKEN']) delete signed.env[key];
+      team = signed.identity.team;
+      log(`1b. signing: a valid Developer ID Application identity (${signed.identity.hash.slice(0, 8)}...), notary credentials: the keychain profile "${signed.credentials.profile}"`);
+    }
 
     // Before anything is built, and in a dry run too, so that it says what the
     // real run would refuse. The build writes over the build release/ holds.
@@ -477,10 +550,15 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       : held.version === version ? `, over an earlier build of ${version}, which was never published`
         : `, over the build of ${held.version}, published with that manifest`;
 
-    if (dryRun) {
+    const record = join(releaseDir, recordName(version));
+    if (publishBuilt) {
+      log('2. nothing to build');
+    } else if (dryRun) {
       log(`2. would run npm run electron:build, without CI, GH_TOKEN or GITHUB_TOKEN${over}`);
     } else {
       log(`2. npm run electron:build, without CI, GH_TOKEN or GITHUB_TOKEN${over}`);
+      // The record of the build about to be written over says nothing of the new one.
+      rmSync(record, { force: true });
       const build = spawnSync('npm', ['run', 'electron:build'], { cwd: root, env: signed.env, stdio: 'inherit' });
       if (build.status !== 0) throw new Refusal('npm run electron:build failed');
       // The staple changes the dmg's bytes: finished before step 3 reads the manifest against the files.
@@ -500,7 +578,7 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       artifacts = await verifyArtifacts(releaseDir, version);
       log(`3. artifacts checked: ${basename(artifacts.dmg)}, ${basename(artifacts.zip)} and latest-mac.yml agree, and the app says ${version}`);
       // Pinned to the team of the identity that signed, read from it at run time.
-      const judged = await signing.verify({ dmg: artifacts.dmg, team: signed.identity.team, log: line => log(`3b. ${line}`) });
+      const judged = await signing.verify({ dmg: artifacts.dmg, team, log: line => log(`3b. ${line}`) });
       for (const line of judged.passed) log(`3b. ${line}`);
       if (!judged.ok) throw new Refusal(`a quarantined copy would not pass Gatekeeper:\n${judged.failures.map(f => `  - ${f}`).join('\n')}`);
       log('3b. a quarantined copy of the dmg and of its app passes Gatekeeper as a notarized Developer ID');
@@ -512,6 +590,18 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
 
     const notes = composeNotes(entry);
     log(`4. notes:\n${notes}`);
+
+    if (buildOnly) {
+      // Last, once every check has passed: a record is what the publication trusts.
+      writeFileSync(record, `${JSON.stringify({ version, commit: head, team, builtAt: new Date().toISOString(), files: await fingerprints(artifacts) }, null, 2)}\n`);
+      // electron:build runs npm install in each mcp folder, and the publication refuses a tree that differs from HEAD.
+      const changed = (await git(root, ['status', '--porcelain', '--untracked-files=no'])).trim();
+      if (changed) log(`   the build changed tracked files, which the publication refuses: put them back with git checkout -- <file>\n${changed}`);
+      log(`   v${version} is built, not published: ${artifacts.dmg}`);
+      log(`   its record: ${record}`);
+      log('   to publish this very build, with nothing merged into main meanwhile: npm run release -- --publish-built');
+      return 0;
+    }
 
     const dmgName = artifacts ? artifacts.dmg : join(releaseDir, `Tars-${version}-arm64.dmg`);
     const zipName = artifacts ? artifacts.zip : join(releaseDir, `Tars-${version}-arm64-mac.zip`);
@@ -529,6 +619,8 @@ export async function main(argv = process.argv.slice(2), { cwd = process.cwd(), 
       return 0;
     }
 
+    // Step 3 took a minute or more, and another build may have written here meanwhile: the bytes sent are the recorded ones.
+    if (publishBuilt) await builtAs({ releaseDir, version, head });
     const notesDir = mkdtempSync(join(tmpdir(), 'tars-release-notes-'));
     const notesFile = join(notesDir, 'notes.md');
     writeFileSync(notesFile, notes);
