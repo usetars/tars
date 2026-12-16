@@ -18,7 +18,7 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *
  * The CLI is a stand-in named `claude` that asks as Claude Code does (the folders of its --add-dir against
  * ~/.claude.json, a folder above counting), takes the answer from the keyboard, then runs Tars's own hook scripts and
- * writes its transcript. Three workers of one project, started from the window with no task:
+ * writes its transcript. Four workers of one project, started from the window with no task:
  * 1. `fresh`, with no folder of its own: it asks nothing, since the one folder it is handed is Tars's, which Tars
  *    trusts before the launch. Red before the fix: it asks about ~/.tars, at every start.
  * 2. `asked`, with a secondary project, the person's choice, which Tars does not trust for them: the question is
@@ -29,6 +29,10 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * 3. `typing`, the same, whose session starts 4 s after the answer, while the person types a message: the task waits,
  *    the message stays whole in the field; sent, it goes alone, and the task goes in after it. Green before the fix;
  *    red when the start of a session empties the field.
+ * 4. `words`, the same, whose person types at the question itself and sends it, which the question refuses, then
+ *    answers: the CLI keeps those words and shows them in its field, as Claude Code 2.1.347 does ("your text is
+ *    kept"). The task waits behind them; sent, they go alone, and the task goes in after. Green before the fix; red
+ *    when the Enter that answered is taken to have emptied the field.
  * The artefact: values.json (the questions asked, the field as Tars has it after each key and each step, every line each
  * CLI got with its time, the tasks), screenshots.
  */
@@ -73,15 +77,20 @@ process.stdin.on('data', (data) => onKey(data.toString()));
 function ask(folder) {
   return new Promise((resolve) => {
     let yes = false;
+    let moved = false;
+    let kept = buffer;
     const draw = () => process.stdout.write('\x1b[2J\x1b[HAdding a new directory:\r\n\r\n ' + folder + '\r\n\r\n Your answer holds for this session.\r\n\r\n '
       + (yes ? '  ' : '> ') + 'No, start without it\r\n ' + (yes ? '> ' : '  ') + 'Yes, add it\r\n\r\n enter to confirm, esc to exit\r\n');
     record('questions.jsonl', { folder });
     draw();
     onKey = (keys) => {
       for (const key of keys.match(/\x1b\[[A-D]|[^\x1b]/g) || []) {
-        if (key === '\x1b[A' || key === '\x1b[B') { yes = !yes; draw(); }
-        if (key === '\r') {
+        // Kept for the field. An Enter on them alone answers nothing: an arrow first.
+        if (key >= ' ' && key.length === 1) { kept += key; moved = false; continue; }
+        if (key === '\x1b[A' || key === '\x1b[B') { yes = !yes; moved = true; draw(); }
+        if (key === '\r' && (moved || !kept)) {
           onKey = early;
+          buffer = yes ? kept : '';
           record('answers.jsonl', { folder, yes });
           resolve();
           return;
@@ -146,7 +155,7 @@ test.skip(process.platform === 'win32', 'the stand-in runs the bash hooks; the r
 
 for (const newInterface of [false, true]) {
   test(`the first task reaches an agent whose CLI asked a question before its session${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(360_000);
+    test.setTimeout(420_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-asked-${newInterface ? 'ni' : 'classic'}-`));
     const project = path.join(home, 'projects', 'demo');
     const other = path.join(home, 'projects', 'other');
@@ -163,6 +172,7 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
       agent('lead', 'Project Lead', { role: 'orchestrator' }), agent('fresh', 'Fresh'),
       agent('asked', 'Asked', { secondaryProjectPath: other }), agent('typing', 'Typing', { secondaryProjectPath: other }),
+      agent('words', 'Words', { secondaryProjectPath: other }),
     ], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
@@ -245,22 +255,26 @@ for (const newInterface of [false, true]) {
       }
       seen.askedTyped = read('typed.jsonl', 'asked');
 
-      // 3. A message typed while the CLI starts: the task waits behind it, and neither takes the other along.
-      await start('typing');
-      await answerAtTheKeyboard(page, 'typing', () => questions('typing').length, () => registered('typing'), (after) => field('typing', after), OWN_WORDS);
-      const behind = api('POST', '/api/agents/typing/run-task', { task: 'SECOND>> run the gate', answer: 'started' }).catch((err: Error) => ({ error: err.message }));
-      await new Promise((r) => setTimeout(r, 12_000));
-      const meanwhile = typed('typing');
-      await stepShot(page, `typing-held-${newInterface ? 'new' : 'classic'}`);
-      const screen = await page.locator('[data-agent-panel="typing"] .xterm-rows').innerText();
-      Object.assign(seen, { meanwhile, fieldWhole: screen.includes(OWN_WORDS) });
-      expect.soft(meanwhile, 'something went into the field behind the message being typed').toEqual([]);
-      expect.soft(screen.replace(/\u00a0/g, ' ')).toContain(OWN_WORDS);
-      await page.keyboard.press('Enter');
-      await expect.poll(() => typed('typing').length, { timeout: 40_000 }).toBeGreaterThanOrEqual(2);
-      Object.assign(seen, { behind: await behind, typingTyped: read('typed.jsonl', 'typing') });
-      expect(typed('typing')[0], "the person's message, alone").toBe(OWN_WORDS);
-      expect(typed('typing')[1]).toContain('SECOND>> run the gate');
+      // 3. and 4. Words typed while the CLI starts, or at its question: the task waits behind them, and neither takes
+      // the other along.
+      for (const [id, mark, at] of [['typing', 'SECOND>>', 'after'], ['words', 'THIRD>>', 'before']] as const) {
+        await start(id);
+        await answerAtTheKeyboard(page, id, () => questions(id).length, () => registered(id), (after) => field(id, after), { [at]: OWN_WORDS });
+        const behind = api('POST', `/api/agents/${id}/run-task`, { task: `${mark} run the gate`, answer: 'started' }).catch((err: Error) => ({ error: err.message }));
+        await new Promise((r) => setTimeout(r, 12_000));
+        const meanwhile = typed(id);
+        await field(id, 'the task handed');
+        await stepShot(page, `${id}-held-${newInterface ? 'new' : 'classic'}`);
+        const screen = (await page.locator(`[data-agent-panel="${id}"] .xterm-rows`).innerText()).replace(/\u00a0/g, ' ');
+        expect.soft(meanwhile, `${id}: something went into the field behind the person's words`).toEqual([]);
+        expect.soft(screen, id).toContain(OWN_WORDS);
+        await page.keyboard.press('Enter');
+        await expect.poll(() => typed(id).length, { timeout: 40_000 }).toBeGreaterThanOrEqual(2).catch(() => undefined);
+        seen[id] = { meanwhile, fieldWhole: screen.includes(OWN_WORDS), typed: read('typed.jsonl', id) };
+        expect.soft(typed(id)[0], `${id}: the person's message, alone`).toBe(OWN_WORDS);
+        expect.soft(typed(id)[1], id).toContain(`${mark} run the gate`);
+        (seen[id] as Record<string, unknown>).behind = await behind;
+      }
     } finally {
       recordValues(seen);
       await app.close().catch(() => { /* gone */ });
@@ -269,13 +283,20 @@ for (const newInterface of [false, true]) {
   });
 }
 
-/** Down, Enter, in the agent's own panel, for each question its CLI asks, until its session is up; then `words`, typed at once. */
-async function answerAtTheKeyboard(page: Page, id: string, asked: () => number, up: () => Promise<boolean>, field: (after: string) => Promise<void>, words = ''): Promise<void> {
+/** Down, Enter, in the agent's own panel, for each question its CLI asks, until its session is up; `words` typed at the first one, or right after the answer. */
+async function answerAtTheKeyboard(page: Page, id: string, asked: () => number, up: () => Promise<boolean>, field: (after: string) => Promise<void>, words: { before?: string; after?: string } = {}): Promise<void> {
   await expect.poll(asked, { timeout: 60_000 }).toBe(1);
   const panel = page.locator(`[data-agent-panel="${id}"] .xterm-screen`);
   await expect(panel).toBeVisible({ timeout: 60_000 });
   await panel.click();
   const end = Date.now() + 60_000;
+  let after = words.after ?? '';
+  if (words.before) {
+    await page.keyboard.type(words.before, { delay: 20 });
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(150);
+    await field('words typed at the question, and sent');
+  }
   for (let answered = 0; Date.now() < end; ) {
     if (asked() > answered) {
       await page.keyboard.press('ArrowDown');
@@ -289,7 +310,7 @@ async function answerAtTheKeyboard(page: Page, id: string, asked: () => number, 
       await page.waitForTimeout(700);
       continue;
     }
-    if (words) { await page.keyboard.type(words, { delay: 20 }); words = ''; await field('words typed before the session'); }
+    if (after) { await page.keyboard.type(after, { delay: 20 }); after = ''; await field('words typed before the session'); }
     if (await up()) { await field('the session registered'); return; }
     await page.waitForTimeout(200);
   }

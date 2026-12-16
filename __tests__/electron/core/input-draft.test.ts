@@ -6,6 +6,7 @@ import {
   feedDraft,
   feedDraftSubmitting,
   isKeystroke,
+  typesText,
 } from '../../../electron/core/input-draft';
 
 /**
@@ -126,7 +127,7 @@ describe('the draft model gives up rather than guess', () => {
 
   it('hedges on Enter after a slash, which may have opened a dialog rather than submitted', () => {
     const after = feedDraft(type('/model'), '\r');
-    expect(after).toEqual({ text: '', cursor: 0, state: 'pending', command: true });
+    expect(after).toEqual({ text: '', cursor: 0, state: 'pending' });
     // And keeps following: the keys since are on top of an empty field either way.
     expect(feedDraft(after, 'abc').text).toBe('abc');
     // The hook that says a prompt was submitted is what settles it.
@@ -158,13 +159,12 @@ describe('the draft model gives up rather than guess', () => {
 });
 
 /**
- * The start of a session (2.0.8): a question the CLI asked before it took the arrow and the Enter, and left a doubt
- * no submission would ever settle. How it fails, written before the code:
+ * The start of a session (2.0.8), in a terminal no text was typed into: a question the CLI asked before it took the
+ * arrow and the Enter, and left a doubt no submission would ever settle. How it fails, written before the code:
  * - the doubt of that Enter outlives the start, and every message waits for good;
- * - what was typed since that Enter, the person's draft, is dropped from the model, and a message goes in behind it;
  * - a field with a key that could not be followed since is called empty, and a message goes in behind a draft;
- * - an Enter on a `/` line is settled too, while the panel it opened is still up;
- * - a field already known is changed.
+ * - a field already known is changed;
+ * - text is not told from the keys that answer a question, so what was typed there is taken for nothing.
  */
 describe('the start of a session', () => {
   const answered = () => feedDraft(feedDraft(emptyDraft(), '\x1b[B'), '\r');
@@ -174,29 +174,20 @@ describe('the start of a session', () => {
     expect(confirmStarted(answered())).toEqual({ text: '', cursor: 0, state: 'known' });
   });
 
-  it('keeps what was typed since that Enter, as a draft', () => {
-    expect(confirmStarted(feedDraft(answered(), 'la suite'))).toEqual({ text: 'la suite', cursor: 8, state: 'known' });
-  });
-
   it('never calls empty a field with a key it could not follow', () => {
-    const lost = feedDraft(feedDraft(answered(), 'la suite'), '\t');
+    const lost = feedDraft(answered(), '\x1b[A');
     expect(lost.state).toBe('unknown');
     expect(confirmStarted(lost)).toEqual(lost);
-  });
-
-  it('leaves the doubt of a command, whose panel may still be up, however it was completed', () => {
-    for (const command of [feedDraft(type('/model'), '\r'), feedDraft(feedDraft(type('/mo'), '\t'), '\r')]) {
-      expect(command.state).toBe('pending');
-      expect(confirmStarted(command).state).toBe('pending');
-      expect(confirmStarted(feedDraft(command, 'abc')).state).toBe('pending');
-      // A later Enter on a line that is no command is not that command's: `/exit`, then the CLI started again by hand.
-      expect(confirmStarted(feedDraft(feedDraft(command, 'claude'), '\r')).state).toBe('known');
-    }
   });
 
   it('changes nothing in a field already known', () => {
     expect(confirmStarted(type('salut'))).toEqual(type('salut'));
     expect(confirmStarted(emptyDraft())).toEqual(emptyDraft());
+  });
+
+  it('tells text, typed or pasted, from the keys that answer a question and from what a terminal replies', () => {
+    for (const text of ['a', '1', '/model', '\x1b[200~du texte\x1b[201~', '\x1b\r', '\x1b[Bx']) expect(typesText(text), JSON.stringify(text)).toBe(true);
+    for (const key of ['\x1b[A', '\x1bOB', '\r', '\x1b', '\x03', '\t', '\x7f', '\x1b[I', '\x1b[24;80R', '\x1b[<0;3;4M']) expect(typesText(key), JSON.stringify(key)).toBe(false);
   });
 });
 
