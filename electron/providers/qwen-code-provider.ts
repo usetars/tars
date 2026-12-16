@@ -48,9 +48,10 @@ export class QwenCodeProvider implements CLIProvider {
   buildInteractiveCommand(params: InteractiveCommandParams): string {
     // Its settings file of Tars's, again for this launch: the effort it runs
     // on now, the hooks and MCP servers as they are now, and in auto the tools
-    // it is not asked about (QWEN_AUTO_TOOLS). The terminal's
+    // it is not asked about (QWEN_AUTO_TOOLS). Written last, it carries all the
+    // file holds, its model's limits on an endpoint included. The terminal's
     // environment names the file (getPtyEnvVars).
-    if (params.agentId) writeQwenAgentSettings(params.agentId, { effort: params.effort, orchestratorMode: params.orchestratorMode === true, permissionMode: params.permissionMode });
+    if (params.agentId) writeQwenAgentSettings(params.agentId, { effort: params.effort, orchestratorMode: params.orchestratorMode === true, permissionMode: params.permissionMode, generation: endpointLaunchForAgent(params.agentId, 'qwen-code')?.given });
     let command = shellQuote(params.binaryPath);
     if (params.model) {
       if (!QWEN_MODEL_ID.test(params.model)) throw new Error('Invalid model name');
