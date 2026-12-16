@@ -15,7 +15,7 @@ import { writeFakeClis } from './fake-clis.mjs';
  * 1. A CLI Tars starts keeps its updater on, and opens on an update screen with "Update now" selected.
  * 2. A task Tars types into it while it starts (its orchestrator's message) is typed into that screen: its Enter takes
  *    "Update now", the CLI updates itself from the agent's terminal and exits, and the task never runs.
- * 3. Only some CLIs are covered: each CLI of the matrix but codex (#863's own spec, codex-update-menu.spec.ts) is here.
+ * 3. Only some CLIs are covered: each CLI of the matrix but codex (#913's own spec, codex-update-menu.spec.ts) is here.
  *
  * The CLIs of the matrix, as e2e/fake-clis.mjs stands in for them, each with a newer version out
  * (<home>/fake-update.json): a stand-in draws the screen unless the switch its real CLI reads is set

@@ -9,7 +9,7 @@ import * as path from 'node:path';
  *
  * Tars types tasks into its agents' terminals: text, then Enter. A CLI that draws an update screen at that moment
  * takes the task's Enter as its answer. It happened on 2026-12-11: a key typed into codex's update screen installed
- * a new codex into the shared global prefix of nvm. Codex is #863's (`-c check_for_update_on_startup=false` on its
+ * a new codex into the shared global prefix of nvm. Codex is #913's (`-c check_for_update_on_startup=false` on its
  * command line), and is not redone here. The others, and where each switch comes from
  * (reports/cli-autoupdate/SOURCES.md, read in each CLI's own source or docs):
  *   claude    DISABLE_AUTOUPDATER=1                        code.claude.com/docs/en/env-vars (already on main)
@@ -144,7 +144,7 @@ const WHERE: Record<string, string> = {
   amp: 'env, and its settings file of Tars\'s',
   gemini: 'a system settings file of Tars\'s',
   qwen: 'its settings file of Tars\'s (qwen-code.ts)',
-  codex: 'its command line (#863)',
+  codex: 'its command line (#913)',
   agy: 'env',
 };
 

@@ -35,7 +35,7 @@ import { app } from 'electron';
  *   environment variable %s" are in the strings of its binary, and on 1.5.27 "true" stopped it (that line logged, no
  *   check written) where "1" did not (the project's reports/antigravity/MEASURE.md). No config key or flag for it.
  * - qwen: general.enableAutoUpdate false, in the settings file of Tars's each agent runs with (services/qwen-code.ts).
- * - codex: `-c check_for_update_on_startup=false` on its command line (codex-provider.ts, #863).
+ * - codex: `-c check_for_update_on_startup=false` on its command line (codex-provider.ts, #913).
  */
 const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> = {
   claude: () => ({ DISABLE_AUTOUPDATER: '1' }),

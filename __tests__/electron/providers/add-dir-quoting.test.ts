@@ -118,6 +118,8 @@ function interactiveParams(homeDir: string) {
   fs.writeFileSync(systemPromptFile, 'be brief');
   return {
     binaryPath: 'tars_argv',
+    // The same agent under both homes: codex gets a folder of that agent's (its databases), under the data folder.
+    agentId: 'the-same-agent',
     prompt: "Rebase onto main; don't stop at the first failure",
     model: 'some-model',
     verbose: true,

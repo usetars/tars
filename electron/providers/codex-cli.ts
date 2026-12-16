@@ -3,9 +3,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { parse as parseToml } from 'smol-toml';
-import { cliEnv } from './cli-exec';
+import { cliFailureText } from './cli-exec';
 import { holdForQuit, probeCli } from '../core/version-probe';
 import { refuseWhileQuitting } from '../core/quit-state';
+import { resolveCliBinary, withPath } from '../platform';
+import { buildFullPath } from '../utils/path-builder';
 import { defaultShell } from '../utils/default-shell';
 import { trustsTooMuch } from '../utils/trust-too-much';
 import { updateSharedTextSync } from '../utils/shared-file';
@@ -23,6 +25,38 @@ export function codexHome(env: NodeJS.ProcessEnv = process.env, homeDir: string 
 }
 
 /**
+ * The environment codex is asked in: Tars's own, with the PATH an agent's terminal gets (buildFullPath, with `cliDirs`,
+ * the folders Settings names, which the caller reads: utils/cli-path-dirs.ts). Opened from the Dock, Tars has
+ * /usr/bin:/bin:/usr/sbin:/sbin, where a codex installed with npm, a script on `env node`, finds no node and answers
+ * nothing, while the agent's terminal runs it (the Audit on #913).
+ */
+function askedIn(cliDirs: string[]): NodeJS.ProcessEnv {
+  return withPath(process.env, buildFullPath(cliDirs), process.platform) as NodeJS.ProcessEnv;
+}
+
+/**
+ * The file a launch of `binaryPath` runs: a name alone, which is codex with no path in Settings, looked up on the PATH
+ * codex is asked on; on Windows, through npm's .cmd to the script it starts. The name itself when nothing has it.
+ */
+function codexFile(binaryPath: string, cliDirs: string[]): string {
+  const env = askedIn(cliDirs);
+  if (process.platform === 'win32') {
+    const found = resolveCliBinary(binaryPath, env, 'win32');
+    return found.ok ? found.prefixArgs[0] ?? found.file : binaryPath;
+  }
+  if (binaryPath.includes('/')) return binaryPath;
+  for (const dir of (env.PATH ?? '').split(':')) {
+    if (!dir) continue;
+    const file = path.join(dir, binaryPath);
+    try {
+      fs.accessSync(file, fs.constants.X_OK);
+      if (fs.statSync(file).isFile()) return file;
+    } catch { /* not in this folder */ }
+  }
+  return binaryPath;
+}
+
+/**
  * Whether codex is signed in in this home (the Audit's L7 on #465): its auth.json, where codex keeps a login by
  * default, else codex's own `codex login status` run on that home, which reads its keyring too (measured on 0.163:
  * exit 0 "Logged in using ChatGPT", exit 1 "Not logged in"). undefined when codex could not say: not there, hung past
@@ -30,11 +64,10 @@ export function codexHome(env: NodeJS.ProcessEnv = process.env, homeDir: string 
  * looked at for "Not logged in" only, never kept or logged. Run so that the quit ends it (probeCli, BAC-670), and
  * not started during the quit.
  */
-export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000): Promise<boolean | undefined> {
+export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<boolean | undefined> {
   if (fs.existsSync(path.join(home, 'auth.json'))) return true;
   try {
-    const env = { ...((cliEnv() as NodeJS.ProcessEnv | undefined) ?? process.env), CODEX_HOME: home };
-    const { code, stdout, stderr } = await probeCli(binaryPath, ['login', 'status'], env, timeoutMs, 'codex login status');
+    const { code, stdout, stderr } = await probeCli(binaryPath, ['login', 'status'], { ...askedIn(cliDirs), CODEX_HOME: home }, timeoutMs, 'codex login status');
     if (code === 0) return true;
     return code === 1 && /not logged in/i.test(`${stdout}${stderr}`) ? false : undefined;
   } catch {
@@ -132,10 +165,12 @@ export async function codexSignInGap(opts: {
   keyed: boolean;
   shellHome: () => Promise<string | undefined>;
   homeDir?: string;
+  /** The folders Settings adds to the CLIs' PATH, as the agent's terminal gets them. */
+  cliDirs?: string[];
   signedIn?: (binaryPath: string, home: string) => Promise<boolean | undefined>;
 }): Promise<string | undefined> {
   if (opts.keyed) return undefined;
-  const signedIn = opts.signedIn ?? codexSignedIn;
+  const signedIn = opts.signedIn ?? ((bin: string, home: string) => codexSignedIn(bin, home, undefined, opts.cliDirs));
   if ((await signedIn(opts.binaryPath, opts.home)) !== false) return undefined;
   const other = await opts.shellHome();
   if (!other || sameFolder(other, opts.home)) return undefined;
@@ -189,23 +224,32 @@ export function codexRolloutOf(sessionId: string, home: string = codexHome()): s
   return undefined;
 }
 
-/** The flags a codex `--help` lists. */
+/** The flags a codex `--help` lists: those at the head of a line, after a short form, never one a sentence names. */
 export function codexFlagsFromHelp(help: string): Set<string> {
-  return new Set(help.match(/--[a-z][a-z0-9-]*/g) ?? []);
+  return new Set([...help.matchAll(/^\s*(?:-[A-Za-z0-9],\s*)?(--[a-z][a-z0-9-]*)/gm)].map(m => m[1]));
 }
 
-/** The flags each codex binary listed, by binaryKey; and the asks of --help still running. */
+/** The flags each codex binary listed, by binaryKey; the asks of --help still running; why one last gave no answer. */
 const flagsByBinary = new Map<string, Set<string>>();
 const asking = new Map<string, Promise<Set<string> | undefined>>();
+const unanswered = new Map<string, string>();
+
+/** Says once, for one reason, that a codex gave no answer: what Tars hands it then is not what it would have. */
+function sayUnanswered(key: string, binaryPath: string, why: string): void {
+  if (unanswered.get(key) === why) return;
+  unanswered.set(key, why);
+  console.warn(`[codex] ${binaryPath} did not answer --help: ${why}. Its flags are not known, so it starts with the stable ones: `
+    + 'auto without its automatic review, and databases of its own in place of --no-daemon. It is asked again at the next launch');
+}
 
 /** A binary and its version, as its flags are kept: its real path, size and time of change, which an update changes. */
-function binaryKey(binaryPath: string): string {
+function binaryKey(binaryPath: string, cliDirs: string[]): string {
   try {
-    const real = fs.realpathSync(binaryPath);
+    const real = fs.realpathSync(codexFile(binaryPath, cliDirs));
     const stat = fs.statSync(real);
     return `${real}:${stat.size}:${stat.mtimeMs}`;
   } catch {
-    return binaryPath; // asked by its name: on the PATH, or not there at all
+    return binaryPath; // not there at all
   }
 }
 
@@ -214,22 +258,34 @@ function binaryKey(binaryPath: string): string {
  * read with execFileSync, it froze the window for as long as codex took). Kept per binary and version, and the asks
  * made while codex answers share that one codex. Waited for as long as it takes, to `timeoutMs`: under a heavy load (a
  * load average of 170, measured at #465's gate) a slow answer given up on at 2 s handed every launch of the run the
- * stable flags. undefined when codex could not answer (not there, failed, hung past its time, ended by the quit,
- * which ends it as it ends the version probes, BAC-670): that is not kept, and the next launch asks again.
+ * stable flags. undefined when codex could not answer (not there, failed, hung past its time, no flag in what it
+ * said, ended by the quit, which ends it as it ends the version probes, BAC-670): that is not kept, the log says why,
+ * and the next launch asks again.
  */
-export function readCodexFlags(binaryPath: string, timeoutMs = 10_000): Promise<Set<string> | undefined> {
-  const key = binaryKey(binaryPath);
+export function readCodexFlags(binaryPath: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<Set<string> | undefined> {
+  const key = binaryKey(binaryPath, cliDirs);
   const known = flagsByBinary.get(key);
   if (known) return Promise.resolve(known);
   let ask = asking.get(key);
   if (!ask) {
-    ask = probeCli(binaryPath, ['--help'], (cliEnv() as NodeJS.ProcessEnv | undefined) ?? process.env, timeoutMs, 'codex --help')
-      .then(({ code, stdout }) => {
-        if (code !== 0) return undefined;
+    ask = probeCli(binaryPath, ['--help'], askedIn(cliDirs), timeoutMs, 'codex --help')
+      .then(({ code, signal, stdout, stderr }) => {
+        if (code !== 0) {
+          sayUnanswered(key, binaryPath, stderr.trim().split('\n')[0] || (signal ? `it was ended by ${signal}` : `it exited with ${code}`));
+          return undefined;
+        }
         const flags = codexFlagsFromHelp(stdout);
+        if (flags.size === 0) {
+          sayUnanswered(key, binaryPath, 'it named no flag');
+          return undefined;
+        }
         flagsByBinary.set(key, flags);
+        unanswered.delete(key);
         return flags;
-      }, () => undefined)
+      }, (err: unknown) => {
+        sayUnanswered(key, binaryPath, cliFailureText(err));
+        return undefined;
+      })
       .finally(() => asking.delete(key));
     asking.set(key, ask);
   }
@@ -246,18 +302,18 @@ export function codexSqliteHomeArg(dir: string): string {
 }
 
 /**
- * Whether the codex at `binaryPath` has a flag, from the answer readCodexFlags kept for it (only auto needs one): never
+ * Whether the codex at `binaryPath` has a flag, from the answer readCodexFlags kept for it: never
  * codex run on the main thread. A launch reads the flags before it builds its line (CodexProvider.prepareLaunch); a
  * line built without that answer, or for a codex that could not answer, has the stable flags only, and the flags are
  * read for the next.
  */
-export function codexAccepts(binaryPath: string): (flag: string) => boolean {
+export function codexAccepts(binaryPath: string, cliDirs: string[] = []): (flag: string) => boolean {
   let known: Set<string> | undefined;
   return (flag: string) => {
     if (!known) {
-      known = flagsByBinary.get(binaryKey(binaryPath));
+      known = flagsByBinary.get(binaryKey(binaryPath, cliDirs));
       if (!known) {
-        void readCodexFlags(binaryPath);
+        void readCodexFlags(binaryPath, undefined, cliDirs);
         known = new Set();
       }
     }

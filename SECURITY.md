@@ -1386,6 +1386,31 @@ the folder being pruned loses nothing but codex's own goals and logs. Codex
 0.163 ignores a configuration key it does not know; an older codex, which has
 no queue, could not be run on this machine to check.
 
+An orchestrator keeps the shared databases, and since 2.0.8 its codex, like a
+worker's, starts with `--no-daemon` where it lists that flag. Measured on
+0.163.0 without it: an orchestrator that joined the shared server had its shell
+commands run there, as children of the codex agent whose terminal started it, in
+that agent's environment, its id in Tars among it, and they went on once the
+orchestrator was stopped. codex 0.163.0 keeps a session whose line has a `-c`, but
+for a few feature switches, out of that server: it neither starts one nor looks for
+one (`config_exclusion`, `codex-rs/tui/src/daemon_startup.rs`). Every line has one
+since 2.0.8 (the update check's). Another version may change that rule, so the flag
+says it outright. The queue is another matter, and is left as it was: an
+orchestrator's codex still reads the shared one.
+
+**When `--no-daemon` is not passed.** An unknown flag stops codex from starting,
+so it goes only to a codex that answered `--help` and lists it. Not to one that
+does not list it, could not be run, or gave no answer in ten seconds. Tars asks on
+the PATH the agents' terminals get, which is not its own when it is opened from
+the Dock; a node that only an rc file puts on the PATH (fnm, volta, mise) is still
+missed. An orchestrator's codex then starts on databases of its own, as a
+worker's always does, with or without the flag. By the same rule of codex 0.163.0
+it stays out of the shared server, so nothing of it runs under another agent's
+identity, and a stop ends it. Measured so with that server running, for a worker's
+line, which has the same option; and for an orchestrator's that had no answer, with
+no such server there. What it loses for that run is the shared queue; its
+conversations are kept. The log names the codex and says why it did not answer.
+
 **Qwen Code.** Its default takes a message from a session in the same review
 class without review: between two sessions in yolo, measured. With
 cross-session messaging off, the worker's session lists itself with no inbox at
