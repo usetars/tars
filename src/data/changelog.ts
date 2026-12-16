@@ -7,6 +7,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 65,
+    version: '2.0.8',
+    date: '2026-12-16',
+    updates: [
+      'Codex agents start and stop as they should: a codex worker no longer exits as it starts, its task typed into the bare shell, because codex refused a setting Tars gave it for a Telegram server its config.toml does not have; and stopping or restarting an orchestrator on codex ends what it was doing, where its commands ran on in a background server codex shares between agents, under another agent\'s name. Measured on codex 0.163.',
+      'A codex agent no longer opens on codex\'s update menu, where the Enter of a message typed into its terminal started a global npm install from the agent\'s terminal. Tars turns codex\'s update check off for the runs it starts, never in your own codex settings: updating codex stays yours, from your own terminal.',
+    ],
+  },
+  {
     id: 64,
     version: '2.0.7',
     date: '2026-12-08',

@@ -1313,6 +1313,13 @@ the folder being pruned loses nothing but codex's own goals and logs. Codex
 0.163 ignores a configuration key it does not know; an older codex, which has
 no queue, could not be run on this machine to check.
 
+Since 2.0.8 Tars starts every codex, an orchestrator's too, with
+`--no-daemon`. Measured on 0.163.0: an orchestrator that joined the shared
+server had its shell commands run there, as children of the codex agent whose
+terminal started it, in that agent's environment, its id in Tars among it, and
+they went on once the orchestrator was stopped. The queue is another matter,
+and is left as it was: an orchestrator's codex still reads the shared one.
+
 **Qwen Code.** Its default takes a message from a session in the same review
 class without review: between two sessions in yolo, measured. With
 cross-session messaging off, the worker's session lists itself with no inbox at
