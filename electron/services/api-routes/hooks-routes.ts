@@ -19,6 +19,11 @@ import { hasOrchestratorPowers } from '../../core/agent-role';
 import { slotTurnEnded } from '../heavy-slot-runtime';
 import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
 import { terminalIsTheCli } from '../../core/agent-pty';
+import { QWEN_PROVIDER_ID } from '../qwen-code';
+
+/** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
+const turnIsOver = (agent: AgentStatus): boolean => agent.status === 'idle' || agent.status === 'completed' || agent.status === 'error'
+  || (agent.status === 'waiting' && agent.waitingReason === 'idle');
 
 /**
  * The four shell hooks whose posts the state mod makes instead, for a session
@@ -490,6 +495,15 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // settles it. This is that something.
       const ptyProcess = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
       if (ptyProcess) noteSubmitted(ptyProcess);
+    }
+
+    // Qwen Code goes on using tools once its turn is over (its automatic memory, measured on 0.25.2): the hook after each
+    // says `running`, no Stop follows, and the agent read as at work for good, its next task never typed in. So only the
+    // start of a turn ends its rest. Claude Code is left as it is: its background work can go on with no new prompt, and
+    // this post may be the only word of it.
+    if (status === 'running' && event !== 'UserPromptSubmit' && agent.provider === QWEN_PROVIDER_ID && turnIsOver(agent)) {
+      sendJson({ success: true, agent: { id: agent.id, status: agent.status } });
+      return;
     }
 
     const oldStatus = agent.status;

@@ -275,7 +275,8 @@ function administratorSettings(file: string): Record<string, unknown> | null {
  * The settings file of Tars's one agent runs with, its path for
  * QWEN_CODE_SYSTEM_SETTINGS_PATH: the hooks, Tars's MCP servers, the agent's
  * effort, qwen's own updater off (Tars updates it once for the fleet,
- * cli-updater.ts), its follow-up suggestions and its usage statistics off. No token and no key: the
+ * cli-updater.ts), its follow-up suggestions, its automatic memory and its
+ * usage statistics off. No token and no key: the
  * identity and the key are in the terminal's environment.
  *
  * That variable names qwen's system settings slot, which an administrator's
@@ -317,6 +318,9 @@ export function writeQwenAgentSettings(
     ...(permissions ? { permissions } : {}),
     ...(Object.keys(model).length ? { model } : {}),
     general: { enableAutoUpdate: false },
+    // Its automatic memory, on by default in 0.25.2: after a turn it goes on with requests and tools of its own (a rested
+    // agent read as at work, QA 16/12), and what it keeps is read by every project (measured 28/11).
+    memory: { enableManagedAutoMemory: false, enableManagedAutoDream: false },
     // Its usage statistics, on by default in 0.25.2: each session told its maker the name of its model, a private one
     // on an address of the user's (the Audit, 16/12). QWEN_USAGE_STATISTICS_ENABLED goes before this setting: the
     // terminal gets it with the same value (qwenStatisticsFlag).
