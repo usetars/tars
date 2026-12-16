@@ -1,12 +1,14 @@
 'use client';
 
-import LoadWindowPage from '@/components/LoadWindow';
+import { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 
-/** The Load window's own route; the new interface opens it as a card of More (`Shell · Load window card · *`). */
+/**
+ * 2.0.8 has no Load window page (the owner, 01/12): its address goes to the Dashboard, so that nothing leads to
+ * `components/LoadWindow`. The route itself stays, the main process listing it among the app's (health/pages.ts).
+ */
 export default function LoadWindow() {
-  return (
-    <div className="h-[calc(100vh-44px)] flex flex-col">
-      <LoadWindowPage />
-    </div>
-  );
+  const router = useRouter();
+  useEffect(() => { router.replace('/'); }, [router]);
+  return null;
 }
