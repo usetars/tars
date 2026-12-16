@@ -367,7 +367,7 @@ export function teamSection(agent: AgentStatus): string {
               (a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
               (a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
   const lines: string[] = [];
-  if (agent.savedPrompt) lines.push(`## Your role`, agent.savedPrompt, ``);
+  lines.push(...roleLines(agent));
   lines.push(`## Your team (project ${agent.projectPath})`);
   lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
   if (isOrchestrator) {
@@ -388,6 +388,11 @@ export function teamSection(agent: AgentStatus): string {
     );
   }
   return lines.join('\n');
+}
+
+/** The role the owner wrote for the agent, under its heading, or nothing. */
+function roleLines(agent: AgentStatus): string[] {
+  return agent.savedPrompt ? [`## Your role`, agent.savedPrompt, ``] : [];
 }
 
 /** A free text on its line: as it is when it holds nothing that could end it, else quoted (envelopeValue). */
@@ -436,9 +441,9 @@ export function identityLine(agent: AgentStatus): string {
  */
 export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, opts: { identity?: boolean } = {}): string {
   if (!needsPromptInjection(providerConfigDir)) return '';
-  // Whoever leads starts with its team, as a claude session does from its bootstrap.
-  const team = hasOrchestratorPowers(agent) ? `${teamSection(agent)}\n\n` : '';
-  const section = `${team}${agentGuideSection(agent)}`;
+  // Whoever leads starts with its role and its team, as a claude session does from its bootstrap; a worker, with its role.
+  const own = hasOrchestratorPowers(agent) ? `${teamSection(agent)}\n\n` : roleLines(agent).map(line => `${line}\n`).join('');
+  const section = `${own}${agentGuideSection(agent)}`;
   const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
   // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
   notePromptInjection(agent.id, 'guide', guide);
