@@ -14,7 +14,8 @@ import { getProvider } from '../../electron/providers';
  * output cap, two optional fields the owner sets in the window, passed through each harness's own knob. Measured on
  * 27/11 (reports of trace-c2, fenced real binaries): codex 0.163 takes `-c model_context_window` and
  * `-c model_max_output_tokens`, and for a model it does not know assumes 258,400 tokens; Qwen Code 0.25.2 takes
- * `model.generationConfig.contextWindowSize` and `samplingParams.max_tokens` in its settings file, and assumes 200,000.
+ * `model.generationConfig.contextWindowSize` in its settings file, and assumes 200,000; its output cap goes by
+ * QWEN_CODE_MAX_OUTPUT_TOKENS since 16/12 (L11).
  * Pi's models.json (`contextWindow`, `maxTokens`) and opencode's model `limit` (`context`, `output`) are from the docs.
  * Both measured harnesses compact on their own: `autoCompaction` is `on` for them, null where not measured.
  *
@@ -35,6 +36,8 @@ import { getProvider } from '../../electron/providers';
  * L10. (The Audit's M1 on 2.0.8, 16/12, written before its code.) Qwen Code's settings file is written twice at each
  *     launch, for the terminal's environment and then for the command: the second writing loses the limits, and Qwen
  *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
+ * L11. (QA, 16/12, on a real model, written before its code.) The cap goes in Qwen Code's `samplingParams`, with which
+ *     0.25.2 sends no effort; or it is given to nobody; or an endpoint with no cap sets the variable, over the user's.
  */
 
 const NOW = '2026-11-27T12:00:00.000Z';
@@ -109,7 +112,7 @@ describe('what each harness is given', () => {
     try {
       const system = path.join(dir, 'none.json');
       const withLimits = JSON.parse(fs.readFileSync(writeQwenAgentSettings('a1', { generation: l.given, systemFile: system }, dir), 'utf8'));
-      expect(withLimits.model.generationConfig).toEqual({ contextWindowSize: 65_536, samplingParams: { max_tokens: 16_384 } });
+      expect(withLimits.model.generationConfig).toEqual({ contextWindowSize: 65_536 });
       const plain = JSON.parse(fs.readFileSync(writeQwenAgentSettings('a2', { effort: 'high', systemFile: system }, dir), 'utf8'));
       expect(plain.model).toEqual({ reasoningEffort: 'high' });
       const both = JSON.parse(fs.readFileSync(writeQwenAgentSettings('a3', { effort: 'high', generation: { contextWindow: 65_536, outputCap: null, autoCompaction: 'on' }, systemFile: system }, dir), 'utf8'));
@@ -117,6 +120,12 @@ describe('what each harness is given', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('L11: Qwen Code gets its output cap in its environment, never beside its effort', () => {
+    const l = endpointLaunchFor('qwen-code', { proxyBase: PROXY, model: 'open-coder', contextWindow: 65_536, maxOutputTokens: 16_384 })!;
+    expect(l.env).toEqual({ OPENAI_BASE_URL: PROXY, OPENAI_MODEL: 'open-coder', QWEN_CODE_MAX_OUTPUT_TOKENS: '16384' });
+    expect(endpointLaunchFor('qwen-code', { proxyBase: PROXY, model: 'open-coder', contextWindow: 65_536 })!.env).not.toHaveProperty('QWEN_CODE_MAX_OUTPUT_TOKENS');
   });
 
   it('L10: Qwen Code keeps them through a whole launch, whose command is built last', () => {
@@ -127,10 +136,11 @@ describe('what each harness is given', () => {
     const qwen = getProvider('qwen-code');
     const modelAfterLaunch = (id: string) => {
       const env = qwen.getPtyEnvVars(id, '/p', [], settings, { model: 'open-coder', effort: 'high' });
+      expect(env.QWEN_CODE_MAX_OUTPUT_TOKENS, id).toBe(id === 'limits-1' ? '16384' : undefined);
       qwen.buildInteractiveCommand({ agentId: id, binaryPath: '/opt/qwen', prompt: '', model: 'open-coder', effort: 'high', permissionMode: 'auto' });
       return JSON.parse(fs.readFileSync(env.QWEN_CODE_SYSTEM_SETTINGS_PATH, 'utf8')).model;
     };
-    expect(modelAfterLaunch('limits-1')).toEqual({ reasoningEffort: 'high', generationConfig: { contextWindowSize: 65_536, samplingParams: { max_tokens: 16_384 } } });
+    expect(modelAfterLaunch('limits-1')).toEqual({ reasoningEffort: 'high', generationConfig: { contextWindowSize: 65_536 } });
     expect(modelAfterLaunch('limits-2')).toEqual({ reasoningEffort: 'high' });
   });
 
