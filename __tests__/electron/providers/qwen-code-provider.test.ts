@@ -258,6 +258,19 @@ describe('the qwen-code provider', () => {
     expect(fs.readdirSync(path.join(home(), '.qwen'))).toEqual(['settings.json']);
   });
 
+  it('Q7b. the mode a launch asks for is the one its settings file is written for, and no statistics', async () => {
+    await provider().registerMcpServer('claude-mgr-orchestrator', '/usr/bin/node', ['/app/mcp-orchestrator/dist/bundle.js']);
+    const allowed = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8')).permissions?.allow;
+    // The terminal's environment first, then the command, as every launch does.
+    const env = provider().getPtyEnvVars('m1', '/p', [], {} as AppSettings, {});
+    expect(env.QWEN_USAGE_STATISTICS_ENABLED).toBe('false');
+    const file = env.QWEN_CODE_SYSTEM_SETTINGS_PATH;
+    provider().buildInteractiveCommand({ ...base, agentId: 'm1', permissionMode: 'auto' });
+    expect(allowed(file)).toContain('mcp__claude-mgr-orchestrator__delegate_task');
+    provider().buildInteractiveCommand({ ...base, agentId: 'm1', permissionMode: 'normal' });
+    expect(allowed(file)).toBeUndefined();
+  });
+
   it('Q8. registering and removing an MCP server never touches ~/.qwen', async () => {
     await provider().registerMcpServer('x-server', '/usr/bin/node', ['/x.js']);
     expect(provider().isMcpServerRegistered('x-server', '/x.js')).toBe(true);

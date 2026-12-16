@@ -42,9 +42,16 @@ import * as path from 'node:path';
  *      session takes for a turn of its own, and which the endpoint is billed for.
  *      Tars's file turns `ui.enableFollowupSuggestions` off; an administrator's
  *      value still wins (A2).
+ *  A10. (The Audit, 16/12, written before its code.) Qwen's usage statistics stay on, its default in 0.25.2: each
+ *      session sends its maker the name of its model, a private one on an address of the user's. Tars's file turns
+ *      `privacy.usageStatisticsEnabled` off, never the user's own; an administrator's value still wins (A2).
+ *      QWEN_USAGE_STATISTICS_ENABLED, which qwen reads before the setting, says otherwise.
+ *  A11. (The same.) An agent in auto is given its rules (qwen-code-auto-tools.test.ts) over an administrator's: their
+ *      allow list is widened, their deny or ask is lost, or the server they set under the name of one of Tars's is
+ *      used without being asked.
  */
 
-import { qwenSystemSettingsFile, writeQwenAgentSettings, saveQwenHooks, setQwenMcpServer, underAdministrator } from '../../../electron/services/qwen-code';
+import { qwenStatisticsFlag, qwenSystemSettingsFile, writeQwenAgentSettings, saveQwenHooks, setQwenMcpServer, underAdministrator } from '../../../electron/services/qwen-code';
 
 let dataDir: string;
 let admin: string;
@@ -119,10 +126,10 @@ describe('an agent of Qwen Code, and the administrator\'s system settings', () =
     const s = read(writeQwenAgentSettings('a1', { effort: 'low', systemFile: admin }, dataDir));
     // `agents`: a worker's cross-session messaging off, since 2026-11-27 (worker-peer-channels.test.ts, 11).
     // `ui`: follow-up suggestions off (the Audit's M2 on #687).
-    expect(Object.keys(s).sort()).toEqual(['agents', 'general', 'hooks', 'mcpServers', 'model', 'ui']);
+    expect(Object.keys(s).sort()).toEqual(['agents', 'general', 'hooks', 'mcpServers', 'model', 'privacy', 'ui']);
     expect(s.general).toEqual({ enableAutoUpdate: false });
     const orchestrator = read(writeQwenAgentSettings('o1', { effort: 'low', systemFile: admin, orchestratorMode: true }, dataDir));
-    expect(Object.keys(orchestrator).sort()).toEqual(['general', 'hooks', 'mcpServers', 'model', 'ui']);
+    expect(Object.keys(orchestrator).sort()).toEqual(['general', 'hooks', 'mcpServers', 'model', 'privacy', 'ui']);
     expect(Object.keys(s.mcpServers)).toEqual(['claude-mgr-orchestrator']);
   });
 
@@ -130,6 +137,32 @@ describe('an agent of Qwen Code, and the administrator\'s system settings', () =
     expect(read(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir)).ui).toEqual({ enableFollowupSuggestions: false });
     write(admin, { ui: { enableFollowupSuggestions: true, theme: 'Dark' } });
     expect(read(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir)).ui).toEqual({ enableFollowupSuggestions: true, theme: 'Dark' });
+  });
+
+  it('A10. turns Qwen\'s usage statistics off, an administrator\'s value still winning', () => {
+    for (const orchestratorMode of [true, false]) {
+      expect(read(writeQwenAgentSettings('a1', { systemFile: admin, orchestratorMode }, dataDir)).privacy).toEqual({ usageStatisticsEnabled: false });
+    }
+    write(admin, { privacy: { usageStatisticsEnabled: true } });
+    expect(read(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir)).privacy).toEqual({ usageStatisticsEnabled: true });
+  });
+
+  it('A10. gives the terminal the variable qwen reads first, with the same value', () => {
+    expect(qwenStatisticsFlag(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir))).toBe('false');
+    write(admin, { privacy: { usageStatisticsEnabled: true } });
+    expect(qwenStatisticsFlag(writeQwenAgentSettings('a1', { systemFile: admin }, dataDir))).toBe('true');
+    expect(qwenStatisticsFlag(path.join(dataDir, 'none.json'))).toBe('false');
+  });
+
+  it('A11. in auto, an administrator\'s rules are theirs: no list widened, no refusal lost, no server of theirs let through', () => {
+    const inAuto = () => read(writeQwenAgentSettings('a1', { systemFile: admin, permissionMode: 'auto' }, dataDir)).permissions;
+    write(admin, { permissions: { allow: ['read_file'], ask: ['mcp__claude-mgr-orchestrator__stop_agent'], deny: ['mcp__claude-mgr-orchestrator__delegate_task'] } });
+    expect(inAuto()).toEqual({ allow: ['read_file'], ask: ['mcp__claude-mgr-orchestrator__stop_agent'], deny: ['mcp__claude-mgr-orchestrator__delegate_task'] });
+    write(admin, { permissions: { deny: ['mcp__claude-mgr-orchestrator__delegate_task'] } });
+    expect(inAuto().deny).toEqual(['mcp__claude-mgr-orchestrator__delegate_task']);
+    expect(inAuto().allow).toContain('mcp__claude-mgr-orchestrator__list_agents');
+    write(admin, ADMIN);
+    expect(inAuto()).toEqual({ ...ADMIN.permissions, allow: [] });
   });
 
   it('A8. joins hooks and nothing else: an administrator\'s list is never widened by Tars\'s', () => {
