@@ -63,11 +63,11 @@ export class CodexProvider implements CLIProvider {
   }
 
   /**
-   * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts): in auto
-   * only, the one mode whose flag depends on them.
+   * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts), in every
+   * mode since every line may carry `--no-daemon` (below); kept per binary and version, so codex is asked once.
    */
-  async prepareLaunch(binaryPath: string, permissionMode?: string): Promise<void> {
-    if (permissionMode === 'auto') await readCodexFlags(binaryPath);
+  async prepareLaunch(binaryPath: string): Promise<void> {
+    await readCodexFlags(binaryPath);
   }
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
@@ -103,8 +103,16 @@ export class CodexProvider implements CLIProvider {
 
     // The mode in flags the installed codex has: 0.163 refuses --full-auto, and
     // every agent in auto or bypass died at launch on it (codex-cli.ts).
-    const permission = codexPermissionArgs(params.permissionMode, codexAccepts(params.binaryPath));
+    const accepts = codexAccepts(params.binaryPath);
+    const permission = codexPermissionArgs(params.permissionMode, accepts);
     if (permission.length) command += ` ${permission.join(' ')}`;
+
+    // The turns in this terminal, not in codex's shared background server, which the first codex of a CODEX_HOME
+    // starts and the next ones join: a stop ended the terminal and the turn went on in that other agent's server, its
+    // shell calls in that agent's environment (measured on 0.163.0 for an orchestrator; a worker, on databases of its
+    // own below, does not join it). codex-commands.test.ts 9. Only where the installed codex lists the flag: an
+    // unknown one is exit 2.
+    if (accepts('--no-daemon')) command += ' --no-daemon';
 
     // A worker's codex starts without the orchestrator's own servers, Telegram and X (services/mcp-roles.ts):
     // `-c mcp_servers.<name>.enabled=false`, this run only (measured on 0.163, `codex mcp list` says disabled).
