@@ -68,6 +68,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { provisionAccountDir, accountDirProblem, claudeCredentialOverrides, projectsProblem, SHARED_ENTRIES } from '../../../electron/services/claude-accounts/provision';
+import { DATA_DIR } from '../../../electron/constants';
 
 let home: string;
 let claudeDir: string;
@@ -377,6 +378,15 @@ describe.skipIf(claudeAccountsNotPorted())(".claude.json, the account's own", ()
     const after = readJson(file).projects as Record<string, Record<string, unknown>>;
     expect(after['/work/other']).toEqual({ hasTrustDialogAccepted: true });
     expect(after['/work/app'].lastSessionId).toBe('mine');
+  });
+
+  // 2.0.7: every agent is handed ~/.tars with --add-dir, and Claude Code asks about a folder its own .claude.json does
+  // not trust, at every start: trusted in account 1 alone, the question came back on each other account.
+  it('copies the trust of ~/.tars, which every agent is handed, with or without a project', () => {
+    const entry = { hasTrustDialogAccepted: true };
+    fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ projects: { [DATA_DIR]: entry, '/work/other': entry } }));
+    provisionAccountDir(dir, home);
+    expect(readJson(path.join(dir, '.claude.json')).projects).toEqual({ [DATA_DIR]: entry });
   });
 
   it("keeps every key of the account's own it does not mirror, and follows a removed server", () => {

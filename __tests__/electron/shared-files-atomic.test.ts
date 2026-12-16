@@ -78,6 +78,7 @@ type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
 import { ensureProjectTrusted } from '../../electron/core/agent-manager';
+import { trustSpellings } from '../../electron/utils/trust-too-much';
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../electron/handlers/ipc-handlers';
 import { registerMcpConfigHandlers } from '../../electron/handlers/mcp-config-handlers';
 import { ClaudeProvider } from '../../electron/providers/claude-provider';
@@ -85,7 +86,7 @@ import { getAllProviders } from '../../electron/providers';
 import { setupMemoryBackends, setupOrchestratorSetupHandler, setupOrchestratorRemoveHandler } from '../../electron/services/mcp-orchestrator';
 import { enableStatusLine, disableStatusLine } from '../../electron/utils/statusline';
 import { nodeHookCommand } from '../../electron/utils/hook-command';
-import { KANBAN_FILE, dataPath } from '../../electron/constants';
+import { DATA_DIR, KANBAN_FILE, dataPath } from '../../electron/constants';
 import type { AppSettings } from '../../electron/types';
 import { cannotSymlink } from '../setup/symlink-privilege';
 
@@ -257,7 +258,10 @@ describe('~/.claude.json, through ensureProjectTrusted', () => {
   });
 
   it('writes nothing when the project is already trusted', async () => {
-    claudeConfig();
+    const config = claudeConfig();
+    // And ~/.tars with it, which every launch trusts too.
+    const handed = Object.fromEntries(trustSpellings(DATA_DIR).map(dir => [dir, { hasTrustDialogAccepted: true }]));
+    fs.writeFileSync(claudeJson(), JSON.stringify({ ...config, projects: { ...config.projects, ...handed } }, null, 2));
     const before = fs.statSync(claudeJson());
 
     const writes = await writesUnder(home(), () => ensureProjectTrusted('/work/project-3'));

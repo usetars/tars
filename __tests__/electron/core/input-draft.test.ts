@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  confirmStarted,
   confirmSubmitted,
   emptyDraft,
   feedDraft,
@@ -124,7 +125,7 @@ describe('the draft model gives up rather than guess', () => {
 
   it('hedges on Enter after a slash, which may have opened a dialog rather than submitted', () => {
     const after = feedDraft(type('/model'), '\r');
-    expect(after).toEqual({ text: '', cursor: 0, state: 'pending' });
+    expect(after).toEqual({ text: '', cursor: 0, state: 'pending', command: true });
     // And keeps following: the keys since are on top of an empty field either way.
     expect(feedDraft(after, 'abc').text).toBe('abc');
     // The hook that says a prompt was submitted is what settles it.
@@ -152,6 +153,49 @@ describe('the draft model gives up rather than guess', () => {
   it('takes the hook as proof on its own, for a submission no Enter of ours explains', () => {
     const lost = feedDraft(type('salut'), '\t');
     expect(confirmSubmitted(lost)).toEqual({ text: '', cursor: 0, state: 'known' });
+  });
+});
+
+/**
+ * The start of a session (2.0.7): a question the CLI asked before it took the arrow and the Enter, and left a doubt
+ * no submission would ever settle. How it fails, written before the code:
+ * - the doubt of that Enter outlives the start, and every message waits for good;
+ * - what was typed since that Enter, the person's draft, is dropped from the model, and a message goes in behind it;
+ * - a field with a key that could not be followed since is called empty, and a message goes in behind a draft;
+ * - an Enter on a `/` line is settled too, while the panel it opened is still up;
+ * - a field already known is changed.
+ */
+describe('the start of a session', () => {
+  const answered = () => feedDraft(feedDraft(emptyDraft(), '\x1b[B'), '\r');
+
+  it('settles the Enter that answered a question asked before it', () => {
+    expect(answered().state).toBe('pending');
+    expect(confirmStarted(answered())).toEqual({ text: '', cursor: 0, state: 'known' });
+  });
+
+  it('keeps what was typed since that Enter, as a draft', () => {
+    expect(confirmStarted(feedDraft(answered(), 'la suite'))).toEqual({ text: 'la suite', cursor: 8, state: 'known' });
+  });
+
+  it('never calls empty a field with a key it could not follow', () => {
+    const lost = feedDraft(feedDraft(answered(), 'la suite'), '\t');
+    expect(lost.state).toBe('unknown');
+    expect(confirmStarted(lost)).toEqual(lost);
+  });
+
+  it('leaves the doubt of a command, whose panel may still be up, however it was completed', () => {
+    for (const command of [feedDraft(type('/model'), '\r'), feedDraft(feedDraft(type('/mo'), '\t'), '\r')]) {
+      expect(command.state).toBe('pending');
+      expect(confirmStarted(command).state).toBe('pending');
+      expect(confirmStarted(feedDraft(command, 'abc')).state).toBe('pending');
+      // A later Enter on a line that is no command is not that command's: `/exit`, then the CLI started again by hand.
+      expect(confirmStarted(feedDraft(feedDraft(command, 'claude'), '\r')).state).toBe('known');
+    }
+  });
+
+  it('changes nothing in a field already known', () => {
+    expect(confirmStarted(type('salut'))).toEqual(type('salut'));
+    expect(confirmStarted(emptyDraft())).toEqual(emptyDraft());
   });
 });
 
