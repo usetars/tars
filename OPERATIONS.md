@@ -896,6 +896,25 @@ npm run release -- --dry-run   # the checks, the artifacts of this version if bu
 npm run release                # the release
 ```
 
+**In two steps, when the signed build itself is to be tried before anyone gets it:**
+
+```bash
+npm run release -- --build-only      # steps 1 to 4 below: built, signed, notarized and checked, published nowhere
+npm run release -- --publish-built   # that very build published: steps 1, 3 and 4 again, then 5 to 9
+```
+
+- `--build-only` writes `release/Tars-<version>-built.json` beside the build once every check has passed: the commit
+  built, the team that signed, and the sha256 of the dmg, the zip and `latest-mac.yml`. The app to try is
+  `release/mac-arm64/Tars.app`, or the one in the dmg.
+- `--publish-built` never builds, signs or asks the keychain for the signing identity. It refuses when `HEAD` is not
+  `origin/main` or not the commit built, when one of the three files is not the one recorded, and when the version is
+  on GitHub already.
+- **Nothing is merged into `main` between the two**: the build would no longer be what `main` holds, and it is made
+  again. The Windows half comes after the publication, from the same commit, so `main` waits for it too.
+- A build that fails a check leaves no record. `--build-only` again, or `npm run release`, writes over a build of the
+  same version that was never published.
+- One option at a time. An unknown one is refused, and nothing starts.
+
 Between two releases, `release/` of the main checkout holds the last release's build, its
 `latest-mac.yml` included. The dry run says so and checks the artifacts only once `release/` holds
 a build of the version being released.
@@ -931,7 +950,8 @@ a build of the version being released.
    `better-sqlite3` and `node-pty` alone, since library validation signs every binary with the Team ID.
    `build.files` keeps next's `@next/swc-*`, `sharp` and `@img/sharp-*` out (only the build scripts
    use sharp). A difference stops the release;
-4. writes the notes from that changelog entry, with the footer saying the dmg and the zip are
+4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
+   published (2.0.7 went out inside 2.0.8): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
 5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
    built (`--target`), as the latest release;

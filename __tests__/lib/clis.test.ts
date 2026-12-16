@@ -21,7 +21,7 @@ describe('one list of CLIs (1, 2, 3)', () => {
   it('names the nine CLIs Tars drives or will, then the three to come, each under its own command', () => {
     expect(CLIS.map((c) => [c.name, c.command, !!c.soon])).toEqual([
       ['Claude Code', 'claude', false], ['Codex', 'codex', false], ['Qwen Code', 'qwen', false], ['Gemini CLI', 'gemini', false],
-      ['Antigravity CLI', 'agy', false], ['Grok CLI', 'grok', false], ['OpenCode', 'opencode', false], ['Pi', 'pi', false], ['Amp', 'amp', false],
+      ['Antigravity CLI (preview)', 'agy', false], ['Grok CLI', 'grok', false], ['OpenCode', 'opencode', false], ['Pi', 'pi', false], ['Amp', 'amp', false],
       ['oh-my-pi', 'omp', true], ['Cline CLI', 'cline', true], ['Kilo CLI', 'kilo', true],
     ]);
   });

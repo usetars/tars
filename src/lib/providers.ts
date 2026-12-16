@@ -120,7 +120,8 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
   },
   {
     id: 'antigravity',
-    label: 'Antigravity',
+    // Not tried in a team with a Google account yet: the name says it is a preview (16/12).
+    label: 'Antigravity (preview)',
     // Google's Antigravity CLI (agy). No vector mark in the tree: a lettered badge, teal as the CLIs with no brand
     // colour of their own (Amp's rule above).
     icon: { type: 'text', content: 'AG' },
