@@ -3,11 +3,13 @@
 // The twin of first-task-after-a-startup-question.spec.ts on the real Claude Code, whose question it is: in a home it
 // never saw, it asks "Adding a new directory" about each folder handed with --add-dir that its ~/.claude.json does
 // not trust, before its session. No account: an invented key against the fake Messages API.
-// Two workers, started from the window with no task, then each handed one by its orchestrator (run-task):
+// Three workers, started from the window, then each handed a task by its orchestrator (run-task):
 // 1. `fresh`, handed Tars's own folder alone: nothing is asked. Red before the fix: ~/.tars is asked about.
 // 2. `asked`, with a secondary project: the question is answered in its panel, with an arrow and Enter.
-// Asserted for both: the task reaches the model. Red before the fix: neither task ever does.
-// Its artefact: values.json (the screens, the requests), screenshots, main.log.
+// 3. `back`, the same, which had a first turn: Tars quits and starts again, its conversation is resumed, and the
+//    question is asked and answered again (its answer holds for one session).
+// Asserted for each: the task reaches the model. Red before the fix: none ever does.
+// Its artefact: values.json (the screens, the field as Tars has it after each step), screenshots, main.log.
 import { test, expect, _electron as electron } from '@playwright/test';
 import type { ElectronApplication } from '@playwright/test';
 import { spawn } from 'child_process';
@@ -30,7 +32,7 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 for (const newInterface of [false, true]) {
   test(`the real claude takes its first task after the question it asked at its start (${newInterface ? 'new' : 'classic'} interface)`, async () => {
     test.skip(process.env.E2E_LIVE !== '1' || !CLAUDE, 'live: E2E_LIVE=1 and E2E_CLAUDE');
-    test.setTimeout(6 * 60_000);
+    test.setTimeout(10 * 60_000);
     const OUT = test.info().outputPath();
     fs.mkdirSync(OUT, { recursive: true });
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-first-task-'));
@@ -49,6 +51,7 @@ for (const newInterface of [false, true]) {
     });
     fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
       agent('lead', 'Lead', 'orchestrator'), agent('fresh', 'Fresh', 'worker'), agent('asked', 'Asked', 'worker', { secondaryProjectPath: other }),
+      agent('back', 'Back', 'worker', { secondaryProjectPath: other }),
     ], null, 2));
     fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: CLAUDE }, newInterface }));
@@ -63,31 +66,45 @@ for (const newInterface of [false, true]) {
     const reached = (words: string) => fs.existsSync(FAKE_LOG) && fs.readFileSync(FAKE_LOG, 'utf8').includes(words);
     const seen: Record<string, unknown> = { newInterface, claude: CLAUDE };
     let app: ElectronApplication | undefined;
-    try {
-      app = await launchSandboxed(electron, home, {
+    const dist = path.resolve('electron', 'dist');
+    /** The app on this home, its window ready: opened twice, the second time as after a quit. */
+    const open = async () => {
+      const opened = await launchSandboxed(electron, home, {
         env: {
           NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1',
           ANTHROPIC_BASE_URL: `http://127.0.0.1:${stubPort}`, ANTHROPIC_API_KEY: KEY,
           CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', DISABLE_TELEMETRY: '1', DISABLE_ERROR_REPORTING: '1',
         },
       });
+      app = opened;
       const mainLog = path.join(OUT, 'main.log');
-      app.process().stdout?.on('data', (d: Buffer) => fs.appendFileSync(mainLog, d));
-      app.process().stderr?.on('data', (d: Buffer) => fs.appendFileSync(mainLog, d));
-      const page = await app.firstWindow();
+      opened.process().stdout?.on('data', (d: Buffer) => fs.appendFileSync(mainLog, d));
+      opened.process().stderr?.on('data', (d: Buffer) => fs.appendFileSync(mainLog, d));
+      const page = await opened.firstWindow();
       await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {});
       await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
       await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI, null, { timeout: 120_000 });
-      const token = await app.evaluate((_e, { dist }) => {
+      const token = await opened.evaluate((_e, { dist }) => {
         const req = process.mainModule!.require;
         return req(`${dist}/core/agent-tokens.js`).mintAgentToken('lead') as string;
-      }, { dist: path.resolve('electron', 'dist') });
+      }, { dist });
+      const screen = async (id: string) => (await page.locator(`[data-agent-panel="${id}"] .xterm-rows`).innerText().catch(() => '')).replace(/\u00a0/g, ' ');
       const registered = async (id: string) => !!(await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find((a) => a.id === id)?.currentSessionId;
-      const screen = async (id: string) => (await page.locator(`[data-agent-panel="${id}"] .xterm-rows`).innerText().catch(() => '')).replace(/ /g, ' ');
-
-      for (const id of ['fresh', 'asked']) {
-        await page.evaluate((who) => { void (window as unknown as Api).electronAPI.agent.start({ id: who, prompt: '' }); }, id);
+      const fields: Array<{ after: string; draft: unknown }> = [];
+      /** The field as Tars has it. */
+      const field = async (id: string, after: string) => {
+        const draft = await opened.evaluate((_e, { dist, id }) => {
+          const req = process.mainModule!.require;
+          const { ptyProcesses, draftOf } = req(`${dist}/core/pty-manager.js`);
+          const terminal = ptyProcesses.get(req(`${dist}/core/agent-manager.js`).agents.get(id)?.ptyId);
+          return terminal ? draftOf(terminal) as unknown : null;
+        }, { dist, id });
+        fields.push({ after, draft });
+      };
+      /** Started from the window, its questions answered as a person does until its session is up: what each showed. */
+      const startAndAnswer = async (id: string, prompt = ''): Promise<string[]> => {
+        await page.evaluate((p) => { void (window as unknown as Api).electronAPI.agent.start(p); }, { id, prompt });
         const questions: string[] = [];
         for (const end = Date.now() + 60_000; Date.now() < end && !(await registered(id));) {
           if (QUESTION.test(await screen(id))) {
@@ -95,31 +112,55 @@ for (const newInterface of [false, true]) {
             questions.push(await screen(id));
             await stepShot(page, `${id}-question-${questions.length}-${newInterface ? 'new' : 'classic'}`);
             await page.locator(`[data-agent-panel="${id}"] .xterm-screen`).click();
-            // As a person answers: an arrow at least, the mark on yes, Enter.
+            await field(id, 'the question shown');
+            // An arrow at least, the mark on yes, Enter.
             for (let i = 0; i < 6; i++) {
               await page.keyboard.press(i % 2 ? 'ArrowUp' : 'ArrowDown');
               await page.waitForTimeout(400);
               if (MARKED_YES.test(await screen(id))) break;
             }
+            await field(id, 'the arrow');
             await page.keyboard.press('Enter');
+            await page.waitForTimeout(50);
+            await field(id, 'the Enter that answered');
             await page.waitForTimeout(1_500);
           }
           await page.waitForTimeout(250);
         }
+        await field(id, 'the session registered');
+        return questions;
+      };
+      /** A task from its orchestrator, and whether it reached the model. */
+      const firstTask = async (id: string, questions: string[]) => {
         const up = await registered(id);
-        const task = `LINES 1 ${id}-first-task`;
         const handed = await fetch(`http://127.0.0.1:${port}/api/agents/${id}/run-task`, {
-          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ task, answer: 'started' }),
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ task: `LINES 1 ${id}-first-task`, answer: 'started' }),
           signal: AbortSignal.timeout(60_000),
         }).then((r) => r.json(), (err: Error) => ({ error: err.message }));
         const arrived = await expect.poll(() => reached(`${id}-first-task`), { timeout: 40_000 }).toBe(true).then(() => true, () => false);
+        await field(id, 'the task handed');
         await stepShot(page, `${id}-after-its-task-${newInterface ? 'new' : 'classic'}`);
-        seen[id] = { questions, up, handed, arrived, screen: await screen(id) };
+        seen[id] = { questions, up, handed, arrived, fields: fields.splice(0), screen: await screen(id) };
         expect.soft(up, `${id}: its session started`).toBe(true);
-        if (id === 'fresh') expect.soft(questions, 'claude asks about a folder Tars itself hands it').toEqual([]);
-        else expect.soft(questions.length, 'claude asks about the secondary project').toBeGreaterThanOrEqual(1);
+        if (id !== 'fresh') expect.soft(questions.length, `${id}: claude asks about the secondary project`).toBeGreaterThanOrEqual(1);
         expect.soft(arrived, `${id}: its first task reached the model`).toBe(true);
-      }
+      };
+      return { startAndAnswer, firstTask, close: () => opened.close() };
+    };
+    try {
+      let tars = await open();
+      const fresh = await tars.startAndAnswer('fresh');
+      expect.soft(fresh, 'claude asks about a folder Tars itself hands it').toEqual([]);
+      await tars.firstTask('fresh', fresh);
+      await tars.firstTask('asked', await tars.startAndAnswer('asked'));
+      // A first turn, on the command line, so that there is a conversation to resume.
+      await tars.startAndAnswer('back', 'LINES 1 back-boot');
+      await expect.poll(() => reached('back-boot'), { timeout: 40_000 }).toBe(true);
+      await new Promise((r) => setTimeout(r, 3_000));
+      await tars.close();
+      tars = await open();
+      await tars.firstTask('back', await tars.startAndAnswer('back'));
+      expect.soft(fs.readFileSync(path.join(OUT, 'main.log'), 'utf8'), 'the conversation was resumed').toMatch(/agent_id=back, .*source=resume/);
     } finally {
       recordValues(seen);
       await app?.close().catch(() => undefined);

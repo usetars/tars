@@ -24,10 +24,13 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * 2. `asked`, with a secondary project, the person's choice, which Tars does not trust for them: the question is
  *    answered at the keyboard, the session starts, and the task its orchestrator then hands it reaches it and ends.
  *    Red before the fix: the task never goes in.
+ *    Then Tars quits and starts again, and the agent's conversation is resumed: asked again, answered again, and the
+ *    next task reaches it too. Red before the fix: that one never goes in either.
  * 3. `typing`, the same, whose session starts 4 s after the answer, while the person types a message: the task waits,
  *    the message stays whole in the field; sent, it goes alone, and the task goes in after it. Green before the fix;
  *    red when the start of a session empties the field.
- * The artefact: values.json (the questions asked, every line each CLI got with its time, the task), screenshots.
+ * The artefact: values.json (the questions asked, the field as Tars has it after each key and each step, every line each
+ * CLI got with its time, the tasks), screenshots.
  */
 
 const HOOKS = path.resolve('hooks');
@@ -39,7 +42,8 @@ const { spawnSync } = require('child_process');
 const id = process.env.CLAUDE_AGENT_ID;
 const args = process.argv.slice(2);
 if (args.includes('--version')) { console.log('2.1.347 (Claude Code)'); process.exit(0); }
-const sid = crypto.randomUUID();
+const resumed = args.indexOf('--resume');
+const sid = resumed === -1 ? crypto.randomUUID() : args[resumed + 1];
 const dir = path.join(process.env.HOME, '.claude', 'projects', process.cwd().replace(/[^a-zA-Z0-9]/g, '-'));
 fs.mkdirSync(dir, { recursive: true });
 const transcript = path.join(dir, sid + '.jsonl');
@@ -69,8 +73,8 @@ process.stdin.on('data', (data) => onKey(data.toString()));
 function ask(folder) {
   return new Promise((resolve) => {
     let yes = false;
-    const draw = () => process.stdout.write('\x1b[2J\x1b[HAdding a new directory:\r\n\r\n ' + folder + '\r\n\r\n '
-      + (yes ? '  ' : '> ') + 'No, exit\r\n ' + (yes ? '> ' : '  ') + 'Yes, I trust this folder\r\n');
+    const draw = () => process.stdout.write('\x1b[2J\x1b[HAdding a new directory:\r\n\r\n ' + folder + '\r\n\r\n Your answer holds for this session.\r\n\r\n '
+      + (yes ? '  ' : '> ') + 'No, start without it\r\n ' + (yes ? '> ' : '  ') + 'Yes, add it\r\n\r\n enter to confirm, esc to exit\r\n');
     record('questions.jsonl', { folder });
     draw();
     onKey = (keys) => {
@@ -78,7 +82,7 @@ function ask(folder) {
         if (key === '\x1b[A' || key === '\x1b[B') { yes = !yes; draw(); }
         if (key === '\r') {
           onKey = early;
-          if (!yes) process.exit(1);
+          record('answers.jsonl', { folder, yes });
           resolve();
           return;
         }
@@ -120,17 +124,20 @@ async function turn(prompt) {
 (async () => {
   for (const folder of asks) await ask(folder);
   onKey = early;
-  fs.writeFileSync(transcript, '');
+  // A conversation from the start, so that one whose task never came is resumed too.
+  if (!fs.existsSync(transcript)) line({ type: 'user', message: { role: 'user', content: 'started' } });
   process.stdout.write('\x1b[2J\x1b[Hstarting\r\n');
   if (id === 'typing') await sleep(4000);
-  hook('session-start.sh', { hook_event_name: 'SessionStart', source: 'startup' });
+  const source = resumed === -1 ? 'startup' : 'resume';
+  record('sessions.jsonl', { source });
+  hook('session-start.sh', { hook_event_name: 'SessionStart', source });
   process.stdout.write('SCREEN-OF-' + id + '\r\n');
   onKey = field;
   field('');
 })();
 `;
 
-type Line = { at: number; id: string; folder?: string; prompt?: string };
+type Line = { at: number; id: string; folder?: string; prompt?: string; source?: string };
 type Agent = { id: string; status: string; currentSessionId?: string };
 type Task = { id: string; outcome: string; result?: string };
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown>; list(): Promise<Agent[]> } } };
@@ -139,7 +146,7 @@ test.skip(process.platform === 'win32', 'the stand-in runs the bash hooks; the r
 
 for (const newInterface of [false, true]) {
   test(`the first task reaches an agent whose CLI asked a question before its session${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
+    test.setTimeout(360_000);
     const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-asked-${newInterface ? 'ni' : 'classic'}-`));
     const project = path.join(home, 'projects', 'demo');
     const other = path.join(home, 'projects', 'other');
@@ -164,10 +171,11 @@ for (const newInterface of [false, true]) {
     const port = apiPort(newInterface ? 31666 : 31665);
     const dist = path.resolve('electron', 'dist');
     const seen: Record<string, unknown> = { newInterface };
-    const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
-    });
-    try {
+    /** The app on this home, its window ready: opened twice, the second time as after a quit. */
+    const open = async () => {
+      const app = await launchSandboxed(electron, home, {
+        env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
+      });
       const page = await app.firstWindow();
       await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {});
       await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
@@ -177,14 +185,32 @@ for (const newInterface of [false, true]) {
         const req = process.mainModule!.require;
         return req(`${dist}/core/agent-tokens.js`).mintAgentToken('lead') as string;
       }, { dist });
+      return { app, page, token };
+    };
+    let { app, page, token } = await open();
+    try {
       const api = async (method: string, route: string, body?: unknown) => {
         const res = await fetch(`http://127.0.0.1:${port}${route}`, {
           method, headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, ...(body ? { body: JSON.stringify(body) } : {}),
         });
         return await res.json() as Record<string, unknown>;
       };
+      // The field as Tars has it, kept after each step: what makes the task wait, or go in.
+      const fields: Array<{ id: string; after: string; draft: unknown }> = [];
+      seen.fields = fields;
+      const field = async (id: string, after: string) => {
+        const draft = await app.evaluate((_e, { dist, id }) => {
+          const req = process.mainModule!.require;
+          const { ptyProcesses, draftOf } = req(`${dist}/core/pty-manager.js`);
+          const terminal = ptyProcesses.get(req(`${dist}/core/agent-manager.js`).agents.get(id)?.ptyId);
+          return terminal ? draftOf(terminal) as unknown : null;
+        }, { dist, id });
+        fields.push({ id, after, draft });
+      };
       const start = (id: string) => page.evaluate((who) => { void (window as unknown as Api).electronAPI.agent.start({ id: who, prompt: '' }); }, id);
-      const registered = async (id: string) => !!(await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find((a) => a.id === id)?.currentSessionId;
+      /** Registered with Tars, by its hook, as a session of that source. */
+      const registered = async (id: string, source = 'startup') => read('sessions.jsonl', id).some((l) => l.source === source)
+        && !!(await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find((a) => a.id === id)?.currentSessionId;
       const questions = (id: string) => read('questions.jsonl', id).map((l) => l.folder!);
       const typed = (id: string) => read('typed.jsonl', id).map((l) => l.prompt!);
 
@@ -198,23 +224,30 @@ for (const newInterface of [false, true]) {
       expect.soft(trusts).toContain(fs.realpathSync(dir));
       expect.soft(trusts, "the person's own folder is theirs to trust").not.toContain(fs.realpathSync(other));
 
-      // 2. The question answered at the keyboard, then a task.
-      await start('asked');
-      await answerAtTheKeyboard(page, 'asked', () => questions('asked').length, () => registered('asked'));
-      seen.askedAbout = questions('asked');
-      expect.soft(questions('asked')).toContain(other);
-      await stepShot(page, `asked-answered-${newInterface ? 'new' : 'classic'}`);
-      const handed = await api('POST', '/api/agents/asked/run-task', { task: 'FIRST>> run the gate', answer: 'started' });
-      seen.handed = handed;
-      await expect.poll(() => typed('asked').some((p) => p.includes('FIRST>> run the gate')), { timeout: 30_000 }).toBe(true)
-        .catch(() => expect.soft(typed('asked'), 'the task never reached the CLI').toContainEqual(expect.stringContaining('FIRST>>')));
-      const task = (await api('GET', `/api/tasks/${String(handed.taskId)}?wait=20`)).task as Task | undefined;
-      Object.assign(seen, { task, askedTyped: read('typed.jsonl', 'asked') });
-      expect.soft(task).toMatchObject({ outcome: 'completed', result: 'Answered: FIRST>>' });
+      // 2. The question answered at the keyboard, then a task: on a new session, then on the same one resumed.
+      for (const [round, mark] of [['startup', 'FIRST>>'], ['resume', 'RESUMED>>']] as const) {
+        if (round === 'resume') {
+          await app.close();
+          ({ app, page, token } = await open());
+        }
+        const before = questions('asked').length;
+        await start('asked');
+        await answerAtTheKeyboard(page, 'asked', () => questions('asked').length - before, () => registered('asked', round), (after) => field('asked', `${round}: ${after}`));
+        expect.soft(questions('asked').slice(before), `${round}: the person's folder is asked about`).toContain(other);
+        await stepShot(page, `asked-${round}-${newInterface ? 'new' : 'classic'}`);
+        const handed = await api('POST', '/api/agents/asked/run-task', { task: `${mark} run the gate`, answer: 'started' });
+        const arrived = await expect.poll(() => typed('asked').some((p) => p.includes(`${mark} run the gate`)), { timeout: 30_000 }).toBe(true).then(() => true, () => false);
+        await field('asked', `${round}: the task handed`);
+        const task = (await api('GET', `/api/tasks/${String(handed.taskId)}?wait=20`)).task as Task | undefined;
+        seen[round] = { asked: questions('asked').slice(before), handed, arrived, task };
+        expect.soft(arrived, `${round}: the task reached the CLI`).toBe(true);
+        expect.soft(task, round).toMatchObject({ outcome: 'completed', result: `Answered: ${mark}` });
+      }
+      seen.askedTyped = read('typed.jsonl', 'asked');
 
       // 3. A message typed while the CLI starts: the task waits behind it, and neither takes the other along.
       await start('typing');
-      await answerAtTheKeyboard(page, 'typing', () => questions('typing').length, () => registered('typing'), OWN_WORDS);
+      await answerAtTheKeyboard(page, 'typing', () => questions('typing').length, () => registered('typing'), (after) => field('typing', after), OWN_WORDS);
       const behind = api('POST', '/api/agents/typing/run-task', { task: 'SECOND>> run the gate', answer: 'started' }).catch((err: Error) => ({ error: err.message }));
       await new Promise((r) => setTimeout(r, 12_000));
       const meanwhile = typed('typing');
@@ -222,7 +255,7 @@ for (const newInterface of [false, true]) {
       const screen = await page.locator('[data-agent-panel="typing"] .xterm-rows').innerText();
       Object.assign(seen, { meanwhile, fieldWhole: screen.includes(OWN_WORDS) });
       expect.soft(meanwhile, 'something went into the field behind the message being typed').toEqual([]);
-      expect.soft(screen.replace(/ /g, ' ')).toContain(OWN_WORDS);
+      expect.soft(screen.replace(/\u00a0/g, ' ')).toContain(OWN_WORDS);
       await page.keyboard.press('Enter');
       await expect.poll(() => typed('typing').length, { timeout: 40_000 }).toBeGreaterThanOrEqual(2);
       Object.assign(seen, { behind: await behind, typingTyped: read('typed.jsonl', 'typing') });
@@ -237,23 +270,28 @@ for (const newInterface of [false, true]) {
 }
 
 /** Down, Enter, in the agent's own panel, for each question its CLI asks, until its session is up; then `words`, typed at once. */
-async function answerAtTheKeyboard(page: Page, id: string, asked: () => number, up: () => Promise<boolean>, words = ''): Promise<void> {
+async function answerAtTheKeyboard(page: Page, id: string, asked: () => number, up: () => Promise<boolean>, field: (after: string) => Promise<void>, words = ''): Promise<void> {
   await expect.poll(asked, { timeout: 60_000 }).toBe(1);
   const panel = page.locator(`[data-agent-panel="${id}"] .xterm-screen`);
   await expect(panel).toBeVisible({ timeout: 60_000 });
   await panel.click();
-  for (let answered = 0; ; ) {
+  const end = Date.now() + 60_000;
+  for (let answered = 0; Date.now() < end; ) {
     if (asked() > answered) {
       await page.keyboard.press('ArrowDown');
       await page.waitForTimeout(150);
+      await field('the arrow');
       await page.keyboard.press('Enter');
+      await page.waitForTimeout(50);
+      await field('the Enter that answered');
       answered += 1;
       // A second question, on a build that asks about two folders, comes at once.
       await page.waitForTimeout(700);
       continue;
     }
-    if (words) { await page.keyboard.type(words, { delay: 20 }); words = ''; }
-    if (await up()) return;
+    if (words) { await page.keyboard.type(words, { delay: 20 }); words = ''; await field('words typed before the session'); }
+    if (await up()) { await field('the session registered'); return; }
     await page.waitForTimeout(200);
   }
+  throw new Error(`${id}: no session a minute after its question was answered`);
 }
