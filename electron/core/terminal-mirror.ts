@@ -249,12 +249,26 @@ export function terminalSnapshot(pty: IPty | undefined): string | undefined {
 const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+always\s+deliver\b/;
 
 /**
+ * Whether the last rows of a screen end on the footer of one of Claude Code's dialogs: "Esc to cancel", and, since a
+ * version between 2.1.306 and 2.1.346, the same in small letters and another order: "tab to amend · esc to cancel" under
+ * a permission, "↑/↓ to navigate · enter to select · esc to cancel" under its own question, `esc to close` or `esc to go
+ * back` under its panels (measured on 2.1.346 and 2.1.347, 2026-12-16). In small letters, only beside another hint of
+ * the same footer: the words alone end the last row of a turn that runs on the Antigravity CLI ("esc to cancel", then
+ * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
+ * draft model must follow them. `footer` is those rows joined: in a narrow terminal claude cuts a footer between words.
+ */
+function claudeDialogFooter(footer: string): boolean {
+  return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer);
+}
+
+/**
  * True when the screen of `pty` ends on a dialog's footer: "Esc to cancel" in
  * one of its last three non-blank rows, or the footer of the Antigravity CLI's
  * pickers (AGY_PICKER_FOOTER), or one of its permission questions
  * (agyDialogOnScreen). Both dialogs measured with claude
  * 2.1.280 end on it: "Enter to select · ↑/↓ to navigate · Esc to cancel" (an
- * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission); so do
+ * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission), and
+ * 2.1.347 writes them in small letters (claudeDialogFooter); so do
  * its pickers, which read keys the same way. A running turn ends on "esc to
  * interrupt", and the input box on its own footer, so a sentence in the
  * conversation above is never among those rows. Read from the cells, where a
@@ -272,15 +286,14 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * an orchestrator keeps the channel, and can.
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
-  const mirror = pty && mirrors.get(pty);
-  if (!mirror) return false;
-  const buffer = mirror.term.buffer.active;
-  const rows: string[] = [];
-  for (let y = buffer.viewportY + mirror.term.rows - 1; y >= buffer.viewportY && rows.length < 3; y--) {
-    const text = buffer.getLine(y)?.translateToString(true).trim() ?? '';
-    if (text) rows.push(text);
-  }
-  return rows.some(row => /\bEsc\s+to\s+cancel\b/.test(row) || HELD_PEER_MESSAGE.test(row) || AGY_PICKER_FOOTER.test(row)) || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+  const rows = bottomRows(pty);
+  if (!rows) return false;
+  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || AGY_PICKER_FOOTER.test(row)) || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+}
+
+/** Those rows as one line, read from top to bottom. */
+function joined(rows: string[]): string {
+  return [...rows].reverse().join(' ');
 }
 
 /** The last three non-blank rows of the screen, bottom first. */
@@ -305,8 +318,9 @@ function bottomRows(pty: IPty | undefined): string[] | undefined {
 export function askQuestionOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
   if (!rows) return false;
-  if (rows.some(row => /\bTab\s+to\s+amend\b/.test(row) || HELD_PEER_MESSAGE.test(row))) return false;
-  return rows.some(row => /\bEnter\s+to\s+select\b/.test(row) && /\bEsc\s+to\s+cancel\b/.test(row));
+  const footer = joined(rows);
+  if (/\btab\s+to\s+amend\b/i.test(footer) || rows.some(row => HELD_PEER_MESSAGE.test(row))) return false;
+  return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
 }
 
 /** The text of the screen as shown now, its visible rows only, or undefined for a terminal with no mirror. */
