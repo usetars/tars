@@ -16,9 +16,9 @@ import * as path from 'node:path';
  *    agent set to low), or the model.
  * 4. A permission mode turned into a flag the installed codex does not have, which is the same exit 2
  *    (codex-cli.test.ts says which flags each mode becomes; these say every builder uses them). The installed codex's
- *    flags are read before a launch builds its line (prepareLaunch, off the main thread: codex-cli.test.ts, 8), in
- *    auto only: no flag of normal or bypass depends on the installed codex, and a launch in those modes waited on a
- *    --help it never used, up to 10 s on a loaded machine.
+ *    flags are read before a launch builds its line (prepareLaunch, off the main thread: codex-cli.test.ts, 8). Only
+ *    auto needed one at first, so only auto read them; every mode needs one since --no-daemon (9), so every mode reads
+ *    them, once per binary and version: a second launch of the same codex never asks it again.
  * 5. A prompt that leaves its quotes: a task is user text, and the line is run by a shell or read back into argv.
  * 6. A session Tars resumes after a restart started anew, or its id where codex does not read it. Measured on
  *    0.163: `codex resume [OPTIONS] [SESSION_ID] [PROMPT]` continues the session in its own rollout file, with its
@@ -31,15 +31,32 @@ import * as path from 'node:path';
  *    files set. Where they differ, codex asked "Trust this folder?" for good, and Tars's servers had no identity. The
  *    codex Tars starts is handed Tars's own: on macOS and Linux in its command line, which no rc file can change; on
  *    Windows, where nothing is sourced and the first word of the line is the binary itself, in its environment.
+ * 9. A turn that outlives its terminal. codex's TUI hands its turns to a shared background server, an app-server
+ *    daemon it starts under CODEX_HOME (or finds there, another agent's or the user's own), detached from the terminal.
+ *    Measured on 0.170.0 (20/11) and on 0.163.0 (16/12, in the real app): the agent stopped 3 s into a shell call, the
+ *    call ran to its end and its result reached the endpoint 7 s after the stop. On 0.163.0 that is an orchestrator's
+ *    case: a worker on databases of its own does not join the server, and its turn ended. With `--no-daemon` the same
+ *    stop ended the turn and left no process. So: `--no-daemon` in every mode, resumed and forked alike, on a codex
+ *    whose --help lists it; never on one that does not (an unknown flag is exit 2, as in 4); never in `codex exec`,
+ *    whose --help does not list it.
+ * 10. codex's update menu in an agent's terminal (measured on 0.163, 2026-12-08: 2 starts of 3 with a newer version
+ *     out, "1. Update now (runs `npm install -g @openai/codex`)" selected, before the session): the task waits behind
+ *     it, and a message's Enter starts a global install. Every interactive start turns the check off for its run,
+ *     `-c check_for_update_on_startup=false`, a session resumed or forked too; e2e/codex-update-menu.spec.ts drives it.
  */
 
 import { CodexProvider } from '../../../electron/providers/codex-provider';
 import { codexHome } from '../../../electron/providers/codex-cli';
 
-const HELP_0163 = `Codex CLI
+const HELP_NO_SWITCH = `Codex CLI
       --approve-for-me
       --dangerously-bypass-approvals-and-sandbox
   -a, --ask-for-approval <APPROVAL_POLICY>`;
+
+/** The same with the daemon's switch, which 0.163.0 lists too (measured on 16/12), and 0.170.0. */
+const HELP_DAEMON = `${HELP_NO_SWITCH}
+      --no-daemon
+          Run without the shared background server, even if it is already running`;
 
 let codex016 = '';
 const nowhere = path.join(os.tmpdir(), 'no-such-codex-for-tars-tests');
@@ -74,7 +91,7 @@ function argvOf(line: string): string[] {
 beforeAll(async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-0163-'));
   codex016 = path.join(dir, 'codex');
-  fs.writeFileSync(codex016, `#!/bin/sh\ncat <<'EOF'\n${HELP_0163}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(codex016, `#!/bin/sh\ncat <<'EOF'\n${HELP_NO_SWITCH}\nEOF\n`, { mode: 0o755 });
   // As every launch path does before it builds the line.
   await provider.prepareLaunch(codex016, 'auto');
   await provider.prepareLaunch(nowhere, 'auto');
@@ -91,6 +108,22 @@ describe("an agent's terminal", () => {
     for (const argv of [auto, bypass, older]) expect(argv).not.toContain('--full-auto');
   });
 
+  it('10. never its update menu: the check off for the run, fresh, resumed or forked, in every mode', () => {
+    const SESSION = '019a5f3c-1d2e-7f00-8a9b-0c1d2e3f4a5b';
+    for (const params of [
+      { permissionMode: 'normal' }, { permissionMode: 'bypass' }, { permissionMode: 'auto' },
+      { permissionMode: 'normal', resumeSessionId: SESSION }, { permissionMode: 'normal', resumeSessionId: SESSION, forkSession: true },
+    ]) {
+      const argv = argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, ...params }));
+      const at = argv.indexOf('check_for_update_on_startup=false');
+      expect(at, JSON.stringify(params)).toBeGreaterThan(0);
+      expect(argv[at - 1]).toBe('-c');
+      // After the subcommand, so it applies to the session resumed, and before the prompt, which stays last.
+      if (params.resumeSessionId) expect(at).toBeGreaterThan(argv.indexOf(params.forkSession ? 'fork' : 'resume'));
+      expect(argv[argv.length - 1]).toBe(PROMPT);
+    }
+  });
+
   it('the model and the effort, the prompt last and whole', () => {
     const argv = argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, model: 'gpt-6-luna', effort: 'low', permissionMode: 'normal' }));
     expect(argv[0]).toBe(codex016);
@@ -101,20 +134,62 @@ describe("an agent's terminal", () => {
   });
 });
 
+/** A codex at a path of its own whose --help is `help`, counting how often it is asked. */
+function fakeCodex(help: string): { bin: string; asks: () => number } {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-modes-'));
+  const count = path.join(dir, 'count');
+  const bin = path.join(dir, 'codex');
+  fs.writeFileSync(bin, `#!/bin/sh\necho x >> '${count}'\ncat <<'EOF'\n${help}\nEOF\n`, { mode: 0o755 });
+  return { bin, asks: () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').trim().split('\n').length : 0) };
+}
+
 describe("what a launch reads of codex first", () => {
-  it('4. its --help in auto only: a launch in normal or bypass mode does not wait on codex', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-modes-'));
-    const count = path.join(dir, 'count');
-    const bin = path.join(dir, 'codex');
-    fs.writeFileSync(bin, `#!/bin/sh\necho x >> '${count}'\ncat <<'EOF'\n${HELP_0163}\nEOF\n`, { mode: 0o755 });
-    const asks = () => (fs.existsSync(count) ? fs.readFileSync(count, 'utf8').trim().split('\n').length : 0);
+  it('4. its --help in every mode, once per binary: a second launch of the same codex does not ask it again', async () => {
+    for (const mode of ['normal', 'bypass', undefined, 'auto']) {
+      const { bin, asks } = fakeCodex(HELP_DAEMON);
+      await provider.prepareLaunch(bin, mode);
+      expect(asks(), `a launch in ${mode ?? 'no mode'} read codex's flags`).toBe(1);
+      expect(argvOf(provider.buildInteractiveCommand({ binaryPath: bin, prompt: PROMPT, permissionMode: mode })), `in ${mode ?? 'no mode'}`).toContain('--no-daemon');
+    }
+    const { bin, asks } = fakeCodex(HELP_NO_SWITCH);
     await provider.prepareLaunch(bin, 'normal');
     await provider.prepareLaunch(bin, 'bypass');
-    await provider.prepareLaunch(bin, undefined);
-    expect(asks(), 'codex was asked for a mode that needs none of its flags').toBe(0);
     await provider.prepareLaunch(bin, 'auto');
-    expect(asks()).toBe(1);
+    expect(asks(), 'the same codex was asked again').toBe(1);
     expect(argvOf(provider.buildInteractiveCommand({ binaryPath: bin, prompt: PROMPT, permissionMode: 'auto' }))).toContain('--approve-for-me');
+    // Five codex started one after the other: over 5 s on a loaded machine (a load average of 21, measured 20/11).
+  }, 30_000);
+});
+
+describe("codex's shared background server", () => {
+  const ID = '01a14fb7-9e95-7c81-8980-2b82c8316805';
+
+  it('9. a codex that lists --no-daemon runs without it, in every mode, started, resumed or forked', async () => {
+    const { bin } = fakeCodex(HELP_DAEMON);
+    await provider.prepareLaunch(bin, 'bypass');
+    for (const mode of ['normal', 'auto', 'bypass', undefined]) {
+      const fresh = argvOf(provider.buildInteractiveCommand({ binaryPath: bin, prompt: PROMPT, permissionMode: mode }));
+      expect(fresh, `started in ${mode ?? 'no mode'}`).toContain('--no-daemon');
+      expect(fresh[fresh.length - 1]).toBe(PROMPT);
+    }
+    const resumed = argvOf(provider.buildInteractiveCommand({ binaryPath: bin, prompt: PROMPT, permissionMode: 'bypass', resumeSessionId: ID }));
+    expect(resumed.slice(0, 2)).toEqual([bin, 'resume']);
+    expect(resumed).toContain('--no-daemon');
+    expect(resumed.slice(-2)).toEqual([ID, PROMPT]);
+    const forked = argvOf(provider.buildInteractiveCommand({ binaryPath: bin, prompt: '', resumeSessionId: ID, forkSession: true }));
+    expect(forked.slice(0, 2)).toEqual([bin, 'fork']);
+    expect(forked).toContain('--no-daemon');
+    expect(forked[forked.length - 1]).toBe(ID);
+  });
+
+  it('9. never on a codex that does not list it, nor on one that could not answer, nor in codex exec', async () => {
+    for (const mode of ['normal', 'auto', 'bypass']) {
+      expect(argvOf(provider.buildInteractiveCommand({ binaryPath: codex016, prompt: PROMPT, permissionMode: mode })), `a codex without the switch, in ${mode}`).not.toContain('--no-daemon');
+      expect(argvOf(provider.buildInteractiveCommand({ binaryPath: nowhere, prompt: PROMPT, permissionMode: mode })), `no codex in ${mode}`).not.toContain('--no-daemon');
+    }
+    const { bin } = fakeCodex(HELP_DAEMON);
+    await provider.prepareLaunch(bin, 'bypass');
+    expect(words(provider.buildOneShotCommand({ binaryPath: bin, prompt: PROMPT }))).not.toContain('--no-daemon');
   });
 });
 
