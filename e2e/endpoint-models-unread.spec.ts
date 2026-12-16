@@ -102,8 +102,12 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
     Object.assign(values, { reads });
     await page.reload({ waitUntil: 'domcontentloaded' });
 
-    /** The line under the endpoint and its model, in an agent form. */
-    const lineOf = async (dialog: Locator) => {
+    /**
+     * The line under the endpoint and its model, in an agent form, once the form shows that endpoint: as it opens, it
+     * still holds for an instant what its last opening showed (the agent before, its endpoint and its line with it).
+     */
+    const lineOf = async (dialog: Locator, endpoint: string) => {
+      await expect(dialog.getByRole('button', { name: 'Endpoint', exact: true })).toHaveText(endpoint, { timeout: 30_000 });
       const line = dialog.locator('[data-runs-on="endpoint"] > p');
       await expect(line).toBeVisible({ timeout: 30_000 });
       return (await line.innerText()).trim();
@@ -113,7 +117,7 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
     const edit = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
     for (const c of CASES) {
       await page.locator(`[data-agent-card="${agentOf(c.id)}"]`).getByRole('button', { name: 'edit', exact: true }).click({ timeout: 60_000 });
-      (values.edit as Record<string, string>)[c.name] = await lineOf(edit);
+      (values.edit as Record<string, string>)[c.name] = await lineOf(edit, c.name);
       await stepShot(page, `edit-${c.name}`);
       await edit.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(edit).toHaveCount(0);
@@ -125,7 +129,7 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
     const fresh = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
     await fresh.getByRole('button').filter({ hasText: 'Codex' }).first().click({ timeout: 30_000 });
     await fresh.getByRole('radio', { name: 'an endpoint', exact: true }).or(fresh.getByRole('button', { name: 'an endpoint', exact: true })).first().click();
-    const inNew = await lineOf(fresh);
+    const inNew = await lineOf(fresh, CASES[0].name);
     await stepShot(page, 'new-host-404');
     const refusedCreate = await api('agent', 'create', { projectPath: project, skills: [], name: 'Nina', provider: 'codex', model: 'old-model', endpointId: CASES[0].id })
       .then(() => 'created', (err: Error) => err.message);
