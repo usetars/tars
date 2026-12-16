@@ -917,6 +917,31 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(writesToGitHub()).toEqual([]);
   });
 
+  it.skipIf(noPlutil())('B5. refuses when another build is written over it while its checks run: the bytes sent are the ones recorded', async () => {
+    const { dir, kept } = await built();
+    const { hardening } = signing;
+    // The last check of step 3. Once it has read the app, another build of the same version lands in release/, whole
+    // and in agreement with its own manifest: what the first reading of the fingerprints saw is no longer there.
+    signing.hardening = async (o) => {
+      const judged = await hardening(o);
+      const dmg = path.join(kept, CARRIED[0]);
+      const bytes = fs.readFileSync(dmg, 'utf8');
+      const other = bytes.replace(/^.../, 'XXX');
+      fs.writeFileSync(dmg, other);
+      const yml = path.join(kept, 'latest-mac.yml');
+      fs.writeFileSync(yml, fs.readFileSync(yml, 'utf8').replaceAll(base64Sha512(bytes), base64Sha512(other)));
+      return judged;
+    };
+    gh.allowPublishing();
+
+    const { code, out } = await release(dir, '--publish-built');
+
+    expect(out, 'its checks passed first').toContain('3c. the fuses and the archive integrity are as Tars ships them');
+    expect(out).toContain(`${CARRIED[0]} is not the file that was built`);
+    expect(code).toBe(1);
+    expect(writesToGitHub()).toEqual([]);
+  });
+
   it.skipIf(noPlutil()).each([
     ['there is none', (record: string) => fs.rmSync(record), 'no record of a build'],
     ['it cannot be read', (record: string) => fs.writeFileSync(record, '{'), 'cannot be read'],
