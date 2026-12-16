@@ -65,6 +65,28 @@ fi
 # from its terminal's own CLI): Claude Code's CLAUDE_PID, digits or nothing.
 TARS_CLI_PID="${CLAUDE_PID:-}"
 [[ "$TARS_CLI_PID" =~ ^[0-9]+$ ]] || TARS_CLI_PID=""
+# The CLI that ran a hook whose CLI sets no CLAUDE_PID (agy): the hook's parent
+# ($1), or that parent's own parent when it is a shell. agy runs its commands
+# through `sh -c`: macOS's sh is bash, which execs a lone command, so the
+# parent is agy (measured); Linux's dash stays between them (seen on our VM).
+# Digits or nothing.
+tars_cli_above_shell() {
+  local pid=$1 comm="" ppid=""
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  if [ -r "/proc/$pid/stat" ]; then
+    comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+    # After the name in parentheses, which may hold spaces: the state, then the parent.
+    ppid=$(sed 's/.*) //' "/proc/$pid/stat" 2>/dev/null | cut -d' ' -f2)
+  else
+    comm=$(ps -o comm= -p "$pid" 2>/dev/null)
+    ppid=$(ps -o ppid= -p "$pid" 2>/dev/null | tr -d ' ')
+  fi
+  comm=${comm##*/}
+  case "${comm#-}" in
+    sh|dash|bash|zsh|ksh|ash) [[ "$ppid" =~ ^[0-9]+$ ]] && pid=$ppid ;;
+  esac
+  printf '%s' "$pid"
+}
 tars_auth() {
   if [ "$TARS_TOKEN_OK" = yes ]; then
     printf "Authorization: Bearer %s" "$CLAUDE_MGR_API_TOKEN"
@@ -83,3 +105,61 @@ TARS_READ_TOKEN=""
 if [ "$TARS_TOKEN_OK" = yes ]; then
   TARS_READ_TOKEN="$CLAUDE_MGR_API_TOKEN"
 fi
+
+# The CLI a hook runs under, for a CLI that sets no CLAUDE_PID, so that its
+# posts name it (tars_auth's X-Tars-Cli-Pid, the registration's cli_pid) and
+# one started inside another agent's terminal does not pass for that
+# terminal's (BAC-668). From the hook's parent ($1): past a shell the CLI ran
+# the hook through, then one step up at most, to the parent when it too runs
+# the CLI (its program named $2) and is not a shell. Gemini 0.73.0 relaunches
+# itself into a child that runs the hooks through `bash -c` (measured
+# 2026-12-11): the hook's parent is that child, a grandchild of the terminal,
+# and the step names the gemini the terminal started. Never two steps: a gemini
+# that gemini's shell tool execs (bash 5 execs a command's last word) is that
+# child's own child, and would climb to the terminal's (the Audit on #894).
+# Digits or nothing.
+tars_proc_parent() {
+  if [ -r "/proc/$1/stat" ]; then
+    # After the name in parentheses, which may hold spaces: the state, then the parent.
+    sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f2
+  else
+    ps -o ppid= -p "$1" 2>/dev/null | tr -d ' '
+  fi
+}
+tars_proc_words() {
+  if [ -r "/proc/$1/cmdline" ]; then
+    tr '\0' '\n' < "/proc/$1/cmdline" 2>/dev/null
+  else
+    ps -o command= -p "$1" 2>/dev/null | tr ' ' '\n'
+  fi
+}
+tars_proc_is_shell() {
+  local first
+  first=$(tars_proc_words "$1" | head -n 1)
+  first=${first##*/}
+  case "${first#-}" in
+    sh|dash|bash|zsh|ksh|ash) return 0 ;;
+  esac
+  return 1
+}
+tars_proc_runs() {
+  local word
+  while IFS= read -r word; do
+    word=${word##*/}
+    [ "$word" = "$2" ] || [ "$word" = "$2.js" ] && return 0
+  done < <(tars_proc_words "$1")
+  return 1
+}
+tars_cli_pid_of() {
+  local pid=$1 name=$2 up
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  if tars_proc_is_shell "$pid"; then
+    up=$(tars_proc_parent "$pid")
+    [[ "$up" =~ ^[0-9]+$ ]] && pid=$up
+  fi
+  if tars_proc_runs "$pid" "$name"; then
+    up=$(tars_proc_parent "$pid")
+    if [[ "$up" =~ ^[0-9]+$ ]] && ! tars_proc_is_shell "$up" && tars_proc_runs "$up" "$name"; then pid=$up; fi
+  fi
+  printf '%s' "$pid"
+}

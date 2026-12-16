@@ -88,6 +88,8 @@ import { nodeHookCommand } from '../../electron/utils/hook-command';
 import { KANBAN_FILE, dataPath } from '../../electron/constants';
 import type { AppSettings } from '../../electron/types';
 import { cannotSymlink } from '../setup/symlink-privilege';
+// The commands go through held-exec (BAC-670): read here as the exec and execFile calls this file mocks.
+vi.mock('../../electron/core/held-exec', async () => (await import('../setup/held-exec-through-child-process')).heldThroughChildProcess());
 
 const nodeFs = createRequire(import.meta.url)('node:fs') as typeof fs;
 const home = () => os.homedir();
@@ -369,10 +371,10 @@ describe("Claude's settings.json, through the hooks Tars installs at every launc
   const settingsNow = { env: { A: '1' }, permissions: { allow: ['Bash(git:*)'], deny: [] }, statusLine: { type: 'command', command: 'statusline.sh' } };
   const configureHooks = () => new ClaudeProvider().configureHooks(HOOKS_DIR);
   const stopHook = () => (readAsJson(claudeSettings()) as { hooks?: { Stop?: Array<{ hooks: Array<{ command: string }> }> } }).hooks?.Stop?.[0]?.hooks?.[0]?.command;
-  /** What the Stop entry runs: the .sh on darwin and linux, the Node runner on win32 (hook-command.ts). */
+  /** What the Stop entry runs: the .sh on darwin and linux, as one shell word since 2.0.8, the Node runner on win32 (hook-command.ts). */
   const OUR_STOP = process.platform === 'win32'
     ? nodeHookCommand(path.join(HOOKS_DIR, 'tars-hook.mjs'), 'on-stop')
-    : path.join(HOOKS_DIR, 'on-stop.sh');
+    : `'${path.join(HOOKS_DIR, 'on-stop.sh')}'`;
 
   beforeEach(() => {
     fs.mkdirSync(path.dirname(claudeSettings()), { recursive: true });
@@ -595,7 +597,7 @@ describe("Claude's settings.json, through the status line Tars turns on at every
    */
   const OUR_STATUS_LINE = process.platform === 'win32'
     ? nodeHookCommand(path.join(process.cwd(), 'hooks', 'statusline.mjs'))
-    : dataPath('statusline.sh');
+    : `'${dataPath('statusline.sh')}'`;
   const withoutStatusLine = () => {
     const rest = { ...(readAsJson(claudeSettings()) as Record<string, unknown>) };
     delete rest.statusLine;

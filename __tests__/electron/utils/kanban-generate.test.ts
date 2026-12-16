@@ -4,6 +4,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { CMD_SHIM_NODE, SH_SHIM, pinPlatform } from '../providers/win-fake-disk';
+// The commands go through held-exec (BAC-670): read here as the exec and execFile calls this file mocks.
+vi.mock('../../../electron/core/held-exec', async () => (await import('../../setup/held-exec-through-child-process')).heldThroughChildProcess());
 
 /**
  * Kanban "generate task": a one-shot `claude -p` that turns a request into a
@@ -126,11 +128,12 @@ describe('generateTaskFromPrompt', () => {
     expect(calls).toHaveLength(1);
     const [argv] = calls;
     expect(argv.slice(0, 3)).toEqual(['-p', '--model', 'haiku']);
-    // No session's peer, then `--` before the prompt (worker-peer-channels.test.ts, 8): the setting's JSON whole.
-    expect(argv.slice(3, 9)).toEqual(['--settings', '{"crossSessionInbound":"refuse"}', '--disallowed-tools', 'SendMessage', 'ListAgents', '--']);
-    expect(argv).toHaveLength(10);
-    expect(argv[9]).toContain(`User's request:\n${HOSTILE}\n`);
-    expect(argv[9]).toContain(`- "${PROJECTS[0].name}" (${PROJECTS[0].path})`);
+    // No session's peer, then `--` before the prompt (worker-peer-channels.test.ts, 8): the setting's JSON whole. Nor
+    // Claude Code's own computer use (#900, OWN_COMPUTER_USE_DENY in cli-provider.ts): its server denied by name.
+    expect(argv.slice(3, 10)).toEqual(['--settings', '{"crossSessionInbound":"refuse"}', '--disallowed-tools', 'SendMessage', 'ListAgents', 'mcp__computer-use', '--']);
+    expect(argv).toHaveLength(11);
+    expect(argv[10]).toContain(`User's request:\n${HOSTILE}\n`);
+    expect(argv[10]).toContain(`- "${PROJECTS[0].name}" (${PROJECTS[0].path})`);
     expect(task.title).toBe('from the fake');
     expect(task.priority).toBe('high');
     // darwin/linux: through /bin/sh, as before, which reads the quoted line back to the same argv.

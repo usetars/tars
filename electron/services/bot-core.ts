@@ -16,7 +16,7 @@ import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
 import type { CLIProvider } from '../providers/cli-provider';
-import { launchPrompt, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
+import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
 import { recordLaunched } from './agent-inbox-recorder';
 import { cliRunningIn, shellReady, agentPtyEnv } from '../core/agent-pty';
@@ -25,6 +25,7 @@ import { killStalePty, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } 
 import { toLaunch, projectName, type Launch } from '../platform';
 import { consumeResumeSessionId } from '../utils/resume-session';
 import { noteWaker } from '../core/agent-asleep';
+import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart } from '../core/session-start';
 import { noteLaunch, launchSettings } from '../core/agent-restart';
 import { sessionStarted, launchUnlessRunning, launchAbandoned, dialogShown, takeSlot } from '../core/agent-launch';
 import { handOffFrom, noteHandOff } from './task-ledger';
@@ -344,7 +345,12 @@ export async function startWithTask(
   try {
     const workingDir = workingDirOf(agent);
     launch = await claimLaunch(agent);
-    const ptyProcess = await terminalOf(fleet, agent);
+    // Why a terminal opens here, for its traced session (core/session-start.ts).
+    noteSessionStart(agent.id, { trigger: 'channel', via: VIA_OF_CHANNEL[from] });
+    // Read by the spawn, or the terminal was open already: either way the note goes, beside the opening.
+    const opening = terminalOf(fleet, agent);
+    opening.then(() => clearSessionStart(agent.id), () => clearSessionStart(agent.id));
+    const ptyProcess = await opening;
     if (!ptyProcess) {
       if (launch) launchAbandoned(agent.id, launch);
       await opts.reply('no-terminal');
@@ -425,7 +431,7 @@ export function stopNow(fleet: BotFleet, agent: AgentStatus): void {
 export type ForwardOutcome = 'no-terminal' | 'typed' | 'refused' | 'started';
 
 /** With `typed`: what the message waits behind, when it is held rather than in the field yet. */
-export type ForwardDetail = { heldBy: 'dialog' | 'draft' };
+export type ForwardDetail = { heldBy: 'dialog' | 'turn' | 'draft' };
 
 /**
  * A chat message to the orchestrator: typed into its session when a CLI runs
@@ -459,7 +465,11 @@ export async function forwardToOrchestrator(
   let launch: object | null = null;
   try {
     launch = await claimLaunch(orchestrator);
-    const ptyProcess = await terminalOf(fleet, orchestrator);
+    // The owner's own words (the relay passes them as the user's), else the channel's message.
+    noteSessionStart(orchestrator.id, { trigger: opts.sender?.kind === 'user' ? 'owner' : 'channel', via: VIA_OF_CHANNEL[from] });
+    const opening = terminalOf(fleet, orchestrator);
+    opening.then(() => clearSessionStart(orchestrator.id), () => clearSessionStart(orchestrator.id));
+    const ptyProcess = await opening;
     if (!ptyProcess) {
       if (launch) launchAbandoned(orchestrator.id, launch);
       await opts.reply('no-terminal');
@@ -486,7 +496,9 @@ export async function forwardToOrchestrator(
       // sent it can be told what that is (JeanBrasse's answer 24 of 2026-10-05).
       const heldBy = outcome !== 'held' ? undefined
         : dialogShown(orchestrator, ptyProcess) ? 'dialog' as const
-          : heldForPerson ? 'draft' as const : undefined;
+          // agy's turn, where nothing goes in (pty-manager.ts setRestOnlyProbe): it goes in when the turn ends.
+          : waitsForTurnEnd(ptyProcess) ? 'turn' as const
+            : heldForPerson ? 'draft' as const : undefined;
       await opts.reply('typed', heldBy ? { heldBy } : undefined);
       return;
     }

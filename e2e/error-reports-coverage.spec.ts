@@ -255,7 +255,9 @@ for (const newInterface of [false, true]) {
 
       // ── F2: each send logged with Sentry's status, and the last one for the window, a 503 included ──
       const sentLines = () => log.filter((l) => /\[error-reports\] sent an? [a-z-]+ report: HTTP \d+/.test(l));
-      expect.soft(sentLines().length, 'a line per report sent').toBeGreaterThanOrEqual(4);
+      // Polled: Tars writes a send's line once Sentry has answered, a moment after the stand-in has the report (the
+      // train's gate, 14/12: 3 lines read at once, 5 by the spec's end).
+      await expect.soft.poll(() => sentLines().length, { timeout: 15_000, message: 'a line per report sent' }).toBeGreaterThanOrEqual(4);
       const last = () => api((a) => a.errorReports?.last() ?? Promise.resolve(undefined));
       await expect.soft.poll(last, { timeout: 15_000, message: 'the last report, for the window' }).toMatchObject({ kind: 'agent-tool', status: 200 });
       const lastBefore = await last();
