@@ -108,7 +108,7 @@ export class CodexProvider implements CLIProvider {
 
     // A worker's codex starts without the orchestrator's own servers, Telegram and X (services/mcp-roles.ts):
     // `-c mcp_servers.<name>.enabled=false`, this run only (measured on 0.163, `codex mcp list` says disabled).
-    const role = codexRoleArgs(params.orchestratorMode === true);
+    const role = codexRoleArgs(params.orchestratorMode === true, path.join(this.configDir, 'config.toml'));
     for (let i = 0; i < role.length; i += 2) command += ` ${role[i]} ${shellQuote(role[i + 1])}`;
 
     // A worker's codex on databases of its own: out of reach of `codex queue` from any other session, which writes
