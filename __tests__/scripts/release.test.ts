@@ -56,6 +56,14 @@ import { skipOnWindows } from '../setup/platform-limits';
  *     so `--build-onyl` would build and publish.
  * B10. Without an option, something changes; or the record of a build that was written over stays beside the new one.
  * B11. Publishing is refused for an Electron it does not need: nothing is built then.
+ * How the notes miss a version that never went out, written before the code (16/12): 2.0.8 is released with 2.0.7, whose
+ * entry is in the changelog and which GitHub never had. The notes took the top entry alone.
+ * N1. The usual release, one new entry: its notes change, or an entry already out is in them.
+ * N2. An entry under the top one, newer than the last version published, is missing, or its lines are not told apart.
+ * N3. What was published is read from the changelog, not from GitHub; or versions are compared as text (1.9.10, 1.9.9).
+ * N4. A draft on GitHub counts as a version published, so its lines never reach anyone.
+ * N5. The rule against a long dash is applied to the top entry alone.
+ * N6. With nothing published at all, the notes hold the whole history.
  * B12. The build changes a tracked file (npm install in each mcp folder), and nobody hears of it before the publication
  *     refuses the tree.
  */
@@ -1055,6 +1063,79 @@ describe('npm run release in two steps: one build, tried, then published as it i
     expect(refused.out).toContain('tracked files differ from HEAD');
     git(dir, 'checkout', '-q', '--', 'README.md');
     expect((await release(dir, '--publish-built')).code).toBe(0);
+  });
+});
+
+describe('the notes of a release cover every version that never went out', { timeout: 30_000 }, () => {
+  type Entry = [version: string, ...updates: string[]];
+  /** A checkout whose changelog holds these entries, newest first. */
+  function withEntries(...entries: Entry[]) {
+    const { dir } = checkout();
+    fs.writeFileSync(path.join(dir, 'src', 'data', 'changelog.ts'), 'export interface Release { id: number; version: string; date: string; updates: string[] }\n\n'
+      + `export const CHANGELOG: Release[] = ${JSON.stringify(entries.map(([version, ...updates], i) => ({ id: entries.length - i, version, date: '2026-12-16', updates })), null, 2)};\n`);
+    git(dir, 'commit', '-q', '-am', 'the changelog of the test');
+    git(dir, 'push', '-q', 'origin', 'main');
+    return dir;
+  }
+  const published = (...versions: string[]): FakeGhState => ({ releases: Object.fromEntries(versions.map(v => [`v${v}`, { assets: publishedAssets(v) }])), latest: `v${versions[0]}` });
+  /** The notes as the dry run prints them, from their title to the footer's rule. */
+  async function notesOf(dir: string): Promise<string> {
+    const { code, out } = await release(dir, '--dry-run');
+    expect(code, out).toBe(0);
+    return out.slice(out.indexOf('## Ce qui change'), out.indexOf('\n\n---\n\n'));
+  }
+
+  it('N1. one new entry: the notes are what they always were', async () => {
+    const dir = withEntries([VERSION, 'one thing', 'another'], ['2.0.0', 'already out']);
+    expect(await notesOf(dir)).toBe('## Ce qui change\n\n- one thing\n- another');
+  });
+
+  it('N2. two entries never published: both, newest first, each under its version, and nothing older', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['2.0.0', 'of the one that never went out'], ['1.9.9', 'already out']);
+    gh.setState(published('1.9.9'));
+    expect(await notesOf(dir)).toBe('## Ce qui change\n\n### 2.0.1\n\n- of the top\n\n### 2.0.0\n\n- of the one that never went out');
+  });
+
+  it('N2. and they are what is published, from a build made before', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['2.0.0', 'of the one that never went out'], ['1.9.9', 'already out']);
+    gh.setState(published('1.9.9'));
+    if (noPlutil()) return;
+    buildable(dir);
+    expect((await release(dir, '--build-only')).code).toBe(0);
+    gh.allowPublishing();
+    expect((await release(dir, '--publish-built')).code).toBe(0);
+    const notes = gh.state().releases?.[`v${VERSION}`]?.notes;
+    expect(notes).toContain('- of the one that never went out');
+    expect(notes).not.toContain('already out');
+  });
+
+  it('N3. versions are compared as numbers, against what GitHub has', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['1.9.11', 'never out'], ['1.9.10', 'out'], ['1.9.9', 'out too']);
+    gh.setState(published('1.9.10', '1.9.9'));
+    const notes = await notesOf(dir);
+    expect(notes).toContain('### 1.9.11');
+    expect(notes).not.toContain('### 1.9.10');
+    expect(notes).not.toContain('### 1.9.9');
+  });
+
+  it('N4. a draft is not published: its entry is in the notes', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['2.0.0', 'left as a draft'], ['1.9.9', 'already out']);
+    gh.setState({ releases: { 'v2.0.0': { assets: [], draft: true }, 'v1.9.9': { assets: publishedAssets('1.9.9') } }, latest: 'v1.9.9' });
+    expect(await notesOf(dir)).toContain('- left as a draft');
+  });
+
+  it('N5. a long dash stops the release wherever it is in what the notes cover', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['2.0.0', 'never out \u2014 and badly written'], ['1.9.9', 'already out']);
+    gh.setState(published('1.9.9'));
+    const { code, out } = await release(dir, '--dry-run');
+    expect(out).toContain('the 2.0.0 changelog entry has a long dash');
+    expect(code).toBe(1);
+  });
+
+  it('N6. nothing published yet: the top entry alone', async () => {
+    const dir = withEntries([VERSION, 'of the top'], ['2.0.0', 'older']);
+    gh.setState({ releases: {}, latest: undefined });
+    expect(await notesOf(dir)).toBe('## Ce qui change\n\n- of the top');
   });
 });
 
