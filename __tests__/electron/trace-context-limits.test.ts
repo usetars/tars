@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { AppSettings } from '../../electron/types';
+import type { AgentStatus, AppSettings } from '../../electron/types';
 import { saveEndpoint, endpointViews, type EndpointActor } from '../../electron/services/inference-endpoints';
 import { endpointLaunchFor, piModelsWithEndpoint } from '../../electron/services/endpoint-harness';
 import { writeQwenAgentSettings } from '../../electron/services/qwen-code';
+import { configureTraces } from '../../electron/services/traces-runtime';
+import { getProvider } from '../../electron/providers';
 
 /**
  * An inference endpoint's real limits, given to the harness at launch (trace feature C2): its context window and its
@@ -30,6 +32,9 @@ import { writeQwenAgentSettings } from '../../electron/services/qwen-code';
  *     given it, or is given half.
  * L9. A value bigger than the harness allows (a settings file edited by hand: a window of 20,000,000, a cap over the
  *     window) is passed on: it is not, and `given` says null.
+ * L10. (The Audit's M1 on 2.0.8, 16/12, written before its code.) Qwen Code's settings file is written twice at each
+ *     launch, for the terminal's environment and then for the command: the second writing loses the limits, and Qwen
+ *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
  */
 
 const NOW = '2026-11-27T12:00:00.000Z';
@@ -112,6 +117,21 @@ describe('what each harness is given', () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it('L10: Qwen Code keeps them through a whole launch, whose command is built last', () => {
+    const { endpoint, settings } = added({ contextWindow: 65_536, maxOutputTokens: 16_384 });
+    const agent = (id: string, more: object) => ({ id, name: id, provider: 'qwen-code', model: 'open-coder', projectPath: '/p', skills: [], ...more }) as unknown as AgentStatus;
+    const fleet = new Map([['limits-1', agent('limits-1', { endpointId: endpoint.id })], ['limits-2', agent('limits-2', {})]]);
+    configureTraces({ getSettings: () => settings, setSettings: () => {}, writeSettings: () => {}, getAgent: (id: string) => fleet.get(id), emit: () => {} });
+    const qwen = getProvider('qwen-code');
+    const modelAfterLaunch = (id: string) => {
+      const env = qwen.getPtyEnvVars(id, '/p', [], settings, { model: 'open-coder', effort: 'high' });
+      qwen.buildInteractiveCommand({ agentId: id, binaryPath: '/opt/qwen', prompt: '', model: 'open-coder', effort: 'high', permissionMode: 'auto' });
+      return JSON.parse(fs.readFileSync(env.QWEN_CODE_SYSTEM_SETTINGS_PATH, 'utf8')).model;
+    };
+    expect(modelAfterLaunch('limits-1')).toEqual({ reasoningEffort: 'high', generationConfig: { contextWindowSize: 65_536, samplingParams: { max_tokens: 16_384 } } });
+    expect(modelAfterLaunch('limits-2')).toEqual({ reasoningEffort: 'high' });
   });
 
   it('L7: pi\'s models.json gives the launching model its limits, and no other', () => {
