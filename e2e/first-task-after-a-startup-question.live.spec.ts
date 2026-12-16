@@ -3,11 +3,14 @@
 // The twin of first-task-after-a-startup-question.spec.ts on the real Claude Code, whose question it is: in a home it
 // never saw, it asks "Adding a new directory" about each folder handed with --add-dir that its ~/.claude.json does
 // not trust, before its session. No account: an invented key against the fake Messages API.
-// Three workers, started from the window, then each handed a task by its orchestrator (run-task):
+// Four workers, started from the window, then each handed a task by its orchestrator (run-task):
 // 1. `fresh`, handed Tars's own folder alone: nothing is asked. Red before the fix: ~/.tars is asked about.
 // 2. `asked`, with a secondary project: the question is answered in its panel, with an arrow and Enter.
 // 3. `back`, the same, which had a first turn: Tars quits and starts again, its conversation is resumed, and the
 //    question is asked and answered again (its answer holds for one session).
+// 4. `words`, whose person types at the question, sends it (refused), then answers. Claude Code says it keeps that
+//    text: the task waits while it is in the field, and once it is sent, it reaches the model without the task, then
+//    the task does. Red when the Enter that answered is taken to have emptied the field.
 // Asserted for each: the task reaches the model. Red before the fix: none ever does.
 // Its artefact: values.json (the screens, the field as Tars has it after each step), screenshots, main.log.
 import { test, expect, _electron as electron } from '@playwright/test';
@@ -52,6 +55,7 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
       agent('lead', 'Lead', 'orchestrator'), agent('fresh', 'Fresh', 'worker'), agent('asked', 'Asked', 'worker', { secondaryProjectPath: other }),
       agent('back', 'Back', 'worker', { secondaryProjectPath: other }),
+      agent('words', 'Words', 'worker', { secondaryProjectPath: other }),
     ], null, 2));
     fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: CLAUDE }, newInterface }));
@@ -103,7 +107,7 @@ for (const newInterface of [false, true]) {
         fields.push({ after, draft });
       };
       /** Started from the window, its questions answered as a person does until its session is up: what each showed. */
-      const startAndAnswer = async (id: string, prompt = ''): Promise<string[]> => {
+      const startAndAnswer = async (id: string, prompt = '', words = ''): Promise<string[]> => {
         await page.evaluate((p) => { void (window as unknown as Api).electronAPI.agent.start(p); }, { id, prompt });
         const questions: string[] = [];
         for (const end = Date.now() + 60_000; Date.now() < end && !(await registered(id));) {
@@ -113,6 +117,13 @@ for (const newInterface of [false, true]) {
             await stepShot(page, `${id}-question-${questions.length}-${newInterface ? 'new' : 'classic'}`);
             await page.locator(`[data-agent-panel="${id}"] .xterm-screen`).click();
             await field(id, 'the question shown');
+            if (words && questions.length === 1) {
+              await page.keyboard.type(words, { delay: 20 });
+              await page.keyboard.press('Enter');
+              await page.waitForTimeout(600);
+              questions.push(await screen(id));
+              await field(id, 'words typed at the question, and sent');
+            }
             // An arrow at least, the mark on yes, Enter.
             for (let i = 0; i < 6; i++) {
               await page.keyboard.press(i % 2 ? 'ArrowUp' : 'ArrowDown');
@@ -145,7 +156,28 @@ for (const newInterface of [false, true]) {
         if (id !== 'fresh') expect.soft(questions.length, `${id}: claude asks about the secondary project`).toBeGreaterThanOrEqual(1);
         expect.soft(arrived, `${id}: its first task reached the model`).toBe(true);
       };
-      return { startAndAnswer, firstTask, close: () => opened.close() };
+      /** A task handed while words typed at the question are in the field: they go first, and alone. */
+      const behindWords = async (id: string, questions: string[], words: string) => {
+        const handed = fetch(`http://127.0.0.1:${port}/api/agents/${id}/run-task`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ task: `LINES 1 ${id}-first-task`, answer: 'started' }),
+          signal: AbortSignal.timeout(90_000),
+        }).then((r) => r.json(), (err: Error) => ({ error: err.message }));
+        await page.waitForTimeout(12_000);
+        await field(id, 'the task handed');
+        const held = { screen: await screen(id), wordsSent: reached(words), taskSent: reached(`${id}-first-task`) };
+        await stepShot(page, `${id}-held-${newInterface ? 'new' : 'classic'}`);
+        await page.keyboard.press('Enter');
+        const arrived = await expect.poll(() => reached(`${id}-first-task`), { timeout: 40_000 }).toBe(true).then(() => true, () => false);
+        const requests = fs.readFileSync(FAKE_LOG, 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { full?: string; stream?: boolean; side?: boolean }).filter((r) => r.stream && !r.side);
+        const first = requests.find((r) => r.full?.includes(words));
+        seen[id] = { questions, held, arrived, first: first?.full, handed: await handed, fields: fields.splice(0) };
+        expect.soft(held.screen, 'claude kept the words typed at its question').toContain(words);
+        expect.soft({ words: held.wordsSent, task: held.taskSent }, 'something was sent while the words were in the field').toEqual({ words: false, task: false });
+        expect.soft(first?.full, "the person's words reached the model").toContain(words);
+        expect.soft(first?.full, "the person's words went with the task").not.toContain(`${id}-first-task`);
+        expect.soft(arrived, 'the task reached the model after them').toBe(true);
+      };
+      return { startAndAnswer, firstTask, behindWords, close: () => opened.close() };
     };
     try {
       let tars = await open();
@@ -153,6 +185,8 @@ for (const newInterface of [false, true]) {
       expect.soft(fresh, 'claude asks about a folder Tars itself hands it').toEqual([]);
       await tars.firstTask('fresh', fresh);
       await tars.firstTask('asked', await tars.startAndAnswer('asked'));
+      const WORDS = 'keep these words of mine';
+      await tars.behindWords('words', await tars.startAndAnswer('words', '', WORDS), WORDS);
       // A first turn, on the command line, so that there is a conversation to resume.
       await tars.startAndAnswer('back', 'LINES 1 back-boot');
       await expect.poll(() => reached('back-boot'), { timeout: 40_000 }).toBe(true);

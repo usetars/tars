@@ -15,8 +15,9 @@ import type { IPty } from 'node-pty';
  *  2. The same when the CLI resumed a conversation.
  *  3. What the person typed after the answer, before the start's hook, is taken for nothing: the task goes in behind
  *     it and its Enter sends both. It must wait, the draft untouched, and go in once the person sent it.
- *  4. The same when a key since the answer could not be followed (a Tab, an arrow in the history): the field may hold
- *     anything, and the start proves nothing about it.
+ *  4. What they typed AT the question is taken for nothing. Claude Code 2.1.347 keeps it ("To add it, press ↓ to Yes,
+ *     then Enter (your text is kept)") and shows it in the field once the session is up: typed there, with or without
+ *     an Enter the question refuses, it must hold the task until it is sent or cleared.
  *  5. `compact` and `clear`, which go on in the same field, settle it.
  *  6. The hook lands late, after a `/model` sent at the prompt: the task is typed into the panel that command opened,
  *     and its Enter picks a model.
@@ -25,7 +26,7 @@ import type { IPty } from 'node-pty';
  *  9. A task held meanwhile is typed under the person's fingers: the pause after the last key holds as before.
  *
  * The real route, agent-manager, writer and draft model; the terminal records what it is given. Red on 2.0.7 for 1,
- * 2, 3 (the task never goes in) and 9; 4 to 8 are what a wider fix (confirmSubmitted at every start) gets wrong.
+ * 2 and 9; 3 to 8 are what a wider fix gets wrong, 4 with a settled Enter alone (this fix's own first version).
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -71,6 +72,8 @@ function post(body: Record<string, unknown>): Record<string, unknown> {
     payload => { Object.assign(answer, payload); });
   return answer;
 }
+/** The hook of a line the person sent. */
+const personSubmitted = (prompt: string) => post({ session_id: sid('own'), status: 'running', event: 'UserPromptSubmit', current_task: prompt });
 const sessionStarts = (source: string, over: Record<string, unknown> = {}) => post({ session_id: sid('own'), status: 'idle', source, ...over });
 
 /** A task handed to the agent, as a delegation types it. */
@@ -127,24 +130,46 @@ describe('a question the CLI asked before its session', () => {
 
     expect(task).toEqual({ written: false, held: true });
     expect(typed(), 'the draft was touched').toBe(`${DOWN}\rlook at the login first`);
-    expect(draftOf(terminal)).toMatchObject({ text: 'look at the login first', state: 'known' });
+    expect(draftOf(terminal)).toMatchObject({ text: 'look at the login first' });
 
     keys('\r');
+    personSubmitted('look at the login first');
     await later(TYPING_PAUSE_MS + PROGRAMMATIC_SUBMIT_DELAY_MS + 100);
     expect(task.written, 'the draft sent, the task still waits').toBe(true);
     expect(typed()).toMatch(/^\x1b\[B\rlook at the login first\r[^\r]*Message from agent/);
   });
 
-  it('4. holds the task when a key typed since could not be followed', async () => {
-    answersTheQuestion();
-    types('look at @log');
-    keys('\t');
+  it.each([
+    ['typed, then the answer', ['look at it', DOWN, '\r']],
+    ['typed and sent, which the question refuses, then the answer', ['look at it', '\r', DOWN, '\r']],
+    ['pasted, then the answer', ['\x1b[200~look at it\x1b[201~', DOWN, '\r']],
+    ['typed between two arrows', [DOWN, 'look at it', '\x1b[A', DOWN, '\r']],
+  ])('4. holds the task behind words kept from the question: %s', async (_how, typedThere) => {
+    keys(...typedThere);
     sessionStarts('startup');
     const task = taskSent();
     await later(LONG);
 
-    expect(task).toEqual({ written: false, held: true });
-    expect(typed()).toBe(`${DOWN}\rlook at @log\t`);
+    expect(task, 'typed behind words the field may hold').toEqual({ written: false, held: true });
+    expect(typed()).toBe(typedThere.join(''));
+
+    // Sent by the person, or cleared: the task goes in, after it and never with it.
+    keys('\r');
+    personSubmitted('look at it');
+    await later(TYPING_PAUSE_MS + PROGRAMMATIC_SUBMIT_DELAY_MS + 100);
+    expect(task.written).toBe(true);
+  });
+
+  it('4. and lets it in once those words are cleared', async () => {
+    keys('look at it', DOWN, '\r');
+    sessionStarts('startup');
+    const task = taskSent();
+    await later(TYPING_PAUSE_MS);
+    expect(task.written).toBe(false);
+
+    keys('\x03');
+    await later(TYPING_PAUSE_MS + PROGRAMMATIC_SUBMIT_DELAY_MS + 100);
+    expect(task.written).toBe(true);
   });
 
   it.each(['compact', 'clear'])('5. is not settled by %s', async (source) => {
@@ -189,7 +214,7 @@ describe('a question the CLI asked before its session', () => {
     await later(LONG);
 
     expect(task).toEqual({ written: false, held: true });
-    expect(draftOf(terminal)).toMatchObject({ text: 'wait for', state: 'known' });
+    expect(draftOf(terminal)).toMatchObject({ text: 'wait for' });
   });
 
   it('9. a task already held goes in after the pause, not under the fingers', async () => {
