@@ -94,7 +94,15 @@ export function mcpConfigPathFor(
 export function codexRoleArgs(orchestrator: boolean, configFile: string): string[] {
   if (orchestrator) return [];
   let text: string;
-  try { text = fs.readFileSync(configFile, 'utf-8'); } catch { return []; }
+  try {
+    text = fs.readFileSync(configFile, 'utf-8');
+  } catch (err) {
+    // None yet is normal. One that is there and cannot be read: a worker may get X from it, if codex can.
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') {
+      console.warn(`[mcp-roles] ${configFile} cannot be read, so no server is switched off for a codex worker:`, err instanceof Error ? err.message : err);
+    }
+    return [];
+  }
   let isDefined: (name: string) => boolean;
   try {
     const servers = parseToml(text).mcp_servers;
@@ -102,7 +110,7 @@ export function codexRoleArgs(orchestrator: boolean, configFile: string): string
     isDefined = name => Object.prototype.hasOwnProperty.call(defined, name);
   } catch {
     // Not TOML to smol-toml, which codex, whose parser takes more, may still read and start X in a worker (the Audit's
-    // L1 on #608): the server is then looked for as text, in every form TOML allows (L3).
+    // L1 on #608): the server is then looked for as text (definedInText, L3).
     isDefined = name => definedInText(text, name);
   }
   return ORCHESTRATOR_ONLY_MCP.filter(isDefined).flatMap(name => ['-c', `mcp_servers.${name}.enabled=false`]);
@@ -117,14 +125,16 @@ function tomlKey(name: string): string {
 const SERVERS_KEY = tomlKey('mcp_servers');
 
 /**
- * Whether `text`, a config.toml that does not parse, defines the server `name`, in any form TOML allows (the Audit's L1
- * and L3 on #608):
+ * Whether `text`, a config.toml that does not parse, defines the server `name`, in the forms a person or a CLI writes
+ * (the Audit's L1 and L3 on #608):
  * - a table header of it or of one of its subtables, `[mcp_servers.<name>]`, `[mcp_servers.<name>.env]`;
  * - under the `[mcp_servers]` header, a key `<name> = { ... }` or a dotted key `<name>.command = ...`;
  * - before any header, a dotted key `mcp_servers.<name>.command = ...` or `mcp_servers.<name> = { ... }`, or a key of
  *   the inline table `mcp_servers = { <name> = { ... } }`, on one line or on several;
  * the name bare, double-quoted or single-quoted, spaces allowed around the dots. Never in a comment or a multi-line
- * string, never a key of another table, never a value, never a longer name that begins with it.
+ * string, never a key of another table, never a value, never a longer name that begins with it. Not read: a name
+ * written with an escape ("dorothy\u002dx"), a key after a nested array that stands on a line of its own. And an
+ * environment variable of another server, named exactly like this one, is taken for it.
  */
 function definedInText(text: string, name: string): boolean {
   const key = tomlKey(name);
@@ -146,8 +156,9 @@ function definedInText(text: string, name: string): boolean {
       if (underServers.test(line)) return true;
     } else if (table === 'top') {
       if (dottedAtTop.test(line)) return true;
+      // An inline table is the whole of `mcp_servers`: nothing after it can add a server, and nothing reads on.
       const inline = inlineAtTop.exec(line);
-      if (inline && inlineTableHasKey(plain, start + inline[0].length - 1, key)) return true;
+      if (inline) return inlineTableHasKey(plain, start + inline[0].length - 1, key);
     }
   }
   return false;

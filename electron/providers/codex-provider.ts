@@ -116,10 +116,12 @@ export class CodexProvider implements CLIProvider {
 
     // The turns in this terminal, not in codex's shared background server, which the first codex of a CODEX_HOME
     // starts and the next ones join: a stop ended the terminal and the turn went on in that other agent's server, its
-    // shell calls in that agent's environment (measured on 0.163.0 for an orchestrator; a worker, on databases of its
-    // own below, does not join it). codex-commands.test.ts 9. Only where the installed codex lists the flag: an
-    // unknown one is exit 2.
-    if (accepts('--no-daemon')) command += ' --no-daemon';
+    // shell calls in that agent's environment (measured on 0.163.0 for an orchestrator's line as main built it). A line
+    // with a `-c` of Tars's, the update check's above, did not start or join it there (measured): an effect seen on one
+    // version, so the flag says it outright. codex-commands.test.ts 9. Only where the installed codex lists the flag:
+    // an unknown one is exit 2, and one that did not answer is not known to have it.
+    const outOfTheDaemon = accepts('--no-daemon');
+    if (outOfTheDaemon) command += ' --no-daemon';
 
     // A worker's codex starts without the orchestrator's own servers, Telegram and X (services/mcp-roles.ts):
     // `-c mcp_servers.<name>.enabled=false`, this run only (measured on 0.163, `codex mcp list` says disabled).
@@ -128,8 +130,10 @@ export class CodexProvider implements CLIProvider {
 
     // A worker's codex on databases of its own: out of reach of `codex queue` from any other session, which writes
     // into the queue every codex of a CODEX_HOME reads, and off the shared daemon (services/agent-tmp.ts,
-    // agentCodexDbDir). An orchestrator keeps the shared ones.
-    if (params.orchestratorMode !== true) command += ` -c ${shellQuote(codexSqliteHomeArg(agentCodexDbDir(params.agentId)))}`;
+    // agentCodexDbDir). An orchestrator keeps the shared ones, but not without --no-daemon (its flags unknown, or a
+    // codex that has no such switch): nothing codex promises would keep it out of that daemon, and off another agent's
+    // identity.
+    if (params.orchestratorMode !== true || !outOfTheDaemon) command += ` -c ${shellQuote(codexSqliteHomeArg(agentCodexDbDir(params.agentId)))}`;
 
     // Secondary project, never ~/.tars-private (utils/handed-folder.ts)
     const secondary = handedSecondaryFolder(params.secondaryProjectPath);
