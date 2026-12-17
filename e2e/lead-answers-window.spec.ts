@@ -110,7 +110,8 @@ test('a worker\'s question names its lead, is taken back from the window, every 
   const project = path.join(home, 'projects', 'tars');
   const at = '2026-12-17T08:00:00.000Z';
   fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify([
-    { id: LEAD.id, name: LEAD.name, character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator',
+    // The lead runs in bypass: only a lead in bypass answers its workers' questions (#926, the Audit's M1).
+    { id: LEAD.id, name: LEAD.name, character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', permissionMode: 'bypass',
       projectPath: project, skills: [], cliPath: leadStandIn(home), createdAt: at, lastActivity: at },
     { id: WORKER.id, name: WORKER.name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker',
       projectPath: project, skills: [], cliPath: workerStandIn(home), createdAt: at, lastActivity: at },
