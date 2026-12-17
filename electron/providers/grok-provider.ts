@@ -51,7 +51,7 @@ const PERMISSION_MODE = { normal: 'default', plan: 'plan', auto: 'auto', bypass:
  * Flags verified against grok 0.2.64:
  *   Interactive:  grok [-m <model>] [--permission-mode <mode>] [--effort <lvl>] [--debug] "<prompt>"
  *   Headless:     grok -p "<prompt>" [--output-format plain|json|streaming-json]
- *   Models:       grok models            (default model: grok-build)
+ *   Models:       grok models            (2.0.21, a signed-in account: grok-4.7, its default, grok-4.6, grok-4.5, composer-2.5)
  *   MCP:          grok mcp add <name> <command> -- <args> | grok mcp remove <name> | grok mcp list
  *
  * Grok's CLI semantics closely mirror Claude Code / Codex, so MCP handling
@@ -94,11 +94,13 @@ export class GrokProvider implements CLIProvider {
   }
 
   getModels(): ProviderModel[] {
-    // IDs from `grok models` (authenticated). The available set is
-    // account-dependent; these are isolated here for easy updates.
+    // What `grok models` listed for a signed-in account of 2.0.21 (measured on 2026-12-17); an account may offer others,
+    // which `/model` in its terminal shows. No model: grok's own default.
     return [
-      { id: 'grok-composer-2.5-fast', name: 'Grok Composer 2.5 Fast', description: 'Recommended (default)' },
-      { id: 'grok-build', name: 'Grok Build', description: 'Agentic coding' },
+      { id: 'grok-4.7', name: 'Grok 4.7', description: 'grok\'s default' },
+      { id: 'grok-4.6', name: 'Grok 4.6' },
+      { id: 'grok-4.5', name: 'Grok 4.5' },
+      { id: 'composer-2.5', name: 'Composer 2.5' },
     ];
   }
 
