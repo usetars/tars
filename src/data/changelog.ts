@@ -77,6 +77,8 @@ export const CHANGELOG: Release[] = [
       'On a Mac, Tars recognises Claude Code as its installer lays it out since 2.1.347. It read no version there, so it had stopped updating Claude Code, and its agents started without the part of Tars that reports their state and lets you answer their permission questions from the window.',
       'A task given to a Codex agent now shows its tokens and its cost, read from Codex\'s own session log: each task counts only what it used, a resumed session included, and the Usage page counts Codex tasks in its totals. A model whose price Tars does not know shows its tokens and an unknown cost, where it was priced at Claude Sonnet\'s rate.',
       'Traces, Upload: Share traces now says in full what goes to Tars\'s traces server, who may read it, and what turning it off does. Your switch stays as it was. The terms of use and the privacy policy now say that shared traces are also used to train models, and that people and AI agents at Tars may read and replay them.',
+      'Traces, Upload: a session the back-office refused is named under sharing, with its agent, its CLI, when it started and what the back-office did not take; the others were sent, and there is nothing to do. A deletion the back-office is still doing now says it is running and when Tars asks again, instead of failed: Delete again waits, and Give up this deletion stays for a back-office that is gone.',
+      'Traces, Upload: when the trace server needs a newer Tars to take your traces, the page says to update Tars, and that your sessions stay on this computer, instead of offline.',
     ],
   },
   {
