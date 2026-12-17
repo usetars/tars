@@ -42,6 +42,9 @@ import { EventEmitter } from 'events';
  *     waits for the owner's approval, runs another harness than the agent's, or does not list the model; traces
  *     that is not a boolean. A valid choice is not written, or is checked against the settings on disk rather than
  *     those the app holds.
+ * 12e. (BAC-906 line 11, before its code) A move between two harnesses of an endpoint, with no model named, is
+ *     refused: the route cleared the model of the old CLI, and the endpoint lists no model "". The model is the
+ *     endpoint's, and stays (core/agent-update.ts, modelAfterMove).
  * 12b. A folder handed besides the project (secondaryProjectPath) that is
  *     ~/.tars-private, inside it, or holds it (the home folder, the root) is
  *     taken, by update_agent or by create_agent: the agent would be handed
@@ -460,6 +463,14 @@ describe('an inference endpoint over the API (native traces)', () => {
     const off = await update('q', { endpointId: null });
     expect(off.status).toBe(200);
     expect(agents.get('q')!.endpointId).toBeUndefined();
+  });
+
+  it('12e. a move between two harnesses of the endpoint keeps its model, which is the endpoint\'s (BAC-906 line 11)', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1', endpointId: EP.id }));
+    const { status, answer } = await update('q', { provider: 'pi' });
+    expect(status, JSON.stringify(answer)).toBe(200);
+    expect(agents.get('q')).toMatchObject({ provider: 'pi', model: 'open-coder-1', endpointId: EP.id });
   });
 });
 
