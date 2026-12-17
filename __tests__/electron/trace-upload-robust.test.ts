@@ -52,6 +52,10 @@ import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-
  *     and asked again every second, for as long as it stays so: it is failed, with why, and not asked again by itself.
  * 23. A Retry-After of 0 asks again at once, every second; one past what a timer can wait (about 24.8 days) fires at
  *     once and loops: the wait is held between 5 seconds and 30 minutes.
+ * Added before its code at Tars-Backend-5's word (BAC-877, #934), 17/12:
+ * 24. A refusal of every session from this Tars (`422 masking_version_too_old`: its masking is older than the
+ *     back-office takes) is taken for one session's: each session is passed over and named, and the pass goes on asking
+ *     for every one. It stops the pass instead, as any other failure, and the sessions stay here until Tars is updated.
  */
 
 const LIMIT = 262_144;
@@ -74,6 +78,8 @@ class BackOffice {
   blobTexts: string[] = [];
   /** The next batches answered with these, whatever they hold. */
   failBatches: Fail[] = [];
+  /** One session's batches answered with this. */
+  failSession?: { id: string; fail: Fail };
   /** `DELETE /v1/installs/me` answered 503 deleting this many times, then done. */
   deletingLeft = 0;
   /** `DELETE /v1/installs/me` answered with this, while it is set. */
@@ -141,6 +147,11 @@ class BackOffice {
       const f = this.failBatches.shift();
       if (f) { this.send(res, f.status, { error: f.code }, f.retryAfter ? { 'Retry-After': f.retryAfter } : {}); return; }
       const batch = JSON.parse(this.body(req, raw).toString('utf8')) as { sessions?: Array<Record<string, unknown>> };
+      if (this.failSession && batch.sessions?.some(s => s.sessionId === this.failSession!.id)) {
+        const f = this.failSession.fail;
+        this.send(res, f.status, { error: f.code });
+        return;
+      }
       const details: string[] = [];
       (batch.sessions ?? []).forEach((s, i) => {
         const ctx = (s.start as { startContext?: unknown } | undefined)?.startContext;
@@ -332,6 +343,17 @@ describe('a session the back-office refuses (6 to 13)', () => {
     expect(r).toMatchObject({ sent: 2, failed: 0 });
     expect([...bo.sessions.keys()].sort()).toEqual(['s-a', 's-c']);
     expect(u.state().refused).toEqual([expect.objectContaining({ sessionId: 's-b', status: 422, code: 'hash_mismatch' })]);
+  });
+
+  it('leaves a refusal of every session from this Tars (masking too old) to the pass: none passed over, none named', async () => {
+    seed('s-a', 0); seed('s-b', 1); seed('s-c', 2);
+    bo.failSession = { id: 's-b', fail: { status: 422, code: 'masking_version_too_old' } };
+    const u = uploader();
+    expect(await u.runOnce()).toMatchObject({ sent: 1, failed: 1 });
+    expect([...bo.sessions.keys()]).toEqual(['s-a']);
+    expect(bo.batchesOf('s-c')).toBe(0);
+    expect(u.state().refused).toEqual([]);
+    expect(u.state().pendingSessions).toBe(2);
   });
 
   it('takes a 503 or a 429 for a pause, never a refusal', async () => {
