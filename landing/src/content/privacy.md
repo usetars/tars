@@ -10,11 +10,11 @@ This policy covers two things: the Tars desktop app, and the website that offers
 - Error reports are off unless you turn them on. Turned on, Tars sends Sentry a short report when it meets an error, whether it caught it or not, and when it refuses a tool call of one of your agents: what failed, where in Tars's own code, the version, your system and a random id for your installation. For an error Tars caught, its message is never sent: only its kind and its system codes. For one it did not catch, its message is sent with your home folder, your user and machine names and keys taken out, and it can still name a file, a folder, a command or an address.
 - What Tars stores, it stores in folders in your home directory, on your machine.
 - Data leaves your machine only toward services you connect yourself, and toward Tars's traces server if you turn on Share traces: the AI providers whose command-line tools or API keys you use, integrations such as Slack or Discord that you turn on, your own Hermes, through which Tars reaches your Telegram, and Sentry if you turn error reports on. Each of them receives data under its own terms, not ours.
-- The website uses Vercel Web Analytics, which sets no cookies, and counts downloads from GitHub's own release figures.
+- The website measures no audience.
 
 ## Who runs what
 
-Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your prompts, your code or your files, unless you turn on Share traces: then the sessions it names go to Tars's traces server (see Share traces below). Otherwise, the one thing we can receive is the error reports you choose to send, described below.
+Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your keys. Nobody receives your prompts, your code, your files or your usage either, unless you turn on Share traces: then the sessions it names go to Tars's traces server, with secrets masked first (see Share traces below). Otherwise, the one thing we can receive is the error reports you choose to send, described below.
 
 ## What stays on your machine
 
@@ -95,8 +95,8 @@ Nothing below happens unless you set it up, except where a sentence says otherwi
 
 The download site is separate from the app.
 
-- **Vercel Web Analytics** measures page views without cookies. Vercel, which hosts the site, processes the request, including your network address, to serve it.
-- **The download counter** shows GitHub's own count of release downloads. The site keeps no log of who downloads.
+- Cloudflare, which hosts the site, processes each request and the network address it comes from, under its own privacy policy. The site keeps no log of who visits or downloads.
+- **The download counter** shows GitHub's own count of release downloads.
 - **Fonts** are served by the site itself.
 - **Downloads** come from GitHub Releases, so GitHub serves the file you download.
 - The site has no forms, no accounts and no cookies of its own.
