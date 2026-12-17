@@ -11,6 +11,7 @@ import { MAX_VERSION_CHARS } from './harness-version';
 import { MAX_SESSION_ID_CHARS } from './endpoint-proxy';
 import { TOOL_CALLS_PER_REQUEST_MAX, type ToolCallRecord } from './tool-calls';
 import { endpointClassOf } from './endpoint-class';
+import { UNREADABLE } from './start-context';
 
 /**
  * A request's tool calls as they leave: those whose id is one TOOL_CALL_ID leaves, the first
@@ -35,15 +36,34 @@ const TOOL_CALL_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 export const MAX_BRANCH_BYTES = 255;
 
 /**
- * A session's start as it leaves: a branch over what the back-office takes is left out, never cut (a cut branch names
- * another one), or every batch of the session would be refused and hold the upload back (the Audit of #678).
+ * The most a session's start list may hold, in bytes of its JSON (`start.startContext` alone): the back-office refuses
+ * the whole batch past it, and never cuts the list.
+ */
+export const START_CONTEXT_MAX_BYTES = 262_144;
+
+/** The one file a start list past START_CONTEXT_MAX_BYTES goes as: a `tars:` label the back-office keeps as it is. */
+export const START_CONTEXT_LABEL = 'tars:start-context';
+
+/**
+ * A session's start as it leaves, measured once scrubbed: a branch over what the back-office takes is left out, never
+ * cut (a cut branch names another one), or every batch of the session would be refused and hold the upload back (the
+ * Audit of #678). A start list past START_CONTEXT_MAX_BYTES goes as one file, `unreadable`, under the list's own hash,
+ * so a reader can still tell two sessions' lists apart: never cut, which would name another context (BAC-876).
  */
 function startWithin(start: unknown): unknown {
-  const s = start as { branch?: unknown } | null;
-  if (!s || typeof s !== 'object' || typeof s.branch !== 'string' || Buffer.byteLength(s.branch) <= MAX_BRANCH_BYTES) return start;
-  const rest: Record<string, unknown> = { ...s };
-  delete rest.branch;
-  return rest;
+  const s = start as { branch?: unknown; startContext?: { sha256?: unknown } } | null;
+  if (!s || typeof s !== 'object') return start;
+  let out: Record<string, unknown> = s;
+  if (typeof s.branch === 'string' && Buffer.byteLength(s.branch) > MAX_BRANCH_BYTES) {
+    out = { ...out };
+    delete out.branch;
+  }
+  const ctx = s.startContext;
+  if (ctx && typeof ctx === 'object' && Buffer.byteLength(JSON.stringify(ctx)) > START_CONTEXT_MAX_BYTES) {
+    const own = typeof ctx.sha256 === 'string' && /^[0-9a-f]{64}$/.test(ctx.sha256) ? ctx.sha256 : sha256(Buffer.from(JSON.stringify(ctx)));
+    out = { ...out, startContext: { sha256: own, files: [{ path: START_CONTEXT_LABEL, sha256: UNREADABLE }] } };
+  }
+  return out;
 }
 
 /**
@@ -162,13 +182,73 @@ export interface UploadStateView {
   installIdSent: boolean;
   /** Whose the latest deletion is, while there is one: 'you' or 'start' (TraceSettings.uploadDeletionBy). */
   deletionBy?: 'you' | 'start';
+  /**
+   * The sessions the back-office refused as they are now (BAC-876), newest first, at most 50: passed over, the others
+   * sent, each asked again once it changes or Tars is another version. Its answer as it came: the status, the code and
+   * the back-office's own `details` (the fields it did not take).
+   */
+  refused: RefusedSession[];
+  /**
+   * While a deletion is owed: `running`, the back-office still deleting or out of reach, and Tars asks again by itself
+   * at `nextTryAt` (at once when it is not set: after a restart); `failed`, an answer asking again would not change,
+   * with it, and Tars does not ask again by itself.
+   */
+  deletion?: DeletionProgress;
 }
 
+export interface RefusedSession {
+  sessionId: string;
+  harness: string;
+  agentName?: string;
+  startedAt: number;
+  status: number;
+  code: string;
+  details?: string[];
+  /** When the back-office refused it. */
+  at: number;
+}
+
+export type DeletionProgress = { state: 'running'; nextTryAt?: number } | { state: 'failed'; error: string };
+
+/** « Delete everything sent », answered: done, still running (asked again by itself), or failed. */
+export type DeleteEverywhereResult =
+  | { ok: true; deleted?: number }
+  | { ok: false; running: true; nextTryAt: number; error: string }
+  | { ok: false; error: string };
+
 class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly retryAfterMs?: number) {
+  constructor(readonly status: number, readonly code: string, readonly retryAfterMs?: number, readonly details?: string[]) {
     super(`HTTP ${status} ${code}`);
   }
 }
+
+/**
+ * The back-office's `details` as the window may show them: the field paths and reasons of a refused batch,
+ * strings only, at most 10 of at most 300 characters each.
+ */
+function detailsOf(body: unknown): string[] | undefined {
+  const d = (body as { details?: unknown } | null)?.details;
+  if (!Array.isArray(d)) return undefined;
+  const out = d.filter((x): x is string => typeof x === 'string').slice(0, 10).map(x => x.slice(0, 300));
+  return out.length ? out : undefined;
+}
+
+/**
+ * A session the back-office refused for good: a `422` (a field it does not take, a blob that does not match its hash,
+ * a row naming a session it never had), which the same bytes will meet again at every try. Passed over, named in the
+ * window, asked again only once the session or Tars changed (BAC-876). A pause (`429`, `503`, `507`) is no refusal.
+ */
+const refusedForGood = (err: unknown): err is HttpError => err instanceof HttpError && err.status === 422;
+
+/**
+ * Whether asking again can change the answer to « delete everything sent »: the back-office busy, still deleting, full
+ * or out of reach (a `429`, a `5xx`, a `507`, no answer at all). Any other answer is the same at every try.
+ */
+const deletionMayEnd = (err: unknown): boolean => !(err instanceof HttpError) || err.status === 429 || err.status >= 500;
+
+/** The bounds of the wait before the owed deletion is asked again. */
+const DELETION_WAIT_MIN_MS = 5_000;
+const DELETION_WAIT_MAX_MS = 30 * 60_000;
 
 const zstd = zlib as unknown as { zstdCompressSync?: (b: Buffer) => Buffer };
 function compress(body: Buffer): { body: Buffer; encoding: string } {
@@ -262,6 +342,10 @@ export class TraceUploader {
   private readonly retired = new Set<string>();
   /** The install ids already said not to be canonical uuids, so the log says it once per id, not at every request. */
   private readonly notUuidSaid = new Set<string>();
+  /** How the owed deletion went at its last try in this run: none yet after a restart, which asks again at once. */
+  private deletionTry?: DeletionProgress;
+  /** Tries of the owed deletion that met no answer and no Retry-After in a row, for its backoff. */
+  private deletionMisses = 0;
 
   constructor(private readonly deps: UploaderDeps) {
     this.now = deps.now ?? Date.now;
@@ -332,6 +416,7 @@ export class TraceUploader {
     if (kept) return { ok: false, error: `Tars could not forget this install (${kept}): the deletion is still waiting.` };
     this.forgetSent('the deletion was given up');
     this.deps.setDeletion({ owed: false, since: this.deps.settings().since });
+    this.deletionTry = undefined;
     return { ok: true };
   }
 
@@ -385,7 +470,9 @@ export class TraceUploader {
     // What the pass would send, by the pass's own rule. The deletion's moment is in the query, so what it holds back
     // is not read; the trace gate is not (it reads the settings and the fleet), so the rest of the queue is read in
     // full on each call: one row per session with a change not sent (the Audit's I-4 at c447c1ceb).
-    const pending = this.deps.store.uploadQueue(Number.MAX_SAFE_INTEGER, { since: s.since }).filter(q => this.sendable(q, s.since)).length;
+    const refused = this.refused(50);
+    const passedOver = new Set(this.refused().map(r => r.sessionId));
+    const pending = this.deps.store.uploadQueue(Number.MAX_SAFE_INTEGER, { since: s.since }).filter(q => this.sendable(q, s.since) && !passedOver.has(q.traceId)).length;
     const install = this.readInstall();
     return {
       configured: !!s.url, consentAt: s.consentAt, registered: !!install && install.url === s.url,
@@ -395,7 +482,28 @@ export class TraceUploader {
       deletionOwed: owed,
       installIdSent: this.currentInstallId() !== null,
       ...(s.since !== undefined && s.deletionBy ? { deletionBy: s.deletionBy } : {}),
+      refused,
+      ...(owed ? { deletion: this.deletionTry ?? { state: 'running' } } : {}),
     };
+  }
+
+  /** The sessions refused as they are now, by this version of Tars (BAC-876): every one, or the newest `limit`. */
+  private refused(limit = Number.MAX_SAFE_INTEGER): RefusedSession[] {
+    return this.deps.store.refusedSessions(this.deps.client.version, limit).map(r => ({
+      sessionId: r.traceId, harness: r.harness, ...(r.agentName ? { agentName: r.agentName } : {}), startedAt: r.startedAt,
+      status: r.status, code: r.code, ...(r.details ? { details: r.details } : {}), at: r.at,
+    }));
+  }
+
+  /**
+   * When the owed deletion is asked again: its Retry-After, or now after a restart; none when no deletion is owed, or
+   * when the last answer will not change by asking (failed). For the runtime's timer (traces-runtime.ts).
+   */
+  deletionRetryAt(): number | undefined {
+    if (!this.owed()) return undefined;
+    const t = this.deletionTry;
+    if (t?.state === 'failed') return undefined;
+    return t?.nextTryAt ?? this.now();
   }
 
   private async call(install: Install | null, base: string, method: string, route: string, body?: Buffer, json = true): Promise<unknown> {
@@ -418,7 +526,7 @@ export class TraceUploader {
     if (!res.ok) {
       const ra = res.headers.get('retry-after');
       const retry = ra && /^\d+$/.test(ra) ? Number(ra) * 1000 : undefined;
-      throw new HttpError(res.status, String((parsed as { error?: unknown }).error ?? 'error'), retry);
+      throw new HttpError(res.status, String((parsed as { error?: unknown }).error ?? 'error'), retry, detailsOf(parsed));
     }
     return parsed;
   }
@@ -495,7 +603,7 @@ export class TraceUploader {
    * One pass: the training value owed, then the per-session deletes owed, then what is new or grew, for sessions
    * opted in now. Never throws.
    */
-  async runOnce(): Promise<{ sent: number; failed: number; skipped?: 'off' | 'waiting' | 'busy' }> {
+  async runOnce(): Promise<{ sent: number; failed: number; skipped?: 'off' | 'waiting' | 'busy'; deletion?: 'done' | 'running' | 'failed' }> {
     // No install file left (removed by hand): the deletes owed to it can never go. Only a file truly absent: one read
     // badly for a moment (its JSON caught mid-write, a read refused) still holds its debt (the Audit's Low at
     // 9a1e9e8c4). A 401 forgets them on its own path.
@@ -505,7 +613,11 @@ export class TraceUploader {
       console.error(`[traces] the owed deletes could not be read: ${describeSecretFileError(err)}`);
     }
     const s = this.deps.settings();
-    if (!s.url || this.owed() || this.halts > 0) return { sent: 0, failed: 0, skipped: 'off' };
+    if (this.halts > 0) return { sent: 0, failed: 0, skipped: 'off' };
+    // A whole deletion owed comes before anything, and nothing else goes while it is (BAC-876): asked again at the time
+    // the back-office gave, at once after a restart, never again by itself once its answer said it would not change.
+    if (this.owed()) return this.deletionPass();
+    if (!s.url) return { sent: 0, failed: 0, skipped: 'off' };
     if (!s.consentAt && !this.deletesDue(s.url) && !this.trainingDue(s.url)) return { sent: 0, failed: 0, skipped: 'off' };
     if (this.nextTryAt !== undefined && this.now() < this.nextTryAt) return { sent: 0, failed: 0, skipped: 'waiting' };
     if (this.running) return { sent: 0, failed: 0, skipped: 'busy' };
@@ -515,6 +627,26 @@ export class TraceUploader {
     this.pass = pass;
     try {
       return await pass;
+    } finally {
+      this.running = false;
+      this.abort = undefined;
+      this.pass = undefined;
+    }
+  }
+
+  /** The owed deletion asked again, when it is due, as one pass: never beside another pass. */
+  private async deletionPass(): Promise<{ sent: number; failed: number; skipped?: 'off' | 'waiting' | 'busy'; deletion?: 'done' | 'running' | 'failed' }> {
+    const at = this.deletionRetryAt();
+    if (at === undefined) return { sent: 0, failed: 0, skipped: 'off' };
+    if (this.now() < at) return { sent: 0, failed: 0, skipped: 'waiting' };
+    if (this.running) return { sent: 0, failed: 0, skipped: 'busy' };
+    this.running = true;
+    this.abort = new AbortController();
+    const pass = this.deleteNow();
+    this.pass = pass;
+    try {
+      const r = await pass;
+      return { sent: 0, failed: r.ok ? 0 : 1, deletion: r.ok ? 'done' : 'running' in r ? 'running' : 'failed' };
     } finally {
       this.running = false;
       this.abort = undefined;
@@ -556,6 +688,8 @@ export class TraceUploader {
         // The queue a page at a time, by change: a page with nothing to send (sessions of a project opted out, say)
         // is passed over, never the end (the Audit's L2 at c447c1ceb). At most PASS_SESSIONS sent in one pass.
         let afterSeq = 0;
+        // The sessions refused as they are now: passed over, so one never holds the others back (BAC-876).
+        const refused = new Set(this.refused().map(r => r.sessionId));
         for (let page = 0; page < PASS_PAGES && sent < PASS_SESSIONS; page++) {
           const since = this.deps.settings().since;
           const rows = this.deps.store.uploadQueue(QUEUE_PAGE, { afterSeq, since });
@@ -563,13 +697,21 @@ export class TraceUploader {
           afterSeq = rows[rows.length - 1].seq;
           for (const q of rows) {
             if (sent >= PASS_SESSIONS) break;
-            if (!this.sendable(q, this.deps.settings().since)) continue;
+            if (!this.sendable(q, this.deps.settings().since) || refused.has(q.traceId)) continue;
             if (!this.mayGoOn(url)) return { sent, failed: 0 };
             // The names of its project read first, so the scrubber has them when the session is built; the consent
             // read again after that wait, as before any other (the Audit's L3 at 38ccde8cb).
             await this.deps.prepareScrub?.(q.projectPath);
             if (!this.mayGoOn(url)) return { sent, failed: 0 };
-            await this.sendSession(install, q.traceId, q.seq);
+            try {
+              await this.sendSession(install, q.traceId, q.seq);
+            } catch (err) {
+              if (!refusedForGood(err) || this.halts > 0) throw err;
+              // Refused for good, as it is now: kept with its answer, and the pass goes on with the next one.
+              this.deps.store.markRefused({ traceId: q.traceId, seq: q.seq, clientVersion: this.deps.client.version, status: err.status, code: err.code, details: err.details, at: this.now() });
+              refused.add(q.traceId);
+              continue;
+            }
             this.deps.store.markUploaded(q.traceId, q.seq, this.now());
             sent++;
           }
@@ -846,8 +988,11 @@ export class TraceUploader {
    * Asks the back-office to delete everything this install sent, then forgets the install and the progress, and takes
    * the consent back. A pass under way is stopped first, and waited for: nothing it sends can land after the deletion.
    */
-  async deleteEverywhere(): Promise<{ ok: true; deleted?: number } | { ok: false; error: string }> {
+  async deleteEverywhere(): Promise<DeleteEverywhereResult> {
     this.halts++;
+    // The user's own word: asked now, whatever the last try said.
+    this.deletionTry = undefined;
+    this.deletionMisses = 0;
     try {
       // The consent first, with the deletion owed in the same write (the Audit's I-1 at 965cfced0): sending stops at
       // once, and stays off if the DELETE fails or never goes (the re-audit at 36690e547). Only sessions started
@@ -872,9 +1017,22 @@ export class TraceUploader {
     }
   }
 
-  private async deleteNow(): Promise<{ ok: true; deleted?: number } | { ok: false; error: string }> {
+  /**
+   * `DELETE /v1/installs/me`. A `200` or a `401` both say nothing is left on the back-office's disk: the
+   * install is forgotten. A `503` while it still deletes, a pause or no answer at all: still running, asked again at its
+   * Retry-After, or on a backoff with none (BAC-876). Any other answer: failed, said with it, not asked again by itself.
+   */
+  private async deleteNow(): Promise<DeleteEverywhereResult> {
     const install = this.readInstall();
-    if (!install) return { ok: false, error: 'This install has sent nothing: there is nothing to delete.' };
+    if (!install) {
+      // There but unreadable (emptied when its removal was refused, cut mid-write): asking again by itself would loop on
+      // it, so it is failed, said, and waits for the user's « delete again » or « give up » (the Audit's M3 on a71bcf10e1).
+      const error = this.installFileGone()
+        ? 'This install has sent nothing: there is nothing to delete.'
+        : 'Tars cannot read this install\'s record, so it cannot ask the back-office to delete: delete again, or give the deletion up.';
+      this.deletionTry = { state: 'failed', error };
+      return { ok: false, error };
+    }
     let answer: { ok: true; deleted?: number };
     try {
       const r = await this.call(install, install.url, 'DELETE', '/v1/installs/me') as { deleted?: { sessions?: number } };
@@ -882,12 +1040,26 @@ export class TraceUploader {
     } catch (err) {
       // The token already gone (a deletion that went through before its answer was lost): nothing is left there.
       if (!(err instanceof HttpError && err.status === 401)) {
-        return { ok: false, error: err instanceof HttpError ? `The back-office answered ${err.status} ${err.code}.` : (err as Error).message };
+        const said = err instanceof HttpError ? `The back-office answered ${err.status} ${err.code}.` : (err as Error).message;
+        if (deletionMayEnd(err)) {
+          const given = err instanceof HttpError ? err.retryAfterMs : undefined;
+          this.deletionMisses = given === undefined ? this.deletionMisses + 1 : 0;
+          // Held between 5 seconds and 30 minutes, whatever Retry-After says: 0 would ask every second, and a delay
+          // past what a timer takes (about 24.8 days) fires at once (the Audit's M4 on a71bcf10e1).
+          const wait = Math.min(DELETION_WAIT_MAX_MS, Math.max(DELETION_WAIT_MIN_MS, given ?? 30_000 * 2 ** (this.deletionMisses - 1)));
+          const nextTryAt = this.now() + wait;
+          this.deletionTry = { state: 'running', nextTryAt };
+          return { ok: false, running: true, nextTryAt, error: `The back-office is still deleting (${said.replace(/\.$/, '')}): Tars asks again by itself.` };
+        }
+        this.deletionTry = { state: 'failed', error: said };
+        return { ok: false, error: said };
       }
       answer = { ok: true };
     }
     this.forget();
     this.deps.setDeletion({ owed: false, since: this.deps.settings().since });
+    this.deletionTry = undefined;
+    this.deletionMisses = 0;
     return answer;
   }
 

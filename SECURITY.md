@@ -1998,7 +1998,8 @@ owner's decision of 01/12 the view shows no notice and no previewed session befo
   takes the consent back. Without that, the next pass would register again and send everything back, undoing the
   deletion. Sharing starts again only when the user consents again.
 - The deletion withdraws the consent first, so sending stops at once. A DELETE that fails or never goes leaves sharing
-  off and the deletion shown as owed, until it is done.
+  off and the deletion shown as owed, until it is done. While the back-office is still deleting, or out of reach, Tars
+  asks again by itself at the time it gives, after a restart too, and sends nothing else meanwhile (BAC-876).
 - A deletion is the user's word: sharing again sends only the sessions started after it, and the consent says so.
   Its moment is never earlier than the newest session it covers, so a clock moved backward lets none through.
 - An owed deletion holds only while its install is still here: with the install file lost, it is cleared. The user

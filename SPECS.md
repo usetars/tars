@@ -363,7 +363,9 @@ read is kept, and its models can still be chosen.
   link (read, as qwen reads it), the configs in `~/.opencode` and `$OPENCODE_CONFIG_DIR`, and opencode's
   `skills.urls`, which it fetches. Not listed: qwen's local and team memory, which a project must turn on. Read at
   the terminal's spawn, before the CLI reads the files: a file changed between the two (codex rewrites its `.system`
-  skills when its own set changes), or later in the session, is not followed;
+  skills when its own set changes), or later in the session, is not followed. A list past what the back-office takes
+  (262,144 bytes of its JSON) goes up as one file, `tars:start-context`, `unreadable`, under the list's own hash,
+  never cut (BAC-876);
 - the outcome holds the branch, the head, held requests and errors, the requests given up while held, and the tasks
   of the task ledger the session ran, its own first: each with its id, source, parent, asker, status, queue times,
   first request and end, and `alsoIn` when the same task ran in another session. The list keeps the last 50, fewer
@@ -519,8 +521,10 @@ consent, opted-in sessions are uploaded:
 - one idempotent batch per session state;
 - each request marked `side: true` or `false` (a title or memory call is a side request, as in the export), so a side
   request is never counted as a step of its turn. A back-office refuses fields it does not know (422
-  `invalid_batch`), so it takes `side` before Tars sends it: the back-office is updated first. A batch it refuses
-  stays unsent and is tried again on the backoff, never sent without the mark;
+  `invalid_batch`), so it takes `side` before Tars sends it: the back-office is updated first. A session it refuses
+  for good (a `422`, a batch or a blob) is never sent without the mark, and never holds the others back (BAC-876): it
+  is passed over, the next sessions go, the upload state names it with the back-office's answer (`refused`: status,
+  code, `details`), and it is asked again once the session changes or Tars is another version;
 - each session with its environment, its power events, the harness's own session id, its median round trip and its
   clock offset, what the harness was given, its compactions and how many were left out, and each request with its live count, its round
   trip, its clock offset, the endpoint's queue and upstream times and its `contextReset`; the back-office takes them
@@ -553,7 +557,11 @@ taken stays owed across a restart. Off applies at once to every session running 
 first, and a yes that cannot be written leaves training off, said in the answer and in the upload state
 (`trainingNote`).
 
-`deleteEverywhere` asks the back-office to delete all of it. A session sent and then deleted here, by the user or by
+`deleteEverywhere` asks the back-office to delete all of it. The back-office answers `200` or `401` only once nothing
+is left on its disk; while it still deletes (`503` with `Retry-After`), or cannot be reached, the deletion is running,
+not failed (BAC-876): Tars asks again by itself at the time the back-office gives (the runtime's own timer, not the
+5-minute pass), at once after a restart, sends nothing else meanwhile, and the upload state says so (`deletion`:
+`running` and `nextTryAt`). Any other answer is `failed`, said with it, and not asked again by itself. A session sent and then deleted here, by the user or by
 retention, is owed a `DELETE /v1/sessions/{sessionId}`: sent first in each pass, retried as every other call, with the
 install's token to the install it went to, at the address set. It goes with sharing off too, since it carries only the
 id of a session the back-office already holds, and never while a whole deletion is owed or under way. A session the cap

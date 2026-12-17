@@ -492,6 +492,8 @@ export interface TraceMessageView { hash: string; role: string; parts: TracePart
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS uploads (trace_id TEXT PRIMARY KEY, uploaded_seq INTEGER NOT NULL, uploaded_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS upload_refusals (trace_id TEXT PRIMARY KEY, refused_seq INTEGER NOT NULL, client_version TEXT NOT NULL,
+  status INTEGER NOT NULL, code TEXT NOT NULL, details_json TEXT, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS traces (
   trace_id TEXT PRIMARY KEY, project_path TEXT NOT NULL, agent_id TEXT NOT NULL, agent_name TEXT,
   harness TEXT NOT NULL, harness_version TEXT, native_session_id TEXT,
@@ -1106,8 +1108,44 @@ export class TraceStore {
    * tombstone already owes the back-office its delete).
    */
   markUploaded(traceId: string, seq: number, at: number): void {
-    this.db.prepare(`INSERT INTO uploads (trace_id, uploaded_seq, uploaded_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
-      ON CONFLICT(trace_id) DO UPDATE SET uploaded_seq = MAX(uploaded_seq, excluded.uploaded_seq), uploaded_at = excluded.uploaded_at`).run(traceId, seq, at, traceId);
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO uploads (trace_id, uploaded_seq, uploaded_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
+        ON CONFLICT(trace_id) DO UPDATE SET uploaded_seq = MAX(uploaded_seq, excluded.uploaded_seq), uploaded_at = excluded.uploaded_at`).run(traceId, seq, at, traceId);
+      // Taken now: no longer refused.
+      this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
+    })();
+  }
+
+  /**
+   * The back-office refused the session as it was at `seq`, for good (BAC-876): its answer is kept, so the uploader
+   * passes over it until the session changes or Tars is another version, and the window names it with that answer.
+   * Nothing for a session that is gone.
+   */
+  markRefused(r: { traceId: string; seq: number; clientVersion: string; status: number; code: string; details?: string[]; at: number }): void {
+    this.db.prepare(`INSERT INTO upload_refusals (trace_id, refused_seq, client_version, status, code, details_json, at)
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
+      ON CONFLICT(trace_id) DO UPDATE SET refused_seq = excluded.refused_seq, client_version = excluded.client_version,
+        status = excluded.status, code = excluded.code, details_json = excluded.details_json, at = excluded.at`)
+      .run(r.traceId, r.seq, r.clientVersion, r.status, r.code, r.details?.length ? JSON.stringify(r.details) : null, r.at, r.traceId);
+  }
+
+  /**
+   * The sessions refused as they are now by this version of Tars, newest refusal first: one that changed since, or
+   * refused by another version, is asked again, and is not here.
+   */
+  refusedSessions(clientVersion: string, limit = 50): Array<{ traceId: string; seq: number; harness: string; agentName?: string; startedAt: number; status: number; code: string; details?: string[]; at: number }> {
+    return (this.db.prepare(`SELECT r.trace_id, r.refused_seq, r.status, r.code, r.details_json, r.at, t.harness, t.agent_name, t.started_at
+      FROM upload_refusals r JOIN traces t ON t.trace_id = r.trace_id
+      WHERE r.refused_seq = t.updated_seq AND r.client_version = ? ORDER BY r.at DESC LIMIT ?`).all(clientVersion, limit) as Row[])
+      .map(r => {
+        let details: string[] | undefined;
+        try { details = r.details_json ? (JSON.parse(String(r.details_json)) as string[]) : undefined; } catch { details = undefined; }
+        return {
+          traceId: String(r.trace_id), seq: num(r.refused_seq), harness: String(r.harness ?? ''),
+          ...(r.agent_name ? { agentName: String(r.agent_name) } : {}),
+          startedAt: num(r.started_at), status: num(r.status), code: String(r.code), ...(details ? { details } : {}), at: num(r.at),
+        };
+      });
   }
 
   /**
@@ -2005,6 +2043,7 @@ export class TraceStore {
       this.db.prepare('DELETE FROM turns WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM tool_calls WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM uploads WHERE trace_id = ?').run(traceId);
+      this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM mask_numbers WHERE trace_id = ?').run(traceId);
       for (const table of ['workspace_points', 'workspace_turns', 'workspace_versions', 'workspace_renames', 'workspace_final']) this.db.prepare(`DELETE FROM ${table} WHERE trace_id = ?`).run(traceId);
       this.db.prepare('DELETE FROM verdict_links WHERE trace_id = ?').run(traceId);
