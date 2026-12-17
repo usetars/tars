@@ -917807,7 +917807,7 @@
                                           "fill": "$text-secondary",
                                           "textGrowth": "fixed-width",
                                           "width": 440,
-                                          "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                                          "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                           "fontFamily": "$font-ui",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -917862,6 +917862,73 @@
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
                                       "fontWeight": "normal"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "helyF",
+                                  "name": "row Allow training",
+                                  "width": "fill_container",
+                                  "gap": 16,
+                                  "padding": [
+                                    6,
+                                    0
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "Som8F",
+                                      "name": "l",
+                                      "width": "fill_container",
+                                      "layout": "vertical",
+                                      "gap": 3,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "n44UA8",
+                                          "fill": "$text-primary",
+                                          "content": "Allow training on shared traces",
+                                          "fontFamily": "$font-ui",
+                                          "fontSize": 12.5,
+                                          "fontWeight": "normal"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "OnY90",
+                                          "fill": "$text-secondary",
+                                          "textGrowth": "fixed-width",
+                                          "width": 440,
+                                          "content": "Off. What you share is never used to train models.",
+                                          "fontFamily": "$font-ui",
+                                          "fontSize": 11.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "rO9gH",
+                                      "name": "Toggle off",
+                                      "width": 30,
+                                      "height": 16,
+                                      "fill": "$surface-raised",
+                                      "stroke": "$border",
+                                      "strokeWidth": 1,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "h8k3c",
+                                          "x": 2,
+                                          "y": 1,
+                                          "name": "knob",
+                                          "fill": "$text-secondary",
+                                          "width": 12,
+                                          "height": 12
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -919035,7 +919102,7 @@
                                           "fill": "$text-secondary",
                                           "textGrowth": "fixed-width",
                                           "width": 440,
-                                          "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                                          "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                           "fontFamily": "$font-ui",
                                           "fontSize": 11.5,
                                           "fontWeight": "normal"
@@ -919090,6 +919157,73 @@
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
                                       "fontWeight": "normal"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "FftdE",
+                                  "name": "row Allow training",
+                                  "width": "fill_container",
+                                  "gap": 16,
+                                  "padding": [
+                                    6,
+                                    0
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "G5p2K",
+                                      "name": "l",
+                                      "width": "fill_container",
+                                      "layout": "vertical",
+                                      "gap": 3,
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "osX0Y",
+                                          "fill": "$text-primary",
+                                          "content": "Allow training on shared traces",
+                                          "fontFamily": "$font-ui",
+                                          "fontSize": 12.5,
+                                          "fontWeight": "normal"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "RsJfb",
+                                          "fill": "$text-secondary",
+                                          "textGrowth": "fixed-width",
+                                          "width": 440,
+                                          "content": "Off. What you share is never used to train models.",
+                                          "fontFamily": "$font-ui",
+                                          "fontSize": 11.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "noDkB",
+                                      "name": "Toggle off",
+                                      "width": 30,
+                                      "height": 16,
+                                      "fill": "$surface-raised",
+                                      "stroke": "$border",
+                                      "strokeWidth": 1,
+                                      "layout": "none",
+                                      "children": [
+                                        {
+                                          "type": "rectangle",
+                                          "id": "uDPTB",
+                                          "x": 2,
+                                          "y": 1,
+                                          "name": "knob",
+                                          "fill": "$text-secondary",
+                                          "width": 12,
+                                          "height": 12
+                                        }
+                                      ]
                                     }
                                   ]
                                 }
@@ -962149,7 +962283,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 440,
-                      "content": "Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.",
+                      "content": "Off. Nothing about your sessions leaves this computer.",
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
@@ -962170,6 +962304,74 @@
                     {
                       "type": "rectangle",
                       "id": "WLr8A",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "wTZe6",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "kXDxN",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "FaE5K",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HSKk0",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Needs Share traces.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WuSQB",
+                  "name": "Toggle off",
+                  "opacity": 0.4,
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "FYEDA",
                       "x": 2,
                       "y": 1,
                       "name": "knob",
@@ -962268,7 +962470,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 440,
-                      "content": "Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.",
+                      "content": "Off. Nothing about your sessions leaves this computer.",
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
@@ -962289,6 +962491,74 @@
                     {
                       "type": "rectangle",
                       "id": "BSI7X",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "QLkcZ",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nIicE",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "yU2uA",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ntcQN",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Needs Share traces.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vJDeK",
+                  "name": "Toggle off",
+                  "opacity": 0.4,
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "ZhaSR",
                       "x": 2,
                       "y": 1,
                       "name": "knob",
@@ -1102948,6 +1103218,1360 @@
               ]
             }
           ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "CDDFj",
+      "x": 14600,
+      "y": 174100,
+      "name": "Traces · upload · share and training: each state",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 640,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "zDY65",
+          "fill": "$text-primary",
+          "content": "Traces · upload · share and training: each state",
+          "fontFamily": "$font-ui",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "text",
+          "id": "bafL1",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "1. sharing off: training greyed",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "WoQas",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "KJJwj",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "i8cqj1",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "hEx72",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "YYNKW",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "K1542",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. Nothing about your sessions leaves this computer.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "kD0ar",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "r7Nu9",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aLogP",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "aY7Ns",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "di7IJ",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "vD5Tj",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Needs Share traces.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "FJPme",
+                  "name": "Toggle off",
+                  "opacity": 0.4,
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "a5XmyP",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "qG75d",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "2. sharing on: training off, as it starts",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "vN5ei",
+          "name": "share on, training off",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "aA7mG",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "n9KXWY",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "D5P5O",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "LdAjs",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "cbtQa",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rLB48",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "kbkZB",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "k3JcV1",
+              "x": 0,
+              "y": 0,
+              "name": "state",
+              "enabled": false,
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "G37g37",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "oYomp",
+                  "fill": "$status-waiting",
+                  "content": "sending · 3 sessions queued · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "KV9Nw",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dWwkp",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "bkMai",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "xwuH4",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. What you share is never used to train models.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dp8om",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "Gvqtd",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "Dm81c",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "3. sharing on, training on",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "JjxkP",
+          "name": "share on, training on",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "prFyN",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "aDRRW",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "EehxU",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "tSzrw",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "oiXAN",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "qwgrK",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "m0C45",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "nrK8J",
+              "x": 0,
+              "y": 0,
+              "name": "state",
+              "enabled": false,
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "vFGfT",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "C7CBeZ",
+                  "fill": "$status-waiting",
+                  "content": "sending · 3 sessions queued · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Rev2P",
+              "x": 16,
+              "y": 192,
+              "name": "row Allow training",
+              "enabled": false,
+              "width": "fill_container(560)",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "s4PJE",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "z9sNZ",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q1hw3",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. What you share is never used to train models.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "hqUVI",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "eTUgc",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "GgAKP",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SIQpz",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "uVxiN",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UVRm8",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions you share may be used to train models. Text written by a closed model is never used. Turning this off withdraws it, for the sessions already sent too. A model already trained on them keeps what it learned.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WHHQK",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "MNc4M",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "f7Y9ef",
+          "name": "rules",
+          "fill": "$text-primary",
+          "textGrowth": "fixed-width",
+          "width": 600,
+          "content": "Two switches, the owner's words of 17/12. Turning Share traces on leaves training off. Turning it off turns training off too, and training stays off when sharing comes back. An install that shared before 2.1.0 starts with training off. Training is greyed while sharing is off.",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "uNETw",
+      "x": 15340,
+      "y": 174100,
+      "name": "Traces · upload · share and training: each state · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 640,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "UD3q3",
+          "fill": "$text-primary",
+          "content": "Traces · upload · share and training: each state · light",
+          "fontFamily": "$font-ui",
+          "fontSize": 14,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "text",
+          "id": "z3Lhgq",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "1. sharing off: training greyed",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "QboY2",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "hb2ch",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "WGzO9",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "XR3Rk",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "S37n5o",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "FBfJ2",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. Nothing about your sessions leaves this computer.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "rGWHM",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "DwN0a",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "S3zKn",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "jzPhl",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "ekxYS",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TO1sU",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Needs Share traces.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "J94GA",
+                  "name": "Toggle off",
+                  "opacity": 0.4,
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "L5spQ9",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "S3xXNP",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "2. sharing on: training off, as it starts",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "WSbXL",
+          "name": "share on, training off",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "aSzOR",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "QJlYs",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "wtARA",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "o4fCGP",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "BIvFa",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "vENHi",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "Qetin",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "aIA5K",
+              "x": 0,
+              "y": 0,
+              "name": "state",
+              "enabled": false,
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "zgNBK",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "SSJMf",
+                  "fill": "$status-waiting",
+                  "content": "sending · 3 sessions queued · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "sXgG3",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "ZLEQR",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "umxSa",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "NGTvX",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. What you share is never used to train models.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "P1f5s",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "r4TIn2",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "SfIEr",
+          "name": "state",
+          "fill": "$text-primary",
+          "content": "3. sharing on, training on",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "B0QrBK",
+          "name": "share on, training on",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "C3gEt",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "K6yHI",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "mA75c",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Mexxk",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "kCnIG",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "HJnDc",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "R9h3sv",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "y8uAV",
+              "x": 0,
+              "y": 0,
+              "name": "state",
+              "enabled": false,
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "XzQte",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "B9tmW",
+                  "fill": "$status-waiting",
+                  "content": "sending · 3 sessions queued · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "cjbjw",
+              "x": 16,
+              "y": 192,
+              "name": "row Allow training",
+              "enabled": false,
+              "width": "fill_container(560)",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "egR5R",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "lDGXm",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "v8swuJ",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "Off. What you share is never used to train models.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "cH5iX",
+                  "name": "Toggle off",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "rOhdp",
+                      "x": 2,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$text-secondary",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "v70YL",
+              "name": "row Allow training",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "SLBOt",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "R9RENv",
+                      "fill": "$text-primary",
+                      "content": "Allow training on shared traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "x1XZhB",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions you share may be used to train models. Text written by a closed model is never used. Turning this off withdraws it, for the sessions already sent too. A model already trained on them keeps what it learned.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "E6psEj",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "y0PTA",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "hKiDJ",
+          "name": "rules",
+          "fill": "$text-primary",
+          "textGrowth": "fixed-width",
+          "width": 600,
+          "content": "Two switches, the owner's words of 17/12. Turning Share traces on leaves training off. Turning it off turns training off too, and training stays off when sharing comes back. An install that shared before 2.1.0 starts with training off. Training is greyed while sharing is off.",
+          "fontFamily": "$font-ui",
+          "fontSize": 11,
+          "fontWeight": "normal"
         }
       ]
     }
