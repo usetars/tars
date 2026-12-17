@@ -32,6 +32,7 @@ import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offer
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
+import { knownCliPathRefusal } from '../known-cli-path';
 import { skillsProblem } from '../../utils/skill-name';
 import { handedFolderProblem } from '../../utils/handed-folder';
 import { buildFullPath } from '../../utils/path-builder';
@@ -2526,7 +2527,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   });
 
   // POST /api/agents
-  app_.post('/api/agents', (req, sendJson) => {
+  app_.post('/api/agents', async (req, sendJson) => {
     // Adding to the fleet is driving it: a caller that is nobody enrolled an
     // agent in any project it named, and that agent is then started, given
     // tasks and billed. Only the MCP calls this route, always as an agent.
@@ -2593,6 +2594,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const why = cliPathProblem(cliPath);
       if (why) {
         sendJson({ error: why }, 400);
+        return;
+      }
+    }
+    // Only a CLI Tars knows for the provider: any other program is the user's to set, in the window (the owner's
+    // decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+    if (typeof cliPath === 'string') {
+      const unknown = await knownCliPathRefusal(cliPath, provider ?? 'claude', ctx.getAppSettings());
+      if (unknown) {
+        sendJson({ error: unknown, code: 'cli_path_not_known' }, 403);
         return;
       }
     }
@@ -2694,6 +2704,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       if ('error' in asked) {
         sendJson({ error: asked.error }, asked.status);
         return;
+      }
+      // Only a CLI Tars knows for the provider it will run: any other program is the user's to set, in the window
+      // (the owner's decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+      if (typeof asked.update.cliPath === 'string') {
+        const unknown = await knownCliPathRefusal(asked.update.cliPath, asked.update.provider ?? agent.provider, ctx.getAppSettings());
+        if (unknown) {
+          sendJson({ error: unknown, code: 'cli_path_not_known' }, 403);
+          return;
+        }
       }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
