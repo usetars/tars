@@ -45,6 +45,9 @@ import type { AgentStatus } from '../../../electron/types';
  *      and a Qwen Code worker answered with it, which reaches no Tars agent. Tars's is named in full, with its server,
  *      in each CLI's spelling: mcp__<server>__<tool> in Claude Code and Qwen Code, <server>__<tool> in Grok (grok
  *      2.0.21's user guide, which reaches MCP tools through search_tool and use_tool).
+ *  M4. Tars's tools are out of the model's sight on a CLI that shows MCP tools only through a search (Pi 1.10 defers
+ *      them, its docs say; Grok reaches them through search_tool and use_tool; Qwen Code through tool_search), and
+ *      nobody tells the agent to search for Tars's server.
  *  M2. Nobody tells an agent how to wait for an answer, so it waits in a call for an agent that waits for it. An
  *      orchestrator ends its turn; a worker in a delegated task must not (its turn ending is its report, and its
  *      requester would read the question as its answer): it asks in its final report.
@@ -189,6 +192,8 @@ describe('line 12: Tars\'s own send_message, and nobody waits on anybody', () =>
       expect(text, role).toContain(FULL);
       expect(text, role).toContain('claude-mgr-orchestrator__send_message in Grok');
       expect(text, role).toMatch(/never your CLI's own SendMessage, send_message, spawn_agent or wait_agent/);
+      // M4: on every role, as one line of the section, which has no room for another.
+      expect(text, role).toMatch(/If your CLI shows MCP tools only through a search, search it for claude-mgr-orchestrator first/);
     }
     const lead = identitySection('orchestrator', folder).join('\n');
     const worker = identitySection('worker', folder).join('\n');
