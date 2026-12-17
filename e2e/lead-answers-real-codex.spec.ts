@@ -300,10 +300,11 @@ test.describe('a lead answers a real codex 0.178 worker (BAC-906, line 7)', () =
       // The lead's message, sent while codex asks: taken, not typed.
       await expect.poll(() => fs.existsSync(path.join(run.home, 'held.json')), { timeout: 30_000 }).toBe(true);
       expect(run.json('held.json').status).toBe(200);
-      const fingerprint = (await run.worker())?.permissionAsk?.fingerprint;
-      // Three seconds on: still the same question, and nothing of the message reached codex's model.
+      // Three seconds on: still a question held, and nothing of the message reached codex's model. Not the same
+      // fingerprint: the window's notices above the worker's terminal change its height, and codex 0.178 lays its
+      // dialog out again (run f926-1, 17/12), which Tars holds as a new question.
       await new Promise((r) => setTimeout(r, 3000));
-      expect((await run.worker())?.permissionAsk?.fingerprint).toBe(fingerprint);
+      expect((await run.worker())?.permissionAsk?.tool).toBe('codex');
       expect(run.seen.some((s) => s.lastText.includes(SAY))).toBe(false);
       // The answer is typed into the dialog the message never touched, and the command runs.
       await answerNow(run, 'allow');

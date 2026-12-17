@@ -129,7 +129,10 @@ test('a codex worker\'s approval is read whole by its lead, allowed by it, and t
     await expect.poll(() => answers(home), { timeout: 30_000 }).toContain('ran echo lead7tag');
     const read = JSON.parse(fs.readFileSync(path.join(home, 'read.json'), 'utf8'));
     const answer = JSON.parse(fs.readFileSync(path.join(home, 'answer.json'), 'utf8'));
-    const register = await page.evaluate(() => (window.electronAPI!.agent as unknown as { permissionDecisions: (o: unknown) => Promise<unknown[]> }).permissionDecisions({ agentId: 'cx' }));
+    // The decision goes in the register once Tars has seen codex take the key, which may be after codex answered.
+    const decisions = () => page.evaluate(() => (window.electronAPI!.agent as unknown as { permissionDecisions: (o: unknown) => Promise<unknown[]> }).permissionDecisions({ agentId: 'cx' }));
+    await expect.poll(async () => (await decisions()).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    const register = await decisions();
     recordValues({ read, answer, codexAnswers: answers(home), register, errors });
     const q = read.body.questions[0];
     expect(q).toMatchObject({ workerId: 'cx', cli: 'codex', answerVia: 'typed' });

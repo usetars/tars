@@ -462,8 +462,10 @@ process.stdin.on('data', (chunk) => {
   }
   if (holding && data === '\x1b') { const h = holding; holding = null; h(); return; }
   if (dialog) {
-    const yes = dialog.kind === 'tool' ? /\r/ : /[y\r]/;
-    const no = dialog.kind === 'tool' ? /\x1b/ : /[\x1bn]/;
+    // A command dialog takes a choice by its number alone, selected and confirmed, as codex 0.178 does (measured 17/12):
+    // 1 and 2 run the command, 3 refuses it.
+    const yes = dialog.kind === 'tool' ? /\r/ : /[y\r12]/;
+    const no = dialog.kind === 'tool' ? /\x1b/ : /[\x1bn3]/;
     if (yes.test(data)) { const d = dialog; dialog = null; d.resolve(true); }
     else if (no.test(data)) { const d = dialog; dialog = null; d.resolve(false); }
     return;

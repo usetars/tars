@@ -21,11 +21,17 @@ import * as os from 'node:os';
  * 4. the dialog on screen changed between the question and the answer (another call, or answered at the terminal),
  *    and a key is typed into whatever is there now;
  * 5. after the choice's number, Enter is typed though the dialog is gone or its mark is on another choice;
+ *    and, measured on codex 0.178 in the VM on 17/12 (written before the fix): a choice's number alone selects and
+ *    confirms it ("3" ended the turn, "1" ran the command), and the screen still shows the dialog 2 to 4 s on. Read
+ *    half a second after the number, a NO taken reads as "not on its choice", and a YES taken gets an Enter, then
+ *    reads as "still on its screen": each choice codex took is told as not delivered. Enter is never typed; the answer
+ *    is in once the dialog has gone, waited for up to 10 s; a number codex does not take, or that only moves the
+ *    mark, is not delivered;
  * 6. a question is held for a codex that is not waiting on a permission (its turn not open), or held twice for one
  *    dialog, or kept once the dialog is gone from the screen;
  * 7. a question that cannot be refused by a key is held again and again after a refusal;
  * 8. a CLI that is not codex is read as codex.
- * 9. while an answer is being typed (its number typed, its Enter not yet), the dialog with its mark moved is held as a
+ * 9. while an answer is being typed (its number typed, codex not yet redrawn), the dialog with its mark moved is held as a
  *    new question, and the lead is asked about it.
  * And from the Audit on #926, written before the code:
  * 10. (M3) a key from the window reaches the terminal between the read and the keys Tars types, and lands on another
@@ -124,18 +130,25 @@ describe("a codex worker's approval, answered by a key", () => {
     expect(t.typed).toEqual([]);
   });
 
-  it('5. the number alone when it answers; Enter only on the same dialog, its mark on the choice', async () => {
+  it('5. the number alone, never Enter: in once the dialog has gone, codex given time to redraw', async () => {
     const answers = terminal(COMMAND(), (key, t) => { if (key === '1') t.show(AT_REST); });
     expect(await typeAnswer(answers, codexDialogWhole(answers)!, 'allow', sleep)).toEqual({ delivered: 'typed' });
     expect(answers.typed).toEqual(['1']);
 
-    const moves = terminal(COMMAND(), (key, t) => { if (key === '4') t.show(COMMAND(4)); if (key === '\r') t.show(AT_REST); });
-    expect(await typeAnswer(moves, codexDialogWhole(moves)!, 'deny', sleep)).toEqual({ delivered: 'typed' });
-    expect(moves.typed).toEqual(['4', '\r']);
+    // 0.178: the number taken, the dialog still drawn for a few waits, then gone.
+    let waits = 0;
+    const slow = terminal(COMMAND());
+    const redraw = () => { waits += 1; if (waits === 6) slow.show(AT_REST); return Promise.resolve(); };
+    expect(await typeAnswer(slow, codexDialogWhole(slow)!, 'deny', redraw)).toEqual({ delivered: 'typed' });
+    expect(slow.typed).toEqual(['4']);
 
-    const elsewhere = terminal(COMMAND(), (key, t) => { if (key === '4') t.show(COMMAND(2)); });
-    expect(await typeAnswer(elsewhere, codexDialogWhole(elsewhere)!, 'deny', sleep)).toMatchObject({ delivered: 'not-delivered' });
-    expect(elsewhere.typed).toEqual(['4']);
+    const ignored = terminal(COMMAND());
+    expect(await typeAnswer(ignored, codexDialogWhole(ignored)!, 'deny', sleep)).toMatchObject({ delivered: 'not-delivered' });
+    expect(ignored.typed).toEqual(['4']);
+
+    const moves = terminal(COMMAND(), (key, t) => { if (key === '4') t.show(COMMAND(4)); });
+    expect(await typeAnswer(moves, codexDialogWhole(moves)!, 'deny', sleep)).toMatchObject({ delivered: 'not-delivered' });
+    expect(moves.typed).toEqual(['4']);
   });
 });
 
@@ -143,10 +156,10 @@ describe("the terminal's input while an answer is typed (M3)", () => {
   type Hold = { release: (typed: boolean) => number; quietFor: () => number };
   it('10, 12. held from before the read to after the last key, released once; the keys held then dropped', async () => {
     const log: string[] = [];
-    const t = terminal(COMMAND(), (key, term) => { log.push(`key ${JSON.stringify(key)}`); if (key === '\r') term.show(AT_REST); });
+    const t = terminal(COMMAND(), (key, term) => { log.push(`key ${JSON.stringify(key)}`); if (key === '1') term.show(AT_REST); });
     const hold = (): Hold => { log.push('hold'); return { release: (typed) => { log.push(`release ${typed}`); return 2; }, quietFor: () => 5000 }; };
     expect(await typeAnswer(t, codexDialogWhole(t)!, 'allow', sleep, hold)).toEqual({ delivered: 'typed', dropped: 2 });
-    expect(log).toEqual(['hold', 'key "1"', 'key "\\r"', 'release true']);
+    expect(log).toEqual(['hold', 'key "1"', 'release true']);
   });
 
   it('12. nothing typed: the keys held are written back, none dropped', async () => {
@@ -162,12 +175,12 @@ describe("the terminal's input while an answer is typed (M3)", () => {
   it('10. a key from the window under a second ago: Tars waits for the quiet second before it reads', async () => {
     const log: string[] = [];
     let quiet = 200;
-    const t = terminal(COMMAND(), (key, term) => { if (key === '\r') term.show(AT_REST); });
+    const t = terminal(COMMAND(), (key, term) => { if (key === '1') term.show(AT_REST); });
     const wait = () => { log.push('wait'); quiet += 500; return Promise.resolve(); };
     const hold = (): Hold => ({ release: () => { log.push('release'); return 0; }, quietFor: () => quiet });
     await typeAnswer(t, codexDialogWhole(t)!, 'allow', wait, hold);
     expect(log.slice(0, 2)).toEqual(['wait', 'wait']);
-    expect(t.typed).toEqual(['1', '\r']);
+    expect(t.typed).toEqual(['1']);
   });
 
   it('10. another answer being typed into it: nothing is typed', async () => {
@@ -205,11 +218,13 @@ describe('which codex dialogs are held', () => {
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() };
     screenQuestionsPass(deps as never);
     const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
-    // The number is typed; before the Enter, the screen shows the dialog marked elsewhere, and a pass runs.
+    // The number is typed; while Tars waits for codex to take it, the screen shows the dialog marked elsewhere, and a
+    // pass runs.
     const typing = deliver('allow');
     t.show(COMMAND(2));
     screenQuestionsPass(deps as never);
     expect(hold).toHaveBeenCalledTimes(1);
+    t.show(AT_REST);
     await typing;
   });
 
@@ -241,7 +256,7 @@ describe('which codex dialogs are held', () => {
   });
 
   it('12. the person is told how many of their keys were dropped', async () => {
-    const t = terminal(COMMAND(), (key, term) => { if (key === '\r') term.show(AT_REST); });
+    const t = terminal(COMMAND(), (key, term) => { if (key === '1') term.show(AT_REST); });
     const hold = vi.fn();
     const told = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), tellDropped: told,
