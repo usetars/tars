@@ -46,4 +46,6 @@ Or build what a deploy would upload, without sending anything, and look at it fi
 npm run bundle     # the Worker's modules in .open-next/bundle, its files in .open-next/assets
 ```
 
+`npm run bundle` copies the pages `next build` rendered into the static files (`opennextjs-cloudflare populateCache local`, a local copy into `.open-next/assets/cdn-cgi/_next_cache`), as `deploy` and `preview` do by themselves. Without them, the Worker renders each page on every request, and `/privacy` and `/terms` fail: they read `src/content/` from the disk, which a Worker does not have.
+
 Then check the live site: `/`, `/privacy`, `/terms` and an unknown path (its 404) answer with the pages, `/api/stats` with `{"total":...}`, and `/api/download` redirects to the latest release's `.dmg` on GitHub.
