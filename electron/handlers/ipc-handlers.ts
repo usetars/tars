@@ -68,8 +68,7 @@ import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
 import { knownProjects, refuseUnknownRepository } from './review-handlers';
 import { registerLoadHandlers } from './load-handlers';
 import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
-import { usageByProvider as ledgerUsageByProvider } from '../services/usage-ledger';
-import { tasksReport } from '../services/task-watch';
+import { tasksReport, usageWithTerminalTasks } from '../services/task-watch';
 import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, spendResume } from '../utils/resume-session';
@@ -2008,12 +2007,15 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   ipcMain.handle('logs:fleet', async () => ({ agents: fleetSummary() }));
 
-  // Spend from Tars's own ledger, and only from it: one row per ACP turn, any
-  // provider. Claude's transcripts reach the page through claude:getData.
-  // `daily` and `oldest` cover the whole file whatever sinceDays says, so the
-  // page can cut the same window from them as from the transcripts' days.
+  // Spend from Tars's own ledger, one row per ACP turn, any provider, and from
+  // the tasks typed into the terminals of the CLIs whose tokens are in no Claude
+  // Code transcript (codex, Qwen Code, Antigravity: task-watch.ts
+  // usageWithTerminalTasks). Claude's transcripts reach the page through
+  // claude:getData. `daily` and `oldest` cover the whole file whatever
+  // sinceDays says, so the page can cut the same window from them as from the
+  // transcripts' days. A row's costKnown says whether its cost is all known.
   ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    ledgerUsageByProvider(sinceDays));
+    usageWithTerminalTasks(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).
