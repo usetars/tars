@@ -20,10 +20,14 @@ import * as path from 'node:path';
  *  T4. A trust already there is written again at every launch: every live Claude Code reads and rewrites this file, and
  *      a write that changes nothing is one more race with them.
  *  T5. Another CLI's launch writes into Claude Code's file.
+ *  T6. (the Audit's M1 on #938) An agent on another Claude account (Settings, several accounts) runs with
+ *      CLAUDE_CONFIG_DIR=~/.claude-accounts/<id>, and its claude reads that folder's .claude.json, not ~/.claude.json.
+ *      Tars's own claude runs rewrite that file the same way (the sign-in check 30 s after the start, the usage probe
+ *      every 10 minutes): the trust is written again there too, as the terminal's opening wrote it.
  */
 
 /** Each line Tars typed, and whether the folder was trusted in ~/.claude.json at that moment. */
-const typed = vi.hoisted(() => [] as Array<{ line: string; trusted: boolean }>);
+const typed = vi.hoisted(() => [] as Array<{ line: string; trusted: boolean; inAccount?: boolean }>);
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('uuid', () => ({ v4: vi.fn(() => 'test-uuid') }));
@@ -35,7 +39,13 @@ vi.mock('../../../electron/services/tasmania-client', () => ({ getTasmaniaStatus
 vi.mock('../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn(() => '/usr/bin') }));
 vi.mock('../../../electron/core/pty-manager', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../../electron/core/pty-manager')>();
-  return { ...real, writeProgrammaticInput: vi.fn((_pty: unknown, line: string) => { typed.push({ line, trusted: trustedNow() }); return true; }) };
+  return {
+    ...real,
+    writeProgrammaticInput: vi.fn((_pty: unknown, line: string) => {
+      typed.push({ line, trusted: trustedNow(), ...(fs.existsSync(accountJson()) ? { inAccount: trustedNow(accountJson()) } : {}) });
+      return true;
+    }),
+  };
 });
 
 import { ensureProjectTrusted, launchIntoTerminal } from '../../../electron/core/agent-manager';
@@ -46,9 +56,13 @@ import type { IPty } from 'node-pty';
 const claudeJson = () => path.join(os.homedir(), '.claude.json');
 const cwd = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'trust-before-launch-')));
 
-function trustedNow(): boolean {
+/** Account 2's folder, as Settings makes it: ~/.claude-accounts/<id>, the home's real path. */
+const accountDir = () => path.join(fs.realpathSync(os.homedir()), '.claude-accounts', 'acct-0000a2');
+const accountJson = () => path.join(accountDir(), '.claude.json');
+
+function trustedNow(file: string = claudeJson()): boolean {
   try {
-    const config = JSON.parse(fs.readFileSync(claudeJson(), 'utf8')) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> };
+    const config = JSON.parse(fs.readFileSync(file, 'utf8')) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> };
     return config.projects?.[cwd]?.hasTrustDialogAccepted === true;
   } catch {
     return false;
@@ -66,6 +80,8 @@ const pty = {} as IPty;
 beforeEach(() => {
   typed.length = 0;
   fs.rmSync(claudeJson(), { force: true });
+  fs.rmSync(path.join(os.homedir(), '.claude-accounts'), { recursive: true, force: true });
+  fs.rmSync(path.join(os.homedir(), '.tars-private', 'claude-accounts.json'), { force: true });
 });
 
 describe('the folder is trusted when the claude command is typed', () => {
@@ -99,6 +115,26 @@ describe('the folder is trusted when the claude command is typed', () => {
     await launchIntoTerminal(agent('claude'), pty, launch('claude'), { ...terminals, delayMs: 0 });
     expect(fs.readFileSync(claudeJson(), 'utf8')).toBe(before);
     expect(fs.statSync(claudeJson()).mtimeMs).toBe(mtime);
+  });
+
+  // Several Claude accounts are off on Windows until they are ported (claude-accounts/registry.ts).
+  it.skipIf(process.platform === 'win32')('T6: an agent on account 2, whose account file was rewritten without the trust after its shell opened', async () => {
+    fs.mkdirSync(accountDir(), { recursive: true, mode: 0o700 });
+    fs.chmodSync(path.dirname(accountDir()), 0o700);
+    fs.mkdirSync(path.join(os.homedir(), '.tars-private'), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(os.homedir(), '.tars-private', 'claude-accounts.json'), JSON.stringify({
+      enabled: true,
+      accounts: [
+        { id: 'default', label: 'Account 1', configDir: null, enabled: true },
+        { id: 'acct-0000a2', label: 'Account 2', configDir: accountDir(), enabled: true },
+      ],
+    }), { mode: 0o600 });
+    ensureProjectTrusted(cwd);
+    // What the terminal's opening left (claude-accounts/launch.ts provisionAccountDir), then a claude of Tars's rewrote it.
+    fs.writeFileSync(accountJson(), JSON.stringify({ hasCompletedOnboarding: true, projects: {} }), { mode: 0o600 });
+    const onAccount2 = { ...agent('claude'), id: 'a-acc2', claudeAccountId: 'acct-0000a2' } as AgentStatus;
+    await launchIntoTerminal(onAccount2, pty, launch('claude'), { ...terminals, delayMs: 0 });
+    expect(typed).toEqual([{ line: `cd '${cwd}' && claude`, trusted: true, inAccount: true }]);
   });
 
   it('T5: another CLI\'s launch leaves Claude Code\'s file alone', async () => {
