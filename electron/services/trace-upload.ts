@@ -86,7 +86,7 @@ export interface UploaderDeps {
    * the session was recorded (its project or agent opted out, its pair removed, closed models left out, its
    * endpoint's traces off or the endpoint gone) holds it back.
    */
-  eligible(session: { projectPath: string; agentId: string; harness: string; model: string; endpointId: string }): boolean;
+  eligible(session: { projectPath: string; agentId: string; harness: string; model: string; endpointId: string; requests?: Array<{ asked?: string; served?: string }> }): boolean;
   scrubContext(projectPath: string): ScrubContext;
   /**
    * What the scrubber needs read before a project's session is built (the names of its git history and the
@@ -149,7 +149,7 @@ export interface UploadStateView {
    * - `forgotten`: the back-office no longer knows this install (a 401: the user's deletion, or its operator's).
    *   Uploads stop, the local data stays, and only the user's consent again registers a new install.
    */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten';
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'masking_too_old';
   /** An owed deletion was cleared because its install file is gone: said until the window acknowledges it. */
   deletionCleared: boolean;
   /** A deletion asked for and not yet confirmed by the back-office: sharing stays off until it is done. */
@@ -374,8 +374,10 @@ export class TraceUploader {
   }
 
   /** Whether a pass would send this session now: opted in now, and started after the latest deletion's moment. */
-  private sendable(q: { projectPath: string; agentId: string; startedAt: number; harness: string; model: string; endpointId: string }, since: number | undefined): boolean {
-    return this.deps.eligible(q) && (since === undefined || q.startedAt > since);
+  private sendable(q: { traceId: string; projectPath: string; agentId: string; startedAt: number; harness: string; model: string; endpointId: string }, since: number | undefined): boolean {
+    // With the models each of its requests asked for and was served by: a session recorded before each request was
+    // checked may hold one the gate refuses (BAC-877).
+    return (since === undefined || q.startedAt > since) && this.deps.eligible({ ...q, requests: this.deps.store.requestModels(q.traceId) });
   }
 
   state(): UploadStateView {
@@ -608,6 +610,14 @@ export class TraceUploader {
         this.lastError = e.code === 'registration_closed' ? 'This back-office does not take new installs.' : 'This back-office blocked this install.';
         return { sent, failed: 1 };
       }
+      // A back-office that needs a newer masking than this Tars's (SCRUB_VERSION): only an update of Tars sends again.
+      // Nothing is marked sent, so the sessions stay here and go with the updated Tars; looked at again in 6 hours.
+      if (e instanceof HttpError && e.code === 'masking_version_too_old') {
+        this.notice = 'masking_too_old';
+        this.nextTryAt = this.now() + 6 * 3600_000;
+        this.lastError = 'This back-office needs a newer Tars: update Tars to share again. Your sessions stay on this computer.';
+        return { sent, failed: 1 };
+      }
       const blocked = e instanceof HttpError && e.status === 403;
       // Retry-After when the server gives one (429 rate_limited, 503 unavailable, 507 disk_full), else the backoff.
       this.nextTryAt = this.now() + (e instanceof HttpError && e.retryAfterMs !== undefined ? e.retryAfterMs : blocked ? 3600_000 : backoff);
@@ -720,6 +730,9 @@ export class TraceUploader {
         surface: String(r.surface), toolsHash: tools?.hash, startedAt: Number(r.started_at), ttftMs: opt(r.ttft_ms as number),
         totalMs: opt(r.total_ms as number), tokensIn: Number(r.tokens_in), tokensCached: Number(r.tokens_cached), tokensOut: Number(r.tokens_out),
         status: Number(r.status), error: r.error ? String(scrub(String(r.error))).slice(0, 2000) : undefined,
+        // What the request asked for and what served it, scrubbed as a string (a model named by its path holds a home).
+        modelRequested: r.model_requested ? String(scrub(String(r.model_requested))) : undefined,
+        modelServed: r.model_served ? String(scrub(String(r.model_served))) : undefined,
         finishReason: opt(r.finish_reason as string), reqBytes: Number(r.req_bytes), respBytes: Number(r.resp_bytes), messages,
         liveSessions: opt(r.live_sessions as number), rttMs: opt(r.rtt_ms as number), clockOffsetMs: opt(r.clock_offset_ms as number),
         queueMs: opt(r.queue_ms as number), upstreamMs: opt(r.upstream_ms as number), contextReset: opt(r.context_reset as Record<string, unknown>),
