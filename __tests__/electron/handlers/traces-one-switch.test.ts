@@ -15,13 +15,14 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * headers follow it, for the endpoints whose traces the owner allowed.
  *
  * How it fails, written before the code:
- * S1. A channel the window no longer has still answers: `traces:training`, `traces:setTraining`,
- *     `traces:uploadNotice` or `traces:preview`.
- * S2. Turning sharing on (`traces:giveUploadConsent`) leaves training off: the install's value is not yes, or a session
- *     opened while sharing is on is not trainable.
+ * S1. A channel the window no longer has still answers: `traces:training`, `traces:uploadNotice` or `traces:preview`.
+ *     (`traces:setTraining` is back since 17/12: training has its own yes, traces-training-own-consent.test.ts.)
+ * S2. (The owner's decision of 17/12, which replaces the 01/12 one for training.) Turning sharing on
+ *     (`traces:giveUploadConsent`) turns training on: the install's value is yes, or a session opened while sharing is
+ *     on is trainable without training's own yes.
  * S3. Turning sharing off (`traces:stopSharing`) leaves training on: the install's value stays yes, or the no is not
  *     owed to the back-office (which would go on using what was sent); a session running at the off stays trainable;
- *     a session opened after it is trainable.
+ *     a session opened after it is trainable. Sharing on again reopens training.
  * S4. A session opened while sharing is off reads trainable once sharing is turned back on, or at its opening
  *     (training is on by default, sharing is not).
  * S5. Turning sharing off is taken for a deletion: a deletion owed, a moment before which nothing is sent again, or
@@ -119,7 +120,7 @@ afterEach(() => {
 
 describe('the window has one switch', () => {
   it('S1. the notice, the preview and the training switch have no channel', () => {
-    for (const gone of ['traces:training', 'traces:setTraining', 'traces:uploadNotice', 'traces:preview']) {
+    for (const gone of ['traces:training', 'traces:uploadNotice', 'traces:preview']) {
       expect(handlers.has(gone), gone).toBe(false);
     }
     // The switch itself: on, and off.
@@ -128,25 +129,26 @@ describe('the window has one switch', () => {
   });
 });
 
-describe('training follows the switch', () => {
-  it('S2. sharing on: the install says yes, and a session opened now is trainable', () => {
+describe('training follows the switch off, never on', () => {
+  it('S2. sharing on: training stays off, and a session opened now is not trainable', () => {
     on();
-    expect(runtime.readTraining().value).toBe(true);
-    expect(consentOf(opened())).toEqual({ training: true });
+    expect(runtime.readTraining()).toEqual({ value: false, owed: false });
+    expect(consentOf(opened())).toEqual({ training: false });
   });
 
   it('S3. sharing off: the install\'s no is owed, the session running is no for good, and so is the next one', () => {
     on();
+    expect(call('traces:setTraining', true)).toMatchObject({ ok: true });
     const running = opened();
     expect(consentOf(running)).toEqual({ training: true });
     expect(off()).toMatchObject({ ok: true });
     expect(runtime.readTraining()).toEqual({ value: false, owed: true });
     expect(consentOf(running)).toEqual({ training: false });
     expect(consentOf(opened())).toEqual({ training: false });
-    // On again: the yes is owed, a new session is trainable, the one turned off stays no.
+    // On again: training stays off (its own yes is needed), the no still owed, nothing trainable.
     on();
-    expect(runtime.readTraining()).toEqual({ value: true, owed: true });
-    expect(consentOf(opened())).toEqual({ training: true });
+    expect(runtime.readTraining()).toEqual({ value: false, owed: true });
+    expect(consentOf(opened())).toEqual({ training: false });
     expect(consentOf(running)).toEqual({ training: false });
   });
 
@@ -177,10 +179,9 @@ describe('training follows the switch', () => {
 
   it.skipIf(!hasPosixModes())('S9. a no that could not be written is in the upload state', () => {
     on();
-    // The training file there, and its folder read-only: the off's write fails (a file that cannot be read would
+    // Training's own yes written, then its folder read-only: the off's write fails (a file that cannot be read would
     // read as off already, and leave nothing to write).
-    fs.mkdirSync(PRIVATE_DIR, { recursive: true });
-    fs.writeFileSync(TRAINING_FILE, JSON.stringify({ training: true, owed: false }), { mode: 0o600 });
+    expect(call('traces:setTraining', true)).toMatchObject({ ok: true });
     fs.chmodSync(PRIVATE_DIR, 0o500);
     try {
       off();
