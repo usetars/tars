@@ -69,7 +69,9 @@ export const PermissionsSection = ({ settings }: PermissionsSectionProps) => {
     <>
       <SettingsRow
         label="Leads answer their workers' questions"
-        description={hint(leads, 'Any CLI. The agent that handed the task, else the orchestrator, allows or denies; your own answer wins.')}
+        // What main does tonight (the Audit's M1 on #928): Claude Code, Qwen Code and Codex workers, a lead in bypass.
+        description={hint(leads, 'Claude Code, Qwen Code and Codex workers. The agent that handed the task, else the orchestrator, when it runs in bypass, allows or denies; your own answer wins.')}
+        wrap
         control={leads.on !== null && (
           <Toggle enabled={leads.on} onChange={leads.flip} disabled={leads.busy} label="Leads answer their workers' questions" />
         )}

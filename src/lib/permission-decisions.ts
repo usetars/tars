@@ -4,7 +4,7 @@ import { flat } from '@/lib/stop-line';
 /**
  * What the window reads of a worker's permission question its lead may answer, and of the register of decisions
  * (BAC-906, 2.1.0; the owner's decision of 17/12: a worker's lead answers any question, on every CLI, and the
- * person's answer always wins). Frames: `Permission asked of Tars · its lead answers` and `... · new interface, its
+ * person's answer always wins; in 2.1.0, main holds them for a lead in bypass on Claude Code, Qwen Code and Codex). Frames: `Permission asked of Tars · its lead answers` and `... · new interface, its
  * lead answers` in design/tars-redesign.pen. Its failures are listed, and pinned, in
  * __tests__/lib/permission-decisions.test.ts.
  */
