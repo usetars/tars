@@ -97,9 +97,21 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
   }
 
   async function permissionAsked(id, p) {
+    // Every field as text, one that is not text as its JSON, named in json_fields; one with no value left out: the
+    // route takes anything else for a question it does not hold whole, and hands it back (hooks-routes.ts askedFields).
     const fields = { patterns: (p.patterns ?? []).join('\n') };
-    for (const [k, v] of Object.entries(p.metadata ?? {})) fields[k] = typeof v === 'string' ? v : JSON.stringify(v);
-    const question = { session_id: id, tool: String(p.permission ?? ''), tool_use_id: String(p.id ?? ''), input: fields };
+    const json = [];
+    for (const [k, v] of Object.entries(p.metadata ?? {})) {
+      if (typeof v === 'string') { fields[k] = v; continue; }
+      const text = JSON.stringify(v);
+      if (text === undefined) continue;
+      fields[k] = text;
+      json.push(k);
+    }
+    const question = {
+      session_id: id, tool: String(p.permission ?? ''), tool_use_id: String(p.id ?? ''), input: fields,
+      ...(json.length ? { json_fields: json.sort() } : {}),
+    };
     const until = Date.now() + PERMISSION_ASK_MS;
     while (Date.now() < until) {
       const answer = await post('/api/hooks/permission', question);
