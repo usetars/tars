@@ -1473,7 +1473,8 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 
 **Add an endpoint.**
 1. In Settings: a name, a base URL up to the routes (`https://host.example.com/v1`) and the key, then Refresh models.
-2. Then, in an agent's panel: codex, pi, qwen-code or opencode, the endpoint and one of its models.
+2. Then, in an agent's panel: claude, codex, pi, qwen-code or opencode, the endpoint and one of its models. Claude
+   Code needs an endpoint that speaks Anthropic Messages (`/v1/messages`), such as Ollama 0.14 or later.
 
 The agent's next terminal runs on it. A change of endpoint, model or traces ends the current terminal, so that the new
 one carries the new session.

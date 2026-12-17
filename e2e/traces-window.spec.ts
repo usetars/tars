@@ -120,7 +120,9 @@ test('the traces window: an endpoint added with its key never shown back, plain 
   // spec's); no endpoint at all: the owner adds it in the window. excludeClosedModels is never set (6).
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'] },
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
+    // An address the user emptied (since 2.1.0, settings that never named one take the default trace address): the
+    // view's empty-address state, then an address typed (5).
+    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
   }, null, 2));
 
   const port = apiPort(31942);

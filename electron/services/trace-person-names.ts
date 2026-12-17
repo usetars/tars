@@ -1,5 +1,7 @@
 import { execFileHeld } from '../core/held-exec';
+import * as fs from 'fs';
 import * as os from 'os';
+import * as path from 'path';
 import { safeGit } from '../utils/safe-git';
 import { usablePersonName } from './trace-scrub';
 
@@ -27,6 +29,31 @@ export interface NameSources {
   login(): string | undefined;
   /** The account's full name as the system keeps it, or undefined. */
   fullName(): Promise<string | undefined>;
+  /** The addresses of the Claude accounts signed in on this computer (claudeAccountEmails); none when not given. */
+  accountEmails?(): string[];
+}
+
+/**
+ * The address each Claude config folder is signed in with: `oauthAccount.emailAddress` of `~/.claude.json` and of each
+ * `~/.claude-accounts/<id>/.claude.json`, the one field read, and nothing written. Claude Code puts it in a session's
+ * first message (`userEmail`), so a traced session's upload masks it (the Audit's M2 on #932). A folder with no such
+ * file, a file that is not JSON or names no account, gives none.
+ */
+export function claudeAccountEmails(home: string = os.homedir()): string[] {
+  const files = [path.join(home, '.claude.json')];
+  try {
+    for (const e of fs.readdirSync(path.join(home, '.claude-accounts'), { withFileTypes: true })) {
+      if (e.isDirectory()) files.push(path.join(home, '.claude-accounts', e.name, '.claude.json'));
+    }
+  } catch { /* no other account */ }
+  const out: string[] = [];
+  for (const file of files) {
+    try {
+      const address = (JSON.parse(fs.readFileSync(file, 'utf8')) as { oauthAccount?: { emailAddress?: unknown } })?.oauthAccount?.emailAddress;
+      if (typeof address === 'string' && address.includes('@')) out.push(address.trim());
+    } catch { /* none here */ }
+  }
+  return out;
 }
 
 function run(file: string, args: string[]): Promise<string | undefined> {
@@ -49,6 +76,7 @@ async function systemFullName(): Promise<string | undefined> {
 export const systemNameSources: NameSources = {
   login: () => { try { return os.userInfo().username; } catch { return undefined; } },
   fullName: systemFullName,
+  accountEmails: () => claudeAccountEmails(),
 };
 
 const MAX_NAMES = 2000;
@@ -57,18 +85,27 @@ const MAX_NAMES = 2000;
  * A project's names, apart: the account's own (masked whole and by their parts) and the other people's (whole only,
  * the Audit's M3 at 38ccde8cb). A name that is both is the account's.
  */
-export interface PersonNames { own: string[]; others: string[] }
+export interface PersonNames {
+  own: string[];
+  others: string[];
+  /** The account's own addresses: its Claude accounts' and the project's git user.email, masked whatever their form. */
+  emails: string[];
+}
 
-const NONE: PersonNames = { own: [], others: [] };
+const NONE: PersonNames = { own: [], others: [], emails: [] };
 
 /** The names Tars knows for a project: its git history's people and the account's own name, usable ones only. */
 export async function personNamesOf(projectPath: string, sources: NameSources = systemNameSources): Promise<PersonNames> {
   const git = (args: string[]) => safeGit(projectPath, args, { timeout: 10_000, maxBuffer: 32 * 1024 * 1024 }).then(r => r.stdout, () => '');
-  const [history, userName, fullName] = await Promise.all([
+  const [history, userName, fullName, userEmail] = await Promise.all([
     git(['log', '--all', '-n', '20000', '--format=%an%x1f%aN%x1f%cn%x1f%cN']),
     git(['config', '--get', 'user.name']),
     sources.fullName().catch(() => undefined),
+    git(['config', '--get', 'user.email']),
   ]);
+  let accounts: string[] = [];
+  try { accounts = sources.accountEmails?.() ?? []; } catch { /* none */ }
+  const emails = [...new Set([userEmail.trim(), ...accounts].filter(a => a.includes('@')))];
   const usable = (raw: unknown): string | undefined => {
     if (typeof raw !== 'string') return undefined;
     const name = raw.normalize('NFC').trim().replace(/\s+/g, ' ');
@@ -81,7 +118,7 @@ export async function personNamesOf(projectPath: string, sources: NameSources = 
     if (name && !own.has(name)) others.add(name);
     if (others.size >= MAX_NAMES) break;
   }
-  return { own: [...own], others: [...others] };
+  return { own: [...own], others: [...others], emails };
 }
 
 /** How long a project's names are kept before they are read again. */

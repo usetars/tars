@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, privatePath } from '../constants';
+import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
@@ -21,7 +21,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { closedModel, defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
@@ -443,6 +443,9 @@ export function trainingNote(): { trainingNote?: string } {
  * Whether a session opened now may be used to train models: training on, and sharing on. A session opened while
  * sharing is off is on no list, and is never trainable, even once sharing is turned on.
  */
+/** The CLIs whose sessions are never marked trainable, whatever the switch: Claude Code (the owner's rule, 17/12). */
+const NEVER_TRAINABLE_HARNESSES: ReadonlySet<string> = new Set(['claude']);
+
 function trainingNow(): boolean {
   return readTraining().value && !!uploadConsentAt();
 }
@@ -671,7 +674,8 @@ const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
  * The trace settings with their defaults: no project opted in, 5 GiB, 30 days, no pair (the owner names them), closed
- * models left out, no upload address.
+ * models left out, the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no
+ * consent: nothing leaves until the user shares.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
@@ -681,7 +685,8 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
     pairs: Array.isArray(t?.pairs) ? t!.pairs : defaultTracePairs(),
     excludeClosedModels: t?.excludeClosedModels !== false,
-    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : '',
+    // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
+    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : TRACES_UPLOAD_URL,
     ...(typeof t?.uploadConsentAt === 'string' ? { uploadConsentAt: t.uploadConsentAt } : {}),
     ...(t?.uploadAllowPlainHttp === true ? { uploadAllowPlainHttp: true } : {}),
     ...(typeof t?.uploadDeletedAt === 'number' ? { uploadDeletedAt: t.uploadDeletedAt } : {}),
@@ -707,13 +712,14 @@ export function scrubContextFor(projectPath: string | undefined): ScrubContext {
     try { known.push(fs.readFileSync(file, 'utf8').trim()); } catch { /* none */ }
   }
   const home = os.homedir();
-  const names = projectPath ? cachedPersonNames(projectPath) : { own: [], others: [] };
+  const names = projectPath ? cachedPersonNames(projectPath) : { own: [], others: [], emails: [] };
   return {
     homeDirs: [...new Set([home, home.replace(/\\/g, '/')])],
     knownSecrets: [...new Set(known.filter(k => k.length >= 8))],
     envValues: projectPath ? projectEnvValues(projectPath) : [],
     personNames: names.others,
     ownNames: names.own,
+    ownEmails: names.emails,
   };
 }
 
@@ -1166,8 +1172,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   sessions.set(token, live);
   if (decision.traced) {
     // Opened while training and sharing are on: on the private list of trainable sessions, which no agent reaches.
-    // Opened while either is off, it is on no list, and never trainable.
-    const trainable = trainingNow();
+    // Opened while either is off, it is on no list, and never trainable. A Claude Code session never is, whatever the
+    // switch (the owner's rule, 17/12): it is shared, and on no list.
+    const trainable = trainingNow() && !NEVER_TRAINABLE_HARNESSES.has(harness);
     if (trainable) allowSession(traceId);
     try {
       traceStore().openTrace({
@@ -1577,7 +1584,9 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
     // Anyone with the orchestrator's powers, a chat's runner included, writes as an orchestrator (core/agent-role.ts).
     author = sender && hasOrchestratorPowers(sender) ? 'orchestrator' : 'agent';
     detail = `${s.name ?? sender?.name ?? s.id} (${sender?.provider ?? 'unknown'}${sender?.model ? ` ${sender.model}` : ''})`;
-    closed = !onEndpoint(sender);
+    // Closed, unless on an endpoint's open model: Claude Code's words are its own, whatever the endpoint serves it,
+    // and an endpoint may serve a closed model by name (a gateway's claude-*, the Audit's M4 on #932).
+    closed = !onEndpoint(sender) || sender.provider === 'claude' || closedModel(sender.model);
   } else if (s?.kind === 'tars') {
     author = 'tars';
   } else if (s?.kind === 'channel') {

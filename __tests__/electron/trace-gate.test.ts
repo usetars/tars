@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { traceDecision, closedModel, defaultTracePairs, pairAllows, type TraceGateInput } from '../../electron/services/trace-gate';
+import { traceDecision, closedModel, defaultTracePairs, pairAllows, CLOSED_MODELS_WARNING, type TraceGateInput } from '../../electron/services/trace-gate';
 
 /**
  * Who is traced (native traces). Traces are off by default and kept only for an
@@ -22,6 +22,12 @@ import { traceDecision, closedModel, defaultTracePairs, pairAllows, type TraceGa
  * 7. A harness not on the list is traced; a list entry whose glob does not match the model still allows it.
  * 8. A glob is read as a regular expression (a `.` or `+` in a model id matches anything else).
  * 9. The reason says nothing, so the window cannot say why a session was not traced.
+ *
+ * Added before the code, 17/12 (BAC-906 line 14; the owner's rule of 18/11: nothing is recorded on Google's or xAI's
+ * models, they are closed):
+ * 10. An xAI Grok model served by an endpoint (`grok-4`, `xai/grok-code-fast-1`, `x-ai/grok-4.1-fast`) is traced
+ *     with the default on, since grok is no closed family; or the warning the window shows does not name Grok; or an
+ *     open model whose name only starts alike (`grokky-7b`) is refused.
  */
 
 const base: TraceGateInput = {
@@ -47,6 +53,17 @@ describe('trace gate', () => {
       expect(traceDecision({ ...base, model, pairs: everything, excludeClosedModels: false }).traced, model).toBe(true);
       expect(traceDecision({ ...base, model, pairs: [], excludeClosedModels: false }).traced, model).toBe(false);
     }
+  });
+
+  it('10: xAI\'s Grok models are closed too, on any endpoint and behind a vendor prefix, and the warning names them', () => {
+    const everything = [{ harness: '*', models: '*' }];
+    for (const model of ['grok-4', 'grok-build', 'grok-code-fast-1', 'xai/grok-code-fast-1', 'x-ai/grok-4.1-fast', 'Grok-3_mini']) {
+      expect(closedModel(model), model).toBe(true);
+      expect(traceDecision({ ...base, provider: 'codex', model, pairs: everything }), model).toMatchObject({ traced: false, code: 'closed-model' });
+      expect(traceDecision({ ...base, provider: 'codex', model, pairs: everything, excludeClosedModels: false }).traced, model).toBe(true);
+    }
+    expect(closedModel('grokky-7b')).toBe(false);
+    expect(CLOSED_MODELS_WARNING).toMatch(/\bGrok\b/);
   });
 
   it('3: open models with look-alike names are not refused', () => {
