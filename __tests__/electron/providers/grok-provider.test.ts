@@ -57,9 +57,9 @@ describe('GrokProvider', () => {
       expect(models.map(m => m.id)).toContain('grok-build');
     });
 
-    it('uses config.toml for hooks/config', async () => {
+    it('names its hooks file (2.1.0: $GROK_HOME/hooks/tars.json)', async () => {
       const provider = await getProvider();
-      expect(provider.getHookConfig().settingsFile).toContain('config.toml');
+      expect(provider.getHookConfig().settingsFile).toContain(path.join('.grok', 'hooks', 'tars.json'));
     });
 
     it('reports no --add-dir flag (Grok has no multi-root flag)', async () => {
@@ -255,5 +255,102 @@ describe('GrokProvider', () => {
       expect(provider.isMcpServerRegistered('vault', '/other/path.js')).toBe(false);
       expect(provider.isMcpServerRegistered('missing', '/abs/vault-mcp.js')).toBe(false);
     });
+  });
+});
+
+/**
+ * 2.1.0, what grok 2.0.21 does, measured in the test sandbox (reports/grok-mesures-1712.md). How it fails, written
+ * before the code:
+ *  9. Tars's hooks are not where grok reads them ($GROK_HOME/hooks/*.json, 10-hooks.md:64), or are written into a file
+ *     of the user's (config.toml, another hooks file), or name a script that is not there.
+ * 10. grok's turns stay unknown to Tars (no native hooks): its tasks are only "delivered".
+ * 11. Tars does not know which session it started: a grok run inside the agent's terminal, which inherits everything,
+ *     takes the agent's session (its hooks cannot name their CLI: `ps` reads nothing under grok's sandbox, measured).
+ *     Every launch names its session (`-s <uuid>`), a fork its new one, and the route takes only that one.
+ * 12. grok's question card (ask_user_question) waits in a terminal nobody watches; with GROK_ASK_USER_QUESTION=false
+ *     grok answers in text instead (measured).
+ * 13. Agents share one background service, started with the first one's environment, and run their hooks and MCP
+ *     servers with another agent's identity: one service per window (`features.shared_daemon` false, through the
+ *     GROK_CONFIG overlay), the user's own GROK_CONFIG kept.
+ */
+describe('2.1.0: hooks, the session Tars starts, questions, one service per window', () => {
+  const SESSION = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+  const savedConfig = process.env.GROK_CONFIG;
+  afterEach(() => { if (savedConfig === undefined) delete process.env.GROK_CONFIG; else process.env.GROK_CONFIG = savedConfig; });
+
+  it('writes its hooks into $GROK_HOME/hooks/tars.json, and nothing else (9)', async () => {
+    const provider = await getProvider();
+    const hooksDir = path.join(tmpDir, 'app', 'hooks');
+    fs.mkdirSync(path.join(tmpDir, '.grok', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, '.grok', 'hooks', 'mine.json'), '{"hooks":{}}');
+    await provider.configureHooks(hooksDir);
+    const file = path.join(tmpDir, '.grok', 'hooks', 'tars.json');
+    const table = JSON.parse(fs.readFileSync(file, 'utf8')).hooks as Record<string, Array<{ hooks: Array<{ type: string; command: string; timeout: number }> }>>;
+    const events = { SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit', Stop: 'on-stop', StopFailure: 'stop-failure', StopCancelled: 'turn-cancelled', Notification: 'notification' };
+    expect(Object.keys(table).sort()).toEqual(Object.keys(events).sort());
+    for (const [event, script] of Object.entries(events)) {
+      const [{ type, command, timeout }] = table[event][0].hooks;
+      expect(type).toBe('command');
+      expect(command).toBe(`'${path.join(hooksDir, 'grok', 'tars-grok.sh')}' ${script}`);
+      expect(timeout).toBeGreaterThanOrEqual(10);
+    }
+    expect(fs.readFileSync(path.join(tmpDir, '.grok', 'hooks', 'mine.json'), 'utf8')).toBe('{"hooks":{}}');
+    expect(fs.existsSync(path.join(tmpDir, '.grok', 'config.toml'))).toBe(false);
+    expect(fs.existsSync(path.join(__dirname, '../../../hooks/grok/tars-grok.sh'))).toBe(true);
+  });
+
+  it('on Windows, the Node runner\'s grok/<event> (9)', async () => {
+    const provider = await getProvider();
+    const hooksDir = path.join(tmpDir, 'app', 'hooks');
+    await provider.configureHooks(hooksDir, 'win32');
+    const table = JSON.parse(fs.readFileSync(path.join(tmpDir, '.grok', 'hooks', 'tars.json'), 'utf8')).hooks as Record<string, Array<{ hooks: Array<{ command: string }> }>>;
+    const command = table.Stop[0].hooks[0].command;
+    expect(command).toContain('tars-hook.mjs');
+    expect(command).toMatch(/grok\/on-stop/);
+  });
+
+  it('tells Tars its turns (10)', async () => {
+    const provider = await getProvider();
+    expect(provider.getHookConfig().supportsNativeHooks).toBe(true);
+    expect(provider.getHookConfig().settingsFile).toBe(path.join(tmpDir, '.grok', 'hooks', 'tars.json'));
+  });
+
+  it('names the session it starts, its new one for a fork, and expects that one (11)', async () => {
+    const provider = await getProvider();
+    const { expectedLaunchSession } = await import('../../../electron/core/launch-session');
+    const fresh = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', agentId: 'g1' });
+    const chosen = /-s '([^']+)'/.exec(fresh)?.[1];
+    expect(chosen).toMatch(UUID);
+    expect(expectedLaunchSession('g1')).toBe(chosen);
+
+    const resumed = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: '', agentId: 'g1', resumeSessionId: SESSION });
+    expect(resumed).not.toMatch(/ -s /);
+    expect(expectedLaunchSession('g1')).toBe(SESSION);
+
+    const forked = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', agentId: 'g1', resumeSessionId: SESSION, forkSession: true });
+    const child = /--fork-session -s '([^']+)'/.exec(forked)?.[1];
+    expect(child).toMatch(UUID);
+    expect(child).not.toBe(SESSION);
+    expect(expectedLaunchSession('g1')).toBe(child);
+
+    const another = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', agentId: 'g2' });
+    expect(/-s '([^']+)'/.exec(another)?.[1]).not.toBe(chosen);
+  });
+
+  it('turns the question card off (12) and gives each window its own service, the user\'s overlay kept (13)', async () => {
+    const provider = await getProvider();
+    delete process.env.GROK_CONFIG;
+    let env = provider.getPtyEnvVars('g1', '/work/p', []);
+    expect(env.GROK_ASK_USER_QUESTION).toBe('false');
+    expect(JSON.parse(env.GROK_CONFIG)).toEqual({ features: { shared_daemon: false } });
+
+    process.env.GROK_CONFIG = '{"models":{"default_reasoning_effort":"high"},"features":{"auto_wake":true}}';
+    env = provider.getPtyEnvVars('g1', '/work/p', []);
+    expect(JSON.parse(env.GROK_CONFIG)).toEqual({ models: { default_reasoning_effort: 'high' }, features: { auto_wake: true, shared_daemon: false } });
+
+    process.env.GROK_CONFIG = 'not json';
+    env = provider.getPtyEnvVars('g1', '/work/p', []);
+    expect(env.GROK_CONFIG).toBeUndefined();
   });
 });

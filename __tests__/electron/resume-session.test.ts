@@ -286,7 +286,8 @@ describe('a project reached through a symlink', () => {
 /**
  * A grok agent (2.1.0, grok 2.0.21): grok keeps a session in its own folder, $GROK_HOME/sessions/<the folder it ran in,
  * URL-encoded>/<id>/ (or a slug and a hash for a long path, the real path in a `.cwd` file beside), with GROK_HOME
- * ~/.grok when unset (its docs, 17-sessions.md:18-27), and `grok --resume <id>` continues it (17:105). How it fails:
+ * ~/.grok when unset (its docs, 17-sessions.md:18-27), or, run by its background service as it is in a terminal,
+ * $GROK_HOME/agent-host/sessions/<id> (measured on 2.0.21), and `grok --resume <id>` continues it (17:105). How it fails:
  * its id refused because no Claude transcript has it, so a grok agent began anew after every restart; an id resumed
  * whose session folder is gone; the folder looked for under ~/.grok when GROK_HOME names another; looked for under one
  * spelling of the folder's name, when a long path is a slug; a grok session taken for a Claude agent's.
@@ -310,6 +311,12 @@ describe("a grok agent's session", () => {
     expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
     fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
     grokSession(path.join(home, '.grok'), 'a-long-path-slug-3f9c2a', SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('resumes a session grok 2.0.21 keeps under its background service (agent-host/sessions/<id>, measured)', () => {
+    const dir = path.join(home, '.grok', 'agent-host', 'sessions', SESSION);
+    fs.mkdirSync(dir, { recursive: true });
     expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
   });
 
