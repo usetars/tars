@@ -21,6 +21,9 @@ import * as path from 'node:path';
  *  T8. memory_write, which every agent is told to use and which takes any project and the gateway's memory, is allowed;
  *      or it asks, and the agent waits for nobody. In auto it is refused, so that the turn goes on; in another mode
  *      nothing is refused.
+ *      (2.1.0, BAC-893, written before its code:) since the route writes only in the agent's own project and refuses
+ *      the shared memories, memory_write is allowed in auto like the other tools here, and refused nowhere: refused,
+ *      a Qwen Code agent in auto could never write the memory every agent is told to keep.
  *  T7. qwen shortens a tool name over 63 characters, and the rule no longer names it.
  */
 
@@ -36,7 +39,7 @@ const ALLOWED = [
   'whoami', 'list_agents', 'get_agent', 'get_agent_output', 'agent_queue', 'delegate_task', 'send_message', 'wait_for_agent', 'task_status',
   'task_cancel', 'task_move', 'start_agent', 'stop_agent', 'inbox_read', 'checkpoint', 'ask_user', 'tars_guide', 'owner_words', 'room_read',
   'room_post', 'lesson_record', 'worktree_list', 'worktree_new', 'heavy_slot_take', 'heavy_slot_give_back', 'heavy_slot_status',
-  'memory_read', 'memory_search', 'memory_sources', 'vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search', 'vault_create_document',
+  'memory_read', 'memory_search', 'memory_sources', 'memory_write', 'vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search', 'vault_create_document',
   'list_tasks', 'get_task', 'assign_task', 'mark_task_done',
 ];
 const NEVER = /^(x_|twitter_|send_(slack|discord|telegram)$|endpoint_)|(^|_)(delete|remove|prune)(_|$)|^(create_agent|update_agent|relay_owner_words)$/;
@@ -77,12 +80,12 @@ describe('the tools a Qwen Code agent in auto is not asked about', () => {
     for (const mode of ['normal', 'plan', 'bypass', undefined] as const) expect(settings(mode).permissions, String(mode)).toBeUndefined();
   });
 
-  it('T8. memory_write is refused in auto, not asked about, and nowhere else', () => {
-    expect(settings('auto').permissions.deny).toEqual(['mcp__tars-memory__memory_write']);
-    expect(rules('auto')).not.toContain('mcp__tars-memory__memory_write');
+  it('T8. memory_write is allowed in auto, refused nowhere, and asks in another mode', () => {
+    expect(rules('auto')).toContain('mcp__tars-memory__memory_write');
+    expect(settings('auto').permissions.deny ?? []).toEqual([]);
     expect(settings('normal').permissions).toBeUndefined();
     setQwenMcpServer('tars-memory', { command: '/bin/other', args: ['/elsewhere/server.js'] }, dataDir);
-    expect(settings('auto').permissions.deny).toEqual([]);
+    expect(rules('auto')).not.toContain('mcp__tars-memory__memory_write');
   });
 
   it('T6. of Tars\'s own servers alone', () => {
