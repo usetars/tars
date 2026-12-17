@@ -685,7 +685,7 @@ const AGENT_TOOLS: Tool[] = [
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."),
-      cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
+      cliPath: z.string().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own (the one set in Tars's Settings, or on the PATH). Refused unless it is an executable file."),
     },
     failure: "creating agent",
     async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, effort, permissionMode, cliPath }) {
@@ -724,7 +724,7 @@ const AGENT_TOOLS: Tool[] = [
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing)."),
-      cliPath: z.string().nullable().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer; null for the provider's own. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
+      cliPath: z.string().nullable().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own; null for the provider's own. Refused unless it is an executable file."),
       skills: z.array(z.string()).optional().describe("Its skills: the whole list, which replaces the one it has"),
       character: z.enum(CHARACTERS).optional().describe("Visual character for the agent"),
       secondaryProjectPath: z.string().nullable().optional().describe("Secondary project path added as context (--add-dir); null to take it away"),
