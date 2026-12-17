@@ -1218,7 +1218,8 @@ describe('the models of each request, and the masking the back-office needs (BAC
   /** A session whose one request asked for `asked` and was served by `served`. */
   function seedModels(traceId: string, asked: string, served: string) {
     store.openTrace({ traceId, projectPath: PROJECT, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt: 1000 });
-    const req = Buffer.from(JSON.stringify({ model: asked, messages: [{ role: 'user', content: 'list the files' }] }));
+    // With tools, as a main request is: one without is a side request (a title), sent apart.
+    const req = Buffer.from(JSON.stringify({ model: asked, messages: [{ role: 'user', content: 'list the files' }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
     const resp = Buffer.from(JSON.stringify({ model: served, choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
     store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
   }
