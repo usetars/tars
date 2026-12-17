@@ -117,6 +117,9 @@ export class GrokProvider implements CLIProvider {
     command += ' --trust';
     // Every mode named: with none, grok's TUI starts in auto-review, not in the mode the user chose (22:107).
     command += ` --permission-mode ${PERMISSION_MODE[params.permissionMode ?? 'normal']}`;
+    // Tars's memory only (row 8 of BAC-906), as Qwen Code's own is off: a user's own [memory] enabled would turn grok's
+    // cross-session memory back on for every agent. "Disable cross-session memory for this process" (grok 2.0.21 --help).
+    command += ' --no-memory';
 
     // A session to continue (17-sessions.md:105), already checked on disk (utils/resume-session.ts), under a new id
     // when the restart killed the old one (17:257): a UUID and nothing else. Every other launch, and a fork, names the
