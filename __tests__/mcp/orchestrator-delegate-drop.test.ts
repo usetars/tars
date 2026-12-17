@@ -226,9 +226,10 @@ describe('delegate_task never types a task after a run may have started', () => 
     const result = await pending;
 
     expect(calls('/dispatch')).toHaveLength(0);
-    expect(result.isError).toBe(true);
-    expect(result.content[0].text).toMatch(/still working/);
-    expect(result.content[0].text).toContain('task_status');
+    // No failure since BAC-906, line 4: an error here was read as one, and the task handed again.
+    expect(result.isError).toBeFalsy();
+    expect(result.content[0].text).toMatch(/still running/);
+    expect(result.content[0].text).toContain('task_status({ taskId: "t-1" })');
   });
 
   it('6. (F6) a run that ended badly is flagged as an error, with its reason', async () => {

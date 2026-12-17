@@ -1074,7 +1074,7 @@ codex-only fleet never has claude checked. The log says `all off` once when the 
 
 | CLI | Covered when installed as | Command Tars runs |
 |---|---|---|
-| claude | the native installer: `~/.local/bin/claude` is a link into `~/.local/share/claude/versions/` | `claude update` |
+| claude | the native installer: `~/.local/bin/claude` is a link into `~/.local/share/claude/versions/`, whose `<version>` is the binary or, since 2.1.347 on a Mac, a link into `versions/bundles/` | `claude update` |
 | amp | a global npm package | `npm view <package> version`, a download into a scratch prefix, then `npm install --global --prefix <prefix> --prefer-offline <package>@<version>`, with the npm beside that prefix's node and a cache in the scratch folder, deleted after |
 
 What a running session sees: nothing. A claude update writes the new version beside the old one
@@ -1473,7 +1473,8 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 
 **Add an endpoint.**
 1. In Settings: a name, a base URL up to the routes (`https://host.example.com/v1`) and the key, then Refresh models.
-2. Then, in an agent's panel: codex, pi, qwen-code or opencode, the endpoint and one of its models.
+2. Then, in an agent's panel: claude, codex, pi, qwen-code or opencode, the endpoint and one of its models. Claude
+   Code needs an endpoint that speaks Anthropic Messages (`/v1/messages`), such as Ollama 0.14 or later.
 
 The agent's next terminal runs on it. A change of endpoint, model or traces ends the current terminal, so that the new
 one carries the new session.
@@ -1494,8 +1495,9 @@ the agents rather than raising the ceiling.
 - Off by default. Turn a project on in the back-office, then an agent in its panel. Both are needed.
 - Only for a pair on the list in Settings. The list ships empty; add pairs, or import a JSON file of
   `{ harness, models }`.
-- Closed models (Claude, GPT, o-series, Gemini) are left out by default. The switch is in Settings, with the warning
-  about their terms.
+- Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
+  request on the model asked for and the model that served it. The switch is in Settings, with the warning about their
+  terms.
 - An endpoint has no trace setting of its own: your approval of its address turns its traces on (the owner's ruling
   of 01/12), and the project's and the agent's switches still choose the sessions recorded. Once, at the first start
   with this rule, a Tars sharing while an approved endpoint still held an older "traces off" turns sharing off, as the
@@ -1533,7 +1535,11 @@ the agents rather than raising the ceiling.
   nothing; "Delete everything sent" is the deletion.
 - Opted-in sessions then go every 5 minutes, and 30 s after a change: scrubbed, keyed, resumable.
 - The install is in `~/.tars-private/traces-install.json`.
-- "Delete everything sent" calls the back-office's `DELETE /v1/installs/me`, then forgets the install.
+- "Delete everything sent" calls the back-office's `DELETE /v1/installs/me`, then forgets the install. While the
+  back-office is still deleting (`503`), or out of reach, the window says the deletion is running, and Tars asks again
+  by itself at the time the back-office gives, a restart included, until it is done; nothing is sent meanwhile.
+- A session the back-office refuses (`422`) is named on Traces, Upload with its reason; the others go. It is asked
+  again once it changes, or once Tars is updated.
 - A session sent and then deleted here, by you or by retention, is deleted there too at the next pass
   (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap removes stays there. A refused delete waits
   as the uploads do and is tried again, a restart included.

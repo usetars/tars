@@ -6,7 +6,7 @@
  * - the project and the agent are both opted in (both off by default);
  * - the harness and model pair is on the owner's list (`AppSettings.traces.pairs`). The list ships empty: what is
  *   traced is the owner's data, never a default of Tars's (Tars is a general app, the owner's decision of 19/11);
- * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini). The
+ * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok). The
  *   owner can turn it off in Settings, warned that the providers' terms may forbid training on their outputs.
  */
 
@@ -43,15 +43,19 @@ export function defaultTracePairs(): TracePair[] {
 }
 
 /** Said beside the closed-model setting in the window. */
-export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series and Gemini models are left out of traces by default: their providers\' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.';
+export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series, Gemini and Grok models, and a router\'s own choice, are left out of traces by default: their providers\' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.';
 
 /**
- * A closed model, read from each segment of its id (`openai/gpt-5` is two): a segment that starts with claude, gpt,
- * gemini, or o and a digit, followed by nothing, a digit or a separator. So gemma, glm or "solo" are not.
+ * A closed model, read from each word of its id, split at `/`, `:`, `.` and `-` (`openai/gpt-5`, Bedrock's
+ * `us.anthropic.claude-...`, `azure-gpt-5`): a word that is claude, gpt, chatgpt, codex, gemini, grok, or o and a digit,
+ * alone or followed by digits. And a router's choice (`openrouter/auto`), whose model is not known before it answers.
+ * So gemma, glm, deepseek or "solo" are not.
  */
 export function closedModel(model: string | undefined): boolean {
   if (!model) return false;
-  return model.split(/[/:]/).some(segment => /^(claude|gpt|gemini|o\d)(?=$|[-._\d])/i.test(segment));
+  const words = model.toLowerCase().split(/[/:.-]/);
+  if (words.includes('openrouter') && words.includes('auto')) return true;
+  return words.some(word => /^(claude|gpt|chatgpt|codex|gemini|grok|o\d)(?=$|\d)/.test(word));
 }
 
 function globToRegExp(glob: string): RegExp {
@@ -78,4 +82,26 @@ export function traceDecision(input: TraceGateInput): TraceDecision {
     return { traced: false, code: 'not-on-list', reason: 'this harness and model pair is not on the list' };
   }
   return { traced: true, code: 'traced', reason: 'traced' };
+}
+
+/** The models one request named and was served by, as the endpoint proxy reads them from its bodies. */
+export interface RequestModels { asked?: string; served?: string }
+
+/**
+ * Whether one request of a traced session is recorded: each model it asked for and was served by, through the
+ * session's own rules (traceDecision), the owner's list and the closed models included. A request with no served
+ * model (an error, a cut stream) is judged by what it asked for (BAC-877).
+ */
+export function requestDecision(session: TraceGateInput, models: RequestModels): TraceDecision {
+  for (const model of [models.asked, models.served]) {
+    if (!model) continue;
+    const d = traceDecision({ ...session, model });
+    if (!d.traced) return d;
+  }
+  return traceDecision(session);
+}
+
+/** Whether a recorded session may be sent: its own gate, and every one of its requests by it. */
+export function sessionRequestsTraced(session: TraceGateInput, requests: RequestModels[]): boolean {
+  return traceDecision(session).traced && requests.every(r => requestDecision(session, r).traced);
 }

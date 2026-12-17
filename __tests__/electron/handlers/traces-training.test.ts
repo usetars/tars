@@ -50,6 +50,9 @@ import Database from 'better-sqlite3';
  *      does not run once it is free.
  * W14. An off held in memory (its write refused) and taken by the back-office: the window is not told.
  * W15. The running sessions could not be marked in the store: the answer to the off says nothing of it.
+ * Added before its code, the owner's rule as HQ applied it on 17/12 (the Audit's D1 on #932):
+ * W17. A session whose CLI is Claude Code is marked trainable with sharing on; a Codex session opened the same way is
+ *      not, so the rule took more than Claude Code.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -78,6 +81,8 @@ const P1 = path.join(DATA_DIR, '..', 'projects', 'one');
 const EP = 'ep-0a0b0d';
 const BASE = 'http://127.0.0.1:9/v1';
 const AGENT = 'agent-t';
+const CLAUDE_AGENT = 'agent-claude';
+const CODEX_AGENT = 'agent-codex';
 const TRAINING_FILE = path.join(PRIVATE_DIR, 'traces-training.json');
 const ALLOWED_FILE = path.join(PRIVATE_DIR, 'traces-training-allowed.json');
 /** The list and any copy of it a run moved aside (an unreadable one). */
@@ -112,7 +117,9 @@ beforeEach(async () => {
   fs.rmSync(TRAINING_FILE, { force: true });
   clearAllowed();
   runtime = await import('../../../electron/services/traces-runtime');
-  const getAgent = (id: string) => (id === AGENT ? ({ id, name: 'T', traces: true, projectPath: P1, provider: 'qwen-code', model: 'open-coder-1', endpointId: EP } as unknown as AgentStatus) : undefined);
+  const getAgent = (id: string) => (id === AGENT || id === CLAUDE_AGENT || id === CODEX_AGENT
+    ? ({ id, name: 'T', traces: true, projectPath: P1, provider: id === CLAUDE_AGENT ? 'claude' : id === CODEX_AGENT ? 'codex' : 'qwen-code', model: 'open-coder-1', endpointId: EP } as unknown as AgentStatus)
+    : undefined);
   emitted = [];
   runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: () => {}, getAgent, emit: (channel: string) => { emitted.push(channel); } });
   const { registerTracesHandlers } = await import('../../../electron/handlers/traces-handlers');
@@ -391,5 +398,17 @@ describe('trainable is a private, positive fact: a session Tars opened while tra
     expect(noteOf(r)).toMatch(/SQLITE_BUSY|database is locked/);
     expect(noteOf()).toMatch(/SQLITE_BUSY|database is locked/);
     runtime.closeEndpointSession(s.token);
+  });
+
+  it('W17. a Claude Code session, sharing on, is never trainable; a Codex one opened the same way is', () => {
+    memory = { ...memory, traces: { ...memory.traces, pairs: [{ harness: '*', models: '*' }] } } as unknown as AppSettings;
+    expect(runtime.readTraining().value).toBe(true);
+    const claude = runtime.openEndpointSession(CLAUDE_AGENT);
+    expect(claude.token, 'the Claude Code session is traced').toBeTruthy();
+    expect(consentOf(traceOf(claude.token)!)).toEqual({ training: false });
+    runtime.closeEndpointSession(claude.token);
+    const codex = runtime.openEndpointSession(CODEX_AGENT);
+    expect(consentOf(traceOf(codex.token)!)).toEqual({ training: true });
+    runtime.closeEndpointSession(codex.token);
   });
 });

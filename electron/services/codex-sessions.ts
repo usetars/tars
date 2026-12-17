@@ -3,6 +3,8 @@ import * as path from 'path';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { reportOf } from './terminal-answer';
 import { codexToolPartOfEntry, type ToolCallPart } from './tool-calls';
+import { priceFor } from './model-catalog';
+import { diff, type Counts, type Pricing, type UsageLine } from './transcript-usage';
 
 /**
  * Codex's turns, read from its own session log and told to Tars the way Claude Code's hooks tell it (2.0.4).
@@ -107,6 +109,79 @@ export function codexEventOfEntry(entry: unknown): CodexEvent | null {
     return item.type === 'UserMessage' ? { kind: 'user', text } : { kind: 'agent', text };
   }
   return null;
+}
+
+/** The model ids that would reach Object.prototype as a key (the rule transcript-usage.ts reads models by). */
+const UNSAFE_KEY = new Set(['__proto__', 'constructor', 'prototype']);
+const NO_COUNTS: Counts = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, write1h: 0, write5m: 0, searches: 0 };
+const MODEL_KEY = 'codex:model';
+const TOTAL_KEY = 'codex:total';
+
+/**
+ * What a rollout line says of the tokens, for task-cost.ts (BAC-906 line 9): the model its turns run on from then
+ * (`turn_context`), or the session's running total after a request (`token_count`, `info.total_token_usage`). Measured
+ * on 0.163: `input_tokens` holds `cached_input_tokens`, read apart here, and `output_tokens` holds
+ * `reasoning_output_tokens`. The running total, not `last_token_usage`: codex writes a token_count again with nothing
+ * new around an interrupt, and its last request would then be counted twice. codexRequests turns these into requests.
+ */
+export function codexUsageLine(line: string): UsageLine | null {
+  if (!line.includes('"token_count"') && !line.includes('"turn_context"')) return null;
+  let entry: unknown;
+  try { entry = JSON.parse(line); } catch { return null; }
+  if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
+  const { type, payload, timestamp } = entry as { type?: unknown; payload?: unknown; timestamp?: unknown };
+  if (!payload || typeof payload !== 'object') return null;
+  const p = payload as Record<string, unknown>;
+  const at = typeof timestamp === 'string' ? timestamp : null;
+  if (type === 'turn_context') {
+    if (typeof p.model !== 'string' || !p.model || UNSAFE_KEY.has(p.model)) return null;
+    return { key: MODEL_KEY, model: p.model, timestamp: at, counts: NO_COUNTS };
+  }
+  if (type !== 'event_msg' || p.type !== 'token_count') return null;
+  const total = (p.info as { total_token_usage?: unknown } | null | undefined)?.total_token_usage;
+  if (!total || typeof total !== 'object') return null;
+  const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
+  const t = total as Record<string, unknown>;
+  const cached = n(t.cached_input_tokens);
+  const cacheWrite = n(t.cache_write_input_tokens);
+  return {
+    key: TOTAL_KEY, model: '', timestamp: at,
+    counts: { ...NO_COUNTS, input: Math.max(0, n(t.input_tokens) - cached), output: n(t.output_tokens), cacheRead: cached, cacheWrite, write5m: cacheWrite },
+  };
+}
+
+/**
+ * A rollout's requests, from what codexUsageLine read of it, in its order: each running total less the one before
+ * it, at the model the latest turn_context named ('' before any: no price). A total lower than the one before is a
+ * codex that counts again from zero (a resumed session), and is all new; one the same is no new request. Never
+ * negative. `prefix` keeps two sessions' requests apart in task-cost.ts, which knows a reply by its key.
+ */
+export function codexRequests<L extends { key: string; model: string; counts: Counts }>(lines: L[], prefix: string): L[] {
+  const out: L[] = [];
+  let model = '';
+  let before = NO_COUNTS;
+  const size = (c: Counts) => c.input + c.output + c.cacheRead + c.cacheWrite;
+  lines.forEach((line, i) => {
+    if (line.key === MODEL_KEY) { model = line.model; return; }
+    if (line.key !== TOTAL_KEY) return;
+    const now = line.counts;
+    const counts = size(now) < size(before) ? now : diff(now, before);
+    before = now;
+    if (size(counts) > 0) out.push({ ...line, key: `${prefix}:${i}`, model, counts });
+  });
+  return out;
+}
+
+/**
+ * A codex request's price, from the model catalogue (models.dev, OpenAI's entry first); null when the catalogue does
+ * not know the model. Never Claude's fallback rate: an unknown price is said to be unknown. A cached read at the
+ * input's rate where the catalogue gives none, and a cache write at the input's rate (OpenAI charges none apart).
+ */
+export function codexPricing(model: string): Pricing | null {
+  if (!model) return null;
+  const live = priceFor(model, 'codex');
+  if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
+  return { input: live.input, output: live.output, cacheRead: live.cache_read ?? live.input, cache5m: live.cache_write ?? live.input, cache1h: live.cache_write ?? live.input };
 }
 
 export interface CodexSessionWatchDeps {

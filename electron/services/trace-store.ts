@@ -400,6 +400,8 @@ export interface ContextReset {
 
 export interface TraceRequestView {
   requestId: string; upstreamRequestId?: string; seq: number; surface: string; side: boolean;
+  /** The model the request asked for, and the model the endpoint says served it (BAC-877: both sent). */
+  modelRequested?: string; modelServed?: string;
   startedAt: number; ttftMs?: number; totalMs?: number; status: number; finishReason?: string; error?: string;
   tokensIn?: number; tokensCached?: number; tokensOut?: number; reqBytes: number; respBytes: number;
   newMessages: number; attempts: number; heldMs: number; bodiesDropped: boolean;
@@ -492,6 +494,8 @@ export interface TraceMessageView { hash: string; role: string; parts: TracePart
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS uploads (trace_id TEXT PRIMARY KEY, uploaded_seq INTEGER NOT NULL, uploaded_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS upload_refusals (trace_id TEXT PRIMARY KEY, refused_seq INTEGER NOT NULL, client_version TEXT NOT NULL,
+  status INTEGER NOT NULL, code TEXT NOT NULL, details_json TEXT, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS traces (
   trace_id TEXT PRIMARY KEY, project_path TEXT NOT NULL, agent_id TEXT NOT NULL, agent_name TEXT,
   harness TEXT NOT NULL, harness_version TEXT, native_session_id TEXT,
@@ -1084,6 +1088,37 @@ export class TraceStore {
   }
 
   /** The sessions with something not yet uploaded (new, or grown since), oldest change first. */
+  /** The models each recorded request of a session asked for and was served by (BAC-877: each is checked at sending). */
+  requestModels(traceId: string): Array<{ asked?: string; served?: string }> {
+    return (this.db.prepare('SELECT DISTINCT model_requested, model_served FROM requests WHERE trace_id = ?').all(traceId) as Row[])
+      .map(r => ({ ...(optStr(r.model_requested) ? { asked: optStr(r.model_requested) } : {}), ...(optStr(r.model_served) ? { served: optStr(r.model_served) } : {}) }));
+  }
+
+  /**
+   * Each request of a session whose body was read as JSON, by its id: whether it asked for a stream, and its parameters
+   * as ingest kept them (the body but its history, system prompt and tools, installation ids taken out). A request
+   * whose body was not JSON is not in it: nobody knows whether it streamed.
+   */
+  requestParams(traceId: string): Map<string, { streamed: boolean; params: Record<string, unknown> }> {
+    const out = new Map<string, { streamed: boolean; params: Record<string, unknown> }>();
+    for (const r of this.db.prepare('SELECT request_id, streamed, params_json FROM requests WHERE trace_id = ? AND params_json IS NOT NULL').all(traceId) as Row[]) {
+      const params = jsonOf<unknown>(r.params_json);
+      if (params && typeof params === 'object' && !Array.isArray(params)) out.set(String(r.request_id), { streamed: r.streamed === 1, params: params as Record<string, unknown> });
+    }
+    return out;
+  }
+
+  /**
+   * Whether this exchange is a side request of its session (a title, a memory call: the export's own mark), read as
+   * ingest reads it: its answer never enters the session's own history (BAC-877: a side request a closed model served is
+   * left out alone, where a main one stops the session's recording).
+   */
+  isSideRequest(rec: WireRecord): boolean {
+    const trace = this.db.prepare('SELECT main_system_hash FROM traces WHERE trace_id = ?').get(rec.traceId) as Row | undefined;
+    if (!trace) return false;
+    return sideOf(trace.main_system_hash, parseRequest(rec.surface, rec.requestBody)).side;
+  }
+
   /**
    * The sessions with a change not sent, oldest change first, a page at a time: `afterSeq` is the last change of the
    * page before, and `since` leaves out what started at or before a deletion's moment, which never goes again. The
@@ -1106,8 +1141,44 @@ export class TraceStore {
    * tombstone already owes the back-office its delete).
    */
   markUploaded(traceId: string, seq: number, at: number): void {
-    this.db.prepare(`INSERT INTO uploads (trace_id, uploaded_seq, uploaded_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
-      ON CONFLICT(trace_id) DO UPDATE SET uploaded_seq = MAX(uploaded_seq, excluded.uploaded_seq), uploaded_at = excluded.uploaded_at`).run(traceId, seq, at, traceId);
+    this.db.transaction(() => {
+      this.db.prepare(`INSERT INTO uploads (trace_id, uploaded_seq, uploaded_at) SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
+        ON CONFLICT(trace_id) DO UPDATE SET uploaded_seq = MAX(uploaded_seq, excluded.uploaded_seq), uploaded_at = excluded.uploaded_at`).run(traceId, seq, at, traceId);
+      // Taken now: no longer refused.
+      this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
+    })();
+  }
+
+  /**
+   * The back-office refused the session as it was at `seq`, for good (BAC-876): its answer is kept, so the uploader
+   * passes over it until the session changes or Tars is another version, and the window names it with that answer.
+   * Nothing for a session that is gone.
+   */
+  markRefused(r: { traceId: string; seq: number; clientVersion: string; status: number; code: string; details?: string[]; at: number }): void {
+    this.db.prepare(`INSERT INTO upload_refusals (trace_id, refused_seq, client_version, status, code, details_json, at)
+      SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM traces WHERE trace_id = ?)
+      ON CONFLICT(trace_id) DO UPDATE SET refused_seq = excluded.refused_seq, client_version = excluded.client_version,
+        status = excluded.status, code = excluded.code, details_json = excluded.details_json, at = excluded.at`)
+      .run(r.traceId, r.seq, r.clientVersion, r.status, r.code, r.details?.length ? JSON.stringify(r.details) : null, r.at, r.traceId);
+  }
+
+  /**
+   * The sessions refused as they are now by this version of Tars, newest refusal first: one that changed since, or
+   * refused by another version, is asked again, and is not here.
+   */
+  refusedSessions(clientVersion: string, limit = 50): Array<{ traceId: string; seq: number; harness: string; agentName?: string; startedAt: number; status: number; code: string; details?: string[]; at: number }> {
+    return (this.db.prepare(`SELECT r.trace_id, r.refused_seq, r.status, r.code, r.details_json, r.at, t.harness, t.agent_name, t.started_at
+      FROM upload_refusals r JOIN traces t ON t.trace_id = r.trace_id
+      WHERE r.refused_seq = t.updated_seq AND r.client_version = ? ORDER BY r.at DESC LIMIT ?`).all(clientVersion, limit) as Row[])
+      .map(r => {
+        let details: string[] | undefined;
+        try { details = r.details_json ? (JSON.parse(String(r.details_json)) as string[]) : undefined; } catch { details = undefined; }
+        return {
+          traceId: String(r.trace_id), seq: num(r.refused_seq), harness: String(r.harness ?? ''),
+          ...(r.agent_name ? { agentName: String(r.agent_name) } : {}),
+          startedAt: num(r.started_at), status: num(r.status), code: String(r.code), ...(details ? { details } : {}), at: num(r.at),
+        };
+      });
   }
 
   /**
@@ -1831,6 +1902,7 @@ export class TraceStore {
     const gaps = this.requestGaps(traceId, turns, requests);
     const view = (r: Row): TraceRequestView => ({
       requestId: String(r.request_id), upstreamRequestId: optStr(r.upstream_request_id), seq: num(r.seq), surface: String(r.surface), side: r.side === 1,
+      modelRequested: optStr(r.model_requested), modelServed: optStr(r.model_served),
       startedAt: num(r.started_at), ttftMs: optNum(r.ttft_ms), totalMs: optNum(r.total_ms), status: num(r.status),
       finishReason: optStr(r.finish_reason), error: optStr(r.error), tokensIn: optNum(r.tokens_in), tokensCached: optNum(r.tokens_cached),
       tokensOut: optNum(r.tokens_out), reqBytes: num(r.req_bytes), respBytes: num(r.resp_bytes), newMessages: num(r.new_messages),
@@ -2005,6 +2077,7 @@ export class TraceStore {
       this.db.prepare('DELETE FROM turns WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM tool_calls WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM uploads WHERE trace_id = ?').run(traceId);
+      this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM mask_numbers WHERE trace_id = ?').run(traceId);
       for (const table of ['workspace_points', 'workspace_turns', 'workspace_versions', 'workspace_renames', 'workspace_final']) this.db.prepare(`DELETE FROM ${table} WHERE trace_id = ?`).run(traceId);
       this.db.prepare('DELETE FROM verdict_links WHERE trace_id = ?').run(traceId);

@@ -32,6 +32,7 @@ import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offer
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
+import { knownCliPath } from '../known-cli-path';
 import { skillsProblem } from '../../utils/skill-name';
 import { handedFolderProblem } from '../../utils/handed-folder';
 import { buildFullPath } from '../../utils/path-builder';
@@ -41,13 +42,13 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
-import { agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
+import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
-import { consumeResumeSessionId, newConversationOnNextStart, nextStartResumes } from '../../utils/resume-session';
+import { consumeResumeSessionId, nextStartResumes } from '../../utils/resume-session';
 import { spendFirstTask, withFirstTask } from '../../core/first-task';
 import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
@@ -58,7 +59,7 @@ import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
-import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf } from '../../core/task-requests';
+import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
@@ -383,7 +384,7 @@ async function spawnAgentSessionInSlot(
   const first = withFirstTask(agent, '', { resumes: !!resumeSessionId });
   const firstBlock = first.took ? `${launchPrompt(undefined, first.prompt)}\n\n` : '';
   // The message under its sender's line, its mark for a relay (the Audit's M3 on #569).
-  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${firstBlock}${launchPrompt(opts.sender, prompt)}`;
+  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
   // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
@@ -976,7 +977,7 @@ function mayActIn(req: RouteRequest, driver: Driver, projectPath: string, what: 
   // DELETE requests have no parsed body. Accept the override as a query param.
   if (req.url.searchParams.get('allowCrossProject') === 'true') return true;
   sendJson({
-    error: `Cross-project access denied: ${what}, but you are the orchestrator of ${caller.projectPath}. Use list_agents to see YOUR project's agents, or pass allowCrossProject: true if this is intentional.`,
+    error: `Cross-project access denied: ${what}, and you act in ${caller.projectPath}. Use list_agents to see YOUR project's agents. Another project's, only when the user, or the task you were given, names that project: then an orchestrator passes allowCrossProject: true; a worker never does, and asks its orchestrator.`,
   }, 403);
   return false;
 }
@@ -2124,8 +2125,9 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
     update.traces = traces;
   }
+  // A new provider: the CLI path named the old CLI. Its model, when none is given, is updateAgent's to decide, for the
+  // window as for this route: kept where the new CLI runs it or it is the endpoint's, else dropped (modelAfterMove).
   if (update.provider !== undefined && update.provider !== agent.provider) {
-    if (!('model' in update)) update.model = null;
     if (!('cliPath' in update)) update.cliPath = null;
   }
   // An endpoint, its harness and its model together (services/inference-endpoints.ts), against the settings the app holds.
@@ -2525,7 +2527,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   });
 
   // POST /api/agents
-  app_.post('/api/agents', (req, sendJson) => {
+  app_.post('/api/agents', async (req, sendJson) => {
     // Adding to the fleet is driving it: a caller that is nobody enrolled an
     // agent in any project it named, and that agent is then started, given
     // tasks and billed. Only the MCP calls this route, always as an agent.
@@ -2595,6 +2597,18 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
     }
+    // Only a CLI Tars knows for the provider: any other program is the user's to set, in the window (the owner's
+    // decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+    // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
+    let knownPath: string | undefined;
+    if (typeof cliPath === 'string') {
+      const kept = await knownCliPath(cliPath, provider ?? 'claude', ctx.getAppSettings());
+      if ('refusal' in kept) {
+        sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
+        return;
+      }
+      knownPath = kept.path;
+    }
     // Every task the agent is given opens with its skills (gate of #204).
     const skillsWrong = skillsProblem(skills);
     if (skillsWrong) {
@@ -2661,7 +2675,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       provider: provider as AgentStatus['provider'],
       model,
       effort,
-      cliPath,
+      cliPath: knownPath,
     };
     // The role asked for, never the name; an orchestrator takes the role from
     // its project's current one, whoever creates it (core/agent-role.ts).
@@ -2694,6 +2708,17 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         sendJson({ error: asked.error }, asked.status);
         return;
       }
+      // Only a CLI Tars knows for the provider it will run: any other program is the user's to set, in the window
+      // (the owner's decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+      // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
+      if (typeof asked.update.cliPath === 'string') {
+        const kept = await knownCliPath(asked.update.cliPath, asked.update.provider ?? agent.provider ?? 'claude', ctx.getAppSettings());
+        if ('refusal' in kept) {
+          sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
+          return;
+        }
+        asked.update.cliPath = kept.path;
+      }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
       const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
@@ -2702,8 +2727,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const newCli = result.changed.includes('provider') || result.changed.includes('cliPath');
+      // A new conversation then, which updateAgent has seen to (newConversationOnNextStart).
       const newBinary = getProvider(result.agent.provider).binaryName !== binaryBefore;
-      if (newBinary) newConversationOnNextStart(agent.id);
       const { lastCleanOutput, ...updated } = projectAgent(result.agent);
       sendJson({
         agent: { ...updated, ...(readsAnswersOf(result.agent, req, result.agent.requestedBy?.agentId) && lastCleanOutput !== undefined ? { lastCleanOutput } : {}) },
@@ -2868,8 +2893,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         }, 409);
         return;
       }
-      // Never across another asker's work: it would cut it (core/task-requests.ts).
-      if ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker))) {
+      // Never across another asker's work: it would cut it (core/task-requests.ts). Its own project's orchestrator may
+      // restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
+      const cutByLead = mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, asker ? agents.get(asker) : undefined);
+      if (!cutByLead && ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker)))) {
         // Another chat's work, by its name: no chat cuts another's (ORCHESTRATOR-PER-CHAT.md 4.3, M1).
         const otherChat = chatOfAsker(cutWorkOf(agent, asker, mode));
         send(otherChat ? {
@@ -2883,6 +2910,16 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const by = senderName(agent, req);
+      if (cutByLead) {
+        const leadReason = stopReasonOf(reason);
+        if (!leadReason) {
+          send({ error: `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`, code: 'reason_required' }, 400);
+          return;
+        }
+        const cut = cutWorkOf(agent, asker, 'restart');
+        const chat = chatOfAsker(cut);
+        console.log(`[dispatch] ${by} restarts ${name}, cutting ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+      }
       if (mode === 'restart' && agent.status !== 'stopped') {
         await stopAgent(agent, { by, reason: stopReasonOf(reason) ?? `restarted by ${by} with a new message` }, { save: saveAgents, announce: announceAgent });
       }

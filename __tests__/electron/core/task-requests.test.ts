@@ -80,11 +80,21 @@
  * 19. A request handed as a gate does not carry it to the worker's link once
  *     delivered, or a request handed without it does: any task an orchestrator
  *     delegated then let its worker put any run first in the heavy-run slot.
+ * And for a worker stuck in one turn on a chat's task (the owner's order of
+ * 17/12, written before the code):
+ * 20. Its own project's orchestrator cannot end that turn: its steer and its
+ *     restart are refused as the chat's work, and only the person can (a
+ *     worker held a chat's task for five hours, every message to it waiting).
+ *     The project's orchestrator (its role, not a chat's runner, in the
+ *     worker's project, not the worker itself) may restart it, whoever's work
+ *     it holds or has queued; a chat's runner, a worker, another project's
+ *     orchestrator, a caller the fleet does not know, a worker with no
+ *     project, and a steer by anyone stay refused.
  */
 import { describe, it, expect } from 'vitest';
 import {
   newTaskRef, enqueueRequest, requestDelivered, bindTurn, linkSpent, requestDropped, takeAllRequests, isOwedByRequests,
-  endRequestsAtLaunch, setRequestsEndedHook, mayInterrupt, mayRestart, cutWorkOf, endUnresumed, requestTitle, type RequestWorker, type TaskRequest,
+  endRequestsAtLaunch, setRequestsEndedHook, mayInterrupt, mayRestart, cutWorkOf, endUnresumed, requestTitle, projectLeadMayRestart, type RequestWorker, type TaskRequest,
 } from '../../../electron/core/task-requests';
 import { envelopeValue } from '../../../electron/utils/envelope-value';
 
@@ -386,5 +396,25 @@ describe("whose work a steer or a restart would cut (PR D, the chat case)", () =
       expect(cutWorkOf(w, caller, 'steer') === undefined, `steer by ${caller}`).toBe(mayInterrupt(w, caller));
       expect(cutWorkOf(w, caller, 'restart') === undefined, `restart by ${caller}`).toBe(mayRestart(w, caller));
     }
+  });
+});
+
+describe("a restart by the worker's own project's orchestrator (17/12)", () => {
+  it("20. goes through any asker's work; a chat's runner, a worker, another project and a steer stay refused", () => {
+    const w = { ...worker(), projectPath: '/p' };
+    requestDelivered(w, enqueueRequest(w, 'runner-c'));
+    enqueueRequest(w, 'runner-d');
+    const lead = { id: 'o1', role: 'orchestrator', projectPath: '/p' };
+    expect(mayRestart(w, 'o1')).toBe(false);
+    expect(projectLeadMayRestart(w, lead)).toBe(true);
+    expect(projectLeadMayRestart(w, { id: 'runner-b', role: 'orchestrator', kind: 'chat', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMayRestart(w, { id: 'w2', role: 'worker', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMayRestart(w, { id: 'w3', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMayRestart(w, { ...lead, id: 'o2', projectPath: '/other' })).toBe(false);
+    expect(projectLeadMayRestart(w, { ...lead, id: 'w' })).toBe(false);
+    expect(projectLeadMayRestart(w, undefined)).toBe(false);
+    expect(projectLeadMayRestart({ ...w, projectPath: undefined }, { ...lead, projectPath: undefined })).toBe(false);
+    // A steer is not let through: it would leave the chat's task bound to a turn it no longer leads.
+    expect(mayInterrupt(w, 'o1')).toBe(false);
   });
 });

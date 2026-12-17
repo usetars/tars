@@ -47,6 +47,7 @@ vi.mock('electron', () => ({
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
+import * as nodePty from 'node-pty';
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../../electron/handlers/ipc-handlers';
 import { registerAgentRoutes } from '../../../../electron/services/api-routes/agent-routes';
 import { agents } from '../../../../electron/core/agent-manager';
@@ -227,6 +228,10 @@ describe('a start after a stop (JeanBrasse, 05/10)', () => {
   // 7. The restarter hears nothing of the stop it undid.
   // 8. Nothing on the agent says it was restarted after a stop, by whom.
   // 9. A start of an agent that was not stopped reads as a restart.
+  // And BAC-906, line 6 (2026-12-17), before the code: Qwen Code, started again on its conversation after a stop, did
+  // the stopped work beside its new task.
+  // 15. The agent itself is not told, in the prompt the start gives it, that it was stopped, by whom and why, and to do
+  //     only the new message; or a start that undid no stop tells it so.
   it('7, 8. tells the restarter who stopped it, when and why, and notes the restart', async () => {
     agent('orch', { role: 'orchestrator', status: 'idle' });
     const w1 = agent('w1', startableCli());
@@ -265,6 +270,40 @@ describe('a start after a stop (JeanBrasse, 05/10)', () => {
   });
 });
 
+
+describe('the agent started again after a stop (BAC-906, line 6)', () => {
+  /** What the last terminal opened was started with: the CLI's command line, its prompt in it. */
+  const lastLaunch = () => JSON.stringify(vi.mocked(nodePty.spawn).mock.calls.at(-1) ?? []);
+
+  it('15. is told in its prompt who stopped it, why, and to do only the new message', async () => {
+    agent('orch', { role: 'orchestrator', status: 'idle' });
+    agent('w1', startableCli());
+    await call('POST', '/api/agents/w1/stop', { body: { reason: 'out of budget' }, caller: 'orch' });
+    vi.mocked(nodePty.spawn).mockClear();
+
+    const r = await call('POST', '/api/agents/w1/start', { body: { prompt: 'write the parser' }, caller: 'orch' });
+
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    const launch = lastLaunch();
+    expect(launch).toContain('you were stopped by');
+    expect(launch).toContain('Agent orch');
+    expect(launch).toContain('out of budget');
+    expect(launch).toContain('do only the message below');
+    expect(launch.indexOf('do only the message below')).toBeLessThan(launch.indexOf('write the parser'));
+  });
+
+  it('15. a start that undid no stop says nothing of one', async () => {
+    agent('orch', { role: 'orchestrator', status: 'idle' });
+    agent('w1', { status: 'idle', currentSessionId: undefined, ...startableCli() });
+    vi.mocked(nodePty.spawn).mockClear();
+
+    const r = await call('POST', '/api/agents/w1/start', { body: { prompt: 'write the parser' }, caller: 'orch' });
+
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(lastLaunch()).toContain('write the parser');
+    expect(lastLaunch()).not.toContain('you were stopped by');
+  });
+});
 
 describe('who may stop, restart or remove an agent (2.0.4)', () => {
   // The maintainer's decision of 2026-10-18: stopping an agent is reserved as

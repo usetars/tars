@@ -17,6 +17,22 @@ import { endpointLaunchFor, piModelsWithEndpoint, ENDPOINT_TOKEN_VAR, ENDPOINT_P
  * 5. opencode is given the bare model id, which it reads as a provider of its own.
  * 6. Qwen Code keeps the key a user set for its own provider: OPENAI_API_KEY must be the proxy token, filled at spawn.
  * 7. A harness that is not one of the four gets a launch.
+ *
+ * Added before the code, 17/12 (BAC-906 line 14: Claude Code on an endpoint is traced as the four are, through the same
+ * proxy, which already relays Anthropic Messages):
+ * 8. Claude Code is pointed anywhere but the proxy, or at the proxy with /v1, which it doubles (it appends
+ *    /v1/messages itself).
+ * 9. The terminal's token reaches claude as ANTHROPIC_API_KEY, which an interactive Claude Code asks about before it
+ *    uses it (nothing answers in an agent's terminal), or not at all; or an ANTHROPIC_API_KEY the user's shell exports
+ *    is left to go out as x-api-key. The token goes in ANTHROPIC_AUTH_TOKEN only, filled at spawn, and the key
+ *    variable is blanked.
+ * 10. A side call of Claude Code (a title, a subagent, its small fast model) names a claude-* model: a 404 at an open
+ *     endpoint, and a closed model in the trace. Every model variable it reads names the endpoint's model.
+ * 11. Its nonessential traffic is left on: the count_tokens preflight, which Ollama answers 404 (and then degrades).
+ * 12. The endpoint's output cap is not passed (CLAUDE_CODE_MAX_OUTPUT_TOKENS), or a context window is said given when
+ *     no knob of claude's for it is measured.
+ * 13. A model id with metacharacters reaches claude's environment; or gemini, custom-openai, grok, kilo, omp or
+ *     antigravity gets a launch before its own case is written and measured.
  */
 
 const BASE = 'http://127.0.0.1:31417/v1';
@@ -69,16 +85,46 @@ describe('endpoint launches', () => {
 
   it('4: a model id with metacharacters is refused rather than escaped into a config', () => {
     for (const model of ['a"b', "a'b", 'a b', 'a\nb', 'a$b', 'a`b', 'a\\b', '']) {
-      for (const h of ['codex', 'qwen-code', 'pi', 'opencode'] as const) {
+      for (const h of ['codex', 'qwen-code', 'pi', 'opencode', 'claude'] as const) {
         expect(endpointLaunchFor(h, { proxyBase: BASE, model }), `${h} ${JSON.stringify(model)}`).toBeNull();
       }
     }
     expect(endpointLaunchFor('codex', { proxyBase: BASE, model: 'org/Model-1.5:fp8_x' })).not.toBeNull();
   });
 
-  it('7: only the four harnesses', () => {
-    for (const h of ['claude', 'gemini', 'custom-openai', 'grok']) {
+  it('7 and 13: only the harnesses whose case is written', () => {
+    for (const h of ['gemini', 'custom-openai', 'grok', 'kilo', 'omp', 'antigravity', 'deepseek', 'ollama']) {
       expect(endpointLaunchFor(h, { proxyBase: BASE, model: 'GLM' }), h).toBeNull();
     }
+  });
+
+  it('8 and 9: claude goes to the proxy without /v1, the token in ANTHROPIC_AUTH_TOKEN only, the key variable blank', () => {
+    const l = endpointLaunchFor('claude', { proxyBase: BASE, model: 'qwen3-coder:30b' })!;
+    expect(l.env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:31417');
+    expect(l.env.ANTHROPIC_API_KEY).toBe('');
+    expect(l.tokenVars).toEqual(['ANTHROPIC_AUTH_TOKEN']);
+    expect('ANTHROPIC_AUTH_TOKEN' in l.env).toBe(false);
+    expect(l.args).toEqual([]);
+    expect(l.files ?? []).toEqual([]);
+    expect(JSON.stringify(l)).not.toMatch(KEYISH);
+    expect(endpointLaunchFor('claude', { proxyBase: `${BASE}/`, model: 'GLM' })!.env.ANTHROPIC_BASE_URL).toBe('http://127.0.0.1:31417');
+  });
+
+  it('10 and 11: every model claude reads is the endpoint\'s, and its nonessential traffic is off', () => {
+    const l = endpointLaunchFor('claude', { proxyBase: BASE, model: 'org/open-coder-1.5:q8' })!;
+    for (const name of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL', 'CLAUDE_CODE_SUBAGENT_MODEL']) {
+      expect(l.env[name], name).toBe('org/open-coder-1.5:q8');
+    }
+    expect(Object.entries(l.env).filter(([, v]) => /claude|sonnet|opus|haiku/i.test(v))).toEqual([]);
+    expect(l.env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC).toBe('1');
+  });
+
+  it('12: claude is given the output cap, and no context window is said given', () => {
+    const l = endpointLaunchFor('claude', { proxyBase: BASE, model: 'GLM', contextWindow: 131072, maxOutputTokens: 8192 })!;
+    expect(l.env.CLAUDE_CODE_MAX_OUTPUT_TOKENS).toBe('8192');
+    expect(l.given).toEqual({ contextWindow: null, outputCap: 8192, autoCompaction: null });
+    const none = endpointLaunchFor('claude', { proxyBase: BASE, model: 'GLM' })!;
+    expect('CLAUDE_CODE_MAX_OUTPUT_TOKENS' in none.env).toBe(false);
+    expect(none.given).toEqual({ contextWindow: null, outputCap: null, autoCompaction: null });
   });
 });

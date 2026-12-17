@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { REPO } from '@/lib/downloads';
+import { GITHUB_API_INIT, REPO } from '@/lib/downloads';
 
 /**
  * Where the download comes from.
@@ -33,12 +33,9 @@ function pickMacAsset(assets: ReleaseAsset[]): string | undefined {
 
 async function latestDownloadUrl(): Promise<string> {
   try {
-    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json' },
-      // A release lands rarely; an hour of cache keeps us well inside the
-      // unauthenticated rate limit.
-      next: { revalidate: 3600 },
-    });
+    // A release lands rarely; an hour of cache keeps us well inside the
+    // unauthenticated rate limit (GITHUB_API_INIT).
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, GITHUB_API_INIT);
     if (!res.ok) return RELEASES_PAGE;
 
     const release = (await res.json()) as { assets?: ReleaseAsset[] };

@@ -27,7 +27,6 @@ import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
 import { app, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
-import { endPermissionAsks } from './services/permission-asks';
 import { stopSharedMcp } from './services/mcp-shared';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -75,6 +74,7 @@ import {
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
+  holdForAnswer,
 } from './core/pty-manager';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from './services/owner-answers';
 import { ownerWords } from './services/owner-words';
@@ -152,7 +152,7 @@ import { registerHermesHandlers } from './handlers/hermes-handlers';
 import { registerOverseerHandlers } from './handlers/overseer-handlers';
 import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
-import { startAgentWatch, watchInterruptedTurns, tellQueuesKept } from './services/agent-watch';
+import { startAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
 import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
 import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
@@ -193,6 +193,9 @@ import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
 import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
+import { loadLeadsSwitch, onDecision } from './services/lead-answers';
+import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
+import { startScreenQuestions } from './services/screen-questions';
 import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
@@ -642,6 +645,20 @@ app.whenReady().then(async () => {
   // The owner's switch, Claude in Chrome acts without asking, read once here, before any agent is loaded or launched:
   // a write to its file during the run changes nothing until the next start (services/chrome-without-asking.ts).
   loadChromeSwitch();
+  // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
+  loadLeadsSwitch();
+  // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
+  // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
+  setPermissionNotices({
+    askedLead: (worker, lead) => tellLeadOfQuestion(lead.id, worker),
+    expired: (worker, lead, subject, atTerminal) => {
+      if (lead) tellLeadRefused(lead.id, worker, atTerminal);
+      sendNotification(`${worker.name || worker.id}: ${atTerminal ? 'a question waits in its terminal' : 'a permission question refused'}`,
+        atTerminal ? `Nobody answered it in time: it waits for you in the agent's terminal: ${subject.slice(0, 160)}`
+          : `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, appSettings);
+    },
+  });
+  onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
   // The key that signs the lessons, when one was made before (services/lessons-runtime.ts): unsealed before any
   // session is given its lessons, waited for 3 s at most, since the system's store may ask the owner first.
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000); })]);
@@ -1056,6 +1073,37 @@ app.whenReady().then(async () => {
       saveAgents();
       scheduleTick();
       emitAgentStatus(agentId);
+    },
+  });
+  // A codex worker's approval, held whole for its lead and the person, and answered by the key of the choice decided,
+  // the screen read again first (services/screen-questions.ts, BAC-906).
+  const askChanged = (changed: AgentStatus) => {
+    saveAgents();
+    handleStatusChangeNotificationWrapper(changed, changed.status);
+    emitAgentStatus(changed.id);
+    broadcastToAllWindows('agent:status', {
+      agentId: changed.id, status: changed.status, waitingReason: changed.waitingReason, permissionAsk: changed.permissionAsk ?? null,
+    });
+    scheduleTick();
+  };
+  startScreenQuestions({
+    agents: () => agents.values(),
+    ptyOf: (agentId) => {
+      const agent = agents.get(agentId);
+      return agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+    },
+    hold: (worker, question, opts) => {
+      const agent = agents.get(worker.id);
+      if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
+    },
+    drop: (agentId) => dropPermissionAsks(agentId),
+    // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
+    holdInput: (pty) => holdForAnswer(pty),
+    // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.
+    tellDropped: (agentId, count) => {
+      const agent = agents.get(agentId);
+      sendNotification(`${agent?.name || agentId}: ${count} key${count === 1 ? '' : 's'} not sent`,
+        'The keys you typed while an answer was being typed into its dialog were not sent: the dialog was answered.', agentId, appSettings);
     },
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days

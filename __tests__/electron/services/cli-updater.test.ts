@@ -22,6 +22,21 @@ import { cannotPlantPosixInstall } from '../../setup/posix-install-layout';
  * What the real binaries did, measured before this was written, is on the
  * comment at the head of cli-updater.ts: a native update leaves a running
  * session alone, an npm one removes the binary for seconds.
+ *
+ * Since 2.1.347 on a Mac (BAC-905), versions/<x.y.z> is a link to
+ * versions/bundles/<x.y.z>@<hash>/claude.app/Contents/MacOS/claude, where it
+ * was the binary itself. How Tars fails on it, written before the code:
+ * 1. the install reads as none Tars knows, and claude is never updated again;
+ * 2. the update that brings the new shape is logged as a move to "claude", the
+ *    file's name, as on 2026-12-14 ("claude updated 2.1.346 to claude");
+ * 3. an update from a bundle, to a bundle or back to a plain file, reads the
+ *    wrong version at either end;
+ * 4. a Settings path that names versions/<x.y.z>, now a link, passes for the
+ *    link the installer moves, and claude is updated every half hour while
+ *    every launch stays on the old version; so does one naming the bundle;
+ * 5. a link the update left on nothing reads as a version installed, since the
+ *    name alone says one;
+ * 6. Tars waits for, or removes, a bundle a running session is on.
  */
 
 const NODE_DIR = path.dirname(process.execPath);
@@ -38,13 +53,19 @@ const args = process.argv.slice(2);
 fs.appendFileSync(process.env.FAKE_CALLS, JSON.stringify(['claude', ...args]) + '\\n');
 const link = path.join(process.env.HOME, '.local/bin/claude');
 const versions = path.join(process.env.HOME, '.local/share/claude/versions');
-const current = path.basename(fs.realpathSync(link));
+const current = path.basename(fs.readlinkSync(link));
 const mode = process.env.FAKE_CLAUDE_MODE || 'update';
 // Open for as long as it runs, as a real binary is mapped: what lsof would see.
 if (args[0] === 'run') { fs.openSync(fs.realpathSync(process.argv[1]), 'r'); console.log('ready'); setTimeout(() => {}, 60000); }
 else if (args[0] === 'update' && mode === 'update') {
   const next = process.env.FAKE_NEXT || '1.0.1';
-  fs.copyFileSync(path.join(versions, current), path.join(versions, next));
+  if (process.env.FAKE_NEXT_SHAPE === 'bundle') {
+    const inside = path.join('bundles', next + '@868551ef31b5.816b379b', 'claude.app', 'Contents', 'MacOS');
+    fs.mkdirSync(path.join(versions, inside), { recursive: true });
+    fs.copyFileSync(path.join(versions, current), path.join(versions, inside, 'claude'));
+    fs.symlinkSync(path.join(inside, 'claude'), path.join(versions, next));
+  } else if (process.env.FAKE_NEXT_SHAPE === 'nothing') fs.symlinkSync(path.join('bundles', 'gone', 'claude'), path.join(versions, next));
+  else fs.copyFileSync(path.join(versions, current), path.join(versions, next));
   fs.symlinkSync(path.join(versions, next), link + '.tmp');
   fs.renameSync(link + '.tmp', link);
   console.log('Current version: ' + current);
@@ -131,6 +152,17 @@ function nativeClaude(home: string, version = '1.0.0'): string {
   fs.writeFileSync(path.join(versions, version), FAKE_CLAUDE, { mode: 0o755 });
   fs.symlinkSync(path.join(versions, version), path.join(home, '.local', 'bin', 'claude'));
   return path.join(versions, version);
+}
+
+/** The same, as 2.1.347 is on a Mac: versions/<version> is a relative link into versions/bundles. The bundle's binary. */
+function bundledClaude(home: string, version = '1.0.0'): string {
+  const named = nativeClaude(home, version);
+  const inside = path.join('bundles', `${version}@868551ef31b5.816b379b`, 'claude.app', 'Contents', 'MacOS', 'claude');
+  const binary = path.join(path.dirname(named), inside);
+  fs.mkdirSync(path.dirname(binary), { recursive: true });
+  fs.renameSync(named, binary);
+  fs.symlinkSync(inside, named);
+  return binary;
 }
 
 function linkedVersion(home: string): string {
@@ -309,6 +341,55 @@ describe('claude through its native installer', () => {
     expect(result.detail).toContain('one fixed version');
     expect(recorded()).toEqual([]);
   });
+
+  it.skipIf(cannotPlantPosixInstall()).each([
+    ['a plain file to a bundle', nativeClaude, 'bundle'],
+    ['a bundle to a bundle', bundledClaude, 'bundle'],
+    ['a bundle to a plain file', bundledClaude, 'file'],
+  ])('updates claude from %s, and names both versions (1, 2, 3)', async (_name, plant, shape) => {
+    const home = path.join(root, 'home');
+    plant(home);
+
+    const result = await updateCli('claude', 'claude', ctxFor(home, { FAKE_NEXT_SHAPE: shape }));
+
+    expect(result).toMatchObject({ cli: 'claude', outcome: 'updated', from: '1.0.0', to: '1.0.1' });
+    expect(recorded()).toEqual([['claude', 'update']]);
+  });
+
+  it.skipIf(cannotPlantPosixInstall())('refuses a Settings path that names one version, its link or its bundle (4)', async () => {
+    const home = path.join(root, 'home');
+    const binary = bundledClaude(home);
+
+    for (const pinned of [path.join(home, '.local', 'share', 'claude', 'versions', '1.0.0'), binary]) {
+      const result = await updateCli('claude', pinned, ctxFor(home));
+      expect(result).toMatchObject({ outcome: 'skipped', from: '1.0.0' });
+      expect(result.detail).toContain('one fixed version');
+    }
+    expect(recorded()).toEqual([]);
+  });
+
+  it.skipIf(cannotPlantPosixInstall())('takes an update that leaves the link on nothing as failed (5)', async () => {
+    const home = path.join(root, 'home');
+    bundledClaude(home);
+
+    const result = await updateCli('claude', 'claude', ctxFor(home, { FAKE_NEXT_SHAPE: 'nothing' }));
+
+    expect(result).toMatchObject({ outcome: 'failed', from: '1.0.0' });
+    expect(result.to).toBeUndefined();
+  });
+
+  it.skipIf(cannotPlantPosixInstall())('does not wait for a session on a bundle, and leaves its bundle where it is (6)', async () => {
+    const home = path.join(root, 'home');
+    const binary = bundledClaude(home);
+    const ctx = ctxFor(home, { FAKE_NEXT_SHAPE: 'bundle' });
+    const session = await startSession(path.join(home, '.local', 'bin', 'claude'), ['run'], ctx.env);
+
+    const [result] = await runCliUpdatePass([{ cli: 'claude', command: 'claude' }], ctx);
+
+    expect(result).toMatchObject({ outcome: 'updated', from: '1.0.0', to: '1.0.1' });
+    expect(session.exitCode).toBeNull();
+    expect(fs.existsSync(binary)).toBe(true);
+  }, 60_000);
 
   it('says so when claude is not there', async () => {
     const home = path.join(root, 'home');

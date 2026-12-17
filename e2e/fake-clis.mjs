@@ -196,6 +196,8 @@ export async function run() {
     // Options from `qwen --help` (0.25.2), and --add-dir, which it took without complaint (measured).
     const KNOWN = new Set(['telemetry', 'telemetry-target', 'telemetry-otlp-endpoint', 'telemetry-otlp-protocol', 'telemetry-log-prompts', 'telemetry-outfile', 'debug', 'd', 'bare', 'safe-mode', 'proxy', 'insecure', 'chat-recording', 'model', 'm', 'advisor', 'fallback-model', 'prompt', 'p', 'prompt-interactive', 'i', 'system-prompt', 'append-system-prompt', 'output-style', 'sandbox', 's', 'sandbox-image', 'yolo', 'y', 'approval-mode', 'acp', 'experimental-lsp', 'restore-ask-user-question', 'channel', 'allowed-mcp-server-names', 'disable-mcp-server', 'mcp-config', 'allowed-tools', 'extensions', 'e', 'list-extensions', 'l', 'include-directories', 'add-dir', 'openai-logging', 'openai-logging-dir', 'openai-api-key', 'openai-base-url', 'screen-reader', 'input-format', 'output-format', 'o', 'include-partial-messages', 'json-fd', 'json-file', 'json-schema', 'input-file', 'continue', 'c', 'resume', 'r', 'session-id', 'fork-session', 'worktree', 'max-session-turns', 'max-wall-time', 'max-tool-calls', 'max-subagent-depth', 'core-tools', 'exclude-tools', 'disabled-slash-commands', 'auth-type', 'version', 'v', 'help', 'h']);
     const BOOL = new Set(['debug', 'd', 'bare', 'safe-mode', 'insecure', 'yolo', 'y', 'acp', 'continue', 'c', 'fork-session', 'screen-reader', 'list-extensions', 'l', 'include-partial-messages', 'telemetry', 'telemetry-log-prompts', 'chat-recording', 'experimental-lsp', 'openai-logging']);
+    // The tool lists, array options of qwen's, which Tars passes several names in one.
+    const ARRAY = new Set(['exclude-tools', 'core-tools', 'allowed-tools']);
     const unknown = [];
     for (let i = 0; i < argv.length; i++) {
       const a = argv[i];
@@ -206,6 +208,9 @@ export async function run() {
       if (!KNOWN.has(name)) { unknown.push(name, name.replace(/-([a-z])/g, (_, c) => c.toUpperCase())); if (argv[i + 1] && !argv[i + 1].startsWith('-')) i++; continue; }
       if (BOOL.has(name)) { if (name === 'yolo' || name === 'y') opts.bypass = true; continue; }
       const v = m[2] ? m[2].slice(1) : argv[++i];
+      // An array option takes every value up to the next option, as qwen's does: `--exclude-tools send_message
+      // list_agents` left list_agents to be read as the prompt, a turn nobody asked for (BAC-906).
+      if (ARRAY.has(name) && !m[2]) while (argv[i + 1] && !argv[i + 1].startsWith('-')) i++;
       if (name === 'prompt-interactive' || name === 'i') opts.prompt = v;
       else if (name === 'prompt' || name === 'p') { opts.prompt = v; opts.oneShot = true; }
       else if (name === 'approval-mode') opts.bypass = v === 'yolo';
@@ -245,6 +250,8 @@ export async function run() {
       if (a === '--model' || a === '-m') { opts.model = argv[++i]; continue; }
       if (a === '--provider') { opts.provider = argv[++i]; continue; }
       if (a === '--effort') { i++; continue; }
+      // pi 1.10.0 (`pi --help`, measured on the VM 17/12): `--session <path|id>` opens that session, its file kept.
+      if (kind === 'pi' && a === '--session') { opts.piSession = argv[++i]; continue; }
       if (a.startsWith('-')) continue;
       opts.prompt = opts.prompt ? `${opts.prompt} ${a}` : a;
     }
@@ -383,11 +390,15 @@ export async function run() {
 
   // ---- Its session: id, transcript, hooks.
   const cwd = process.cwd();
-  const sid = opts.resume || opts.sessionId || crypto.randomUUID();
+  // pi's `--session <file>`: that file's session, under the id its header names, written on in that file.
+  const piFile = kind === 'pi' && opts.piSession && fs.existsSync(opts.piSession) ? opts.piSession : null;
+  const piHeader = piFile ? readJson(piFile) ?? JSON.parse(fs.readFileSync(piFile, 'utf8').split('\n', 1)[0]) : null;
+  const sid = piHeader?.id || opts.resume || opts.sessionId || crypto.randomUUID();
   const transcript = kind === 'claude' ? path.join(claudeDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sid}.jsonl`)
     : kind === 'qwen-code' ? path.join(HOME, '.qwen', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', `${sid}.jsonl`)
       : kind === 'gemini' ? path.join(HOME, '.gemini', 'tmp', crypto.createHash('sha256').update(cwd).digest('hex'), 'chats', `session-${sid}.json`)
         // pi 1.3.0 writes its session in the folder Tars names for it (PI_CODING_AGENT_SESSION_DIR), which #483 follows.
+        : piFile ? piFile
         : kind === 'pi' && process.env.PI_CODING_AGENT_SESSION_DIR
           ? path.join(process.env.PI_CODING_AGENT_SESSION_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}_${sid}.jsonl`)
           : null;

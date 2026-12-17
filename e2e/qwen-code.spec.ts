@@ -25,12 +25,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. lead's delegate_task to qw starts its session with the task as -i, on its model, its approval mode (bypass:
  *    yolo), its effort (high, in its settings file, not on the command line), and its key under its model's envKey,
  *    in its environment only; its settings file carries every hook and Tars's MCP servers, no token and no key;
- * 3. the task's answer is qw's final message, read from its transcript, with its end reason, tokens and cost;
+ * 3. the task's answer is qw's final message, read from its transcript, with its end reason and tokens, and no cost:
+ *    its model has no price Tars knows (#929), and an unknown price is never $0 nor Claude Sonnet's rate;
  * 4. a second task goes into the same session, and qw reports back with send_message through Tars's MCP server,
  *    started with qw's own environment: lead's terminal receives it from "Qwen Worker" ("qw");
- * 5. a permission qw asks for reads `waiting` / `permission` in the window, as a claude agent's does;
+ * 5. a permission qw asks for reads `waiting` / `permission` in the window, as a claude agent's does; since 2.1.0 (#926)
+ *    Tars holds the question its hook asks: refused in the window, the hook prints the decision and qwen takes it;
  * 6. Tars restarted, qw started again continues its conversation (--resume with the session it had);
- * 7. Usage by task holds qw's tasks with their tokens and cost;
+ * 7. Usage by task holds qw's finished tasks with their tokens, their cost unknown (null);
  * 8. (the Audit's M1 on #461) an administrator's system settings file, named by QWEN_CODE_SYSTEM_SETTINGS_PATH in
  *    the environment Tars started with: qw's settings file of Tars's carries its controls, its values winning;
  * 9. (the Audit's L1) Esc in a qw turn: qwen sends no Stop and writes the cancel into its transcript (measured on
@@ -66,11 +68,17 @@ const cwd = process.cwd();
 const transcript = path.join(process.env.HOME, '.qwen', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', sid + '.jsonl');
 fs.mkdirSync(path.dirname(transcript), { recursive: true });
 log({ launched: argv, keys, hashes, settingsFile, settings, sid });
+// Each hook runs for as long as its own timeout says, as qwen 0.25.2 reads it (1000 or more: milliseconds, else seconds;
+// none: 60 s, its docs/features/hooks.md): a hook cut short here would leave Tars a question its CLI never gave up on.
 const hook = (event, payload) => {
+  let out = '';
   for (const entry of settings.hooks?.[event] ?? []) for (const h of entry.hooks ?? []) {
-    const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify({ session_id: sid, cwd, transcript_path: transcript, hook_event_name: event, timestamp: new Date().toISOString(), ...payload }), env: process.env, timeout: 20000 });
+    const timeout = typeof h.timeout === 'number' ? (h.timeout >= 1000 ? h.timeout : h.timeout * 1000) : 60000;
+    const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify({ session_id: sid, cwd, transcript_path: transcript, hook_event_name: event, timestamp: new Date().toISOString(), ...payload }), env: process.env, timeout });
     log({ hook: event, exit: r.status });
+    out += String(r.stdout ?? '');
   }
+  return out;
 };
 const write = (o) => fs.appendFileSync(transcript, JSON.stringify({ sessionId: sid, cwd, timestamp: new Date().toISOString(), uuid: crypto.randomUUID(), ...o }) + '\n');
 /** An MCP server of its settings, started as qwen starts one: qwen's environment, then the server's own. */
@@ -122,10 +130,16 @@ async function turn(prompt) {
     return;
   }
   if (task === 'TASK-PERM') {
-    hook('PermissionRequest', { tool_name: 'run_shell_command', tool_input: { command: 'touch x' } });
-    hook('Notification', { notification_type: 'permission_prompt', message: 'Qwen Code needs your permission to use run_shell_command', title: 'Qwen Code' });
-    await new Promise((r) => setTimeout(r, 8000));
-    answer = 'answer for TASK-PERM: not allowed';
+    // The decision its hook prints is taken, and no dialog shows (qwen 0.25.2); without one, its own dialog.
+    const said = hook('PermissionRequest', { tool_name: 'run_shell_command', tool_input: { command: 'touch x' } });
+    let behavior = '';
+    try { behavior = JSON.parse(said.trim().split('\n').pop() || '{}').hookSpecificOutput?.decision?.behavior ?? ''; } catch { behavior = ''; }
+    log({ decided: behavior || null });
+    if (behavior !== 'allow' && behavior !== 'deny') {
+      hook('Notification', { notification_type: 'permission_prompt', message: 'Qwen Code needs your permission to use run_shell_command', title: 'Qwen Code' });
+      await new Promise((r) => setTimeout(r, 8000));
+    }
+    answer = 'answer for TASK-PERM: ' + (behavior === 'allow' ? 'allowed' : 'not allowed');
   }
   write({ type: 'assistant', model: flag('-m') || 'deepseek-v4-flash', message: { role: 'model', parts: [{ text: 'thinking about ' + task, thought: true }, { text: answer }] },
     usageMetadata: { promptTokenCount: 20000, candidatesTokenCount: 400, thoughtsTokenCount: 100, cachedContentTokenCount: 18000, totalTokenCount: 20500 } });
@@ -331,8 +345,9 @@ for (const newInterface of [false, true]) {
       expect.soft(one.isError, one.text).toBe(false);
       expect.soft(one.text).toContain('answer for TASK-ONE');
       expect.soft(one.text).toContain('ended: end_turn');
-      expect.soft(one.text).toMatch(/\d+ tokens/);
-      expect.soft(one.text).toMatch(/\$\d/);
+      expect.soft(one.text).toMatch(/[1-9]\d* tokens/);
+      // deepseek-v4-flash has no price Tars knows: its tokens, and no cost at all, never $0 nor Claude Sonnet's rate.
+      expect.soft(one.text, 'a cost for a model with no known price').not.toMatch(/\$\d/);
       expect.soft(first?.launched ?? [], 'its first prompt with -i').toContain('-i');
       expect.soft(first?.launched?.[first.launched.indexOf('-i') + 1] ?? '').toContain('TASK-ONE');
       expect.soft(first?.launched?.join(' ') ?? '').toContain('--approval-mode yolo');
@@ -367,9 +382,18 @@ for (const newInterface of [false, true]) {
       // 5. A permission it asks for, as the window reads it.
       const perm = lead.call('delegate_task', { id: 'qw', prompt: 'TASK-PERM run the shell command', timeoutSeconds: 120 });
       await expect.poll(async () => { const a = await qwNow(); return `${a.status}/${a.waitingReason ?? ''}`; }, { timeout: 30_000 }).toBe('waiting/permission');
+      // Since 2.1.0 (#926) Tars holds the question its hook asks, until someone answers it: refused here in the window, as
+      // the person would. Tars holding none (before 2.1.0), qwen shows its own dialog and nothing is answered here.
+      type PermApi = { electronAPI: { agent: { permissionQuestion?(id: string): Promise<{ success: boolean; question?: { fingerprint?: string } }>; answerPermission?(id: string, d: string, r?: string, fp?: string): Promise<{ success: boolean }> } } };
+      const heldQuestion = await page.evaluate(() => (window as unknown as PermApi).electronAPI.agent.permissionQuestion?.('qw').catch(() => null) ?? null);
+      const refused = heldQuestion?.success
+        ? await page.evaluate((fp) => (window as unknown as PermApi).electronAPI.agent.answerPermission?.('qw', 'deny', undefined, fp) ?? null, heldQuestion.question?.fingerprint)
+        : null;
       const permAnswer = await perm;
-      keep({ permAnswer });
-      expect.soft(permAnswer.text).toContain('answer for TASK-PERM');
+      keep({ permAnswer, heldQuestion, refused });
+      expect.soft(permAnswer.text).toContain('answer for TASK-PERM: not allowed');
+      if (heldQuestion?.success) expect.soft(refused, 'the held question refused in the window').toMatchObject({ success: true });
+      if (JSON.stringify((launches().slice(-1)[0]?.settings?.hooks as Record<string, unknown> | undefined)?.PermissionRequest ?? '').includes('qwen-permission')) expect.soft(heldQuestion?.success, 'Tars holds the question its hook asks (#926)').toBe(true);
 
       // 11. Tools of its own once its turn is over: it stays at rest, and the next task reaches it.
       const toolsUsed = () => records().filter((r) => r.hook === 'PostToolUse').length;
@@ -421,8 +445,11 @@ for (const newInterface of [false, true]) {
       const qwTasks = report.tasks.filter((t) => t.agentId === 'qw');
       keep({ qwTasks });
       expect.soft(qwTasks.length).toBeGreaterThanOrEqual(3);
-      // The task cut with Esc (9) ran no model turn to its end: no cost is right for it.
-      expect.soft(qwTasks.filter((t) => t.outcome === 'completed').every((t) => (t.costUSD ?? 0) > 0), 'a finished task of qw\'s with no cost').toBe(true);
+      // A finished task carries its tokens; its model has no price Tars knows, so its cost is unknown (null), never 0.
+      const done = qwTasks.filter((t) => t.outcome === 'completed');
+      expect.soft(done.length).toBeGreaterThanOrEqual(3);
+      expect.soft(done.every((t) => (t.tokens?.input ?? 0) + (t.tokens?.output ?? 0) > 0), 'a finished task of qw\'s with no tokens').toBe(true);
+      expect.soft(done.map((t) => t.costUSD), 'a cost for a model with no known price').toEqual(done.map(() => null));
 
       // 6. Tars restarted: qw continues its conversation.
       const sid = launches()[0].sid!;
