@@ -591,6 +591,14 @@ describe('when it applies: a running turn is never cut', () => {
     expect(agents.get('w1')!.cliPath).toBe(script);
   });
 
+  it('17b. keeps the known CLI\'s own path, never the spelling sent (the Audit 2\'s must on #935)', async () => {
+    // The known codex as Tars detected it, written another way than the path sent: the detected spelling is kept.
+    detected.paths = { codex: `${POSIX_ROOT}/./codex` };
+    const { status } = await update('w1', { cliPath: CODEX_BIN });
+    expect(status).toBe(200);
+    expect(agents.get('w1')!.cliPath).toBe(`${POSIX_ROOT}/./codex`);
+  });
+
   it('15. a change of provider keeps the model, effort and CLI path given with it', async () => {
     const { status } = await update('w1', { provider: 'claude', model: 'opus', effort: 'high', cliPath: CLAUDE_BIN });
     expect(status).toBe(200);

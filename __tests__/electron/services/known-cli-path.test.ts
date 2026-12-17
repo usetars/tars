@@ -16,11 +16,14 @@ import * as path from 'node:path';
  * 4. A CLI Tars knows for another provider is taken: codex's binary, named for a claude agent, gets claude's flags.
  * 5. The refusal does not say what is taken, nor where the user sets another program, so the lead cannot act on it.
  * 6. A detection that fails takes any path; or the refusal names a CLI that was not found as one that was.
+ * 7. (the Audit 2's must on #935, before its code) A path taken is kept as it was sent, though it was checked with its
+ *    links followed: a link the agent made to the known CLI is taken, then pointed at its own script, and the worker
+ *    runs that. The path kept is the known CLI's own spelling, never the one sent.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir(), isPackaged: false }, ipcMain: { handle: vi.fn() } }));
 
-import { knownCliPathRefusal } from '../../../electron/services/known-cli-path';
+import { knownCliPath, knownCliPathRefusal } from '../../../electron/services/known-cli-path';
 import type { AppSettings } from '../../../electron/types';
 
 const hostPlatform = Object.getOwnPropertyDescriptor(process, 'platform')!;
@@ -82,5 +85,18 @@ describe('a cliPath named over the API', () => {
     expect(await knownCliPathRefusal(codex, 'codex', settings({ codex }), failing)).toBeNull();
     const why = await knownCliPathRefusal(script, 'pi', settings(), none);
     expect(why).toMatch(/no pi/i);
+  });
+});
+
+describe('the path kept for a cliPath taken', () => {
+  it('7. is the known CLI\'s own, not the link that was sent', async () => {
+    const own = path.join(dir, 'agents-link');
+    fs.symlinkSync(claude, own);
+    expect(await knownCliPath(own, 'claude', settings({ claude }), none)).toEqual({ path: claude });
+    expect(await knownCliPath(claude, 'claude', settings(), detects({ claude: link }))).toEqual({ path: link });
+    // Pointed elsewhere afterwards, the link changes nothing of what was kept.
+    fs.unlinkSync(own);
+    fs.symlinkSync(script, own);
+    expect(await knownCliPath(own, 'claude', settings({ claude }), none)).toMatchObject({ refusal: expect.stringMatching(/cliPath/) });
   });
 });
