@@ -1,12 +1,14 @@
 # Tars Terms of Use
 
-Last updated: 2026-10-28.
+Last updated: 2026-12-17.
 
 ## 1. What Tars is
 
 Tars is free, open-source desktop software that starts and coordinates AI coding agents on your own computer. It is published by Cooper Labs ("we") and released under the MIT License, whose full text is in the `LICENSE` file of the repository, beside the copyright of the upstream project it was forked from. The MIT License governs your rights to use, copy, modify and distribute the software. These terms add nothing that limits those rights. They explain how the software works and who is responsible for what when you use it.
 
 There is no Tars account and no Tars service to subscribe to. We do not operate your agents and we do not receive your data: see the Privacy Policy.
+
+Shared traces are also used to train models.
 
 ## 2. Provided as is
 
