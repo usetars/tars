@@ -45,6 +45,8 @@ import type { AgentStatus } from '../../../electron/types';
  *      and a Qwen Code worker answered with it, which reaches no Tars agent. Tars's is named in full, with its server,
  *      in each CLI's spelling: mcp__<server>__<tool> in Claude Code and Qwen Code, <server>__<tool> in Grok (grok
  *      2.0.21's user guide, which reaches MCP tools through search_tool and use_tool).
+ *  M5. omp (oh-my-pi) has its own messaging between its sub-agents, `write agent://<id>`, on by default
+ *      (task.peerMessaging, omp 19.7.1's docs): nothing tells its agent it reaches no agent of Tars.
  *  M4. Tars's tools are out of the model's sight on a CLI that shows MCP tools only through a search (Pi 1.10 defers
  *      them, its docs say; Grok reaches them through search_tool and use_tool; Qwen Code through tool_search), and
  *      nobody tells the agent to search for Tars's server.
@@ -191,7 +193,7 @@ describe('line 12: Tars\'s own send_message, and nobody waits on anybody', () =>
       const text = identitySection(role, folder).join('\n');
       expect(text, role).toContain(FULL);
       expect(text, role).toContain('claude-mgr-orchestrator__send_message in Grok');
-      expect(text, role).toMatch(/never your CLI's own SendMessage, send_message, spawn_agent or wait_agent/);
+      expect(text, role).toMatch(/never your CLI's own SendMessage, send_message, spawn_agent, wait_agent or agent:\/\/ messages/);
       // M4: on every role, as one line of the section, which has no room for another.
       expect(text, role).toMatch(/If your CLI shows MCP tools only through a search, search it for claude-mgr-orchestrator first/);
     }
