@@ -118,8 +118,8 @@ function ProjectPageInner() {
               {/* A permission question Tars holds for it, its lead named when one may answer, the person's answers
                   and take it back (BAC-906). Frame: `Permission asked of Tars · new interface, its lead answers`. */}
               {agent.status === 'waiting' && agent.permissionAsk && (
-                <div className="mx-4 mb-2.5 border border-border">
-                  <PermissionAskNotice agent={agent} layout="panel" />
+                <div className="mx-4 mb-2.5 max-h-[280px] flex flex-col border border-border">
+                  <PermissionAskNotice agent={agent} layout="window" />
                 </div>
               )}
               </div>
