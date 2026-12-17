@@ -5,6 +5,7 @@ import type { AgentStatus } from '@/types/electron';
 import { BrandSpinner, DialogShell, SegmentedControl } from '@/components/ui';
 import MessageWaitingNotice from '@/components/MessageWaitingNotice';
 import PermissionAskNotice from '@/components/PermissionAskNotice';
+import { AgentPermissionDecisions } from '@/components/PermissionDecisionsList';
 import TaskBanner from '@/components/TaskBanner';
 import { useMessageWaiting } from '@/hooks/useMessagesWaiting';
 import { TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
@@ -26,15 +27,18 @@ import type { AgentPermissionMode } from '@/types/agent';
 const RAIL_WIDTH = 312;
 
 /**
- * The rail's three tabs. Each one still points at one of the sidebar's
+ * The rail's tabs. The first three still point at one of the sidebar's
  * accordion panels, so the strip drives the existing content until
- * `AgentDialogSidebar` consumes the tab directly.
+ * `AgentDialogSidebar` consumes the tab directly. Decisions (BAC-906) is its
+ * own list: every decision on this agent's questions, who made it, and
+ * whether it reached the CLI.
  */
 const RAIL_TABS = [
   { value: 'git', label: 'Git', panel: 'git' },
   { value: 'memory', label: 'Memory', panel: 'context' },
   { value: 'skills', label: 'Skills', panel: 'settings' },
-] as const satisfies readonly { value: string; label: string; panel: PanelType }[];
+  { value: 'decisions', label: 'Decisions', panel: null },
+] as const satisfies readonly { value: string; label: string; panel: PanelType | null }[];
 
 type RailTab = (typeof RAIL_TABS)[number]['value'];
 
@@ -166,7 +170,7 @@ export default function AgentTerminalDialog({
   const handleRailTab = useCallback((tab: RailTab) => {
     setRailTab(tab);
     const { panel } = RAIL_TABS.find(t => t.value === tab)!;
-    setExpandedPanels(prev => new Set(prev).add(panel));
+    if (panel) setExpandedPanels(prev => new Set(prev).add(panel));
   }, []);
 
   const handleSetSecondaryProject = useCallback(async (path: string | null) => {
@@ -329,6 +333,8 @@ export default function AgentTerminalDialog({
           >
             {isSuperAgentMode ? (
               <AgentDialogSuperAgentSidebar agentId={agent?.id} agents={agents} projects={projects} />
+            ) : railTab === 'decisions' && agent ? (
+              <AgentPermissionDecisions agentId={agent.id} />
             ) : (
               <AgentDialogSidebar
                 agent={agent}
