@@ -79,9 +79,9 @@ export const CLI_KEYS: readonly CliKeySpec[] = [
     withoutKey: 'Its own login, `cline auth`, kept in the system keychain. Unmeasured.',
   },
   {
-    id: 'kilo', label: 'Kilo CLI', provider: null, envVar: null, choices: PROVIDER_VARS,
-    measured: 'Not a CLI of Tars\'s yet: its variable is the one you name until its provider is added and measured.',
-    withoutKey: 'Unknown until its provider is added.',
+    id: 'kilo', label: 'Kilo CLI', provider: 'kilo', envVar: 'KILO_API_KEY', choices: ['KILO_API_KEY', ...PROVIDER_VARS],
+    measured: 'kilo 7.9.0 (a fork of opencode), read in its bundle on 17/12: its own gateway, Kilo Gateway, takes KILO_API_KEY; each other provider reads its own variable, which you name instead. Unmeasured with a real key.',
+    withoutKey: 'The keys `kilo auth login` stored; with none, Kilo Gateway with the key `anonymous` (read in its bundle; what that serves is unmeasured).',
   },
 ];
 

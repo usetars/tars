@@ -1360,7 +1360,7 @@ async function spawnShell(agent: AgentStatus): Promise<{ ptyProcess: pty.IPty; c
     agent.projectPath,
     agent.skills,
     savedSettings as unknown as AppSettings,
-    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent) },
+    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent), secondaryProjectPath: agent.secondaryProjectPath },
   );
 
   const ptyProcess = spawnAgentPty({

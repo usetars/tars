@@ -24,6 +24,8 @@ export interface PtyLaunch {
   effort?: string;
   /** The agent's role, for a CLI whose settings of Tars's say it (Qwen Code: a worker's cross-session messaging off). */
   orchestratorMode?: boolean;
+  /** The second project it may work in, for a CLI that is told by its environment (Kilo CLI). */
+  secondaryProjectPath?: string;
 }
 
 export interface InteractiveCommandParams {
@@ -313,11 +315,13 @@ export { shellQuote };
  * Until one is verified against the real binary, an orchestrator on those runs
  * on its persona alone, and the app says so rather than implying otherwise.
  * Qwen Code (qwen 0.25.2) has one, verified: `--exclude-tools edit write_file
- * agent` takes its edit, write and sub-agent tools away.
+ * agent` takes its edit, write and sub-agent tools away. Kilo CLI (kilo 7.9.0) has one, verified: KILO_PERMISSION
+ * denies `edit` (its write, edit and patch tools) and `task`, and `kilo agent list` shows the denials last in its
+ * default agent's rules, which --auto does not open (kilo-provider.ts kiloPermission).
  */
 export function enforcesOrchestratorMode(binaryName: string): boolean {
-  // Qwen Code's --exclude-tools, its ToolNames read in 0.25.2 (services/qwen-code.ts).
-  return binaryName === 'claude' || binaryName === 'qwen';
+  // Qwen Code's --exclude-tools, its ToolNames read in 0.25.2 (services/qwen-code.ts); kilo's KILO_PERMISSION.
+  return binaryName === 'claude' || binaryName === 'qwen' || binaryName === 'kilo';
 }
 
 /**

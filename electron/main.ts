@@ -337,6 +337,7 @@ function loadAppSettings(): AppSettings {
       grok: '',
       qwencode: '',
       opencode: '',
+      kilo: '',
       pi: '',
       gws: '',
       gcloud: '',

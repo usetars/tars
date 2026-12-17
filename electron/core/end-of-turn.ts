@@ -28,9 +28,11 @@ import type { AgentStatus } from '../types';
  * others it may have are not. So nothing is typed into an agy terminal during a turn, by any path: the terminals' writer waits for the
  * turn's end (pty-manager.ts, setRestOnlyProbe, wired in agent-manager.ts), and /dispatch and /message take `auto` as
  * `queue`. Until every question it draws is measured and recognised.
+ * Kilo CLI too (2.1.0): its permission card takes the keyboard within a turn, its options `Allow once`, `Allow always`
+ * and `Reject` chosen with Enter (its TUI, read in its bundle on 17/12), so a message typed then would answer it.
  */
 export function typedOnlyAtRest(agent: Pick<AgentStatus, 'provider'>): boolean {
-  return agent.provider === 'antigravity';
+  return agent.provider === 'antigravity' || agent.provider === 'kilo';
 }
 
 export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {

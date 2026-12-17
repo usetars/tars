@@ -6,7 +6,7 @@
  * - `tokenVars`, the variables that must hold the terminal's proxy token, filled in at spawn (core/agent-pty.ts),
  *   never the endpoint's key, which no harness ever gets;
  * - `modelArg`, when the harness names a model its own way (opencode's provider/model);
- * - nothing written into the user's own config for codex, qwen-code and opencode, which take it all from the
+ * - nothing written into the user's own config for codex, qwen-code, opencode and kilo, which take it all from the
  *   command line or the environment. Pi reads custom providers only from its models.json, so it gets one entry of
  *   Tars's there (piModelsWithEndpoint), next to the user's own, which stay as they are.
  *
@@ -122,6 +122,30 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
         args: [],
         env: {
           OPENCODE_CONFIG_CONTENT: JSON.stringify({
+            provider: {
+              [p]: {
+                npm: '@ai-sdk/openai-compatible',
+                name: 'Tars endpoint',
+                options: { baseURL: o.proxyBase, apiKey: `{env:${ENDPOINT_TOKEN_VAR}}` },
+                models: { [o.model]: { name: o.model, tool_call: true, ...limit } },
+              },
+            },
+          }),
+        },
+        tokenVars: [ENDPOINT_TOKEN_VAR],
+        modelArg: `${p}/${o.model}`,
+        given: { contextWindow: 'limit' in limit ? cw : null, outputCap: 'limit' in limit ? out : null, autoCompaction: null },
+      };
+    }
+    case 'kilo': {
+      // Kilo CLI 7.9.0, a fork of opencode: the same provider, in KILO_CONFIG_CONTENT (it reads no OPENCODE_ variable),
+      // whose {env:} it resolves (measured without a model on 17/12, `kilo debug config`). The agent's own
+      // configuration goes into the same variable at spawn (kilo-provider.ts getPtyEnvVars), merged with this one.
+      const limit = cw !== null && out !== null ? { limit: { context: cw, output: out } } : {};
+      return {
+        args: [],
+        env: {
+          KILO_CONFIG_CONTENT: JSON.stringify({
             provider: {
               [p]: {
                 npm: '@ai-sdk/openai-compatible',

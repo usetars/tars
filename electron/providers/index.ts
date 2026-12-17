@@ -6,6 +6,7 @@ import { ClaudeProvider } from './claude-provider';
 import { CodexProvider } from './codex-provider';
 import { GeminiProvider } from './gemini-provider';
 import { GrokProvider } from './grok-provider';
+import { KiloProvider } from './kilo-provider';
 import { OpenCodeProvider } from './opencode-provider';
 import { PiProvider } from './pi-provider';
 import { OpenRouterProvider } from './openrouter-provider';
@@ -40,6 +41,8 @@ const providers: Record<string, CLIProvider> = {
   codex: new CodexProvider(),
   gemini: new GeminiProvider(),
   grok: new GrokProvider(),
+  // Kilo CLI, a fork of OpenCode (2.1.0).
+  kilo: new KiloProvider(),
   opencode: new OpenCodeProvider(),
   pi: new PiProvider(),
   openrouter: new OpenRouterProvider(),

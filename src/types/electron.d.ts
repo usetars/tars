@@ -636,6 +636,8 @@ export type AgentProvider =
   | 'codex'
   | 'gemini'
   | 'grok'
+  /** Kilo CLI, the binary `kilo` (2.1.0), a fork of OpenCode. */
+  | 'kilo'
   | 'opencode'
   | 'pi'
   | 'local'
@@ -2373,6 +2375,7 @@ export interface ElectronAPI {
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2457,6 +2460,7 @@ export interface ElectronAPI {
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2639,6 +2643,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2655,6 +2660,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2672,6 +2678,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;

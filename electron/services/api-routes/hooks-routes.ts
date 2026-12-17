@@ -119,8 +119,9 @@ function usableSessionId(sessionId?: string): string | undefined {
 
 /**
  * The shape of every id a CLI Tars hooks into gives its session: a UUID, as
- * Claude Code and Gemini CLI both mint them, sent by the hooks exactly as the
- * CLI wrote it.
+ * Claude Code and Gemini CLI both mint them, or Kilo CLI's `ses_` and 26 letters
+ * or digits (2.1.0, kilo-provider.ts KILO_SESSION_ID), sent by the hooks exactly
+ * as the CLI wrote it.
  *
  * Anything else is refused, not trimmed or cleaned. The registered id becomes
  * a file name (`transcriptPath` joins it into ~/.claude/projects/<project>/)
@@ -129,7 +130,7 @@ function usableSessionId(sessionId?: string): string | undefined {
  * directory. An id on disk from before the check reads as no owner at all, so
  * the next real session adopts the agent.
  */
-const SESSION_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID_SHAPE = /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|ses_[0-9A-Za-z]{26})$/;
 
 /** The id of a session that was killed. Checked on its own before
  *  registration, where the full staleness test cannot run: a SessionStart

@@ -14,6 +14,8 @@ export type AgentProvider =
   | 'codex'
   | 'gemini'
   | 'grok'
+  /** Kilo CLI, the binary `kilo` (2.1.0), a fork of OpenCode. */
+  | 'kilo'
   | 'opencode'
   | 'pi'
   | 'local'
@@ -408,6 +410,7 @@ export const CLI_PATH_KEYS = [
   'grok',
   'qwencode',
   'opencode',
+  'kilo',
   'pi',
   'gws',
   'gcloud',
