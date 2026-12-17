@@ -3521,7 +3521,7 @@ export interface TraceSettingsView {
   capBytes: number;
   retentionDays: number;
   pairs: TracePair[];
-  /** On by default: Claude, GPT, o-series and Gemini models are left out. */
+  /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
   /** The back-office address, '' for none (no upload). */
   uploadUrl: string;

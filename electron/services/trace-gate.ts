@@ -6,8 +6,10 @@
  * - the project and the agent are both opted in (both off by default);
  * - the harness and model pair is on the owner's list (`AppSettings.traces.pairs`). The list ships empty: what is
  *   traced is the owner's data, never a default of Tars's (Tars is a general app, the owner's decision of 19/11);
- * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini). The
- *   owner can turn it off in Settings, warned that the providers' terms may forbid training on their outputs.
+ * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok).
+ *   The owner can turn it off in Settings, warned that the providers' terms may forbid training on their outputs.
+ *   Grok since 17/12 (the owner's rule of 18/11: nothing is recorded on Google's or xAI's models): until then an xAI
+ *   model served by an endpoint and run by an open harness was traced.
  */
 
 export interface TracePair {
@@ -43,15 +45,15 @@ export function defaultTracePairs(): TracePair[] {
 }
 
 /** Said beside the closed-model setting in the window. */
-export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series and Gemini models are left out of traces by default: their providers\' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.';
+export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series, Gemini and Grok models are left out of traces by default: their providers\' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.';
 
 /**
  * A closed model, read from each segment of its id (`openai/gpt-5` is two): a segment that starts with claude, gpt,
- * gemini, or o and a digit, followed by nothing, a digit or a separator. So gemma, glm or "solo" are not.
+ * gemini, grok, or o and a digit, followed by nothing, a digit or a separator. So gemma, glm, "solo" or "grokky" are not.
  */
 export function closedModel(model: string | undefined): boolean {
   if (!model) return false;
-  return model.split(/[/:]/).some(segment => /^(claude|gpt|gemini|o\d)(?=$|[-._\d])/i.test(segment));
+  return model.split(/[/:]/).some(segment => /^(claude|gpt|gemini|grok|o\d)(?=$|[-._\d])/i.test(segment));
 }
 
 function globToRegExp(glob: string): RegExp {

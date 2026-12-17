@@ -1897,7 +1897,7 @@ else.
   01/12);
 - the project's switch and the agent's both on;
 - the harness and model pair on the owner's list, which ships empty;
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini).
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok).
 
 The owner can turn that default off in Settings. The window warns that the providers' terms may forbid training on
 their outputs.
