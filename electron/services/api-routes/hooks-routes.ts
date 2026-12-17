@@ -18,6 +18,7 @@ import { chromeActsWithoutAsking, isClaudeInChromeTool } from '../chrome-without
 import { hasOrchestratorPowers } from '../../core/agent-role';
 import { slotTurnEnded } from '../heavy-slot-runtime';
 import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
+import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
 import { QWEN_PROVIDER_ID } from '../qwen-code';
 
@@ -386,6 +387,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
         appendAgentOutput(agent, `\r\n[Tars] Refused a session (${session_id}): its CLI (pid ${String(cli_pid)}) is not this terminal's (pid ${terminalPid}). A Claude Code run from inside this agent does not take its session.\r\n`);
         sendJson({ success: false, stale: true, foreign: true, agent: { id: agent.id, status: agent.status } });
       };
+      // A CLI whose hooks cannot name it (grok): Tars chose the session it started, and that one alone registers
+      // (core/launch-session.ts). Another is a grok run from inside this agent's terminal.
+      if (isForeignToLaunch(agent.id, session_id)) { refuse(); return; }
       const atOnce = ownCliAtOnce(terminalPid, cli_pid, process.platform, execLaunch);
       if (atOnce === false) { refuse(); return; }
       if (atOnce === undefined) {
@@ -475,6 +479,12 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       return;
     }
     if (!usableSessionId(agent.currentSessionId) && !isTombstonedSession(agent, session_id)) {
+      // Not a session Tars did not start, for a CLI whose session it chose (core/launch-session.ts).
+      if (isForeignToLaunch(agent.id, session_id)) {
+        console.log(`[hooks] Ignored a status post for ${agent.id} from session ${session_id}: not the session Tars started`);
+        sendJson({ success: false, stale: true, agent: { id: agent.id, status: agent.status } });
+        return;
+      }
       agent.currentSessionId = session_id;
       agent.resumableSessionId = session_id;
     }

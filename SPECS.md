@@ -152,7 +152,7 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `codex` | Codex CLI | `codex` | `~/.codex` | native |
 | `gemini` | Gemini CLI | `gemini` | `~/.gemini` | native; takes no new agent since 2.1.0 (below) |
 | `antigravity` | Antigravity CLI | `agy` | `~/.gemini/antigravity-cli` | native, signed in with the user's Google account (2.0.7, below) |
-| `grok` | Grok CLI | `grok` | `~/.grok` | native |
+| `grok` | Grok CLI | `grok` | `$GROK_HOME`, else `~/.grok` (2.1.0, `providers/grok-home.ts`) | native |
 | `opencode` | OpenCode | `opencode` | `~/.opencode` | native |
 | `pi` | Pi Terminal | `pi` | `~/.pi` | native |
 | `amp` | Amp | `amp` | `~/.config/amp` | native |
@@ -179,7 +179,7 @@ Plus `local`: the `claude` binary pointed at a running Tasmania server (`ANTHROP
 
 | Capability | Value per provider |
 |---|---|
-| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code` and `antigravity`; `false` for `codex`, `grok`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
+| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code`, `antigravity` and `grok` (2.1.0, `$GROK_HOME/hooks/tars.json`); `false` for `codex`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
 | MCP strategy | `flag` (`--mcp-config`) for the claude-binary family; `config-file` for `codex`, `gemini`, `grok`, `opencode`, `pi`, `antigravity` (`~/.gemini/config/mcp_config.json`) |
 | Skills | `true` everywhere except `pi`, which has packages rather than skills |
 | Skill directories | claude family: `~/.claude/skills` + `~/.agents/skills`; `gemini`: `~/.gemini/skills`; `grok`: `~/.grok/skills` + `~/.agents/skills`; `codex`, `opencode`: `~/.agents/skills`; `pi`: `~/.pi/packages` |
@@ -809,10 +809,12 @@ What is read back, per CLI. Nothing is invented: a value Tars cannot read is abs
 | opencode | `opencode --prompt <task>`, its TUI (never `opencode run`, which exits after the task) | no hook | not read | not read | `delivered` |
 | amp | `amp`, its TUI, the task typed in once the CLI runs and its screen has had 2 s (`core/typed-task.ts`): amp has no interactive form that takes a prompt, and `amp -x` exits after the task | no hook | not read | not read | `delivered` |
 | codex | `codex <task>` (never `codex exec`) | no hook | not read | not read | `delivered` |
-| grok | `grok <task>` (never `-p/--single`) | no hook | not read | not read | `delivered` |
+| grok | `grok --trust --permission-mode <mode> -s <id> <task>` (never `-p/--single`), or `--resume <id>` (`--fork-session -s <new id>` for a restart) | hooks (2.1.0, grok 2.0.21, measured): UserPromptSubmit opens the turn with its prompt, Stop with `reason: end_turn` ends it `idle` (its second Stop, `shutdown`, when the session closes, says nothing), StopFailure `error`, StopCancelled (Ctrl+C; Esc never cuts a grok turn) `idle` with no answer | the Stop's `lastAssistantMessage` (32 768 characters at most) | not read yet (`grok usage <id>` gives them per turn, with no cost on a subscription) | from the hooks |
 | pi | `pi <task>` (never `-p/--print`), its sessions in a folder of the agent's own (`PI_CODING_AGENT_SESSION_DIR` = `~/.tars/pi/sessions/<agent id>`, which pi ranks above its own setting) | read from its session file (`services/pi-sessions.ts`): a user line opens the turn with its prompt, an assistant line with `stopReason` `stop` or `length` ends it, `aborted` (Esc) ends it interrupted, `error` ends it on an error once 20 s passed with no retry; `toolUse`, `pending` and `deferred` go on (read in `@earendil-works/pi-coding-agent` 1.3.0) | the text of that last assistant line | not read | completed, error, stopped, interrupted |
 
 Each form was read from the CLI's own `--help` on 2026-10-18 (opencode 1.19.3, gemini 0.64.0, codex, grok, pi 0.73.1, amp) and is held by `__tests__/electron/providers/permanent-session-launch.test.ts`, which runs every provider's command through a real shell. A launch from the window, a bot and the API all go through the provider's `buildInteractiveCommand`, and amp's typed task through `typeLaunchTask`.
+
+**grok, what else Tars does (2.1.0).** Its hooks are a file of Tars's in `$GROK_HOME/hooks/`, each event through `hooks/grok/tars-grok.sh` (the Node runner's `grok/<event>` on Windows), which reads grok's payload as Claude Code says it and hands it to that event's Claude Code script; a sub-agent's hooks, with their own session, post nothing. grok runs them from its background service, where they cannot name the CLI: Tars chooses each session's id (`-s`) and the hooks route takes that session alone for the agent (`core/launch-session.ts`), so a grok run inside its terminal does not take it. Every launch trusts the agent's folder (`--trust`, recorded in `$GROK_HOME/trusted_folders.toml`), names its mode (`normal` is `default`: with none grok starts in auto-review), turns off the hooks and MCP servers of Claude Code's settings that grok also runs, its question card (`GROK_ASK_USER_QUESTION=false`) and its shared background service (`GROK_CONFIG` `features.shared_daemon` false, the user's own overlay kept).
 
 A delegated task ends at its turn's rest, with its final answer, whatever its turn left running in the background (a dev server, a watcher, a test run): that work goes on in the agent's session, and the answer names it, `backgroundLeft` (the background task ids still running, read from the transcript, `pendingBackgroundWork`), so the asker is told rather than kept waiting, and the agent's next task is not held behind it (the Audit's M1 on #453). Its turn opens a task of its own in the ledger: a task still open on an agent at rest, kept open by an earlier turn's background work, ends when the delegation is typed in (`endedForDelegation`), and the delegated turn is never counted into it (the Audit's H1: counted in, the asker read 404 "never started" and asked again). A task the banner stops before its turn has begun is taken back from the terminal's writer, never interrupted with Esc (`stopTask`, `services/task-banner.ts`).
 

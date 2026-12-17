@@ -16,6 +16,21 @@ import type {
 } from './cli-provider';
 import { safeEffort } from './cli-provider';
 import { grokHome } from './grok-home';
+import { expectLaunchSession } from '../core/launch-session';
+import { nodeHookCommand, shHookCommand, usesNodeHooks } from '../utils/hook-command';
+import { randomUUID } from 'crypto';
+
+/**
+ * Tars's hooks for grok, in a file of their own in grok's hooks folder ($GROK_HOME/hooks/*.json, 10-hooks.md:64), each
+ * event through hooks/grok/tars-grok.sh (the Node runner's grok/<event> on Windows), which reads grok 2.0.21's
+ * payload as measured and hands it to the script that event has for Claude Code. StopCancelled (a turn cut with
+ * Ctrl+C) has its own. Timeouts as Claude Code's are, 30 s: grok's own default is 5 s (10-hooks.md:272).
+ */
+const GROK_HOOKS: Array<[string, string]> = [
+  ['SessionStart', 'session-start'], ['UserPromptSubmit', 'user-prompt-submit'], ['Stop', 'on-stop'],
+  ['StopFailure', 'stop-failure'], ['StopCancelled', 'turn-cancelled'], ['Notification', 'notification'],
+];
+const GROK_HOOK_TIMEOUT_S = 30;
 
 /** A session id as grok makes them (a UUID, 17-sessions.md:18), and nothing else on the command line. */
 const SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -49,6 +64,25 @@ const PERMISSION_MODE = { normal: 'default', plan: 'plan', auto: 'auto', bypass:
  * bypassPermissions`), a session is continued by `--resume <id>` (`--fork-session` for a restart), Claude Code's hooks
  * and MCP servers, which grok also runs, are off for the agent's run, and `grok mcp add <name> -- <command> <args>`.
  */
+/**
+ * GROK_CONFIG for an agent's run: the user's own overlay, JSON, with `features.shared_daemon` false added; nothing
+ * when theirs is not JSON, which grok would refuse as it stands (05-configuration.md:27-33).
+ */
+export function grokConfigOverlay(current: string | undefined): Record<string, string> {
+  let overlay: Record<string, unknown> = {};
+  if (current) {
+    try {
+      const parsed = JSON.parse(current) as unknown;
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+      overlay = parsed as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+  const features = overlay.features && typeof overlay.features === 'object' && !Array.isArray(overlay.features) ? overlay.features as Record<string, unknown> : {};
+  return { GROK_CONFIG: JSON.stringify({ ...overlay, features: { ...features, shared_daemon: false } }) };
+}
+
 export class GrokProvider implements CLIProvider {
   readonly id = 'grok' as const;
   readonly displayName = 'Grok CLI';
@@ -83,11 +117,22 @@ export class GrokProvider implements CLIProvider {
     command += ` --permission-mode ${PERMISSION_MODE[params.permissionMode ?? 'normal']}`;
 
     // A session to continue (17-sessions.md:105), already checked on disk (utils/resume-session.ts), under a new id
-    // when the restart killed the old one (17:257): a UUID and nothing else.
+    // when the restart killed the old one (17:257): a UUID and nothing else. Every other launch, and a fork, names the
+    // session it starts (`-s`), the one the hooks route then takes for this agent (core/launch-session.ts): grok's
+    // hooks cannot name the CLI that runs them, and a grok run inside the agent's terminal inherits everything else.
+    let session: string;
     if (params.resumeSessionId && SESSION_ID.test(params.resumeSessionId)) {
       command += ` --resume '${params.resumeSessionId}'`;
-      if (params.forkSession) command += ' --fork-session';
+      session = params.resumeSessionId;
+      if (params.forkSession) {
+        session = randomUUID();
+        command += ` --fork-session -s '${session}'`;
+      }
+    } else {
+      session = randomUUID();
+      command += ` -s '${session}'`;
     }
+    if (params.agentId) expectLaunchSession(params.agentId, session);
 
     // Model
     if (params.model) {
@@ -157,6 +202,12 @@ export class GrokProvider implements CLIProvider {
       // configuration (26-config-reference.md:154-156).
       GROK_CLAUDE_HOOKS_ENABLED: 'false',
       GROK_CLAUDE_MCPS_ENABLED: 'false',
+      // Its question card waits in a terminal nobody watches: without the tool grok answers in text (measured), and an
+      // agent asks its lead or the person through Tars (26-config-reference.md:301).
+      GROK_ASK_USER_QUESTION: 'false',
+      // One background service per window: a shared one keeps the environment of the window that started it, and every
+      // agent's hooks and MCP servers would run as that agent (26-config-reference.md:361, measured).
+      ...grokConfigOverlay(process.env.GROK_CONFIG),
     };
   }
 
@@ -167,16 +218,26 @@ export class GrokProvider implements CLIProvider {
 
   getHookConfig(): HookConfig {
     return {
-      supportsNativeHooks: false,
+      supportsNativeHooks: true,
       configDir: this.configDir,
-      settingsFile: path.join(this.configDir, 'config.toml'),
+      settingsFile: path.join(this.configDir, 'hooks', 'tars.json'),
     };
   }
 
-  async configureHooks(_hooksDir: string): Promise<void> {
-    // Grok CLI hook payload format is not yet documented for the public beta.
-    // Fall back to exit-code based status detection, like the Codex provider.
-    console.log('Grok CLI: native hooks not wired yet, using exit-code based status detection');
+  /** Tars's hooks file in grok's hooks folder, written whole: it is Tars's alone, beside the user's own files. */
+  async configureHooks(hooksDir: string, platform: NodeJS.Platform = process.platform): Promise<void> {
+    const hooks: Record<string, Array<{ hooks: Array<{ type: 'command'; command: string; timeout: number }> }>> = {};
+    for (const [event, script] of GROK_HOOKS) {
+      const command = usesNodeHooks(platform)
+        ? nodeHookCommand(path.join(hooksDir, 'tars-hook.mjs'), `grok/${script}`)
+        : `${shHookCommand(path.join(hooksDir, 'grok', 'tars-grok.sh'))} ${script}`;
+      hooks[event] = [{ hooks: [{ type: 'command', command, timeout: GROK_HOOK_TIMEOUT_S }] }];
+    }
+    const file = path.join(this.configDir, 'hooks', 'tars.json');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.tars-${process.pid}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify({ hooks }, null, 2)}\n`);
+    fs.renameSync(tmp, file);
   }
 
   getMcpConfigStrategy(): 'flag' | 'config-file' {

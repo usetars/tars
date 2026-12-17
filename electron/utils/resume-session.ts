@@ -31,8 +31,9 @@ import { grokHome } from '../providers/grok-home';
  * own home under the day it began, whatever the folder, and continued there by
  * `codex resume <id>` (providers/codex-cli.ts). An Antigravity CLI agent's is
  * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/. A grok agent's is grok's session (2.1.0),
- * under $GROK_HOME/sessions/<its folder, URL-encoded, or a slug and a hash for a long path>/<id>/ (grok 2.0.21's docs,
- * 17-sessions.md:18-27), continued by `grok --resume <id>`.
+ * under $GROK_HOME/agent-host/sessions/<id> (grok 2.0.21 in a terminal, measured) or $GROK_HOME/sessions/<its folder,
+ * URL-encoded, or a slug and a hash for a long path>/<id>/ (its docs, 17-sessions.md:18-27), continued by
+ * `grok --resume <id>`.
  */
 
 /** Claude Code's project directory name for a filesystem path. */
@@ -127,11 +128,14 @@ export function resolveResumeSessionId(
       continue;
     }
 
-    // A grok session is a folder named by its id, under the folder grok names after the one it ran in: looked for under
-    // every such folder, the id being a UUID, rather than by an encoding a long path replaces with a slug.
+    // A grok session is a folder named by its id: under its background service's sessions, where grok 2.0.21 keeps the
+    // sessions a terminal runs (measured), or under the folder grok names after the one it ran in, looked for under every
+    // such folder, the id being a UUID, rather than by an encoding a long path replaces with a slug.
     if (agent.provider === 'grok') {
       try {
-        const sessions = path.join(grokHome(process.env, homeDir), 'sessions');
+        const home = grokHome(process.env, homeDir);
+        if (fs.existsSync(path.join(home, 'agent-host', 'sessions', sessionId))) return sessionId;
+        const sessions = path.join(home, 'sessions');
         if (fs.existsSync(sessions) && fs.readdirSync(sessions).some((dir) => fs.existsSync(path.join(sessions, dir, sessionId)))) return sessionId;
       } catch {
         // An unreadable home directory is not a reason to fail the start.
