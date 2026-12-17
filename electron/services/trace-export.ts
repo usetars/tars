@@ -92,7 +92,7 @@ export function sessionDocument(store: TraceStore, traceId: string, seen: Set<st
       if (toolsHash) keep(toolsHash, 'tools', m!.raw.tools);
       doc.requests.push({
         request_id: r.requestId, upstream_request_id: r.upstreamRequestId ?? null, trace_id: x.traceId, turn_id: t.turnId,
-        seq: r.seq, side: r.side, surface: r.surface, started_at: r.startedAt, ttft_ms: r.ttftMs ?? null, total_ms: r.totalMs ?? null,
+        seq: r.seq, side: r.side, surface: r.surface, model_requested: r.modelRequested ?? null, model_served: r.modelServed ?? null, started_at: r.startedAt, ttft_ms: r.ttftMs ?? null, total_ms: r.totalMs ?? null,
         tokens_in: r.tokensIn ?? 0, tokens_cached: r.tokensCached ?? 0, tokens_out: r.tokensOut ?? 0, status: r.status,
         error: r.error ?? null, finish_reason: r.finishReason ?? null, attempts: r.attempts, held_ms: r.heldMs,
         req_bytes: r.reqBytes, resp_bytes: r.respBytes, bodies_dropped: r.bodiesDropped, system_hash: systemHash, tools_hash: toolsHash,

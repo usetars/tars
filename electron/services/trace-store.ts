@@ -400,6 +400,8 @@ export interface ContextReset {
 
 export interface TraceRequestView {
   requestId: string; upstreamRequestId?: string; seq: number; surface: string; side: boolean;
+  /** The model the request asked for, and the model the endpoint says served it (BAC-877: both sent). */
+  modelRequested?: string; modelServed?: string;
   startedAt: number; ttftMs?: number; totalMs?: number; status: number; finishReason?: string; error?: string;
   tokensIn?: number; tokensCached?: number; tokensOut?: number; reqBytes: number; respBytes: number;
   newMessages: number; attempts: number; heldMs: number; bodiesDropped: boolean;
@@ -1084,6 +1086,23 @@ export class TraceStore {
   }
 
   /** The sessions with something not yet uploaded (new, or grown since), oldest change first. */
+  /** The models each recorded request of a session asked for and was served by (BAC-877: each is checked at sending). */
+  requestModels(traceId: string): Array<{ asked?: string; served?: string }> {
+    return (this.db.prepare('SELECT DISTINCT model_requested, model_served FROM requests WHERE trace_id = ?').all(traceId) as Row[])
+      .map(r => ({ ...(optStr(r.model_requested) ? { asked: optStr(r.model_requested) } : {}), ...(optStr(r.model_served) ? { served: optStr(r.model_served) } : {}) }));
+  }
+
+  /**
+   * Whether this exchange is a side request of its session (a title, a memory call: the export's own mark), read as
+   * ingest reads it: its answer never enters the session's own history (BAC-877: a side request a closed model served is
+   * left out alone, where a main one stops the session's recording).
+   */
+  isSideRequest(rec: WireRecord): boolean {
+    const trace = this.db.prepare('SELECT main_system_hash FROM traces WHERE trace_id = ?').get(rec.traceId) as Row | undefined;
+    if (!trace) return false;
+    return sideOf(trace.main_system_hash, parseRequest(rec.surface, rec.requestBody)).side;
+  }
+
   /**
    * The sessions with a change not sent, oldest change first, a page at a time: `afterSeq` is the last change of the
    * page before, and `since` leaves out what started at or before a deletion's moment, which never goes again. The
@@ -1831,6 +1850,7 @@ export class TraceStore {
     const gaps = this.requestGaps(traceId, turns, requests);
     const view = (r: Row): TraceRequestView => ({
       requestId: String(r.request_id), upstreamRequestId: optStr(r.upstream_request_id), seq: num(r.seq), surface: String(r.surface), side: r.side === 1,
+      modelRequested: optStr(r.model_requested), modelServed: optStr(r.model_served),
       startedAt: num(r.started_at), ttftMs: optNum(r.ttft_ms), totalMs: optNum(r.total_ms), status: num(r.status),
       finishReason: optStr(r.finish_reason), error: optStr(r.error), tokensIn: optNum(r.tokens_in), tokensCached: optNum(r.tokens_cached),
       tokensOut: optNum(r.tokens_out), reqBytes: num(r.req_bytes), respBytes: num(r.resp_bytes), newMessages: num(r.new_messages),
