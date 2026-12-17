@@ -25,12 +25,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. lead's delegate_task to qw starts its session with the task as -i, on its model, its approval mode (bypass:
  *    yolo), its effort (high, in its settings file, not on the command line), and its key under its model's envKey,
  *    in its environment only; its settings file carries every hook and Tars's MCP servers, no token and no key;
- * 3. the task's answer is qw's final message, read from its transcript, with its end reason, tokens and cost;
+ * 3. the task's answer is qw's final message, read from its transcript, with its end reason and tokens, and no cost:
+ *    its model has no price Tars knows (#929), and an unknown price is never $0 nor Claude Sonnet's rate;
  * 4. a second task goes into the same session, and qw reports back with send_message through Tars's MCP server,
  *    started with qw's own environment: lead's terminal receives it from "Qwen Worker" ("qw");
  * 5. a permission qw asks for reads `waiting` / `permission` in the window, as a claude agent's does;
  * 6. Tars restarted, qw started again continues its conversation (--resume with the session it had);
- * 7. Usage by task holds qw's tasks with their tokens and cost;
+ * 7. Usage by task holds qw's finished tasks with their tokens, their cost unknown (null);
  * 8. (the Audit's M1 on #461) an administrator's system settings file, named by QWEN_CODE_SYSTEM_SETTINGS_PATH in
  *    the environment Tars started with: qw's settings file of Tars's carries its controls, its values winning;
  * 9. (the Audit's L1) Esc in a qw turn: qwen sends no Stop and writes the cancel into its transcript (measured on
@@ -331,8 +332,9 @@ for (const newInterface of [false, true]) {
       expect.soft(one.isError, one.text).toBe(false);
       expect.soft(one.text).toContain('answer for TASK-ONE');
       expect.soft(one.text).toContain('ended: end_turn');
-      expect.soft(one.text).toMatch(/\d+ tokens/);
-      expect.soft(one.text).toMatch(/\$\d/);
+      expect.soft(one.text).toMatch(/[1-9]\d* tokens/);
+      // deepseek-v4-flash has no price Tars knows: its tokens, and no cost at all, never $0 nor Claude Sonnet's rate.
+      expect.soft(one.text, 'a cost for a model with no known price').not.toMatch(/\$\d/);
       expect.soft(first?.launched ?? [], 'its first prompt with -i').toContain('-i');
       expect.soft(first?.launched?.[first.launched.indexOf('-i') + 1] ?? '').toContain('TASK-ONE');
       expect.soft(first?.launched?.join(' ') ?? '').toContain('--approval-mode yolo');
@@ -421,8 +423,11 @@ for (const newInterface of [false, true]) {
       const qwTasks = report.tasks.filter((t) => t.agentId === 'qw');
       keep({ qwTasks });
       expect.soft(qwTasks.length).toBeGreaterThanOrEqual(3);
-      // The task cut with Esc (9) ran no model turn to its end: no cost is right for it.
-      expect.soft(qwTasks.filter((t) => t.outcome === 'completed').every((t) => (t.costUSD ?? 0) > 0), 'a finished task of qw\'s with no cost').toBe(true);
+      // A finished task carries its tokens; its model has no price Tars knows, so its cost is unknown (null), never 0.
+      const done = qwTasks.filter((t) => t.outcome === 'completed');
+      expect.soft(done.length).toBeGreaterThanOrEqual(3);
+      expect.soft(done.every((t) => (t.tokens?.input ?? 0) + (t.tokens?.output ?? 0) > 0), 'a finished task of qw\'s with no tokens').toBe(true);
+      expect.soft(done.map((t) => t.costUSD), 'a cost for a model with no known price').toEqual(done.map(() => null));
 
       // 6. Tars restarted: qw continues its conversation.
       const sid = launches()[0].sid!;
