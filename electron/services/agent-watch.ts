@@ -1,7 +1,7 @@
 import * as crypto from 'crypto';
 import { neverStarted, TAKEN_BACK_IN_THE_WINDOW } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
-import { AgentStatus, BusMessageAuthorKind } from '../types';
+import { AgentStatus, AgentWaitingOn, BusMessageAuthorKind } from '../types';
 import { agents, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, writeProgrammaticInput, PROGRAMMATIC_SUBMIT_DELAY_MS, type WriteOrigin } from '../core/pty-manager';
 import { agentStatusEmitter, emitAgentStatus } from './agent-events';
@@ -74,6 +74,8 @@ type News = {
   said?: string;
   /** The work this is about, so that news overtaken by new work is not handed over. */
   handedAt?: string;
+  /** For a `wait`: what the agent's CLI asks, as its hook or its screen said it (BAC-906). */
+  on?: AgentWaitingOn;
   /**
    * For `ended`: work the agent started and left running when its turn
    * ended (pendingBackgroundWork). Its terminal session brings it back when
@@ -156,7 +158,7 @@ function newsOf(agent: AgentStatus): News | undefined {
     return ranHandedWork(agent) ? { kind: 'ended', status: agent.status, handedAt, ...task } : undefined;
   }
   if (agent.status === 'waiting') {
-    return { kind: 'wait', status: agent.status, reason: agent.waitingReason, handedAt };
+    return { kind: 'wait', status: agent.status, reason: agent.waitingReason, handedAt, ...(agent.waitingOn ? { on: { ...agent.waitingOn } } : {}) };
   }
   return undefined;
 }
@@ -972,8 +974,22 @@ function describeNews(news: News): string {
   }
   if (news.kind === 'kept') return news.detail ?? 'has items waiting in its queue';
   if (news.kind === 'ended') return 'has finished its turn';
-  if (news.kind === 'wait' && news.reason === 'permission') return 'is now waiting for a permission answer';
+  if (asks(news)) {
+    const what = news.on?.kind === 'question'
+      ? `is waiting for an answer to its question: ${envelopeValue(news.on.text)}`
+      : `is waiting for a permission answer${news.on ? `: ${envelopeValue(news.on.text)}` : ''}`;
+    return `${what}. You cannot answer it, and a message you send it waits until it is answered: only a person can, `
+      + "in Tars's window. If the user may not be at the window, tell them with ask_user";
+  }
   return `is now ${news.status}`;
+}
+
+/**
+ * A worker stopped on a question or a permission its CLI asks (BAC-906): told with what it asks and who can answer,
+ * never with the advice a result gets, to read the output and carry on.
+ */
+function asks(news: News): boolean {
+  return news.kind === 'wait' && (news.reason === 'permission' || news.reason === 'question' || !!news.on);
 }
 
 /** Which task the news is about: its id and, while Tars remembers it, its first line, quoted as data. */
@@ -1002,6 +1018,9 @@ function composeNote(finished: Map<string, News>): string {
   // What a restart of Tars kept in a queue is no result to read (2.0.5): its own line says what to do.
   if ([...finished.values()].every((news) => news.kind === 'kept')) {
     return lines.length === 1 ? `[Tars] ${lines[0].slice(2)}` : ['[Tars] What waits in your agents\' queues since Tars restarted:', ...lines].join('\n');
+  }
+  if ([...finished.values()].every(asks)) {
+    return lines.length === 1 ? `[Tars] ${lines[0].slice(2)}.` : [`[Tars] ${lines.length} agents you dispatched wait on an answer:`, ...lines].join('\n');
   }
   if (lines.length === 1) {
     return `[Tars] ${lines[0].slice(2)}. Read what it produced with get_agent_output, then carry on.`;
