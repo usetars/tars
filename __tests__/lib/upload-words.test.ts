@@ -8,8 +8,9 @@ import type { TraceRefusedSession, UploadState } from '../../src/types/electron'
  * `Traces · upload · a session refused, and a deletion running`, and its light copy.
  *
  * Written before the code. How it can fail:
- * 1. a deletion still running reads as failed, or offers a button to press again; or its next try is not said, or a
- *    next try already past reads as a time rather than now;
+ * 1. a deletion still running reads as failed, or offers Delete again; or hides Give up this deletion, which a person
+ *    whose back-office is gone needs (#937 counts no answer as running: the Audit's M1 on #942); or its next try is
+ *    not said, or a next try already past reads as a time rather than now;
  * 2. a deletion that failed loses its reason, or hides Delete again and Give up this deletion;
  * 3. an owed deletion of a main before #937 (no `deletion`) loses the line it had;
  * 4. a refused session is not named with its agent, its CLI, when it started, its status and code; or its details
@@ -25,22 +26,25 @@ const state = (over: Partial<UploadState>): UploadState => ({
 });
 
 describe('a deletion (1, 2, 3)', () => {
-  it('says a deletion still running is running, with its next try, and offers nothing to press', () => {
+  it('says a deletion still running is running, with its next try, and offers no Delete again', () => {
     expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'running', nextTryAt: at(16, 42) } }), NOW))
-      .toEqual({ word: 'the deletion is running · Tars asks the back-office again at 16:42', tone: 'waiting', buttons: false });
+      .toEqual({ word: 'the deletion is running · Tars asks the back-office again at 16:42', tone: 'waiting', again: false });
     expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'running' } }), NOW))
-      .toEqual({ word: 'the deletion is running · Tars asks the back-office again now', tone: 'waiting', buttons: false });
+      .toEqual({ word: 'the deletion is running · Tars asks the back-office again now', tone: 'waiting', again: false });
     expect(runningWord(at(16, 0), NOW)).toBe('the deletion is running · Tars asks the back-office again now');
   });
 
   it('says a failed deletion with its reason, and keeps its two buttons', () => {
     expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'failed', error: 'the back-office answered 403 forbidden' } }), NOW))
-      .toEqual({ word: 'not deleted: the back-office answered 403 forbidden. Delete again, or give it up.', tone: 'error', buttons: true });
+      .toEqual({ word: 'not deleted: the back-office answered 403 forbidden. Delete again, or give it up.', tone: 'error', again: true });
   });
 
   it('keeps the line of an owed deletion without a state, and says nothing when none is owed', () => {
     expect(deletionLine(state({ deletionOwed: true, lastError: 'offline' }), NOW))
-      .toEqual({ word: 'not confirmed yet: offline. Nothing new is sent meanwhile.', tone: 'waiting', buttons: true });
+      .toEqual({ word: 'not confirmed yet: offline. Nothing new is sent meanwhile.', tone: 'waiting', again: true });
+    // The back-office's words, flattened as the others.
+    expect(deletionLine(state({ deletionOwed: true, lastError: 'off\u202Eline\nnow' }), NOW)?.word)
+      .toBe('not confirmed yet: off line now. Nothing new is sent meanwhile.');
     expect(deletionLine(state({}), NOW)).toBeNull();
   });
 });
@@ -57,7 +61,7 @@ describe('a refused session (4, 5)', () => {
   });
 
   it('flattens what an agent or the back-office wrote', () => {
-    const row = refusedRow(refused({ agentName: 'Ev‮il\nT', details: ['a​ b', 'c d'] }));
+    const row = refusedRow(refused({ agentName: 'Ev\u202Eil\nT', details: ['a\u200B b', 'c\u2028d'] }));
     expect(row.line.startsWith('Ev il T · ')).toBe(true);
     expect(row.details).toBe('a b; c d');
   });

@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. the refused session is not named: its agent, CLI, start, status and code, and the field the back-office did not
  *    take; or the note asks the user to do something;
  * 2. « delete everything sent » answered 503 is said failed (« not deleted »), or offers « Delete again » or the
- *    first button while it runs; or its next try is not said;
+ *    first button while it runs, or hides « Give up this deletion » (the Audit's M1); or its next try is not said;
  * 3. an uncaught error in the page.
  *
  * The artefact: values.json (the state, the words read, the back-office's requests), a screenshot per step, the last
@@ -130,7 +130,9 @@ test('upload names a refused session with its answer, and says a deletion still 
     await expect(box).toContainText('the deletion is running · Tars asks the back-office again ', { timeout: 30_000 });
     values.deletionBox = (await box.innerText()).trim();
     expect(values.deletionBox).not.toMatch(/not deleted|failed/i);
-    await expect(box.getByRole('button')).toHaveCount(0);
+    // No Delete again while it runs; Give up this deletion stays, for a back-office that is gone (the Audit's M1).
+    await expect(box.getByRole('button', { name: /^(Delete again|Delete everything this Tars sent)$/ })).toHaveCount(0);
+    await expect(box.getByRole('button', { name: 'Give up this deletion', exact: true })).toBeVisible();
     values.state = await call('uploadState');
     await stepShot(page, '02-deletion-running');
 
