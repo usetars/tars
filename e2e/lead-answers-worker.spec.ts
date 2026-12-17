@@ -102,8 +102,14 @@ test('a codex worker\'s approval is read whole by its lead, allowed by it, and t
   const app = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31677), DOROTHY_E2E: '1' },
   });
+  // The main process's own lines, for a run that fails: what codex-sessions posted, what was held.
+  const appLog = test.info().outputPath('app.log');
+  app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
+  app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
+  let shown: Awaited<ReturnType<typeof app.firstWindow>> | undefined;
   try {
     const page = await app.firstWindow();
+    shown = page;
     listenForErrors(page, errors);
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!window.electronAPI);
@@ -127,6 +133,14 @@ test('a codex worker\'s approval is read whole by its lead, allowed by it, and t
     // 4. In the register.
     expect(register[0]).toMatchObject({ agentId: 'cx', decision: 'allow', by: { kind: 'chef', id: 'lead', name: 'Lead' }, delivered: 'typed', fingerprint: q.fingerprint });
     expect(errors).toEqual([]);
+  } catch (err) {
+    // What the agents were at, and what codex logged, beside the failure.
+    const fleet = shown ? await shown.evaluate(() => window.electronAPI!.agent!.list()).catch(() => null) : null;
+    recordValues({
+      failedWith: String(err), codexLog: fs.existsSync(path.join(home, 'codex.jsonl')) ? fs.readFileSync(path.join(home, 'codex.jsonl'), 'utf8').split('\n').slice(-30) : null,
+      fleet: (fleet as Array<Record<string, unknown>> | null)?.map((a) => ({ id: a.id, status: a.status, waitingReason: a.waitingReason, permissionAsk: a.permissionAsk ?? null, permissionMode: a.permissionMode, role: a.role, cliRunning: a.cliRunning })),
+    });
+    throw err;
   } finally {
     await app.close();
     await removeHome(home);
