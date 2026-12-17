@@ -24,7 +24,8 @@ import * as path from 'path';
  * 3. `private_key`: PEM private key blocks.
  * 4. Keys by shape: `openai_key`, `anthropic_key`, `github_token`, `slack_token`, `aws_access_key`, `google_key`,
  *    `stripe_key`, `npm_token`, `huggingface_token`, `jwt`, `tars_token` (the endpoint and reader tokens, and since
- *    tars-scrub-3 the `tars_`, `tbr_` and `tbi_` keys), `gitlab_token`, `linear_key`, `telegram_token`, `supabase_key`.
+ *    tars-scrub-3 Tars's own keys and tokens as they are made: `tars_live_`/`tars_test_` and `pc_live_`/`pc_test_`
+ *    followed by a ULID and 43 characters, and `tbr_`, `tbi_`, `tbp_` with 43 of base64url), `gitlab_token`, `linear_key`, `telegram_token`, `supabase_key`.
  * 5. `url_password`: the password in `scheme://user:password@host`, the user part empty too (`redis://:password@host`).
  * 6. `bearer`: the credential after `Bearer` or `Basic`.
  * 7. `named_secret`: a value 6 characters or more after a name that says it is one (key, secret, token, password,
@@ -140,6 +141,8 @@ const SHAPES: Array<[RegExp, string]> = [
   [/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'jwt'],
   [/\b(?:tep|trd)_[0-9a-f]{40,}/g, 'tars_token'],
   // tars-scrub-3 (BAC-877): Tars's own account and install keys, then GitLab, Linear, Telegram bots, Supabase.
+  [/\b(?:tars|pc)_(?:live|test)_[0-9A-HJKMNP-TV-Z]{26}_[0-9A-Za-z]{43}\b/g, 'tars_token'],
+  [/\btb[irp]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, 'tars_token'],
   [/\b(?:tars|tbr|tbi)_(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}/g, 'tars_token'],
   [/\bglpat-[A-Za-z0-9_-]{20,}/g, 'gitlab_token'],
   [/\blin_(?:api|oauth)_[A-Za-z0-9]{32,}/g, 'linear_key'],

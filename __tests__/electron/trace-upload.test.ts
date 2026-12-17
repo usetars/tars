@@ -143,6 +143,8 @@ import { hasPosixModes } from '../setup/platform-limits';
  *     which the back-office takes), so nobody downstream can check them; or a home in a model named by its path leaves.
  * 54. A session recorded before each request was checked, holding a request a closed or unlisted model asked for or
  *     served, is sent, because only the session's own model is checked at sending.
+ * 56. (The end-to-end privacy test of 17/12 on #934, N2.) The session's own model, named by its path, leaves with the
+ *     home folder in it, where each request's models are scrubbed.
  * 55. A back-office that needs a newer masking (`masking_version_too_old`) has the sessions marked sent, or retried on
  *     the short backoff, or the window not told that Tars must be updated; the sessions must stay on this computer.
  */
@@ -1237,6 +1239,17 @@ describe('the models of each request, and the masking the back-office needs (BAC
     const requests = bo.rows.flatMap(b => (b.requests as Array<Record<string, unknown>>) ?? []);
     expect(requests[0]).toMatchObject({ modelRequested: 'open-coder-1' });
     expect(String(requests[0].modelServed)).toMatch(/^<HOME_\d+>\/models\/open-coder-1\.gguf$/);
+  });
+
+  it('56: the session\'s own model, named by its path, leaves with its home masked', async () => {
+    store.openTrace({ traceId: 't56', projectPath: PROJECT, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: `${HOME}/models/Qwen-local`, startedAt: 1000 });
+    const req = Buffer.from(JSON.stringify({ model: `${HOME}/models/Qwen-local`, messages: [{ role: 'user', content: 'list the files' }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
+    const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
+    store.ingest({ traceId: 't56', agentId: 'agent-1', surface: 'openai_chat', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const model = String(bo.sessions.get('t56')?.model);
+    expect(model).not.toContain(HOME);
+    expect(model).toMatch(/^<HOME_\d+>\/models\/Qwen-local$/);
   });
 
   it('54: a session holding a request a closed model asked for or served is not sent', async () => {

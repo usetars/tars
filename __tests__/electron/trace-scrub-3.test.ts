@@ -13,6 +13,9 @@ import { scrubValue, projectEnvValues, type ScrubContext } from '../../electron/
  * 2. Tars's own keys (`tars_`, `tbr_`, `tbi_`), a GitLab, Linear, Telegram bot or Supabase key, by its shape: it leaves.
  *    (The Audit's M1 on #934, before its fix.) Or a Telegram bot's key in the Bot API's address, `bot<id>:<key>/`, where
  *    the digits follow a letter: it leaves.
+ *    (The end-to-end privacy test of 17/12 on #934, N1, before its fix.) Or Tars's own keys and tokens in the shapes they
+ *    are really made in: `tars_live_<ULID>_<43>` and `tars_test_`, the older `pc_live_` and `pc_test_`, and the `tbr_`,
+ *    `tbi_` and `tbp_` tokens, 43 characters of base64url that may hold `-` or `_` early: they leave whole or in part.
  * 3. `--password <value>`, `--token <value>`, `--password=<value>` on a command line: the value leaves.
  * 4. The values of a .env file in a sub-folder of the project (`apps/api/.env`): they leave; or the scan reads
  *    node_modules or .git, or never ends on a large tree.
@@ -55,6 +58,27 @@ describe('tars-scrub-3', () => {
     for (const k of keys) expect(leaves({ role: 'user', content: `use ${k} for it` }, k), k).toBe(false);
     const bot = `7012345678:AA${body(33)}`;
     expect(leaves({ role: 'user', content: `curl https://api.telegram.org/bot${bot}/sendMessage -d text=hi` }, bot.split(':')[1]), 'in the Bot API\'s address').toBe(false);
+  });
+
+  it('2. Tars\'s own keys and tokens in the shapes they are really made in are masked whole', () => {
+    // Put together here, as they are made, so that no whole key is written in this file.
+    const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+    const ulid = (seed: number) => Array.from({ length: 26 }, (_, i) => CROCKFORD[(seed * 7 + i * 13) % 32]).join('');
+    const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    const alnum = (seed: number, n: number) => Array.from({ length: n }, (_, i) => ALNUM[(seed * 11 + i * 17) % 62]).join('');
+    const B64URL = `${ALNUM}-_`;
+    // A token whose second character is `-` or `_`, as the random ones often are.
+    const token = (seed: number, early: string) => `${B64URL[seed % 62]}${early}${Array.from({ length: 41 }, (_, i) => B64URL[(seed * 5 + i * 19) % 64]).join('')}`;
+    const keys = [
+      ['tars', 'live', `${ulid(1)}_${alnum(1, 43)}`], ['tars', 'test', `${ulid(2)}_${alnum(2, 43)}`],
+      ['pc', 'live', `${ulid(3)}_${alnum(3, 43)}`], ['pc', 'test', `${ulid(4)}_${alnum(4, 43)}`],
+      ['tbr', '', token(5, '-')], ['tbr', '', token(6, '_')], ['tbi', '', token(7, '-')], ['tbp', '', token(8, '_')],
+    ].map(([prefix, kind, rest]) => [prefix, kind, rest].filter(Boolean).join('_'));
+    for (const k of keys) {
+      const out = scrub({ role: 'user', content: `export KEY=${k} && run` });
+      expect(out.includes(k.slice(-20)), k).toBe(false);
+      expect(out, k).toContain('<SECRET_');
+    }
   });
 
   it('3. the value after --password or --token on a command line is masked', () => {
