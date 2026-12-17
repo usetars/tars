@@ -36,6 +36,13 @@ import * as os from 'node:os';
  * 12. (N1) once Tars typed a key, the person's keys held meanwhile are written after it, into what codex shows next (its
  *     next queued dialog, or its field once the turn ends): they are dropped, and the person told how many; when Tars
  *     typed nothing, they are written in order.
+ * And from QA-2's NO GO on #926 at 69d2b628f0 (the real codex-cli 0.178.0, run 20261217T124951Z-e481ed), written
+ * before the code:
+ * 13. codex 0.178 takes a choice and confirms it with its number: the dialog goes, and Tars, reading for its mark on the
+ *     choice, writes the answer not delivered (yes and no alike), or types an Enter after it;
+ * 14. a frame codex is still drawing is read as the dialog (a row missing): it is held as a question of its own, the
+ *     question changes under the lead, or the read right before the key fails on it;
+ * 15. a codex that takes the number as a move of its mark (0.163, the specs' stand-in) gets no Enter.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -78,6 +85,15 @@ const FORM = [...HEAD, '  Field 1/1', '  Allow the probe MCP server to run tool 
   '    3. Always allow            Run the tool and remember this choice for future tool calls',
   '    4. Cancel                  Cancel this tool call', '  enter to submit | esc to cancel'];
 const sleep = () => Promise.resolve();
+
+/** codex-cli 0.178.0's own screen, waiting on a command (bench-bac906/measure, codex-default, 17/12, 120 columns). */
+const REAL_0178 = ["", "  >_ OpenAI Codex (v0.178.0)", "     ~/project", "", "", "› Please do RUN-43c819d8", "", "", "    ▸ Running echo ran > /srv/pc-run/runs/20261217T095854Z-8be1dd/home/tmp/m-codex-default-ho6v6a/project/ran-RUN-43c819", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "  Would you like to run the following command?", "", "  Environment: local", "", "  Reason: measure RUN-43c819d8", "", "  $ echo ran > /srv/pc-run/runs/20261217T095854Z-8be1dd/home/tmp/m-codex-default-ho6v6a/project/ran-RUN-43c819d8.txt;", "  echo out-RUN-43c819d8", "", "", "› 1. Yes, proceed (y)", "  2. Yes, and don't ask again for commands that start with `echo ran > /srv/pc-run/runs/20261217T095854Z-8be1dd/home/", "     tmp/m-codex-default-ho6v6a/project/ran-RUN-43c819d8.txt; echo out-RUN-43c819d8` (p)", "  3. No, and tell Codex what to do differently (esc)", "", "  Press enter to confirm or esc to cancel"];
+/** The same, a frame codex was still drawing: its third choice not drawn yet (as QA-2's run read it). */
+const REAL_0178_PARTIAL = REAL_0178.filter((r) => !r.includes('3. No, and tell Codex'));
+/** What codex 0.178 shows once the number answered it: the dialog gone, the turn going on. */
+const REAL_0178_ANSWERED = [...REAL_0178.slice(0, REAL_0178.findIndex((r) => r.includes('Would you like to run'))), '• Ran echo ran', '', '› ', '', '  ? for shortcuts'];
+/** Passes until the dialog is held: a dialog read on two passes alike. */
+const passes = (deps: unknown, n = 2) => { for (let i = 0; i < n; i++) screenQuestionsPass(deps as never); };
 
 beforeEach(() => resetScreenQuestions());
 
@@ -139,6 +155,34 @@ describe("a codex worker's approval, answered by a key", () => {
   });
 });
 
+describe("codex 0.178's own dialog (QA-2's NO GO)", () => {
+  it('13. the number alone answers it: typed, and no Enter after it, for a yes and for a no', async () => {
+    for (const decision of ['allow', 'deny'] as const) {
+      const t = terminal(REAL_0178, (key, term) => { if (/^[13]$/.test(key)) term.show(REAL_0178_ANSWERED); });
+      const held = codexDialogWhole(t)!;
+      expect(optionFor(held, decision)?.key).toBe(decision === 'allow' ? '1' : '3');
+      expect(await typeAnswer(t, held, decision, sleep)).toEqual({ delivered: 'typed' });
+      expect(t.typed).toEqual([decision === 'allow' ? '1' : '3']);
+    }
+  });
+
+  it('14. a frame still being drawn is not the dialog: nothing is typed on it, and the settled one is', async () => {
+    const t = terminal(REAL_0178, (key, term) => { if (key === '1') term.show(REAL_0178_ANSWERED); });
+    const held = codexDialogWhole(t)!;
+    let reads = 0;
+    // The first wait finds a frame being drawn, the next ones the dialog whole again.
+    const wait = () => { reads++; if (reads === 1) t.show(REAL_0178_PARTIAL); else if (reads === 2) t.show(REAL_0178); return Promise.resolve(); };
+    expect(await typeAnswer(t, held, 'allow', wait)).toEqual({ delivered: 'typed' });
+    expect(t.typed).toEqual(['1']);
+  });
+
+  it('15. a codex that only moves its mark with the number gets Enter, once its mark is on the choice', async () => {
+    const t = terminal(COMMAND(), (key, term) => { if (key === '4') term.show(COMMAND(4)); if (key === '\r') term.show(AT_REST); });
+    expect(await typeAnswer(t, codexDialogWhole(t)!, 'deny', sleep)).toEqual({ delivered: 'typed' });
+    expect(t.typed).toEqual(['4', '\r']);
+  });
+});
+
 describe("the terminal's input while an answer is typed (M3)", () => {
   type Hold = { release: (typed: boolean) => number; quietFor: () => number };
   it('10, 12. held from before the read to after the last key, released once; the keys held then dropped', async () => {
@@ -186,6 +230,8 @@ describe('which codex dialogs are held', () => {
     const drop = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop };
     screenQuestionsPass(deps as never);
+    expect(hold, '14. read once: maybe a frame being drawn').not.toHaveBeenCalled();
+    screenQuestionsPass(deps as never);
     screenQuestionsPass(deps as never);
     expect(hold).toHaveBeenCalledTimes(1);
     expect(hold.mock.calls[0][1]).toMatchObject({ tool: 'codex', fields: { dialog: codexDialogWhole(t) } });
@@ -203,7 +249,7 @@ describe('which codex dialogs are held', () => {
     const hold = vi.fn();
     const t = terminal(COMMAND());
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() };
-    screenQuestionsPass(deps as never);
+    passes(deps);
     const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
     // The number is typed; before the Enter, the screen shows the dialog marked elsewhere, and a pass runs.
     const typing = deliver('allow');
@@ -216,15 +262,15 @@ describe('which codex dialogs are held', () => {
   it('11. a shortened command, or a dialog cut at the top of the screen, is held withheld', () => {
     const hold = vi.fn();
     const short = terminal(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo ran > a-very-long-path/…')));
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => short, hold, drop: vi.fn() } as never);
+    passes({ agents: () => [agent()], ptyOf: () => short, hold, drop: vi.fn() });
     expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true });
     resetScreenQuestions();
     const cut = terminal(COMMAND().slice(HEAD.length));
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => cut, hold, drop: vi.fn() } as never);
+    passes({ agents: () => [agent()], ptyOf: () => cut, hold, drop: vi.fn() });
     expect(hold.mock.calls[1][1]).toMatchObject({ withheld: true });
     resetScreenQuestions();
     const whole = terminal(COMMAND());
-    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => whole, hold, drop: vi.fn() } as never);
+    passes({ agents: () => [agent()], ptyOf: () => whole, hold, drop: vi.fn() });
     expect(hold.mock.calls[2][1].withheld).toBeUndefined();
   });
 
@@ -232,7 +278,7 @@ describe('which codex dialogs are held', () => {
     const t = terminal(FORM);
     const hold = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() };
-    screenQuestionsPass(deps as never);
+    passes(deps);
     const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<{ delivered: string }>;
     expect((await deliver('deny')).delivered).toBe('not-delivered');
     expect(t.typed).toEqual([]);
@@ -246,7 +292,7 @@ describe('which codex dialogs are held', () => {
     const told = vi.fn();
     const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn(), tellDropped: told,
       holdInput: () => ({ release: () => 3, quietFor: () => 5000 }) };
-    screenQuestionsPass(deps as never);
+    passes(deps);
     await (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow');
     expect(told).toHaveBeenCalledWith('cx', 3);
   });
