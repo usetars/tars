@@ -1102950,6 +1102950,1170 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "yzO7C",
+      "x": 0,
+      "y": 27550,
+      "name": "Usage · a price not known",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 1240,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "IMs4Y",
+          "name": "t",
+          "fill": "$text-primary",
+          "content": "Usage · a price not known",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "text",
+          "id": "Ck0r7",
+          "name": "state",
+          "fill": "$text-muted",
+          "content": "14 days: Claude priced ($2.00 three days ago), OpenCode on a model with no price (today): the total is at least $2.00, today is unknown",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 10.5,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "QXXse",
+          "name": "metrics",
+          "width": "fill_container",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "CMf3T",
+              "name": "tile TOTAL COST",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "wBjGL",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TOTAL COST",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "czoT2",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "≥ $2.00",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "fgxgv",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "a model has no price",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "F7ep8",
+              "name": "tile TODAY",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "kp0Rt",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TODAY",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "EwFQZ",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "unknown",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "RzPtw",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "a model has no price",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "J4RCb8",
+              "name": "tile TOTAL TOKENS",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "R44qc7",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TOTAL TOKENS",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "SNKys",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "1.7M",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "tFrpQ",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "1.6M in / 512.5k out",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "fpLWU",
+              "name": "tile CACHE READS",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "IpFCP",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "CACHE READS",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "oxRuc",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "0",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "I1yHg",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "0.0% of tokens in",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "IBWhQ",
+          "name": "BY PROVIDER · 14 DAYS",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "ZwCzV",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "BY PROVIDER · 14 DAYS",
+              "lineHeight": 1.6,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "ZmQvA",
+              "name": "rows",
+              "width": "fill_container",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "OA92q",
+                  "name": "provider Claude",
+                  "width": "fill_container",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Lnf7U",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "q6PCPs",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "c7VTtE",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "Claude",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "f1CJK7",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "Opus 5",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "xGo5I",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "1.0M",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "DX8nK",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "500.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "wY398",
+                      "name": "cost",
+                      "fill": "$status-running",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "$2.00",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "jzJxK",
+                  "name": "provider OpenCode",
+                  "width": "fill_container",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "k0FdsK",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "X5hxQ1",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "OdeeV",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "OpenCode",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "qRHLD",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "mystery-coder-1",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "kTnh1",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "600.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ZMaG4",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "12.5k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Y7Ve6",
+                      "name": "cost",
+                      "fill": "$text-muted",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "unknown",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WvjNo",
+                  "x": 0,
+                  "y": 64,
+                  "name": "provider Gemini",
+                  "enabled": false,
+                  "width": "fill_container(558)",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "BonD9",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "grCyL",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "VW74p",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "Gemini",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "c4Gib8",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "gemini-3-pro",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "Od5YH",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "1.2M",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "EX8Zk",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "96.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "e3dEUS",
+                      "name": "cost",
+                      "fill": "$status-running",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "$3.30",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "BfQen",
+          "name": "state",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 1100,
+          "content": "A cost Tars cannot price is never $0.00 (BAC-906 line 9). A tile, a bar, a provider or a budget row whose tokens include a model with no price says unknown when nothing of it is priced, and ≥ before the sum when part of it is: at least that much. The tile says why under it. Priced as before otherwise.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 10.5,
+          "fontWeight": "normal"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "l4jR9z",
+      "x": 1540,
+      "y": 21071,
+      "name": "Usage · a price not known · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 1240,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "x5inao",
+          "name": "t",
+          "fill": "$text-primary",
+          "content": "Usage · a price not known · light",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "text",
+          "id": "ikDnd",
+          "name": "state",
+          "fill": "$text-muted",
+          "content": "14 days: Claude priced ($2.00 three days ago), OpenCode on a model with no price (today): the total is at least $2.00, today is unknown",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 10.5,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "RKyCZ",
+          "name": "metrics",
+          "width": "fill_container",
+          "gap": 8,
+          "children": [
+            {
+              "type": "frame",
+              "id": "D4fMZr",
+              "name": "tile TOTAL COST",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "z9GsRI",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TOTAL COST",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "R31hj",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "≥ $2.00",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "uymyD",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "a model has no price",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "p24c2W",
+              "name": "tile TODAY",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "lomDs",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TODAY",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "VQ6sP",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "unknown",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "SwWei",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "a model has no price",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "dZoWk",
+              "name": "tile TOTAL TOKENS",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "b8orT2",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "TOTAL TOKENS",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "d5FHZP",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "1.7M",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "rkIM7",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "1.6M in / 512.5k out",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "BSDuy",
+              "name": "tile CACHE READS",
+              "width": "fill_container",
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 8,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "text",
+                  "id": "mn1UH",
+                  "name": "caption",
+                  "fill": "$text-secondary",
+                  "content": "CACHE READS",
+                  "lineHeight": 1.6,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 10,
+                  "fontWeight": "normal",
+                  "letterSpacing": 0.8
+                },
+                {
+                  "type": "text",
+                  "id": "bj0hF",
+                  "name": "value",
+                  "fill": "$text-primary",
+                  "content": "0",
+                  "lineHeight": 1,
+                  "fontFamily": "$font-display",
+                  "fontSize": 28,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "text",
+                  "id": "JuIOZ",
+                  "name": "sub",
+                  "fill": "$text-secondary",
+                  "content": "0.0% of tokens in",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-mono",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "Y9gk7",
+          "name": "BY PROVIDER · 12 MONTHS",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 8,
+          "padding": 12,
+          "children": [
+            {
+              "type": "text",
+              "id": "dvGuU",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "BY PROVIDER · 12 MONTHS",
+              "lineHeight": 1.6,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "g8cHaD",
+              "name": "rows",
+              "width": "fill_container",
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "dW6yU",
+                  "name": "provider Claude",
+                  "width": "fill_container",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "vQJgf",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "I0m7IR",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "b8fyyW",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "Claude",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "tLS3r",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "Opus 5",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "CLIFK",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "1.0M",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "iH4Zf",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "500.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "PJIj0",
+                      "name": "cost",
+                      "fill": "$status-running",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "$2.00",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "N2BJUH",
+                  "name": "provider OpenCode",
+                  "width": "fill_container",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wkgoO",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "A8LIDZ",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "H1Ahk",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "OpenCode",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "L4k9fL",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "mystery-coder-1",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "f8ZcH6",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "600.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "MTiML",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "12.5k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qIYM0",
+                      "name": "cost",
+                      "fill": "$text-muted",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "unknown",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "RbxzI",
+                  "x": 0,
+                  "y": 64,
+                  "name": "provider Gemini",
+                  "enabled": false,
+                  "width": "fill_container(558)",
+                  "height": 32,
+                  "gap": 12,
+                  "padding": [
+                    0,
+                    4
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "mKKmV",
+                      "name": "who",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "zSJzB",
+                          "name": "icon",
+                          "fill": "$text-muted",
+                          "width": 12,
+                          "height": 12
+                        },
+                        {
+                          "type": "text",
+                          "id": "hC5kL",
+                          "name": "name",
+                          "fill": "$text-primary",
+                          "content": "Gemini",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "ne5SU",
+                      "name": "models",
+                      "fill": "$text-secondary",
+                      "content": "gemini-3-pro",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "EdS8Y",
+                      "name": "in",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "2.4M",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "c4mCuK",
+                      "name": "out",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 52,
+                      "content": "190.0k",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UlYz3",
+                      "name": "cost",
+                      "fill": "$status-running",
+                      "textGrowth": "fixed-width",
+                      "width": 76,
+                      "content": "$8.10",
+                      "lineHeight": 1.4,
+                      "textAlign": "right",
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "v0x2I",
+          "name": "state",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 1100,
+          "content": "A cost Tars cannot price is never $0.00 (BAC-906 line 9). A tile, a bar, a provider or a budget row whose tokens include a model with no price says unknown when nothing of it is priced, and ≥ before the sum when part of it is: at least that much. The tile says why under it. Priced as before otherwise.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 10.5,
+          "fontWeight": "normal"
+        }
+      ]
     }
   ],
   "themes": {
