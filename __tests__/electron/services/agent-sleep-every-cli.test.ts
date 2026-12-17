@@ -27,6 +27,10 @@ import type { AgentStatus } from '../../../electron/types';
  * 7. Something that is not a session id reaches pi's command line.
  * 8. A restart's fork (agent-restart.ts) continues the session under its own id, which the restart has just made a
  *    tombstone: every post of it refused, the agent never seen again.
+ * 9. (measured on the VM, 17/12: codex-cli 0.163.0 and qwen-code 0.25.2 installed by npm) The CLI found is the node
+ *    that starts the real one, and the real one under it reads as a tool at work, so every pass says `busy` and the
+ *    agent never sleeps: codex's node wrapper starts its native binary; Qwen Code relaunches itself in a second node
+ *    (its cli.js) with more memory. A tool at work under the real CLI must still keep it awake.
  */
 
 const SHELL = 7100;
@@ -70,6 +74,41 @@ describe('a Qwen Code agent (BAC-887)', () => {
     expect(sleepRefusal(facts({ procs: tree('node /usr/local/bin/qwen') }))).toBe('no-process-table');
     expect(sleepRefusal(facts({ binary: 'qwen', procs: tree('/usr/local/bin/claude --resume ' + ID) }))).toBe('no-process-table');
     expect(cliProcess(SHELL, tree('node /usr/local/bin/qwen'), 'claude')).toBeUndefined();
+  });
+});
+
+describe('a CLI that npm starts through node (measured on the VM, 17/12)', () => {
+  const N = '/srv/run/cli';
+  const MCP = (ppid: number): Proc => ({ pid: ppid + 50, ppid, stat: 'S', age: 2900, command: 'node /opt/Tars/resources/mcp-orchestrator/dist/bundle.js' });
+  // As ps printed them, the paths shortened: the terminal's shell, then what it started.
+  const codexTree = (...under: Proc[]): Proc[] => [
+    { pid: SHELL, ppid: 1, stat: 'S', age: 3000, command: '/bin/bash -l' },
+    { pid: 1951, ppid: SHELL, stat: 'Ssl+', age: 15, command: `node ${N}/codex/node_modules/.bin/codex` },
+    { pid: 1958, ppid: 1951, stat: 'Sl+', age: 14, command: `${N}/codex/node_modules/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin/codex` },
+    MCP(1958),
+    ...under,
+  ];
+  const qwenTree = (...under: Proc[]): Proc[] => [
+    { pid: SHELL, ppid: 1, stat: 'S', age: 3000, command: '/bin/bash -l' },
+    { pid: 2025, ppid: SHELL, stat: 'Ssl+', age: 15, command: `node ${N}/qwen/node_modules/.bin/qwen` },
+    { pid: 2053, ppid: 2025, stat: 'Ssl', age: 10, command: `/opt/node/22/bin/node ${N}/qwen/node_modules/@qwen-code/qwen-code/cli.js` },
+    MCP(2053),
+    ...under,
+  ];
+
+  it('9. codex: the native codex under its node is the CLI, not a tool at work; a tool under it still is', () => {
+    expect(cliProcess(SHELL, codexTree(), 'codex')?.pid).toBe(1958);
+    expect(sleepRefusal(facts({ binary: 'codex', procs: codexTree() }))).toBeNull();
+    expect(sleepRefusal(facts({ binary: 'codex', procs: codexTree({ pid: 1990, ppid: 1958, stat: 'S', age: 5, command: '/bin/bash -c npm test' }) }))).toBe('busy');
+  });
+
+  it('9. Qwen Code: the node it relaunches itself in is the CLI, not a tool at work; a tool under it still is', () => {
+    expect(cliProcess(SHELL, qwenTree(), 'qwen')?.pid).toBe(2053);
+    expect(sleepRefusal(facts({ binary: 'qwen', procs: qwenTree() }))).toBeNull();
+    expect(sleepRefusal(facts({ binary: 'qwen', procs: qwenTree({ pid: 2072, ppid: 2053, stat: 'Sl', age: 9, command: 'npm install' }) }))).toBe('busy');
+    // A node a qwen starts that is not Qwen Code is a tool at work.
+    const other: Proc[] = [...qwenTree().slice(0, 2), { pid: 2060, ppid: 2025, stat: 'S', age: 5, command: '/opt/node/22/bin/node /p/build.js' }];
+    expect(sleepRefusal(facts({ binary: 'qwen', procs: other }))).toBe('busy');
   });
 });
 
