@@ -36,6 +36,7 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { renameReplacingSync } from '../platform/rename-replacing';
 import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
+import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop } from './agent-stop';
@@ -1252,7 +1253,11 @@ export async function launchIntoTerminal(
   // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
   const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
   const type = () => {
-    if (claudeBinary) ensureProjectTrusted(start.cwd);
+    if (claudeBinary) {
+      ensureProjectTrusted(start.cwd);
+      // And in the folder of the account its terminal started on, which its claude reads instead (the Audit's M1).
+      trustAgainInAccount(agent, start.cwd);
+    }
     writeProgrammaticInput(ptyProcess, start.typedLine);
   };
   if (opts.delayMs) {
