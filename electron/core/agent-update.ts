@@ -337,8 +337,10 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
 /**
  * The model an agent moved to `provider` starts on when the move names none: an endpoint's model stays (the model is
  * the endpoint's, checked against its list by validateEndpointChoice), as does one the new CLI lists, and an agy
- * account runs; any other is dropped (null), and the new CLI starts on its own. Kept, Claude Code's `opus` was handed
- * to codex as `--model 'opus'`, which failed the first turn and the task that waited (BAC-906 line 11).
+ * account runs; any other is dropped (null), and the new CLI starts on its own. Kept whatever it is, Claude Code's
+ * `opus` would reach codex as `--model 'opus'` and fail its first turn; dropped whatever it is, as update_agent's route
+ * did, a model the new CLI runs was lost, and a move between two harnesses of an endpoint was refused, the endpoint
+ * listing no model "" (BAC-906 line 11).
  */
 function modelAfterMove(agent: AgentStatus, provider: AgentProvider, endpointId: string | undefined): string | null {
   const model = agent.model;
