@@ -17,6 +17,8 @@ import { closedModel, requestDecision, type TraceGateInput } from '../../electro
  * 6. The rule by name misses closed models: Bedrock names (`us.anthropic.claude-...`), `chatgpt-4o-latest`,
  *    `azure-gpt-5`, `grok-4`, `openrouter/auto`; or it now refuses open ones: deepseek, qwen, glm, gemma, kimi,
  *    llama, mistral.
+ *    (The Audit's M3 on #932, 17/12, before its fix.) Or a vendor prefix joined with a dot (`xai.grok-…`,
+ *    `google.gemini-…`), or OpenAI's `codex-mini-latest`, passes; or `grokky` and `codestral` are closed.
  */
 
 const session: TraceGateInput = {
@@ -56,10 +58,12 @@ describe('each request of a traced session', () => {
   });
 
   it('6. the closed models the rule by name missed, and the open ones it must leave', () => {
-    for (const m of ['us.anthropic.claude-3-5-sonnet-20240620-v1:0', 'anthropic.claude-v2', 'chatgpt-4o-latest', 'azure-gpt-5', 'grok-4', 'xai/grok-3-mini', 'openrouter/auto']) {
+    for (const m of ['us.anthropic.claude-3-5-sonnet-20240620-v1:0', 'anthropic.claude-v2', 'chatgpt-4o-latest', 'azure-gpt-5', 'grok-4', 'xai/grok-3-mini', 'openrouter/auto',
+      'bedrock/us.anthropic.claude-3-7-sonnet-20250219-v1:0', 'xai.grok-4', 'google.gemini-2.5-pro', 'codex-mini-latest']) {
       expect(closedModel(m), m).toBe(true);
     }
-    for (const m of ['deepseek-v4-flash', 'DeepSeek-V4.1-Flash-1214', 'qwen3-coder-480b', 'glm-4.6', 'gemma-3-27b', 'kimi-k2', 'llama-3.3-70b', 'mistral-large', 'open-coder-1']) {
+    for (const m of ['deepseek-v4-flash', 'DeepSeek-V4.1-Flash-1214', 'qwen3-coder-480b', 'glm-4.6', 'gemma-3-27b', 'kimi-k2', 'llama-3.3-70b', 'mistral-large', 'open-coder-1',
+      'grokky-7b', 'codestral-22b', 'mistral/codestral-latest']) {
       expect(closedModel(m), m).toBe(false);
     }
   });
