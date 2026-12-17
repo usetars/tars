@@ -27,7 +27,7 @@ export function AgentPermissionDecisions({ agentId }: { agentId: string }) {
         return (
           <div key={entry.id} data-permission-decision={entry.id} className="px-[13px] py-[9px] border-b border-border flex flex-col gap-0.5">
             <div className="flex items-center gap-2">
-              <span className={`font-mono text-[11px] ${WORD_TONE[l.word]}`}>{l.word}</span>
+              <span className={`font-mono text-[11px] ${l.late ? 'text-status-waiting' : WORD_TONE[l.word]}`}>{l.word}</span>
               <span className="ml-auto font-mono text-[10.5px] text-muted-foreground text-right">{l.at}</span>
             </div>
             <p className="font-mono text-[11px] text-foreground truncate" title={l.what}>{l.what}</p>
@@ -68,7 +68,7 @@ export function ProjectPermissionDecisions({ agentIds }: { agentIds: string[] })
         return (
           <div key={entry.id} data-permission-decision={entry.id} className="px-4 py-[9px] border-t border-border flex flex-col gap-[3px]">
             <div className="flex items-center gap-2 min-w-0">
-              <span className={`font-mono text-[10.5px] ${WORD_TONE[l.word]}`}>{l.word}</span>
+              <span className={`font-mono text-[10.5px] ${l.late ? 'text-status-waiting' : WORD_TONE[l.word]}`}>{l.word}</span>
               <span className="min-w-0 truncate text-[11.5px] text-foreground">{`${flat(entry.agentName) || 'an agent'} · ${flat(entry.tool)}`}</span>
               <span className="ml-auto shrink-0 font-mono text-[10.5px] text-muted-foreground text-right">{l.at}</span>
             </div>
