@@ -1367,6 +1367,7 @@ reports):
 | Qwen Code 0.25.2 | An inbox per session, its address and token in a record under `~/.qwen/sessions`, and send_message behind its tool search | Yes | Turns cross-session messaging off in the settings file of Tars's it runs with | The worker's record still names it. An administrator's own value stands over Tars's |
 | opencode 1.19.6 | A local server only when asked (`--port`, `serve`, `attach`) | No | Nothing to turn off: Tars passes none of them | |
 | Pi 1.5.2 | Nothing (its RPC mode is a process of its own) | No | Nothing | |
+| Kilo CLI 7.9.0 (2.1.0, read in its bundle, not measured this way) | Its TUI joins a running `kilo daemon`, whose process runs the session's tools; a board and an agent manager between kilo agents; `kilo remote` relays sessions through Kilo's service | The daemon, if the user started one; the board and the manager, as tools | Every agent: `KILO_NO_DAEMON=1`, the board and the agent manager denied (`KILO_PERMISSION`), the session ingest and the share off; never `serve`, `attach` or `remote` | A plugin or a config a repository holds (`.kilo/`, `kilo.json`) is loaded with no question: kilo has no trust step, so a project's own plugin runs with the agent's environment, its token in it |
 | Gemini CLI 0.71 | Nothing at start (its ACP mode is a process of its own) | No | Nothing | Measured before sign-in only |
 | Grok 1.0.92 | Nothing at start; its dashboard and its shared daemon are the user's own choice in its config | No | Nothing | A user who turns the shared daemon on shares it between grok sessions |
 | Amp | Nothing local; its sessions meet through Amp's own servers | No | Nothing Tars can reach | Measured before sign-in only |
@@ -1708,7 +1709,7 @@ reported.
 
 ## 14. Inference endpoints and traces
 
-Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
+Written with the code (19/11/2026). An agent running codex, pi, qwen-code, opencode or kilo (2.1.0) can run on an
 OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host. Its sessions can be kept as
 traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
 
