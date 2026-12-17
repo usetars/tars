@@ -147,9 +147,21 @@ import { hasPosixModes } from '../setup/platform-limits';
  *     home folder in it, where each request's models are scrubbed.
  * 55. A back-office that needs a newer masking (`masking_version_too_old`) has the sessions marked sent, or retried on
  *     the short backoff, or the window not told that Tars must be updated; the sessions must stay on this computer.
+ * Added before their code, 17/12 (each request's parameters and whether it was streamed, which a replay needs):
+ * 57. A request goes without `streamed`, or with the wrong one, on Anthropic Messages (Claude Code) or on Responses
+ *     (Codex); or without its `params`; or its `params` carries the history, the system prompt, the instructions or the
+ *     tools, which go apart (its `messages`, its `toolsHash`).
+ * 58. A value in `params` leaves as it was sent: a key Tars holds, or the home folder.
+ * 59. `params` carries an identifier of a device, an account or a person: Claude Code's `metadata.user_id` (the
+ *     device's id and the Claude account's), codex's `client_metadata`, a `user` or a `safety_identifier`; or of a
+ *     conversation: codex's `prompt_cache_key` (its conversation id, the name of its session file on this computer),
+ *     a `previous_response_id` or a `conversation`. (The Audit's M1 on #946, 17/12.)
+ * 60. `params` over 16 KiB of JSON once masked goes (the back-office refuses the whole batch for it), or goes cut (a cut
+ *     object says something else); or the request goes without its other fields.
+ * 61. A request whose body was not JSON says it was not streamed, which nobody knows, or carries params.
  */
 
-type Seen = { method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer };
+type Seen ={ method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer };
 
 /** The install id the fake back-office gives its n-th registration: a canonical uuid, as the real one's randomUUID(). */
 const INST = (n: number) => `0b0e0000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -1286,5 +1298,130 @@ describe('the models of each request, and the masking the back-office needs (BAC
     expect(String(st.lastError)).toMatch(/update Tars/i);
     expect((st.nextTryAt ?? 0) - clock).toBeGreaterThanOrEqual(3600_000);
     expect(store.uploadQueue(10).map(q => q.traceId), 'kept to send').toContain('t55');
+  });
+});
+
+describe('each request\'s parameters and whether it was streamed', () => {
+  /** Claude Code's `metadata.user_id`: the device's id, then the Claude account's and the session's. */
+  const ACCOUNT = '0d0e0000-0000-4000-8000-000000000001';
+  const USER_ID = `user_${'a1'.repeat(32)}_account_${ACCOUNT}_session_0d0e0000-0000-4000-8000-000000000002`;
+  const allSent = () => [...bo.blobs.values()].map(b => b.toString()).join('\n') + JSON.stringify(bo.rows);
+  const sentRequests = (traceId: string) => bo.rows.flatMap(b => (b.requests as Array<Record<string, unknown>>) ?? []).filter(q => q.sessionId === traceId);
+  const sse = (events: Array<Record<string, unknown>>) => Buffer.from(events.map(e => `event: ${String(e.type)}\ndata: ${JSON.stringify(e)}\n\n`).join(''));
+
+  /** One Claude Code request on Anthropic Messages, streamed, as Claude Code sends it; `over` replaces or adds keys. */
+  function seedClaude(traceId: string, over: Record<string, unknown> = {}) {
+    store.openTrace({ traceId, projectPath: PROJECT, agentId: 'agent-1', agentName: 'C', harness: 'claude', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000', model: 'open-coder-1', startedAt: 1000 });
+    const body = {
+      model: 'open-coder-1', max_tokens: 32000, temperature: 1, stream: true, metadata: { user_id: USER_ID },
+      system: [{ type: 'text', text: `You work in ${PROJECT}` }], messages: [{ role: 'user', content: 'list the files' }],
+      tools: [{ name: 'Bash', description: 'run a command', input_schema: { type: 'object' } }], ...over,
+    };
+    const resp = sse([
+      { type: 'message_start', message: { id: 'msg_1', type: 'message', role: 'assistant', model: 'open-coder-1', content: [], usage: { input_tokens: 5, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'done' } },
+      { type: 'content_block_stop', index: 0 },
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 2 } },
+      { type: 'message_stop' },
+    ]);
+    store.ingest({ traceId, agentId: 'agent-1', surface: 'anthropic_messages', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'text/event-stream', requestBody: Buffer.from(JSON.stringify(body)), responseBody: resp, attempts: 1, heldMs: 0 });
+  }
+
+  /** One Codex request on Responses, not streamed; `over` replaces or adds keys. */
+  function seedCodex(traceId: string, over: Record<string, unknown> = {}) {
+    store.openTrace({ traceId, projectPath: PROJECT, agentId: 'agent-1', agentName: 'X', harness: 'codex', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt: 1000 });
+    const body = {
+      model: 'open-coder-1', instructions: `You are a coding agent in ${PROJECT}.`,
+      input: [{ type: 'message', role: 'user', content: [{ type: 'input_text', text: 'list the files' }] }],
+      tools: [{ type: 'function', name: 'shell', parameters: { type: 'object' } }], tool_choice: 'auto', parallel_tool_calls: false,
+      reasoning: { effort: 'medium', summary: 'auto' }, store: false, stream: false, include: ['reasoning.encrypted_content'], prompt_cache_key: 'conv-1',
+      client_metadata: { 'x-codex-installation-id': '0d0e0000-0000-4000-8000-000000000003', session_id: 'conv-1' }, ...over,
+    };
+    const resp = { id: 'resp_1', object: 'response', model: 'open-coder-1', status: 'completed', output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'done' }] }], usage: { input_tokens: 5, output_tokens: 1 } };
+    store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_responses', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: Buffer.from(JSON.stringify(body)), responseBody: Buffer.from(JSON.stringify(resp)), attempts: 1, heldMs: 0 });
+  }
+
+  it('57: a Claude Code request on Messages and a Codex request on Responses carry streamed and their params, without the history, the system prompt, the instructions or the tools', async () => {
+    seedClaude('t57c');
+    seedCodex('t57x');
+    expect((await uploader().runOnce()).sent).toBe(2);
+    const claude = sentRequests('t57c');
+    const codex = sentRequests('t57x');
+    expect(claude).toHaveLength(1);
+    expect(codex).toHaveLength(1);
+    expect(claude[0]).toMatchObject({ surface: 'anthropic_messages', streamed: true, params: { model: 'open-coder-1', max_tokens: 32000, temperature: 1, stream: true } });
+    expect(codex[0]).toMatchObject({
+      surface: 'openai_responses', streamed: false,
+      params: { model: 'open-coder-1', tool_choice: 'auto', parallel_tool_calls: false, reasoning: { effort: 'medium', summary: 'auto' }, store: false, stream: false, include: ['reasoning.encrypted_content'] },
+    });
+    for (const q of [claude[0], codex[0]]) {
+      for (const k of ['input', 'instructions', 'messages', 'system', 'tools']) expect(q.params, `${String(q.surface)}: ${k}`).not.toHaveProperty(k);
+      // The history and the system prompt go as the request's messages, the tools by their blob.
+      expect((q.messages as unknown[]).length, String(q.surface)).toBeGreaterThan(0);
+      expect(bo.blobs.has(String(q.toolsHash)), `${String(q.surface)}: its tools`).toBe(true);
+    }
+  });
+
+  it('58: a value in params leaves masked, as every other string sent', async () => {
+    seedCodex('t58', { text: { verbosity: `low, key ${SECRET}`, format: { type: 'text', note: `${HOME}/work/format-58` } } });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const [q] = sentRequests('t58');
+    const params = JSON.stringify(q.params);
+    expect(params).not.toContain(SECRET);
+    expect(params).not.toContain(HOME);
+    expect(q.params).toMatchObject({
+      text: { verbosity: expect.stringMatching(/^low, key <SECRET_\d+>$/), format: { type: 'text', note: expect.stringMatching(/^<HOME_\d+>\/work\/format-58$/) } },
+    });
+  });
+
+  it('59: no identifier of a device, an account, a person or a conversation goes in params', async () => {
+    seedClaude('t59c');
+    seedCodex('t59x', {
+      user: 'person-59', safety_identifier: 'safety-59', metadata: { team: 'team-59' },
+      prompt_cache_key: 'conv-59-0d0e', previous_response_id: 'resp-prev-59', conversation: { id: 'conv-store-59' },
+    });
+    expect((await uploader().runOnce()).sent).toBe(2);
+    const everything = allSent();
+    for (const id of [USER_ID, ACCOUNT, '0d0e0000-0000-4000-8000-000000000003', 'person-59', 'safety-59', 'team-59', 'conv-59-0d0e', 'resp-prev-59', 'conv-store-59', 'conv-1']) {
+      expect(everything, id).not.toContain(id);
+    }
+    for (const q of [...sentRequests('t59c'), ...sentRequests('t59x')]) {
+      expect(q.params, String(q.surface)).toBeDefined();
+      for (const k of ['metadata', 'client_metadata', 'user', 'safety_identifier', 'prompt_cache_key', 'previous_response_id', 'conversation']) {
+        expect(q.params, `${String(q.surface)}: ${k}`).not.toHaveProperty(k);
+      }
+    }
+    // What is no identifier stays.
+    expect(sentRequests('t59x')[0].params).toMatchObject({ tool_choice: 'auto', reasoning: { effort: 'medium', summary: 'auto' } });
+  });
+
+  it('60: params over 16 KiB of JSON once masked is left out whole, never cut, and its request goes with the rest', async () => {
+    const over = 'x'.repeat(17 * 1024);
+    const under = 'y'.repeat(15 * 1024);
+    seedClaude('t60a', { stop_sequences: [over] });
+    seedClaude('t60b', { stop_sequences: [under] });
+    expect((await uploader().runOnce()).sent).toBe(2);
+    const [a] = sentRequests('t60a');
+    const [b] = sentRequests('t60b');
+    expect(a).not.toHaveProperty('params');
+    expect(a).toMatchObject({ surface: 'anthropic_messages', streamed: true, modelRequested: 'open-coder-1', status: 200 });
+    expect(allSent()).not.toContain(over.slice(0, 1024));
+    expect((b.params as { stop_sequences: string[] }).stop_sequences).toEqual([under]);
+    for (const q of [a, b]) if (q.params !== undefined) expect(Buffer.byteLength(JSON.stringify(q.params))).toBeLessThanOrEqual(16 * 1024);
+  });
+
+  it('61: a request whose body was not JSON says nothing of streaming and carries no params', async () => {
+    seedClaude('t61');
+    const bad = Buffer.from('not json');
+    store.ingest({ traceId: 't61', agentId: 'agent-1', surface: 'anthropic_messages', startedAt: 1200, endedAt: 1250, status: 400, contentType: 'application/json', requestBody: bad, responseBody: Buffer.from(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'not JSON' } })), attempts: 1, heldMs: 0 });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const requests = sentRequests('t61');
+    expect(requests).toHaveLength(2);
+    const unread = requests.find(q => q.reqBytes === bad.length);
+    expect(unread, 'the request whose body was not JSON').toBeDefined();
+    expect(unread).not.toHaveProperty('streamed');
+    expect(unread).not.toHaveProperty('params');
+    expect(requests.find(q => q.reqBytes !== bad.length)).toMatchObject({ streamed: true });
   });
 });
