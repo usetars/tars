@@ -16,7 +16,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Written before the code. How it can fail (on #932's own head, the page says « offline: the back-office was not
  * reached (…) »):
- * 1. the upload's line says offline or failed, or in the error's tone, rather than main's own sentence as a wait;
+ * 1. the upload's line says offline or failed, or in the error's tone, rather than main's own sentence as a wait
+ *    (#946's: « The trace address cannot be reached (…). Tars keeps the sessions and tries again later. »);
  * 2. its next try is not said;
  * 3. sharing reads off;
  * 4. an uncaught error in the page.
@@ -88,7 +89,7 @@ test('upload says a trace server not there yet as a wait, in main\'s words, with
 
     // 1 to 3: main's sentence, as a wait, with its next try; sharing still on.
     const line = page.locator('[data-upload-status]');
-    await expect(line).toContainText('No trace server answers at this address yet', { timeout: 30_000 });
+    await expect(line).toContainText('The trace address cannot be reached (', { timeout: 30_000 });
     values.line = (await line.innerText()).trim();
     expect(values.line).not.toMatch(/offline|failed/i);
     expect(values.line).toMatch(/· next try \d\d:\d\d$/);
@@ -99,7 +100,7 @@ test('upload says a trace server not there yet as a wait, in main\'s words, with
     // Light, as its copy of the frame draws it.
     await page.evaluate(() => localStorage.setItem('tars-theme', 'light'));
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-upload-status]')).toContainText('No trace server answers at this address yet', { timeout: 60_000 });
+    await expect(page.locator('[data-upload-status]')).toContainText('The trace address cannot be reached (', { timeout: 60_000 });
     await stepShot(page, '02-light');
 
     values.requests = requests;
