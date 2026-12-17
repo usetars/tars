@@ -1095,6 +1095,20 @@ export class TraceStore {
   }
 
   /**
+   * Each request of a session whose body was read as JSON, by its id: whether it asked for a stream, and its parameters
+   * as ingest kept them (the body but its history, system prompt and tools, installation ids taken out). A request
+   * whose body was not JSON is not in it: nobody knows whether it streamed.
+   */
+  requestParams(traceId: string): Map<string, { streamed: boolean; params: Record<string, unknown> }> {
+    const out = new Map<string, { streamed: boolean; params: Record<string, unknown> }>();
+    for (const r of this.db.prepare('SELECT request_id, streamed, params_json FROM requests WHERE trace_id = ? AND params_json IS NOT NULL').all(traceId) as Row[]) {
+      const params = jsonOf<unknown>(r.params_json);
+      if (params && typeof params === 'object' && !Array.isArray(params)) out.set(String(r.request_id), { streamed: r.streamed === 1, params: params as Record<string, unknown> });
+    }
+    return out;
+  }
+
+  /**
    * Whether this exchange is a side request of its session (a title, a memory call: the export's own mark), read as
    * ingest reads it: its answer never enters the session's own history (BAC-877: a side request a closed model served is
    * left out alone, where a main one stops the session's recording).

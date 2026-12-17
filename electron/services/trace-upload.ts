@@ -292,6 +292,29 @@ function withoutReports(outcome: unknown): unknown {
 /** The back office's ceiling for a session's outcome, in bytes of its JSON: it refuses the whole batch past it. */
 export const OUTCOME_MAX_BYTES = 16 * 1024;
 
+/** The back office's ceiling for a request's params, in bytes of its JSON: it refuses the whole batch past it. */
+export const PARAMS_MAX_BYTES = 16 * 1024;
+
+/**
+ * The keys of a request body that never go in its params: its history, system prompt, instructions and tools, which go
+ * apart (its messages, its toolsHash), and the identifiers of a device, an account or a person, which the masking does
+ * not know: Claude Code's `metadata` (its `user_id` holds the device's id and the Claude account's), codex's
+ * `client_metadata` (its session and turn), a client's `user` and `safety_identifier` (the person it acts for).
+ */
+const PARAMS_LEFT_OUT = new Set(['input', 'instructions', 'messages', 'system', 'tools', 'metadata', 'client_metadata', 'user', 'safety_identifier']);
+
+/**
+ * A request's params as they go up: its body's other keys, scrubbed, or none when their scrubbed JSON is over
+ * PARAMS_MAX_BYTES (left out whole, never cut: a cut object says something else). Measured as outcomeWithin measures,
+ * with `trial`, so a params left out takes no number and no count of the session's.
+ */
+function paramsWithin(params: Record<string, unknown>, trial: (v: unknown) => unknown, scrub: (v: unknown) => unknown): Record<string, unknown> | undefined {
+  const kept: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) if (!PARAMS_LEFT_OUT.has(k)) kept[k] = v;
+  if (Buffer.byteLength(JSON.stringify(trial(kept))) > PARAMS_MAX_BYTES) return undefined;
+  return scrub(kept) as Record<string, unknown>;
+}
+
 /**
  * The outcome as it goes up, scrubbed, within OUTCOME_MAX_BYTES (the Audit's I-1 on #689). The store keeps it within
  * its 12 KiB budget unscrubbed (refreshGates), but the scrub can grow it after that: a placeholder can be longer than
@@ -919,7 +942,12 @@ export class TraceUploader {
       list.push(l);
       links.set(l.request_id, list);
     }
+    // Each request's params and whether it asked for a stream, for one whose body was read as JSON.
+    const read = this.deps.store.requestParams(traceId);
+    const trialParams = (v: unknown) => scrubValue(v, ctx, {}, maskSessionFrom(maskSessionRows(mask)));
     const requests = doc.requests.map((r, i) => {
+      const wire = read.get(String(r.request_id));
+      const params = wire ? paramsWithin(wire.params, trialParams, scrub) : undefined;
       const system = r.system_hash ? remote.get(String(r.system_hash)) : undefined;
       const tools = r.tools_hash ? remote.get(String(r.tools_hash)) : undefined;
       const own = (links.get(String(r.request_id)) ?? []).sort((a, b) => a.position - b.position);
@@ -938,6 +966,8 @@ export class TraceUploader {
         // What the request asked for and what served it, scrubbed as a string (a model named by its path holds a home).
         modelRequested: r.model_requested ? String(scrub(String(r.model_requested))) : undefined,
         modelServed: r.model_served ? String(scrub(String(r.model_served))) : undefined,
+        ...(wire ? { streamed: wire.streamed } : {}),
+        ...(params ? { params } : {}),
         finishReason: opt(r.finish_reason as string), reqBytes: Number(r.req_bytes), respBytes: Number(r.resp_bytes), messages,
         liveSessions: opt(r.live_sessions as number), rttMs: opt(r.rtt_ms as number), clockOffsetMs: opt(r.clock_offset_ms as number),
         queueMs: opt(r.queue_ms as number), upstreamMs: opt(r.upstream_ms as number), contextReset: opt(r.context_reset as Record<string, unknown>),
