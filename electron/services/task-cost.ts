@@ -185,7 +185,7 @@ function ownStart(task: TaskRecord): number {
 async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise<Map<string, TaskCost>> {
   const homeDir = opts.homeDir ?? os.homedir();
   // codex's own folder: CODEX_HOME where it is set, as Tars hands it to the codex it starts; under a given home, its .codex.
-  const codexDir = opts.homeDir ? codexHome({}, opts.homeDir) : codexHome();
+  const codexDir = opts.homeDir ? path.join(opts.homeDir, '.codex') : codexHome();
   const out = new Map<string, TaskCost>();
 
   // Each session's tasks, in the order they started.
@@ -361,12 +361,14 @@ export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {
 export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCost>): UsageEntry[] {
   const out: UsageEntry[] = [];
   for (const task of ownTranscriptTasks(tasks)) {
+    const provider = task.provider;
     const cost = costs.get(task.id);
+    if (!provider) continue;
     if (!cost?.tokens) continue;
     for (const [model, t] of Object.entries(cost.tokensByModel)) {
       const priced = Object.prototype.hasOwnProperty.call(cost.byModel, model);
       out.push({
-        ts: new Date(task.startedAt).toISOString(), agentId: task.agentId, provider: task.provider,
+        ts: new Date(task.startedAt).toISOString(), agentId: task.agentId, provider,
         ...(model ? { model } : {}),
         inputTokens: t.input, outputTokens: t.output, cachedReadTokens: t.cacheRead, cachedWriteTokens: t.cacheWrite,
         ...(priced ? { costUSD: cost.byModel[model] } : {}),
