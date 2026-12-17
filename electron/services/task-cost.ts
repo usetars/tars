@@ -341,15 +341,15 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 }
 
 /**
- * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code and the
- * Antigravity CLI write their own. A claude task, or an API-key provider's (the claude binary), is in Claude Code's
- * transcripts, which the Usage page reads; an ACP run is in the ledger.
+ * The terminal tasks in no Claude Code transcript and no ledger line: those of every CLI that does not run the claude
+ * binary, as the providers' registry says (`binaryOf`, the provider's binaryName; task-watch.ts hands it, so this file
+ * does not load every provider). A claude task, an API-key provider's and one of a provider id the registry does not
+ * know (Tars runs it on claude) are in Claude Code's transcripts, which the Usage page reads; an ACP run is in the
+ * ledger. 2.1.0 kept a list, codex, Qwen Code and Antigravity, and a gemini or a pi fleet was in no total (2.1.1).
+ * The only ones terminalTaskUsage counts, so the only ones worth pricing for it.
  */
-const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID]);
-
-/** The terminal tasks of those CLIs: the only ones terminalTaskUsage counts, so the only ones worth pricing for it. */
-export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {
-  return tasks.filter((task) => !task.acp && !!task.provider && OWN_TRANSCRIPT_PROVIDERS.has(task.provider));
+export function ownTranscriptTasks(tasks: TaskRecord[], binaryOf: (provider: string) => string): TaskRecord[] {
+  return tasks.filter((task) => !task.acp && !!task.provider && binaryOf(task.provider) !== 'claude');
 }
 
 /**
@@ -358,9 +358,9 @@ export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {
  * known. A model with no known price carries no cost, so its row says its cost is unknown (costKnown), never $0. A task
  * whose tokens are not known is in none.
  */
-export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCost>): UsageEntry[] {
+export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCost>, binaryOf: (provider: string) => string): UsageEntry[] {
   const out: UsageEntry[] = [];
-  for (const task of ownTranscriptTasks(tasks)) {
+  for (const task of ownTranscriptTasks(tasks, binaryOf)) {
     const provider = task.provider;
     const cost = costs.get(task.id);
     if (!provider) continue;
