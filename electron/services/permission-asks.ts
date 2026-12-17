@@ -257,7 +257,8 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
   if (who && answer.decision !== 'ask') {
     const decision = answer.decision;
     const write = (typed?: TypedDelivery) => recordDecision({
-      agentId: entry.agentId, agentName: agent?.name || entry.agentId, cli: entry.cli, tool: entry.tool, subject: entry.subject,
+      // Masked, as permissions.log is (the Audit's L2 on #926): the window shows it, and the lead's question tool has it whole.
+      agentId: entry.agentId, agentName: agent?.name || entry.agentId, cli: entry.cli, tool: entry.tool, subject: redactSecrets(entry.subject),
       fingerprint: entry.fingerprint, decision, by: who,
       ...(answer.reason ? { reason: answer.reason } : {}),
       delivered: typed ? typed.delivered : 'hook',

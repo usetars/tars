@@ -7,6 +7,9 @@ import { ptyProcesses, writeProgrammaticInput, PROGRAMMATIC_SUBMIT_DELAY_MS, typ
 import { agentStatusEmitter, emitAgentStatus } from './agent-events';
 import { sessionStarting, cliLaunchedAt } from '../core/agent-launch';
 import { envelopeValue } from '../utils/envelope-value';
+import { hasOrchestratorPowers } from '../core/agent-role';
+import { levelOf } from '../core/permission-ceiling';
+import { leadsAnswerWorkers } from './lead-answers';
 import { lastInterruptAt, pendingBackgroundWork } from './agent-truth';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
@@ -1006,8 +1009,12 @@ function askedOf(news: News, to: string): string {
     return `${what}, which its lead ${envelopeValue(lead.name || lead.id)} answers, or the person in Tars's window. `
       + 'A message you send it waits until it is answered';
   }
+  // An orchestrator not in bypass is given no question (lead-answers.ts, the Audit's M1 on #926): told why.
+  const me = agents.get(to);
+  const why = me && hasOrchestratorPowers(me) && levelOf(me) !== 'bypass' && leadsAnswerWorkers()
+    ? ' Tars gives a worker\'s questions only to a lead that runs in bypass, and you do not.' : '';
   return `${what}. You cannot answer it, and a message you send it waits until it is answered: only a person can, `
-    + "in Tars's window. If the user may not be at the window, tell them with ask_user";
+    + `in Tars's window.${why} If the user may not be at the window, tell them with ask_user`;
 }
 
 /**

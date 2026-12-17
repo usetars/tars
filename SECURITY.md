@@ -471,10 +471,14 @@ asking anyone (`reports/audit-row7-lead-approves.md`, which lists what the Audit
 only the window answered, and "no API route takes an answer" was this section's rule. What holds now:
 
 - Who. Only the worker's own lead, read from the fleet at each call, never from the request: its project's
-  orchestrator, or the agent that handed it its task when that agent has an orchestrator's powers in the same project.
-  Never another project's agent, never a worker (two workers could hand each other tasks and allow each other's
-  questions), never the worker itself. The caller is the agent its own token names (`resolveCaller`): the shared
-  token, Tars's pass and a gateway's secret name nobody and are refused.
+  orchestrator, or the agent that handed it its task when that agent has an orchestrator's powers in the same project,
+  and in either case only a lead in bypass (the Audit's M1 on #926): a lead in auto, normal or plan would allow for its
+  workers, one call at a time, what its own mode does not let it do, so its workers' questions go to the person, and
+  the note it gets says why. Never another project's agent, never a worker (two workers could hand each other tasks
+  and allow each other's questions), never the worker itself. Never the worker itself, as far as a token goes: a
+  worker that can run `ps -Eww` presents its lead's token (§3), and from then on answers its own questions as its
+  lead. The caller is the agent its own token names (`resolveCaller`): the shared token, Tars's pass and a gateway's
+  secret name nobody and are refused.
 - What. One question, the one held now, named by its fingerprint (the tool and every field, as the window's allow
   names it), allow or deny and nothing else: no "always", no changed input, no other question. A question Tars could
   not receive whole (withheld) may be denied by the lead, never allowed, as from the window.
@@ -482,8 +486,8 @@ only the window answered, and "no API route takes an answer" was this section's 
   into the lead's terminal: the worker's model wrote them, and they could hold a line shaped like Tars's own. The note
   Tars types says only that a worker waits, and which tool reads it.
 - The register. Every allow or deny, the lead's, the person's and the delay's, goes to
-  `~/.tars-private/permission-decisions.jsonl` with who, what, the fingerprint and whether it reached the CLI; the
-  window reads it (`agent:permissionDecisions`). Kept out of `~/.tars`, which every agent is handed, so that no worker
+  `~/.tars-private/permission-decisions.jsonl` with who, what (masked, as `permissions.log` is), the fingerprint and
+  whether it reached the CLI; the window reads it (`agent:permissionDecisions`). Kept out of `~/.tars`, which every agent is handed, so that no worker
   writes a decision nobody made; `~/.tars-private` is not a wall to an agent in bypass (above).
 - The person wins. The window answers as before, and may take a question back from the lead (`agent:keepPermission`),
   after which the lead's answer is refused. Nobody answering, the question is refused at the owner's delay, and the
@@ -493,7 +497,10 @@ only the window answered, and "no API route takes an answer" was this section's 
   the next question, and a write of the file by anything else is taken at the next start only. Off, only the person
   answers. Each switch's write keeps the other's.
 - What it opens. A lead that allows everything turns a worker the owner set to normal or auto into one that acts as in
-  bypass, one question at a time, each written down. A lead can also still put any program in a worker's place
+  bypass, one question at a time, each written down. For codex, whose answer is a key typed into its dialog, the
+  terminal's input is held from the read of the dialog to the last key, and the read waits for a second with no key
+  from the window, so that the dialog read is the one the key reaches (the Audit's M3 on #926); a dialog not whole on
+  the screen (codex shortened it, or its top is past the screen's) is held withheld, refused and never allowed. A lead can also still put any program in a worker's place
   (`update_agent`'s `cliPath`, the Audit's condition 7), which another change closes. Which CLIs give Tars their
   questions, and how the answer goes back (the state mod's hook, Qwen Code's PermissionRequest hook, or a key typed at
   a CLI's dialog after its screen is read again), is in SPECS.md.

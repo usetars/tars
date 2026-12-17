@@ -74,6 +74,7 @@ import {
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
+  holdForAnswer,
 } from './core/pty-manager';
 import { askDialogOnly, createOwnerAnswers, transcriptFileOf } from './services/owner-answers';
 import { ownerWords } from './services/owner-words';
@@ -1095,6 +1096,8 @@ app.whenReady().then(async () => {
       if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
     },
     drop: (agentId) => dropPermissionAsks(agentId),
+    // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
+    holdInput: (pty) => holdForAnswer(pty),
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days
   // and 20 GB in all (services/agent-tmp.ts). A development run may bring the

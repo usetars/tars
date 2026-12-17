@@ -1,6 +1,6 @@
 import { createHash } from 'crypto';
 import type { IPty } from 'node-pty';
-import { codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
+import { codexDialogCut, codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
 import type { AgentWaitingOn } from '../types';
 import type { HoldOptions, TypedDelivery } from './permission-asks';
 import { oneLine } from '../utils/waiting-on';
@@ -22,6 +22,10 @@ import { oneLine } from '../utils/waiting-on';
  * - the choice's number, one key: harmless as a character if the dialog went in between. If the dialog is still there
  *   afterwards, unchanged but for its mark, now on that choice, Enter confirms it; anything else, nothing more is typed.
  * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
+ * From before that read to after the last key, the terminal's input is held (core/pty-manager.ts holdForAnswer): no key
+ * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
+ * the one the keys reach (the Audit's M3 on #926). A dialog that is not whole on the screen (shortened, or cut at its
+ * top) is held withheld: refused, never allowed (its L3).
  */
 
 const ALLOW = /^(?:Yes, proceed|Yes, just this once|Allow)\b/;
@@ -47,13 +51,33 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
 const markedKey = (block: string) => block.split('\n').map((row) => /^\s*[›>]\s*(\d)\./.exec(row)?.[1]).find(Boolean);
 
+/** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
+export type InputHold = { release: () => void; quietFor: () => number };
+/** How long no key from the window must have come before the dialog is read and answered. */
+const QUIET_MS = 1000;
+
 /** Types `decision` into the codex dialog `held`, as said above. Never throws. */
 export async function typeAnswer(
   pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = () => new Promise((r) => setTimeout(r, 500)),
+  holdInput?: (pty: IPty) => InputHold | undefined,
 ): Promise<TypedDelivery> {
   const choice = optionFor(held, decision);
   if (!choice) return { delivered: 'not-delivered', why: `codex offers no choice that ${decision === 'allow' ? 'allows this call once' : 'refuses this call and goes on'}: nothing was typed` };
-  if (!pty || codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  if (!pty) return { delivered: 'not-delivered', why: 'its terminal is gone: nothing was typed' };
+  const hold = holdInput?.(pty);
+  if (holdInput && !hold) return { delivered: 'not-delivered', why: 'another answer was being typed into its terminal: nothing was typed' };
+  try {
+    // A key the window sent just before is in the screen read: at most four waits, the keys sent meanwhile held.
+    for (let i = 0; hold && hold.quietFor() < QUIET_MS && i < 4; i++) await wait();
+    if (hold && hold.quietFor() < QUIET_MS) return { delivered: 'not-delivered', why: 'keys kept coming from the window: nothing was typed' };
+    return await typeInto(pty, held, choice, wait);
+  } finally {
+    hold?.release();
+  }
+}
+
+async function typeInto(pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>): Promise<TypedDelivery> {
+  if (codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
   try {
     pty.write(choice.key);
     await wait();
@@ -72,7 +96,11 @@ export async function typeAnswer(
   }
 }
 
-export type ScreenQuestion = { tool: string; toolUseId: string; fields: Record<string, string>; waitingOn: AgentWaitingOn };
+export type ScreenQuestion = {
+  tool: string; toolUseId: string; fields: Record<string, string>; waitingOn: AgentWaitingOn;
+  /** Not whole on the screen: refused, never allowed (codexDialogCut). */
+  withheld?: true; withheldWhy?: string; notAllowedBecause?: string;
+};
 type ScreenAgent = { id: string; provider?: string; status: string; waitingReason?: string };
 export interface ScreenQuestionsDeps {
   agents: () => Iterable<ScreenAgent>;
@@ -81,6 +109,8 @@ export interface ScreenQuestionsDeps {
   hold: (agent: ScreenAgent, question: ScreenQuestion, opts: HoldOptions) => void;
   /** dropPermissionAsks: the dialog went, answered at the terminal or ended. */
   drop: (agentId: string) => void;
+  /** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
+  holdInput?: (pty: IPty) => InputHold | undefined;
 }
 
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
@@ -109,18 +139,20 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
     held.set(agent.id, block);
     const title = codexDialogOnScreen(pty) ?? 'codex asks';
+    const cut = codexDialogCut(pty);
     deps.hold(agent, {
       tool: 'codex',
       toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
       fields: { dialog: block },
       waitingOn: { kind: 'permission', text: oneLine(title) },
+      ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this codex dialog whole (${cut})` } : {}),
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
       deliver: async (decision) => {
         delivering.add(agent.id);
         let typed: TypedDelivery;
         try {
-          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision);
+          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput);
         } finally {
           delivering.delete(agent.id);
         }

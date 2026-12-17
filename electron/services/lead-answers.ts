@@ -3,6 +3,7 @@ import * as crypto from 'crypto';
 import { privatePath } from '../constants';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { levelOf } from '../core/permission-ceiling';
 import type { AgentStatus } from '../types';
 
 /**
@@ -80,17 +81,20 @@ export function resetLeadsSwitch(): void {
   loadLeadsSwitch();
 }
 
-type FleetAgent = Pick<AgentStatus, 'id' | 'name' | 'role' | 'projectPath' | 'requestedBy'> & { kind?: string };
+type FleetAgent = Pick<AgentStatus, 'id' | 'name' | 'role' | 'projectPath' | 'requestedBy' | 'permissionMode' | 'skipPermissions'> & { kind?: string };
 
 /**
  * Who may answer this worker's questions, read from the fleet (the Audit's condition 2): its project's orchestrator,
  * and the agent that handed it its task when that agent has an orchestrator's powers in the same project. Never
- * another project's agent, never a worker, never the worker itself. None while the switch is off.
+ * another project's agent, never a worker, never the worker itself. Only one in bypass (the Audit's M1 on #926, the
+ * orchestrator's decision of 17/12, 13:00): a lead in auto, normal or plan would allow for its workers, one call at a
+ * time, what its own mode does not let it do, so its workers' questions go to the person. None while the switch is off.
  */
 export function leadsOf<A extends FleetAgent>(worker: FleetAgent, fleet: Iterable<A>): A[] {
   if (!held || !worker.projectPath) return [];
   const all = [...fleet];
-  const qualified = (a: A | undefined): a is A => !!a && a.id !== worker.id && hasOrchestratorPowers(a) && a.projectPath === worker.projectPath;
+  const qualified = (a: A | undefined): a is A => !!a && a.id !== worker.id && hasOrchestratorPowers(a)
+    && a.projectPath === worker.projectPath && levelOf(a) === 'bypass';
   const lead = all.find((a) => qualified(a) && a.role === 'orchestrator' && a.kind !== 'chat');
   const asker = worker.requestedBy?.agentId ? all.find((a) => a.id === worker.requestedBy!.agentId) : undefined;
   const leads: A[] = [];

@@ -443,7 +443,16 @@ export function codexDialogWhole(pty: IPty | undefined): string | undefined {
   return codexDialogRead(pty)?.block;
 }
 
-function codexDialogRead(pty: IPty | undefined): { line: string; block: string } | undefined {
+/**
+ * Why codex's dialog on the screen may not be whole, or undefined when it is: codex shortened what it asks about ("…"),
+ * or the dialog starts on the screen's first row, so its top may be past it (the Audit's L3 on #926). Such a question
+ * is held withheld: it may be refused, never allowed, since nobody saw it whole.
+ */
+export function codexDialogCut(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.cut;
+}
+
+function codexDialogRead(pty: IPty | undefined): { line: string; block: string; cut?: string } | undefined {
   const mirror = pty && mirrors.get(pty);
   if (!mirror) return undefined;
   const buffer = mirror.term.buffer.active;
@@ -480,7 +489,9 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string }
     let last = below.length - 1;
     while (last >= 0 && !below[last]) last--;
     const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');
-    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block };
+    const cut = block.includes('…') ? 'codex shortened what it asks about'
+      : at === 0 ? 'the dialog starts at the top of the screen, past which it may go on' : undefined;
+    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block, ...(cut ? { cut } : {}) };
   }
   return undefined;
 }
