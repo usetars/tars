@@ -251,7 +251,7 @@ token as its key. Measured on 19/11 against a stand-in endpoint, a tool call eac
   at load. The user's `config.toml` is not touched. `e2e/codex-real-endpoint.spec.ts` runs the real codex on two
   endpoints at once (`TARS_HARNESS_CODEX` names its binary; skipped without one). On an inference endpoint, a Codex
   agent in auto mode has its escalations refused (codex's automatic review asks for a model the endpoint does not
-  serve); use normal mode, where its lead answers.
+  serve); use normal mode, where its questions are answered by its lead or by the person at its terminal.
 - **qwen-code 0.25.2:** `--auth-type openai` with `OPENAI_BASE_URL`, `OPENAI_MODEL`, and the token in
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
