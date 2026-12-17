@@ -130,6 +130,15 @@ const FALLBACK: Record<string, Pricing> = {
  * how Anthropic prices both, so it is derived rather than guessed.
  */
 export function pricingFor(modelId: string): Pricing {
+  return knownPricingFor(modelId) ?? FALLBACK.sonnet;
+}
+
+/**
+ * The same, when the price is known: the catalogue's, else the built-in rate of the Claude family the id names;
+ * null for any other model (a Qwen, a Kimi, a DeepSeek the catalogue does not list), whose cost is then unknown
+ * rather than Sonnet's. What a task's cost is priced by (task-cost.ts, BAC-906 line 9).
+ */
+export function knownPricingFor(modelId: string): Pricing | null {
   const live = priceFor(modelId, 'claude');
   if (live && typeof live.input === 'number' && typeof live.output === 'number') {
     const input = live.input;
@@ -145,7 +154,7 @@ export function pricingFor(modelId: string): Pricing {
   for (const key of Object.keys(FALLBACK)) {
     if (id.includes(key)) return FALLBACK[key];
   }
-  return FALLBACK.sonnet;
+  return null;
 }
 
 /** The raw counts on one usage block. */
