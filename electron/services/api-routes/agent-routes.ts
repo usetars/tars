@@ -2124,8 +2124,9 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
     update.traces = traces;
   }
+  // A new provider: the CLI path named the old CLI. Its model, when none is given, is updateAgent's to decide, for the
+  // window as for this route: kept where the new CLI runs it or it is the endpoint's, else dropped (modelAfterMove).
   if (update.provider !== undefined && update.provider !== agent.provider) {
-    if (!('model' in update)) update.model = null;
     if (!('cliPath' in update)) update.cliPath = null;
   }
   // An endpoint, its harness and its model together (services/inference-endpoints.ts), against the settings the app holds.
