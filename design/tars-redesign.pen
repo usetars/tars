@@ -1102950,6 +1102950,640 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "i83gU",
+      "x": 12320,
+      "y": 151600,
+      "name": "Traces · upload · a session refused, and a deletion running",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 900,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "QWf2P",
+          "fill": "$text-primary",
+          "content": "Traces · upload · a session refused, and a deletion running",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "qGnfW",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "mWs9V",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "fF8OL",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "N9DECy",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mHGZd",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "ISLwA",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "g2S7q",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "V0XQK",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "wngz1",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "AvOjn",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "YXkaF",
+                  "fill": "$status-waiting",
+                  "content": "sending · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "KVXGJ",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "Ihkeu",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "u8anu",
+                  "fill": "$status-waiting",
+                  "content": "1 session refused by the back-office",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "KGsXF",
+              "fill": "$text-secondary",
+              "content": "T · qwen-code · 17/12 14:02 · 422 invalid_batch",
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "NbiT1",
+              "fill": "$text-muted",
+              "content": "sessions[0].finalStatus: must be a known status",
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "nFv05",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 540,
+              "content": "The others were sent. Tars sends this one again once it changes, or once Tars is updated: nothing to do.",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-ui",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "K2eVvV",
+          "name": "delete everywhere",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "BciBy",
+              "fill": "$text-muted",
+              "content": "DELETE EVERYTHING THIS TARS SENT",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "hWUi9",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 540,
+              "content": "Asks the back-office to delete every session this install sent, then forgets the install and what was sent, and withdraws your consent. Recording on this computer goes on; uploading starts again only when you consent again, as a new install.",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-ui",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "gfQJ8",
+              "x": 16,
+              "y": 96,
+              "name": "g",
+              "enabled": false,
+              "gap": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "LiYBk",
+                  "name": "b Delete everything this Tars sent",
+                  "height": 26,
+                  "fill": "$surface",
+                  "stroke": "$status-error-40",
+                  "strokeWidth": 1,
+                  "padding": [
+                    0,
+                    11
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "Jr3rq",
+                      "fill": "$status-error",
+                      "content": "Delete everything this Tars sent",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "Vs6n6",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "qZrDt",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "CTIyq",
+                  "fill": "$status-waiting",
+                  "content": "the deletion is running · Tars asks the back-office again at 16:42",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "q3pWQ3",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 850,
+          "content": "BAC-876, on #937's contract. A session the back-office refused is named with its answer under sharing: the agent, its CLI, when it started, the status and code, and the fields the back-office did not take. The others were sent; nothing for the user to do. A deletion the back-office is still doing is running, never failed: no button to press again, and Tars asks again by itself. A deletion that failed says why, with Delete again and Give up this deletion, as before.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-ui",
+          "fontSize": 11.5,
+          "fontWeight": "normal"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "ON88I",
+      "x": 13860,
+      "y": 151600,
+      "name": "Traces · upload · a session refused, and a deletion running · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 900,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "IoxKl",
+          "fill": "$text-primary",
+          "content": "Traces · upload · a session refused, and a deletion running · light",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "EGZAS",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "hJrJ9",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "rYMov",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "HVYs6",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "H38mr",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "HELFW",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "QF7y0",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "fYmfk",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "D3k0j",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "uNKpm",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "kfVTR",
+                  "fill": "$status-waiting",
+                  "content": "sending · 41 sent · last 15:02",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "eV5yO",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "YGviA",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "yebNW",
+                  "fill": "$status-waiting",
+                  "content": "1 session refused by the back-office",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "text",
+              "id": "jW57r",
+              "fill": "$text-secondary",
+              "content": "T · qwen-code · 17/12 14:02 · 422 invalid_batch",
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "SJpsd",
+              "fill": "$text-muted",
+              "content": "sessions[0].finalStatus: must be a known status",
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "s4MLj",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 540,
+              "content": "The others were sent. Tars sends this one again once it changes, or once Tars is updated: nothing to do.",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-ui",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "I1kgcz",
+          "name": "delete everywhere",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "gXKCs",
+              "fill": "$text-muted",
+              "content": "DELETE EVERYTHING THIS TARS SENT",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "cOhpo",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 540,
+              "content": "Asks the back-office to delete every session this install sent, then forgets the install and what was sent, and withdraws your consent. Recording on this computer goes on; uploading starts again only when you consent again, as a new install.",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-ui",
+              "fontSize": 11.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "WE24j",
+              "x": 16,
+              "y": 96,
+              "name": "g",
+              "enabled": false,
+              "gap": 8,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "x6LHMs",
+                  "name": "b Delete everything this Tars sent",
+                  "height": 26,
+                  "fill": "$surface",
+                  "stroke": "$status-error-40",
+                  "strokeWidth": 1,
+                  "padding": [
+                    0,
+                    11
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "hF6pi",
+                      "fill": "$status-error",
+                      "content": "Delete everything this Tars sent",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 11,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "JkNkd",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "BSSoS",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "EWtBH",
+                  "fill": "$status-waiting",
+                  "content": "the deletion is running · Tars asks the back-office again at 16:42",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "QgqFU",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 850,
+          "content": "BAC-876, on #937's contract. A session the back-office refused is named with its answer under sharing: the agent, its CLI, when it started, the status and code, and the fields the back-office did not take. The others were sent; nothing for the user to do. A deletion the back-office is still doing is running, never failed: no button to press again, and Tars asks again by itself. A deletion that failed says why, with Delete again and Give up this deletion, as before.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-ui",
+          "fontSize": 11.5,
+          "fontWeight": "normal"
+        }
+      ]
     }
   ],
   "themes": {
