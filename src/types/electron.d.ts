@@ -3711,8 +3711,10 @@ export interface UploadState {
    *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
    *    giveUploadConsent), which registers a new install.
    *  - 'masking_too_old': "this back-office needs a newer Tars: update Tars to share again" (BAC-877). Nothing is
-   *    sent, the sessions stay on this computer and go with the updated Tars; looked at again in 6 hours. */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'masking_too_old';
+   *    sent, the sessions stay on this computer and go with the updated Tars; looked at again in 6 hours.
+   *  - 'not_yet': "the trace address cannot be reached; Tars keeps the sessions and tries again later"
+   *    (`lastError` says why). Sharing stays as it is: not an error the user must act on. */
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'masking_too_old' | 'not_yet';
   /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
    *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
   deletionCleared: boolean;

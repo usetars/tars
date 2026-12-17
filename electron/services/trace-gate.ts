@@ -6,7 +6,7 @@
  * - the project and the agent are both opted in (both off by default);
  * - the harness and model pair is on the owner's list (`AppSettings.traces.pairs`). The list ships empty: what is
  *   traced is the owner's data, never a default of Tars's (Tars is a general app, the owner's decision of 19/11);
- * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini). The
+ * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok). The
  *   owner can turn it off in Settings, warned that the providers' terms may forbid training on their outputs.
  */
 
