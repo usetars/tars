@@ -28,6 +28,11 @@ import { traceDecision, closedModel, defaultTracePairs, pairAllows, CLOSED_MODEL
  * 10. An xAI Grok model served by an endpoint (`grok-4`, `xai/grok-code-fast-1`, `x-ai/grok-4.1-fast`) is traced
  *     with the default on, since grok is no closed family; or the warning the window shows does not name Grok; or an
  *     open model whose name only starts alike (`grokky-7b`) is refused.
+ * 11. An agent whose CLI runs only its vendor's closed models when it is on no endpoint (Antigravity, Google's; Grok
+ *     on its xAI account) is told `no-endpoint`, as if an endpoint would record it, and not `closed-vendor`; or its
+ *     reason does not name the vendor, though the window shows it as is until it words the code itself; or any other
+ *     CLI on its own account (claude, codex, qwen-code, opencode, pi, gemini, amp) moves off `no-endpoint`; or Grok
+ *     on an approved endpoint is refused for its CLI instead of being judged on its model like any other.
  */
 
 const base: TraceGateInput = {
@@ -64,6 +69,24 @@ describe('trace gate', () => {
     }
     expect(closedModel('grokky-7b')).toBe(false);
     expect(CLOSED_MODELS_WARNING).toMatch(/\bGrok\b/);
+  });
+
+  it('11: Antigravity, and Grok on its xAI account, are closed-vendor; every other CLI on its own account stays no-endpoint', () => {
+    const everything = [{ harness: '*', models: '*' }];
+    const own = { ...base, endpoint: undefined, pairs: everything };
+    for (const [provider, model, vendor] of [['antigravity', 'gemini-4-neon-high', 'Google'], ['antigravity', undefined, 'Google'], ['grok', 'grok-build', 'xAI'], ['grok', 'grok-composer-2.5-fast', 'xAI']] as const) {
+      for (const excludeClosedModels of [true, false]) {
+        const d = traceDecision({ ...own, provider, model, excludeClosedModels });
+        expect(d, `${provider} ${model}`).toMatchObject({ traced: false, code: 'closed-vendor' });
+        expect(d.reason, `${provider} ${model}`).toContain(vendor);
+      }
+    }
+    for (const provider of ['claude', 'codex', 'qwen-code', 'opencode', 'pi', 'gemini', 'amp', undefined]) {
+      expect(traceDecision({ ...own, provider, model: 'open-coder-1' }).code, String(provider)).toBe('no-endpoint');
+    }
+    // On an approved endpoint, Grok is judged on its model like any other CLI.
+    expect(traceDecision({ ...base, provider: 'grok', model: 'open-coder-1', pairs: everything })).toEqual({ traced: true, code: 'traced', reason: 'traced' });
+    expect(traceDecision({ ...base, provider: 'grok', model: 'grok-4', pairs: everything }).code).toBe('closed-model');
   });
 
   it('3: open models with look-alike names are not refused', () => {
