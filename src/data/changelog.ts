@@ -83,6 +83,7 @@ export const CHANGELOG: Release[] = [
       'Usage: a cost Tars cannot price, a model with no known price, now reads unknown in the tiles, the bars, the providers and the budget, or at least the priced part (≥) when some of it is priced, with why under the tile, where it was priced at Claude Sonnet\'s rate.',
       'Claude Code agents can run on an inference endpoint that speaks Anthropic Messages, such as Ollama on your own computer, through Tars\'s proxy as Codex, Qwen Code, Pi and OpenCode do, so their sessions can be recorded like theirs. Every model Claude Code asks for, its side calls included, is the endpoint\'s.',
       'While the trace address cannot be reached (no secure connection, no answer, a page that is not its own), sharing stays as you set it: Tars keeps your sessions, up to the days you keep them (30 by default), and tries again later. Only the back-office itself can say that your install was deleted.',
+      'Traces, Upload: when no trace server answers at the address yet, the page says so calmly, with when Tars tries again, instead of offline. Sharing and your sessions stay as they are.',
     ],
   },
   {
