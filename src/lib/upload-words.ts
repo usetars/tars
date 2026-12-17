@@ -15,15 +15,16 @@ export function runningWord(nextTryAt: number | undefined, now: number): string 
 }
 
 /**
- * The deletion box's line while a deletion is owed, and whether its buttons (Delete again, Give up this deletion)
- * show: never while it runs, since Tars asks again by itself; null when none is owed.
+ * The deletion box's line while a deletion is owed, and whether Delete again shows: not while it runs, since Tars
+ * asks again by itself; null when none is owed. Give up this deletion shows whenever one is owed, running included:
+ * #937 counts no answer as running, and a person whose back-office is gone needs it (the Audit's M1 on #942).
  */
-export function deletionLine(state: UploadState, now: number): { word: string; tone: 'waiting' | 'error'; buttons: boolean } | null {
+export function deletionLine(state: UploadState, now: number): { word: string; tone: 'waiting' | 'error'; again: boolean } | null {
   if (!state.deletionOwed) return null;
   const d = state.deletion;
-  if (d?.state === 'running') return { word: runningWord(d.nextTryAt, now), tone: 'waiting', buttons: false };
-  if (d?.state === 'failed') return { word: `not deleted: ${flat(d.error)}. Delete again, or give it up.`, tone: 'error', buttons: true };
-  return { word: `not confirmed yet${state.lastError ? `: ${state.lastError}` : ''}. Nothing new is sent meanwhile.`, tone: 'waiting', buttons: true };
+  if (d?.state === 'running') return { word: runningWord(d.nextTryAt, now), tone: 'waiting', again: false };
+  if (d?.state === 'failed') return { word: `not deleted: ${flat(d.error)}. Delete again, or give it up.`, tone: 'error', again: true };
+  return { word: `not confirmed yet${state.lastError ? `: ${flat(state.lastError)}` : ''}. Nothing new is sent meanwhile.`, tone: 'waiting', again: true };
 }
 
 /** `1 session refused by the back-office`, `3 sessions …`. */
