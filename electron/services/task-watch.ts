@@ -8,6 +8,8 @@ import { createTaskLedger, endingOf, setLiveTaskLedger, liveTaskLedger, type Tas
 import { tellDelegationCut } from './agent-watch';
 import { ownTranscriptTasks, readTaskCosts, selectTasks, taskReport, terminalTaskUsage, withDescendants, type TaskQuery, type TaskReport } from './task-cost';
 import { usageByProvider } from './usage-ledger';
+import { getProvider } from '../providers';
+import type { AgentProvider } from '../types';
 
 /**
  * The ledger of tasks, live: started by main.ts with the rest of the watches.
@@ -97,12 +99,14 @@ export function turnInterruptedAt(agentId: string): number | undefined {
 /** The tasks the Usage page asks for, priced: usage:tasks. */
 /**
  * usage:by-provider: the usage ledger, and the tasks typed into the terminals of the CLIs whose tokens are in no Claude
- * Code transcript (codex, Qwen Code, Antigravity), which no ledger line holds since delegation left ACP (2.0.4): the
+ * Code transcript (every CLI but the claude binary, as the providers' registry says), which no ledger line holds since delegation left ACP (2.0.4): the
  * Usage page's totals count them, at their price or as unknown (BAC-906 line 9).
  */
 export async function usageWithTerminalTasks(sinceDays?: number): Promise<ReturnType<typeof usageByProvider>> {
-  const own = ownTranscriptTasks(liveTaskLedger()?.tasks() ?? []);
-  return usageByProvider(sinceDays, terminalTaskUsage(own, await readTaskCosts(own)));
+  // What each provider runs, from the registry: every CLI but the claude binary writes its tokens elsewhere (2.1.1).
+  const binaryOf = (provider: string) => getProvider(provider as AgentProvider).binaryName;
+  const own = ownTranscriptTasks(liveTaskLedger()?.tasks() ?? [], binaryOf);
+  return usageByProvider(sinceDays, terminalTaskUsage(own, await readTaskCosts(own), binaryOf));
 }
 
 export async function tasksReport(query: TaskQuery = {}, now = Date.now()): Promise<TaskReport & { agentNames: Record<string, string> }> {
