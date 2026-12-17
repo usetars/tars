@@ -67,7 +67,7 @@ const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'ut
 
 /** The share switch's line, on and off with an address, as UploadView.tsx says it: the owner's words of 17/12, since
  * training is a switch of its own (e2e/traces-share-and-training.spec.ts). */
-const SHARE_ON = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+const SHARE_ON = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
 const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
 
 test('the traces window: an endpoint added with its key never shown back, plain http, a moved address approved, the upload consent and its preview, closed models off by default', async () => {
