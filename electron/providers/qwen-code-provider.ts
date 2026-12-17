@@ -7,7 +7,7 @@ import { DATA_DIR } from '../constants';
 import { handedSecondaryFolder } from '../utils/handed-folder';
 import { keyEnvFor } from '../services/cli-keys';
 import {
-  QWEN_MODEL_ID, QWEN_ORCHESTRATOR_EXCLUDED, qwenApprovalMode, qwenMcpServers, qwenModels, saveQwenHooks,
+  QWEN_MODEL_ID, QWEN_ORCHESTRATOR_EXCLUDED, QWEN_PEER_EXCLUDED, qwenApprovalMode, qwenMcpServers, qwenModels, saveQwenHooks,
   qwenStatisticsFlag, setQwenMcpServer, writeQwenAgentSettings,
 } from '../services/qwen-code';
 import type {
@@ -60,8 +60,9 @@ export class QwenCodeProvider implements CLIProvider {
     // On an inference endpoint: OpenAI auth against Tars's endpoint proxy (services/endpoint-harness.ts).
     for (const arg of endpointLaunchForAgent(params.agentId, 'qwen-code')?.args ?? []) command += ` ${shellQuote(arg)}`;
     command += ` --approval-mode ${qwenApprovalMode(params.permissionMode)}`;
-    // An orchestrator delegates: its tools that write and its sub-agents are not there.
-    if (params.orchestratorMode) command += ` --exclude-tools ${QWEN_ORCHESTRATOR_EXCLUDED.join(' ')}`;
+    // An orchestrator delegates: its tools that write and its sub-agents are not there. And no agent keeps Qwen Code's
+    // own messaging, named as Tars's is (QWEN_PEER_EXCLUDED).
+    command += ` --exclude-tools ${[...(params.orchestratorMode ? QWEN_ORCHESTRATOR_EXCLUDED : []), ...QWEN_PEER_EXCLUDED].join(' ')}`;
     // A worker's Qwen Code starts without the orchestrator's own servers, Telegram and X (services/mcp-roles.ts).
     const role = qwenRoleArgs(params.orchestratorMode === true);
     for (let i = 0; i < role.length; i += 2) command += ` ${role[i]} ${shellQuote(role[i + 1])}`;

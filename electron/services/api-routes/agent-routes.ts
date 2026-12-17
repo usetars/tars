@@ -41,7 +41,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
-import { agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
+import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -383,7 +383,7 @@ async function spawnAgentSessionInSlot(
   const first = withFirstTask(agent, '', { resumes: !!resumeSessionId });
   const firstBlock = first.took ? `${launchPrompt(undefined, first.prompt)}\n\n` : '';
   // The message under its sender's line, its mark for a relay (the Audit's M3 on #569).
-  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${firstBlock}${launchPrompt(opts.sender, prompt)}`;
+  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
   // gemini, grok, opencode, pi) get their own syntax instead of claude flags,

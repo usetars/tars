@@ -65,6 +65,11 @@ export const CHANGELOG: Release[] = [
       'A codex agent no longer opens on codex\'s update menu, where the Enter of a message typed into its terminal started a global npm install from the agent\'s terminal. Tars turns codex\'s update check off for the runs it starts, never in your own codex settings: updating codex stays yours, from your own terminal.',
       'An agent whose Claude Code asks a question as it starts, about a folder it is given for instance, now takes the tasks sent to it once you have answered: the keys of your answer were taken for a draft left in its field, and every task waited behind it for good. Claude Code no longer asks about Tars\'s own folder, ~/.tars, at each start.',
       'An orchestrator on Codex, Antigravity, Qwen Code, Pi, Gemini, OpenCode, Grok or Amp now starts with its team in front of it, each agent with its id, role and CLI, as one on Claude Code already did: until now it was given no id but its own. delegate_task and send_message also take a teammate\'s exact name in the same project, an agent that is not found is answered with the team and its ids, and an agent can no longer hand a task to itself, which left it waiting on its own turn.',
+      'A worker on Codex, Qwen Code, Antigravity, OpenCode or Pi now starts knowing its team, as one on Claude Code does, with the line that it hands none of them a task.',
+      'An orchestrator on any CLI now hands work to another project when you, or the task it was given, name that project: Codex took the rule to stay in its own project at its word and refused. A worker still never does.',
+      'An orchestrator on Codex or Qwen Code, which make their tool calls one at a time, now has two or three delegated tasks run together instead of one after the other. On every CLI, a delegation whose wait ends while its task still runs no longer reads as a failure, so the task is not handed twice.',
+      'An agent started again after a stop is told who stopped it and why, and does only its new task: Qwen Code went on with the stopped work as well.',
+      'Agents no longer answer with their own CLI\'s messaging tool, which reaches no agent of Tars: Qwen Code agents start without it, and every agent is told the full name of Tars\'s. Two agents no longer wait on each other: they are told to end their turn, and the answer comes in by itself.',
     ],
   },
   {
