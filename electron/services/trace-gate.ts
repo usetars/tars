@@ -36,8 +36,19 @@ export interface TraceGateInput {
 }
 
 /** Why, as a stable code the window reads (its own words for each), beside the reason in English. */
-export type TraceCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+export type TraceCode = 'traced' | 'no-endpoint' | 'closed-vendor' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 export type TraceDecision = { traced: boolean; code: TraceCode; reason: string };
+
+/**
+ * The CLIs that, on no endpoint, run only their vendor's closed models (the owner's rule of 18/11: nothing is recorded
+ * on Google's or xAI's models), and the vendor each names: Antigravity runs Google's, and no endpoint of an open model
+ * is known for it; Grok on its own account runs xAI's. Such an agent is told `closed-vendor`, not `no-endpoint`, which
+ * would say an endpoint records it. Grok on an endpoint is judged on its model, as any other CLI.
+ */
+export const CLOSED_VENDOR_HARNESSES: Readonly<Record<string, { label: string; vendor: string }>> = Object.freeze({
+  antigravity: { label: 'Antigravity', vendor: 'Google' },
+  grok: { label: 'Grok', vendor: 'xAI' },
+});
 
 /** The owner's list as it ships: empty. Nothing is traced until the owner names a pair. */
 export function defaultTracePairs(): TracePair[] {
@@ -69,7 +80,11 @@ export function pairAllows(pair: TracePair, harness: string, model: string): boo
 
 /** Whether this session is traced, and the condition that decided it. */
 export function traceDecision(input: TraceGateInput): TraceDecision {
-  if (!input.endpoint) return { traced: false, code: 'no-endpoint', reason: 'not on an inference endpoint' };
+  if (!input.endpoint) {
+    const own = Object.prototype.hasOwnProperty.call(CLOSED_VENDOR_HARNESSES, input.provider ?? '') ? CLOSED_VENDOR_HARNESSES[input.provider!] : undefined;
+    if (own) return { traced: false, code: 'closed-vendor', reason: `${own.label} runs ${own.vendor}'s models here, which are closed: nothing is recorded` };
+    return { traced: false, code: 'no-endpoint', reason: 'not on an inference endpoint' };
+  }
   if (!input.endpoint.approved) return { traced: false, code: 'endpoint-not-approved', reason: 'the endpoint is not approved' };
   if (!input.projectOptedIn) return { traced: false, code: 'project-off', reason: 'the project is not opted in' };
   if (!input.agentOptedIn) return { traced: false, code: 'agent-off', reason: 'the agent is not opted in' };

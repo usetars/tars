@@ -303,6 +303,10 @@ read is kept, and its models can still be chosen.
 - with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok: xAI's since 2.1.0). The
   owner can turn it off, warned that the providers' terms may forbid training on their outputs.
 
+An agent on no endpoint is never traced. Its code is `no-endpoint`, except for a CLI that runs only its vendor's
+closed models there: Antigravity (Google's) and Grok on its xAI account are `closed-vendor`, whose reason names the
+CLI and the vendor (the owner's rule of 18/11: nothing is recorded on Google's or xAI's models).
+
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
   summary) open none;

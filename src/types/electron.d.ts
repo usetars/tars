@@ -3511,8 +3511,10 @@ export interface EndpointWait {
 }
 
 /** Why "Record traces" is or is not offered: stable codes the window words itself. `no-endpoint`: the agent runs on
- *  its CLI's own account. `agent-off` never comes from offer (it counts the agent's switch as on). */
-export type TraceOfferCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+ *  its CLI's own account. `closed-vendor`: its CLI runs only its vendor's closed models there (Antigravity, Google's;
+ *  Grok on its xAI account), so nothing is recorded; `reason` names the CLI and the vendor. `agent-off` never comes
+ *  from offer (it counts the agent's switch as on). */
+export type TraceOfferCode = 'traced' | 'no-endpoint' | 'closed-vendor' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
