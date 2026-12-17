@@ -11,6 +11,7 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { servedPathMatches, roleToolFlags, workerPeerFlags, promptOperand, effortFlag, resumeFlags, shellQuote } from './cli-provider';
+import { endpointLaunchForAgent } from '../services/traces-runtime';
 import { DATA_DIR } from '../constants';
 import { handedSecondaryFolder } from '../utils/handed-folder';
 import { updateSharedJsonSync } from '../utils/shared-file';
@@ -149,6 +150,9 @@ export class ClaudeProvider implements CLIProvider {
       CLAUDE_AGENT_ID: agentId,
       CLAUDE_PROJECT_PATH: projectPath,
       CLAUDE_PROVIDER: this.id,
+      // On an inference endpoint, what points it at Tars's proxy (services/endpoint-harness.ts); the token comes last,
+      // at spawn (core/agent-pty.ts). Nothing for an agent on its own account.
+      ...(endpointLaunchForAgent(agentId, 'claude')?.env ?? {}),
     };
   }
 

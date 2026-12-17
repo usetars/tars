@@ -11,7 +11,9 @@
  *   Tars's there (piModelsWithEndpoint), next to the user's own, which stay as they are.
  *
  * Measured on 19/11 against the stand-in endpoint, a tool call each: Codex 0.163 (Responses only: it refuses
- * `wire_api = "chat"` at load), Qwen Code 0.25.2, Pi 1.5.2 and opencode 1.19.6 (chat completions).
+ * `wire_api = "chat"` at load), Qwen Code 0.25.2, Pi 1.5.2 and opencode 1.19.6 (chat completions). Claude Code since
+ * 17/12 (BAC-906 line 14), on Anthropic Messages, through its ANTHROPIC_* variables (written from its docs and the
+ * ollama provider's measures; the run with the real claude on the VM says what holds).
  *
  * And the endpoint's real limits, its context window and its output cap (trace feature C2), through each harness's own
  * knob, with `given` saying what it got: codex `-c model_context_window` and `-c model_max_output_tokens`, Qwen Code
@@ -114,6 +116,34 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
     case 'pi':
       // The limits go into its models.json (piModelsWithEndpoint, from pi's docs); its compaction is not measured.
       return { args: ['--provider', p], env: {}, tokenVars: [ENDPOINT_TOKEN_VAR], given: { contextWindow: cw, outputCap: out, autoCompaction: null } };
+    case 'claude':
+      // Claude Code on an endpoint that speaks Anthropic Messages (BAC-906 line 14, 17/12): the proxy already relays
+      // /v1/messages and its count_tokens, and the trace reads that wire.
+      // - Its base URL without /v1: claude appends /v1/messages itself.
+      // - The token in ANTHROPIC_AUTH_TOKEN, sent as a Bearer, never asked about; ANTHROPIC_API_KEY blank, since an
+      //   interactive claude asks before it uses one and nothing answers in an agent's terminal (cli-provider.ts
+      //   keyProviderEnv).
+      // - Every model it reads is the endpoint's: its side calls (titles, subagents, the small fast model) would
+      //   otherwise name a claude-* model, a 404 at an open endpoint and a closed model in the trace.
+      // - Its nonessential traffic off, as the ollama provider does: the count_tokens preflight Ollama answers 404.
+      // - The output cap by its variable. No window: no knob of claude's for a model it does not know is measured.
+      return {
+        args: [],
+        env: {
+          ANTHROPIC_BASE_URL: o.proxyBase.replace(/\/+$/, '').replace(/\/v1$/, ''),
+          ANTHROPIC_API_KEY: '',
+          ANTHROPIC_MODEL: o.model,
+          ANTHROPIC_DEFAULT_HAIKU_MODEL: o.model,
+          ANTHROPIC_DEFAULT_SONNET_MODEL: o.model,
+          ANTHROPIC_DEFAULT_OPUS_MODEL: o.model,
+          ANTHROPIC_SMALL_FAST_MODEL: o.model,
+          CLAUDE_CODE_SUBAGENT_MODEL: o.model,
+          CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
+          ...(out !== null ? { CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(out) } : {}),
+        },
+        tokenVars: ['ANTHROPIC_AUTH_TOKEN'],
+        given: { contextWindow: null, outputCap: out, autoCompaction: null },
+      };
     case 'opencode': {
       // A model's `limit` takes both its context and its output (from opencode's docs): one without the other is not
       // passed. Its compaction is not measured.

@@ -372,7 +372,7 @@ export interface AgentStatus {
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
-   *  harness at its endpoint proxy. Only codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
+   *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
   endpointId?: string;
   /** The agent's own trace switch (off by default); a session is traced only with its project's on too. */
   traces?: boolean;

@@ -238,8 +238,10 @@ Measured on codex-cli 0.163.0 (standalone install, ChatGPT account), the version
 
 ### Inference endpoints and native traces (`services/inference-endpoints.ts`, `endpoint-proxy.ts`, `trace-store.ts`)
 
-An agent running codex, pi, qwen-code or opencode can run on an OpenAI-compatible inference endpoint, chosen per
-agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`).
+An agent running codex, pi, qwen-code or opencode can run on an OpenAI-compatible inference endpoint, and one
+running Claude Code on an endpoint that speaks Anthropic Messages (`/v1/messages`: Ollama 0.14 and later, for one),
+chosen per agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`). An endpoint on this computer or
+the local network (Ollama, any local OpenAI-compatible server) is one like any other, set in Settings.
 
 **The proxy.** Tars writes everything the harness needs, through one adapter per harness (`endpoint-harness.ts`).
 Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PORT + 2>/v1`), with the terminal's
@@ -251,6 +253,12 @@ token as its key. Measured on 19/11 against a stand-in endpoint, a tool call eac
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
 - **opencode 1.19.6:** an inline provider in `OPENCODE_CONFIG_CONTENT`, and `--model tars-endpoint/<model>`.
+- **claude (17/12):** `ANTHROPIC_BASE_URL` at the proxy without `/v1` (claude appends `/v1/messages`), the token in
+  `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY` blank, every model variable it reads (`ANTHROPIC_MODEL`, the
+  haiku, sonnet and opus defaults, the small fast model, `CLAUDE_CODE_SUBAGENT_MODEL`) on the endpoint's model, so
+  that no side call names a closed one, its nonessential traffic off, and the output cap in
+  `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The fourteen providers that point the claude binary at a vendor directly (Ollama,
+  custom OpenAI, DeepSeek...) do not go through the proxy, and are never traced.
 
 The proxy:
 - swaps the token for the endpoint's key;
