@@ -143,7 +143,8 @@ const SHAPES: Array<[RegExp, string]> = [
   [/\b(?:tars|tbr|tbi)_(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}/g, 'tars_token'],
   [/\bglpat-[A-Za-z0-9_-]{20,}/g, 'gitlab_token'],
   [/\blin_(?:api|oauth)_[A-Za-z0-9]{32,}/g, 'linear_key'],
-  [/\b\d{8,10}:[A-Za-z0-9_-]{35}\b/g, 'telegram_token'],
+  // Not after a word boundary: in the Bot API's address the id follows `bot` (`/bot<id>:<key>/`).
+  [/(?<![0-9])\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, 'telegram_token'],
   [/\bsbp_[0-9a-f]{40}\b/g, 'supabase_key'],
   [/\bsb_secret_[A-Za-z0-9_-]{20,}/g, 'supabase_key'],
 ];
