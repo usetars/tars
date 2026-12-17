@@ -50,11 +50,9 @@ describe('GrokProvider', () => {
       expect(provider.displayName).toBe('Grok CLI');
     });
 
-    it('lists the grok-build default model', async () => {
+    it('lists the models `grok models` gave a signed-in account of 2.0.21 (measured), its default first', async () => {
       const provider = await getProvider();
-      const models = provider.getModels();
-      expect(models.length).toBeGreaterThan(0);
-      expect(models.map(m => m.id)).toContain('grok-build');
+      expect(provider.getModels().map(m => m.id)).toEqual(['grok-4.7', 'grok-4.6', 'grok-4.5', 'composer-2.5']);
     });
 
     it('names its hooks file (2.1.0: $GROK_HOME/hooks/tars.json)', async () => {
