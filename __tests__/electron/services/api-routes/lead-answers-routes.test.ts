@@ -26,6 +26,10 @@
  * And from the Audit on #926, written before the code:
  * 12. (M1) a lead not in bypass reads or answers its worker's questions;
  * 13. (L2) the register keeps a secret of the question as it was asked, where permissions.log masks it.
+ * And from the owner's order of 17/12 evening (a Codex worker's question, answered by a key), written before the code:
+ * 14. the delay types something into the CLI's dialog, or puts the worker back to running while its dialog still
+ *     waits at the terminal;
+ * 15. the person's deny from the window is not typed, as the lead's is, or is not written as typed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -43,7 +47,7 @@ import { registerHooksRoutes } from '../../../../electron/services/api-routes/ho
 import { registerLeadRoutes } from '../../../../electron/services/api-routes/lead-routes';
 import { agents } from '../../../../electron/core/agent-manager';
 import {
-  PERMISSION_HOLD_MS, keepPermission, permissionQuestionOf, resetPermissionAsks, answerPermission, setPermissionNotices,
+  PERMISSION_HOLD_MS, keepPermission, permissionQuestionOf, resetPermissionAsks, answerPermission, setPermissionNotices, holdPermissionAsk,
 } from '../../../../electron/services/permission-asks';
 import { decisionsOf, resetDecisions, resetLeadsSwitch, setLeadsAnswerWorkers, LEADS_SWITCH_FILE } from '../../../../electron/services/lead-answers';
 import * as fs from 'node:fs';
@@ -238,5 +242,34 @@ describe("a worker's question, answered by its lead", () => {
     const f = fp();
     expect((await answer('lead', { decision: 'allow', fingerprint: f })).status).toBe(409);
     expect((await answer('lead', { decision: 'deny', fingerprint: f })).status).toBe(200);
+  });
+});
+
+describe('a question answered by a key typed at the CLI\'s dialog (codex)', () => {
+  const typed = () => {
+    const deliver = vi.fn(async (_d: 'allow' | 'deny') => ({ delivered: 'typed' as const }));
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'codex', toolUseId: 'screen-1', fields: { dialog: 'Would you like to run the following command?\n  $ rm x' },
+      waitingOn: { kind: 'permission', text: 'Would you like to run the following command?' },
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'codex', answerVia: 'typed', screen: 'dialog', deliver });
+    return deliver;
+  };
+
+  it('14. the delay types nothing, and the worker still waits at its dialog', async () => {
+    const deliver = typed();
+    await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
+    expect(deliver).not.toHaveBeenCalled();
+    expect(agents.get('w')!.status).toBe('waiting');
+    expect(agents.get('w')!.permissionAsk).toBeUndefined();
+    expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'delay', minutes: 10 }, decision: 'deny', delivered: 'not-delivered' });
+  });
+
+  it('15. the person\'s deny is typed, as the lead\'s, and written as typed', async () => {
+    const deliver = typed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(answerPermission('w', 'deny', 'the user')).toBe(true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(deliver).toHaveBeenCalledWith('deny');
+    expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'person' }, decision: 'deny', delivered: 'typed' });
   });
 });

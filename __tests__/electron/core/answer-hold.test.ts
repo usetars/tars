@@ -12,6 +12,10 @@ import { describe, it, expect, vi } from 'vitest';
  * 3. two answers hold one terminal at once;
  * 4. the time since the window's last key counts the keys held, so that a person typing on keeps Tars waiting for ever;
  * 5. a raw write to the terminal by its id (pty:write) passes the hold.
+ * And from the Audit's N1 on #926, written before the code:
+ * 6. once Tars typed a key, the keys held are written after it, into what the CLI shows next (codex's next queued
+ *    dialog, where a held "1" says yes to a command nobody saw, or its field once the turn ended): they are dropped,
+ *    and how many is returned, for the person to be told. When Tars typed nothing, they are written in order (2).
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -35,7 +39,7 @@ describe('while an answer is typed', () => {
     writeHumanInput(pty, 'a');
     writeHumanInput(pty, '\r');
     expect(written).toEqual([]);
-    hold.release();
+    expect(hold.release(false)).toBe(0);
     expect(written.join('')).toBe('a\r');
     writeHumanInput(pty, 'b');
     expect(written.join('')).toBe('a\rb');
@@ -46,7 +50,7 @@ describe('while an answer is typed', () => {
     const { pty } = fake();
     const hold = holdForAnswer(pty)!;
     expect(holdForAnswer(pty)).toBeUndefined();
-    hold.release();
+    hold.release(false);
     expect(holdForAnswer(pty)).toBeDefined();
     resetTerminalInput(pty);
   });
@@ -63,7 +67,7 @@ describe('while an answer is typed', () => {
       vi.setSystemTime(11_000);
       writeHumanInput(pty, 'y');
       expect(hold.quietFor()).toBe(1000);
-      hold.release();
+      hold.release(false);
       resetTerminalInput(pty);
     } finally {
       vi.useRealTimers();
@@ -75,8 +79,21 @@ describe('while an answer is typed', () => {
     const hold = holdForAnswer(pty)!;
     writeWindowRaw(pty, 'raw');
     expect(written).toEqual([]);
-    hold.release();
+    hold.release(false);
     expect(written.join('')).toContain('raw');
+    resetTerminalInput(pty);
+  });
+
+  it('6. once Tars typed, the keys held are dropped and counted, never written; the terminal is free again', () => {
+    const { pty, written } = fake();
+    const hold = holdForAnswer(pty)!;
+    writeHumanInput(pty, '1');
+    writeWindowRaw(pty, 'x');
+    writeHumanInput(pty, '\r');
+    expect(hold.release(true)).toBe(3);
+    expect(written).toEqual([]);
+    writeHumanInput(pty, 'b');
+    expect(written.join('')).toBe('b');
     resetTerminalInput(pty);
   });
 });

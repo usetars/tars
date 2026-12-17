@@ -25,6 +25,8 @@ import * as path from 'path';
  * 8. a question refused at the delay is not told to the lead;
  * 9. a result told beside a wait loses its own advice to read the output.
  * 10. (the Audit's M1 on #926) an orchestrator not in bypass, to which the question is not given, is not told why.
+ * 11. (the owner's order of 17/12 evening) a question answered by a key (codex) that nobody answered in time is told
+ *     refused, when the delay typed nothing and it waits for the person at the worker's terminal.
  *
  * The harness is agent-watch.test.ts's: the real agents map, listener and pty writer, a recording terminal.
  */
@@ -224,6 +226,14 @@ describe("a worker's question or permission, told to its lead", () => {
     const text = received(terminal);
     expect(text).toContain('Tars refused it at the delay');
     expect(text).not.toContain('Read what it produced');
+  });
+
+  it('11. a codex question nobody answered is told as waiting for the person at its terminal', () => {
+    const terminal = worker();
+    watch.tellLeadRefused('orch', agentManager.agents.get('w')!, true);
+    const text = received(terminal);
+    expect(text).toContain('it now waits for the person at its terminal');
+    expect(text).not.toContain('refused it');
   });
 
   it('9. beside a finished agent, each line keeps its own advice', () => {
