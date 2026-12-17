@@ -1034,8 +1034,6 @@ export function tellLeadOfQuestion(leadId: string, worker: AgentStatus): void {
 export function tellLeadRefused(leadId: string, worker: AgentStatus): void {
   handToRequester(leadId, worker, { kind: 'refused', status: worker.status, handedAt: worker.workHandedAt });
 }
-  return `is now ${news.status}`;
-}
 
 /**
  * A worker stopped on a question or a permission its CLI asks (BAC-906): told with what it asks and who can answer,
