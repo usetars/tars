@@ -6,7 +6,11 @@ import type { UsageLine } from './transcript-usage';
  * 2026-12-17 in the test sandbox). grok puts no token in its hooks, and documents no field of its session files: its own
  * command is the way it gives them, per turn and per model, as JSON.
  *
- * - Only `turns[]` is read: the `session` totals of a resumed or forked session carry what it inherited.
+ * - Only `turns[]` is read: the `session` totals of a resumed or forked session carry what it inherited. Its `turns[]`
+ *   holds the inherited turns too, with their own end: task-cost.ts takes a turn by when it ended. A sub-agent's turns
+ *   are listed in its parent's, which bills the task that ran it.
+ * - The same JSON is grok's own file, $GROK_HOME/agent-host/sessions/<id>/usage.json, written at each turn's end, with
+ *   a `turnId` per turn: a reader needs no process (`readGrokUsage` runs `grok usage` for when it has no file).
  * - grok's `inputTokens` holds the cached part (`totalTokens` is input plus output, measured): Tars's counts keep the
  *   uncached input apart from the cached read, as Claude Code's do, so the cached and written parts are taken off it.
  * - No cost is read: none comes on a subscription (14-headless-mode.md:323). Tars prices the tokens from its catalogue,
@@ -36,7 +40,10 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
   const lines: UsageLine[] = [];
   for (const turn of turns) {
     if (!turn || typeof turn !== 'object') continue;
-    const { turnNumber, endedAt, modelUsage } = turn as { turnNumber?: unknown; endedAt?: unknown; modelUsage?: unknown };
+    const { turnNumber, turnId, endedAt, modelUsage } = turn as { turnNumber?: unknown; turnId?: unknown; endedAt?: unknown; modelUsage?: unknown };
+    // The turn's id where grok gives one (its usage.json): a sub-agent's turn is listed in its parent's session under
+    // the parent's numbers, `1` beside the parent's own first turn (measured). Its number where it gives none (`grok usage`).
+    const turnKey = typeof turnId === 'string' && turnId ? turnId : String(turnNumber ?? '');
     if (!modelUsage || typeof modelUsage !== 'object' || Array.isArray(modelUsage)) continue;
     for (const model of Object.keys(modelUsage)) {
       if (!model || UNSAFE.has(model)) continue;
@@ -44,7 +51,7 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
       const cacheRead = tokens(u.cachedReadTokens);
       const cacheWrite = tokens(u.cacheCreationTokens);
       lines.push({
-        key: `${sessionId}:${String(turnNumber ?? '')}:${model}`,
+        key: `${sessionId}:${turnKey}:${model}`,
         model,
         timestamp: typeof endedAt === 'string' ? endedAt : null,
         counts: { input: Math.max(0, tokens(u.inputTokens) - cacheRead - cacheWrite), output: tokens(u.outputTokens), cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
