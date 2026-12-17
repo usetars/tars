@@ -970,7 +970,7 @@
           },
           {
             "name": "endpoint_list",
-            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible for codex, pi, qwen-code or opencode agents; Anthropic Messages for claude agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -7049,7 +7049,7 @@
           },
           {
             "name": "endpoint_list",
-            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible for codex, pi, qwen-code or opencode agents; Anthropic Messages for claude agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -8486,7 +8486,7 @@
           },
           {
             "name": "endpoint_list",
-            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible for codex, pi, qwen-code or opencode agents; Anthropic Messages for claude agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",
@@ -9851,7 +9851,7 @@
           },
           {
             "name": "endpoint_list",
-            "description": "List the inference endpoints Tars knows (OpenAI-compatible, for codex, pi, qwen-code or opencode agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
+            "description": "List the inference endpoints Tars knows (OpenAI-compatible for codex, pi, qwen-code or opencode agents; Anthropic Messages for claude agents): approval, key set or not (never the key), models, last health check, and which agents use each.",
             "inputSchema": {
               "$schema": "http://json-schema.org/draft-07/schema#",
               "type": "object",

@@ -56,6 +56,12 @@ import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-
  * 24. A refusal of every session from this Tars (`422 masking_version_too_old`: its masking is older than the
  *     back-office takes) is taken for one session's: each session is passed over and named, and the pass goes on asking
  *     for every one. It stops the pass instead, as any other failure, and the sessions stay here until Tars is updated.
+ * Added with the default address (the rule the client keeps for an address it cannot reach yet), 17/12:
+ * 25. « Delete everything sent » that meets no back-office (a refused connection, no valid certificate, a 404 or a
+ *     redirect at the address) is said failed, or drops the install as if it were done: it is running, the install
+ *     kept, and it is asked again later.
+ * 26. A 401 that is not the back-office's own answer (a page's) is taken for « nothing is left there »: only a 401
+ *     whose body is `{"error":"unauthorized"}`, to this install's token, ends it.
  */
 
 const LIMIT = 262_144;
@@ -84,6 +90,8 @@ class BackOffice {
   deletingLeft = 0;
   /** `DELETE /v1/installs/me` answered with this, while it is set. */
   deleteAnswer?: Fail;
+  /** `DELETE /v1/installs/me` answered with these bytes, not the back-office's JSON (a page in front of the address). */
+  deleteRaw?: { status: number; body: string; type: string };
   /** A deletion begun and not finished: every other call of the install gets 503 deleting. */
   deleting = false;
   down = false;
@@ -122,6 +130,7 @@ class BackOffice {
     const token = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
     if (!this.tokens.has(token)) { this.send(res, 401, { error: 'unauthorized' }); return; }
     if (method === 'DELETE' && url === '/v1/installs/me') {
+      if (this.deleteRaw) { res.writeHead(this.deleteRaw.status, { 'Content-Type': this.deleteRaw.type }); res.end(this.deleteRaw.body); return; }
       if (this.deleteAnswer) { const f = this.deleteAnswer; this.send(res, f.status, { error: f.code }, f.retryAfter ? { 'Retry-After': f.retryAfter } : {}); return; }
       this.deleting = true;
       if (this.deletingLeft > 0) { this.deletingLeft--; this.send(res, 503, { error: 'deleting' }, { 'Retry-After': '60' }); return; }
@@ -505,6 +514,32 @@ describe('« delete everything sent » while the back-office still deletes (14 t
     bo.deleteAnswer = { status: 503, code: 'deleting', retryAfter: '99999999999' };
     expect(await u.deleteEverywhere()).toMatchObject({ ok: false, running: true, nextTryAt: clock + 30 * 60_000 });
     expect(u.deletionRetryAt()).toBe(clock + 30 * 60_000);
+  });
+
+  it('keeps running, the install kept, when the address answers 404 or a redirect', async () => {
+    const u = uploader();
+    await sent(u);
+    for (const f of [{ status: 404, code: 'not_found' }, { status: 302, code: 'found' }]) {
+      bo.deleteAnswer = f;
+      expect(await u.deleteEverywhere(), String(f.status)).toMatchObject({ ok: false, running: true });
+      expect(u.state(), String(f.status)).toMatchObject({ deletionOwed: true, registered: true, deletion: { state: 'running' } });
+    }
+  });
+
+  it('keeps running, the install kept, when the connection is refused', async () => {
+    const u = uploader();
+    await sent(u);
+    await bo.stop();
+    expect(await u.deleteEverywhere()).toMatchObject({ ok: false, running: true });
+    expect(u.state()).toMatchObject({ deletionOwed: true, registered: true, deletion: { state: 'running' } });
+  });
+
+  it('keeps running, the install kept, on a 401 that is not the back-office\'s own answer', async () => {
+    const u = uploader();
+    await sent(u);
+    bo.deleteRaw = { status: 401, body: '<html>Sign in</html>', type: 'text/html' };
+    expect(await u.deleteEverywhere()).toMatchObject({ ok: false, running: true });
+    expect(u.state()).toMatchObject({ deletionOwed: true, registered: true, deletion: { state: 'running' } });
   });
 
   it('keeps running, and asks again later, when the back-office is out of reach at a try', async () => {

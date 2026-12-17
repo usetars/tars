@@ -36,6 +36,13 @@ import {
  *     token; or a thinking delta, a tool_use block started or an input_json delta is not.
  * 17. A body that is not streamed, or a stream with no content at all, gives a place for the first token.
  * 18. The place is not in bytes (a multibyte character before it moves it), or is before the end of its event.
+ *
+ * Added before the code, 17/12 (Claude Code traced on an endpoint, BAC-906 line 14; trace-format 1.0: `tokens.in`
+ * counts the cached tokens too, whatever the API):
+ * 19. An Anthropic Messages answer counts as its input only `input_tokens`, which leaves out the tokens read from the
+ *     cache and those written to it, where chat completions' and Responses' input counts them: one session's input is
+ *     not comparable across harnesses, and a Claude Code session reads as a fraction of what it sent. Or a stream's
+ *     final usage (`message_delta`, which may carry the input and cache counts again) is not taken.
  */
 
 const buf = (v: unknown) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v));
@@ -142,6 +149,21 @@ describe('responses', () => {
     expect(r.finishReason).toBe('incomplete');
   });
 
+  it('19: a Messages answer\'s input counts the tokens read from and written to the cache, streamed or not', () => {
+    const usage = { input_tokens: 7, cache_read_input_tokens: 1000, cache_creation_input_tokens: 300, output_tokens: 9 };
+    const plain = parseResponse('anthropic_messages', 200, 'application/json', buf({ id: 'msg', type: 'message', role: 'assistant', model: 'served', content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn', usage }));
+    expect(plain.usage).toEqual({ input: 1307, cached: 1000, output: 9 });
+    const streamed = parseResponse('anthropic_messages', 200, 'text/event-stream', sse([
+      { type: 'message_start', message: { id: 'msg', model: 'served', usage: { input_tokens: 7, cache_read_input_tokens: 1000, cache_creation_input_tokens: 300, output_tokens: 1 } } },
+      { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } },
+      { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'ok' } },
+      // The final usage, which some endpoints send whole here.
+      { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { input_tokens: 8, cache_read_input_tokens: 1000, cache_creation_input_tokens: 300, output_tokens: 9 } },
+      { type: 'message_stop' },
+    ], true));
+    expect(streamed.usage).toEqual({ input: 1308, cached: 1000, output: 9 });
+  });
+
   it('7 and 9: a streamed Messages answer keeps its text, thinking, tool input and usage', () => {
     const r = parseResponse('anthropic_messages', 200, 'text/event-stream', sse([
       { type: 'message_start', message: { id: 'msg', model: 'served', usage: { input_tokens: 30, cache_read_input_tokens: 20, output_tokens: 1 } } },
@@ -158,7 +180,8 @@ describe('responses', () => {
     expect(r.output).toEqual({ role: 'assistant', content: [
       { type: 'thinking', thinking: 'hm' }, { type: 'text', text: 'Go.' }, { type: 'tool_use', id: 'tu', name: 'Bash', input: { command: 'ls' } },
     ] });
-    expect(r.usage).toEqual({ input: 30, cached: 20, output: 12 });
+    // 19: the input counts the cached tokens too (30 not cached + 20 read from the cache).
+    expect(r.usage).toEqual({ input: 50, cached: 20, output: 12 });
     expect(r.finishReason).toBe('tool_use');
     expect(r.toolCalls).toBe(1);
   });
