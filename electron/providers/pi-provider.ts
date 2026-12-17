@@ -72,7 +72,7 @@ export class PiProvider implements CLIProvider {
     // (providers/pi-session-file.ts). An id with no file there names none, and pi starts a new session. Not on a
     // restart's fork: pi goes on under the session's own id, the one the restart just killed, whose every post Tars
     // refuses (hooks-routes.ts, the tombstone), as agy does. Such a restart starts a new session.
-    if (params.resumeSessionId && !params.forkSession && /^[0-9a-fA-F-]{36}$/.test(params.resumeSessionId)) {
+    if (params.agentId && params.resumeSessionId && !params.forkSession && /^[0-9a-fA-F-]{36}$/.test(params.resumeSessionId)) {
       const file = piSessionFileOf(piSessionDir(DATA_DIR, params.agentId), params.resumeSessionId);
       if (file) command += ` --session '${file.replace(/'/g, "'\\''")}'`;
     }

@@ -2712,7 +2712,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       // (the owner's decision of 17/12, audit-857 M1; services/known-cli-path.ts).
       // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
       if (typeof asked.update.cliPath === 'string') {
-        const kept = await knownCliPath(asked.update.cliPath, asked.update.provider ?? agent.provider, ctx.getAppSettings());
+        const kept = await knownCliPath(asked.update.cliPath, asked.update.provider ?? agent.provider ?? 'claude', ctx.getAppSettings());
         if ('refusal' in kept) {
           sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
           return;
