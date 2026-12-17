@@ -671,7 +671,8 @@ export class TraceUploader {
       sessionId: traceId, agentId: opt(t.agent_id as string), projectKey: key(projectPath),
       harness: String(t.client), harnessVersion: within(t.client_version, MAX_VERSION_CHARS), endpointKey: key(String(t.endpoint_id)),
       endpointProvider: endpointClass?.provider, endpointHost: endpointClass?.host,
-      model: String(t.model), startedAt: Number(t.started_at), endedAt: opt(t.ended_at as number),
+      // Scrubbed: a model named by its path holds a home folder, as each request's models do.
+      model: String(scrub(String(t.model))), startedAt: Number(t.started_at), endedAt: opt(t.ended_at as number),
       finalStatus: String(t.final_status), turnCount: Number(t.turn_count), requestCount: Number(t.request_count),
       tokensIn: Number(t.tokens_in), tokensCached: Number(t.tokens_cached), tokensOut: Number(t.tokens_out),
       mixed: t.mixed === true, unknownTurns: Number(t.unknown_turns ?? 0),
