@@ -21,7 +21,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, defaultTracePairs, traceDecision } from './trace-gate';
+import { defaultTracePairs, traceDecision } from './trace-gate';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
@@ -49,8 +49,7 @@ import { approvalsNotHeldAtBoot } from './endpoint-approvals';
  *   (trace-gate.ts), from the settings as they are at that spawn.
  * - **Authorship.** What Tars types into an agent's terminal (core/pty-manager.ts writeProgrammaticInput), and from
  *   whom, is noted in the store for a traced agent: an agent's words, a channel's, the user's, Tars's own. An agent
- *   that is not an open harness on an endpoint, or whose endpoint serves it a closed model, is a closed model: its
- *   words make the session `mixed`.
+ *   that is not an open harness on an endpoint is a closed model: its words make the session `mixed`.
  * - **A session's environment.** A traced session keeps the harness's exact version (read from the binary Tars
  *   launched, harness-version.ts), the machine and the system it ran on with Tars's version, the locale and the time
  *   zone (session-environment.ts), the sleeps, wakes and changes of power during it, and on each request the traced
@@ -1513,8 +1512,7 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
     // Anyone with the orchestrator's powers, a chat's runner included, writes as an orchestrator (core/agent-role.ts).
     author = sender && hasOrchestratorPowers(sender) ? 'orchestrator' : 'agent';
     detail = `${s.name ?? sender?.name ?? s.id} (${sender?.provider ?? 'unknown'}${sender?.model ? ` ${sender.model}` : ''})`;
-    // A closed model's words, on its own account or on an endpoint that serves it (trace-gate.ts closedModel).
-    closed = !onEndpoint(sender) || closedModel(sender.model);
+    closed = !onEndpoint(sender);
   } else if (s?.kind === 'tars') {
     author = 'tars';
   } else if (s?.kind === 'channel') {
