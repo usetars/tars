@@ -236,9 +236,11 @@ function detailsOf(body: unknown): string[] | undefined {
 /**
  * A session the back-office refused for good: a `422` (a field it does not take, a blob that does not match its hash,
  * a row naming a session it never had), which the same bytes will meet again at every try. Passed over, named in the
- * window, asked again only once the session or Tars changed (BAC-876). A pause (`429`, `503`, `507`) is no refusal.
+ * window, asked again only once the session or Tars changed (BAC-876). A pause (`429`, `503`, `507`) is no refusal,
+ * and neither is `masking_version_too_old`: it refuses every session from this Tars, so it stops the pass as any other
+ * failure, and they all stay here until Tars is updated (BAC-877).
  */
-const refusedForGood = (err: unknown): err is HttpError => err instanceof HttpError && err.status === 422;
+const refusedForGood = (err: unknown): err is HttpError => err instanceof HttpError && err.status === 422 && err.code !== 'masking_version_too_old';
 
 /**
  * Whether asking again can change the answer to « delete everything sent »: the back-office busy, still deleting, full
