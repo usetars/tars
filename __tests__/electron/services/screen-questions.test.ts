@@ -22,6 +22,8 @@ import * as os from 'node:os';
  *    dialog, or kept once the dialog is gone from the screen;
  * 7. a question that cannot be refused by a key is held again and again after the delay refused it;
  * 8. a CLI that is not codex is read as codex.
+ * 9. while an answer is being typed (its number typed, its Enter not yet), the dialog with its mark moved is held as a
+ *    new question, and the lead is asked about it.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -139,6 +141,20 @@ describe('which codex dialogs are held', () => {
     const other = vi.fn();
     screenQuestionsPass({ agents: () => [agent({ id: 'q', provider: 'qwen-code' })], ptyOf: () => terminal(COMMAND()), hold: other, drop } as never);
     expect(other).not.toHaveBeenCalled();
+  });
+
+  it('9. nothing is held for an agent while its answer is being typed', async () => {
+    const hold = vi.fn();
+    const t = terminal(COMMAND());
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop: vi.fn() };
+    screenQuestionsPass(deps as never);
+    const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
+    // The number is typed; before the Enter, the screen shows the dialog marked elsewhere, and a pass runs.
+    const typing = deliver('allow');
+    t.show(COMMAND(2));
+    screenQuestionsPass(deps as never);
+    expect(hold).toHaveBeenCalledTimes(1);
+    await typing;
   });
 
   it('7. a dialog no key could refuse is not held again once refused', async () => {
