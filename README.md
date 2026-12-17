@@ -171,8 +171,9 @@ its transcript. Spend per provider, hour by hour over the last 24 hours or day b
 day, against a budget you set, beside each Claude account's 5 h and weekly
 limits. And, under the Usage page's charts, what each task cost: who handed it
 over, the agent, the model, its turns and tokens, its own cost, and its total with
-the work it handed on to other agents. A task whose CLI writes no transcript reads
-not counted rather than $0.00. On Claude Code 2.1.289 or newer, a Claude agent's
+the work it handed on to other agents. A task whose CLI left no tokens to read
+reads not counted, and one whose model has no known price reads unknown, never
+$0.00. On Claude Code 2.1.289 or newer, a Claude agent's
 task stays counted once its transcript is cleaned up: Tars keeps what each of its
 turns used as it ends. A switch at the head of the list shows the same tasks by
 agent: one row each, with its project, provider and Claude account, its tasks,
