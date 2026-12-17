@@ -43,7 +43,9 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
     const { turnNumber, turnId, endedAt, modelUsage } = turn as { turnNumber?: unknown; turnId?: unknown; endedAt?: unknown; modelUsage?: unknown };
     // The turn's id where grok gives one (its usage.json): a sub-agent's turn is listed in its parent's session under
     // the parent's numbers, `1` beside the parent's own first turn (measured). Its number where it gives none (`grok usage`).
-    const turnKey = typeof turnId === 'string' && turnId ? turnId : String(turnNumber ?? '');
+    // grok's own id for the turn alone, not the session's: a fork or a resume lists the turns it inherits again under
+    // their same id (measured), and task-cost.ts counts a reply once by its key across every file (Tars-Backend-2).
+    const turnKey = typeof turnId === 'string' && turnId ? turnId : `${sessionId}:${String(turnNumber ?? '')}`;
     if (!modelUsage || typeof modelUsage !== 'object' || Array.isArray(modelUsage)) continue;
     for (const model of Object.keys(modelUsage)) {
       if (!model || UNSAFE.has(model)) continue;
@@ -51,7 +53,7 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
       const cacheRead = tokens(u.cachedReadTokens);
       const cacheWrite = tokens(u.cacheCreationTokens);
       lines.push({
-        key: `${sessionId}:${turnKey}:${model}`,
+        key: `grok:${turnKey}:${model}`,
         model,
         timestamp: typeof endedAt === 'string' ? endedAt : null,
         counts: { input: Math.max(0, tokens(u.inputTokens) - cacheRead - cacheWrite), output: tokens(u.outputTokens), cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
