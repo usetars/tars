@@ -108,9 +108,70 @@ describe('GrokProvider', () => {
 
       const bypass = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', permissionMode: 'bypass' });
       expect(bypass).toContain('--permission-mode bypassPermissions');
+    });
+  });
 
-      const normal = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', permissionMode: 'normal' });
-      expect(normal).not.toContain('--permission-mode');
+  /**
+   * 2.1.0, grok 2.0.21 (its docs, ~/.grok/docs/user-guide; t-ee19a85b). How it fails, written before the code:
+   *  1. `normal` sends no mode, and grok's TUI starts in auto-review when none is given (22-permissions-and-safety.md:107):
+   *     an agent the user set to ask before acting acts on grok's own review instead. `normal` is `default`.
+   *  2. `plan` sends no mode, and the agent starts out of plan mode. `plan` is `plan` (19-plan-mode.md:46).
+   *  3. The agent's folder is not trusted: grok draws its folder-trust question at the start, which holds the task typed
+   *     after it, and until it is answered grok runs none of the user's hooks, Tars's included (10-hooks.md:86).
+   *     `--trust` records the trust of the folder it starts in (10-hooks.md:86, 18-sandbox.md:141), and only that one.
+   *  4. `--trust` reads the token after it as its own value, the prompt with it: a flag always follows it.
+   *  5. grok also runs the hooks and the MCP servers of Claude Code's settings (10-hooks.md:64-84, 05:396-411): Tars's
+   *     own Claude hooks fire in a grok agent beside grok's, twice and with Claude's names, and Tars's servers load twice.
+   *     Both are turned off for the agent's run only (GROK_CLAUDE_HOOKS_ENABLED, GROK_CLAUDE_MCPS_ENABLED, 26:154-156),
+   *     never in the user's configuration.
+   *  6. A session to resume is not resumed (`--resume <id>`, 17-sessions.md:105), or a restart resumes the session it just
+   *     killed instead of continuing it under a new id (`--fork-session`, 17:257): every post of the old id is refused.
+   *  7. Something that is not a session id reaches the command line after `--resume`.
+   *  8. `grok mcp add` is given the command before `--`, the form of 0.2.64: in 2.0.21 everything after `--` is the server
+   *     command (07-mcp-servers.md:104-106).
+   */
+  describe('2.1.0: modes, trust, Claude\'s hooks, resume', () => {
+    const SESSION = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
+
+    it('normal is default, and plan is plan (1, 2)', async () => {
+      const provider = await getProvider();
+      expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', permissionMode: 'normal' })).toContain('--permission-mode default');
+      expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x' })).toContain('--permission-mode default');
+      expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', permissionMode: 'plan' })).toContain('--permission-mode plan');
+    });
+
+    it('trusts the folder it starts in, with a flag after --trust, never the prompt (3, 4)', async () => {
+      const provider = await getProvider();
+      for (const permissionMode of ['normal', 'plan', 'auto', 'bypass'] as const) {
+        const cmd = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'the task', permissionMode });
+        expect(cmd).toMatch(/ --trust --/);
+        expect(cmd.indexOf(' --trust ')).toBeLessThan(cmd.indexOf("'the task'"));
+      }
+    });
+
+    it('turns Claude\'s hooks and MCP servers off for the agent\'s run (5)', async () => {
+      const provider = await getProvider();
+      const env = provider.getPtyEnvVars('a1', '/work/p', []);
+      expect(env.GROK_CLAUDE_HOOKS_ENABLED).toBe('false');
+      expect(env.GROK_CLAUDE_MCPS_ENABLED).toBe('false');
+    });
+
+    it('resumes a session, and a restart continues it under a new id (6)', async () => {
+      const provider = await getProvider();
+      const resumed = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: '', resumeSessionId: SESSION });
+      expect(resumed).toContain(`--resume '${SESSION}'`);
+      expect(resumed).not.toContain('--fork-session');
+      const forked = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'next', resumeSessionId: SESSION, forkSession: true });
+      expect(forked).toContain(`--resume '${SESSION}' --fork-session`);
+      expect(forked).toMatch(/'next'$/);
+      expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x' })).not.toContain('--resume');
+    });
+
+    it('nothing but a session id after --resume (7)', async () => {
+      const provider = await getProvider();
+      for (const bad of ['latest', '-1', "x'; rm -rf ~; '", `${SESSION} --yolo`]) {
+        expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', resumeSessionId: bad })).not.toContain('--resume');
+      }
     });
 
     it('passes non-default effort with --effort', async () => {
@@ -152,15 +213,16 @@ describe('GrokProvider', () => {
   });
 
   describe('registerMcpServer', () => {
-    it('uses grok mcp add with command before -- and args after', async () => {
+    it('uses grok mcp add with the command and its args after --', async () => {
       const provider = await getProvider();
       mockExecFileSync.mockReturnValue('Added stdio MCP server');
 
       await provider.registerMcpServer('my-mcp', 'node', ['/path/to/bundle.js']);
 
+      // 2.1.0 (8): everything after -- is the server command (07-mcp-servers.md:104-106).
       expect(mockExecFileSync).toHaveBeenCalledWith(
         'grok',
-        ['mcp', 'add', 'my-mcp', 'node', '--', '/path/to/bundle.js'],
+        ['mcp', 'add', 'my-mcp', '--', 'node', '/path/to/bundle.js'],
         expect.objectContaining({ encoding: 'utf-8', stdio: 'pipe' }),
       );
       // No fallback file written on CLI success.
