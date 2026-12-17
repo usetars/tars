@@ -59,7 +59,7 @@ import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
-import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf } from '../../core/task-requests';
+import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
@@ -2893,8 +2893,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         }, 409);
         return;
       }
-      // Never across another asker's work: it would cut it (core/task-requests.ts).
-      if ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker))) {
+      // Never across another asker's work: it would cut it (core/task-requests.ts). Its own project's orchestrator may
+      // restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
+      const cutByLead = mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, asker ? agents.get(asker) : undefined);
+      if (!cutByLead && ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker)))) {
         // Another chat's work, by its name: no chat cuts another's (ORCHESTRATOR-PER-CHAT.md 4.3, M1).
         const otherChat = chatOfAsker(cutWorkOf(agent, asker, mode));
         send(otherChat ? {
@@ -2908,6 +2910,16 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const by = senderName(agent, req);
+      if (cutByLead) {
+        const leadReason = stopReasonOf(reason);
+        if (!leadReason) {
+          send({ error: `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`, code: 'reason_required' }, 400);
+          return;
+        }
+        const cut = cutWorkOf(agent, asker, 'restart');
+        const chat = chatOfAsker(cut);
+        console.log(`[dispatch] ${by} restarts ${name}, cutting ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+      }
       if (mode === 'restart' && agent.status !== 'stopped') {
         await stopAgent(agent, { by, reason: stopReasonOf(reason) ?? `restarted by ${by} with a new message` }, { save: saveAgents, announce: announceAgent });
       }
