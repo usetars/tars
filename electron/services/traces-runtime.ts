@@ -832,11 +832,31 @@ export function traceUploader(): TraceUploader {
 function uploadPass(): void {
   const t = traceSettingsOf(deps?.getSettings());
   // Without consent a pass still sends the per-session deletes owed to the install, and the training value owed
-  // (trace-upload.ts runOnce decides: deletesDue, trainingDue).
-  if (!t.uploadUrl) return;
+  // (trace-upload.ts runOnce decides: deletesDue, trainingDue). A whole deletion owed is asked again whatever the
+  // address says now: the user asked for it, and it goes to the install's own (BAC-876).
+  if (!t.uploadUrl && !traceUploader().isDeletionOwed()) return;
   traceUploader().runOnce()
-    .then((r) => { if (r.sent || r.failed) deps?.emit('traces:changed'); })
+    .then((r) => {
+      if (r.sent || r.failed || r.deletion) deps?.emit('traces:changed');
+      followDeletion();
+    })
     .catch((err) => { console.error(`[traces] an upload pass failed: ${describeSecretFileError(err)}`); });
+}
+
+let deletionSoon: NodeJS.Timeout | null = null;
+
+/**
+ * A whole deletion the back-office is still doing is asked again at the time it gave (its Retry-After), not at the next
+ * 5-minute pass, and at once after a restart (BAC-876, trace-upload.ts deletionRetryAt). Called after each pass and
+ * after the user's « delete everything sent ».
+ */
+export function followDeletion(): void {
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
+  const at = traceUploader().deletionRetryAt();
+  if (at === undefined) return;
+  deletionSoon = setTimeout(() => { deletionSoon = null; uploadPass(); }, Math.max(1_000, at - Date.now()));
+  deletionSoon.unref?.();
 }
 
 function changed(): void {
@@ -1026,6 +1046,8 @@ export function stopTracesRuntime(): void {
   if (sweepTimer) clearInterval(sweepTimer);
   sweepTimer = null;
   if (uploadTimer) clearInterval(uploadTimer);
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
   if (uploadSoon) clearTimeout(uploadSoon);
   uploadTimer = null;
   uploadSoon = null;

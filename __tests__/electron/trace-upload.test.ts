@@ -527,7 +527,8 @@ describe('the trace uploader', () => {
     expect(order).toEqual(['DELETE (consent off)']);
     expect(deletion.owed).toBe(true);
     expect(failing.state()).toMatchObject({ deletionOwed: true });
-    expect((await failing.runOnce()).skipped).toBe('off');
+    // Nothing else goes while it is owed; the DELETE itself is asked again at its time (BAC-876), not now.
+    expect((await failing.runOnce()).skipped).toBe('waiting');
     expect(await uploader().deleteEverywhere()).toMatchObject({ ok: true });
     expect(deletion.owed).toBe(false);
   });
@@ -853,17 +854,18 @@ describe('forgetting the progress after a DELETE that went through, on a full di
     expect(requests.map(r => r.side).sort()).toEqual([false, true]);
   });
 
-  it('40: a back-office that does not know side refuses the batch: nothing is sent without the mark, and it goes once it knows', async () => {
+  it('40: a back-office that does not know side refuses the batch: nothing is sent without the mark, and it goes with the next Tars once it knows', async () => {
     seed('t1', 'list the files');
     const req = Buffer.from(JSON.stringify({ model: 'open-coder-1', messages: [{ role: 'system', content: 'Title generator' }, { role: 'user', content: 'list the files' }] }));
     const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Listing files' }, finish_reason: 'stop' }] }));
     store.ingest({ traceId: 't1', agentId: 'agent-1', surface: 'openai_chat', startedAt: 1200, endedAt: 1250, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
     bo.unknownRequestFields = ['side'];
     const u = uploader();
-    expect(await u.runOnce()).toMatchObject({ sent: 0, failed: 1 });
+    // Refused for good (BAC-876): passed over, named with its answer, and no longer waiting to be sent.
+    expect(await u.runOnce()).toMatchObject({ sent: 0, failed: 0 });
     expect(bo.rows).toHaveLength(0);
-    expect(u.state().lastError).toMatch(/422/);
-    expect(u.state().pendingSessions).toBe(1);
+    expect(u.state().refused).toEqual([expect.objectContaining({ sessionId: 't1', status: 422 })]);
+    expect(u.state().pendingSessions).toBe(0);
     // Every batch it tried carries the mark, the side request's true.
     const decode = (s: Seen) => {
       const enc = s.headers['content-encoding'];
@@ -873,10 +875,10 @@ describe('forgetting the progress after a DELETE that went through, on a full di
     expect(tried.length).toBeGreaterThan(0);
     expect(tried.every(q => typeof q.side === 'boolean')).toBe(true);
     expect(tried.filter(q => q.side === true).length).toBeGreaterThan(0);
-    // The back-office updated: the next try sends the session, marks and all.
+    // The back-office updated, and Tars with it: the next version asks again, and sends the session, marks and all.
     bo.unknownRequestFields = [];
     clock += 60 * 60_000;
-    expect(await u.runOnce()).toMatchObject({ sent: 1, failed: 0 });
+    expect(await uploader({ client: { name: 'tars', version: '0.0.1-test', platform: process.platform } }).runOnce()).toMatchObject({ sent: 1, failed: 0 });
     const sent = bo.rows.flatMap(b => (b as { requests?: Array<{ side?: unknown }> }).requests ?? []);
     expect(sent.map(r => r.side).sort()).toEqual([false, true]);
   });

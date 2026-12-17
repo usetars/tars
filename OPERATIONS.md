@@ -1533,7 +1533,11 @@ the agents rather than raising the ceiling.
   nothing; "Delete everything sent" is the deletion.
 - Opted-in sessions then go every 5 minutes, and 30 s after a change: scrubbed, keyed, resumable.
 - The install is in `~/.tars-private/traces-install.json`.
-- "Delete everything sent" calls the back-office's `DELETE /v1/installs/me`, then forgets the install.
+- "Delete everything sent" calls the back-office's `DELETE /v1/installs/me`, then forgets the install. While the
+  back-office is still deleting (`503`), or out of reach, the window says the deletion is running, and Tars asks again
+  by itself at the time the back-office gives, a restart included, until it is done; nothing is sent meanwhile.
+- A session the back-office refuses (`422`) is named on Traces, Upload with its reason; the others go. It is asked
+  again once it changes, or once Tars is updated.
 - A session sent and then deleted here, by you or by retention, is deleted there too at the next pass
   (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap removes stays there. A refused delete waits
   as the uploads do and is tried again, a restart included.
