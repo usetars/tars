@@ -332,7 +332,7 @@ const headerActions = (tree: Tree) => ofType(tree, PageHeader)[0]?.props.actions
 const recordsLine = (tree: Tree) => elements(headerActions(tree))
   .filter(el => el.type === 'span').map(el => textOf(el.props.children as never)).join('');
 const budgetProps = (tree: Tree) => ofType(tree, BudgetAndLimits)[0]?.props as {
-  providerSpend: { provider: string; costUSD: number }[]; rateLimits: typeof RATE_LIMITS | null;
+  providerSpend: { provider: string; costUSD: number; unpriced?: boolean }[]; rateLimits: typeof RATE_LIMITS | null;
 };
 
 const LATEST: Record<Timeframe, string> = { daily: 'TODAY', weekly: 'THIS WEEK', monthly: 'THIS MONTH' };
@@ -436,9 +436,9 @@ describe('the Usage page, every figure over the timeframe chosen in its header',
         const { providerSpend, rateLimits } = budgetProps(p.result);
         // Gemini: 1 Sep only, not 31 Aug, not all time. Claude: the transcripts' September, not the ACP row.
         expect(providerSpend).toEqual([
-          { provider: 'gemini', costUSD: 300 },
-          { provider: 'claude', costUSD: 71 },
-          { provider: 'codex', costUSD: 0 },
+          { provider: 'gemini', costUSD: 300, unpriced: false },
+          { provider: 'claude', costUSD: 71, unpriced: false },
+          { provider: 'codex', costUSD: 0, unpriced: false },
         ]);
         const printed = buildBudgetRows({ rateLimits, providerSpend, budgets: { codex: 50 }, installed: {} }).map(r => `${r.label}: ${r.detail}`);
         expect(printed).toEqual([
@@ -505,9 +505,9 @@ describe('the Usage page, every figure over the timeframe chosen in its header',
     // $1,000 more on 5 Sep, so that Claude has the month's largest spend and a row of its own.
     const p = await render({ ...SEED, transcripts: [...SEED.transcripts, tr('2026-09-05', 'claude-opus-5', 1000, 1)], rateLimits: null });
     expect(budgetProps(p.result).providerSpend).toEqual([
-      { provider: 'claude', costUSD: 1071 },
-      { provider: 'gemini', costUSD: 300 },
-      { provider: 'codex', costUSD: 0 },
+      { provider: 'claude', costUSD: 1071, unpriced: false },
+      { provider: 'gemini', costUSD: 300, unpriced: false },
+      { provider: 'codex', costUSD: 0, unpriced: false },
     ]);
     const printed = buildBudgetRows({ ...budgetProps(p.result), budgets: { codex: 50 }, installed: {} }).map(r => `${r.label}: ${r.detail}`);
     expect(printed).toEqual([
@@ -681,7 +681,7 @@ describe('the Usage page between two polls, and the rest of #121 follow-ups', ()
   });
 
   it("keeps Claude's budget row when another provider spent more this month and Claude has no rate windows", () => {
-    const spend = [{ provider: 'gemini', costUSD: 300 }, { provider: 'claude', costUSD: 42.6 }, { provider: 'codex', costUSD: 20 }];
+    const spend = [{ provider: 'gemini', costUSD: 300, unpriced: false }, { provider: 'claude', costUSD: 42.6 }, { provider: 'codex', costUSD: 20 }];
     const rows = buildBudgetRows({ rateLimits: null, providerSpend: spend, budgets: {}, installed: { claude: true, gemini: true, codex: true } });
     expect(rows.map(r => r.providerId)).toEqual(['gemini', 'claude', 'codex']);
   });
@@ -690,8 +690,8 @@ describe('the Usage page between two polls, and the rest of #121 follow-ups', ()
     const claudeRows = (spend: { provider: string; costUSD: number }[]) =>
       buildBudgetRows({ rateLimits: RATE_LIMITS, providerSpend: spend, budgets: {}, installed: { claude: true, gemini: true } })
         .filter(r => r.providerId === 'claude').length;
-    expect(claudeRows([{ provider: 'gemini', costUSD: 300 }])).toBeGreaterThan(0);
-    expect(claudeRows([{ provider: 'gemini', costUSD: 300 }, { provider: 'claude', costUSD: 42.6 }])).toBe(claudeRows([{ provider: 'gemini', costUSD: 300 }]));
+    expect(claudeRows([{ provider: 'gemini', costUSD: 300, unpriced: false }])).toBeGreaterThan(0);
+    expect(claudeRows([{ provider: 'gemini', costUSD: 300, unpriced: false }, { provider: 'claude', costUSD: 42.6 }])).toBe(claudeRows([{ provider: 'gemini', costUSD: 300, unpriced: false }]));
   });
 
   it('starts the records at the first day with a price or a split, never at a legacy stats-cache day', async () => {

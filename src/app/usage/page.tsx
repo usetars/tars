@@ -167,7 +167,7 @@ export default function UsagePage() {
   const days = data?.stats?.dailyModelTokens;
   const hours = data?.stats?.hourlyModelTokens;
   const providerByModel = data?.stats?.providerByModel;
-  // The models whose replies have no known price (#929): their cost is unknown, never $0.00 (BAC-906 line 9).
+  // The models whose replies have no known price (PR 929): their cost is unknown, never $0.00 (BAC-906 line 9).
   const unpricedModels = data?.stats?.unpricedModels;
   const hourly = timeframe === 'hourly';
   const dayRows = useMemo(() => usageRows(days, ledger.daily, providerByModel, unpricedModels), [days, ledger.daily, providerByModel, unpricedModels]);
