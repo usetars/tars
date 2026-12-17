@@ -20,8 +20,11 @@ import { oneLine } from '../utils/waiting-on';
  *   choice (a tool's form, whose only refusal is "Cancel") gets nothing on a refusal: it stays the person's;
  * - the screen read again right before: the same dialog, row for row, or nothing is typed, and the new dialog on screen
  *   is held afresh, its lead asked again;
- * - the choice's number, one key: harmless as a character if the dialog went in between. If the dialog is still there
- *   afterwards, unchanged but for its mark, now on that choice, Enter confirms it; anything else, nothing more is typed.
+ * - the choice's number, one key, and nothing else: codex 0.178 takes a choice by its number alone, selected and
+ *   confirmed at once, and redraws its screen seconds later (measured on 17/12 in the VM: "3" ended the turn and "1" ran
+ *   the command with no Enter, the dialog still drawn 2 to 4 s on). The answer is in once the dialog is gone or another
+ *   one stands in its place; Enter is never typed, since once the dialog went it would go into codex's field. A digit
+ *   is harmless as a character if the dialog went in between.
  * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
  * From before that read to after the last key, the terminal's input is held (core/pty-manager.ts holdForAnswer): no key
  * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
@@ -51,7 +54,8 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
 
 /** The dialog without its mark: which choice is marked aside, the same dialog. */
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
-const markedKey = (block: string) => block.split('\n').map((row) => /^\s*[›>]\s*(\d)\./.exec(row)?.[1]).find(Boolean);
+/** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 10 s at 500 ms each. */
+const TAKEN_WAITS = 20;
 
 /**
  * The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). `release(typed)`: once Tars
@@ -93,17 +97,12 @@ async function typeInto(
   try {
     pty.write(choice.key);
     typedOne();
-    await wait();
-    const now = codexDialogWhole(pty);
-    if (now === undefined) return { delivered: 'typed' };
-    if (unmarked(now) !== unmarked(held) || markedKey(now) !== choice.key) {
-      return { delivered: 'not-delivered', why: `after ${choice.key}, the dialog was not on "${choice.text}": nothing more was typed` };
+    for (let i = 0; i < TAKEN_WAITS; i++) {
+      await wait();
+      const now = codexDialogWhole(pty);
+      if (now === undefined || unmarked(now) !== unmarked(held)) return { delivered: 'typed' };
     }
-    pty.write('\r');
-    await wait();
-    return codexDialogWhole(pty) === undefined
-      ? { delivered: 'typed' }
-      : { delivered: 'not-delivered', why: 'the dialog was still on its screen after the choice was confirmed' };
+    return { delivered: 'not-delivered', why: `codex did not take ${choice.key} ("${choice.text}"): its dialog was still on its screen 10 s on` };
   } catch (err) {
     return { delivered: 'not-delivered', why: `its terminal could not be written to: ${err instanceof Error ? err.message : String(err)}` };
   }
