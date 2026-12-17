@@ -3521,7 +3521,7 @@ export interface TraceSettingsView {
   capBytes: number;
   retentionDays: number;
   pairs: TracePair[];
-  /** On by default: Claude, GPT, o-series and Gemini models are left out. */
+  /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
   /** The back-office address, '' for none (no upload). */
   uploadUrl: string;
@@ -3689,8 +3689,10 @@ export interface UploadState {
    *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
    *  - 'forgotten': "this back-office no longer knows this Tars" (the user's deletion, or its operator's). Uploads
    *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
-   *    giveUploadConsent), which registers a new install. */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten';
+   *    giveUploadConsent), which registers a new install.
+   *  - 'not_yet': "no trace server answers at this address yet; Tars keeps the sessions and tries again later"
+   *    (`lastError` says why). Sharing stays as it is: not an error the user must act on. */
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'not_yet';
   /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
    *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
   deletionCleared: boolean;

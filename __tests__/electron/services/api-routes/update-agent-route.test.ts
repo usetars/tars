@@ -446,9 +446,13 @@ describe('an inference endpoint over the API (native traces)', () => {
       expect(String(answer.error), JSON.stringify(body)).toMatch(why);
       expect(recordOf('q'), JSON.stringify(body)).toEqual(before);
     }
-    const { answer, status } = await update('w2', { endpointId: EP.id, model: 'open-coder-1' });
+    // A CLI with no endpoint case (Claude Code has one since 17/12, BAC-906 line 14).
+    agents.set('g', agent({ id: 'g', name: 'G', role: 'worker', provider: 'grok', model: 'grok-build' }));
+    const before = recordOf('g');
+    const { answer, status } = await update('g', { endpointId: EP.id, model: 'open-coder-1' });
     expect(status).toBe(400);
-    expect(String(answer.error)).toMatch(/codex, pi, qwen-code or opencode/);
+    expect(String(answer.error)).toMatch(/claude, codex, pi, qwen-code or opencode/);
+    expect(recordOf('g')).toEqual(before);
   });
 
   it('12d. takes a valid endpoint and traces, checked against the settings the app holds', async () => {

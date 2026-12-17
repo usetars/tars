@@ -148,8 +148,11 @@ export interface UploadStateView {
    *   to say, looked at again in 6 hours.
    * - `forgotten`: the back-office no longer knows this install (a 401: the user's deletion, or its operator's).
    *   Uploads stop, the local data stays, and only the user's consent again registers a new install.
+   * - `not_yet`: no trace server answers at the address yet (no TLS, no connection, a 404, a page that is not the
+   *   server's, a 401 that is not its own). Sharing stays as it is, the sessions stay, and the pass is tried again
+   *   later, the registration included (VMs, 17/12: the default address's server is installed after 2.1.0 ships).
    */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten';
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'not_yet';
   /** An owed deletion was cleared because its install file is gone: said until the window acknowledges it. */
   deletionCleared: boolean;
   /** A deletion asked for and not yet confirmed by the back-office: sharing stays off until it is done. */
@@ -165,7 +168,11 @@ export interface UploadStateView {
 }
 
 class HttpError extends Error {
-  constructor(readonly status: number, readonly code: string, readonly retryAfterMs?: number) {
+  /**
+   * `withInstall`: the call presented an install's token. `serverJson`: the body was a JSON object with a string
+   * `error`, the trace server's own shape, never a placeholder's page.
+   */
+  constructor(readonly status: number, readonly code: string, readonly retryAfterMs?: number, readonly withInstall = false, readonly serverJson = false) {
     super(`HTTP ${status} ${code}`);
   }
 }
@@ -241,6 +248,39 @@ function workspaceFields(w: unknown): Record<string, string | number | boolean> 
   if (typeof o.reverted === 'boolean') out.reverted = o.reverted;
   if (o.survival_basis === 'session_end' || o.survival_basis === 'merged' || o.survival_basis === 'deleted') out.survivalBasis = o.survival_basis;
   return out;
+}
+
+/** A registration that got no install: no trace server is there yet. */
+class NotThereYet extends Error {}
+
+/**
+ * The real trace server's « this install is deleted »: a 401 whose body is its own `{"error":"unauthorized"}`, to a
+ * call that presented an install's token. The server never answers 401 for a fault (503 with Retry-After), so this
+ * one is no outage; a 401 to a registration, or one in someone else's page, is no install of ours (VMs, 17/12).
+ */
+function installForgotten(err: unknown): boolean {
+  return err instanceof HttpError && err.status === 401 && err.withInstall && err.serverJson && err.code === 'unauthorized';
+}
+
+/**
+ * Why no trace server is there yet, or null when the failure is the server's own: no connection or no TLS (fetch's
+ * own failure, its cause's code said), a timeout, a 404, a redirect, a 401 that is not the real server's, a
+ * registration with no install.
+ */
+function notThereYet(err: unknown): string | null {
+  if (err instanceof NotThereYet) return err.message;
+  if (err instanceof HttpError) {
+    if (err.status === 404 || (err.status >= 300 && err.status < 400)) return `${err.status} ${err.code}`;
+    if (err.status === 401 && !installForgotten(err)) return `${err.status} ${err.serverJson ? err.code : 'not the server\'s answer'}`;
+    return null;
+  }
+  const e = err as { name?: string; message?: string; cause?: { code?: unknown; message?: unknown } };
+  if (e?.name === 'TimeoutError') return 'no answer in time';
+  if (err instanceof TypeError) {
+    const code = typeof e.cause?.code === 'string' ? e.cause.code : typeof e.cause?.message === 'string' ? e.cause.message : e.message;
+    return String(code ?? 'no connection').slice(0, 120);
+  }
+  return null;
 }
 
 export class TraceUploader {
@@ -414,11 +454,14 @@ export class TraceUploader {
     const text = await res.text();
     if (res.status >= 300 && res.status < 400) throw new HttpError(res.status, 'redirect_refused');
     let parsed: unknown = {};
-    try { parsed = text ? JSON.parse(text) : {}; } catch { parsed = {}; }
+    let isJson = false;
+    try { parsed = text ? JSON.parse(text) : {}; isJson = !!text; } catch { parsed = {}; }
     if (!res.ok) {
       const ra = res.headers.get('retry-after');
       const retry = ra && /^\d+$/.test(ra) ? Number(ra) * 1000 : undefined;
-      throw new HttpError(res.status, String((parsed as { error?: unknown }).error ?? 'error'), retry);
+      const error = (parsed as { error?: unknown } | null)?.error;
+      const serverJson = isJson && !!parsed && typeof parsed === 'object' && !Array.isArray(parsed) && typeof error === 'string';
+      throw new HttpError(res.status, String(error ?? 'error'), retry, install !== null, serverJson);
     }
     return parsed;
   }
@@ -426,10 +469,14 @@ export class TraceUploader {
   private async register(url: string): Promise<Install> {
     // The training switch goes with the registration, recorded there as the install's first change (#678).
     const training = this.deps.training().value;
-    const r = await this.call(null, url, 'POST', '/v1/installs', Buffer.from(JSON.stringify({ client: this.deps.client, consent: { training } }))) as { installId: string; token: string };
+    const r = await this.call(null, url, 'POST', '/v1/installs', Buffer.from(JSON.stringify({ client: this.deps.client, consent: { training } }))) as { installId?: unknown; token?: unknown } | null;
+    // A 2xx with no install id and token (a placeholder's page) is no trace server: no install is kept.
+    if (!r || typeof r !== 'object' || typeof r.installId !== 'string' || !r.installId || typeof r.token !== 'string' || !r.token) {
+      throw new NotThereYet('a registration answered with no install');
+    }
     this.deps.trainingSent(training);
     // The secret the preview keyed with, so the preview's keys are the keys sent.
-    const install: Install = { url, installId: r.installId, token: r.token, secret: this.secret(), registeredAt: this.now() };
+    const install: Install = { url, installId: r.installId as string, token: r.token as string, secret: this.secret(), registeredAt: this.now() };
     fs.mkdirSync(path.dirname(this.deps.installFile), { recursive: true, mode: 0o700 });
     writeSecretFileSync(this.deps.installFile, `${JSON.stringify(install)}\n`);
     this.deps.store.resetUploads();
@@ -586,8 +633,9 @@ export class TraceUploader {
       if (this.halts > 0) return { sent, failed: 0 };
       const e = err as HttpError;
       // The back-office no longer knows this install: never register again on our own, which would send back what
-      // a deletion took away. The local data stays; the user's consent registers a new install.
-      if (e instanceof HttpError && e.status === 401) {
+      // a deletion took away. The local data stays; the user's consent registers a new install. Only the real
+      // server's 401 to this install's token says so (installForgotten); any other is « not yet ».
+      if (installForgotten(e)) {
         // The consent first: an install file that will not go must not leave sharing on.
         this.deps.withdrawConsent();
         this.dropInstall();
@@ -600,6 +648,14 @@ export class TraceUploader {
       }
       this.failures++;
       const backoff = Math.min(30 * 60_000, 30_000 * 2 ** (this.failures - 1));
+      // No trace server there yet: sharing stays, the sessions stay, the pass (registration included) is tried later.
+      const notYet = notThereYet(err);
+      if (notYet) {
+        this.notice = 'not_yet';
+        this.nextTryAt = this.now() + backoff;
+        this.lastError = `No trace server answers at this address yet (${notYet}). Tars keeps the sessions and tries again later.`;
+        return { sent, failed: 1 };
+      }
       // A back-office closed to new installs, or one that blocked this install, is the operator's decision: a state the
       // window says plainly, looked at again in 6 hours, not an error retried on the backoff.
       if (e instanceof HttpError && e.status === 403 && (e.code === 'registration_closed' || e.code === 'install_blocked')) {
@@ -880,8 +936,9 @@ export class TraceUploader {
       const r = await this.call(install, install.url, 'DELETE', '/v1/installs/me') as { deleted?: { sessions?: number } };
       answer = { ok: true, deleted: r.deleted?.sessions };
     } catch (err) {
-      // The token already gone (a deletion that went through before its answer was lost): nothing is left there.
-      if (!(err instanceof HttpError && err.status === 401)) {
+      // The token already gone (a deletion that went through before its answer was lost): nothing is left there. Only
+      // the real server's 401 says so (installForgotten): a placeholder's is no deletion.
+      if (!installForgotten(err)) {
         return { ok: false, error: err instanceof HttpError ? `The back-office answered ${err.status} ${err.code}.` : (err as Error).message };
       }
       answer = { ok: true };

@@ -1709,7 +1709,8 @@ reported.
 ## 14. Inference endpoints and traces
 
 Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
-OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host. Its sessions can be kept as
+OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host, and one running Claude Code
+(since 17/12) on such an endpoint that speaks Anthropic Messages, with the same proxy, token and approval. Its sessions can be kept as
 traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
 
 **The outbound flow.** Every model call such an agent makes goes to the endpoint, with the agent's whole context:
@@ -1731,7 +1732,9 @@ other address.
 
 **The terminal's token** (`tep_` and 48 hex characters) is what the harness presents to the proxy.
 - It is minted with the agent's terminal (`core/agent-pty.ts`), in memory only, and dies with that terminal.
-- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, and `OPENAI_API_KEY` for qwen-code.
+- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code, and
+  `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
+  does not go out as `x-api-key`.
 - Like the agent's API token (§ 3), it is not secret from the other agents of the same user. Another agent that read
   it could make model calls on that endpoint, recorded under that agent's session, but it would never learn the key.
 
@@ -1897,7 +1900,7 @@ else.
   01/12);
 - the project's switch and the agent's both on;
 - the harness and model pair on the owner's list, which ships empty;
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini).
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok).
 
 The owner can turn that default off in Settings. The window warns that the providers' terms may forbid training on
 their outputs.

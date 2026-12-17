@@ -372,7 +372,7 @@ export interface AgentStatus {
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
-   *  harness at its endpoint proxy. Only codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
+   *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
   endpointId?: string;
   /** The agent's own trace switch (off by default); a session is traced only with its project's on too. */
   traces?: boolean;
@@ -1075,9 +1075,9 @@ export interface TraceSettings {
   retentionDays: number;
   /** The harness and model pairs that may be traced: empty as it ships. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
-  /** Leave Claude, GPT, o-series and Gemini models out (on by default; their terms may forbid training on them). */
+  /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;
-  /** Where opted-in sessions are uploaded (a back-office the user points at), empty until set. */
+  /** Where opted-in sessions are uploaded: the address the user set, '' once they emptied it; never set, the default (constants TRACES_UPLOAD_URL). */
   uploadUrl: string;
   /** The user has seen what leaves the machine, and when. */
   uploadConsentAt?: string;

@@ -238,8 +238,10 @@ Measured on codex-cli 0.163.0 (standalone install, ChatGPT account), the version
 
 ### Inference endpoints and native traces (`services/inference-endpoints.ts`, `endpoint-proxy.ts`, `trace-store.ts`)
 
-An agent running codex, pi, qwen-code or opencode can run on an OpenAI-compatible inference endpoint, chosen per
-agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`).
+An agent running codex, pi, qwen-code or opencode can run on an OpenAI-compatible inference endpoint, and one
+running Claude Code on an endpoint that speaks Anthropic Messages (`/v1/messages`: Ollama 0.14 and later, for one),
+chosen per agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`). An endpoint on this computer or
+the local network (Ollama, any local OpenAI-compatible server) is one like any other, set in Settings.
 
 **The proxy.** Tars writes everything the harness needs, through one adapter per harness (`endpoint-harness.ts`).
 Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PORT + 2>/v1`), with the terminal's
@@ -251,6 +253,12 @@ token as its key. Measured on 19/11 against a stand-in endpoint, a tool call eac
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
 - **opencode 1.19.6:** an inline provider in `OPENCODE_CONFIG_CONTENT`, and `--model tars-endpoint/<model>`.
+- **claude (17/12):** `ANTHROPIC_BASE_URL` at the proxy without `/v1` (claude appends `/v1/messages`), the token in
+  `ANTHROPIC_AUTH_TOKEN` and `ANTHROPIC_API_KEY` blank, every model variable it reads (`ANTHROPIC_MODEL`, the
+  haiku, sonnet and opus defaults, the small fast model, `CLAUDE_CODE_SUBAGENT_MODEL`) on the endpoint's model, so
+  that no side call names a closed one, its nonessential traffic off, and the output cap in
+  `CLAUDE_CODE_MAX_OUTPUT_TOKENS`. The fourteen providers that point the claude binary at a vendor directly (Ollama,
+  custom OpenAI, DeepSeek...) do not go through the proxy, and are never traced.
 
 The proxy:
 - swaps the token for the endpoint's key;
@@ -300,13 +308,15 @@ read is kept, and its models can still be chosen.
   stops the recording on this Mac: such an endpoint's sessions are recorded as any approved endpoint's, sharing on or
   off, and only the share switch decides what leaves;
 - the harness and model pair is on the owner's list (empty as Tars ships, or imported from a file);
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini). The owner can turn it off,
-  warned that the providers' terms may forbid training on their outputs.
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok: xAI's since 2.1.0). The
+  owner can turn it off, warned that the providers' terms may forbid training on their outputs.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
   summary) open none;
-- requests carry their timing, usage, attempts and the endpoint's `X-Request-Id`. The time to the first token
+- requests carry their timing, usage, attempts and the endpoint's `X-Request-Id`. The input counts the cached tokens on
+  every wire: Anthropic Messages' `input_tokens` with its cache reads and writes, as chat completions' and Responses'
+  input already do (trace-format 1.0's `tokens.in`); the cached part is the tokens read from the cache. The time to the first token
   (`ttft_ms`) measures the model: for a stream, when the first chunk with text, reasoning or a tool call came, on
   chat completions, Responses and Anthropic Messages alike (a chunk with only a role, or empty, is not one; a stream
   with no content has none); for a response that is not streamed, its first byte. It is read on the copy once the
@@ -502,8 +512,13 @@ A deleted session leaves a tombstone, written in the same transaction as the del
 feed's shape, one install), so it deletes its own copies. A tombstone is kept 365 days, then pruned by the hourly
 sweep, but one whose per-session delete is still owed to the back-office (below) stays until it is sent.
 
-**Upload** (`trace-upload.ts`, `trace-scrub.ts`). With a back-office address set (empty by default) and the user's
-consent, opted-in sessions are uploaded:
+**Upload** (`trace-upload.ts`, `trace-scrub.ts`). To the back-office address set, `TRACES_UPLOAD_URL` (constants)
+while the settings never named one, none once the user emptied it, and with the user's consent (off by default),
+opted-in sessions are uploaded. A back-office that is not there yet (no TLS, no connection, a timeout, a 404, a
+redirect, a 401 that is not its own `{"error":"unauthorized"}` to this install's token, a registration with no
+install) is « not yet », `notice: 'not_yet'`: sharing and the sessions stay, nothing is kept as an install, and the
+pass, the registration included, is tried again on the backoff. Only the back-office's own 401 to this install's
+token means the install is deleted. Each session is uploaded with:
 - each string scrubbed: secrets, home paths, e-mail addresses, IP addresses, phone numbers and the names Tars knows
   (the project's git authors and committers written whole, the account's own name whole or by its parts) become
   placeholders numbered within the session (`<SECRET_1>`, `<EMAIL_2>`...), the same numbers in every upload of it
