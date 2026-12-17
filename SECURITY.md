@@ -1897,7 +1897,10 @@ else.
   01/12);
 - the project's switch and the agent's both on;
 - the harness and model pair on the owner's list, which ships empty;
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini).
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok, or a router's own choice).
+
+Since 2.1.0 each request is judged by the same rules, the model it asks for and the model that serves it, not only the
+session's model: a request refused is never recorded, and one in the session's main line stops its recording.
 
 The owner can turn that default off in Settings. The window warns that the providers' terms may forbid training on
 their outputs.

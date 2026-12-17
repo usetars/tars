@@ -300,8 +300,12 @@ read is kept, and its models can still be chosen.
   stops the recording on this Mac: such an endpoint's sessions are recorded as any approved endpoint's, sharing on or
   off, and only the share switch decides what leaves;
 - the harness and model pair is on the owner's list (empty as Tars ships, or imported from a file);
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini). The owner can turn it off,
-  warned that the providers' terms may forbid training on their outputs.
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok, or a router's own choice
+  such as `openrouter/auto`). The owner can turn it off, warned that the providers' terms may forbid training on their
+  outputs.
+- and these rules are applied to each request as well (`requestDecision`, 2.1.0): the model it asks for and the
+  model that serves it. A request refused is not recorded; a main one stops the session's recording and removes what
+  was kept, and at sending every request of a session is checked again.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory

@@ -1494,8 +1494,9 @@ the agents rather than raising the ceiling.
 - Off by default. Turn a project on in the back-office, then an agent in its panel. Both are needed.
 - Only for a pair on the list in Settings. The list ships empty; add pairs, or import a JSON file of
   `{ harness, models }`.
-- Closed models (Claude, GPT, o-series, Gemini) are left out by default. The switch is in Settings, with the warning
-  about their terms.
+- Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
+  request on the model asked for and the model that served it. The switch is in Settings, with the warning about their
+  terms.
 - An endpoint has no trace setting of its own: your approval of its address turns its traces on (the owner's ruling
   of 01/12), and the project's and the agent's switches still choose the sessions recorded. Once, at the first start
   with this rule, a Tars sharing while an approved endpoint still held an older "traces off" turns sharing off, as the
