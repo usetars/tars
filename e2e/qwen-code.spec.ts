@@ -393,6 +393,7 @@ for (const newInterface of [false, true]) {
       keep({ permAnswer, heldQuestion, refused });
       expect.soft(permAnswer.text).toContain('answer for TASK-PERM: not allowed');
       if (heldQuestion?.success) expect.soft(refused, 'the held question refused in the window').toMatchObject({ success: true });
+      if (JSON.stringify((launches().slice(-1)[0]?.settings?.hooks as Record<string, unknown> | undefined)?.PermissionRequest ?? '').includes('qwen-permission')) expect.soft(heldQuestion?.success, 'Tars holds the question its hook asks (#926)').toBe(true);
 
       // 11. Tools of its own once its turn is over: it stays at rest, and the next task reaches it.
       const toolsUsed = () => records().filter((r) => r.hook === 'PostToolUse').length;
