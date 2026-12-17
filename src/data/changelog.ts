@@ -80,6 +80,7 @@ export const CHANGELOG: Release[] = [
       'Traces, Upload: a session the back-office refused is named under sharing, with its agent, its CLI, when it started and what the back-office did not take; the others were sent, and there is nothing to do. A deletion the back-office is still doing now says it is running and when Tars asks again, instead of failed: Delete again waits, and Give up this deletion stays for a back-office that is gone.',
       'Traces, Upload: when the trace server needs a newer Tars to take your traces, the page says to update Tars, and that your sessions stay on this computer, instead of offline.',
       'In Usage, a task whose tokens are counted but whose model has no known price now reads unknown for its cost, in its row, its agent\'s and its model\'s averages and the view by agent, where it read not counted beside its tokens. A task whose CLI left no tokens still reads not counted, the note under the list says which is which and no longer says that Codex is never counted, and the averages per model list a task that names no model under its CLI, as in Codex · default model.',
+      'Usage: a cost Tars cannot price, a model with no known price, now reads unknown in the tiles, the bars, the providers and the budget, or at least the priced part (≥) when some of it is priced, with why under the tile, where it was priced at Claude Sonnet\'s rate.',
     ],
   },
   {
