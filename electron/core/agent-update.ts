@@ -13,6 +13,8 @@ import { planModeRefusal } from '../providers/plan-mode';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
+import { getProvider } from '../providers';
+import { newConversationOnNextStart } from '../utils/resume-session';
 import { handedFolderProblem } from '../utils/handed-folder';
 import type { AgentStatus, AppSettings, WorktreeConfig, AgentCharacter, AgentProvider, AgentPermissionMode, AgentEffort, AgentRole } from '../types';
 
@@ -116,6 +118,10 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   // A provider that takes no new agent takes no agent of another one either; one already on it keeps it.
   const notOffered = notOfferedRefusal(params.provider, agent.provider);
   if (notOffered) return { success: false, error: `Not saved: ${notOffered}.` };
+  // Moved to another CLI with no model named: the one it ran on goes with it only where the new CLI runs it too.
+  if (params.provider !== undefined && params.provider !== agent.provider && params.model === undefined) {
+    params = { ...params, model: modelAfterMove(agent, params.provider, params.endpointId === undefined ? agent.endpointId : params.endpointId ?? undefined) };
+  }
   // Plan on a provider that has none, set here or kept across a move to it, would run as normal (the Audit's Low 2 on #407).
   if (params.provider !== undefined || params.permissionMode !== undefined) {
     const noPlan = planModeRefusal(params.provider ?? agent.provider, params.permissionMode ?? agent.permissionMode);
@@ -193,6 +199,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   }
   // What the running CLI was started with, as far as this edit can change it.
   const launchBefore = launchSettings(agent);
+  const binaryBefore = getProvider(agent.provider).binaryName;
   const before = FIELDS.map(field => JSON.stringify(agent[field]));
 
   // Then the save, which nothing refuses any more.
@@ -304,6 +311,11 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   // was just switched on or it has just moved in, is its project's only one.
   const demoted = assignRole(agent, role ?? (agent.role === 'orchestrator' ? 'orchestrator' : 'worker'), agents.values());
 
+  // Another CLI starts a new conversation, even the first start of a run or a wake: no CLI continues another one's,
+  // and the last session on record is the CLI it left's, or one the new CLI had before the agent left it. Here, for
+  // the window as for update_agent: only the route kept this rule, and a move in the window resumed that session.
+  if (getProvider(agent.provider).binaryName !== binaryBefore) newConversationOnNextStart(agent.id);
+
   agent.lastActivity = new Date().toISOString();
   saveAgents();
   // The role moved: its project's Main follows the orchestrator (core/chat-identity.ts).
@@ -320,6 +332,26 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
 
   const changed = FIELDS.filter((field, i) => JSON.stringify(agent[field]) !== before[i]);
   return { success: true, agent, changed, changedAtLaunch, ...(restart ? { restart } : {}) };
+}
+
+/**
+ * The model an agent moved to `provider` starts on when the move names none: an endpoint's model stays (the model is
+ * the endpoint's, checked against its list by validateEndpointChoice), as does one the new CLI lists, and an agy
+ * account runs; any other is dropped (null), and the new CLI starts on its own. Kept, Claude Code's `opus` was handed
+ * to codex as `--model 'opus'`, which failed the first turn and the task that waited (BAC-906 line 11).
+ */
+function modelAfterMove(agent: AgentStatus, provider: AgentProvider, endpointId: string | undefined): string | null {
+  const model = agent.model;
+  if (!model || model === 'default') return null;
+  if (endpointId) return model;
+  let listed: boolean;
+  try {
+    listed = getProvider(provider).getModels().some(m => m.id === model);
+  } catch {
+    listed = false;
+  }
+  if (!listed) return null;
+  return provider === 'antigravity' && agyModelRefusal(model) ? null : model;
 }
 
 /** Whether this update changes what an endpoint session was minted with: the endpoint, or its model or traces while on one. */

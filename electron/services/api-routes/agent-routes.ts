@@ -47,7 +47,7 @@ import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
-import { consumeResumeSessionId, newConversationOnNextStart, nextStartResumes } from '../../utils/resume-session';
+import { consumeResumeSessionId, nextStartResumes } from '../../utils/resume-session';
 import { spendFirstTask, withFirstTask } from '../../core/first-task';
 import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
@@ -2702,8 +2702,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const newCli = result.changed.includes('provider') || result.changed.includes('cliPath');
+      // A new conversation then, which updateAgent has seen to (newConversationOnNextStart).
       const newBinary = getProvider(result.agent.provider).binaryName !== binaryBefore;
-      if (newBinary) newConversationOnNextStart(agent.id);
       const { lastCleanOutput, ...updated } = projectAgent(result.agent);
       sendJson({
         agent: { ...updated, ...(readsAnswersOf(result.agent, req, result.agent.requestedBy?.agentId) && lastCleanOutput !== undefined ? { lastCleanOutput } : {}) },
