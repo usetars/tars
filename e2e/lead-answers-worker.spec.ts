@@ -25,6 +25,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    its turn ends on "did not run";
  * 4. the decision is not in the register, with the lead's name, the fingerprint and `typed`;
  * 5. the worker's lead is not named on its question, or an uncaught error in the page.
+ * The lead stand-in answers only once the test has seen the question name it (the file `go`): answering at once, it
+ * took the question away within a second, between two of the test's looks a second apart, and 5 read null for 60 s
+ * while 1 to 4 had passed (run b906-all, 17/12).
  * Red before the change: 1 (no route).
  * The artefact: values.json (what the lead read, its answer, the register, what codex answered).
  */
@@ -67,7 +70,7 @@ function lead(home: string): string {
     "  for (let i = 0; i < 240; i++) {",
     "    const read = await call('/api/worker-questions', 'GET');",
     "    const q = (read.body.questions || [])[0];",
-    "    if (q) {",
+    "    if (q && fs.existsSync(path.join(dir, 'go'))) {",
     "      fs.writeFileSync(path.join(dir, 'read.json'), JSON.stringify(read));",
     "      const answer = await call('/api/worker-questions/' + q.workerId + '/answer', 'POST', { decision: 'allow', fingerprint: q.fingerprint });",
     "      fs.writeFileSync(path.join(dir, 'answer.json'), JSON.stringify(answer));",
@@ -118,6 +121,9 @@ test('a codex worker\'s approval is read whole by its lead, allowed by it, and t
 
     // 5. The question names its lead.
     await expect.poll(async () => page.evaluate(async () => ((await window.electronAPI!.agent!.get('cx')) as { permissionAsk?: { chef?: { id: string } } } | null)?.permissionAsk?.chef?.id ?? null), { timeout: 60_000 }).toBe('lead');
+    // The lead has not answered yet: it waits for this.
+    expect(fs.existsSync(path.join(home, 'answer.json'))).toBe(false);
+    fs.writeFileSync(path.join(home, 'go'), '');
     // 1. Read whole; 2. allowed; 3. only its choice typed.
     await expect.poll(() => fs.existsSync(path.join(home, 'answer.json')), { timeout: 60_000 }).toBe(true);
     await expect.poll(() => answers(home), { timeout: 30_000 }).toContain('ran echo lead7tag');
