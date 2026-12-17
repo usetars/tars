@@ -47,7 +47,7 @@ export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series, Gemini and Grok mod
 
 /**
  * A closed model, read from each word of its id, split at `/`, `:`, `.` and `-` (`openai/gpt-5`, Bedrock's
- * `us.anthropic.claude-...`, `azure-gpt-5`): a word that is claude, gpt, chatgpt, gemini, grok, or o and a digit,
+ * `us.anthropic.claude-...`, `azure-gpt-5`): a word that is claude, gpt, chatgpt, codex, gemini, grok, or o and a digit,
  * alone or followed by digits. And a router's choice (`openrouter/auto`), whose model is not known before it answers.
  * So gemma, glm, deepseek or "solo" are not.
  */
@@ -55,7 +55,7 @@ export function closedModel(model: string | undefined): boolean {
   if (!model) return false;
   const words = model.toLowerCase().split(/[/:.-]/);
   if (words.includes('openrouter') && words.includes('auto')) return true;
-  return words.some(word => /^(claude|gpt|chatgpt|gemini|grok|o\d)(?=$|\d)/.test(word));
+  return words.some(word => /^(claude|gpt|chatgpt|codex|gemini|grok|o\d)(?=$|\d)/.test(word));
 }
 
 function globToRegExp(glob: string): RegExp {

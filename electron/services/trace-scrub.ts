@@ -75,6 +75,8 @@ export interface ScrubContext {
   personNames?: string[];
   /** The account's own names (trace-person-names.ts), masked whole and by their parts. */
   ownNames?: string[];
+  /** The account's own addresses (trace-person-names.ts), masked as e-mails whatever their form (the Audit's M2 on #932). */
+  ownEmails?: string[];
 }
 
 /** The placeholder types, in the order of `maskCounts`. */
@@ -284,6 +286,17 @@ const EMAIL = new RegExp(
   `(?<![\\p{L}\\p{N}._%+\\-])(?:((?:[\\p{L}\\p{N}._+\\-]|%(?!40))+)(?:@|%40)${EMAIL_DOMAIN}|([\\p{L}\\p{N}._%+\\-]+)@${EMAIL_DOMAIN})(?![\\p{L}\\p{N}\\-])`,
   'gu',
 );
+/**
+ * The account's own addresses, found as written whatever their form (no dotted domain, other capitals): keyed as the
+ * address finder keys one, so an address takes one number whichever finds it.
+ */
+function ownEmailFinders(ctx: ScrubContext): Finder[] {
+  const own = [...new Set((ctx.ownEmails ?? []).filter(a => typeof a === 'string' && a.includes('@')).map(a => a.trim()))];
+  if (!own.length) return [];
+  const re = new RegExp(own.sort((a, b) => b.length - a.length).map(a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  return [part => spansOf(re, part, (m) => ({ key: m[0].normalize('NFC').toLowerCase() }), 'email', 'EMAIL')];
+}
+
 const emailFinder: Finder = part => spansOf(EMAIL, part, (m) => {
   // git@host:org/repo is a remote over ssh, no person's address.
   if ((m[1] ?? m[3]) === 'git' && part[m.index! + m[0].length] === ':') return null;
@@ -437,7 +450,7 @@ function personalFinders(ctx: ScrubContext): Finder[][] {
   let f = compiled.get(ctx);
   if (!f) {
     // In this order: a home before the name in it, an e-mail before the name in it.
-    f = [homeFinders(ctx), [emailFinder], ipFinders, phoneFinders, personFinders(ctx)];
+    f = [homeFinders(ctx), [...ownEmailFinders(ctx), emailFinder], ipFinders, phoneFinders, personFinders(ctx)];
     compiled.set(ctx, f);
   }
   return f;
