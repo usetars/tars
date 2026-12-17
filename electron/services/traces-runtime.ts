@@ -21,7 +21,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { closedModel, defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
@@ -1584,7 +1584,9 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
     // Anyone with the orchestrator's powers, a chat's runner included, writes as an orchestrator (core/agent-role.ts).
     author = sender && hasOrchestratorPowers(sender) ? 'orchestrator' : 'agent';
     detail = `${s.name ?? sender?.name ?? s.id} (${sender?.provider ?? 'unknown'}${sender?.model ? ` ${sender.model}` : ''})`;
-    closed = !onEndpoint(sender);
+    // Closed, unless on an endpoint's open model: Claude Code's words are its own, whatever the endpoint serves it,
+    // and an endpoint may serve a closed model by name (a gateway's claude-*, the Audit's M4 on #932).
+    closed = !onEndpoint(sender) || sender.provider === 'claude' || closedModel(sender.model);
   } else if (s?.kind === 'tars') {
     author = 'tars';
   } else if (s?.kind === 'channel') {
