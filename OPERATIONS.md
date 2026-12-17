@@ -1074,7 +1074,7 @@ codex-only fleet never has claude checked. The log says `all off` once when the 
 
 | CLI | Covered when installed as | Command Tars runs |
 |---|---|---|
-| claude | the native installer: `~/.local/bin/claude` is a link into `~/.local/share/claude/versions/` | `claude update` |
+| claude | the native installer: `~/.local/bin/claude` is a link into `~/.local/share/claude/versions/`, whose `<version>` is the binary or, since 2.1.347 on a Mac, a link into `versions/bundles/` | `claude update` |
 | amp | a global npm package | `npm view <package> version`, a download into a scratch prefix, then `npm install --global --prefix <prefix> --prefer-offline <package>@<version>`, with the npm beside that prefix's node and a cache in the scratch folder, deleted after |
 
 What a running session sees: nothing. A claude update writes the new version beside the old one
