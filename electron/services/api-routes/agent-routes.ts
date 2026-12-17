@@ -32,7 +32,7 @@ import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offer
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
 import { cliPathProblem } from '../../platform/cli-path';
-import { knownCliPathRefusal } from '../known-cli-path';
+import { knownCliPath } from '../known-cli-path';
 import { skillsProblem } from '../../utils/skill-name';
 import { handedFolderProblem } from '../../utils/handed-folder';
 import { buildFullPath } from '../../utils/path-builder';
@@ -2599,12 +2599,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     }
     // Only a CLI Tars knows for the provider: any other program is the user's to set, in the window (the owner's
     // decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+    // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
+    let knownPath: string | undefined;
     if (typeof cliPath === 'string') {
-      const unknown = await knownCliPathRefusal(cliPath, provider ?? 'claude', ctx.getAppSettings());
-      if (unknown) {
-        sendJson({ error: unknown, code: 'cli_path_not_known' }, 403);
+      const kept = await knownCliPath(cliPath, provider ?? 'claude', ctx.getAppSettings());
+      if ('refusal' in kept) {
+        sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
         return;
       }
+      knownPath = kept.path;
     }
     // Every task the agent is given opens with its skills (gate of #204).
     const skillsWrong = skillsProblem(skills);
@@ -2672,7 +2675,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       provider: provider as AgentStatus['provider'],
       model,
       effort,
-      cliPath,
+      cliPath: knownPath,
     };
     // The role asked for, never the name; an orchestrator takes the role from
     // its project's current one, whoever creates it (core/agent-role.ts).
@@ -2707,12 +2710,14 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
       // Only a CLI Tars knows for the provider it will run: any other program is the user's to set, in the window
       // (the owner's decision of 17/12, audit-857 M1; services/known-cli-path.ts).
+      // Kept as the known CLI is written, never as sent: a link the agent made could be pointed elsewhere afterwards.
       if (typeof asked.update.cliPath === 'string') {
-        const unknown = await knownCliPathRefusal(asked.update.cliPath, asked.update.provider ?? agent.provider, ctx.getAppSettings());
-        if (unknown) {
-          sendJson({ error: unknown, code: 'cli_path_not_known' }, 403);
+        const kept = await knownCliPath(asked.update.cliPath, asked.update.provider ?? agent.provider, ctx.getAppSettings());
+        if ('refusal' in kept) {
+          sendJson({ error: kept.refusal, code: 'cli_path_not_known' }, 403);
           return;
         }
+        asked.update.cliPath = kept.path;
       }
       const cliWasUp = cliAtWork(agent);
       const binaryBefore = getProvider(agent.provider).binaryName;
