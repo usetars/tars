@@ -23,7 +23,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  */
 
 const S_OFF = 'Off. Nothing about your sessions leaves this computer.';
-const S_ON = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+/** The On line names the address set; the back-office here is never Tars's traces server (the Audit's L1 on #931). */
+const S_ON = (url: string) => `On. The full sessions of the agents and projects you opt in go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
 const dist = path.resolve('electron', 'dist');
 
 const AGENT = 'eeee5555-0000-4000-8000-0000000000f7';
@@ -124,9 +125,9 @@ test('share traces is one switch: the owner\'s words off and on, and training fo
     // On: its words, and training with it.
     await share(page).click();
     await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
-    await expect(words(page)).toHaveText(S_ON);
+    await expect(words(page)).toHaveText(S_ON(office.url));
     seen.on = await read(app, page);
-    expect(seen.on).toEqual({ share: 'true', words: S_ON, trainingSwitches: 0, training: true });
+    expect(seen.on).toEqual({ share: 'true', words: S_ON(office.url), trainingSwitches: 0, training: true });
     await stepShot(page, '02-on');
 
     // Off: its words, and training withdrawn with it.
@@ -163,7 +164,7 @@ test('an install that shared before 2.1.0 keeps its switch on, training with it,
     const page = await openUpload(app, errors);
     await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
     seen.before210 = await read(app, page);
-    expect(seen.before210).toEqual({ share: 'true', words: S_ON, trainingSwitches: 0, training: true });
+    expect(seen.before210).toEqual({ share: 'true', words: S_ON(office.url), trainingSwitches: 0, training: true });
     await stepShot(page, '05-shared-before-2-1-0');
 
     // Light, as its copy of the frame draws it.
