@@ -696,7 +696,9 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     const mainAfter = (await chats()).find((c) => c.number === 1)!;
     keep({ mainBefore, mainAfter });
     expect(mainAfter.sessionIds).toEqual(expect.arrayContaining(mainBefore.sessionIds));
-    expect(mainAfter.sessionIds).toContain(launchesOf('w1')[0].sid);
+    // The session the worker had when the role moved: its last launch before the move, not its first, which its lead's
+    // restart (9) cut.
+    expect(mainAfter.sessionIds).toContain(launchesOf('w1')[w1Launches - 1].sid);
     const toNewLead = await send(main.id, 'MAIN>> after the move');
     keep({ toNewLead });
     expect(toNewLead).toMatchObject({ success: true, runnerId: 'w1' });
