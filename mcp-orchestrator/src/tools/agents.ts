@@ -689,7 +689,7 @@ const AGENT_TOOLS: Tool[] = [
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."),
-      cliPath: z.string().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own (the one set in Tars's Settings, or on the PATH). Refused unless it is an executable file."),
+      cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
     },
     failure: "creating agent",
     async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, effort, permissionMode, cliPath }) {
@@ -728,7 +728,7 @@ const AGENT_TOOLS: Tool[] = [
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing)."),
-      cliPath: z.string().nullable().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own; null for the provider's own. Refused unless it is an executable file."),
+      cliPath: z.string().nullable().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer; null for the provider's own. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
       skills: z.array(z.string()).optional().describe("Its skills: the whole list, which replaces the one it has"),
       character: z.enum(CHARACTERS).optional().describe("Visual character for the agent"),
       secondaryProjectPath: z.string().nullable().optional().describe("Secondary project path added as context (--add-dir); null to take it away"),
@@ -800,7 +800,7 @@ const AGENT_TOOLS: Tool[] = [
       message: z.string().optional().describe("The message to send to the agent"),
       prompt: z.string().optional().describe("Alias for 'message', use either one"),
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
-      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
+      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for, but for a restart by its project's orchestrator, with a reason (reason_required without one), which ends that task and tells whoever asked. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
       reason: z.string().optional().describe("With mode 'restart': why, in one line, kept with the stop"),
       clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this request. Calling again with the same id is answered with the first call's outcome, and nothing is sent twice. Omitted: one is made for this call."),
     },

@@ -19,6 +19,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *      answer: an orchestrator ends its turn; a worker in a delegated task, whose turn ending is its report, asks in
  *      that report.
  *  S3. wait_for_agent's description lets an agent wait in it for an answer.
+ *  R1. send_message's restart mode says it is refused across another asker's work with no word of #947: the
+ *      project's own orchestrator may restart such a worker, with a reason, which ends that task and tells its asker.
+ *  K1. create_agent's and update_agent's cliPath say any executable file is taken, where only a CLI Tars knows for
+ *      the provider is (the owner's decision of 17/12, about 13:00; services/known-cli-path.ts, #935): an
+ *      orchestrator tries a program of its own, and is refused without having been told why.
  *  C1. allowCrossProject, and list_agents's `all`, are described as off-limits with no word of when they are not: the
  *      user, or the task the orchestrator was given, names the other project; and a worker never sets it.
  *
@@ -122,6 +127,27 @@ describe('send_message and wait_for_agent: nobody waits on anybody', () => {
     const wait = (await load()).get('wait_for_agent')!;
     expect(wait.description).toMatch(/Not for an answer to a message: it is typed into your terminal when it comes/);
     expect(wait.description).toMatch(/two agents that wait on each other wait for nothing/);
+  });
+});
+
+describe('a restart across another asker\'s work (#947)', () => {
+  it('R1. send_message\'s mode says the project\'s orchestrator may still restart, with a reason', async () => {
+    const mode = (await load()).get('send_message')!.schema.mode.description ?? '';
+    expect(mode).toMatch(/but for a restart by its project's orchestrator, with a reason \(reason_required without one\)/);
+  });
+});
+
+describe('the CLI an agent may name', () => {
+  it('K1. create_agent\'s and update_agent\'s cliPath take only a CLI Tars knows, and say the refusal\'s code', async () => {
+    // The server's author's words (Tars-Backend-3, #935), kept as they are.
+    const tools = await load();
+    for (const name of ['create_agent', 'update_agent']) {
+      const said = tools.get(name)!.schema.cliPath.description ?? '';
+      expect(said, name).toMatch(/as Tars knows it: the one set in Tars's Settings \(CLI paths\) or the one Tars found on this computer/);
+      expect(said, name).toMatch(/the user sets it in the Agents page of Tars/);
+      expect(said, name).toContain('cli_path_not_known');
+      expect(said, name).not.toMatch(/Refused unless it is an executable file/);
+    }
   });
 });
 
