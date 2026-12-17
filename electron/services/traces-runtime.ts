@@ -13,7 +13,7 @@ import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
   CORRECTION_WINDOW_MS, TraceStore, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
-  type TraceStart, type TraceTask, type TurnAuthor,
+  type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
@@ -21,7 +21,8 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { defaultTracePairs, traceDecision } from './trace-gate';
+import { defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
@@ -804,16 +805,17 @@ export function traceUploader(): TraceUploader {
       },
       // Opted in now, not only when the session was recorded: a project or an agent switched off since is not sent.
       // The trace gate as it is now, so a revoke made since the session was recorded holds it back too.
+      // And each of its requests by the same rule, the model it asked for and the one that served it (BAC-877).
       eligible: (q) => {
         const settings = deps?.getSettings();
         const t = traceSettingsOf(settings);
         const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
-        return traceDecision({
+        return sessionRequestsTraced({
           provider: q.harness, model: q.model,
           endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
           projectOptedIn: t.projects.includes(q.projectPath), agentOptedIn: agentOf(q.agentId)?.traces === true, pairs: t.pairs,
           excludeClosedModels: t.excludeClosedModels,
-        }).traced;
+        }, q.requests ?? []);
       },
       scrubContext: (projectPath) => scrubContextFor(projectPath),
       prepareScrub: (projectPath) => preparePersonNames(projectPath),
@@ -830,11 +832,31 @@ export function traceUploader(): TraceUploader {
 function uploadPass(): void {
   const t = traceSettingsOf(deps?.getSettings());
   // Without consent a pass still sends the per-session deletes owed to the install, and the training value owed
-  // (trace-upload.ts runOnce decides: deletesDue, trainingDue).
-  if (!t.uploadUrl) return;
+  // (trace-upload.ts runOnce decides: deletesDue, trainingDue). A whole deletion owed is asked again whatever the
+  // address says now: the user asked for it, and it goes to the install's own (BAC-876).
+  if (!t.uploadUrl && !traceUploader().isDeletionOwed()) return;
   traceUploader().runOnce()
-    .then((r) => { if (r.sent || r.failed) deps?.emit('traces:changed'); })
+    .then((r) => {
+      if (r.sent || r.failed || r.deletion) deps?.emit('traces:changed');
+      followDeletion();
+    })
     .catch((err) => { console.error(`[traces] an upload pass failed: ${describeSecretFileError(err)}`); });
+}
+
+let deletionSoon: NodeJS.Timeout | null = null;
+
+/**
+ * A whole deletion the back-office is still doing is asked again at the time it gave (its Retry-After), not at the next
+ * 5-minute pass, and at once after a restart (BAC-876, trace-upload.ts deletionRetryAt). Called after each pass and
+ * after the user's « delete everything sent ».
+ */
+export function followDeletion(): void {
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
+  const at = traceUploader().deletionRetryAt();
+  if (at === undefined) return;
+  deletionSoon = setTimeout(() => { deletionSoon = null; uploadPass(); }, Math.max(1_000, at - Date.now()));
+  deletionSoon.unref?.();
 }
 
 function changed(): void {
@@ -953,6 +975,7 @@ function ensureProxy(): void {
       });
     },
     record: (rec) => {
+      if (!requestRecorded(rec)) return;
       if (traceStore().ingest(rec)) {
         changed();
         const t = traceSettingsOf(d.getSettings());
@@ -964,6 +987,48 @@ function ensureProxy(): void {
       d.emit('endpoints:waiting', endpointWaits());
     },
   });
+}
+
+/** The trace gate of a live session, as it stands now. */
+function liveGate(live: LiveSession): TraceGateInput | undefined {
+  const d = deps;
+  const agent = agentOf(live.agentId);
+  if (!d || !agent) return undefined;
+  const settings = d.getSettings();
+  const t = traceSettingsOf(settings);
+  const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === live.endpointId);
+  return {
+    provider: live.harness, model: live.model,
+    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
+    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
+    excludeClosedModels: t.excludeClosedModels,
+  };
+}
+
+/**
+ * Whether one exchange of a traced session is recorded (BAC-877): the model it asked for and the model that served it,
+ * each by the session's own rules. One the gate refuses is never recorded. A side request (a title) is left out alone;
+ * a main one stops the session's recording for good, and what was recorded of it is removed: its answer is in every
+ * later request's history, and nothing of the session can then be told apart from it.
+ */
+function requestRecorded(rec: WireRecord): boolean {
+  const live = [...sessions.values()].find(s => s.traceId === rec.traceId);
+  if (!live) return true;
+  let models: { asked?: string; served?: string };
+  try {
+    models = { asked: parseRequest(rec.surface, rec.requestBody)?.model, served: parseResponse(rec.surface, rec.status, rec.contentType, rec.responseBody).modelServed };
+  } catch {
+    models = {};
+  }
+  const gate = liveGate(live);
+  const decision = gate ? requestDecision(gate, models) : { traced: false, code: 'agent-off' as const, reason: 'the agent is gone' };
+  if (decision.traced) return true;
+  if (traceStore().isSideRequest(rec)) return false;
+  live.traced = false;
+  traceStore().remove({ traceIds: [rec.traceId] });
+  console.warn(`[traces] ${rec.traceId} is no longer recorded, and what was is removed: a request ${decision.reason}`);
+  changed();
+  return false;
 }
 
 export function stopTracesRuntime(): void {
@@ -981,6 +1046,8 @@ export function stopTracesRuntime(): void {
   if (sweepTimer) clearInterval(sweepTimer);
   sweepTimer = null;
   if (uploadTimer) clearInterval(uploadTimer);
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
   if (uploadSoon) clearTimeout(uploadSoon);
   uploadTimer = null;
   uploadSoon = null;

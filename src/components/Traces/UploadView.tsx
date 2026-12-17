@@ -6,8 +6,10 @@ import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { Box, Row, Unread } from '@/components/Resources/bits';
 import { Toggle } from '@/components/Settings/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
+import { MASKING_TOO_OLD, REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
 import { StateLine } from './bits';
 import { tracesApi, useUnsavedNote } from './hooks';
+import { shareOnLine } from '@/lib/share-traces-line';
 
 /**
  * A failure thrown on the way to main, said on its line in main's own words (reasonOf), and logged whole for whoever
@@ -23,6 +25,9 @@ function said(what: string, e: unknown): string {
  * A deletion Tars took at a start (deletionBy 'start'), said with what Tars knows of it and no more: under the upload
  * line after it, and under an owed deletion's line in the delete card.
  */
+/** The switch's words, the owner's of 17/12, word for word. */
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
+
 const TAKEN_AT_START = 'Taken by Tars when it started: it found your consent still in its settings but not in the file that confirms it, and took that for a withdrawal it could not finish saving, so for a deletion, to be safe.';
 
 /**
@@ -42,7 +47,10 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
   // Forgotten by your deletion or by its operator: uploads stopped and the consent withdrawn; sharing again is your act.
   if (s.notice === 'forgotten') return { word: 'this back-office no longer knows this Tars · sharing stopped', tone: 'idle' };
   // A deletion the back-office has not confirmed: nothing goes until it does, or until it is given up.
-  if (s.deletionOwed) return { word: 'deletion not confirmed yet · nothing is sent meanwhile', tone: 'waiting' };
+  if (s.deletionOwed) return { word: s.deletion?.state === 'running' ? 'the deletion is running · nothing is sent meanwhile' : 'deletion not confirmed yet · nothing is sent meanwhile', tone: 'waiting' };
+  // A back-office that needs a newer masking (#934, BAC-877): nothing goes until Tars is updated; the sessions stay. Read after
+  // an owed deletion, which holds everything first (the Audit's note on #942).
+  if (s.notice === 'masking_too_old') return { word: MASKING_TOO_OLD, tone: 'waiting' };
   if (s.lastError && /^\d{3} /.test(s.lastError)) return { word: `failed: ${s.lastError}${next}`, tone: 'error' };
   if (s.lastError) return { word: `offline: the back-office was not reached (${s.lastError})${next}`, tone: 'waiting' };
   // After a deletion, what was sent before it is never "all sent": nothing has gone since.
@@ -78,7 +86,7 @@ export function UploadView() {
   const [deleting, setDeleting] = useState(false);
   /** The deletion under way: main stops the running upload pass first, then asks the back-office to delete. */
   const [inProgress, setInProgress] = useState(false);
-  const [deleted, setDeleted] = useState<{ word: string; tone: 'running' | 'error' } | null>(null);
+  const [deleted, setDeleted] = useState<{ word: string; tone: 'running' | 'waiting' | 'error'; running?: true } | null>(null);
   /** Giving up an owed deletion: asked first in its plain words, then main's refusal if none is owed. */
   const [givingUp, setGivingUp] = useState(false);
   const [giveUpError, setGiveUpError] = useState<string | null>(null);
@@ -180,6 +188,12 @@ export function UploadView() {
     } finally {
       setInProgress(false);
     }
+    // Still being deleted (#937): running, not a failure. The box says it from the state, with when Tars asks again.
+    if (!r.ok && 'running' in r && r.running) {
+      setDeleted({ word: runningWord(r.nextTryAt, Date.now()), tone: 'waiting', running: true });
+      void read();
+      return;
+    }
     // The back-office's reason may end with its own period: the sentence ends once.
     setDeleted(r.ok
       ? { word: `the back-office deleted ${r.deleted ?? 'every'} session${r.deleted === 1 ? '' : 's'} · sharing is off`, tone: 'running' }
@@ -230,13 +244,17 @@ export function UploadView() {
   const trainingNote = state?.trainingNote ?? answerTrainingNote;
   /** The switch can be turned on only where main would take it: an address, and no deletion owed. */
   const canTurnOn = !!address && !owed;
-  // The switch names all it turns on (the Audit's M1 on #896; the owner's answer of 11/12: training follows sharing),
-  // and, off, what it turns off (the agents' own requests to their endpoints, and a deletion, still go: the Audit's L1).
-  const line = on ? 'On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.'
+  // The switch says all it does, in the owner's words of 17/12, word for word; training follows it in main, and the
+  // terms say that shared traces also train models (his decision of 17/12: one switch).
+  const line = on ? shareOnLine(address)
     : !address ? 'Off. Set the back-office address first.'
       : owed ? 'Off until the back-office confirms the deletion, or you give it up.'
-        : 'Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.';
+        : SHARE_OFF;
   const status = state && address && (on || state.sentSessions > 0 || state.deletionOwed) ? stateWord(state, settings?.uploadDeletedAt) : null;
+  /** An owed deletion's line, and whether its buttons show: never while the back-office is still deleting. */
+  const deletion = state ? deletionLine(state, Date.now()) : null;
+  /** The sessions the back-office refused as they are now (#937), newest first. */
+  const refused = state?.refused ?? [];
   /** Nothing uploaded since the last deletion. */
   const sentSince = state ? nothingSentSince(state, settings?.uploadDeletedAt) : false;
   /** The latest deletion was taken by Tars at a start, not asked by the user. */
@@ -254,7 +272,7 @@ export function UploadView() {
               <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] text-foreground">Share traces</p>
-                  <p className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
+                  <p data-share-words className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
                 </div>
                 <Toggle label="Share traces" enabled={on} disabled={!settings || !state || switchBusy || (!on && !canTurnOn)} onChange={() => { void toggleShare(); }} />
               </div>
@@ -264,6 +282,21 @@ export function UploadView() {
               {status && <div data-upload-status><StateLine word={status.word} tone={status.tone} /></div>}
               {status && byStart && sentSince && !state?.deletionOwed && (
                 <p data-deletion-by-start className="text-[11px] leading-snug text-muted-foreground">{TAKEN_AT_START}</p>
+              )}
+              {refused.length > 0 && (
+                <div data-refused className="space-y-1.5">
+                  <StateLine word={refusedCount(refused.length)} tone="waiting" />
+                  {refused.map(s => {
+                    const row = refusedRow(s);
+                    return (
+                      <div key={s.sessionId} data-refused-row>
+                        <p className="font-mono text-[10.5px] text-text-secondary truncate" title={row.line}>{row.line}</p>
+                        {row.details && <p className="font-mono text-[10.5px] text-muted-foreground break-words">{row.details}</p>}
+                      </div>
+                    );
+                  })}
+                  <p className="text-[11px] leading-snug text-muted-foreground">{REFUSED_NOTE}</p>
+                </div>
               )}
             </Row>
             <Row className="flex items-center gap-4 py-2.5">
@@ -316,8 +349,8 @@ export function UploadView() {
                 The back-office deletes every session this install sent, and sharing turns off. Traces on this computer stay.
               </p>
               {inProgress && <StateLine word="stopping the upload under way, then asking the back-office to delete" tone="waiting" />}
-              {deleted && !inProgress && <StateLine word={deleted.word} tone={deleted.tone} />}
-              {owed && !inProgress && <StateLine word={`not confirmed yet${state?.lastError ? `: ${state.lastError}` : ''}. Nothing new is sent meanwhile.`} tone="waiting" />}
+              {deleted && !inProgress && !(deleted.running && deletion) && <StateLine word={deleted.word} tone={deleted.tone} />}
+              {deletion && !inProgress && <div data-deletion-line><StateLine wrap word={deletion.word} tone={deletion.tone} /></div>}
               {/* An owed deletion Tars took at a start (deletionBy 'start', the Audit's I-3 on PR 599), said as such; one
                   the user asked needs no word more. */}
               {owed && !inProgress && byStart && (
@@ -326,8 +359,8 @@ export function UploadView() {
               {giveUpError && <StateLine word={`not given up: ${giveUpError}`} tone="error" />}
               {giveUpUnfinished && <StateLine word={`given up, though Tars could not finish: ${giveUpUnfinished}`} tone="waiting" />}
               <div className="flex items-center gap-2">
-                <Button size="sm" variant="danger" disabled={!address || inProgress} onClick={() => setDeleting(true)}>{inProgress ? 'deleting' : owed ? 'Delete again' : 'Delete everything this Tars sent'}</Button>
-                {owed && !inProgress && <Button size="sm" variant="ghost" onClick={() => { setGiveUpError(null); setGiveUpUnfinished(null); setGivingUp(true); }}>Give up this deletion</Button>}
+                {(!deletion || deletion.again) && !deleted?.running && <Button size="sm" variant="danger" disabled={!address || inProgress} onClick={() => setDeleting(true)}>{inProgress ? 'deleting' : owed ? 'Delete again' : 'Delete everything this Tars sent'}</Button>}
+                {(owed || deleted?.running) && !inProgress && <Button size="sm" variant="ghost" onClick={() => { setGiveUpError(null); setGiveUpUnfinished(null); setGivingUp(true); }}>Give up this deletion</Button>}
               </div>
             </div>
           </Box>

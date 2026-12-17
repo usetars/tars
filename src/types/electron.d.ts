@@ -3404,8 +3404,15 @@ export interface ElectronAPI {
     stopSharing: () => Promise<{ ok: true; state: UploadState }>;
     /** The uploader's state. */
     uploadState: () => Promise<UploadState>;
-    /** Asks the back-office to delete everything this install sent, then forgets the install and what was sent. */
-    deleteEverywhere: () => Promise<{ ok: true; deleted?: number } | { ok: false; error: string }>;
+    /** Asks the back-office to delete everything this install sent, then forgets the install and what was sent.
+     *  `running`: the back-office is still deleting (or out of reach): not a failure. Tars asks again by itself at
+     *  `nextTryAt`, after a restart too, and UploadState.deletion follows it; say « the deletion is running », never
+     *  « failed », and offer no button to press again. A plain `{ ok: false, error }` is a failure: say it with `error`. */
+    deleteEverywhere: () => Promise<
+      | { ok: true; deleted?: number }
+      | { ok: false; running: true; nextTryAt: number; error: string }
+      | { ok: false; error: string }
+    >;
     /** Gives up a deletion the old back-office never confirmed (gone, or not answering). Say plainly what it means:
      *  "what you shared there may still be there; Tars stops trying to delete it, and still never sends what was
      *  recorded before the deletion". Sharing may then start again, to this or another back-office. Refused, with a
@@ -3534,7 +3541,7 @@ export interface TraceSettingsView {
   capBytes: number;
   retentionDays: number;
   pairs: TracePair[];
-  /** On by default: Claude, GPT, o-series and Gemini models are left out. */
+  /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
   excludeClosedModels: boolean;
   /** The back-office address, '' for none (no upload). */
   uploadUrl: string;
@@ -3702,8 +3709,10 @@ export interface UploadState {
    *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
    *  - 'forgotten': "this back-office no longer knows this Tars" (the user's deletion, or its operator's). Uploads
    *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
-   *    giveUploadConsent), which registers a new install. */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten';
+   *    giveUploadConsent), which registers a new install.
+   *  - 'masking_too_old': "this back-office needs a newer Tars: update Tars to share again" (BAC-877). Nothing is
+   *    sent, the sessions stay on this computer and go with the updated Tars; looked at again in 6 hours. */
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'masking_too_old';
   /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
    *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
   deletionCleared: boolean;
@@ -3721,6 +3730,34 @@ export interface UploadState {
   trainingNote?: string;
   /** Whose the latest deletion is, while there is one: 'you' or 'start' (TraceSettings.uploadDeletionBy). */
   deletionBy?: 'you' | 'start';
+  /**
+   * The sessions the back-office refused as they are now (BAC-876), newest first, at most 50. The others were sent:
+   * name each one (its agent, its CLI, when it started) with why, `status` and `code`, and the back-office's own
+   * `details` when there are some (the fields it did not take). Tars asks again for one once it changes, or once Tars
+   * is updated; nothing for the user to do. Empty when there is none.
+   */
+  refused: TraceRefusedSession[];
+  /**
+   * Set while `deletionOwed`: how « delete everything sent » goes.
+   * - `running`: the back-office is still deleting, or could not be reached. Say « the deletion is running », and when
+   *   Tars asks again (`nextTryAt`; unset means at once). Not an error, no button to press again; nothing is sent
+   *   meanwhile.
+   * - `failed`: the back-office answered something asking again will not change: say it with `error`, and offer
+   *   « delete again » and abandonDeletion, as before.
+   */
+  deletion?: { state: 'running'; nextTryAt?: number } | { state: 'failed'; error: string };
+}
+
+export interface TraceRefusedSession {
+  sessionId: string;
+  harness: string;
+  agentName?: string;
+  startedAt: number;
+  status: number;
+  code: string;
+  details?: string[];
+  /** When the back-office refused it. */
+  at: number;
 }
 
 export interface TraceStats {

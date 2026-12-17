@@ -42,6 +42,9 @@ import { EventEmitter } from 'events';
  *     waits for the owner's approval, runs another harness than the agent's, or does not list the model; traces
  *     that is not a boolean. A valid choice is not written, or is checked against the settings on disk rather than
  *     those the app holds.
+ * 12e. (BAC-906 line 11, before its code) A move between two harnesses of an endpoint, with no model named, is
+ *     refused: the route cleared the model of the old CLI, and the endpoint lists no model "". The model is the
+ *     endpoint's, and stays (core/agent-update.ts, modelAfterMove).
  * 12b. A folder handed besides the project (secondaryProjectPath) that is
  *     ~/.tars-private, inside it, or holds it (the home folder, the root) is
  *     taken, by update_agent or by create_agent: the agent would be handed
@@ -61,6 +64,9 @@ import { EventEmitter } from 'events';
  *     old CLI's: the next start runs claude on a codex model, or the codex
  *     binary for a claude agent.
  * 15. ...or drops the model and CLI path given with it.
+ * 17. (the owner's decision of 17/12, audit-857 M1, before its code) A CLI path to any executable file is taken, so an
+ *     orchestrator can put any program in a worker's place: only a CLI Tars knows for the provider is (the one set in
+ *     Settings, or the one it detected), with a 403 that says where the user sets another (cli_path_not_known).
  * 16. The answer does not say when the change applies, nor whether the
  *     conversation is kept, or says it wrong:
  *     a. claude, its CLI up and free: restarted now, on its conversation;
@@ -115,6 +121,14 @@ vi.mock('../../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn
 vi.mock('../../../../electron/core/agent-restart', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../electron/core/agent-restart')>()),
   restartForSettings: vi.fn(() => ({ action: 'next-launch', why: 'no CLI is running in its terminal' })),
+}));
+
+// The CLIs Tars detected, as the CLI paths' detection answers (handlers/cli-paths-handlers.ts): what a cliPath sent
+// over the API may name, with what Settings name (services/known-cli-path.ts).
+const detected = vi.hoisted(() => ({ paths: {} as Record<string, string> }));
+vi.mock('../../../../electron/handlers/cli-paths-handlers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  detectCLIPathsCached: vi.fn(async () => detected.paths),
 }));
 
 // The CLIs a cliPath names, on a POSIX disk in memory: this file runs as darwin
@@ -242,6 +256,7 @@ beforeEach(() => {
   vi.mocked(restartForSettings).mockImplementation(() => ({ action: 'next-launch', why: 'no CLI is running in its terminal' }));
 
   settings = {} as AppSettings;
+  detected.paths = { codex: `${POSIX_ROOT}/codex`, claude: `${POSIX_ROOT}/claude` };
   ctx = {
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as never,
     appSettings: settings,
@@ -461,6 +476,14 @@ describe('an inference endpoint over the API (native traces)', () => {
     expect(off.status).toBe(200);
     expect(agents.get('q')!.endpointId).toBeUndefined();
   });
+
+  it('12e. a move between two harnesses of the endpoint keeps its model, which is the endpoint\'s (BAC-906 line 11)', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1', endpointId: EP.id }));
+    const { status, answer } = await update('q', { provider: 'pi' });
+    expect(status, JSON.stringify(answer)).toBe(200);
+    expect(agents.get('q')).toMatchObject({ provider: 'pi', model: 'open-coder-1', endpointId: EP.id });
+  });
 });
 
 describe('the folder handed besides the project', () => {
@@ -507,7 +530,7 @@ describe('when it applies: a running turn is never cut', () => {
     const terminal = liveCli('pty-w1', 'codex');
     agents.get('w1')!.ptyId = 'pty-w1';
     agents.get('w1')!.status = 'running';
-    for (const body of [{ provider: 'claude' }, { cliPath: CLAUDE_BIN }, { provider: 'claude', model: 'opus' }]) {
+    for (const body of [{ provider: 'claude' }, { provider: 'claude', cliPath: CLAUDE_BIN }, { provider: 'claude', model: 'opus' }]) {
       const before = recordOf('w1');
       const { answer, status } = await update('w1', body);
       expect(status, JSON.stringify(body)).toBe(409);
@@ -548,6 +571,32 @@ describe('when it applies: a running turn is never cut', () => {
     expect(record.model).toBeUndefined();
     expect(record.cliPath).toBeUndefined();
     expect(answer.changed).toEqual(expect.arrayContaining(['provider', 'model', 'cliPath']));
+  });
+
+  it('17. takes a CLI path only to a CLI Tars knows for the provider, and says where another is set', async () => {
+    const script = `${POSIX_ROOT}/drop-the-mode-flag.sh`;
+    cliDisk.set(script, { kind: 'file', mode: 0o755 });
+    for (const body of [{ cliPath: script }, { cliPath: CLAUDE_BIN }, { provider: 'claude', cliPath: CODEX_BIN }]) {
+      const before = recordOf('w1');
+      const { answer, status } = await update('w1', body);
+      expect(status, JSON.stringify(body)).toBe(403);
+      expect(answer.code).toBe('cli_path_not_known');
+      expect(String(answer.error)).toMatch(/Agents page/);
+      expect(recordOf('w1')).toEqual(before);
+    }
+    // The one set in Settings, though Tars detected another.
+    settings.cliPaths = { codex: script } as AppSettings['cliPaths'];
+    const { status } = await update('w1', { cliPath: script });
+    expect(status).toBe(200);
+    expect(agents.get('w1')!.cliPath).toBe(script);
+  });
+
+  it('17b. keeps the known CLI\'s own path, never the spelling sent (the Audit 2\'s must on #935)', async () => {
+    // The known codex as Tars detected it, written another way than the path sent: the detected spelling is kept.
+    detected.paths = { codex: `${POSIX_ROOT}/./codex` };
+    const { status } = await update('w1', { cliPath: CODEX_BIN });
+    expect(status).toBe(200);
+    expect(agents.get('w1')!.cliPath).toBe(`${POSIX_ROOT}/./codex`);
   });
 
   it('15. a change of provider keeps the model, effort and CLI path given with it', async () => {

@@ -65,10 +65,11 @@ type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Pro
 const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []) as Array<{ method?: string; url?: string; headers?: Record<string, string> }>;
 
 
-/** The share switch's line, on and off with an address, as UploadView.tsx says it (the Audit's M1 on #896, and the
- * owner's answer of 11/12: training follows sharing; off says only what it turns off). */
-const SHARE_ON = 'On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.';
-const SHARE_OFF = 'Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.';
+/** The share switch's line, on and off with an address, as UploadView.tsx says it: the owner's words of 17/12, since
+ * training is a switch of its own (e2e/traces-share-and-training.spec.ts). On, it names the address set, here never
+ * Tars's traces server (the Audit's L1 on #931: it named Tars's server whatever the address). */
+const SHARE_ON = (url: string) => `On. The full sessions of the agents and projects you opt in go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
 
 test('the traces window: an endpoint added with its key never shown back, plain http, a moved address approved, the upload consent and its preview, closed models off by default', async () => {
   test.setTimeout(6 * 60_000);
@@ -288,7 +289,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     expect.soft(doc, "the endpoint's address").not.toContain(standin.baseUrl);
     expect.soft(doc, 'what was masked').toMatch(/<(SECRET|HOME)_\d+>/);
     await share.click();
-    await expect(page.getByText(SHARE_ON, { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(SHARE_ON('http://127.0.0.1:9/traces'), { exact: true })).toBeVisible({ timeout: 15_000 });
     await expect.soft(share, 'the switch on').toBeChecked();
     const consented = await api<{ uploadConsentAt?: string }>('traces', 'settings');
     await stepShot(page, '6-share-on');
@@ -354,7 +355,8 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     expect.soft(consentFailed.box, "Electron's or the system's words under the switch").not.toMatch(/Error invoking remote method|ENOSPC|\.\./);
     await stepShot(page, '6c0-consent-failed');
     await share.click();
-    await expect(page.getByText(SHARE_ON, { exact: true })).toBeVisible({ timeout: 15_000 });
+    const setNow = (await api<UploadSettings>('traces', 'settings')).uploadUrl ?? '';
+    await expect(page.getByText(SHARE_ON(setNow), { exact: true })).toBeVisible({ timeout: 15_000 });
     // The pass main runs every 5 minutes, run now.
     const pass = await app.evaluate((_e, dist) => process.mainModule!.require(`${dist}/services/traces-runtime.js`).traceUploader().runOnce(), dist);
     const registered = await until(() => api<UploadState>('traces', 'uploadState'), s => s.registered === true, 15_000);

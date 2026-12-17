@@ -1075,7 +1075,7 @@ export interface TraceSettings {
   retentionDays: number;
   /** The harness and model pairs that may be traced: empty as it ships. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
-  /** Leave Claude, GPT, o-series and Gemini models out (on by default; their terms may forbid training on them). */
+  /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;
   /** Where opted-in sessions are uploaded (a back-office the user points at), empty until set. */
   uploadUrl: string;

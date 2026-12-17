@@ -94,18 +94,50 @@ const isAgy = (command: string) => {
 };
 
 /**
- * The CLI process of a terminal, claude's unless `binary` says codex's (the sleep pass, 2.0.4) or agy's (2.0.7): the
+ * Another CLI by its binary's name (qwen, pi): the binary itself (`qwen`, `qwen.exe`), or node running its script
+ * (`node /usr/local/bin/qwen`, node's own options before it skipped).
+ */
+const isNamed = (name: string) => (command: string): boolean => {
+  const words = command.split(/\s+/).map(word => path.basename(word));
+  const own = (word: string | undefined) => !!word && word.replace(/\.(exe|cmd|js|mjs)$/i, '') === name;
+  if (own(words[0])) return true;
+  if (words[0]?.replace(/\.exe$/i, '') !== 'node') return false;
+  return own(words.slice(1).find(word => !word.startsWith('-')));
+};
+
+/**
+ * The CLI process of a terminal, by the name of the binary its provider runs (getProvider(...).binaryName): claude's
+ * by default, codex's (the sleep pass, 2.0.4), agy's (2.0.7), or another's by its name (qwen, pi; BAC-906): the
  * terminal's own process when the shell exec'd it, else the first under it.
  */
-export function cliProcess(terminalPid: number, procs: Proc[], binary: 'claude' | 'codex' | 'agy' = 'claude'): Proc | undefined {
-  const isCli = binary === 'codex' ? isCodex : binary === 'agy' ? isAgy : isClaude;
+export function cliProcess(terminalPid: number, procs: Proc[], binary = 'claude'): Proc | undefined {
+  const isCli = binary === 'codex' ? isCodex : binary === 'agy' ? isAgy : binary === 'claude' ? isClaude : isNamed(binary);
+  const relaunch = RELAUNCHED[binary];
   const queue = procs.filter(proc => proc.pid === terminalPid);
   for (let i = 0; i < queue.length && i < 64; i++) {
-    if (isCli(queue[i].command)) return queue[i];
-    queue.push(...childrenOf(queue[i].pid, procs));
+    if (!isCli(queue[i].command)) {
+      queue.push(...childrenOf(queue[i].pid, procs));
+      continue;
+    }
+    // The CLI npm starts may be a node that starts the real one, which is then the CLI, and what runs under it its
+    // tools (measured on the VM, 17/12): codex's wrapper starts its native binary (`.../vendor/.../codex`), and
+    // Qwen Code relaunches itself in a second node with more memory (its cli.js). Read as a tool at work, the real
+    // one kept the agent `busy` at every pass.
+    let cli = queue[i];
+    for (let depth = 0; depth < 4; depth++) {
+      const again = childrenOf(cli.pid, procs).find(c => !isZombie(c) && (isCli(c.command) || !!relaunch?.test(c.command)));
+      if (!again) break;
+      cli = again;
+    }
+    return cli;
   }
   return undefined;
 }
+
+/** A CLI that relaunches itself under a command its own name does not show: node running its package's script. */
+const RELAUNCHED: Record<string, RegExp> = {
+  qwen: /^\S*node(\.exe)?\s(?:-\S+\s+)*\S*[\\/]@qwen-code[\\/]qwen-code[\\/][^\s\\/]+\.js(\s|$)/i,
+};
 
 /** A process and every process under it, nearest first: a CLI and what it started (codex's own binary under npm's node). */
 export function processTreeOf(pid: number, procs: Proc[]): number[] {
