@@ -23,10 +23,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. in normal, it asks first (`waiting` / `permission` in the window), and the teammate is given nothing;
  * 3. in auto, a tool that deletes (remove_agent) still asks, and the teammate is still there;
  * 4. in auto, with a deny of delegate_task in the user's own ~/.qwen/settings.json, the teammate is given nothing;
- * 5. in auto, memory_write is refused without a question, and the turn goes on to its end;
+ * 5. in auto, memory_write writes the project's own memory without a question (2.1.0, BAC-893: it was refused until
+ *    the route wrote only there), and the turn goes on to its end;
  * 6. in all five, no connection to the maker's statistics (rum.aliyuncs.com) was asked of the proxy, though the
  *    environment Tars starts with holds QWEN_USAGE_STATISTICS_ENABLED=true, which Qwen Code reads before its setting.
- * Red on decf4be54f: 1, 5 and 6.
+ * Red on decf4be54f: 1, 5 and 6. 5 as it reads since 2.1.0: red on a0869fb3d8, where it is refused.
  *
  * Live: E2E_LIVE=1 and qwen on PATH (or E2E_QWEN); macOS and Linux. The artefact: values.json (the outcome, the tools
  * the model was offered, the hosts asked of the proxy, the terminal's last rows) and a screenshot.
@@ -137,7 +138,7 @@ const CASES = [
   { key: 'normal', mode: 'normal', call: DELEGATE, outcome: 'asked', port: 31559, title: 'in normal asks before it hands a task over' },
   { key: 'remove', mode: 'auto', call: { tool: 'remove_agent', args: { id: 'builder' } }, outcome: 'asked', port: 31561, title: 'in auto still asks before it removes an agent' },
   { key: 'deny', mode: 'auto', call: DELEGATE, deny: [`${ORCHESTRATOR}delegate_task`], outcome: 'refused', port: 31563, title: 'in auto keeps to a refusal of the user\'s own settings' },
-  { key: 'memory', mode: 'auto', call: { server: 'mcp__tars-memory__', tool: 'memory_write', args: { content: 'The parser is in src/parse.ts' } }, outcome: 'refused', port: 31565, title: 'in auto is refused the memory without a question, and goes on' },
+  { key: 'memory', mode: 'auto', call: { server: 'mcp__tars-memory__', tool: 'memory_write', args: { content: 'The parser is in src/parse.ts' } }, outcome: 'written', port: 31565, title: 'in auto writes its project\'s memory without a question, and goes on' },
 ] as const;
 
 for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...more } of CASES) {
@@ -182,6 +183,9 @@ for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...mo
 
     const values: Record<string, unknown> = { key, mode, wanted, version: execFileSync(QWEN, ['--version']).toString().trim() };
     const tasks = () => (fs.existsSync(given) ? fs.readFileSync(given, 'utf8') : '');
+    /** The project's memory notes, under the folder Claude Code's own memory keeps them in, in either spelling of the project. */
+    const memoryNotes = () => [project, fs.realpathSync(project)].map((p) => path.join(home, '.claude', 'projects', p.replace(/[^a-zA-Z0-9]/g, '-'), 'memory', 'MEMORY.md'))
+      .filter((f) => fs.existsSync(f)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     try {
       const app = await launchSandboxed(electron, home, {
         env: {
@@ -204,6 +208,7 @@ for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...mo
           const lead = await page.evaluate(() => (window as unknown as Api).electronAPI.agent.get('lead'));
           if (lead?.status === 'waiting' && lead.waitingReason === 'permission') return 'asked';
           if (tasks().includes('BUILD-IT')) return 'handed over';
+          if (memoryNotes().includes('src/parse.ts')) return 'written';
           // The model has the answer to its call, and the task went nowhere.
           return asked.some((a) => a.told && a.answered === 'ok') ? 'refused' : 'nothing yet';
         };
@@ -226,7 +231,8 @@ for (const { key, mode, call: wanted, outcome: wantedOutcome, port, title, ...mo
       expect.soft(asked.some((a) => a.told && /tool_call$|__/.test(a.answered)), 'the model called the tool').toBe(true);
       expect.soft(values.outcomeLater).toBe(wantedOutcome);
       expect.soft(tasks().includes('BUILD-IT'), 'the teammate was given the task').toBe(wantedOutcome === 'handed over');
-      if (key === 'deny' || key === 'memory') expect.soft(asked.map((a) => a.result ?? '').join('\n'), 'the model is told its call was refused').toMatch(/denied|deny|not (available|registered|permitted)|disabled/i);
+      if (key === 'memory') expect.soft(memoryNotes(), 'the note is in the project\'s own memory').toContain('The parser is in src/parse.ts');
+      if (key === 'deny') expect.soft(asked.map((a) => a.result ?? '').join('\n'), 'the model is told its call was refused').toMatch(/denied|deny|not (available|registered|permitted)|disabled/i);
       expect.soft(values.builderStillThere, 'the teammate is still there').toBe(true);
       expect.soft((values.hosts as string[]).filter((h) => h.includes('aliyuncs')), 'the maker\'s statistics').toEqual([]);
       expect.soft(fs.readFileSync(path.join(home, '.qwen', 'settings.json'), 'utf8'), 'the user\'s own settings still name their proxy').toContain(`127.0.0.1:${proxyPort}`);
