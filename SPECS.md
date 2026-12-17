@@ -557,8 +557,11 @@ off is `traces:stopSharing`, which takes the consent back at once and deletes no
 There is no notice of what leaves, no preview, no training switch and no header switch: the outside project reads
 what the back-office holds through its API.
 
-**Training consent** (trace feature A5). Training follows the share switch, on with it by default
-(`TRAINING_DEFAULT`), off with it, and nothing else sets it; it is kept in `~/.tars-private/traces-training.json`.
+**Training consent** (trace feature A5). Training has its own box (the owner's decision of 17/12, `traces:setTraining`):
+off by default (`TRAINING_DEFAULT`), its yes only while sharing is on, off with sharing, and sharing on again does not
+reopen it; it is kept in `~/.tars-private/traces-training.json`, with `own`, the mark of this rule. A file without it
+(the one-switch era of 01/12) reads as a no, owed to the back-office when it said yes, and the first start rewrites it
+so and takes its trainable sessions off the list (`migrateTraining`): training is off for everyone after the update.
 The install's value goes to the back-office with the registration (`consent: { training }`) and on every change
 (`PUT /v1/installs/me/consent`, `{ training }`, the install token), first in a pass (before the per-session deletes
 owed), with sharing off too, so turning sharing off withdraws training for the sessions already sent. A change not

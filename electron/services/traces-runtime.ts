@@ -184,18 +184,19 @@ export function uploadConsentAt(): string | undefined {
 }
 
 /**
- * Training ("May be used to train models") follows the one share switch (the owner's decision of 01/12): on with it
- * by default (his ruling of 11/11), off with it. This is its value before the switch was ever turned (trace feature
- * A5).
+ * Training ("May be used to train models") has its own yes and its own no, apart from sharing (the owner's decision of
+ * 17/12, which replaces the one of 01/12 where it followed the share switch): its yes is taken only while sharing is
+ * on, sharing turned off takes it off, and sharing turned on again does not reopen it. Off until the user's own yes.
  */
-export const TRAINING_DEFAULT = true;
+export const TRAINING_DEFAULT = false;
 
 /**
- * Training as the share switch last set it, in a file of its own in the private folder (0600), beside the consent's:
- * no agent is handed it, and no save of the settings (the window's generic one, or an agent writing
- * app-settings.json) reaches it. Only the switch writes it: on when sharing is given (`traces:giveUploadConsent`),
- * off when it is taken back (withdrawUploadConsent). `owed`: a change the back-office has not taken yet, which a
- * restart finds and sends. No file: never turned, the default. A file that cannot be read as one: off (fails closed).
+ * Training as the user last set it, in a file of its own in the private folder (0600), beside the consent's: no agent
+ * is handed it, and no save of the settings (the window's generic one, or an agent writing app-settings.json) reaches
+ * it. Only its own box writes it (`traces:setTraining`), and the share switch turned off (withdrawUploadConsent), which
+ * takes it off. `owed`: a change the back-office has not taken yet, which a restart finds and sends. `own`: written
+ * since training has its own yes (17/12); a file without it is the one-switch era's, whose yes is a no
+ * (migrateTraining). No file: never set, off. A file that cannot be read as one: off (fails closed).
  */
 export const TRACES_TRAINING_FILE = privatePath('traces-training.json');
 
@@ -318,7 +319,9 @@ export function readTraining(): { value: boolean; owed: boolean } {
     return (err as NodeJS.ErrnoException).code === 'ENOENT' ? { value: TRAINING_DEFAULT, owed: false } : { value: false, owed: false };
   }
   try {
-    const t = JSON.parse(raw) as { training?: unknown; owed?: unknown };
+    const t = JSON.parse(raw) as { training?: unknown; owed?: unknown; own?: unknown };
+    // The one-switch era's file: its yes was never the user's own, so it is a no, owed to the back-office that had it.
+    if (typeof t.training === 'boolean' && t.own !== true) return { value: false, owed: t.training || t.owed === true };
     if (typeof t.training === 'boolean') return { value: t.training, owed: t.owed === true };
   } catch { /* below */ }
   return { value: false, owed: false };
@@ -326,7 +329,34 @@ export function readTraining(): { value: boolean; owed: boolean } {
 
 function writeTraining(t: { value: boolean; owed: boolean }): void {
   fs.mkdirSync(path.dirname(TRACES_TRAINING_FILE), { recursive: true, mode: 0o700 });
-  writeSecretFileSync(TRACES_TRAINING_FILE, `${JSON.stringify({ training: t.value, owed: t.owed, at: new Date().toISOString() })}\n`);
+  writeSecretFileSync(TRACES_TRAINING_FILE, `${JSON.stringify({ training: t.value, owed: t.owed, own: true, at: new Date().toISOString() })}\n`);
+}
+
+/**
+ * At the first start after the update (the owner's decision of 17/12): training starts off for everyone, whatever the
+ * one share switch said. A file without the mark of training's own yes, or none, is written as a no, owed to the
+ * back-office when the old value was yes or when an install was registered under the old default; and the sessions
+ * the old switch let train leave the private list. Once marked, nothing happens again. A write that fails is tried at
+ * the next start (readTraining already reads the old file as a no meanwhile).
+ */
+export function migrateTraining(): void {
+  let raw: string | undefined;
+  try {
+    raw = fs.readFileSync(TRACES_TRAINING_FILE, 'utf8');
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') return;
+  }
+  let own = false;
+  try { own = raw !== undefined && (JSON.parse(raw) as { own?: unknown }).own === true; } catch { /* not marked */ }
+  if (own) return;
+  const was = readTraining();
+  const owed = was.owed || (raw === undefined && installHeld());
+  try {
+    writeTraining({ value: false, owed });
+  } catch (err) {
+    console.error(`[traces] training's start off after the update was not written (${describeSecretFileError(err)}): it reads off meanwhile, and the next start writes it`);
+  }
+  disallowSessions([...loadAllowed()]);
 }
 
 /** A held off written, or tried again in a minute; the window told while it does not hold. True once written. */
@@ -370,7 +400,7 @@ function trainingPass(): void {
 }
 
 /**
- * Training set by the share switch, and by it alone. Off is a revoke: it applies at once (every session running now
+ * Training set by its own box (traces:setTraining), and off by the share switch turned off. Off is a revoke: it applies at once (every session running now
  * is false for good, and so is any opened from now), then is written, held in memory until a write holds. On is a
  * grant: written first, and nothing changes when it cannot be. Either way the new value is owed to the back-office,
  * where the install's value covers the sessions already sent.
@@ -559,8 +589,8 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
     }
     : kept;
   deps.setSettings({ ...deps.getSettings(), traces: rest });
-  // Training follows the switch: off with it, at once, for the sessions running and, through the install's value
-  // owed to the back-office, for the sessions already sent (the owner's decision of 01/12).
+  // Training goes off with sharing, at once, for the sessions running and, through the install's value owed to the
+  // back-office, for the sessions already sent; sharing on again does not reopen it (the owner's decision of 17/12).
   if (t.uploadConsentAt) setTraining(false);
   const dropped = dropConsentFile();
   // A file that stays gives the consent back to a restart before the settings hold, and the note that stays says so
@@ -922,6 +952,8 @@ export function startTracesRuntime(d: TracesDeps): void {
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
   harnessLogsTimer = setInterval(() => harnessLogs.tick(), HARNESS_LOGS_EVERY_MS);
   harnessLogsTimer.unref?.();
+  // Training starts off after the update, whatever the one-switch era said (the owner's decision of 17/12).
+  migrateTraining();
   // A consent its file does not hold is none, before anything is sent (it fails closed).
   reconcileConsent();
   // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).

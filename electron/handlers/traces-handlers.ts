@@ -8,7 +8,7 @@ import {
 } from '../services/inference-endpoints';
 import {
   endpointWaits, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
-  withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
+  withdrawUploadConsent, holdRevoke, readTraining, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
 import { traceExportLines } from '../services/trace-export';
@@ -291,13 +291,16 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ...setPairs(pairs), added };
   });
 
-  // The upload to a back-office (its address a setting, empty until the user sets one), behind one share switch (the
-  // owner's decision of 01/12): on, off, and nothing else. No notice, no preview, no training switch: training follows
-  // the share switch (traces-runtime.ts setTraining), and so do the endpoints' session headers (endpointTarget).
+  // The upload to a back-office (its address a setting, Tars's trace server until the user sets another), behind one
+  // share switch (the owner's decision of 01/12): on, off. No notice, no preview. Training has its own box since 17/12
+  // (traces:setTraining), its yes only while sharing is on; the endpoints' session headers follow the share switch.
   // With `unsaved` while a change that already holds in memory (a withdrawal) waits for a write that holds: every
   // answer that carries the upload state takes it from here (the Audit's I-2 on #599).
   // Training's own note rides with it: a "no" Tars could not write, or its list of trainable sessions not saved.
-  const uploadState = () => ({ ...traceUploader().state(), ...uploadPersistence(), ...trainingNote() });
+  const uploadState = () => {
+    const training = readTraining();
+    return { ...traceUploader().state(), ...uploadPersistence(), ...trainingNote(), training: training.value, trainingOwed: training.owed };
+  };
   ipcMain.handle('traces:uploadState', () => uploadState());
   // The user gives up a deletion an old back-office never confirmed: its install is forgotten, and what was recorded
   // before the deletion is still never sent.
@@ -331,10 +334,19 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
       dropConsentFile();
       return { ok: false, error: unsaved };
     }
-    // Training follows the switch, on with it (the owner's decision of 01/12). A yes Tars could not write leaves
-    // training off, and says so.
-    const training = setTraining(true);
-    return { ok: true, at, ...(training.ok ? {} : { trainingNote: training.error }) };
+    // Training is not turned on with sharing: it has its own yes (the owner's decision of 17/12).
+    return { ok: true, at };
+  });
+
+  // Training's own box (the owner's decision of 17/12): its yes only while sharing is on, its no at any time. The
+  // install's value goes to the back-office at the next pass, and again until it answers (trace-upload sendTraining).
+  ipcMain.handle('traces:setTraining', (_e, value: unknown) => {
+    if (typeof value !== 'boolean') return { ok: false, error: 'Training is on or off.' };
+    if (value && !uploadConsentAt()) return { ok: false, error: 'Share traces first: training applies to what is shared.' };
+    const r = setTraining(value);
+    if (!r.ok) return r;
+    tell('traces:changed');
+    return { ok: true, state: uploadState() };
   });
 
   // The switch turned off: sharing taken back at once, and training with it (withdrawUploadConsent). Nothing is
