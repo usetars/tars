@@ -30,6 +30,17 @@ import {
  * anew after every restart; an id resumed whose rollout is gone; the rollout
  * looked for under today's folder only, when a session resumed days later
  * lives under the day it began; a Claude agent resumed on a codex rollout.
+ *
+ * A kilo agent (2.1.1): kilo keeps a session as a row of its own SQLite store,
+ * which Tars does not open to check it, and its ids are `ses_` and 26 letters
+ * or digits, never a UUID. `kilo -s <id>` on a session kilo no longer has shows
+ * "Session not found" and opens on a new conversation (its TUI, read in its
+ * code). How it fails: a kilo id refused because it is not a UUID, so a kilo
+ * agent began anew after every restart; a kilo id refused because no Claude
+ * transcript has it; something that only looks like a kilo id (another case, a
+ * letter short, a quote, a line break and a flag after it) reaching `-s`; a
+ * UUID handed to a kilo agent because a Claude transcript has it; a Claude
+ * agent resumed on a kilo id.
  */
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-resume-'));
@@ -129,6 +140,37 @@ describe("a codex agent's session", () => {
     expect(resolveResumeSessionId({ provider: 'codex', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
     rollout('2026/10/15');
     expect(resolveResumeSessionId({ provider: 'claude', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
+  });
+});
+
+describe("a kilo agent's session", () => {
+  // A session id kilo 7.9.0 gave on the test VM (17/12).
+  const KILO = 'ses_d7c91f7f9ffeCGWXoTIUhyM5Et';
+
+  it('resumes a kilo session by its id, with no transcript of Claude\'s, once per run', () => {
+    expect(resolveResumeSessionId({ provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBe(KILO);
+    expect(consumeResumeSessionId({ id: 'k1', provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBe(KILO);
+    expect(consumeResumeSessionId({ id: 'k1', provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
+  });
+
+  it('refuses what only looks like a kilo id, and a UUID, whatever is on disk', () => {
+    for (const bad of [
+      SESSION,
+      'SES_d7c91f7f9ffeCGWXoTIUhyM5Et',
+      'ses_d7c91f7f9ffeCGWXoTIUhyM5E',
+      'ses_d7c91f7f9ffe-GWXoTIUhyM5Et',
+      "ses_d7c91f7f9ffeCGWXoTIUhyM5Et'; rm -rf /",
+      'ses_d7c91f7f9ffeCGWXoTIUhyM5Et\n--auto',
+    ]) {
+      writeTranscript(PROJECT, bad);
+      expect(resolveResumeSessionId({ provider: 'kilo', resumableSessionId: bad, projectPath: PROJECT }, home), bad).toBeNull();
+    }
+  });
+
+  it('never resumes a Claude agent on a kilo id', () => {
+    writeTranscript(PROJECT, KILO);
+    expect(resolveResumeSessionId({ provider: 'claude', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
+    expect(resolveResumeSessionId({ resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
   });
 });
 
