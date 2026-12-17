@@ -11,6 +11,8 @@ import { scrubValue, projectEnvValues, type ScrubContext } from '../../electron/
  * 1. A secret under a telling name inside a JSON string, its quotes escaped (`{\"password\": \"...\"}`): a file a tool
  *    writes, code (`apiKey: \"...\"`), a tool's result wrapped in JSON; or the same nested twice (`\\\"`). It leaves.
  * 2. Tars's own keys (`tars_`, `tbr_`, `tbi_`), a GitLab, Linear, Telegram bot or Supabase key, by its shape: it leaves.
+ *    (The Audit's M1 on #934, before its fix.) Or a Telegram bot's key in the Bot API's address, `bot<id>:<key>/`, where
+ *    the digits follow a letter: it leaves.
  * 3. `--password <value>`, `--token <value>`, `--password=<value>` on a command line: the value leaves.
  * 4. The values of a .env file in a sub-folder of the project (`apps/api/.env`): they leave; or the scan reads
  *    node_modules or .git, or never ends on a large tree.
@@ -51,6 +53,8 @@ describe('tars-scrub-3', () => {
       ['7012345678', `AA${body(33)}`], ['sbp', hex(40)], ['sb_secret', body(24)],
     ].map(([prefix, rest]) => `${prefix}${prefix === 'glpat' ? '-' : prefix === '7012345678' ? ':' : '_'}${rest}`);
     for (const k of keys) expect(leaves({ role: 'user', content: `use ${k} for it` }, k), k).toBe(false);
+    const bot = `7012345678:AA${body(33)}`;
+    expect(leaves({ role: 'user', content: `curl https://api.telegram.org/bot${bot}/sendMessage -d text=hi` }, bot.split(':')[1]), 'in the Bot API\'s address').toBe(false);
   });
 
   it('3. the value after --password or --token on a command line is masked', () => {
