@@ -4,13 +4,18 @@ import {
   agentName,
   agentOptions,
   averagesBy,
+  costNote,
   dominantModel,
   durationLabel,
   endLabel,
   filterTasks,
   inWindow,
+  modelKey,
+  modelKeyName,
   moneyText,
   moreLabel,
+  priceUnknown,
+  priceUnknownKeys,
   projectOptions,
   providerText,
   sinceDaysFor,
@@ -19,6 +24,7 @@ import {
   taskText,
   tokensTotal,
   totalText,
+  uncountedText,
 } from '../../src/lib/task-costs';
 import type { TaskEntry } from '../../src/types/electron';
 
@@ -55,6 +61,25 @@ import type { TaskEntry } from '../../src/types/electron';
  *     carries what hides, turns or breaks a line (a U+202E, a line break, a
  *     zero width space), and turns its row around on screen (the Audit's Low
  *     at this PR's gate).
+ *
+ * A price not known (2.1.0, line 9 of the multi-CLI matrix: a task's tokens
+ * shown for every CLI, a price not known written unknown, never 0). Written
+ * before its code. How it can fail:
+ * 13. a task whose tokens are counted but whose model has no price (costUSD
+ *     null, tokens there: a Qwen Code model on an endpoint, a model the
+ *     catalogue does not list) reads "not counted" beside its tokens, or
+ *     $0.00; its total, with nothing handed on counted, says the same; an
+ *     agent's row, or a mean of the averages, made only of such tasks says
+ *     "not counted" or $0.00 rather than unknown, or one of tasks without
+ *     tokens says unknown;
+ * 14. the count beside the list and the note under it: a task at an unknown
+ *     price is counted among those not counted, or not at all; the note still
+ *     says that Codex is never counted, says nothing of an unknown price when
+ *     the list holds one, or speaks of what the list does not hold;
+ * 15. a model's average for tasks that name no model is filed under the
+ *     CLI's id ("codex", "qwen-code"), which reads as a model, rather than
+ *     under the CLI's own name and its default model; or such a key collides
+ *     with a model of the same name.
  */
 
 const DAY = 86_400_000;
@@ -248,6 +273,85 @@ describe('what an agent or a person wrote (12)', () => {
     expect(agentName('lead', { lead: 'Ev\u202Eil\u2028Lead' })).toBe('Ev il Lead');
     expect(sourceText(task({ source: 'agent', requesterAgentId: 'lead' }), { lead: 'Ev\u202Eil' })).toBe('from Ev il');
     expect(agentOptions([task()], { lead: 'Ev\u202Eil' }).map(o => o.label)).toEqual(['Ev il']);
+  });
+});
+
+const TOKENS = { input: 150_000, output: 12_500, cacheRead: 50_000, cacheWrite: 0 };
+
+describe('a price not known (13)', () => {
+  it('says unknown, never not counted nor $0.00, for a task whose tokens are counted without a price', () => {
+    const unpriced = task({ provider: 'qwen-code', model: 'qwen3-coder', costUSD: null, tokens: TOKENS, byModel: {}, totalCostUSD: 0, totalPartial: true });
+    expect(priceUnknown(unpriced)).toBe(true);
+    expect(moneyText(unpriced.costUSD, priceUnknown(unpriced))).toBe('unknown');
+    expect(totalText(unpriced)).toEqual({ text: 'unknown', partial: false });
+  });
+
+  it('keeps not counted for a task with no tokens, and money for one with a price', () => {
+    const none = task({ provider: 'codex', costUSD: null, tokens: null, byModel: {}, totalCostUSD: 0, totalPartial: true });
+    expect(priceUnknown(none)).toBe(false);
+    expect(moneyText(none.costUSD, priceUnknown(none))).toBe('not counted');
+    expect(totalText(none)).toEqual({ text: 'not counted', partial: false });
+    expect(priceUnknown(task())).toBe(false);
+    expect(moneyText(0, false)).toBe('$0.00');
+    expect(moneyText(0.42, true)).toBe('$0.42');
+  });
+
+  it('shows what was counted under a task at an unknown price, said partial', () => {
+    expect(totalText(task({ costUSD: null, tokens: TOKENS, totalCostUSD: 3, totalPartial: true }))).toEqual({ text: '$3.00', partial: true });
+  });
+
+  it('names the groups, agents or models, that hold a task whose tokens are counted without a price', () => {
+    const tasks = [
+      task({ id: 'a', agentId: 'qwen', costUSD: null, tokens: TOKENS }),
+      task({ id: 'b', agentId: 'codex', costUSD: null, tokens: null }),
+      task({ id: 'c', agentId: 'lead', costUSD: 2.1 }),
+      task({ id: 'd', agentId: 'mixed', costUSD: null, tokens: TOKENS }),
+      task({ id: 'e', agentId: 'mixed', costUSD: null, tokens: null }),
+    ];
+    expect([...priceUnknownKeys(tasks, t => t.agentId)].sort()).toEqual(['mixed', 'qwen']);
+  });
+});
+
+describe('the count and the note (14)', () => {
+  const unpriced = task({ id: 'u', costUSD: null, tokens: TOKENS });
+  const none = task({ id: 'n', costUSD: null, tokens: null });
+
+  it('counts the tasks not counted and those at an unknown price apart', () => {
+    expect(uncountedText([task(), none, unpriced, unpriced])).toBe(' \u00B7 1 not counted \u00B7 2 price unknown');
+    expect(uncountedText([task(), none, none])).toBe(' \u00B7 2 not counted');
+    expect(uncountedText([unpriced])).toBe(' \u00B7 1 price unknown');
+    expect(uncountedText([task()])).toBe('');
+  });
+
+  it('says tasks beside a count of agents', () => {
+    expect(uncountedText([none, unpriced, unpriced], true)).toBe(' · 1 task not counted · 2 tasks price unknown');
+  });
+
+  it('says why, for what the list holds only, and never that Codex is not counted', () => {
+    const both = costNote([none, unpriced]);
+    expect(both).toContain('Not counted:');
+    expect(both).toContain('Unknown:');
+    expect(both).not.toMatch(/Codex|Gemini/);
+    expect(costNote([none])).not.toContain('Unknown:');
+    expect(costNote([unpriced])).not.toContain('Not counted:');
+    expect(costNote([task()])).toBeNull();
+  });
+});
+
+describe('a model not named (15)', () => {
+  it('files a task that names no model under its CLI\'s own name, apart from any model', () => {
+    const codex = task({ provider: 'codex', model: null, byModel: {} });
+    const plain = task({ provider: null, model: null, byModel: {} });
+    expect(modelKey(codex)).not.toBe('codex');
+    expect(modelKeyName(modelKey(codex))).toBe('Codex \u00B7 default model');
+    expect(modelKeyName(modelKey(task({ provider: 'qwen-code', model: null, byModel: {} })))).toBe('Qwen Code \u00B7 default model');
+    expect(modelKeyName(modelKey(plain))).toBe('Claude \u00B7 default model');
+    expect(modelKey(task({ model: 'codex', byModel: {} }))).not.toBe(modelKey(codex));
+  });
+
+  it('keeps a model it can name under the model, as the page writes it', () => {
+    expect(modelKey(task({ model: 'gpt-5.3-codex', byModel: {} }))).toBe('gpt-5.3-codex');
+    expect(modelKeyName('claude-opus-5-5')).toBe('Opus 5.5');
   });
 });
 
