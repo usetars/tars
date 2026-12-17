@@ -18,7 +18,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Asserted:
  * 1. create_agent makes a codex agent with its model, effort and permission mode, and agents.json keeps them;
  * 2. start_agent starts it: the binary Settings name for codex runs, with the task, in the project;
- * 3. an agent on a cliPath of its own runs that binary, not the provider's;
+ * 3. a cliPath is the provider's CLI as Tars knows it (2.1.0, the owner's decision of 17/12, audit-857 M1): the one
+ *    Settings name for codex is taken; a CLI of the agent's own, executable as it is, is refused (403
+ *    cli_path_not_known), naming the CLI taken and the Agents page, where the user sets another, and nothing is made;
  * 4. refused, each with its reason, and nothing made: an unknown provider (with the providers' ids), an API-key
  *    provider without its key, a cliPath that is not absolute, one that is not executable, and plan on a provider
  *    that has none (the Audit's Low 2 on #407).
@@ -133,13 +135,17 @@ setInterval(() => {}, 1 << 30);
     expect(codexLaunch.argv.join(' ')).toContain('gpt-5-codex');
     expect(fs.realpathSync(codexLaunch.cwd)).toBe(fs.realpathSync(project));
 
-    // 3. A CLI of the agent's own: that binary runs, not the provider's.
+    // 3. The CLI Tars knows for codex, named: taken. A CLI of the agent's own: refused, saying what is taken and where
+    // the user sets another, and nothing made (2.1.0, audit-857 M1: it put any program in a worker's place).
+    const known = await tool('create_agent', { name: 'Known CLI', provider: 'codex', cliPath: codexCli });
     const own = await tool('create_agent', { name: 'Own CLI', provider: 'codex', cliPath: ownCli });
-    keep({ own });
-    const ownId = idIn(own.text)!;
-    expect((await recordOf(ownId)).cliPath).toBe(ownCli);
-    expect((await tool('start_agent', { id: ownId, prompt: 'OWN>> hello' })).isError).toBe(false);
-    await expect.poll(() => launches().filter((l) => l.agent === ownId).map((l) => l.bin), { timeout: 30_000 }).toEqual(['my-cli']);
+    keep({ known, own });
+    const ownId = idIn(known.text)!;
+    expect((await recordOf(ownId)).cliPath).toBe(codexCli);
+    expect(own.isError).toBe(true);
+    expect(own.text).toContain(`${ownCli} is not a CLI Tars knows for Codex`);
+    expect(own.text).toContain(codexCli);
+    expect(own.text).toContain('Agents page');
 
     // 4. Refused, each with its reason, and nothing made.
     const unknown = await tool('create_agent', { name: 'X', provider: 'nope' });
