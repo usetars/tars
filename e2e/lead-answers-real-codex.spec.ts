@@ -248,7 +248,9 @@ async function answerNow(run: Run, decision: 'allow' | 'deny'): Promise<Record<s
   await expect.poll(() => fs.existsSync(path.join(run.home, 'answer.json')), { timeout: 30_000 }).toBe(true);
   const q = run.json('read.json').body.questions as Array<Record<string, unknown> & { fields: { dialog: string }; fingerprint: string }>;
   expect(q[0]).toMatchObject({ workerId: 'cx', cli: 'codex', answerVia: 'typed' });
-  expect(run.json('answer.json')).toEqual({ status: 200, body: { success: true } });
+  expect(run.json('answer.json')).toMatchObject({ status: 200, body: { success: true } });
+  // A no ends codex's turn: the lead is told its reason did not reach it, and to send what to do (the Audit's M4).
+  if (decision === 'deny') expect(String(run.json('answer.json').body.note)).toContain('send_message');
   await expect.poll(async () => (await run.register())[0]?.delivered ?? null, { timeout: 30_000 }).toBe('typed');
   expect((await run.register())[0]).toMatchObject({ agentId: 'cx', decision, by: { kind: 'chef', id: 'lead', name: 'Lead' }, delivered: 'typed', fingerprint: q[0].fingerprint });
   return q[0];

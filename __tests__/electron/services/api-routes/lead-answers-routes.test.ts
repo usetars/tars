@@ -30,6 +30,10 @@
  * 14. the delay types something into the CLI's dialog, or puts the worker back to running while its dialog still
  *     waits at the terminal;
  * 15. the person's deny from the window is not typed, as the lead's is, or is not written as typed.
+ * And from the Audit's M4 and L8 on #926, written before the code:
+ * 16. (M4) the lead's no to a Codex worker ends its turn, and its reason never reaches it: the lead is not told so, nor
+ *     to send what to do instead with send_message;
+ * 17. (L8) the register writes a Codex question the delay left at the terminal as denied, when nobody decided it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -255,13 +259,33 @@ describe('a question answered by a key typed at the CLI\'s dialog (codex)', () =
     return deliver;
   };
 
-  it('14. the delay types nothing, and the worker still waits at its dialog', async () => {
+  it('14, 17. the delay types nothing, the worker still waits at its dialog, and the register says no decision', async () => {
     const deliver = typed();
     await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
     expect(deliver).not.toHaveBeenCalled();
     expect(agents.get('w')!.status).toBe('waiting');
     expect(agents.get('w')!.permissionAsk).toBeUndefined();
-    expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'delay', minutes: 10 }, decision: 'deny', delivered: 'not-delivered' });
+    expect(decisionsOf()).toEqual([]);
+  });
+
+  it('16. the lead\'s no to a Codex worker comes back with what to do: its reason did not reach it, send it with send_message', async () => {
+    typed();
+    await vi.advanceTimersByTimeAsync(0);
+    const no = await answer('lead', { decision: 'deny', fingerprint: fp(), reason: 'not that one' });
+    expect(no.status).toBe(200);
+    expect(no.body).toMatchObject({ success: true });
+    expect(String(no.body.note)).toContain('Codex stopped its turn: your reason did not reach it. Send it what to do instead with send_message.');
+  });
+
+  it('16. a yes to a Codex worker, and a no to one answered by a hook, carry no such note', async () => {
+    typed();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).body).toEqual({ success: true });
+    resetPermissionAsks();
+    const asked = modAsks();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await answer('lead', { decision: 'deny', fingerprint: fp() })).body).toEqual({ success: true });
+    await asked;
   });
 
   it('15. the person\'s deny is typed, as the lead\'s, and written as typed', async () => {
