@@ -13,7 +13,7 @@ import { shellQuote, shellWord } from './shell-quote';
  * curl cannot read the `-H @<(...)` process substitution that carries the
  * token. On darwin and linux the CLIs run the .sh scripts, each command the
  * script's path as one shell word (shHookCommand): Claude Code and Gemini CLI
- * hand it to /bin/sh -c, which cut the bare path Tars wrote until 2.0.8 at
+ * hand it to /bin/sh -c, which cut the bare path Tars wrote until 2.1.0 at
  * its first space (".../Tars Sandbox.app/...": every hook failed).
  *
  * The one place that decides.
@@ -122,7 +122,7 @@ const PACKAGED_TARS = [
 
 /**
  * A matcher for a .sh command Tars wrote for a Tars hooks file
- * (isTarsHooksFile): the bare absolute path every Tars wrote until 2.0.8, a
+ * (isTarsHooksFile): the bare absolute path every Tars wrote until 2.1.0, a
  * space in it included, or that path as one shell word, as Tars writes it
  * since (shHookCommand) or as a user quoted it themselves. A command that is
  * more than that word (`bash <path>`, `<path>; other`) is not Tars's.
@@ -206,7 +206,7 @@ export type ShHookSpec = { type: string; rel: string; matcher?: string; formerTy
  * Put one .sh entry per event into a CLI's `hooks` table, on darwin and linux
  * (mergeHooks): the script's path as one shell word (shHookCommand). A hook is
  * Tars's when its command names a Tars hooks file for this script, bare as
- * every Tars wrote it until 2.0.8 or quoted (legacyShCommand); a user's own
+ * every Tars wrote it until 2.1.0 or quoted (legacyShCommand); a user's own
  * script of the same name, another tool's or another app's is not, and is
  * never touched. It was taken by its name (`command.includes(file)`), and
  * repointed. A script this checkout does not have is skipped.

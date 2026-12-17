@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IPty } from 'node-pty';
 
 /**
- * An agent whose CLI asked something before its session takes the tasks sent to it afterwards (2.0.8).
+ * An agent whose CLI asked something before its session takes the tasks sent to it afterwards (2.1.0).
  *
  * Found on a first start: Claude Code asks "Adding a new directory" about a folder handed with --add-dir, before its
  * session starts and with no hook to say so. The arrow and the Enter that answer it go through the agent's terminal

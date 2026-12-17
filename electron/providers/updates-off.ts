@@ -3,7 +3,7 @@ import * as path from 'path';
 import { app } from 'electron';
 
 /**
- * What turns each CLI's own updater off, for the runs Tars starts (2.0.8).
+ * What turns each CLI's own updater off, for the runs Tars starts (2.1.0).
  *
  * Tars types tasks into its agents' terminals: text, then Enter. A CLI that draws an update screen at that moment
  * takes the task's Enter as its answer, and one that updates itself in the background installs into the user's
@@ -126,7 +126,7 @@ function geminiUpdaterNote(file: string | undefined, err: unknown): string {
  * is not an administrator's.
  *
  * A file Tars cannot write (the app's data folder not writable, a file where its folder should be) never stops the
- * start: it starts as it did before 2.0.8, Tars not turning its updater off, since gemini has no other switch for it
+ * start: it starts as it did before 2.1.0, Tars not turning its updater off, since gemini has no other switch for it
  * (no variable, no flag: SOURCES.md; DEV=true means a run from its source). Nothing is named, and a line in `notes`
  * says so and why, which spawnAgentPty prints in the agent's terminal (QA's NO-MERGE on e09921bdd0).
  */

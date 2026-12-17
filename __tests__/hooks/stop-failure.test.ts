@@ -459,7 +459,7 @@ describe('the hook reaches every claude-family CLI', () => {
 
       const settings = JSON.parse(fs.readFileSync(path.join(provider.configDir, 'settings.json'), 'utf-8'));
       // On win32 the CLI runs the Node runner for the same event (hook-command.ts); elsewhere the
-      // script's path as one shell word, which /bin/sh does not cut at a space (2.0.8).
+      // script's path as one shell word, which /bin/sh does not cut at a space (2.1.0).
       const expected = process.platform === 'win32'
         ? nodeHookCommand(path.join(HOOKS_DIR, 'tars-hook.mjs'), 'stop-failure')
         : `'${HOOK}'`;

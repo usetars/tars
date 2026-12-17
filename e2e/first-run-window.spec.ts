@@ -1,4 +1,4 @@
-// E2E: the first run's window in 2.0.8 (FRO-868 to FRO-872), written before the window's code (QA, 11/12, t-9cfff393)
+// E2E: the first run's window in 2.1.0 (FRO-868 to FRO-872), written before the window's code (QA, 11/12, t-9cfff393)
 // from the tickets and Tars-Frontend-2's eleven ways it can fail, on #889's channels. A sandbox Tars with a stand-in
 // claude (its `auth status` answering late) and a stand-in gh, set as the CLIs Tars runs; nothing goes to GitHub.
 //
@@ -275,7 +275,7 @@ test('the first run checks Claude without offering Sign in, sets the folder up i
     }
     await expect(step('project').locator('[data-setup-item="github"]')).toContainText('Create a private GitHub repository and push');
     // see it: the CI workflow as main would write it. The CI's line names the branch its pull requests go into, the
-    // one the workflow shown runs on (src/lib/project-setup.ts ciLine reads it there; the 2.0.8 frames say "on each
+    // one the workflow shown runs on (src/lib/project-setup.ts ciLine reads it there; the 2.1.0 frames say "on each
     // pull request into main"; the Audit on 0f68944789, t-339a3c46).
     const ci = step('project').locator('[data-setup-item="ci"]');
     await ci.getByRole('button', { name: 'see it' }).click();

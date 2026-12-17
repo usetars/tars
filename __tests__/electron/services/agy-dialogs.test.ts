@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { AgyDialogWatch, type AgyAgent } from '../../../electron/services/agy-dialogs';
 
 /**
- * An Antigravity agent at a permission question reads as waiting for an answer (2.0.8).
+ * An Antigravity agent at a permission question reads as waiting for an answer (2.1.0).
  *
  * agy fires no hook for its question: seen in the test app on 2026-12-16, two agents read `running` while agy waited for
  * good. The watch reads the screen and posts what Claude Code's PermissionRequest hook posts, then, once the question is

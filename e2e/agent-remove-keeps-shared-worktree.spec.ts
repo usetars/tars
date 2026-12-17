@@ -7,7 +7,7 @@ import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.m
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Deleting an agent keeps a worktree something else still uses (BAC-648, 2.0.8, after T3 Code's #52039 and #52116).
+ * Deleting an agent keeps a worktree something else still uses (BAC-648, 2.1.0, after T3 Code's #52039 and #52116).
  * Tars kept a worktree only when another agent's worktreePath was the very same folder: a project rooted inside it, or
  * added through a link that leads into it, lost its files to `git worktree remove --force`.
  *

@@ -46,7 +46,7 @@ vi.mock('os', async (importOriginal) => {
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron-updater', () => ({ autoUpdater: { on: vi.fn(), checkForUpdates: vi.fn() } }));
 vi.mock('electron', () => ({
-  app: { getPath: () => tmpHome, getAppPath: () => process.cwd(), isPackaged: false, getVersion: () => '2.0.8', getName: () => 'Tars', on: vi.fn(), whenReady: vi.fn() },
+  app: { getPath: () => tmpHome, getAppPath: () => process.cwd(), isPackaged: false, getVersion: () => '2.1.0', getName: () => 'Tars', on: vi.fn(), whenReady: vi.fn() },
   BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }),
   Notification: Object.assign(vi.fn(() => ({ show: vi.fn() })), { isSupported: () => false }),
   ipcMain: { handle: (channel: string, handler: unknown) => { handlers.set(channel, handler as Handler); } },

@@ -7,7 +7,7 @@ import { launchSandboxed, recordValues, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * 2.0.8 has no Load window page (the owner's decision of 01/12, "Load window: no page"): nothing in the window leads to
+ * 2.1.0 has no Load window page (the owner's decision of 01/12, "Load window: no page"): nothing in the window leads to
  * it or shows it, whatever the main process holds. The page's code and the main process stay as they are.
  *
  * The ways it could fail, each read in every state a load window can be in (none, one that waits for an approval, one

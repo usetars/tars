@@ -3,7 +3,7 @@ import { notOfferedRefusal, offeredProviderIds } from '../../../electron/provide
 import { getAllProviders, getProvider, isValidProvider } from '../../../electron/providers';
 
 /**
- * No new agent on Gemini CLI (2.0.8, the owner's order of 2026-12-16). Google said on 2026-05-19 that Gemini CLI stops
+ * No new agent on Gemini CLI (2.1.0, the owner's order of 2026-12-16). Google said on 2026-05-19 that Gemini CLI stops
  * serving free, AI Pro and AI Ultra accounts on 2026-06-18; a paid Gemini key and a company licence still work, and
  * Google points to the Antigravity CLI. An agent already on it is kept as it is.
  *

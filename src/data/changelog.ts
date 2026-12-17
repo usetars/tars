@@ -8,10 +8,10 @@ export interface Release {
 export const CHANGELOG: Release[] = [
   {
     id: 65,
-    version: '2.0.8',
+    version: '2.1.0',
     date: '2026-12-17',
     updates: [
-      'Tars goes straight from 2.0.6 to 2.0.8. 2.0.7 was never released on its own, so this version also brings everything listed under 2.0.7.',
+      'Tars goes straight from 2.0.6 to 2.1.0. 2.0.7 and 2.0.8 were never released: everything in them is in this version, what is listed under 2.0.7 included.',
       'Coming from 2.0.6 or older on a Mac, put this version in by hand, once: an app that was not signed cannot update itself to a signed one. Open the .dmg and drag Tars into Applications, over the old one. Your agents and settings stay, and later updates go through the app again.',
       'The instructions Tars gives agents on Claude Code and the providers that run it no longer stall one working alone: they no longer tell it to enter plan mode, whose way out waits for your approval.',
       'Those agents are now told to go on without asking on work they can undo, and to send back to whoever handed them the task, instead of doing it, an action their brief does not cover that deletes, publishes or reaches outside your machine (a force push, a merge, a release, a post). They are told not to ask you any more often than before.',

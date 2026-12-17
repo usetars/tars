@@ -357,7 +357,7 @@ export function enforcesOrchestratorMode(binaryName: string): boolean {
  *
  * Only for the binary that reads them. The fourteen providers that re-point the
  * claude binary get them. Every other CLI Tars starts gets its own updater's
- * switch instead, the one it reads (providers/updates-off.ts, 2.0.8): an update
+ * switch instead, the one it reads (providers/updates-off.ts, 2.1.0): an update
  * screen at start would take the Enter of a task Tars types. A switch Tars cannot
  * set is not set, and `notes` says so and why, for the agent's terminal.
  */

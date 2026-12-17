@@ -138,7 +138,7 @@ function changelogEntries(root) {
 
 /**
  * The entries a release of the top one brings: its own, and every one newer than the last version GitHub has published,
- * which nobody ever got (2.0.7 went out inside 2.0.8). `published`: the versions GitHub has; none, and it is the first.
+ * which nobody ever got (2.0.7 went out inside 2.1.0). `published`: the versions GitHub has; none, and it is the first.
  */
 function entriesBrought(entries, published) {
   const last = [...published].sort(compareVersions)[0];

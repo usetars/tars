@@ -57,7 +57,7 @@ export default function TerminalsView() {
     createAgent,
   } = useElectronAgents();
   const { projects, openFolderDialog } = useElectronFS();
-  // The first run stays while its own deploy runs and until Continue (2.0.8, FirstRun/hold.ts).
+  // The first run stays while its own deploy runs and until Continue (2.1.0, FirstRun/hold.ts).
   const firstRunHeld = useFirstRunHold(st => st.held);
   const { installedSkills, refresh: refreshSkills } = useElectronSkills();
 

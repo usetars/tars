@@ -12,7 +12,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * The real app on a sandbox HOME. Asserted, once with the classic shell and once with the new interface:
  * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok CLI among them (it was
  *    missing from Providers), Qwen Code under its command `qwen` (it showed `qwen-code`), and the three to come; never
- *    Gemini CLI, which takes no new agent since 2.0.8 (gemini-not-offered.spec.ts);
+ *    Gemini CLI, which takes no new agent since 2.1.0 (gemini-not-offered.spec.ts);
  * 2. Codex's panel has an API key row: with no key it says so; a key pasted and set is saved for Codex (cliKeys.list
  *    says it is set) and never shown back, in the page or its fields;
  * 3. clear asks once, then the key is gone (cliKeys.list says so);

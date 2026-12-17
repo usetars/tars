@@ -164,7 +164,7 @@ export type DiagnosticAnswer =
 /** What gh says of github.com (electron/services/project-git.ts GhState): installed, signed in, and as whom. */
 export interface GhStatus { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null }
 
-/** One step of the first run's setup list, applied at deploy (teams.deploy's `setup`, 2.0.8). */
+/** One step of the first run's setup list, applied at deploy (teams.deploy's `setup`, 2.1.0). */
 export interface TeamSetupOutcome {
   step: 'repository' | 'github' | 'ci' | 'claudeMd';
   done: boolean;
@@ -2988,7 +2988,7 @@ export interface ElectronAPI {
   // only on the owner's yes; and one permission level for its whole team, applied as agent:update applies it.
   projectSetup?: {
     /**
-     * `members` (2.0.8): the team the window will deploy. Given, the CLAUDE.md offered names it as the deploy writes it,
+     * `members` (2.1.0): the team the window will deploy. Given, the CLAUDE.md offered names it as the deploy writes it,
      * byte for byte (the deploy's `setup.claudeMd` builds it the same way); ask again whenever the team changes. Left
      * out, the project's agents alone, as before.
      */
@@ -3000,7 +3000,7 @@ export interface ElectronAPI {
           | { state: 'offer'; path: string; content: string; checks: string[]; stack: 'node' | 'python' | 'go' | 'rust' }
           | { state: 'present'; path: string }
           // `preview`: the workflow as it would be written on main, for "see it" before the first run's list makes the
-          // repository and publishes it (2.0.8).
+          // repository and publishes it (2.1.0).
           | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
           | { state: 'not_github' | 'unknown_stack'; why: string };
         claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
@@ -3024,7 +3024,7 @@ export interface ElectronAPI {
    * a member could not be made, and every member this deploy made was taken back; `left` says what could not be.
    * Members are named "<member> - <folder>"; one already on the project is skipped and said.
    *
-   * `setup` (2.0.8, FRO-869): the project's setup the user ticked, this deploy being its yes. Applied in the order
+   * `setup` (2.1.0, FRO-869): the project's setup the user ticked, this deploy being its yes. Applied in the order
    * repository, github, ci, claudeMd, after the deploy's own checks (a refused deploy writes nothing: its `setup` is
    * empty) and before any member is made. Every answer carries each step asked, `text` one sentence; `done` says its
    * end holds now (made, or there already). A failed step does not stop the next. A CI committed on `branch` is the
@@ -3058,7 +3058,7 @@ export interface ElectronAPI {
   };
 
   /**
-   * GitHub without leaving Tars (2.0.8, FRO-870; electron/handlers/github-handlers.ts), with the gh Settings names.
+   * GitHub without leaving Tars (2.1.0, FRO-870; electron/handlers/github-handlers.ts), with the gh Settings names.
    * `loginStart` runs `gh auth login --web --hostname github.com --git-protocol https` in a Tars terminal the window
    * shows and types into, as claudeAccounts.loginStart; its end says what `gh auth status` says then.
    * `createRepository` runs `gh repo create <folder name> --private --source . --push` in one of Tars's projects with a

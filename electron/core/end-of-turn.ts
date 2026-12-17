@@ -24,7 +24,7 @@ import type { AgentStatus } from '../types';
 /**
  * Whether this CLI's terminal is typed into only at rest (the Audit's M1 and L6 on #871): agy draws its permission
  * questions within a turn, and a message typed while one is drawn would answer it for the user. Two of them are
- * measured and recognised since 2.0.8 (agyDialogOnScreen, core/terminal-mirror.ts), a file created and a command; the
+ * measured and recognised since 2.1.0 (agyDialogOnScreen, core/terminal-mirror.ts), a file created and a command; the
  * others it may have are not. So nothing is typed into an agy terminal during a turn, by any path: the terminals' writer waits for the
  * turn's end (pty-manager.ts, setRestOnlyProbe, wired in agent-manager.ts), and /dispatch and /message take `auto` as
  * `queue`. Until every question it draws is measured and recognised.

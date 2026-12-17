@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import * as os from 'node:os';
 
 /**
- * The Antigravity CLI's permission questions on an agent's screen (2.0.8).
+ * The Antigravity CLI's permission questions on an agent's screen (2.1.0).
  *
  * agy asks before a file it creates and before a command, in normal mode, and fires no hook for it: its terminal is
  * where Tars sees one (agyDialogOnScreen), for the agent's status (services/agy-dialogs.ts) and so that nothing is

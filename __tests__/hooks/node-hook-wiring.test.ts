@@ -17,7 +17,7 @@ import { moveTestHome } from '../setup/test-home';
  *  1. win32 keeps writing the bare `.sh` path: bash eats its backslashes, and
  *     no hook ever runs.
  *  2. darwin or linux entries change in any byte (command, timeout, matcher,
- *     order, Gemini's file layout), but one: since 2.0.8 the command is the
+ *     order, Gemini's file layout), but one: since 2.1.0 the command is the
  *     .sh path as one shell word, which /bin/sh does not cut at a space
  *     (hook-path-quoting.test.ts).
  *  3. A second run adds a second entry per event, or the old `.sh` entries a

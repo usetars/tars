@@ -37,7 +37,7 @@ import * as path from 'node:path';
  *     there: the dialog shows, and the agent's first task answers it (the
  *     QA's CLI matrix with the system TMPDIR, 19/10: claude's first task went
  *     into the trust question, and it never called delegate_task).
- * 10. (2.0.8) ~/.tars, which Tars hands every claude agent with --add-dir, is
+ * 10. (2.1.0) ~/.tars, which Tars hands every claude agent with --add-dir, is
  *     not trusted: Claude Code asks "Adding a new directory" before every
  *     session, and the agent waits on a question the person did not expect.
  * 11. It is trusted under its spelling alone when it is a link, as in 9.

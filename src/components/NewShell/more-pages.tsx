@@ -24,7 +24,7 @@ export interface MorePage {
 /**
  * The pages of More, in the order of `Shell · chats · More open`. Each opens as
  * a card above the app; Settings starts a group of its own, after a rule. The
- * Load window is not one of them: 2.0.8 has no such page (the owner, 01/12),
+ * Load window is not one of them: 2.1.0 has no such page (the owner, 01/12),
  * and nothing in the window leads to `components/LoadWindow`.
  */
 export const MORE_PAGES: MorePage[] = [

@@ -75,7 +75,7 @@ import { EventEmitter } from 'events';
  *        next session taking the new ones (the Audit's L2 on #480: it said
  *        "now", and "nothing it reads when it starts was changed").
  *
- * Gemini CLI takes no new agent (2.0.8, the owner's order of 2026-12-16), written before the code
+ * Gemini CLI takes no new agent (2.1.0, the owner's order of 2026-12-16), written before the code
  * 17. create_agent makes one, or update_agent moves an agent of another provider to it; or the refusal does not say
  *     why and what to use instead.
  * 18. An agent already on it can no longer be changed, its own provider sent or not, or the change moves it off.

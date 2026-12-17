@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
 
 /**
- * The first run's window in 2.0.8 (FRO-868 to FRO-872; frames `First run (2.0.8)` and `First run (2.0.8) · states`),
+ * The first run's window in 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `First run (2.1.0) · states`),
  * written from the tickets before the window's code (QA, 11/12, t-9cfff393), on #889's facts: teams.deploy's `setup`
  * (repository, github, ci, claudeMd, in that order), electronAPI.github (GhStatus) and the readiness with its CI
  * preview. These functions give each fact its words and its way on; the window draws them.

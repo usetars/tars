@@ -4,7 +4,7 @@ import { updateSharedJsonSync } from '../../utils/shared-file';
 
 /**
  * Claude Code's onboarding marked done for account 1 (~/.claude.json), once Claude Code says it is signed in
- * (FRO-871, the owner's 2.0.8). Accounts 2 and later have it from their folders' provisioning (provision.ts).
+ * (FRO-871, the owner's 2.1.0). Accounts 2 and later have it from their folders' provisioning (provision.ts).
  *
  * Measured on claude 2.1.345 in throwaway HOMEs (reports/fro-871-onboarding in the project folder): signed in and
  * without hasCompletedOnboarding, each new terminal shows the theme picker, then the security notes, each waiting for

@@ -848,13 +848,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // A team deployed whole or not at all, its orchestrator started last (2.0.7, handlers/first-run-handlers.ts), and
-  // since 2.0.8 the project's setup the user ticked, applied first (`setup`)
+  // since 2.1.0 the project's setup the user ticked, applied first (`setup`)
   teams: {
     deploy: (params: Record<string, unknown>) =>
       ipcRenderer.invoke('teams:deploy', params),
   },
 
-  // GitHub without leaving Tars (2.0.8, handlers/github-handlers.ts): gh's sign-in in a Tars terminal, and a private
+  // GitHub without leaving Tars (2.1.0, handlers/github-handlers.ts): gh's sign-in in a Tars terminal, and a private
   // repository for a project, each on the user's yes
   github: {
     status: () => ipcRenderer.invoke('github:status'),

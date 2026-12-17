@@ -962309,7 +962309,7 @@
       "id": "YUiI6",
       "x": 37000,
       "y": 3000,
-      "name": "First run (2.0.8)",
+      "name": "First run (2.1.0)",
       "theme": {
         "mode": "dark"
       },
@@ -963888,7 +963888,7 @@
       "id": "rXEvz",
       "x": 37000,
       "y": 4000,
-      "name": "First run (2.0.8) · states",
+      "name": "First run (2.1.0) · states",
       "theme": {
         "mode": "dark"
       },
@@ -963902,7 +963902,7 @@
           "type": "text",
           "id": "nJs3G",
           "fill": "$text-primary",
-          "content": "First run (2.0.8) · states: one list for the setup, GitHub from Tars, no needless sign-in, one click to deploy",
+          "content": "First run (2.1.0) · states: one list for the setup, GitHub from Tars, no needless sign-in, one click to deploy",
           "fontFamily": "$font-ui",
           "fontSize": 16,
           "fontWeight": "normal"
@@ -967514,7 +967514,7 @@
       "id": "A87LN",
       "x": 38540,
       "y": 3000,
-      "name": "First run (2.0.8) · light",
+      "name": "First run (2.1.0) · light",
       "theme": {
         "mode": "light"
       },
@@ -969093,7 +969093,7 @@
       "id": "R2JmTJ",
       "x": 38540,
       "y": 4000,
-      "name": "First run (2.0.8) · states · light",
+      "name": "First run (2.1.0) · states · light",
       "theme": {
         "mode": "light"
       },
@@ -969107,7 +969107,7 @@
           "type": "text",
           "id": "AL1Vg",
           "fill": "$text-primary",
-          "content": "First run (2.0.8) · states: one list for the setup, GitHub from Tars, no needless sign-in, one click to deploy",
+          "content": "First run (2.1.0) · states: one list for the setup, GitHub from Tars, no needless sign-in, one click to deploy",
           "fontFamily": "$font-ui",
           "fontSize": 16,
           "fontWeight": "normal"
@@ -972719,7 +972719,7 @@
       "id": "sVZQ5",
       "x": 30200,
       "y": 3000,
-      "name": "Window · its page did not load (2.0.8)",
+      "name": "Window · its page did not load (2.1.0)",
       "theme": {
         "mode": "dark"
       },
@@ -973026,7 +973026,7 @@
       "id": "jJGlH",
       "x": 31900,
       "y": 3000,
-      "name": "App menu · macOS (2.0.8)",
+      "name": "App menu · macOS (2.1.0)",
       "theme": {
         "mode": "dark"
       },

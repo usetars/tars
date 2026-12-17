@@ -8,7 +8,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 
 /**
- * An agent whose Claude Code asked a question before its session takes the first task sent to it (2.0.8), in the real
+ * An agent whose Claude Code asked a question before its session takes the first task sent to it (2.1.0), in the real
  * app, once with the classic shell and once with the new interface.
  *
  * Claude Code asks "Adding a new directory" about each folder handed with --add-dir that ~/.claude.json does not

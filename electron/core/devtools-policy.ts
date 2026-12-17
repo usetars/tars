@@ -6,7 +6,7 @@ import { app, Menu, type MenuItemConstructorOptions } from 'electron';
  *
  * - Off in a packaged build, in every window Tars creates (`webPreferences.devTools`), so no code path, shortcut or
  *   menu can open them; on in a development build (`npm run electron:dev`) and in the E2E suite, as before.
- * - The menu, Tars's own (the owner's decision of 11/12, "Le menu de Tars", frame 68-69b; `App menu · macOS (2.0.8)` in
+ * - The menu, Tars's own (the owner's decision of 11/12, "Le menu de Tars", frame 68-69b; `App menu · macOS (2.1.0)` in
  *   design/tars-redesign.pen), on macOS only: Tars (About, Settings... on Cmd+comma, Services, Hide, Hide Others, Show
  *   All, Quit), Edit, View (actual size, zoom, full screen), Window and Help. No Reload, Force Reload or Toggle
  *   Developer Tools where Developer Tools are off; a development build adds the three to View.
@@ -15,7 +15,7 @@ import { app, Menu, type MenuItemConstructorOptions } from 'electron';
  *   draws. Its keys there are Ctrl keys, the terminals' own (Ctrl+W erases a word, Ctrl+R searches the history, Ctrl+-
  *   and Ctrl+Shift+I were Electron's default, measured on Windows, core/desktop-lifecycle.ts). And what it would offer
  *   is in the window already: Settings in the sidebar, Quit in the tray's menu and by closing the window, cut, copy,
- *   paste and select all in a text field by Chromium itself. Until 2.0.8 Linux had Electron's default menu, minus
+ *   paste and select all in a text field by Chromium itself. Until 2.1.0 Linux had Electron's default menu, minus
  *   Developer Tools in a packaged build.
  * - DOROTHY_E2E_PACKAGED=1, read only with DOROTHY_E2E, gives a test build the packaged rule, so the E2E can see it
  *   (e2e/devtools-packaged.spec.ts). It can only turn them off.

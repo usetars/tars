@@ -8,11 +8,11 @@ import { writeFakeClis } from './fake-clis.mjs';
 
 /**
  * A gemini agent starts even when Tars cannot write the settings file that turns gemini's updater off, and its
- * terminal says why (2.0.8, QA's NO-MERGE on #907 at e09921bdd0; the units are cli-updates-off.test.ts's case 14).
+ * terminal says why (2.1.0, QA's NO-MERGE on #907 at e09921bdd0; the units are cli-updates-off.test.ts's case 14).
  *
  * How it fails, written before the code:
  * 1. The app's data folder cannot hold the file (here a file stands where its `gemini` folder would be), the write
- *    throws, and the start throws with it: the gemini agent no longer starts at all, where it started before 2.0.8.
+ *    throws, and the start throws with it: the gemini agent no longer starts at all, where it started before 2.1.0.
  * 2. It starts, but nothing says Tars could not turn its updater off: gemini has no other switch for it, so the user
  *    is left to meet its update notice, or its install, with no word of why. The line is in the agent's terminal,
  *    which the window shows, not only in a log, and says no more than Tars knows (not that the updater is on).

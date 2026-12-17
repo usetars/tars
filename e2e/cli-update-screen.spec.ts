@@ -7,7 +7,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 
 /**
- * No CLI Tars starts opens on its update screen, where a task Tars types would answer it (2.0.8, t-aa6cf2e9, the
+ * No CLI Tars starts opens on its update screen, where a task Tars types would answer it (2.1.0, t-aa6cf2e9, the
  * lesson of the permissions measure's incident: a key typed into codex's update screen installed a new codex into
  * the shared global prefix of nvm, reports/permissions-all-clis/AUDIT.md §4).
  *

@@ -56,7 +56,7 @@ export class AmpProvider implements CLIProvider {
    * launched from replacing its own binary under a running session (the 1.7.0
    * lesson) was to hand it a settings file that says so. Amp's settings page
    * documents AMP_SKIP_UPDATE_CHECK=1 since, over this setting: every Amp
-   * agent gets it as well (providers/updates-off.ts, 2.0.8), which covers the
+   * agent gets it as well (providers/updates-off.ts, 2.1.0), which covers the
    * run whose settings file is skipped below.
    *
    * It is a merge of whatever the user already has rather than a fresh file,

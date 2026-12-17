@@ -179,7 +179,7 @@ Whether to close the first three in code is the owner's decision.
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
 - **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
-- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.0.8: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is refused, as it takes any project and the gateway's memory, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
+- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is refused, as it takes any project and the gateway's memory, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
 
 And the record is not a boundary either: `~/.tars/agents.json` is in every agent's `--add-dir`, so an agent that edits it can give an agent a wider mode for its next launch, as it can the orchestrator's role (§2). The route closes the API's way, for an agent's mistake or a prompt it was handed; it does not confine an agent that writes the file.
@@ -1029,7 +1029,7 @@ does not close: Tars's agent files sit in `~/.tars/qwen-code/agents`, which ever
 can change another Qwen Code agent's file until its next launch rewrites it, as it can `statusline.sh`; and qwen's
 own system defaults file (`system-defaults.json`, the lowest layer) is left to qwen, which reads it as before.
 
-**`~/.tars` is a folder Claude Code trusts** (2.0.8). Tars hands it to every claude agent (`--add-dir`) and
+**`~/.tars` is a folder Claude Code trusts** (2.1.0). Tars hands it to every claude agent (`--add-dir`) and
 marks it trusted in `~/.claude.json` before a launch, as it does the agent's project, so Claude Code does not
 ask about it at each start. What that opens is more than answering yes did. That answer held for one session;
 the mark stays. And it is a trust record of the folder's own, which Claude Code wants before it uses some of
@@ -1186,7 +1186,7 @@ question). That last rests on Hermes's own configuration, which Tars cannot
 check: whatever its plugin delivers for that chat is taken as the owner's.
 Slack and Discord are not the owner: anyone in the channel writes
 there. Keys typed by hand into a terminal are not recorded either: Tars cannot
-tell where such a message starts or ends. One exception since 2.0.8: the
+tell where such a message starts or ends. One exception since 2.1.0: the
 owner's answer to an orchestrator's AskUserQuestion, below.
 
 **What it is.** Tars records each of those messages when it receives it: an
@@ -1256,7 +1256,7 @@ it and who relayed them, and check the id against them.
   words were, and an answer is typed after the question it answers, as its
   asker wrote it, quoted as data.
 
-**Answers given in an orchestrator's terminal** (2.0.8, BAC-625; planned
+**Answers given in an orchestrator's terminal** (2.1.0, BAC-625; planned
 before the code, `services/owner-answers.ts`). When an agent with an
 orchestrator's powers, on claude's binary (claude and the API-key providers that
 run it), asks the owner an AskUserQuestion in its terminal, the answer is
@@ -1403,7 +1403,7 @@ the folder being pruned loses nothing but codex's own goals and logs. Codex
 0.163 ignores a configuration key it does not know; an older codex, which has
 no queue, could not be run on this machine to check.
 
-An orchestrator keeps the shared databases, and since 2.0.8 its codex, like a
+An orchestrator keeps the shared databases, and since 2.1.0 its codex, like a
 worker's, starts with `--no-daemon` where it lists that flag. Measured on
 0.163.0 without it: an orchestrator that joined the shared server had its shell
 commands run there, as children of the codex agent whose terminal started it, in
@@ -1411,7 +1411,7 @@ that agent's environment, its id in Tars among it, and they went on once the
 orchestrator was stopped. codex 0.163.0 keeps a session whose line has a `-c`, but
 for a few feature switches, out of that server: it neither starts one nor looks for
 one (`config_exclusion`, `codex-rs/tui/src/daemon_startup.rs`). Every line has one
-since 2.0.8 (the update check's). Another version may change that rule, so the flag
+since 2.1.0 (the update check's). Another version may change that rule, so the flag
 says it outright. The queue is another matter, and is left as it was: an
 orchestrator's codex still reads the shared one.
 
@@ -1633,7 +1633,7 @@ message. Off macOS the summary says the check only catches a careless edit.
 Claude Code has a built-in `computer-use` server that sees the whole screen and
 clicks and types on it. Turned on once "in all your projects", it is recorded in
 `~/.claude.json`, and it was on for the maintainer's first account when measured
-(claude 2.1.345, 11/12). Since 2.0.8 every claude agent Tars starts, worker or
+(claude 2.1.345, 11/12). Since 2.1.0 every claude agent Tars starts, worker or
 orchestrator, on any of the providers that run the claude binary, has
 `mcp__computer-use` in its `--disallowed-tools` (`cli-provider.ts`, the role's
 own list). That rule denies the server itself, every tool of it included, and
@@ -1658,7 +1658,7 @@ computer-use security plan (its guards G1 and G10); Tars does not set it.
 
 ---
 
-## 13. The window's Content Security Policy (2.0.8)
+## 13. The window's Content Security Policy (2.1.0)
 
 The window's renderer holds the whole preload bridge: terminals, files, agents.
 `contextIsolation` on, and `nodeIntegration` and `webviewTag` off, keep Node out

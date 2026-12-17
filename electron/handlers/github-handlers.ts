@@ -14,7 +14,7 @@ import { cliPathDirs } from '../utils/cli-path-dirs';
 import { createGithubRepository, ghState, type ProjectGitOptions } from '../services/project-git';
 
 /**
- * GitHub without leaving Tars, for the first run (FRO-870, the owner's 2.0.8): until then "No remote" and "The GitHub
+ * GitHub without leaving Tars, for the first run (FRO-870, the owner's 2.1.0): until then "No remote" and "The GitHub
  * CLI is not signed in" were text that sent the user to a shell.
  *
  * - Signing in: `gh auth login --web` in a Tars terminal, as Claude's sign-in runs `claude auth login` in one

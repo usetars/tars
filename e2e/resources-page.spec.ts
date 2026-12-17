@@ -13,7 +13,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * How it can fail, written before the page:
  * 1. no Resources entry, or one out of place: it sits between Traces and Brain (between Usage and Brain until 2.0.7
- *    put Traces after Usage, #599), in the classic sidebar and in the new interface's More: 2.0.8 lists no Load
+ *    put Traces after Usage, #599), in the classic sidebar and in the new interface's More: 2.1.0 lists no Load
  *    window there;
  * 2. the page does not open, or opens on a view other than Heavy runs;
  * 3. the views do not switch, or ?view= does not open the one it names;

@@ -1,4 +1,4 @@
-// E2E: the first run does alone what it can (the owner's 2.0.8, FRO-868: FRO-869, FRO-870, FRO-871), through the
+// E2E: the first run does alone what it can (the owner's 2.1.0, FRO-868: FRO-869, FRO-870, FRO-871), through the
 // window's own channels (electronAPI.github, teams.deploy's setup list, claudeAccounts), in a sandbox Tars with a
 // stand-in claude and a stand-in gh, set as the CLIs Tars runs (Settings, CLI paths): the machine's own gh, in
 // /opt/homebrew/bin ahead of any sandbox folder on Tars's PATH, is never reached, and nothing goes to GitHub.

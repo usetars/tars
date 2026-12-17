@@ -1,6 +1,6 @@
 /**
  * The window's own page when the app's page does not load (the owner's decision of 11/12, "Une ligne et Reload", frame
- * 68-72 of the chapter 1 board; `Window · its page did not load (2.0.8)` in design/tars-redesign.pen). Until 2.0.8 the
+ * 68-72 of the chapter 1 board; `Window · its page did not load (2.1.0)` in design/tars-redesign.pen). Until 2.1.0 the
  * main window only logged did-fail-load and stayed blank: dark, empty, nothing to press.
  *
  * - When: the main frame's load fails (did-fail-load: app:// unreadable, the dev server down), or an app:// page answers

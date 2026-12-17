@@ -233,7 +233,7 @@ describe('the manifest after the dmg is stapled', () => {
   });
 
   it('10. refuses a manifest that names no such dmg, or whose dmg entry lacks its sha512 or size', () => {
-    expect(() => rewriteDmgEntry(YML, 'Tars-2.0.8-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
+    expect(() => rewriteDmgEntry(YML, 'Tars-2.1.0-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    size: 200\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    sha512: OLDDMG==\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
   });

@@ -22,7 +22,7 @@ import { newAgentSignIn, type SignInAnswer } from '../services/claude-accounts/l
  * The first run's channels (2.0.7), from QA's fresh-install report (B3, B4, W4) and Tars-Frontend's request
  * (first-run-window.md): a project's git made (project:git-init), what PR delivery still lacks (project:readiness),
  * and a team deployed whole or not at all, its orchestrator started last (teams:deploy). Only the window reaches
- * them: no API route does. Since 2.0.8 the deploy applies the project's setup the user ticked (FRO-869, setupStep
+ * them: no API route does. Since 2.1.0 the deploy applies the project's setup the user ticked (FRO-869, setupStep
  * below), and GitHub's sign-in and repository are the window's too (github-handlers.ts, FRO-870).
  */
 

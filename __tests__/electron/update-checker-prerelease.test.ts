@@ -28,7 +28,7 @@ import { GitHubProvider } from 'electron-updater/out/providers/GitHubProvider';
  *
  * The provider is electron-updater's own, with the updater as update-checker.ts leaves it: electron-updater's state
  * for that version, then the module's settings at its load. Only the network is a stand-in: GitHub's feed, its
- * /releases/latest (v2.0.8, the app's last release) and the files of v2.0.8.
+ * /releases/latest (v2.1.0, the app's last release) and the files of v2.1.0.
  */
 
 /** The updater electron-updater builds for an app of this version: what its constructor sets (AppUpdater.js). */
@@ -39,14 +39,14 @@ vi.mock('../../electron/constants', () => ({ GITHUB_REPO: 'usetars/tars' }));
 
 const RELEASES = '/usetars/tars/releases';
 /** Newest first, as GitHub's feed lists them: the engine's two prereleases, an app prerelease, the app's release. */
-const FEED_TAGS = ['engine-latest', 'engine-v3.0.0', 'v3.0.1-beta.1', 'v2.0.8'];
+const FEED_TAGS = ['engine-latest', 'engine-v3.0.0', 'v3.0.1-beta.1', 'v2.1.0'];
 const YML = [
-  'version: 2.0.8',
+  'version: 2.1.0',
   'files:',
-  '  - url: Tars-2.0.8.zip',
+  '  - url: Tars-2.1.0.zip',
   '    sha512: c2hhNTEy',
   '    size: 1',
-  'path: Tars-2.0.8.zip',
+  'path: Tars-2.1.0.zip',
   'sha512: c2hhNTEy',
   "releaseDate: '2026-12-10T00:00:00.000Z'",
   '',
@@ -72,8 +72,8 @@ const executor = {
     const at = String(options.path);
     asked.push(at);
     if (at === `${RELEASES}.atom`) return feedNow;
-    if (at === `${RELEASES}/latest`) return JSON.stringify({ tag_name: 'v2.0.8' });
-    if (new RegExp(`^${RELEASES}/download/v2\\.0\\.8/latest[-a-z0-9]*\\.yml$`).test(at)) return YML;
+    if (at === `${RELEASES}/latest`) return JSON.stringify({ tag_name: 'v2.1.0' });
+    if (new RegExp(`^${RELEASES}/download/v2\\.1\\.0/latest[-a-z0-9]*\\.yml$`).test(at)) return YML;
     throw new HttpError(404);
   },
 };
@@ -113,31 +113,31 @@ beforeEach(() => { asked.length = 0; });
 describe('the app updates from its latest release, never from a prerelease (1, 2)', () => {
   for (const platform of ['darwin', 'win32', 'linux'] as const) {
     it(`${platform}: an app at x.y.z-0 does not take the first entry of the feed, engine-latest (1a)`, async () => {
-      expect(await latestFor('3.0.1-0', platform)).toBe('v2.0.8');
+      expect(await latestFor('3.0.1-0', platform)).toBe('v2.1.0');
       expect(asked.some((p) => p.includes('/download/engine-')), 'a file of the engine\'s release was asked for').toBe(false);
     });
 
     it(`${platform}: a beta app does not take a prerelease (1b)`, async () => {
-      expect(await latestFor('3.0.0-beta.1', platform)).toBe('v2.0.8');
+      expect(await latestFor('3.0.0-beta.1', platform)).toBe('v2.1.0');
       expect(asked.some((p) => p.includes('/download/v3.0.1-beta.1/')), 'the prerelease\'s files were asked for').toBe(false);
     });
 
     it(`${platform}: a stable app reads /releases/latest, as before (3)`, async () => {
-      expect(await latestFor('2.0.7', platform)).toBe('v2.0.8');
+      expect(await latestFor('2.0.7', platform)).toBe('v2.1.0');
     });
   }
 });
 
 describe('the notes the window shows are the app release\'s own (4)', () => {
-  /** Eleven engine releases since the app's last one: v2.0.8 is out of the feed GitHub serves. */
+  /** Eleven engine releases since the app's last one: v2.1.0 is out of the feed GitHub serves. */
   const CROWDED = feedOf(['engine-latest', ...Array.from({ length: 10 }, (_, i) => `engine-v3.0.${10 - i}`)]);
   const api: string[] = [];
   beforeEach(() => {
     api.length = 0;
     vi.stubGlobal('fetch', vi.fn(async (url: string) => {
       api.push(String(url));
-      if (String(url) === 'https://api.github.com/repos/usetars/tars/releases/tags/v2.0.8') {
-        return { ok: true, json: async () => ({ tag_name: 'v2.0.8', body: 'notes of v2.0.8' }) };
+      if (String(url) === 'https://api.github.com/repos/usetars/tars/releases/tags/v2.1.0') {
+        return { ok: true, json: async () => ({ tag_name: 'v2.1.0', body: 'notes of v2.1.0' }) };
       }
       return { ok: false, status: 404, json: async () => ({}) };
     }));
@@ -156,12 +156,12 @@ describe('the notes the window shows are the app release\'s own (4)', () => {
   }
 
   for (const platform of ['darwin', 'win32', 'linux'] as const) {
-    it(`${platform}: with the feed full of engine releases, the update is v2.0.8 and its notes are v2.0.8's`, async () => {
+    it(`${platform}: with the feed full of engine releases, the update is v2.1.0 and its notes are v2.1.0's`, async () => {
       const found = await updateFor('2.0.7', platform, CROWDED);
-      expect(typeof found === 'object' && found.version, 'the files are the tag\'s, as before').toBe('2.0.8');
+      expect(typeof found === 'object' && found.version, 'the files are the tag\'s, as before').toBe('2.1.0');
       const sent = await shown(found as Record<string, unknown>);
-      expect(sent?.latestVersion).toBe('2.0.8');
-      expect(sent?.releaseNotes, 'an engine release\'s notes over the app\'s update').toBe('notes of v2.0.8');
+      expect(sent?.latestVersion).toBe('2.1.0');
+      expect(sent?.releaseNotes, 'an engine release\'s notes over the app\'s update').toBe('notes of v2.1.0');
     });
   }
 
@@ -169,7 +169,7 @@ describe('the notes the window shows are the app release\'s own (4)', () => {
     const found = await updateFor('2.0.7', 'darwin', CROWDED);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline'); }));
     const sent = await shown(found as Record<string, unknown>);
-    expect(sent?.latestVersion).toBe('2.0.8');
+    expect(sent?.latestVersion).toBe('2.1.0');
     expect(sent?.releaseNotes).toBe('');
   });
 });

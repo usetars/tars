@@ -21,7 +21,7 @@ import * as os from 'node:os';
  * 4. (2026-11-27) The dialog in which claude 2.1.332 holds another session's
  *    message, in bypass, is typed into: it ends on no "Esc to cancel", and an
  *    Enter denies or delivers the message. Nor its words said in conversation.
- * 5. (2.0.8) The footers' letters change from a version to the next, and no dialog is seen any more. Nor the other way
+ * 5. (2.1.0) The footers' letters change from a version to the next, and no dialog is seen any more. Nor the other way
  *    round: a turn that runs, whose last row says nearly the same words on two other CLIs, is taken for a dialog, and
  *    what the person types in the field meanwhile is followed by nobody.
  * The screen is only ever a reason to hold, never a reason to type: a dialog
@@ -94,7 +94,7 @@ describe('a dialog on the screen', () => {
     expect(dialogOnScreen(mirrored(['Do you want to proceed?', '❯ 1. Yes', ' Esc\x1b[1Cto\x1b[1Ccancel\x1b[3C·\x1b[1CTab\x1b[1Cto\x1b[1Camend']))).toBe(true);
   });
 
-  // 2.0.8: the last rows the real Claude Code draws, on the test VM (2026-12-16). 2.1.346 and 2.1.347 write them in
+  // 2.1.0: the last rows the real Claude Code draws, on the test VM (2026-12-16). 2.1.346 and 2.1.347 write them in
   // small letters and another order than 2.1.306 did. Read with their capital alone, a dialog was seen only once its
   // hook had come, and a message typed meanwhile answered it.
   it.each([

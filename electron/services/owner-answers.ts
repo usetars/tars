@@ -1,5 +1,5 @@
 /**
- * The owner's answers to an orchestrator's AskUserQuestion, recorded as the owner's words (BAC-625, 2.0.8;
+ * The owner's answers to an orchestrator's AskUserQuestion, recorded as the owner's words (BAC-625, 2.1.0;
  * SECURITY.md §8, "Answers given in an orchestrator's terminal").
  *
  * Two sources, and one of them out of every agent's reach:

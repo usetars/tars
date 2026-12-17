@@ -1,6 +1,6 @@
 /**
  * A private GitHub repository for a project, without leaving Tars (electron/services/project-git.ts
- * createGithubRepository and githubRepoName; FRO-870, the owner's 2.0.8). Until then the first run said "No remote:
+ * createGithubRepository and githubRepoName; FRO-870, the owner's 2.1.0). Until then the first run said "No remote:
  * add one, for instance gh repo create --source . --push" and sent the user to a shell.
  *
  * How it fails, written before the code:

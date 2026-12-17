@@ -33,7 +33,7 @@ import { getProvider } from '../../electron/providers';
  *     given it, or is given half.
  * L9. A value bigger than the harness allows (a settings file edited by hand: a window of 20,000,000, a cap over the
  *     window) is passed on: it is not, and `given` says null.
- * L10. (The Audit's M1 on 2.0.8, 16/12, written before its code.) Qwen Code's settings file is written twice at each
+ * L10. (The Audit's M1 on 2.1.0, 16/12, written before its code.) Qwen Code's settings file is written twice at each
  *     launch, for the terminal's environment and then for the command: the second writing loses the limits, and Qwen
  *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
  * L11. (QA, 16/12, on a real model, written before its code.) The cap goes in Qwen Code's `samplingParams`, with which

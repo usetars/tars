@@ -43,7 +43,7 @@ vi.mock('os', async (importOriginal) => {
 });
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({
-  app: { getPath: () => tmpHome, getAppPath: () => process.cwd(), isPackaged: false, getVersion: () => '2.0.8', getName: () => 'Tars', on: vi.fn() },
+  app: { getPath: () => tmpHome, getAppPath: () => process.cwd(), isPackaged: false, getVersion: () => '2.1.0', getName: () => 'Tars', on: vi.fn() },
   BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }),
 }));
 // Case 9: another agent arrives while the work is being saved, after the first check.

@@ -22,7 +22,7 @@ vi.mock('../../src/hooks/useCliDetection', () => ({
 }));
 
 /**
- * The window offers Gemini CLI nowhere a new agent is made or a CLI is set up (2.0.8, the owner's order of 2026-12-16),
+ * The window offers Gemini CLI nowhere a new agent is made or a CLI is set up (2.1.0, the owner's order of 2026-12-16),
  * and an agent already on it is shown as it was.
  *
  * Every way it can fail, written before the code:

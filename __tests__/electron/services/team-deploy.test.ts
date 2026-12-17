@@ -37,7 +37,7 @@
  * 14. With several Claude accounts, the deploy goes ahead when any one is signed in, and a member starts on one that
  *     is not: the sign-in asked is the one of the accounts the members will start on (newAgentSignIn,
  *     claude-accounts/launch.ts), and a refusal names those that are signed out, in its error and for each member.
- * And from FRO-869 (the owner's 2.0.8: one checked list for the project's setup, applied at deploy), before the code:
+ * And from FRO-869 (the owner's 2.1.0: one checked list for the project's setup, applied at deploy), before the code:
  * 15. The list is applied out of order, or partly: the steps asked run in the order repository, github, ci,
  *     claudeMd, each once, before any member is made, and every answer carries each step's outcome in one sentence.
  *     A step that fails does not stop the next ones (each says itself why it cannot be done).
@@ -53,7 +53,7 @@
  *     on the project, with their roles and saved prompts.
  * 20. A member that cannot be made after the list was applied hides what was written: the failure carries the
  *     list's outcomes too.
- * 21. A deploy with no list (every window before 2.0.8) writes anything: no step runs.
+ * 21. A deploy with no list (every window before 2.1.0) writes anything: no step runs.
  * And from the owner's order of 2026-12-16 (Gemini CLI takes no new agent), before the code:
  * 22. A saved team with a member on gemini is deployed on it, or is refused only once the project's setup is written and
  *     other members made: refused first, `invalid`, naming the member and why. One already on the project, made before,

@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 /**
- * Every CLI Tars starts starts with its own updater off (2.0.8, t-aa6cf2e9, from the Audit of the permissions
+ * Every CLI Tars starts starts with its own updater off (2.1.0, t-aa6cf2e9, from the Audit of the permissions
  * measure, reports/permissions-all-clis/AUDIT.md §4).
  *
  * Tars types tasks into its agents' terminals: text, then Enter. A CLI that draws an update screen at that moment

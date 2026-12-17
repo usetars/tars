@@ -144,7 +144,7 @@ export function wireDialogProbe(): void {
  *
  * With it, the folder Tars itself hands every claude agent, ~/.tars (--add-dir): Claude Code asks "Adding a new
  * directory" for one that is not trusted, before its session starts and at every start, on a machine whose home
- * folder is not itself trusted (2.0.8). Only that one: a secondary project and the template's folders are the
+ * folder is not itself trusted (2.1.0). Only that one: a secondary project and the template's folders are the
  * person's choice, read back from files any agent can write, so Claude Code goes on asking for them (SECURITY.md §5).
  *
  * Every live Claude Code reads and rewrites this file, so it is changed through

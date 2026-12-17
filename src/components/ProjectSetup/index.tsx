@@ -28,7 +28,7 @@ const MODES: SegmentedOption<AgentPermissionMode>[] = [
  * `First run (2.0.7) · states`, its rows `what a project is offered`, `after yes, and what is not offered`, `see it`
  * and `a project's panel, its team there`): its CI workflow and its CLAUDE.md, each written only on the user's yes,
  * and, in a project's panel once it has agents, one permission level for its whole team. Main decides what applies.
- * The first run has its own list of the same offers since 2.0.8 (FirstRun, FRO-869).
+ * The first run has its own list of the same offers since 2.1.0 (FirstRun, FRO-869).
  */
 export default function ProjectSetup({ projectPath, agents, tracked = true, onAddToTars }: {
   projectPath: string;

@@ -28,7 +28,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 9. a folder Claude Code has seen, never added to Tars, shows main's refusal with no way on (the Audit's L1 on PR 587),
  *    where the panel offers to add it to Tars and then its offers.
  * Once with the new interface and once with the classic shell.
- * Ways 1 to 4 and 8 were the first run's, tested here on this panel until 2.0.8's first run replaced it with its own
+ * Ways 1 to 4 and 8 were the first run's, tested here on this panel until 2.1.0's first run replaced it with its own
  * list, applied at the deploy (#888). They are tested with that window, in first-run-window.spec.ts: its ways 2 and 3
  * (offered, nothing written before the yes), 12 (see it is what is written), 13 (chore/ci, main untouched, never
  * pushed, and the window says so) and 7 (the CI's delivery is the orchestrator's first task).

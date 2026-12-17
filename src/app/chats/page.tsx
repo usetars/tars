@@ -33,7 +33,7 @@ function ChatsPageInner() {
   const params = useSearchParams();
   const { chats, at } = useChats();
   const { agents, isLoading: agentsLoading } = useElectronAgents();
-  // The first run stays while its own deploy runs and until Continue (2.0.8, FirstRun/hold.ts).
+  // The first run stays while its own deploy runs and until Continue (2.1.0, FirstRun/hold.ts).
   const held = useFirstRunHold(s => s.held);
 
   if (params.get('new') === '1') return <NewChatRecord initialProject={params.get('project')} />;
@@ -43,7 +43,7 @@ function ChatsPageInner() {
   const open = (asked && chats.find(chat => chat.id === asked))
     || chatSections(chats, { now: at }).flatMap(section => section.chats)[0];
   if (open && !held) return <ChatPage key={open.id} chat={open} />;
-  // No agent in any project: a new user's first run (frames `First run (2.0.7)` and `First run (2.0.8)`).
+  // No agent in any project: a new user's first run (frames `First run (2.0.7)` and `First run (2.1.0)`).
   if (held || (!agentsLoading && agents.length === 0)) {
     return (
       <div className="h-[calc(100vh-44px)] flex flex-col">

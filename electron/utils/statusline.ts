@@ -382,7 +382,7 @@ function isTarsNodeStatusLine(command: unknown, hooksDir: string): boolean {
 
 /**
  * The status line Tars wrote on darwin and linux: statusline.sh in its data
- * folder, as one shell word (since 2.0.8: Claude Code runs it with /bin/sh -c,
+ * folder, as one shell word (since 2.1.0: Claude Code runs it with /bin/sh -c,
  * which cut a HOME with a space), or bare as every Tars wrote it before.
  */
 function isTarsShStatusLine(command: unknown): boolean {

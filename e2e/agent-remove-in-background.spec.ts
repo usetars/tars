@@ -8,7 +8,7 @@ import { launchSandboxed, recordValues, removeHome, sandboxPath, stepShot } from
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Deleting an agent no longer holds Tars while git deletes its worktree (BAC-647, 2.0.8). `git worktree remove
+ * Deleting an agent no longer holds Tars while git deletes its worktree (BAC-647, 2.1.0). `git worktree remove
  * --force` ran in the main process through execFileSync: for a large worktree, the window and the local API answered
  * nothing until git was done.
  *

@@ -42,7 +42,7 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
 }
 
 /**
- * A new user's first run (2.0.7, then 2.0.8: FRO-868 to FRO-872; frames `First run (2.0.8)` and `· states`): sign in
+ * A new user's first run (2.0.7, then 2.1.0: FRO-868 to FRO-872; frames `First run (2.1.0)` and `· states`): sign in
  * to Claude, add a project folder, deploy its team with the orchestrator's first task. Shown by its hosts while no
  * project has an agent (the new interface's empty chats page, the classic Dashboard's empty grid), and held after its
  * own deploy until Continue.
@@ -200,7 +200,7 @@ export default function FirstRun() {
         >
           {gitMissing.map(lack => <Line key={lack.key} data={`lack-${lack.key}`} line={{ tone: 'waiting', text: lack.text }} />)}
           {folder && lines.length > 0 && !deployed && (
-            // One list, every line ticked, written when the team is deployed (frame `First run (2.0.8) · states`).
+            // One list, every line ticked, written when the team is deployed (frame `First run (2.1.0) · states`).
             <div data-setup-list={folder} className="flex flex-col gap-2">
               <p className="text-[13px] text-foreground">Set up {lastPathPart(folder) || folder} when the team is deployed</p>
               {lines.map(line => (

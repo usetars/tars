@@ -14,7 +14,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * W1. In a build that takes the packaged rule, the main window opens Developer Tools when any code asks
  *     (webContents.openDevTools), or the application menu (macOS, Linux) still has Toggle Developer Tools.
  * W2. In a development build they no longer open, or the menu lost them.
- * W3. On Windows or Linux a menu appears, in any build (Tars's menu is macOS's alone since 2.0.8, core/devtools-policy.ts).
+ * W3. On Windows or Linux a menu appears, in any build (Tars's menu is macOS's alone since 2.1.0, core/devtools-policy.ts).
  * W4. The macOS menu lost Edit's Paste (text fields on macOS take their shortcuts from it).
  * Red on main 58f2863b44: W1 (they open, and the default menu has the item). The artefact: values.json (the menu's
  * roles and whether Developer Tools opened, for each launch).

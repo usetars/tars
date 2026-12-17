@@ -7,7 +7,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * An Antigravity agent stopped at a permission question reads as waiting for an answer, with the question, in the real
- * app (2.0.8), once with the classic shell and once with the new interface. agy fires no hook for it: in the test app on
+ * app (2.1.0), once with the classic shell and once with the new interface. agy fires no hook for it: in the test app on
  * 2026-12-16, two agents read `running` while the real agy 1.5.32 waited for good.
  *
  * Agent `ag` runs a stand-in named `agy`, which at its task runs Tars's own hooks as agy does (SessionStart,

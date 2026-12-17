@@ -165,7 +165,7 @@ export function setQwenMcpServer(name: string, server: { command: string; args: 
 }
 
 /**
- * The tools of Tars's servers a Qwen Code agent in auto uses without being asked (2.0.8): reading, giving and
+ * The tools of Tars's servers a Qwen Code agent in auto uses without being asked (2.1.0): reading, giving and
  * following work in its own team, and what Tars tells every agent to do with its own (its card, its worktree, its
  * report in the Vault, the lesson of a correction). In auto (`--approval-mode auto-edit`) qwen 0.25.2 approves edits alone and asks before
  * every tool of an MCP server (its getDefaultPermission, isAutoEditApproved), so an orchestrator stopped at its first

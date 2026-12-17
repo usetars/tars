@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { IPty } from 'node-pty';
 
 /**
- * The witness of an owner's answer (BAC-625, 2.0.8; services/owner-answers.ts): keys the window typed into an agent's
+ * The witness of an owner's answer (BAC-625, 2.1.0; services/owner-answers.ts): keys the window typed into an agent's
  * terminal while its CLI showed a dialog. core/pty-manager.ts tells one listener of them, and of nothing else.
  *
  * How it can fail, written before the code:

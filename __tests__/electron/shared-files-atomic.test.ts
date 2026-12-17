@@ -375,7 +375,7 @@ describe("Claude's settings.json, through the hooks Tars installs at every launc
   const settingsNow = { env: { A: '1' }, permissions: { allow: ['Bash(git:*)'], deny: [] }, statusLine: { type: 'command', command: 'statusline.sh' } };
   const configureHooks = () => new ClaudeProvider().configureHooks(HOOKS_DIR);
   const stopHook = () => (readAsJson(claudeSettings()) as { hooks?: { Stop?: Array<{ hooks: Array<{ command: string }> }> } }).hooks?.Stop?.[0]?.hooks?.[0]?.command;
-  /** What the Stop entry runs: the .sh on darwin and linux, as one shell word since 2.0.8, the Node runner on win32 (hook-command.ts). */
+  /** What the Stop entry runs: the .sh on darwin and linux, as one shell word since 2.1.0, the Node runner on win32 (hook-command.ts). */
   const OUR_STOP = process.platform === 'win32'
     ? nodeHookCommand(path.join(HOOKS_DIR, 'tars-hook.mjs'), 'on-stop')
     : `'${path.join(HOOKS_DIR, 'on-stop.sh')}'`;

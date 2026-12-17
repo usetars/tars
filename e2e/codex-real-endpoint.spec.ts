@@ -9,7 +9,7 @@ import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.m
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The real codex on an address, a key and a model of its own, from end to end in the real app (2.0.8).
+ * The real codex on an address, a key and a model of its own, from end to end in the real app (2.1.0).
  *
  * The specs of the inference endpoints run a stand-in codex. Here the binary is the real one (TARS_HARNESS_CODEX:
  * opt-in, skipped without one), at the version its run pins, and the endpoints are two strict servers on the loopback:

@@ -8,7 +8,7 @@ import {
 import { createOwnerWords, relayedBody } from '../../../electron/services/owner-words';
 
 /**
- * The owner's answers to an orchestrator's AskUserQuestion, recorded by Tars as the owner's words (BAC-625, 2.0.8;
+ * The owner's answers to an orchestrator's AskUserQuestion, recorded by Tars as the owner's words (BAC-625, 2.1.0;
  * the plan in the project folder, reports/owner-words-ask/PLAN.md, and SECURITY.md §8, written before this file).
  *
  * Tars reads the answer in the transcript claude writes, never in a hook's body (posted with the agent's own token,

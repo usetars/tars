@@ -250,7 +250,7 @@ Mimo, NVIDIA, Nous Portal, Ollama Cloud, OpenRouter, Qwen, Venice AI, Zhipu and 
 endpoint you point Tars at yourself, plus Ollama for whatever you run
 locally. Local models also run through Tasmania.
 
-Gemini CLI takes no new agent since 2.0.8: Google stopped serving it to free, AI Pro and AI Ultra
+Gemini CLI takes no new agent since 2.1.0: Google stopped serving it to free, AI Pro and AI Ultra
 accounts on 18 June 2026, and points to the Antigravity CLI. An agent already on it keeps working as before.
 
 They are equal citizens. A feature that works only for Claude is a bug here.

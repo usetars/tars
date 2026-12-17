@@ -4,7 +4,7 @@ import { getAllProviders } from './index';
  * Providers that take no new agent, each with the reason an agent or a window that asks for one reads. They stay in the
  * registry: an agent already on one keeps it, and starts, resumes and is billed as before.
  *
- * Gemini CLI (2.0.8, the owner's order of 2026-12-16): Google said on 2026-05-19 that it stops serving free, AI Pro and
+ * Gemini CLI (2.1.0, the owner's order of 2026-12-16): Google said on 2026-05-19 that it stops serving free, AI Pro and
  * AI Ultra accounts on 2026-06-18, and points to the Antigravity CLI. A paid Gemini key or a company licence still
  * works. The window's own lists leave it out by the same id (src/lib/providers.ts and src/lib/clis.ts, `retired`).
  */

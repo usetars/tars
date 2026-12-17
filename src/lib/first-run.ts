@@ -91,7 +91,7 @@ export function claudeStepState(account: { signedIn: boolean | null; email: stri
 }
 
 /*
- * 2.0.8 (FRO-868 to FRO-872; frames `First run (2.0.8)` and `· states`; QA's __tests__/lib/first-run-window.test.ts):
+ * 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `· states`; QA's __tests__/lib/first-run-window.test.ts):
  * the first run does on its own what it can. The folder's setup is one list of the lines it needs, every one ticked,
  * sent with the deploy (teams.deploy's `setup`, #889), which applies it in order before any member is made and says
  * each step in one sentence. The team deploys in one click.

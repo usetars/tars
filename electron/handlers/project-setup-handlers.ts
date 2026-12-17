@@ -43,7 +43,7 @@ function agentFolders(): string[] {
 const UNKNOWN = 'projectPath is not one of Tars\'s projects: add it on the Projects page first.';
 
 export function registerProjectSetupHandlers(): void {
-  // `members`: the team the window will deploy (2.0.8). Given, the CLAUDE.md offered names it as the deploy will write
+  // `members`: the team the window will deploy (2.1.0). Given, the CLAUDE.md offered names it as the deploy will write
   // it, byte for byte (claudeMdTeam, the deploy's own); the window asks again whenever the team changes.
   ipcMain.handle('project:setupOffer', async (_event, projectPath: unknown, members?: unknown) => {
     const project = projectOf(projectPath);

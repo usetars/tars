@@ -369,7 +369,7 @@ export function typesText(data: string): boolean {
  *
  * A CLI may ask something before its session, with no hook to say so: Claude Code's "Adding a new directory" for a
  * folder handed with --add-dir. The arrow and the Enter that answered it were read as keys in the field, which left
- * it `pending`, and no submission ever came to settle it: every task sent to that agent waited for good (2.0.8,
+ * it `pending`, and no submission ever came to settle it: every task sent to that agent waited for good (2.1.0,
  * found on a first start).
  *
  * Only for a terminal with no text typed (pty-manager.ts, noteSessionStarted). Claude Code 2.1.347 keeps what is

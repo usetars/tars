@@ -8,7 +8,7 @@ import { createXtermOptions, TERMINAL_SURFACE_CLASS, useTerminalTheme } from '@/
 import { disposeTerminalSafely, stopWheelTyping } from '@/lib/terminal';
 
 /**
- * Signing in to GitHub without a shell (2.0.8, FRO-870; frame `First run (2.0.8) · states`, its row `github sign-in`):
+ * Signing in to GitHub without a shell (2.1.0, FRO-870; frame `First run (2.1.0) · states`, its row `github sign-in`):
  * gh's own `gh auth login --web`, run by main in a terminal of Tars (electronAPI.github), the user's keys typed into it,
  * as Claude's sign-in runs (connectLoginTerminal). What gh asks, it asks there; its end says what `gh auth status` says.
  */

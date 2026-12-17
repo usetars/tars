@@ -7,7 +7,7 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } 
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Tars offers Gemini CLI to no new agent, and keeps an agent already on it (2.0.8, the owner's order of 2026-12-16).
+ * Tars offers Gemini CLI to no new agent, and keeps an agent already on it (2.1.0, the owner's order of 2026-12-16).
  *
  * The real app on a sandbox HOME, and the real orchestrator MCP server with the identity Tars hands agent `lead`.
  * Agent `gem` runs on gemini, through a stand-in named `gemini` that logs its launch, shows a field and waits; `w` is a

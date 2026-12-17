@@ -3,7 +3,7 @@
  *
  * A leaf module: the providers (through cli-provider.ts), the hooks wiring
  * (hook-command.ts), the status line and Qwen Code's hooks all quote with it.
- * Each did its own until 2.0.8, and the hooks did not quote at all: Claude Code
+ * Each did its own until 2.1.0, and the hooks did not quote at all: Claude Code
  * and Gemini CLI run a hook's command with /bin/sh -c, and the bare path of a
  * hooks folder under ".../Tars Sandbox.app/..." was cut at the space, so every
  * hook failed with "No such file or directory".

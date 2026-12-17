@@ -2,7 +2,7 @@ import { ANTIGRAVITY_PROVIDER_ID } from './antigravity';
 import type { HookPost } from './codex-sessions';
 
 /**
- * The Antigravity CLI's permission questions, told to Tars the way Claude Code's hooks tell its own (2.0.8).
+ * The Antigravity CLI's permission questions, told to Tars the way Claude Code's hooks tell its own (2.1.0).
  *
  * agy has hooks for its turns and none for its questions: in normal mode it draws one before a file it creates and
  * before a command, and an agent read `running` while it waited for good (seen on the real agy 1.5.32, signed in, on

@@ -159,7 +159,7 @@ describe('the draft model gives up rather than guess', () => {
 });
 
 /**
- * The start of a session (2.0.8), in a terminal no text was typed into: a question the CLI asked before it took the
+ * The start of a session (2.1.0), in a terminal no text was typed into: a question the CLI asked before it took the
  * arrow and the Enter, and left a doubt no submission would ever settle. How it fails, written before the code:
  * - the doubt of that Enter outlives the start, and every message waits for good;
  * - a field with a key that could not be followed since is called empty, and a message goes in behind a draft;

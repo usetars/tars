@@ -953,7 +953,7 @@ a build of the version being released.
    `build.files` keeps next's `@next/swc-*`, `sharp` and `@img/sharp-*` out (only the build scripts
    use sharp). A difference stops the release;
 4. writes the notes from that changelog entry, and from each one under it that is newer than the last version
-   published (2.0.7 went out inside 2.0.8): each is then under its version. They end on the footer saying the dmg and the zip are
+   published (2.0.7 went out inside 2.1.0): each is then under its version. They end on the footer saying the dmg and the zip are
    signed and notarized, in the form of `v1.7.1`. A long dash stops it;
 5. `gh release create v<version>` with the dmg, the zip and `latest-mac.yml`, on the exact commit
    built (`--target`), as the latest release;
@@ -1838,7 +1838,7 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
     with the project.
   - On a folder that is not a repository yet, or has no remote, the answer says why and carries `preview`, the
     workflow as it would be written on main, for the first run's "see it" before its list makes the repository and
-    publishes it (2.0.8).
+    publishes it (2.1.0).
   - CLAUDE.md: the checks, each agent of the project's area (its role's first sentences), the gate loop.
 - `writeCi(projectPath)`: the workflow committed on `chore/ci` in a worktree of its own (`newWorktree`), the user's
   checkout untouched; never pushed: the project's agents deliver it through the gate loop. Refused when the project has
@@ -1850,7 +1850,7 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
 - `setTeamPermissionMode(projectPath, mode)`: every agent of the project, never another project's nor a chat's runner
   (whose settings are its orchestrator's), through `updateAgent`, the window's `agent:update` path.
 
-The first run applies the same writes in one yes since 2.0.8: `teams.deploy`'s `setup` list (SPECS.md, The first run),
+The first run applies the same writes in one yes since 2.1.0: `teams.deploy`'s `setup` list (SPECS.md, The first run),
 the CI's branch then handed to the orchestrator as its first task.
 
 ## The disk janitor
@@ -2337,7 +2337,7 @@ orchestrator a whole turn to read what it has been handed. Every other way it is
 | a codex agent's status: "codex asks to sign in: Tars starts it on ~/.codex, and your login is in <folder>, the CODEX_HOME your shell sets" | Tars hands the codex it starts its own home (`env CODEX_HOME=<Tars's home>` on the line), so that Tars and codex share one config and one sessions folder, and Tars started from the Dock or Finder reads no rc file: its home is `~/.codex`, where codex has no login. Sign in from the agent's terminal (codex shows its sign-in screen there; that writes `~/.codex/auth.json`, and every codex agent is then signed in), or give Tars the same `CODEX_HOME`: on macOS `launchctl setenv CODEX_HOME <folder>`, then quit and reopen Tars (until the next login; a LaunchAgent that runs it makes it last); on Linux in the session's environment (`~/.config/environment.d/codex.conf`: `CODEX_HOME=<folder>`), then log in again; or start Tars from that shell. Check with `CODEX_HOME=~/.codex codex login status`. Not said with a codex key in Settings, which codex takes instead of a login, nor on Windows, which reads no rc file |
 | a codex agent in auto starts with `--ask-for-approval never --sandbox workspace-write`, not `--approve-for-me` | that codex has no `--approve-for-me` (`codex --help \| grep approve-for-me`), or it did not answer `--help` at that launch: more than 10 s on a loaded machine, or no node found for it (the log has `[codex] ... did not answer --help:` and why; add node's folder in Settings, CLI Paths). The answer is read beside the window before each launch's line is built, kept per binary and version, and a codex that did not answer is asked again at the next launch: restart the agent |
 | a codex agent exits as it starts, `Error: invalid transport in mcp_servers.<name>` on its screen, and its task lands in the shell | codex was told to switch off a server its config.toml does not define, which it refuses. Tars switches off only the servers that file defines (`services/mcp-roles.ts`); a line typed by hand with such a `-c mcp_servers.<name>.enabled=false` fails the same way |
-| a codex agent's commands go on after it was stopped, or `codex app-server` processes outlive Tars | that codex was started without `--no-daemon`: its turn ran in codex's shared background server, not in the terminal Tars ended. Tars passes it since 2.0.8 where `codex --help` lists it, read before the launch; a codex that did not answer `--help` starts on databases of its own instead, which keeps it out of that server too (the log says why it did not answer). The user's own codex, in a terminal of theirs, starts that server too, and it is theirs. `ps -axo pid,command \| grep 'codex app-server'` shows the daemon: stop it by its pid |
+| a codex agent's commands go on after it was stopped, or `codex app-server` processes outlive Tars | that codex was started without `--no-daemon`: its turn ran in codex's shared background server, not in the terminal Tars ended. Tars passes it since 2.1.0 where `codex --help` lists it, read before the launch; a codex that did not answer `--help` starts on databases of its own instead, which keeps it out of that server too (the log says why it did not answer). The user's own codex, in a terminal of theirs, starts that server too, and it is theirs. `ps -axo pid,command \| grep 'codex app-server'` shows the daemon: stop it by its pid |
 | `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi, grok; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
 | a delegated task's answer stops at 4000 characters | the transcript was not found, and the hooks' copy was returned: an API-key provider whose CLI keeps its transcripts outside `~/.claude` and the Claude account folders. `GET /api/tasks/<id>` shows what was read |
 | a delegated task never started: "its turn did not begin within 15 minutes" | the task was typed into the terminal but no UserPromptSubmit came: a field or a dialog held it, or the CLI's hooks are not installed. The queue moved on |
@@ -2855,7 +2855,7 @@ The environment is `process.env` plus:
 `ensureProjectTrusted(cwd)` pre-accepts Claude Code's workspace-trust dialog for the cwd and for `~/.tars`
 (its `--add-dir`), so an agent never stalls on the first-launch prompt. Claude Code still asks about a secondary
 project or a template's folder: answer it in the agent's terminal. A task sent meanwhile waits, and goes in once
-the session has started (until 2.0.8 it stayed held, "it holds a draft Tars cannot read" in the log, until somebody
+the session has started (until 2.1.0 it stayed held, "it holds a draft Tars cannot read" in the log, until somebody
 sent a message in that terminal by hand).
 
 No agent terminal starts under 2 GB free on the home folder's disk: `/start`, `/dispatch` and
@@ -2920,7 +2920,7 @@ When the save fails, or the worktree holds files git ignores other than rebuilda
 an e2e run under `test-results/`), the log says why and the worktree is left at its path, with the
 work in it.
 
-git deletes the worktree in a process of its own, which Delete waits for 2 s (2.0.8): a larger one goes
+git deletes the worktree in a process of its own, which Delete waits for 2 s (2.1.0): a larger one goes
 on after Delete has answered, and after a quit of Tars too. To see it: `ps -axo pid,pgid,command | grep
 'worktree remove'`. A failure then is logged as `[agent:remove] <name>: git could not remove it (...)`
 and shown as a notification; the folder stays where it was, with what git could not delete.

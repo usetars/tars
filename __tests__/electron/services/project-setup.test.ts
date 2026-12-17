@@ -39,7 +39,7 @@ import { gitInit } from '../../../electron/services/project-git';
  * F4. (L3) A failure once the worktree is made (a file named .github, a commit refused) leaves chore/ci and its
  *     worktree behind, and the next yes answers "exists"; or git with an email and no name refuses the commit.
  *
- * From the Audit's NO-MERGE on #888 (2.0.8's first run, reports/audit-888.md), written before the fix:
+ * From the Audit's NO-MERGE on #888 (2.1.0's first run, reports/audit-888.md), written before the fix:
  * P1. "See it" shows a CLAUDE.md built from the agents the project has, none at a first run, while the deploy writes
  *     one built from the team it deploys: the user approves one file and gets another. The offer takes the team to
  *     deploy (claudeMdTeam, the same function the deploy's step uses), and names it as it will be named.

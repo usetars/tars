@@ -56,7 +56,7 @@ import { skipOnWindows } from '../setup/platform-limits';
  *     so `--build-onyl` would build and publish.
  * B10. Without an option, something changes; or the record of a build that was written over stays beside the new one.
  * B11. Publishing is refused for an Electron it does not need: nothing is built then.
- * How the notes miss a version that never went out, written before the code (16/12): 2.0.8 is released with 2.0.7, whose
+ * How the notes miss a version that never went out, written before the code (16/12): 2.1.0 is released with 2.0.7, whose
  * entry is in the changelog and which GitHub never had. The notes took the top entry alone.
  * N1. The usual release, one new entry: its notes change, or an entry already out is in them.
  * N2. An entry under the top one, newer than the last version published, is missing, or its lines are not told apart.

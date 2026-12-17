@@ -1,6 +1,6 @@
 /**
  * Claude Code's onboarding marked done for account 1, once Claude Code says it is signed in
- * (electron/services/claude-accounts/onboarding.ts; FRO-871, the owner's 2.0.8). Accounts 2 and later have had it
+ * (electron/services/claude-accounts/onboarding.ts; FRO-871, the owner's 2.1.0). Accounts 2 and later have had it
  * since their folders were made (provision.ts, mirrorClaudeJson).
  *
  * Measured first, on claude 2.1.345 in throwaway HOMEs (never ~/.claude.json), with a fake key Claude Code was told

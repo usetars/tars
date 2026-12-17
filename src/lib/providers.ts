@@ -115,7 +115,7 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-gemini' },
     accent: 'purple-500',
     requiresCli: true,
-    // Google stopped serving it to free, AI Pro and AI Ultra accounts on 2026-06-18, and points to Antigravity (2.0.8).
+    // Google stopped serving it to free, AI Pro and AI Ultra accounts on 2026-06-18, and points to Antigravity (2.1.0).
     retired: true,
     models: [
       { id: 'gemini-3-pro', name: 'Gemini 3 Pro', description: 'Most capable' },

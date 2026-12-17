@@ -8,7 +8,7 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } 
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Why no model of an inference endpoint can be chosen, as Edit agent, New agent and main's refusal say it (2.0.8).
+ * Why no model of an inference endpoint can be chosen, as Edit agent, New agent and main's refusal say it (2.1.0).
  *
  * Found on 16/12 on an endpoint with no /v1/models: Edit agent said "default is no longer among the endpoint's models:
  * pick another before it starts." No list had ever been read, and there was no other model to pick.

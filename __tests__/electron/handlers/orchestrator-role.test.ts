@@ -561,7 +561,7 @@ describe("plan on a provider that has none (the Audit's Low 2 on #407)", () => {
 });
 
 /**
- * Gemini CLI takes no new agent (2.0.8, the owner's order of 2026-12-16), through the window's own channels. The window
+ * Gemini CLI takes no new agent (2.1.0, the owner's order of 2026-12-16), through the window's own channels. The window
  * offers it nowhere; a saved template or a window of before may still ask for it.
  *
  * How it fails, written before the code:
