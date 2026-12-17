@@ -353,8 +353,9 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
         : `- There is no kanban board in this Tars (no Hermes gateway is set up): the task you are given is the work, and your report says what is done; use no kanban tool.`,
     );
   }
-  // Qwen Code and codex have a send_message of their own, which reaches no agent of Tars (BAC-906, line 12).
-  lines.push(`- To reach an agent of Tars, use only Tars's send_message, of its server claude-mgr-orchestrator (mcp__claude-mgr-orchestrator__send_message in Claude Code and Qwen Code, claude-mgr-orchestrator__send_message in Grok), never your CLI's own SendMessage, send_message, spawn_agent or wait_agent.`);
+  // Qwen Code and codex have a send_message of their own, which reaches no agent of Tars (BAC-906, line 12); Pi,
+  // Grok and Qwen Code can keep MCP tools behind a search (tool_search, search_tool, codemode).
+  lines.push(`- To reach an agent of Tars, use only Tars's send_message, of its server claude-mgr-orchestrator (mcp__claude-mgr-orchestrator__send_message in Claude Code and Qwen Code, claude-mgr-orchestrator__send_message in Grok), never your CLI's own SendMessage, send_message, spawn_agent or wait_agent. If your CLI shows MCP tools only through a search, search it for claude-mgr-orchestrator first.`);
   lines.push(where);
   if (hermes) lines.push(`- When Hermes refuses or cannot be reached, the user signs in to it in Tars (Settings, Hermes): say so once and go on.`);
   lines.push(`- tars_guide gives the details: delegation, workflow, messages, held-and-refused, kanban, project-folder, asking-the-user, limits.`);
