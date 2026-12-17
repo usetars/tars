@@ -27,7 +27,16 @@ import { encodeProjectDirName } from '../../../electron/utils/resume-session';
  */
 
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] }, app: { getPath: () => os.tmpdir(), getAppPath: () => process.cwd() } }));
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-bg-since-'));
+// Hoisted with the mock: importing resume-session loads the constants (for pi's session folder), so the mock's
+// factory runs before this file's own lines would have made the folder.
+const tmp = vi.hoisted(() => {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  const fs = require('fs') as typeof import('fs');
+  const os = require('os') as typeof import('os');
+  const path = require('path') as typeof import('path');
+  /* eslint-enable @typescript-eslint/no-require-imports */
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'tars-bg-since-'));
+});
 vi.mock('../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/constants')>();
   return { ...actual, DATA_DIR: tmp, AGENTS_FILE: path.join(tmp, 'agents.json'), dataPath: (f: string) => path.join(tmp, f) };
