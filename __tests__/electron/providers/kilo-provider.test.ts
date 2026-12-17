@@ -310,8 +310,8 @@ describe('KiloProvider: the command line (failures 12, 13, 14)', () => {
 
   it('names the model, and refuses one that could break out of its quotes', async () => {
     const p = await provider();
-    expect(p.buildInteractiveCommand({ ...base, model: 'tars-endpoint/DeepSeek-V4.1-Flash-1214' } as never))
-      .toContain(` --model 'tars-endpoint/DeepSeek-V4.1-Flash-1214'`);
+    expect(p.buildInteractiveCommand({ ...base, model: 'tars-endpoint/open-model-1' } as never))
+      .toContain(` --model 'tars-endpoint/open-model-1'`);
     expect(() => p.buildInteractiveCommand({ ...base, model: "x'; rm -rf ~; '" } as never)).toThrow();
     expect(p.buildInteractiveCommand({ ...base, model: 'default' } as never)).not.toContain('--model');
   });
