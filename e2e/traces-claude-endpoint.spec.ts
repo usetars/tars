@@ -153,8 +153,15 @@ test('claude code runs on an inference endpoint through Tars, and its session is
       page.evaluate(({ group, name, args }) => ((window as unknown as Api).electronAPI[group][name] as (...a: unknown[]) => Promise<unknown>)(...args), { group, name, args }) as Promise<T>;
 
     expect((await api<{ ok: boolean; error?: string }>('endpoints', 'setKey', EP, key)).ok, 'the key set').toBe(true);
-    const started = await api<unknown>('agent', 'start', { id: C, prompt: `Use your Bash tool to run: echo ${marker}. Then report exactly what it printed.` });
+    // Started with no words, then the task typed into its terminal as the owner types it (pty-manager notes it, so its
+    // turn has an author: a prompt handed on the command line is typed by nobody, and its turn would be `unknown`).
+    const started = await api<unknown>('agent', 'start', { id: C, prompt: '' });
     keep({ started });
+    await expect.poll(async () => (await api<Array<{ id: string; cliRunning?: boolean; currentSessionId?: string }>>('agent', 'list'))
+      .some(a => a.id === C && a.cliRunning && !!a.currentSessionId), { timeout: 90_000, message: 'claude up, its session registered' }).toBe(true);
+    await api('agent', 'sendInput', { id: C, input: `Use your Bash tool to run: echo ${marker}. Then report exactly what it printed.` });
+    await new Promise(r => setTimeout(r, 500));
+    await api('agent', 'sendInput', { id: C, input: '\r' });
 
     // 1. The task reaches the endpoint, its tool call comes back, and the answer is given.
     await expect.poll(() => endpoint.hits.some(h => h.kind === 'answer' && h.status === 200), { timeout: 4 * 60_000, message: 'the answer after the tool result' }).toBe(true);
