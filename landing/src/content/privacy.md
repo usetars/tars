@@ -6,15 +6,15 @@ This policy covers two things: the Tars desktop app, and the website that offers
 
 ## The short version
 
-- Tars is a desktop app that runs on your Mac. There is no Tars server and no Tars account, and the app collects no analytics.
+- Tars is a desktop app that runs on your Mac. There is no Tars account, and the app collects no analytics. Nothing goes to a Tars server unless you turn on Share traces.
 - Error reports are off unless you turn them on. Turned on, Tars sends Sentry a short report when it meets an error, whether it caught it or not, and when it refuses a tool call of one of your agents: what failed, where in Tars's own code, the version, your system and a random id for your installation. For an error Tars caught, its message is never sent: only its kind and its system codes. For one it did not catch, its message is sent with your home folder, your user and machine names and keys taken out, and it can still name a file, a folder, a command or an address.
 - What Tars stores, it stores in folders in your home directory, on your machine.
-- Data leaves your machine only toward services you connect yourself: the AI providers whose command-line tools or API keys you use, integrations such as Slack or Discord that you turn on, your own Hermes, through which Tars reaches your Telegram, and Sentry if you turn error reports on. Each of them receives data under its own terms, not ours.
+- Data leaves your machine only toward services you connect yourself, and toward Tars's traces server if you turn on Share traces: the AI providers whose command-line tools or API keys you use, integrations such as Slack or Discord that you turn on, your own Hermes, through which Tars reaches your Telegram, and Sentry if you turn error reports on. Each of them receives data under its own terms, not ours.
 - The website uses Vercel Web Analytics, which sets no cookies, and counts downloads from GitHub's own release figures.
 
 ## Who runs what
 
-Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your prompts, your code, your files, your keys or your usage. We have no server that could receive them. The one thing we can receive is the error reports you choose to send, described below.
+Tars is open-source software published by Cooper Labs (contact@cooperlabs.xyz). When you run Tars, you run it: the app, the agents it starts and the data they handle are on your computer, under your macOS account. Nobody operating this project receives your prompts, your code or your files, unless you turn on Share traces: then the sessions it names go to Tars's traces server (see Share traces below). Otherwise, the one thing we can receive is the error reports you choose to send, described below.
 
 ## What stays on your machine
 
@@ -68,7 +68,7 @@ Nothing below happens unless you set it up, except where a sentence says otherwi
   - memory searches, and the memory notes your agents write there;
   - if you turn on Telegram through Hermes, the messages Tars sends you on Telegram and your replies to them (see Telegram above).
 - **Memory services** (Honcho, gbrain), if you enable them. Memory notes and searches go to the address you enter.
-- **Shared traces**, if you turn on Share traces in Traces, Upload: the sessions that switch names go to Tars's traces server (traces.tars.cloud). People and AI agents at Tars may read and replay shared traces to measure and improve agents, and shared traces are also used to train models.
+- **Share traces.** Off unless you turn it on, in Traces, Upload. When it is on, Tars sends the full sessions of the agents and projects you opt in to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read. Secrets are masked before anything leaves your computer. Sessions recorded before you turned it on are sent too. Each endpoint is told the agent, session and install of every request. People and AI agents at Tars may read and replay shared traces to measure and improve agents, and shared traces are also used to train models. Text written by a closed model is never used to train models. The server keeps a shared session 30 days after its end, then deletes it with its files. Turning sharing off stops sending, and withdraws training for every session you shared, from that moment; copies that Tars's own readers took are removed with a deletion, but a model already trained keeps what it learned. Delete everything sent, in the same place, erases at once what the server holds.
 - **Google Workspace**, if you set up the `gws` tool from Settings. Your agents can then use Gmail, Drive, Calendar, Sheets and Docs through Google, under your authorization.
 - **Jira**, if you enter your details. Tars only checks the connection against your Jira site.
 - **Claude in Chrome**, if you turn it on. Claude Code can then drive your Chrome browser.
