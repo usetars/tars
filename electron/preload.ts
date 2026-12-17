@@ -33,6 +33,19 @@ contextBridge.exposeInMainWorld('__SENTRY_IPC__', {
   },
 });
 
+/**
+ * The port this Tars's local API listens on, as main hands it to the window (core/window-manager.ts,
+ * windowArguments: `--tars-api-port=<port>`), read here because a sandboxed preload cannot import it. A whole
+ * number from 1 to 65535 or nothing: a window main did not open gets null, never a default port.
+ */
+function apiPortFromArguments(argv: readonly string[]): number | null {
+  const handed = argv.find((argument) => argument.startsWith('--tars-api-port='));
+  const digits = handed?.slice('--tars-api-port='.length) ?? '';
+  if (!/^[1-9][0-9]{0,4}$/.test(digits)) return null;
+  const port = Number(digits);
+  return port <= 65535 ? port : null;
+}
+
 // Expose protected APIs to renderer
 contextBridge.exposeInMainWorld('electronAPI', {
   // PTY terminal management
@@ -79,6 +92,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       /** The toggle's old name, read only when `role` is absent. */
       orchestratorMode?: boolean;
       cliPath?: string;
+      /** The inference endpoint its harness runs on, with `model` one of its models. */
+      endpointId?: string;
+      /** Its own trace switch, off by default. */
+      traces?: boolean;
     }) => ipcRenderer.invoke('agent:create', config),
     update: (params: {
       id: string;
@@ -101,6 +118,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
       /** The toggle's old name, read only when `role` is absent. */
       orchestratorMode?: boolean;
       cliPath?: string | null;
+      /** The inference endpoint its harness runs on, or null for none. */
+      endpointId?: string | null;
+      traces?: boolean;
     }) => ipcRenderer.invoke('agent:update', params),
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: string; localModel?: string } }) =>
       ipcRenderer.invoke('agent:start', params),
@@ -156,6 +176,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const listener = (_: unknown, view: unknown) => callback(view);
       ipcRenderer.on('agent:queue', listener);
       return () => ipcRenderer.removeListener('agent:queue', listener);
+    },
+    // A worktree Delete left git deleting, which git then could not remove (BAC-647): why, in one sentence.
+    onWorktreeKept: (callback: (notice: { agentId: string; name: string; worktreeKept: string }) => void) => {
+      const listener = (_: unknown, notice: { agentId: string; name: string; worktreeKept: string }) => callback(notice);
+      ipcRenderer.on('agent:worktree-kept', listener);
+      return () => ipcRenderer.removeListener('agent:worktree-kept', listener);
     },
     stopTask: (agentId: string, ref: string) =>
       ipcRenderer.invoke('agent:task-stop', agentId, ref),
@@ -392,6 +418,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
   app: {
     getVersion: () => ipcRenderer.invoke('app:getVersion'),
     dataDir: () => ipcRenderer.invoke('app:dataDir'),
+    /** A page the main process opens in the window: the macOS menu's Settings... (core/window-manager.ts openPageInMainWindow). */
+    onOpenPage: (callback: (page: string) => void) => {
+      const listener = (_: unknown, page: string) => callback(page);
+      ipcRenderer.on('app:open-page', listener);
+      return () => ipcRenderer.removeListener('app:open-page', listener);
+    },
   },
 
   usage: {
@@ -807,17 +839,40 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // What a project is offered so that the owner's workflow runs there (handlers/project-setup-handlers.ts): its CI
   // workflow and its CLAUDE.md, written only on the owner's yes, and one permission level for its whole team.
   projectSetup: {
-    offer: (projectPath: string) => ipcRenderer.invoke('project:setupOffer', projectPath),
+    // `members`: the team to deploy, so the CLAUDE.md shown is the one the deploy writes; asked again when it changes.
+    offer: (projectPath: string, members?: Array<Record<string, unknown>>) => ipcRenderer.invoke('project:setupOffer', projectPath, members),
     writeCi: (projectPath: string) => ipcRenderer.invoke('project:writeCi', projectPath),
     writeClaudeMd: (projectPath: string) => ipcRenderer.invoke('project:writeClaudeMd', projectPath),
     setTeamPermissionMode: (projectPath: string, permissionMode: string) =>
       ipcRenderer.invoke('project:setTeamPermissionMode', { projectPath, permissionMode }),
   },
 
-  // A team deployed whole or not at all, its orchestrator started last (2.0.7, handlers/first-run-handlers.ts)
+  // A team deployed whole or not at all, its orchestrator started last (2.0.7, handlers/first-run-handlers.ts), and
+  // since 2.1.0 the project's setup the user ticked, applied first (`setup`)
   teams: {
     deploy: (params: Record<string, unknown>) =>
       ipcRenderer.invoke('teams:deploy', params),
+  },
+
+  // GitHub without leaving Tars (2.1.0, handlers/github-handlers.ts): gh's sign-in in a Tars terminal, and a private
+  // repository for a project, each on the user's yes
+  github: {
+    status: () => ipcRenderer.invoke('github:status'),
+    loginStart: (params: { cols?: number; rows?: number } = {}) => ipcRenderer.invoke('github:login-start', params),
+    loginWrite: (params: { ptyId: string; data: string }) => ipcRenderer.invoke('github:login-write', params),
+    loginResize: (params: { ptyId: string; cols: number; rows: number }) => ipcRenderer.invoke('github:login-resize', params),
+    loginKill: (params: { ptyId: string }) => ipcRenderer.invoke('github:login-kill', params),
+    onLoginData: (callback: (event: { ptyId: string; data: string }) => void) => {
+      const listener = (_: unknown, event: { ptyId: string; data: string }) => callback(event);
+      ipcRenderer.on('github:login-data', listener);
+      return () => ipcRenderer.removeListener('github:login-data', listener);
+    },
+    onLoginExit: (callback: (event: { ptyId: string; exitCode: number; gh: unknown }) => void) => {
+      const listener = (_: unknown, event: { ptyId: string; exitCode: number; gh: unknown }) => callback(event);
+      ipcRenderer.on('github:login-exit', listener);
+      return () => ipcRenderer.removeListener('github:login-exit', listener);
+    },
+    createRepository: (projectPath: string) => ipcRenderer.invoke('github:create-repository', projectPath),
   },
 
   // The heavy-run slot for the whole machine (services/heavy-slot.ts): who holds it, who waits and why, and the
@@ -932,7 +987,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('cliPaths:detect', options),
     get: () =>
       ipcRenderer.invoke('cliPaths:get'),
-    save: (paths: { amp: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string; additionalPaths: string[] }) =>
+    save: (paths: { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string; additionalPaths: string[] }) =>
       ipcRenderer.invoke('cliPaths:save', paths),
   },
 
@@ -1131,6 +1186,81 @@ contextBridge.exposeInMainWorld('electronAPI', {
     state: () => ipcRenderer.invoke('keepAwake:state'),
   },
 
+
+  // Inference endpoints (services/inference-endpoints.ts): OpenAI-compatible endpoints an open harness runs on through
+  // Tars's endpoint proxy. A key goes in and never comes back (keySet only). Approval is here and nowhere else.
+  endpoints: {
+    list: () => ipcRenderer.invoke('endpoints:list'),
+    save: (e: { id?: string; name: string; baseUrl: string; holdMaxSeconds?: number; allowPlainHttp?: boolean; extraHeaders?: Record<string, string>; contextWindow?: number | null; maxOutputTokens?: number | null; shown?: { baseUrl: string; extraHeaders: Record<string, string> } }) => ipcRenderer.invoke('endpoints:save', e),
+    approve: (id: string, seen: { baseUrl: string; extraHeaders: Record<string, string> }) => ipcRenderer.invoke('endpoints:approve', id, seen),
+    setKey: (id: string, key: string | null) => ipcRenderer.invoke('endpoints:setKey', id, key),
+    remove: (id: string) => ipcRenderer.invoke('endpoints:remove', id),
+    refreshModels: (id: string) => ipcRenderer.invoke('endpoints:refreshModels', id),
+    check: (id: string) => ipcRenderer.invoke('endpoints:check', id),
+    harnesses: () => ipcRenderer.invoke('endpoints:harnesses'),
+    waits: () => ipcRenderer.invoke('endpoints:waits'),
+    onChanged: (callback: (payload: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => callback(payload);
+      ipcRenderer.on('endpoints:changed', listener);
+      return () => ipcRenderer.removeListener('endpoints:changed', listener);
+    },
+    onWaiting: (callback: (payload: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: unknown) => callback(payload);
+      ipcRenderer.on('endpoints:waiting', listener);
+      return () => ipcRenderer.removeListener('endpoints:waiting', listener);
+    },
+  },
+
+  // The load window (trace feature C3, services/load-window.ts): its state (the proposal, the window running, the last
+  // one), the owner's approval, Not now and the Stop switch, and the Projects view with its grants. Approve, grant, Not now and
+  // stop are taken from this window alone: no API route, tool or message reaches them.
+  load: {
+    state: () => ipcRenderer.invoke('load:state'),
+    approve: (input: { pool: string; sha256: string; proposalId: string; window: Record<string, unknown> }) => ipcRenderer.invoke('load:approve', input),
+    notNow: (input: { pool: string; sha256: string }) => ipcRenderer.invoke('load:notNow', input),
+    stop: (runId: string) => ipcRenderer.invoke('load:stop', runId),
+    projects: () => ipcRenderer.invoke('load:projects'),
+    grant: (input: { path: string; enabled: boolean; allowedByName: boolean; endpointId: string | null; model: string | null; harnesses: string[] } | { path: string; remove: true }) => ipcRenderer.invoke('load:grant', input),
+    onChanged: (callback: (state: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, state: unknown) => callback(state);
+      ipcRenderer.on('load:changed', listener);
+      return () => ipcRenderer.removeListener('load:changed', listener);
+    },
+  },
+
+  // Native traces (services/trace-store.ts): the back-office page's reads, its export and delete, the opt-ins, the
+  // pairs that may be traced, and the external reader's token (shown once when rotated).
+  traces: {
+    settings: () => ipcRenderer.invoke('traces:settings'),
+    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
+    pairs: () => ipcRenderer.invoke('traces:pairs'),
+    addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
+    removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),
+    importPairs: () => ipcRenderer.invoke('traces:importPairs'),
+    // The one share switch (the owner's decision of 01/12): on, and off. Training follows it.
+    giveUploadConsent: () => ipcRenderer.invoke('traces:giveUploadConsent'),
+    stopSharing: () => ipcRenderer.invoke('traces:stopSharing'),
+    uploadState: () => ipcRenderer.invoke('traces:uploadState'),
+    deleteEverywhere: () => ipcRenderer.invoke('traces:deleteEverywhere'),
+    abandonDeletion: () => ipcRenderer.invoke('traces:abandonDeletion'),
+    ackDeletionCleared: () => ipcRenderer.invoke('traces:ackDeletionCleared'),
+    offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => ipcRenderer.invoke('traces:offer', q),
+    stats: () => ipcRenderer.invoke('traces:stats'),
+    list: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:list', filter),
+    session: (traceId: string) => ipcRenderer.invoke('traces:session', traceId),
+    requestMessages: (requestId: string) => ipcRenderer.invoke('traces:requestMessages', requestId),
+    exportTo: (filter: Record<string, unknown>) => ipcRenderer.invoke('traces:exportTo', filter),
+    remove: (sel: { traceIds: string[] } | { filter: Record<string, unknown> }) => ipcRenderer.invoke('traces:remove', sel),
+    readerToken: () => ipcRenderer.invoke('traces:readerToken'),
+    rotateReaderToken: () => ipcRenderer.invoke('traces:rotateReaderToken'),
+    revokeReaderToken: () => ipcRenderer.invoke('traces:revokeReaderToken'),
+    onChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on('traces:changed', listener);
+      return () => ipcRenderer.removeListener('traces:changed', listener);
+    },
+  },
+
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts). Not `api`:
   // no-shared-token-in-renderer.test.ts keeps that name out, since api.getToken() handed pages the shared token.
   localApi: {
@@ -1145,4 +1275,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Platform info
   platform: process.platform,
+
+  // The port this Tars's local API listens on (null if main did not hand one): a vault note's local picture is
+  // http://127.0.0.1:<apiPort>/api/local-file?path=…, the one API route the window's policy allows as a picture.
+  apiPort: apiPortFromArguments(process.argv),
 });

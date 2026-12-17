@@ -51,7 +51,7 @@ const NEW_BOT = 'xoxb-e2e-window-slack-NEW';
 const NEW_ROUTER = 'sk-or-e2e-window-openrouter-NEW';
 const NEW_HERMES = 'e2e-window-hermes-form-token-NEW';
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const DRIVEN = ['Claude Code', 'Codex', 'Qwen Code', 'Gemini CLI', 'Grok CLI', 'OpenCode', 'Pi', 'Amp'];
+const DRIVEN = ['Claude Code', 'Codex', 'Qwen Code', 'Grok CLI', 'OpenCode', 'Pi', 'Amp'];
 type Handoffs = { copied: string[]; dialogs: { message: string; detail: string }[] };
 
 function seed(newInterface: boolean, tag: string) {

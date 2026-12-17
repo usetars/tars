@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFileHeld } from './held-exec';
 import * as fs from 'fs';
 
 /**
@@ -19,7 +19,7 @@ import * as fs from 'fs';
  * the terminal, not by Tars.
  *
  * Accepted as before, since there is nothing to compare: a post that names no
- * CLI (Gemini, a claude that does not set CLAUDE_PID), an agent with no
+ * CLI (a claude that does not set CLAUDE_PID, Gemini on Windows), an agent with no
  * terminal Tars knows of, and on Windows any CLI but the terminal's own
  * process, whose parent there is no `ps` to read. Refused: a pid that is not
  * one, and a parent that cannot be read.
@@ -110,7 +110,7 @@ function readProcStat(pid: number): string | undefined {
 
 function parentPidFromPs(pid: number): Promise<number | undefined> {
   return new Promise((resolve) => {
-    execFile('ps', ['-o', 'ppid=', '-p', String(pid)], { timeout: 5_000 }, (error, stdout) => {
+    execFileHeld('ps', ['-o', 'ppid=', '-p', String(pid)], { timeout: 5_000 }, (error, stdout) => {
       resolve(error ? undefined : asPid(String(stdout).trim()));
     });
   });

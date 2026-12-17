@@ -37,9 +37,17 @@ import * as path from 'node:path';
  *     there: the dialog shows, and the agent's first task answers it (the
  *     QA's CLI matrix with the system TMPDIR, 19/10: claude's first task went
  *     into the trust question, and it never called delegate_task).
+ * 10. (2.1.0) ~/.tars, which Tars hands every claude agent with --add-dir, is
+ *     not trusted: Claude Code asks "Adding a new directory" before every
+ *     session, and the agent waits on a question the person did not expect.
+ * 11. It is trusted under its spelling alone when it is a link, as in 9.
+ * 12. ~/.tars leading to the home directory, by a link, trusts the account.
+ * 13. A project that is refused takes ~/.tars's trust with it.
+ * 14. Over-correction: a folder the person chose, or one beside or above
+ *     ~/.tars (~/.tars-private first), is trusted along with it.
  *
  * The negative witness for 1 to 7 is the product before this change, which
- * writes every one of them.
+ * writes every one of them; for 10, 11 and 13, 2.0.7, which never wrote it.
  */
 
 vi.mock('electron', () => ({
@@ -49,13 +57,27 @@ vi.mock('electron', () => ({
 }));
 
 import { ensureProjectTrusted } from '../../electron/core/agent-manager';
+import { DATA_DIR } from '../../electron/constants';
 
 const home = () => os.homedir();
 const claudeJson = () => path.join(home(), '.claude.json');
 
-function trusted(): string[] {
+/** Every folder ~/.claude.json trusts. */
+function allTrusted(): string[] {
   const config = JSON.parse(fs.readFileSync(claudeJson(), 'utf-8')) as { projects?: Record<string, { hasTrustDialogAccepted?: boolean }> };
   return Object.entries(config.projects ?? {}).filter(([, p]) => p.hasTrustDialogAccepted === true).map(([k]) => k);
+}
+/** The same without ~/.tars, which every launch trusts (cases 10 to 13). */
+function trusted(): string[] {
+  const handed = spellings(DATA_DIR);
+  return allTrusted().filter(dir => !handed.includes(dir));
+}
+function spellings(dir: string): string[] {
+  try {
+    return [...new Set([dir, fs.realpathSync.native(dir)])];
+  } catch {
+    return [dir];
+  }
 }
 
 beforeEach(() => {
@@ -145,5 +167,54 @@ describe('ensureProjectTrusted trusts a project reached through a link', () => {
     ensureProjectTrusted(saved);
 
     expect(trusted().sort()).toEqual([fs.realpathSync.native(saved), saved].sort());
+  });
+});
+
+describe('the folder Tars hands every claude agent', () => {
+  /** ~/.tars as a link to `to`, for the time of `run`, and back as it was. */
+  function withDataDirLinkedTo(to: string, run: () => void): void {
+    const aside = `${DATA_DIR}-aside`;
+    const had = fs.existsSync(DATA_DIR);
+    if (had) fs.renameSync(DATA_DIR, aside);
+    fs.symlinkSync(to, DATA_DIR, 'junction');
+    try {
+      run();
+    } finally {
+      fs.unlinkSync(DATA_DIR);
+      if (had) fs.renameSync(aside, DATA_DIR);
+    }
+  }
+
+  it('10. and 14. is trusted with the project, and nothing else is', () => {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const project = path.join(home(), 'work', 'project');
+    fs.mkdirSync(project, { recursive: true });
+
+    ensureProjectTrusted(project);
+
+    expect(allTrusted().sort()).toEqual([...new Set([...spellings(project), ...spellings(DATA_DIR)])].sort());
+  });
+
+  it('11. under its real path too, when it is a link', () => {
+    const elsewhere = path.join(home(), 'elsewhere-data');
+    fs.mkdirSync(elsewhere, { recursive: true });
+    withDataDirLinkedTo(elsewhere, () => ensureProjectTrusted(path.join(home(), 'work', 'project')));
+
+    expect(allTrusted()).toEqual(expect.arrayContaining([DATA_DIR, fs.realpathSync.native(elsewhere)]));
+  });
+
+  it('12. is left to the question when it leads to the home directory', () => {
+    const project = path.join(home(), 'work', 'project');
+    fs.mkdirSync(project, { recursive: true });
+    withDataDirLinkedTo(home(), () => ensureProjectTrusted(project));
+
+    expect(allTrusted().sort()).toEqual(spellings(project).sort());
+  });
+
+  it('13. is trusted when the project is one Tars refuses to trust', () => {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    ensureProjectTrusted(home());
+
+    expect(allTrusted().sort()).toEqual(spellings(DATA_DIR).sort());
   });
 });

@@ -148,6 +148,14 @@ describe('the notary credentials', () => {
     }
     expect(base).not.toHaveProperty('CSC_NAME');
   });
+
+  it('BAC-684. the release build looks for its identity even when run from an agent, which Tars hands "false"', () => {
+    // Every agent's terminal has CSC_IDENTITY_AUTO_DISCOVERY=false (core/agent-pty.ts), so that a bench build never
+    // signs itself with the owner's Developer ID; the release's own build, and it alone, turns it back on.
+    const env = signingEnv({ PATH: '/bin', CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, { hash: HASH_A, name: ID_A, team: 'TEAMONE111' }, { kind: 'profile', profile: 'Tars' });
+    expect(env.CSC_IDENTITY_AUTO_DISCOVERY).toBe('true');
+    expect(env.CSC_NAME).toBe(HASH_A);
+  });
 });
 
 describe('the preflight, before anything is built', () => {
@@ -225,7 +233,7 @@ describe('the manifest after the dmg is stapled', () => {
   });
 
   it('10. refuses a manifest that names no such dmg, or whose dmg entry lacks its sha512 or size', () => {
-    expect(() => rewriteDmgEntry(YML, 'Tars-2.0.8-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
+    expect(() => rewriteDmgEntry(YML, 'Tars-2.1.0-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    size: 200\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    sha512: OLDDMG==\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
   });

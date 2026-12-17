@@ -29,7 +29,8 @@ import { orchestratorToolFlags, workerPeerFlags } from '../../../electron/provid
  * 9. A codex worker reached through the queue every codex of a CODEX_HOME reads (`codex queue --thread <id>`, a
  *    table in queue_1.sqlite), or through the shared app-server daemon it joins. Measured on 0.163: with its databases
  *    in a folder of its own (`-c sqlite_home=`) neither reaches it, and `codex resume <id>` still finds its thread
- *    from the rollout files, with those databases or without them. An orchestrator keeps the shared ones.
+ *    from the rollout files, with those databases or without them. An orchestrator keeps the shared ones, where its
+ *    codex starts outside that daemon (`--no-daemon`, codex-commands.test.ts 11).
  * 10. Two workers sharing that folder, or its path not read as one TOML string (a Windows path's backslashes).
  * 11. A Qwen Code worker's inbox open (an orchestrator's took another yolo session's post unreviewed, measured on
  *     0.25.2): the settings file of Tars's that it runs with says agents.crossSessionMessaging false, and with it
@@ -122,11 +123,16 @@ describe('a codex worker', () => {
 
   async function line(params: { agentId?: string; orchestratorMode?: boolean }) {
     const { CodexProvider } = await import('../../../electron/providers/codex-provider');
+    const { readCodexFlags } = await import('../../../electron/providers/codex-cli');
+    // A codex that has --no-daemon, as 0.163 does.
+    const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-peer-')), 'codex');
+    fs.writeFileSync(bin, '#!/bin/sh\necho "      --no-daemon"\n', { mode: 0o755 });
+    if (process.platform !== 'win32') await readCodexFlags(bin);
     const was = Object.getOwnPropertyDescriptor(process, 'platform')!;
     // The Windows line: the binary first, no `env` (codex-commands.test.ts, 8), so posix-words reads all of it.
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     try {
-      return new CodexProvider().buildInteractiveCommand({ binaryPath: 'codex', prompt: 'Fix the build', permissionMode: 'bypass', ...params });
+      return new CodexProvider().buildInteractiveCommand({ binaryPath: bin, prompt: 'Fix the build', permissionMode: 'bypass', ...params });
     } finally {
       Object.defineProperty(process, 'platform', was);
     }

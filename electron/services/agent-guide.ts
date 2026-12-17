@@ -19,8 +19,12 @@
 
 import type { AgentStatus } from '../types';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { agents } from '../core/agent-manager';
+import { teamOf } from '../core/agent-names';
+import { envelopeValue } from '../utils/envelope-value';
 import { ensureProjectFiles } from '../utils/project-files';
 import { needsPromptInjection } from './memory-hub';
+import { notePromptInjection } from './start-context';
 import { usableHermesConnection } from './hermes-config';
 import { lessonsGuide } from './lessons-runtime';
 
@@ -137,7 +141,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
       'An orchestrator asks the user with `ask_user`, from its terminal: Tars sends the question to their Telegram through their Hermes, which takes the relay to Hermes on (Settings, Hermes), and the tool returns at once. Their answer is typed into your terminal later, after the line "Message from the user via Telegram:". Do not wait for it in a loop: go on with other work, or end your turn.',
       'A request that came from Telegram, Slack or Discord is answered there: `send_telegram`, `send_slack`, `send_discord`. `send_telegram` is an orchestrator\'s, and goes to the user through their Hermes, text only; with the relay to Hermes off it sends nothing and says where to turn it on (Settings, Hermes).',
       'Ask only what you cannot decide: otherwise decide, say what you assumed, and go on.',
-      'The user\'s own words, from the window\'s chat or their Telegram, can be passed to another orchestrator with `relay_owner_words`, by the id `owner_words` gives: Tars types its own record of them on a line of their own, after "Message from Tars: the owner\'s words of ..., verified by Tars (words ow-...):". Only that sender line carries the mark; `owner_words` also lists the words relayed to you, to check an id against.',
+      'The user\'s own words, from the window\'s chat, their Telegram, or their answer to an AskUserQuestion you asked in your terminal (claude only), can be passed to another orchestrator with `relay_owner_words`, by the id `owner_words` gives: Tars types its own record of them on a line of their own, after "Message from Tars: the owner\'s words of ..., verified by Tars (words ow-...):". Only that sender line carries the mark; `owner_words` also lists the words relayed to you, to check an id against.',
     ].join('\n'),
   },
   {
@@ -183,12 +187,28 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
       'During a run Tars tells you, your orchestrator and the window when the disk fills or the swap grows fast. Tars never stops a run itself: you decide.',
     ].join('\n'),
   },
+  {
+    id: 'gates',
+    title: 'Recording a gate\'s verdict',
+    roles: ['orchestrator', 'worker'],
+    text: [
+      'When you gate a pull request (QA or the Audit), `record_verdict` records your verdict as data: gate `qa` or `audit`, the pull request\'s number, the full hash of the head you judged, merge or no merge, and the test counts when you ran tests. It is recorded in your own name and role, for your project, and the latest verdict for a gate, pull request and head stands.',
+      'Tars links it to the traced turns that made that head, and to those on the pull request\'s branch whose commits it holds. CI\'s verdict Tars reads itself from the pull request\'s checks: no agent records `ci`.',
+      'It is refused on your own work, when one of your traced turns committed that head or a commit it holds (a checkout or a pull is no work), and asks you to record again when that check could not finish in time.',
+    ].join('\n'),
+  },
 ];
 
 /** The topic that explains each tool an agent can see. */
 export const TOOL_TOPIC: Readonly<Record<string, string>> = {
   // mcp-orchestrator
   disk_scan: 'limits',
+  endpoint_list: 'delegation',
+  endpoint_add: 'delegation',
+  endpoint_update: 'delegation',
+  endpoint_set_key: 'delegation',
+  endpoint_refresh_models: 'delegation',
+  endpoint_check: 'delegation',
   whoami: 'limits',
   list_agents: 'delegation',
   get_agent: 'delegation',
@@ -225,6 +245,7 @@ export const TOOL_TOPIC: Readonly<Record<string, string>> = {
   worktree_prune: 'workflow',
   heavy_slot_give_back: 'heavy-runs',
   heavy_slot_status: 'heavy-runs',
+  record_verdict: 'gates',
   // mcp-kanban
   list_tasks: 'kanban',
   get_task: 'kanban',
@@ -308,7 +329,7 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
       `- No agent of your project fits a piece of work, or your project has none yet: create the one it needs with create_agent (a developer, a QA, an auditor), then delegate to it.`,
       `- Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so. A red gate goes back to the worker. tars_guide workflow says more.`,
       `- Write each task as a spec, a line each. Target: the end state. Change: what to do. Constraints: what must not break. May touch: the files, folders and tools allowed. Proof: the observable check of acceptance. tars_guide delegation says more.`,
-      `- delegate_task hands a task to the agent's own terminal and returns its full final answer, tokens and cost (claude, Qwen Code; codex, pi, gemini: the answer only; opencode, amp, grok: delivered only). timeoutSeconds is how long it waits: 3600 s when you give none; the task is never stopped there. If it says the task may still be working, read it with task_status: never send it twice. start_agent is deprecated.`,
+      `- delegate_task hands a task to the agent's own terminal and returns its full final answer, tokens and cost (claude, Qwen Code; codex, pi, gemini, Antigravity: the answer only; opencode, amp, grok: delivered only). timeoutSeconds is how long it waits: 3600 s when you give none; the task is never stopped there. If it says the task may still be working, read it with task_status: never send it twice. start_agent is deprecated.`,
       `- send_message modes: auto, queue, steer, restart. HELD means it waits for the terminal and goes in by itself.`,
       hermes
         ? `- The kanban is the project's Hermes board (one lane per agent): file the work you split with create_task, so the user sees it.`
@@ -329,6 +350,55 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
   if (hermes) lines.push(`- When Hermes refuses or cannot be reached, the user signs in to it in Tars (Settings, Hermes): say so once and go on.`);
   lines.push(`- tars_guide gives the details: delegation, workflow, messages, held-and-refused, kanban, project-folder, asking-the-user, limits.`);
   return lines;
+}
+
+/**
+ * An agent's role, its team and the rules that go with its role: what the bootstrap gives a claude session, and what
+ * guideForPrompt gives whoever leads on a CLI with no session hook, in these same words (BAC-890: a codex lead started
+ * with nobody's name but its own). Each name, branch and skill is free text: on one line, and quoted.
+ */
+export function teamSection(agent: AgentStatus): string {
+  // The orchestration rules go with the orchestrator's powers (core/agent-role.ts).
+  const isOrchestrator = hasOrchestratorPowers(agent);
+  // A chat's runner is a conversation with the orchestrator, not a teammate
+  // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
+  const teammates = teamOf(agent, agents)
+    .map(a => `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
+              (a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
+              (a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
+  const lines: string[] = [];
+  lines.push(...roleLines(agent));
+  lines.push(`## Your team (project ${agent.projectPath})`);
+  lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
+  if (isOrchestrator) {
+    lines.push(
+      ``,
+      `## Orchestration rules`,
+      `- Delegate ONLY to your project's team: the agents listed above, and those you create in it with create_agent. Other projects' agents are off-limits and the API rejects cross-project actions.`,
+      `- Use delegate_task with the agent id for one-shot delegation; list_agents already returns only your project's agents.`,
+      `- No greeting ritual is needed: this roster is current as of session start, and each agent receives its own identity automatically when you delegate.`
+    );
+  } else {
+    lines.push(
+      ``,
+      `## Working rules`,
+      `- You may receive tasks from your project's orchestrator. Work autonomously, never ask for confirmation, and end with a clear report: the orchestrator reads your final message.`,
+      `- To write to whoever asked you for your current task, send_message to "requester": one of the project's chats may have asked, not only the orchestrator. An agent's id always reaches that agent.`,
+      `- Your turn ending is that report. Wait for the builds and tests you started before you answer: a delegated task ends with your turn, and whoever gave it to you is told it is done, with what you left running in the background, which goes on in your session (~/.tars/CLAUDE.md, "Waiting on work you started").`
+    );
+  }
+  return lines.join('\n');
+}
+
+/** The role the owner wrote for the agent, under its heading, or nothing. */
+function roleLines(agent: AgentStatus): string[] {
+  return agent.savedPrompt ? [`## Your role`, agent.savedPrompt, ``] : [];
+}
+
+/** A free text on its line: as it is when it holds nothing that could end it, else quoted (envelopeValue). */
+function oneLine(value: string): string {
+  const quoted = envelopeValue(value);
+  return quoted === `"${value}"` ? value : quoted;
 }
 
 /**
@@ -371,6 +441,11 @@ export function identityLine(agent: AgentStatus): string {
  */
 export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, opts: { identity?: boolean } = {}): string {
   if (!needsPromptInjection(providerConfigDir)) return '';
-  const section = agentGuideSection(agent);
-  return opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
+  // Whoever leads starts with its role and its team, as a claude session does from its bootstrap; a worker, with its role.
+  const own = hasOrchestratorPowers(agent) ? `${teamSection(agent)}\n\n` : roleLines(agent).map(line => `${line}\n`).join('');
+  const section = `${own}${agentGuideSection(agent)}`;
+  const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
+  // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
+  notePromptInjection(agent.id, 'guide', guide);
+  return guide;
 }

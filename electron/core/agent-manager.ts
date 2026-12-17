@@ -1,5 +1,5 @@
 import { apiListening, notListening } from './api-listening';
-import { hasClaudeHooks } from './end-of-turn';
+import { hasClaudeHooks, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
@@ -18,11 +18,13 @@ import { quoted } from '../utils/reveal';
 import { hasOrchestratorPowers, rolesOnLoad } from './agent-role';
 import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
-import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
+import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
 import { dialogOpen, dialogShown } from './agent-launch';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
+import { ensureAgyProjectTrusted } from '../providers/agy-trust';
+import { onAgyModelRefused } from '../providers/agy-models';
 import { killPty } from './pty-kill';
 import { withPath, type DirectLaunch, type Launch } from '../platform';
 import { buildFullPath } from '../utils/path-builder';
@@ -42,7 +44,7 @@ import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
 import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
-import { trustsTooMuch } from '../utils/trust-too-much';
+import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
 
 /**
@@ -113,6 +115,17 @@ export function wireDialogProbe(): void {
   });
   // The CLI's own turn, and nothing wider: what tells a message that opens a turn (pty-manager.ts, noteTurnCut).
   setTurnInProgressProbe(agentId => agents.get(agentId)?.status === 'running');
+  // A turn of a CLI whose dialogs Tars cannot see (agy's): nothing is typed into it, by any path. Its own turn, not
+  // holdsMessages: a delegated task whose turn has come holds the agent, and would wait for the very rest it opens.
+  // And a terminal the agent no longer owns: a stop or a restart took it (agent-stop.ts, agent-restart.ts) and its tree
+  // is being ended, seconds later. What it holds waits for its exit, which drops it and tells each sender, never typed
+  // into the CLI being ended (the Audit's M1 on #881).
+  setRestOnlyProbe((agentId, terminal) => {
+    const agent = agents.get(agentId);
+    if (!agent || !typedOnlyAtRest(agent)) return false;
+    if (!agent.ptyId || ptyProcesses.get(agent.ptyId) !== terminal) return true;
+    return agent.status === 'running';
+  });
 }
 
 /**
@@ -129,16 +142,23 @@ export function wireDialogProbe(): void {
  * Writing the flag ourselves before we spawn the claude process makes the
  * trust dialog never appear. Safe to call repeatedly and idempotent.
  *
+ * With it, the folder Tars itself hands every claude agent, ~/.tars (--add-dir): Claude Code asks "Adding a new
+ * directory" for one that is not trusted, before its session starts and at every start, on a machine whose home
+ * folder is not itself trusted (2.1.0). Only that one: a secondary project and the template's folders are the
+ * person's choice, read back from files any agent can write, so Claude Code goes on asking for them (SECURITY.md §5).
+ *
  * Every live Claude Code reads and rewrites this file, so it is changed through
  * updateSharedJsonSync: never in place, never when the flag is already there,
  * with its 0600 mode kept. See that function for the risk that remains.
  */
 export function ensureProjectTrusted(projectPath: string): void {
   if (!projectPath) return;
-  if (trustsTooMuch(projectPath)) {
-    console.warn(`ensureProjectTrusted: ${projectPath} would trust every folder below it, left for Claude Code to ask`);
-    return;
-  }
+  const folders = [projectPath, DATA_DIR].filter(folder => {
+    if (!trustsTooMuch(folder)) return true;
+    console.warn(`ensureProjectTrusted: ${folder} would trust every folder below it, left for Claude Code to ask`);
+    return false;
+  });
+  if (folders.length === 0) return;
   const claudeJsonPath = path.join(os.homedir(), '.claude.json');
   type ClaudeConfig = {
     projects?: Record<string, {
@@ -154,13 +174,7 @@ export function ensureProjectTrusted(projectPath: string): void {
   // macOS's /var or /tmp, a checkout linked elsewhere) trusted under the
   // spelling Tars saved alone still showed the dialog, and the agent's first
   // task answered it. Both are written; trustsTooMuch has judged both.
-  const keys = [projectPath];
-  try {
-    const real = fs.realpathSync.native(projectPath);
-    if (real !== projectPath) keys.push(real);
-  } catch {
-    // Not there yet: the saved spelling is all there is.
-  }
+  const keys = [...new Set(folders.flatMap(trustSpellings))];
 
   try {
     const outcome = updateSharedJsonSync<ClaudeConfig>(claudeJsonPath, config => {
@@ -177,11 +191,11 @@ export function ensureProjectTrusted(projectPath: string): void {
       return { ...config, projects };
     });
     if (outcome === 'written') {
-      console.log(`ensureProjectTrusted: marked ${projectPath} trusted in ~/.claude.json`);
+      console.log(`ensureProjectTrusted: marked ${folders.join(' and ')} trusted in ~/.claude.json`);
     } else if (outcome === 'unreadable') {
       console.warn(`ensureProjectTrusted: ${claudeJsonPath} is not valid JSON, left untouched`);
     } else if (outcome === 'busy') {
-      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${projectPath} not written`);
+      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${folders.join(' and ')} not written`);
     }
   } catch (err) {
     console.warn(`ensureProjectTrusted: failed to update ${claudeJsonPath}:`, err);
@@ -411,6 +425,13 @@ export function appendAgentOutput(agent: AgentStatus, chunk: string): void {
   }
   markAgentsDirty();
 }
+
+// A launch that dropped a model agy's account does not run says so in the agent's output, which its panel and Logs
+// show (providers/agy-models.ts, BAC-701).
+onAgyModelRefused((agentId, sentence) => {
+  const agent = agents.get(agentId);
+  if (agent) appendAgentOutput(agent, `\r\n[Tars] ${sentence}.\r\n`);
+});
 
 interface AgentsFile {
   version: number;
@@ -1223,6 +1244,8 @@ export async function launchIntoTerminal(
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
+  // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
+  if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
   if (opts.delayMs) {
     await new Promise<void>((resolve) => {
       setTimeout(() => {

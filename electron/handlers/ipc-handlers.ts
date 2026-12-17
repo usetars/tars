@@ -1,3 +1,6 @@
+import { validateEndpointChoice } from '../services/inference-endpoints';
+import { clearPreRegistered, preRegisterAgent } from '../services/traces-runtime';
+import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
 import { safeGit, safeGitSync } from '../utils/safe-git';
@@ -5,7 +8,7 @@ import { ipcMain, dialog, app } from 'electron';
 import { stopTask, taskBannerOf } from '../services/task-banner';
 import { typeLaunchTask } from '../core/typed-task';
 import { stopAgent } from '../core/agent-stop';
-import { removeAgent } from '../core/agent-remove';
+import { removeAgent, worktreeBeingRemoved } from '../core/agent-remove';
 import { gitRefusal } from '../core/chat-slots';
 import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
@@ -13,6 +16,7 @@ import { janitorApprove, janitorScan, janitorState, setJanitorProjects } from '.
 import { cloneDependencies, logDependencies } from '../services/worktree-deps';
 import { decidePermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
+import { clearSessionStart, noteSessionStart } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
 import { openTerminal } from '../utils/open-terminal';
@@ -45,6 +49,7 @@ import { resolveWorktreePath } from '../utils/worktree-path';
 import { landsUnderSafeRoot } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
+import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput } from '../core/pty-manager';
@@ -57,9 +62,11 @@ import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
+import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
 import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
-import { refuseUnknownRepository } from './review-handlers';
+import { knownProjects, refuseUnknownRepository } from './review-handlers';
+import { registerLoadHandlers } from './load-handlers';
 import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
 import { usageByProvider as ledgerUsageByProvider } from '../services/usage-ledger';
 import { tasksReport } from '../services/task-watch';
@@ -85,6 +92,7 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { terminalSnapshot, leftFullscreenIn, rememberPanelSize, resizeTerminalMirror } from '../core/terminal-mirror';
 import { probeVersion } from '../core/version-probe';
 import { readCodexModels } from '../providers/codex-cli';
+import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
 import { isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
@@ -123,6 +131,8 @@ export interface IpcHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
   saveAppSettings: (settings: AppSettings) => void;
+  /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
+  writeAppSettings: (settings: AppSettings) => void;
   saveAgents: () => void;
   initAgentPty: (agent: AgentStatus) => Promise<string>;
   handleStatusChangeNotification: (agent: AgentStatus, newStatus: string) => void;
@@ -183,6 +193,8 @@ async function makeAgentWorktree(projectPath: string, branchName: string): Promi
   // folder there was then reused as the agent's cwd.
   const worktreePath = resolveWorktreePath(projectPath, branchName);
   if (!worktreePath) return { error: 'Invalid branch name' };
+  // A folder git is deleting for an agent just removed would be reused below, and its files go with the removal (BAC-647).
+  if (worktreeBeingRemoved(worktreePath)) return { error: `The worktree at ${worktreePath} is still being deleted: create the agent again once it is gone.` };
   try {
     fs.mkdirSync(path.join(projectPath, '.worktrees'), { recursive: true });
     if (!fs.existsSync(worktreePath)) {
@@ -232,6 +244,9 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): the window's own channel, kept in ~/.tars-private.
   registerChromeSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
+  registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings });
+  // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
+  registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, getMainWindow: deps.getMainWindow, projects: knownProjects });
 }
 
 // ============== Tray Panel IPC Handlers ==============
@@ -353,10 +368,20 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     /** The toggle's old name, read when `role` is absent. */
     orchestratorMode?: boolean;
     cliPath?: string;
+    /** The inference endpoint its harness runs on (services/inference-endpoints.ts), with `model` one of its models. */
+    endpointId?: string;
+    /** Its own trace switch, off by default (services/trace-gate.ts). */
+    traces?: boolean;
   };
   // The one creation of an agent from the window: agent:create, and every member of teams:deploy (first-run-handlers.ts).
   const createAgentFromConfig = async (config: AgentCreateConfig) => {
     const id = uuidv4();
+    // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
+    const notOffered = notOfferedRefusal(config.provider);
+    if (notOffered) throw new Error(`Not created: ${notOffered}.`);
+    // An endpoint, its harness and its model, before anything is created.
+    const endpointWrong = validateEndpointChoice(getAppSettings(), { endpointId: config.endpointId, provider: config.provider, model: config.model });
+    if (endpointWrong) throw new Error(`Not created: ${endpointWrong}`);
     const { shell, args: shellArgv } = agentShell({ setting: getAppSettings().terminalShell });
 
     // Validate effort against allowed values to prevent shell injection
@@ -421,6 +446,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
     // Get provider-specific env vars
     const agentProvider = getProvider(config.provider);
+    // Its endpoint, known to the launch before the record is: the terminal spawned below is the one its harness
+    // reads the endpoint session's token from (services/traces-runtime.ts).
+    if (config.endpointId) preRegisterAgent({ id, name: config.name, projectPath: config.projectPath, provider: config.provider, model: config.model, endpointId: config.endpointId, traces: config.traces === true });
     const providerEnvVars = agentProvider.getPtyEnvVars(id, config.projectPath, allSkills, currentSettings, { model: config.model, effort: config.effort, orchestratorMode: hasOrchestratorPowers({ role }) });
 
     // BUG 6: pre-accept Claude Code's workspace trust dialog for this cwd so
@@ -491,10 +519,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       localModel: config.localModel,
       obsidianVaultPaths: config.obsidianVaultPaths || [],
       cliPath: config.cliPath,
+      ...(config.endpointId ? { endpointId: config.endpointId } : {}),
+      ...(config.traces === true ? { traces: true } : {}),
     };
     // A new orchestrator takes the role from its project's current one.
     const demoted = assignRole(status, role, agents.values());
     agents.set(id, status);
+    clearPreRegistered(id);
 
     // Save agents to disk
     saveAgents();
@@ -803,6 +834,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
           hermes: usableHermesConnection(),
         });
         memory = wrapDigestForPrompt(digest);
+        // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
+        if (memory) notePromptInjection(agent.id, 'memory', memory);
       } catch {
         // Memory is context, not a precondition.
       }
@@ -983,6 +1016,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   }) => {
     // Started from a window while asleep: woken by you (core/agent-asleep.ts).
     if (agents.get(id)?.status === 'asleep') noteWaker(id, 'you', 'start');
+    // Started by the owner, for its traced session (core/session-start.ts).
+    noteSessionStart(id, { trigger: 'owner', via: agents.get(id)?.kind === 'chat' ? 'chat' : 'window' });
     // Through the slot gate, as every start: a chat's runner takes a slot
     // within the RAM's limit, and its settings stay the orchestrator's (the
     // Audit's M1 on #379).
@@ -1001,6 +1036,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       const answer = noTerminalAnswer(err);
       if (answer) return answer;
       throw err;
+    } finally {
+      // Read by the spawn, or the CLI was running and the words were typed in: either way the note goes.
+      clearSessionStart(id);
     }
   });
 
@@ -1091,7 +1129,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // it: the user who saves sees what that cuts.
   ipcMain.handle('agent:update', async (_event, params: AgentUpdate) => {
     const before = agents.get(params?.id)?.name;
-    const result = await updateAgent(params, { makeWorktree: makeAgentWorktree });
+    const result = await updateAgent(params, { makeWorktree: makeAgentWorktree, settings: deps.getAppSettings() });
     if (!result.success) return { success: false, error: result.error };
     // A name the window changes to a reviewer's makes a corrector; an edit keeping an agent-given one does not
     // (services/default-correctors.ts). update_agent's route shares updateAgent and binds nothing.
@@ -1915,6 +1953,13 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
         return { models: listed.map(m => ({ id: m.id, name: m.name, description: m.description, effortValues: m.efforts, contextWindow: m.contextWindow })) };
       }
     }
+    // The models of the account agy is signed in with, from `agy models` (providers/agy-models.ts): a personal account
+    // runs Gemini 4 Hydrogen alone, and agy exits at its start on any other. Nothing when agy cannot say (an API key,
+    // no sign-in): the window then shows its own list (src/lib/providers.ts).
+    if (provider === 'antigravity') {
+      const listed = await agyAccountModels(getProvider('antigravity').resolveBinaryPath(getAppSettings()));
+      if (listed.length > 0) return { models: listed.map(m => ({ id: m.id, name: m.name, description: 'Google' })) };
+    }
     await loadCatalog();
     return { models: modelsForProvider(provider) };
   });
@@ -2642,7 +2687,8 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
       // Fallback: also check via claude mcp list if not found
       if (!configured) {
         try {
-          const { exec, execFile } = await import('child_process');
+          // Held for the quit (BAC-670): a `claude mcp list` asked as the quit began ran on after it.
+          const { execFileHeld } = await import('../core/held-exec');
           await new Promise<void>((resolve) => {
             const done = (_err: Error | null, stdout: string) => {
               if (stdout) configured = stdout.includes('tasmania');
@@ -2652,7 +2698,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
             // found (a .exe, or an npm claude.cmd read through to node and its
             // script), by argv, with no cmd.exe.
             if (process.platform !== 'win32') {
-              exec('claude mcp list', { timeout: 3000 }, done);
+              execFileHeld('claude mcp list', [], { timeout: 3000, shell: true }, done);
               return;
             }
             // Looked up on the PATH an agent gets, as execCli does, and started
@@ -2663,7 +2709,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
               resolve();
               return;
             }
-            execFile(claude.file, [...claude.prefixArgs, 'mcp', 'list'], { timeout: 3000, env, windowsHide: true }, done);
+            execFileHeld(claude.file, [...claude.prefixArgs, 'mcp', 'list'], { timeout: 3000, env, windowsHide: true }, done);
           });
         } catch {
           // claude CLI not available

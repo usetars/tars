@@ -55,7 +55,7 @@ vi.mock('fs', async (importOriginal) => (await import('../../platform/posix-fake
 
 import * as pty from 'node-pty';
 import { POSIX_ROOT, type PosixEntry } from '../../platform/posix-fake-disk';
-import { getAllProviders } from '../../../../electron/providers';
+import { offeredProviderIds } from '../../../../electron/providers/not-offered';
 import { registerAgentRoutes } from '../../../../electron/services/api-routes/agent-routes';
 import { resetLaunches } from '../../../../electron/core/agent-launch';
 import { agents, saveAgents, killStalePty } from '../../../../electron/core/agent-manager';
@@ -311,10 +311,10 @@ describe('agent-routes', () => {
       return sendJson.mock.calls[0] as [Record<string, any>, number | undefined];
     };
 
-    it('1. refuses an unknown provider, and names every provider of the registry', async () => {
+    it('1. refuses an unknown provider, and names every provider a new agent may have', async () => {
       const [answer, status] = await create({ provider: 'nope' });
       expect(status).toBe(400);
-      for (const p of getAllProviders()) expect(answer.error).toContain(p.id);
+      for (const id of offeredProviderIds()) expect(answer.error).toContain(id);
     });
 
     it("2. refuses a provider run through an API key when its key is not set, as its launch would", async () => {

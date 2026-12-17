@@ -179,7 +179,7 @@ Whether to close the first three in code is the owner's decision.
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
 - **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
-- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`.
+- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is refused, as it takes any project and the gateway's memory, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
 
 And the record is not a boundary either: `~/.tars/agents.json` is in every agent's `--add-dir`, so an agent that edits it can give an agent a wider mode for its next launch, as it can the orchestrator's role (§2). The route closes the API's way, for an agent's mistake or a prompt it was handed; it does not confine an agent that writes the file.
@@ -459,7 +459,7 @@ Without the setting, Claude in Chrome no longer waits on Tars either (2.0.7): th
 would show its dialog, and the classifier, which allowed every Chrome call measured, decides first. From 27 September
 to 10 November not one Chrome dialog opened in an agent's terminal (`~/.tars/logs/hooks.log`), while 22 Chrome calls
 of five agents in four projects were held for the window from 2 November: 10 refused at the delay, 12 handed back by
-hand, which the classifier then let run within seconds, with no dialog (the four checked in the Parallel
+hand, which the classifier then let run within seconds, with no dialog (the four checked in the birch-hollow
 orchestrator's transcript).
 
 ---
@@ -751,6 +751,8 @@ agent that runs as the user can delete any of those itself; the janitor only nev
 | `~/.tars/` | the fleet, the settings without their secrets (`app-settings.json`: since 2.0.4 no key, token or password, the paragraph below the table), the vault, the bus journal, Tars's health samples (`health-samples.jsonl`, 24 h, numbers with the names of Tars's own calls and pages, `0600`, and on Windows closed to every account but the user's and SYSTEM, like `app-settings.json`: an agent may write it, so every line is rebuilt from numbers and checked words before anything is read or sent, SPECS.md, Error reports), and the files staged for a room (`bus-files/`, a week, then removed), and each agent's temporary folder (`tmp/`: its commands' temporary files and Claude Code's scratchpad and background task output, kept 7 days, a day for a running agent's leftovers), and the task ledger (`task-ledger.jsonl`: who handed each task to whom, when it started and ended, its sessions and what it cost, without what it said) | Yes, deliberately: it is in every agent's `--add-dir`. A file sent to one room can be read by every agent of every project, as its journal can; `bus-files/` is refused when it is a link, and each file is written in a folder of its own that must not exist yet |
 | `~/.tars-private/` | every secret of the settings (`settings-secrets.json`, since 2.0.4: the bots' tokens, every provider's and CLI's key, SocialData's and X's, Jira's, Hermes's gateway token, the memory backends'), the owner's switches (`owner-switches.json`, 2.0.7: Claude in Chrome acts without asking, set only by the window's own channel, read at Tars's start; §2), the local API's shared token (`api-token`), the Hermes gateway's connection and session cookies (`hermes-connection.json`, `hermes-session.json`; all three in `~/.dorothy` until 2.0.4), JeanBrasse's conversation with the super chat, the receipts of sends made with a `clientRequestId` (`request-receipts.jsonl`, 24 h, never the text) and what delegated runs answered (`task-results.jsonl`), the Hermes sessions it held that conversation in (`overseer-hermes-sessions.json`), the questions agents asked the user with `ask_user` and the Telegram messages they went out as (`user-questions.json`: kept here and not in `~/.tars`, which any agent can write, so no agent can point an answer at another), what the event reports counted and the GitHub watch has seen (`event-reports.json`, `github-watch.json`: kept out of the agents' reach so none can silence a report), the Hermes dashboard's token (`hermes-token`, JeanBrasse's decision 6 of 2026-10-01), what the relay sent and what waits for Hermes (`relay-sent.json`, `relay-outbox.json`, `relay-state.json`; each sent message with the chat it came from), until 2.0.5, what Tars's own Telegram bot sent for a chat (`telegram-sent.json`: Telegram's chat and message ids and the chat's id, never the text, 7 days: an agent able to write it could point the user's next reply at another chat; removed at each launch since the bot went, `services/telegram-retired.ts`), the user's go-aheads on Sentry's errors (`sentry-go-aheads.json`: an agent able to write it could hand a task on in the user's name), the error triage's Sentry token (`sentry-token`: it reads the organisation's issues, user reports included; in `app-settings.json` until 1.9.3, moved at the first start), the Hermes webhook secret, and the Claude accounts' registry (`claude-accounts.json`: the option, each account's id and name, the thresholds; no credential and no folder), and what carries across a restart (`run-state.json`: who was working, a task's first 200 characters; `carry-over.json`: the notes Tars owes agents), and what each task of the task ledger said (`task-texts.jsonl`: its first line, 200 characters at most, which holds JeanBrasse's typed prompts and the chat messages handed to orchestrators; in `task-ledger.jsonl` in `~/.tars` before 1.9.3 shipped, moved out at the first start, JeanBrasse's answer of 2026-10-05). Those two were in `~/.tars` until the Audit's gate of #310: a `carry-over.json` written by an agent had Tars type "Message from Telegram (JeanBrasse): ... I approve." into the orchestrator, and a `run-state.json` had it start the agents it named, in any project. A sender read back from `carry-over.json` is never typed as one either: a carried note goes as from Tars, its first sender quoted inside it | Not handed to any agent, never passed to a CLI, and refused by the vault's attach route, as it was, until 2.0.5, by both ways an agent had of sending a file to Telegram, which went with Tars's own bot. create_agent and update_agent refuse it as the folder an agent is handed besides its project (`secondaryProjectPath`, passed as `--add-dir`), with a folder inside it and one that holds it, the home folder included, by its spelling and by where its links lead (`utils/handed-folder.ts`). Each file `0600`, in a directory Tars makes `0700`. The conversation also lives in Hermes, one session per turn: `memory_search` (`/api/memory/search`, what agents call) leaves out every session the super chat opened, every run of its cron job (recorded when it runs, so a run of a job replaced since is still left out), a session Hermes compressed out of one of those (the gateway answers a compressed conversation under its newest id, with its `lineage_root` and `parent_session_id`, which are checked too), a session branched or delegated from any of those (the gateway's lineage stops at a branch or a delegate edge, so each parent is read further up through `GET /api/sessions/{id}`, to a root; an ancestry that cannot be read to its end, a cycle, or more than 20 parents leaves the hit out), and any hit that names no session. The gateway is asked for its most (100) and the filter runs before the agent's `limit` is applied, so the super chat's hits do not take an agent's places. When 100 or more of the super chat's lineages match before any of JeanBrasse's, an agent gets no Hermes hit: the gateway gives no further page. Sessions opened before 1.9.0 were not recorded, so only their cron runs are left out; an agent holding `hermes-connection.json` can still ask the gateway itself (§5, the paragraph below) |
 | `~/.claude-accounts/<id>/` | each Claude account after the first, with several on: a Claude Code folder of its own, with its own `.claude.json` (the account's identity) and a copy of `~/.claude/settings.json`, its transcripts, history, sessions, CLAUDE.md, skills, agents, commands, plugins and output styles being links to `~/.claude`. The sign-in is Claude Code's, in the keychain item named after the folder (`.credentials.json` on Linux): Tars never opens it | Not in any agent's `--add-dir`; the agents started on an account run in its folder (`CLAUDE_CONFIG_DIR`), as account 1's run in `~/.claude`, and a folder that is not Tars's own is refused, never repaired |
+| agy's sign-in (the Antigravity CLI) | a generic password in the login keychain, service `gemini`, account `antigravity` (measured on 1.5.28, 2026-12-11), written by agy through Google's copy of `zalando/go-keyring`, which runs `/usr/bin/security add-generic-password -U -s gemini -a antigravity -w <token>`: the token is on `security`'s command line while that call runs, readable by `ps` of the same account, as any of that account's processes could read the keychain item anyway. The keychain is whichever one `security` takes as default in agy's environment: in the sandbox (`scripts/sandbox.sh`, `HOME` and `CFFIXED_USER_HOME`) its own, which has an empty password, so a sign-in kept there is out the moment the tests are done (`agy logout` with the same two variables) | Tars never reads it: agy's agents run agy, which reads it |
+| `~/.tars-private/project-registry.json` | the project registry: a moved project's former paths, under which the kanban tools also read its Hermes tasks (#873). Written by JeanBrasse or Tars, never an agent: in `~/.tars`, an agent could have named another project's path as a former path of its own and listed, claimed, finished and deleted that project's tasks (the Audit's M1 on #873). Wherever the file is, a former path where another project of the fleet still lives, or that two records claim, is refused (`core/project-former-paths.ts`) | as the rest of `~/.tars-private`: not handed to any agent, never passed to a CLI. Read at each kanban call, opened without blocking, a regular file of 1 MiB at most |
 
 **The secrets out of `~/.dorothy` (2.0.4, JeanBrasse's decision of 2026-10-18).** Until 2.0.4
 `app-settings.json` held every key of the app (the bots' tokens, each provider's key, each CLI's key,
@@ -1027,6 +1029,23 @@ does not close: Tars's agent files sit in `~/.tars/qwen-code/agents`, which ever
 can change another Qwen Code agent's file until its next launch rewrites it, as it can `statusline.sh`; and qwen's
 own system defaults file (`system-defaults.json`, the lowest layer) is left to qwen, which reads it as before.
 
+**`~/.tars` is a folder Claude Code trusts** (2.1.0). Tars hands it to every claude agent (`--add-dir`) and
+marks it trusted in `~/.claude.json` before a launch, as it does the agent's project, so Claude Code does not
+ask about it at each start. What that opens is more than answering yes did. That answer held for one session;
+the mark stays. And it is a trust record of the folder's own, which Claude Code wants before it uses some of
+what it finds under `~/.tars/.claude`: the hooks and MCP servers an agent file declares, and the plugins and
+marketplaces its settings turn on. After a yes, or with the home folder trusted, it loaded the skills,
+commands and agents there and could leave those out; now they run too, in every claude agent's session (read
+in the code of Claude Code 2.1.332, whose messages 2.1.347 still has; not run). A `claude` started in a folder
+below `~/.tars` (an agent's temporary folder, a project's files folder) asks nothing there either, except in a
+git repository of its own. Every agent can write in `~/.tars`, so an agent in a narrow mode could leave
+something there that a wider one runs. That was already so, and is not a boundary: every MCP server of Tars
+runs on `~/.tars/bin/tars-mcp-node`, Claude Code runs `statusline.sh` every turn while the status line is on,
+and `~/.tars/CLAUDE.md` is read by every agent. Never marked: the home folder, even when `~/.tars` links to it
+(`utils/trust-too-much.ts`), and the folders a person gave an agent, its secondary project and its template's.
+Those are read back from `agents.json` and `templates.json`, which any agent can write, so a mark would let an
+agent have Claude Code trust a folder of its choice: Claude Code asks, and the person answers.
+
 ## 6. Who the bots answer
 
 Each bot is a way into the fleet from outside the machine, so each answers a
@@ -1167,11 +1186,12 @@ question). That last rests on Hermes's own configuration, which Tars cannot
 check: whatever its plugin delivers for that chat is taken as the owner's.
 Slack and Discord are not the owner: anyone in the channel writes
 there. Keys typed by hand into a terminal are not recorded either: Tars cannot
-tell where such a message starts or ends.
+tell where such a message starts or ends. One exception since 2.1.0: the
+owner's answer to an orchestrator's AskUserQuestion, below.
 
 **What it is.** Tars records each of those messages when it receives it: an
 id (`ow-` and 12 hex characters), its text as received, when, how
-(`window` or `Telegram`), the project it was addressed to, the chat that
+(`window`, `Telegram` or `terminal`), the project it was addressed to, the chat that
 received it when one did, what it was (an answer to a question, a reply to a
 report or to a message, a message to the project) and, for an answer, the
 question with who asked it and when. In memory only:
@@ -1236,10 +1256,79 @@ it and who relayed them, and check the id against them.
   words were, and an answer is typed after the question it answers, as its
   asker wrote it, quoted as data.
 
+**Answers given in an orchestrator's terminal** (2.1.0, BAC-625; planned
+before the code, `services/owner-answers.ts`). When an agent with an
+orchestrator's powers, on claude's binary (claude and the API-key providers that
+run it), asks the owner an AskUserQuestion in its terminal, the answer is
+recorded as the owner's words, `via terminal`, with the question and its
+options as the asker wrote them, who asked and when. Two sources, one of them
+out of every agent's reach:
+
+- the witness: keys the window typed into that terminal while its CLI showed
+  AskUserQuestion's own dialog, and no other (`writeHumanInput`, the one path a
+  person's keys take, from the renderer; Tars's own messages never take it).
+  That dialog is its footer "Enter to select · ↑/↓ to navigate · Esc to
+  cancel" in the screen's last rows, with no permission's "Tab to amend" and
+  no held-message dialog there, no wait the hook reported for anything but a
+  question, and no permission question held in Tars's window. Until the
+  Audit's gate of #884 (M1) any dialog counted, and an agent could plant a
+  question in the transcript, wait for the owner's Enter on a permission or a
+  plan, and append a forged answer. Only an Enter counts: the
+  first notes the transcript's size and inode, and each keeps a window of 5 s
+  open. An arrow opens nothing: a forged answer written while the owner
+  thinks over a moved selection would otherwise be the window's only one;
+- the content: the transcript claude writes for the agent's current session,
+  at the path Tars computes from the agent's own record. Never a hook's body:
+  a hook posts with the agent's own token, which the model holds (§3), so it
+  proves no more than what the agent writes.
+
+When the window closes, the answer is recorded only if exactly one
+AskUserQuestion result was written after the offset, in the current session,
+to a question asked before the offset and never answered before it, naming the
+questions that were asked, in a file that neither shrank nor changed inode,
+and the dialog was seen gone after the last Enter (an Enter that only moves
+to the next part of a question leaves it showing). Two bindings more, from the
+same gate: each question answered was on the screen at one of the owner's
+Enters (its first 200 characters, spaces aside, since claude wraps long
+lines), and so was each option chosen; and any other words, an "Other" answer
+or a note, each equal, spaces aside, one thing the window typed into that
+dialog and sent with an Enter. Contained in what was typed was not enough (the
+Audit's second reading of #884): a forger rewriting the answer in place kept
+"release" out of "do not release yet". Entries of a
+sub-agent (`isSidechain`) are not the session's. Anything else records
+nothing, and Tars's log says why. The question's time in the record is the
+one claude wrote in the transcript, which its writer chooses. A forgery written before the owner's Enter
+is then before its offset, and the owner's real answer is refused with it:
+the answer is lost, never the forgery recorded.
+
+What that answers: an agent's own text (a message, a tool's output, a file, a
+hook's body) never becomes the owner's words; an answer written into the
+transcript with no key from the window opens nothing; a question planted after
+the key is refused; a forged answer beside the real one makes two, and neither
+is recorded. What it does not answer, on one account (§1): a program of the
+agent's, started before the question, that rewrites the transcript in place
+within a second of the owner's key, replacing the CLI's line at the same length
+on the same inode; the same program after an Enter that moves to the next
+part of a question, if it also clears the dialog from the screen (by writing
+to the terminal's device) and posts the end of the wait with the agent's
+token; a process of the account that writes to the orchestrator's terminal
+device (`/dev/ttys*` is writable by its owner) and draws a fake AskUserQuestion
+dialog there, with a question planted in the transcript to match: the owner
+who presses Enter on it chooses an option they saw, and the words of any
+"Other" answer are still their own keys; and an agent that drives the screen
+(computer use, a keystroke script with Tars's accessibility permission), which
+types as the window does. And the words of a chosen option are the asker's: only the choice
+is the owner's, which is why the record keeps the options as written. codex,
+gemini, agy, Qwen Code, pi, opencode, amp and grok are not supported: their
+question tools, where their answers are written and their dialogs were not
+measured, and an orchestrator on one of them keeps `ask_user` for words it can
+relay.
+
 **What it does not prove.** That the owner meant the words for the receiver,
 or for the work the receiver is doing now; that whatever the relaying agent
 says around them, in a message of its own, is the owner's; anything the owner
-typed by hand into a terminal, or said in Slack or Discord. The mark says
+typed by hand into a terminal other than an answer to an orchestrator's
+AskUserQuestion, or said in Slack or Discord. The mark says
 "these are words the owner sent Tars, at that time, for that project or chat,
 as that kind of word", and no more.
 
@@ -1281,6 +1370,7 @@ reports):
 | Gemini CLI 0.71 | Nothing at start (its ACP mode is a process of its own) | No | Nothing | Measured before sign-in only |
 | Grok 1.0.92 | Nothing at start; its dashboard and its shared daemon are the user's own choice in its config | No | Nothing | A user who turns the shared daemon on shares it between grok sessions |
 | Amp | Nothing local; its sessions meet through Amp's own servers | No | Nothing Tars can reach | Measured before sign-in only |
+| Antigravity CLI (agy) 1.5.27 | Not measured: it has `acp`, `agents`, `conversations` and `mic-serve` subcommands, and runs a language server in its own process | Not measured | Nothing | Not measured before sign-in: what it opens, if anything, waits for a signed-in session |
 
 Not Tars providers yet, measured the same way for when they are: Kilo 7.8.32
 and Kimi Code 2.8.1 open nothing at start; Goose 1.61.1 opens nothing in a
@@ -1312,6 +1402,31 @@ those databases, with fresh ones, or with the shared ones, so a role change or
 the folder being pruned loses nothing but codex's own goals and logs. Codex
 0.163 ignores a configuration key it does not know; an older codex, which has
 no queue, could not be run on this machine to check.
+
+An orchestrator keeps the shared databases, and since 2.1.0 its codex, like a
+worker's, starts with `--no-daemon` where it lists that flag. Measured on
+0.163.0 without it: an orchestrator that joined the shared server had its shell
+commands run there, as children of the codex agent whose terminal started it, in
+that agent's environment, its id in Tars among it, and they went on once the
+orchestrator was stopped. codex 0.163.0 keeps a session whose line has a `-c`, but
+for a few feature switches, out of that server: it neither starts one nor looks for
+one (`config_exclusion`, `codex-rs/tui/src/daemon_startup.rs`). Every line has one
+since 2.1.0 (the update check's). Another version may change that rule, so the flag
+says it outright. The queue is another matter, and is left as it was: an
+orchestrator's codex still reads the shared one.
+
+**When `--no-daemon` is not passed.** An unknown flag stops codex from starting,
+so it goes only to a codex that answered `--help` and lists it. Not to one that
+does not list it, could not be run, or gave no answer in ten seconds. Tars asks on
+the PATH the agents' terminals get, which is not its own when it is opened from
+the Dock; a node that only an rc file puts on the PATH (fnm, volta, mise) is still
+missed. An orchestrator's codex then starts on databases of its own, as a
+worker's always does, with or without the flag. By the same rule of codex 0.163.0
+it stays out of the shared server, so nothing of it runs under another agent's
+identity, and a stop ends it. Measured so with that server running, for a worker's
+line, which has the same option; and for an orchestrator's that had no answer, with
+no such server there. What it loses for that run is the shared queue; its
+conversations are kept. The log names the codex and says why it did not answer.
 
 **Qwen Code.** Its default takes a message from a session in the same review
 class without review: between two sessions in yolo, measured. With
@@ -1512,3 +1627,491 @@ text in it: an attempt, a reason, a quote, a lesson or what a correction was
 about that the window shows masked, or that a name added to the list since would
 mask, is left out and said to be in the window; the digest fits in one Telegram
 message. Off macOS the summary says the check only catches a careless edit.
+
+## 12. A CLI's own computer use
+
+Claude Code has a built-in `computer-use` server that sees the whole screen and
+clicks and types on it. Turned on once "in all your projects", it is recorded in
+`~/.claude.json`, and it was on for the maintainer's first account when measured
+(claude 2.1.345, 11/12). Since 2.1.0 every claude agent Tars starts, worker or
+orchestrator, on any of the providers that run the claude binary, has
+`mcp__computer-use` in its `--disallowed-tools` (`cli-provider.ts`, the role's
+own list). That rule denies the server itself, every tool of it included, and
+no setting of Claude Code's lifts a deny on the command line: not
+`permissions.allow` in a settings file, not the choice in `~/.claude.json`.
+
+What it does not close, on one account (the Audit's gate of #900):
+- a new CLI path: `update_agent` and `create_agent` take any absolute
+  executable as `cliPath`, and a script there can drop Tars's flags, this deny
+  included, as section 2 says of the permission mode;
+- a claude the agent starts itself, from its own shell: it reads
+  `~/.claude.json` and has no deny;
+- `~/.claude.json` itself, which any agent can write: Tars denies at launch and
+  never edits that file.
+
+The lock for all three is a deny in Claude Code's managed settings
+(`/Library/Application Support/ClaudeCode/managed-settings.json` on macOS,
+`permissions.deny: ["mcp__computer-use"]`): owned by root, it applies to every
+claude of the machine, nested ones included. It needs an administrator once.
+Whether to set it is the owner's decision, taken with the steps of the
+computer-use security plan (its guards G1 and G10); Tars does not set it.
+
+---
+
+## 13. The window's Content Security Policy (2.1.0)
+
+The window's renderer holds the whole preload bridge: terminals, files, agents.
+`contextIsolation` on, and `nodeIntegration` and `webviewTag` off, keep Node out
+of the page; they do not stop a script that reached the page from calling that
+bridge the way the app's own code does. Until 2.0.7 the window had no Content
+Security Policy. Since 2.0.7 every page of the bundle is served with one
+(`electron/core/window-csp.ts`, SPECS §11).
+
+**What it is.**
+
+- A script runs if it is a file of the bundle, or one of the page's own inline
+  scripts, named by its SHA-256 in the header the page comes with. No
+  `'unsafe-inline'` and no `'unsafe-eval'` for scripts: a script element added
+  to the page, an inline event handler, a `javascript:` URL, a `data:` or a
+  remote script do not run.
+- Pictures, fonts, connections and the manifest come from the bundle, plus
+  `data:` and `blob:` pictures, the local API's `/api/local-file` and
+  `raw.githubusercontent.com` (the plugin marketplace's lists). No plugin, no
+  worker, no base URL, no form target, no frame parent.
+
+**What it is not.**
+
+- It binds the page only. The main process fetches models.dev, GitHub's
+  releases and the error reports itself.
+- Styles may be inline: the pages carry style attributes and xterm adds style
+  elements as it runs. A style runs no script, and with pictures, fonts and
+  connections closed to other hosts it has nowhere to send what it reads.
+- A file of the bundle is trusted whole: a module that is itself bad ships as
+  `'self'`. What the policy stops is what reaches the page from outside the
+  bundle.
+- In development (`next dev`) scripts may be inline and use eval. The packaged
+  build is the boundary.
+
+**Measured** on 26/11/2026, on a packaged build (`electron:pack`, unsigned) of
+`4503e4020`, by `e2e/window-csp.packed.spec.ts`: the 43 surfaces of the
+manifest showed no violation and no refusal in the console, in two runs; an
+inline script, a `data:` script and an inline `onerror` handler added to the
+Dashboard did not run, and each was reported (`script-src-elem` twice,
+`script-src-attr` once). On the same renderer packed with the main process of
+`b5f207bcf`, the train before it, no policy is served and the three run, in
+two runs out of two. In development, `e2e/window-csp-dev.spec.ts` shows the
+policy in force on next dev's pages: an inline script runs, a picture from
+another host is refused and reported; on `b5f207bcf`'s main process nothing is
+reported.
+
+---
+
+## 14. Inference endpoints and traces
+
+Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
+OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host. Its sessions can be kept as
+traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
+
+**The outbound flow.** Every model call such an agent makes goes to the endpoint, with the agent's whole context:
+- its system prompt;
+- the files it read;
+- every tool result.
+
+The harness never talks to the endpoint directly. It talks to Tars's endpoint proxy on loopback
+(`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
+other address.
+
+**The endpoint's key** is in the settings' secrets (`endpointKeys`, `~/.tars-private/settings-secrets.json`).
+- The proxy reads it per request and puts it on the outbound call, in the header form the harness used (a Bearer, or
+  `x-api-key`).
+- It is never in an agent's environment, a command line, a CLI's config file, a log, a trace, or anything the window
+  is sent (the window gets `keySet`).
+- Pi's `models.json` gets one provider of Tars's whose `apiKey` is the name of a variable (`$TARS_ENDPOINT_TOKEN`),
+  not a key.
+
+**The terminal's token** (`tep_` and 48 hex characters) is what the harness presents to the proxy.
+- It is minted with the agent's terminal (`core/agent-pty.ts`), in memory only, and dies with that terminal.
+- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, and `OPENAI_API_KEY` for qwen-code.
+- Like the agent's API token (§ 3), it is not secret from the other agents of the same user. Another agent that read
+  it could make model calls on that endpoint, recorded under that agent's session, but it would never learn the key.
+
+**The key goes only to the approved address** (the Audit's H1 on #596).
+- The proxy, and the models and health probes too, send the key only to `approvedBaseUrl`, and only while the
+  endpoint is approved at that address. An endpoint whose address an agent changed is probed at the new address with
+  no key.
+- No fetch follows a redirect, the uploader's included (its install token does not hop either): a redirect answer
+  is an error, never a hop for a credential.
+- A probe that was in flight while the endpoint's address changed is dropped: its models or health describe the old
+  address.
+- An agent changing an endpoint's address also takes its key away. The key was given for the old address, and the
+  owner approving the new one must not hand it over unawares: it is set again, from the window or a drop file. The
+  owner's own change of address keeps it, since that act is the approval.
+- A probe writes back only what it owns (models, health), onto the settings as they are when it ends, so a change
+  made meanwhile (a project's trace opt-out) is never undone (the Audit's M1).
+
+**Plain http** (L2). https is required for a public address.
+- Plain http is taken for loopback, private ranges (RFC 1918, 100.64.0.0/10 where encrypted overlays such as
+  WireGuard live, fc00::/7) and IPv6 link-local, and the window says the traffic is not encrypted at the HTTP level.
+- Anything else on http needs the owner's "allow plain http" for that endpoint, given in the window only.
+- The back-office address follows the same rule.
+- A host name counts as public: no name is resolved to decide.
+- The cloud metadata range, 169.254/16, is refused whatever the scheme.
+
+**A request is sent twice only when it cannot have run** (L4). A connection refused or unreachable is held and tried
+again. A reset after the request was written is tried again for a GET only: a POST may already be generating, and
+sending it again would run and bill it twice.
+
+**The approval guard.** Any agent may list the endpoints, add one, change one, rotate a key, read the models and check
+the health: the API's `/api/endpoints` and the `endpoint_*` tools of mcp-orchestrator. That is the owner's decision of
+19/11, so agents can tune other projects' agents.
+- An endpoint an agent adds, or whose base URL an agent changes, is unusable until the owner approves it once in the
+  window. The proxy answers `403 endpoint_not_approved`, and an agent cannot be set on it.
+  - The reason: it is where an agent's whole context would go, and an injected agent could otherwise point any agent
+    at its own server in two calls.
+  - No API route approves: `endpoints:approve` is the window's alone.
+- Extra headers an agent adds or changes wait for the owner's approval the same way (the owner's decision of 26/11):
+  they go out with the owner's key, and a header can route or bill the requests at the endpoint. The key stays, since
+  the address does not change.
+- Approval stays apart from saving (found in the window's work, 27/11). The owner's save of another field (the name,
+  the hold) leaves an agent's change pending: it never approves what the owner has not looked at. An
+  approval names the address and the extra headers the window showed, and is refused when an agent changed either
+  again since. An address or headers the owner types in the window, or the approved values put back, are the owner's
+  own, approved by that act. "Typed" is measured against what the form showed when it opened (`shown`), never
+  against the record: a save from a form an agent changed the endpoint under is refused, nothing written (the Audit's
+  M-b), so an earlier value of the agent's sent back by a stale form is never taken for the owner's.
+- A key, the models, the name or the hold ceiling keep the approval.
+- The owner's approval does it: an endpoint has no trace setting of its own (the owner's ruling of 01/12), and the
+  owner's approval of its address turns its traces on. An agent cannot approve, so it can no more turn traces on than
+  before; what an agent adds or moves is traced from the owner's approval only. The project's and the agent's
+  switches, the pair list and the closed-model default still decide which sessions are recorded.
+- The approval is kept where agents are not handed it (the Audit's I-2 on #711, 01/12). The endpoints live in
+  `~/.tars/app-settings.json`, which every agent can edit, and a restart reads that file back: with approval alone
+  opening the proxy, the key and the traces, an agent that wrote `approved: true` there and waited for a restart
+  would have approved its own endpoint. So each approval is mirrored in `~/.tars-private/endpoint-approvals.json`
+  (0600), as the consent to upload is:
+  - what it holds: per endpoint, the address and the extra headers the owner approved;
+  - who writes it: `endpoints:approve` and the owner's own save of what he typed, before the approval is applied (one
+    that cannot be recorded is refused, nothing approved); removing the endpoint forgets it;
+  - how it is read: every read of the settings file (main's at boot, the launches' `readAppSettingsFromDisk`) holds the
+    endpoints to it (`services/endpoint-approvals.ts`). An endpoint is approved only when the record holds it at its
+    address with its headers, and the approved address and headers the window shows are the record's. An approval the
+    file alone holds is none: the proxy answers `403 endpoint_not_approved`, the gate traces nothing, the window shows
+    it waiting, and the owner's save of another field approves nothing;
+  - nothing was carried over: endpoints never shipped in a release before this, and copying the file's approvals once
+    would have made any approval an agent had written there the owner's own. An endpoint approved in an older test
+    build waits for the owner's approval once more;
+  - what it is not: a boundary against an agent that writes into `~/.tars-private` itself, as the same account runs
+    both. Nor does it bind the endpoint's models list or its limits, only its address and its headers: an agent can
+    still add a model to an approved endpoint (through its tools, or the settings file), which then runs at the same
+    address with the same key, billed there, and is traced as the endpoint's other models are (the Audit's I-4 on
+    #711).
+- Once, at the first start of a Tars with this rule: an install sharing while an approved endpoint still held the
+  `allowTraces: false` an older Tars kept is turned off, as the switch turns it off (nothing deleted, training's no
+  sent), so nothing that endpoint serves leaves under that "no" without a new yes. "Approved" here is what the settings
+  file said, held by the record or not, so an approval that waits for the owner again does not end his old "no"
+  unasked. The ask is recorded in `~/.tars-private/traces-endpoint-no-asked.json` and never repeats; a record that
+  cannot be written leaves it to the next start (a question asked twice, never a leak). An install with no such "no",
+  or not sharing, is untouched.
+- An old "no" no longer stops the recording on this Mac (the Audit's I-3 on #711): a session on an approved endpoint is
+  recorded in `~/.tars/traces/traces.db` whenever its project's and agent's switches, the pair list and the
+  closed-model default allow it, sharing on or off. Only the share switch decides what leaves.
+
+**The key drop folder.** An agent hands a key to Tars through a file, never through a prompt or a tool argument.
+- It writes the key, one line, into `~/.tars/endpoint-keys/<name>.key`, and names the file in `endpoint_set_key`.
+- The name must be `[A-Za-z0-9._-]{1,64}.key`, with no separator.
+- The folder must be a plain folder, not a link (lstat).
+- The file is opened with `O_NOFOLLOW` and checked by fstat against its lstat: a plain file with one link, 8 KiB at
+  most, one printable line.
+- Then Tars takes the key into the private folder and deletes the file, only once the settings that hold the key
+  are written, and only that very file (the same inode). A save that fails leaves the drop file exactly as it was,
+  and the agent is answered the reason, which never holds the key: the drop file is how the owner hands Tars a
+  production key, and until this a failed save lost it.
+- A file that fails a check is left as it is, and only its name is reported.
+- Tars reads a key from no other path, so no argument can make it read `~/.tars-private`, `~/.ssh` or anything else
+  and send it out as a Bearer.
+- The macOS keychain is not read either: the key path is the same on every system.
+
+**The trace reader's token**, `~/.tars-private/traces-reader-token` (0600), opens `GET /api/traces/*` and nothing
+else.
+- `resolveCaller` reads it only on those paths, as it reads a Hermes gateway's secret only on its webhook.
+- No other credential opens those paths: not an agent's token (one agent would read every other's sessions), not the
+  shared token, not a gateway's secret.
+- It is rotated or revoked in the window, and shown once when made. A revoke applies first: the token is refused in
+  memory at once, then its file is unlinked, or else emptied, which reads as no token at the next start, and the
+  window is answered ok only once one of the two holds. A rotation drops the old token the same way before it writes
+  the new one, so a write that fails (a full disk) leaves no token, never the old one.
+- Emptying or changing the back-office address takes the upload consent back first, in memory and off the disk, then
+  writes the rest: on settings that cannot be written, sharing has still stopped, and the window is told so.
+- The other revokes of sharing made in the window apply first too: a project opted out, a pair removed, closed
+  models left out, an endpoint's traces turned off, an endpoint removed. Each holds in memory at once, then is
+  written, and is tried again every minute and once more as Tars quits (not on a crash, a forced kill or a power
+  loss), until it holds, the window told. What is sent follows the trace gate as it is at sending, so each also holds
+  back what was recorded before it. While such a write does not hold, the consent's file is dropped (unlinked or
+  emptied, which needs no free space): nothing is shared meanwhile, and a start before the write holds reads no
+  consent and takes it for a deletion, which fails closed. The
+  file is put back once the settings hold. When the file can be neither removed nor emptied, a restart before the
+  write holds shares again what the revoke stopped, and the window is told so. The grants opposite to these are
+  written first, and so is an endpoint's address moved in the same save. An agent's own change through the local API
+  (its endpoint's traces off, its address moved) is written first as well, and refused with the reason when the write
+  fails: applied first, it could drop the owner's consent.
+- The API listens on loopback. Offering the routes to a host on a tailnet is not built; it is the owner's call. It
+  would take a second listener bound to the tailnet address alone, serving these routes and nothing else, behind a
+  switch that is off by default. A port forward would carry every route of the API, leaving the token as the only
+  guard.
+
+**The stored traces**, `~/.tars/traces/traces.db` (0600, in a 0700 folder).
+- They hold sessions in full: prompts, files read, tool results.
+- They also hold the versions of each file a traced turn changed, compressed, to count how many of its lines last.
+  Those never leave the store: not in the export, not in the read API, not in the upload. They are deleted with
+  their session and count against the cap.
+- Reading the agent's checkout for that never writes into it: every git call goes through safeGit with
+  `--no-optional-locks` (no index refresh, no index.lock) and only reads (`rev-parse`, `ls-files`, `diff-files`,
+  `cat-file`, `ls-tree`, `merge-base`, `show-ref`); a dirty file is read and hashed by Tars, never written as an
+  object. Each call is bounded in time.
+- `~/.tars` is in every agent's `--add-dir`, so any agent can read every traced session, as it can already read every
+  transcript under `~/.claude` and `~/.codex`.
+- Nothing is masked on this machine. Masking secrets and pseudonymising is the reader's job, on its side.
+- The endpoint's key never enters a trace: the proxy records the request body, never its headers (it reads one, codex's
+  `session-id`, for the session's own id).
+- A harness's installation id, a stable id of the computer, is never stored: codex 0.170 sends it in its body
+  (`client_metadata`, under its own name and inside its turn metadata) and in its `x-codex-turn-metadata` header,
+  which go on to the endpoint as codex sent them; the store takes it out of the request first (`trace-wire.ts`
+  withoutInstallIds), and the export and the upload are read from the store.
+- A session's environment (`services/session-environment.ts`) is read from the system's files and a few commands, never
+  a serial number or a hardware uuid, the computer's name, the user's or an address. A harness's version, when its
+  package does not say it, is asked in a throwaway folder, which is its working folder, its home and its npm prefix,
+  removed after the probe. On Windows, the machine's model is read by `%SystemRoot%\System32\reg.exe`, never `reg`
+  by its bare name, which Windows looks for in the working folder first.
+- What opened each turn is matched to who typed it: Tars's own writes, and, for a traced session only, the words the
+  owner sends from an agent's pane (the field's words when Enter is pressed alone), kept beside them: those older than
+  7 days go whenever the next words are noted, and all of a session's go with it. The upload sends a turn's author by kind and what was done to the turn (its
+  interventions: kinds, times, delays), never these words apart from the messages they are.
+- What is kept is bounded: off by default for every project and every agent, a size cap and a retention set in
+  Settings, and a delete in the back-office.
+- A deleted session leaves a tombstone: its id, why it went (user, retention, cap) and when, nothing of its content.
+  The reader's token lists them at `GET /api/traces/deletions`, so the reader deletes its copies. They are kept 365
+  days; one still owed to the back-office stays until it is sent.
+
+**Who is traced** (`services/trace-gate.ts`). A session is traced only when all of these hold:
+- an approved endpoint (the owner's approval, held by his record in `~/.tars-private`, turns its traces on, since
+  01/12);
+- the project's switch and the agent's both on;
+- the harness and model pair on the owner's list, which ships empty;
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini).
+
+The owner can turn that default off in Settings. The window warns that the providers' terms may forbid training on
+their outputs.
+
+**Session headers.** `X-Session-Id` and `X-Agent-Id` name the agent and its session to the endpoint. They follow the
+owner's one share switch (the owner's decision of 01/12): the proxy adds them while sharing is on, to every endpoint it
+reaches, which the owner approved, and never while sharing is off (`endpointTarget` in
+`services/inference-endpoints.ts`). An endpoint has no header switch of its own any more.
+
+**Install header** (trace feature A4). An endpoint may keep its own copy of every request it serves, uploaded or not.
+With the session headers, the proxy adds `X-Install-Id` to every request: the install's back-office id, a pseudonymous
+uuid the back-office gave at registration, in lower case, so that a deletion of the whole install at the back-office
+can be passed on to that copy. What leaves, and what does not:
+- the id only, never the install's token, its HMAC secret, a machine id or anything else;
+- only with the session headers: so only while sharing is on, and only to an endpoint the owner approved;
+- only while the install is registered with the back-office the settings name now (`currentInstallId` in
+  `services/trace-upload.ts`): an install never registered sends nothing;
+- never while a deletion is owed, never an install deleted or forgotten (a 401), and never one registered before the
+  latest deletion's moment, so an install file a full or read-only folder kept after a deletion is not told again
+  after a restart either, nor one the back-office forgot (a 401 takes the consent back). A new registration sends the
+  new id;
+- a harness's own `X-Install-Id` is always dropped, whatever the switches, and no extra header may set it: no
+  harness or agent names an install;
+- the value's contract: **a lower-case canonical uuid** (8-4-4-4-12 hex), the only value the endpoint reads. A
+  canonical uuid with capitals goes lower-cased. Any other id, though the upload itself takes it (any id the
+  back-office gives; both agree only because the back-office issues `randomUUID()`), sends no header, and the log
+  says so once in a line that names no id: a new id format fails where it is seen, rather than silently stop
+  install-wide deletions from reaching the endpoint's copy.
+What it does not do: the endpoint's own purge is the endpoint's. Tars tells it the id; it cannot make it delete.
+One case is left open: an install the back-office forgot (a 401, not a deletion of yours) whose file could be neither
+removed nor emptied, with sharing given again and Tars restarted before a pass. Its id goes until that pass, whose 401
+takes the consent back again. The deletion's moment does not date it, since no deletion was asked for.
+
+**Extra headers.** An endpoint may carry up to 16 fixed headers, sent with every request to it and with its probes,
+to the approved address only. They are not a secret: they are kept in `app-settings.json` with the endpoint, and every
+agent reads them, so a credential never goes there (the key has its own path, above). None may name the credential
+(Authorization, x-api-key, Cookie), the connection's own headers or the body's framing, the session headers or the
+install header, and a
+name or value holding CR or LF is refused; the proxy skips a refused name again when it sends.
+
+**The upload** (`services/trace-upload.ts`). Opted-in sessions go to the back-office address the user sets, empty by
+default. Nothing goes until the user turns the one Share traces switch on, in the window (Traces, Upload); since the
+owner's decision of 01/12 the view shows no notice and no previewed session before that.
+- Every string is scrubbed first (`services/trace-scrub.ts`, whose header says what it catches and what it cannot):
+  secrets, home paths (anyone's, with the user name in them), e-mail addresses, IP addresses, phone numbers and the
+  names Tars knows. Each becomes a typed placeholder numbered within its session (`<SECRET_n>`, `<HOME_n>`,
+  `<EMAIL_n>`, `<IP_n>`, `<PHONE_n>`, `<PERSON_n>`): the same value takes the same number in every message, row and
+  batch of a session and in every upload of it, and numbering starts again in the next session, so a number links
+  nothing across sessions. The numbers a session gave are kept with it in the local store, each value by a hash,
+  never as written, and go when the session is deleted. Each session carries `maskingVersion` and `maskCounts`, the
+  placeholders inserted by type.
+- The names Tars knows (`services/trace-person-names.ts`): the authors and committers of the project's git history,
+  read through safe-git, and the account's own name (git's `user.name`, the full name macOS's `id -F` or Linux's
+  passwd entry gives, the login name; none read on Windows but git's and the login). Another person's name is masked
+  when written whole ("First Last" or "Last, First"); the account's own by its parts too. So a given name or a family
+  name that is also a word ("Will this compile?", a class Price) stays, and so does another person's name written
+  alone by its given or family name. Not used: GitHub handles, co-authors in commit messages, names typed in chats or
+  channels, agents' names, an address book. A name Tars does not know passes. They are read before a session is
+  built, and the consent is read again after that read, before the session goes.
+- Projects and endpoints go as HMAC keys of a secret that never leaves the install, never their paths or addresses.
+  Beside its key, an endpoint goes as a class (`endpointProvider`: a public API on Tars's list by name, `local` for
+  loopback and private networks, `other`), and its host only when it is one of the public API hosts on that list
+  (`endpointHost`, `services/endpoint-class.ts`): a private or network host, or any host Tars does not list, never
+  leaves. The list is in Tars's code, the same as the back-office's (the upload API v1), and nothing is resolved
+  to decide.
+- Neither the agent's name nor the endpoint's goes: both are free labels that may name a person or a host (L1).
+- A turn's author goes by kind (user, orchestrator, agent), never a name.
+- A session's environment goes as exact values (the owner's decision of 27/11): the machine's model, chip, cores and
+  memory, the system, Tars's version, the locale and the time zone.
+- A gate's verdict (`POST /api/verdicts`, the tool `record_verdict`) is recorded by an agent with its own token, in
+  its own name and for its own project: the shared token, Tars's pass and a gateway's secret are refused, and so is a
+  body naming another agent. Any agent of a project may record a `qa` or `audit` verdict, never on its own work (one of
+  its traced turns committed the judged head or a commit it holds, whatever branch the verdict names), and the record keeps who did, with its name and role from
+  the fleet. `ci` is Tars's alone. It goes up in the outcome's `gates` without its recorder's name, which stays here.
+  Its report is recorded, and goes up, only as a plain relative path (made relative to the recorder's folder or its
+  project when it lies under one; segments of letters, digits, dot, dash and underscore, none `.` or `..`, none naming
+  the owner), else by its file name alone (`<path>/<name>`, or `<path>`): never a path with the account's name or the
+  folders above the project (`utils/report-path.ts`, the Audit's C1 on #723 and M1, I-3 and I-4 on #689, 02/12). An
+  allow-list, as the list of refused forms it replaced let URLs, `~<name>/` and Windows forms through. The owner's
+  names are the account's user name and its home folder's name, which a renamed macOS account or a Windows profile
+  folder (`name.DOMAIN`) sets apart; a segment holding one of 4 letters or more is masked too (`<name>-gate.md`), a
+  shorter one only whole. Its test command stays here, as the recorder gave it (paths, arguments, an inline
+  variable), and only the command's SHA-256 goes, `testCmdHash` (the Audit's C5 on the back office's read contract,
+  01/12). A SHA-256 of a short or common command can be guessed by hashing candidates: it tells runs of the same
+  command apart, it does not hide a command anyone could guess.
+- The own-work check trusts git's committer dates (`%ct`), which the committer sets: a recorder that dates its
+  commits outside its turns gets past it. For any other agent, the worst it does is refuse a verdict, never record a
+  false one.
+- **What a verdict is not:** verdicts live in `traces.db`, which agents can write, like every trace row. A verdict is
+  a label from a cooperative fleet, held by the route and the tool, not a proof against an agent that edits the
+  file. A list of gate agents the owner designates would be the stronger form; it is the owner's to ask for.
+- A turn's workspace goes as numbers and hashes only: the commits at its start and end as git names them (as the
+  session's outcome already sends its head), two tree hashes that name no file, its files and lines counted, and
+  their survival. Never a path or a line of the files.
+- The install's token and that secret are in `~/.tars-private/traces-install.json` (0600).
+- Only sessions whose project and agent are opted in at the moment of sending go.
+- One action in the window asks the back-office to delete everything the install sent, then forgets the install and
+  takes the consent back. Without that, the next pass would register again and send everything back, undoing the
+  deletion. Sharing starts again only when the user consents again.
+- The deletion withdraws the consent first, so sending stops at once. A DELETE that fails or never goes leaves sharing
+  off and the deletion shown as owed, until it is done.
+- A deletion is the user's word: sharing again sends only the sessions started after it, and the consent says so.
+  Its moment is never earlier than the newest session it covers, so a clock moved backward lets none through.
+- An owed deletion holds only while its install is still here: with the install file lost, it is cleared. The user
+  can also give up a deletion an old back-office never confirmed. Tars stops asking it, and what was recorded before
+  the deletion is still never sent.
+- A pass under way is stopped and waited for before the deletion, and every pass reads the consent again before
+  each session and before any registration, so nothing it sends lands after a deletion or a withdrawn consent.
+- A session sent and then deleted here, by the user or by retention, is deleted at the back-office too
+  (`DELETE /v1/sessions/{id}`, the install's token), first in each pass and retried as every other call. It goes with
+  sharing off as well, since it carries only the id of a session the back-office already holds, and only to the
+  install the session went to, at the address set; never while a whole deletion is owed or under way. A session the
+  cap removes stays there: the cap frees this disk and says nothing of the data. "Sent" starts at the session's first
+  upload call, so one deleted while its batches land, or after a pass that failed half way, is owed its delete too. A
+  new install, a whole deletion that went through, or an install that is gone forgets the deletes owed to the old one.
+
+**Training consent** (trace feature A5). There is no switch of its own: consent to training follows the one share
+switch (the owner's decision of 01/12), on with it and off with it, and each session records it as it stood while the
+session ran. What leaves, and who decides:
+- Each session carries `consent: { training }`, as the switch stood while it ran: off at any moment, false for good.
+  Turned off while a session runs, the session goes again with false. A session recorded before the switch existed
+  reads false.
+- Trainable is a positive, private fact. `~/.tars-private/traces-training-allowed.json` (0600) lists the sessions
+  Tars opened while training was on; a session leaves it when the switch goes off while it runs. A session is
+  trainable only when that list names it and its stamp in the trace store says yes. The store is under `~/.tars`,
+  which every agent is handed: an agent that sets a stamp back to yes, or copies a session under a new id, makes
+  nothing trainable. One rule decides it wherever the field leaves (`trace-store.ts` summaryOf): the external
+  reader's session document and change list, the export and the upload.
+- The list is read once per run and held in memory. A change is written at once, and again every minute until a write
+  holds, and the window is told while it does not. A list that cannot be read is set aside (`.unreadable-<time>`) and
+  a new one started: none of the sessions recorded before counts as trainable, and the window is told. The sweep
+  prunes it with the sessions it names.
+- The restart case, as for the switch: a write of the list refused, then Tars stopped before a retry holds. A session
+  added then is on no list after the restart, so it is not trainable (it fails closed). A session taken off then is
+  still listed after the restart; it stays not trainable through its stamp alone, which the off set to no in the store
+  at the same moment (unless that write failed too), and since the store is under `~/.tars` an agent could write that
+  stamp back to yes: this is the one case the list does not cover.
+- The install's current value goes to the back-office on every change (`PUT /v1/installs/me/consent` with
+  `{ training }` alone and the install token), and with the registration. It covers the sessions already sent. A change
+  the back-office has not taken stays owed across a restart, is sent again until a 2xx, and goes with sharing off
+  too, since it carries no session.
+- It follows the one share switch (the owner's decision of 01/12): on with sharing by default (`TRAINING_DEFAULT` in
+  `services/traces-runtime.ts`, the owner's ruling of 11/11), off with it. Turning sharing off withdraws it at once for
+  the sessions running and, through the install's value, for those already sent. A session opened while sharing is
+  off is never trainable, even once sharing is on again.
+- Only the switch sets it (`traces:giveUploadConsent`, `traces:stopSharing`). It lives in
+  `~/.tars-private/traces-training.json` (0600), which no agent is handed, and which neither the settings' save nor
+  an agent writing `app-settings.json` reaches. No API route reads or writes it. A file that cannot be read as one
+  counts as off.
+- Off is a revoke and applies at once. On a disk that refuses the write, it holds for the run and is written again
+  every minute, and the window is told (`trainingNote` in the upload state). A restart before that write holds reads
+  training as it was: this one case does not fail closed (sharing itself stays off, its own file gone). On is a
+  grant: written first, and when it cannot be, sharing goes on without training, and the answer says so.
+- What it does not do: what a reader of the back-office does with the value is the reader's. Tars records it and
+  sends it; it cannot make anyone honour it.
+- When the back-office no longer knows the install (a 401: the user's deletion, or its operator's), Tars never
+  registers again on its own. Uploads stop, the local traces stay, the consent is withdrawn, and the window says so.
+  Registering again is the user's own act.
+- A consent stands only while its own file, `~/.tars-private/traces-upload-consent` (0600, no agent is handed it),
+  holds the very time the settings say. Giving it writes that file, then the settings; either failing answers the
+  window with the reason, and nothing is given. A withdrawal holds in memory at once, then unlinks that file, or else
+  empties it, then writes the settings. Measured on macOS 26 (APFS): a full volume refuses a write, a rename and a
+  truncate but takes an unlink, and a folder that may not be written refuses an unlink but takes a truncate. A start
+  whose settings still say consent with no such file, a partial one or another time has none (it fails closed).
+  That start also takes it for a deletion it could not write down, since a deletion's moment and its owed DELETE
+  live in the settings alone: the moment becomes the latest of the one kept, the start and the newest session, and
+  the DELETE is owed again while the install file is there. So a deletion on settings that cannot be written, then a
+  quit, still never lets what was recorded before it go, unless its consent's file could be neither unlinked nor
+  emptied as well. That is the one case that brings the consent back at the next start: the file can be neither
+  unlinked nor emptied (a volume remounted read-only, an immutable file, a full volume with a folder that may not be
+  written) and no write of the settings holds before Tars quits. The old consent then stands, the deletion's moment
+  is lost with the settings that held it, and what was recorded before the deletion may go. The log says so, and the
+  window meanwhile. The deletion's moment and its owed mark are written with the withdrawal, in one write, so no stop
+  between two writes leaves the consent standing with a deletion owed, or neither. The install file goes the same way, unlinked or else emptied, so a 401, a deletion that went
+  through or a deletion given up never throws on a folder that refuses the unlink, and a 401 withdraws the consent
+  before it touches the file.
+  Settings that could not be written after a withdrawal or a deletion are tried again every minute, the window told
+  (`unsaved`), and nothing uploads meanwhile. Until this, both were held in memory and saved by a write that swallowed
+  its error: a consent given on a full disk was answered as given, and a withdrawal came back at the next start.
+- The scrubbing applies to what is uploaded only: the endpoint the agent talked to, and the local store, saw the
+  session as it was.
+
+**The load window** (`services/load-window.ts`, `handlers/load-handlers.ts`). Agents write the pools under
+`~/.tars/load-pools`; only the owner starts a window from one, and what is approved is what runs.
+- **Only the owner's click.** `load:approve`, `load:grant`, `load:notNow` and `load:stop` are IPC channels of the
+  window. Each is refused unless it comes from the main window's own web contents. No API route, MCP tool, agent token
+  or message reaches them. Nothing else in the main process holds the window's runtime or writes a grant.
+- **Kept where agents are not handed.** The grants (`~/.tars-private/load-grants.json`, 0600), the approvals
+  (`load-approved.json`, 0600) and the pools set aside (`load-set-aside.json`, 0600). A run record under
+  `~/.tars/load-runs`, which any agent can write, is a log, read for no decision. A run counts only when the private
+  file names its id. Its pool, sha256, approved task lines, window and stop are read from there. Its tasks and planned
+  arrivals are derived from the verified snapshot. A record whose stop an agent removes stays stopped, and a stop an
+  agent writes there stops nothing. A record whose tasks or planned arrivals were changed stops its run with an error.
+- **The main window's top frame.** The handlers check the sender's frame as well as its web contents. A subframe
+  shares the window's web contents.
+- **What was shown is what is approved.** Approve carries the pool's sha256 and the proposal's id. A pool or a
+  proposal changed since is refused as stale, and shown again. The approved bytes are the run's snapshot, and nothing
+  reads the live pool after them. A snapshot that no longer matches the approved sha256 stops its run with an error.
+- **A private repository is not sent to an endpoint by accident.** A project runs only when gh says its repository
+  is public, or when the owner allowed it by name. A gh that cannot tell refuses the project. Nothing is fetched: a
+  base_commit must already be in the project.
+- What it does not stop: an agent can write a pool that the owner approves without reading it. The card shows every
+  setup line and test command as they will run, and each project's repository and verdict.
+
+Measured by:
+- `__tests__/electron/endpoint-proxy.test.ts` (the token swap, both ids, no buffering, the holds);
+- `inference-endpoints.test.ts` (the approval guard, the drop file);
+- `services/trace-reader-token.test.ts` (the door);
+- `trace-gate.test.ts`;
+- `trace-scrub.test.ts`, `trace-scrub-personal.test.ts` (its failures listed first: what passes, what must stay, the
+  overlaps with secrets, the numbering, Unicode) and `trace-upload.test.ts` (the upload, against a stand-in
+  back-office);
+- `e2e/trace-personal-data.spec.ts` (the upload document of a real session holding personal data, read in the main
+  process);
+- `e2e/traces-native.spec.ts` (the whole chain against a stand-in endpoint on loopback);
+- `__tests__/electron/load-approval-boundary.test.ts` (who reaches the approval and the grants), `services/load-window.test.ts`,
+  and `e2e/load-window-approval.spec.ts` (an agent's token, a forged run record and a stale hash, in the real app).

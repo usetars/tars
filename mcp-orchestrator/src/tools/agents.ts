@@ -139,7 +139,7 @@ async function dispatchToAgent(
   allowCrossProject?: boolean,
   send: { clientRequestId?: string; mode?: SendMode; reason?: string } = {},
 ): Promise<DispatchResult> {
-  return (await sendOnce(`/api/agents/${id}/dispatch`, {
+  return (await sendOnce(`/api/agents/${encodeURIComponent(id)}/dispatch`, {
     message,
     model,
     allowCrossProject,
@@ -409,7 +409,7 @@ async function runTask(
   let backoffMs = FAILURE_BACKOFF_START_MS;
   while (!started) {
     try {
-      started = (await apiRequest(`/api/agents/${id}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
+      started = (await apiRequest(`/api/agents/${encodeURIComponent(id)}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
     } catch (err) {
       // Tars answered: that is the answer (refused, never started, an id used for another request).
       if (answerOf(err)) return problem(`Not delegated: ${(err as Error).message}`);
@@ -506,7 +506,7 @@ export function keepCallerListening(
 }
 
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 

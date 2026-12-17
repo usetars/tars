@@ -26,6 +26,8 @@ export type FakeRelease = {
   target?: string;
   title?: string;
   notes?: string;
+  /** Written on GitHub and shown to nobody yet. */
+  draft?: boolean;
 };
 export type FakeGhState = {
   /** Every call fails as gh does with no network. */
@@ -76,7 +78,7 @@ if (cmd === 'release' && sub === 'view') {
 }
 if (cmd === 'release' && sub === 'list') {
   if (state.offline) outage();
-  process.stdout.write(JSON.stringify(Object.keys(state.releases || {}).map(tagName => ({ tagName }))));
+  process.stdout.write(JSON.stringify(Object.entries(state.releases || {}).map(([tagName, r]) => ({ tagName, isDraft: r.draft === true }))));
   process.exit(0);
 }
 if (cmd === 'release' && sub === 'create') {

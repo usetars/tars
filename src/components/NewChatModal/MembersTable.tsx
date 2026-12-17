@@ -2,9 +2,10 @@
 
 import type { AgentEffort } from '@/types/agent';
 import type { AgentProvider, TeamTemplateMember } from '@/types/electron';
-import { PROVIDER_REGISTRY } from '@/lib/providers';
+import { PROVIDER_REGISTRY, offeredProviders } from '@/lib/providers';
 import { useModelCatalog } from '@/hooks/useModelCatalog';
 import { AgentMark, Button, Dropdown, Input } from '@/components/ui';
+import type { DropdownOption } from '@/components/ui';
 import { EFFORT_LEVELS, deployedMemberName } from './logic';
 import { branchSlug } from './team-defaults';
 
@@ -49,8 +50,13 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
   onAdd: () => void;
   availability: Record<string, boolean>;
 }) {
-  const providerOptions = PROVIDER_REGISTRY.filter(p => availability[p.id] !== false)
+  const providerOptions: DropdownOption[] = offeredProviders().filter(p => availability[p.id] !== false)
     .map(p => ({ value: p.id, label: p.label }));
+  // A saved team may hold a member on a provider that takes no new agent: its row names it, and nothing can pick it.
+  const optionsFor = (provider: string | undefined): DropdownOption[] => {
+    const retired = PROVIDER_REGISTRY.find(p => p.retired && p.id === provider);
+    return retired ? [...providerOptions, { value: retired.id, label: retired.label, hint: 'no new agent', disabled: true }] : providerOptions;
+  };
 
   return (
     <div className="border border-border">
@@ -104,7 +110,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
               <Dropdown
                 size="sm"
                 value={m.provider || 'claude'}
-                options={providerOptions}
+                options={optionsFor(m.provider)}
                 onChange={(v) => onPatch(i, { provider: v as AgentProvider, model: undefined })}
               />
               <MemberModelPicker

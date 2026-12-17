@@ -151,7 +151,7 @@ setInterval(() => {}, 1 << 30);
     keep({ unknown, keyless, relative, notExecutable, planless, finalRecords: records().map((a) => ({ id: a.id, provider: a.provider, cliPath: a.cliPath })) });
     for (const refused of [unknown, keyless, relative, notExecutable, planless]) expect(refused.isError).toBe(true);
     expect(planless.text).toContain('has no plan mode here: plan would run as manual');
-    expect(unknown.text).toContain('Unknown provider "nope". Providers: amp, claude, codex,');
+    expect(unknown.text).toContain('Unknown provider "nope". Providers: amp, antigravity, claude, codex,');
     expect(unknown.text).toContain('custom-openai');
     expect(keyless.text).toContain('No API key configured for provider "openrouter"');
     expect(relative.text).toContain('absolute path');

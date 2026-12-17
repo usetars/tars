@@ -1,3 +1,4 @@
+import { endpointLaunchForAgent } from '../services/traces-runtime';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -7,7 +8,7 @@ import { handedSecondaryFolder } from '../utils/handed-folder';
 import { keyEnvFor } from '../services/cli-keys';
 import {
   QWEN_MODEL_ID, QWEN_ORCHESTRATOR_EXCLUDED, qwenApprovalMode, qwenMcpServers, qwenModels, saveQwenHooks,
-  setQwenMcpServer, writeQwenAgentSettings,
+  qwenStatisticsFlag, setQwenMcpServer, writeQwenAgentSettings,
 } from '../services/qwen-code';
 import type {
   CLIProvider,
@@ -46,14 +47,18 @@ export class QwenCodeProvider implements CLIProvider {
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
     // Its settings file of Tars's, again for this launch: the effort it runs
-    // on now, and the hooks and MCP servers as they are now. The terminal's
+    // on now, the hooks and MCP servers as they are now, and in auto the tools
+    // it is not asked about (QWEN_AUTO_TOOLS). Written last, it carries all the
+    // file holds, its model's limits on an endpoint included. The terminal's
     // environment names the file (getPtyEnvVars).
-    if (params.agentId) writeQwenAgentSettings(params.agentId, { effort: params.effort, orchestratorMode: params.orchestratorMode === true });
+    if (params.agentId) writeQwenAgentSettings(params.agentId, { effort: params.effort, orchestratorMode: params.orchestratorMode === true, permissionMode: params.permissionMode, generation: endpointLaunchForAgent(params.agentId, 'qwen-code')?.given });
     let command = shellQuote(params.binaryPath);
     if (params.model) {
       if (!QWEN_MODEL_ID.test(params.model)) throw new Error('Invalid model name');
       command += ` -m ${shellQuote(params.model)}`;
     }
+    // On an inference endpoint: OpenAI auth against Tars's endpoint proxy (services/endpoint-harness.ts).
+    for (const arg of endpointLaunchForAgent(params.agentId, 'qwen-code')?.args ?? []) command += ` ${shellQuote(arg)}`;
     command += ` --approval-mode ${qwenApprovalMode(params.permissionMode)}`;
     // An orchestrator delegates: its tools that write and its sub-agents are not there.
     if (params.orchestratorMode) command += ` --exclude-tools ${QWEN_ORCHESTRATOR_EXCLUDED.join(' ')}`;
@@ -94,6 +99,7 @@ export class QwenCodeProvider implements CLIProvider {
   }
 
   getPtyEnvVars(agentId: string, projectPath: string, skills: string[] | undefined, appSettings?: AppSettings, launch: PtyLaunch = {}): Record<string, string> {
+    const settings = writeQwenAgentSettings(agentId, { effort: launch.effort, orchestratorMode: launch.orchestratorMode === true, generation: endpointLaunchForAgent(agentId, 'qwen-code')?.given });
     return {
       DOROTHY_SKILLS: (skills ?? []).join(','),
       DOROTHY_AGENT_ID: agentId,
@@ -105,8 +111,11 @@ export class QwenCodeProvider implements CLIProvider {
       CLAUDE_PROVIDER: this.id,
       // Its API key from Settings, under its model's envKey (services/cli-keys.ts).
       ...keyEnvFor('qwen-code', appSettings, { model: launch.model }),
-      // Its settings file of Tars's: hooks, MCP servers, effort, no updater.
-      QWEN_CODE_SYSTEM_SETTINGS_PATH: writeQwenAgentSettings(agentId, { effort: launch.effort, orchestratorMode: launch.orchestratorMode === true }),
+      // Its settings file of Tars's: hooks, MCP servers, effort, no updater, and on an endpoint its model's limits.
+      QWEN_CODE_SYSTEM_SETTINGS_PATH: settings,
+      QWEN_USAGE_STATISTICS_ENABLED: qwenStatisticsFlag(settings),
+      // On an inference endpoint: the proxy's address and the model; the token is set at spawn (core/agent-pty.ts).
+      ...(endpointLaunchForAgent(agentId, 'qwen-code')?.env ?? {}),
     };
   }
 

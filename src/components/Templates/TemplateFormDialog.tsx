@@ -5,7 +5,7 @@ import type { AgentTemplate, AgentTemplateInput, AgentCharacter, AgentProvider }
 import { Button, Chip, DialogShell, Dropdown, Input, Label, SegmentedControl, Textarea } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
 
-const PROVIDERS: AgentProvider[] = ['claude', 'codex', 'gemini'];
+const PROVIDERS: AgentProvider[] = ['claude', 'codex'];
 
 type PermissionMode = 'normal' | 'auto' | 'bypass';
 const PERMISSION_MODES: SegmentedOption<PermissionMode>[] = [
@@ -32,6 +32,9 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
   const icon = initialTemplate?.icon ?? '🤖';
   const character: AgentCharacter = initialTemplate?.character ?? 'robot';
   const [provider, setProvider] = useState<AgentProvider>(initialTemplate?.provider ?? 'claude');
+  // A template already on another provider still names it.
+  const own = initialTemplate?.provider;
+  const providers = own && !PROVIDERS.includes(own) ? [...PROVIDERS, own] : PROVIDERS;
   // Model is preserved when editing an existing template, but not asked on create -
   // it falls back to the provider's default.
   const initialModel = initialTemplate?.model;
@@ -143,7 +146,7 @@ export function TemplateFormDialog({ initialTemplate, installedSkills, onClose, 
             <Dropdown
               ariaLabel="Provider"
               value={provider}
-              options={PROVIDERS.map(p => ({ value: p, label: p }))}
+              options={providers.map(p => ({ value: p, label: p }))}
               onChange={v => setProvider(v as AgentProvider)}
             />
           </div>

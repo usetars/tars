@@ -97,7 +97,8 @@ describe('what one project reads of another\'s agents', () => {
     for (const url of ['/api/agents/c', '/api/agents/c?full=true']) {
       const { body, status } = await call(url, { id: 'c' }, 'a');
       expect(status, url).toBe(404);
-      expect(body, url).toEqual({ error: 'Agent not found' });
+      expect(String(body.error), url).toMatch(/^Agent not found/);
+      expect(JSON.stringify(body), url).not.toMatch(/Cove|\/w\/cove/);
       expect(await call('/api/agents/nobody', { id: 'nobody' }, 'a')).toEqual({ body, status });
     }
     // Its own project's agent, as before.
@@ -122,7 +123,11 @@ describe('every route on an agent id keeps to the caller\'s project', () => {
   it('A7. /output, /wait, /bootstrap and /health refuse another project\'s agent as unknown', async () => {
     for (const tail of ['output', 'wait?timeout=1', 'bootstrap', 'health']) {
       const url = `/api/agents/c/${tail}`;
-      expect(await call(url, { id: 'c' }, 'a'), url).toEqual({ body: { error: 'Agent not found' }, status: 404 });
+      const refused = await call(url, { id: 'c' }, 'a');
+      expect(refused.status, url).toBe(404);
+      expect(String(refused.body.error), url).toMatch(/^Agent not found/);
+      expect(refused, url).toEqual(await call(url.replace('/c/', '/nobody/'), { id: 'nobody' }, 'a'));
+      expect(JSON.stringify(refused), url).not.toMatch(/Cove|\/w\/cove/);
     }
     // Their own project's agent, and any for the owner's token.
     for (const tail of ['output', 'bootstrap', 'health']) {

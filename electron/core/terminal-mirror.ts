@@ -249,10 +249,26 @@ export function terminalSnapshot(pty: IPty | undefined): string | undefined {
 const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+always\s+deliver\b/;
 
 /**
+ * Whether the last rows of a screen end on the footer of one of Claude Code's dialogs: "Esc to cancel", and, since a
+ * version between 2.1.306 and 2.1.346, the same in small letters and another order: "tab to amend · esc to cancel" under
+ * a permission, "↑/↓ to navigate · enter to select · esc to cancel" under its own question, `esc to close` or `esc to go
+ * back` under its panels (measured on 2.1.346 and 2.1.347, 2026-12-16). In small letters, only beside another hint of
+ * the same footer: the words alone end the last row of a turn that runs on the Antigravity CLI ("esc to cancel", then
+ * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
+ * draft model must follow them. `footer` is those rows joined: in a narrow terminal claude cuts a footer between words.
+ */
+function claudeDialogFooter(footer: string): boolean {
+  return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer);
+}
+
+/**
  * True when the screen of `pty` ends on a dialog's footer: "Esc to cancel" in
- * one of its last three non-blank rows. Both dialogs measured with claude
+ * one of its last three non-blank rows, or the footer of the Antigravity CLI's
+ * pickers (AGY_PICKER_FOOTER), or one of its permission questions
+ * (agyDialogOnScreen). Both dialogs measured with claude
  * 2.1.280 end on it: "Enter to select · ↑/↓ to navigate · Esc to cancel" (an
- * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission); so do
+ * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission), and
+ * 2.1.347 writes them in small letters (claudeDialogFooter); so do
  * its pickers, which read keys the same way. A running turn ends on "esc to
  * interrupt", and the input box on its own footer, so a sentence in the
  * conversation above is never among those rows. Read from the cells, where a
@@ -270,15 +286,125 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * an orchestrator keeps the channel, and can.
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows) return false;
+  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || AGY_PICKER_FOOTER.test(row)) || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+}
+
+/** Those rows as one line, read from top to bottom. */
+function joined(rows: string[]): string {
+  return [...rows].reverse().join(' ');
+}
+
+/** The last three non-blank rows of the screen, bottom first. */
+function bottomRows(pty: IPty | undefined): string[] | undefined {
   const mirror = pty && mirrors.get(pty);
-  if (!mirror) return false;
+  if (!mirror) return undefined;
   const buffer = mirror.term.buffer.active;
   const rows: string[] = [];
   for (let y = buffer.viewportY + mirror.term.rows - 1; y >= buffer.viewportY && rows.length < 3; y--) {
     const text = buffer.getLine(y)?.translateToString(true).trim() ?? '';
     if (text) rows.push(text);
   }
-  return rows.some(row => /\bEsc\s+to\s+cancel\b/.test(row) || HELD_PEER_MESSAGE.test(row)) || codexDialogOnScreen(pty) !== undefined;
+  return rows;
+}
+
+/**
+ * True when the screen ends on AskUserQuestion's own dialog, and on no other: its footer "Enter to select · ↑/↓ to
+ * navigate · Esc to cancel" in one of the last three non-blank rows, with no permission's "Tab to amend" and no
+ * held-message dialog among them. What binds the owner's answer to that question (services/owner-answers.ts, the
+ * Audit's M1 on #884): dialogOnScreen says a dialog shows, this says which.
+ */
+export function askQuestionOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows) return false;
+  const footer = joined(rows);
+  if (/\btab\s+to\s+amend\b/i.test(footer) || rows.some(row => HELD_PEER_MESSAGE.test(row))) return false;
+  return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
+}
+
+/** The text of the screen as shown now, its visible rows only, or undefined for a terminal with no mirror. */
+export function screenText(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror) return undefined;
+  const buffer = mirror.term.buffer.active;
+  const rows: string[] = [];
+  for (let y = buffer.viewportY; y < buffer.viewportY + mirror.term.rows; y++) rows.push(buffer.getLine(y)?.translateToString(true) ?? '');
+  return rows.join('\n');
+}
+
+/**
+ * The footer of the Antigravity CLI's pickers (agy 1.5.27, measured): `↑/↓ Navigate · enter Select` under its sign-in
+ * picker, where an Enter picks Google OAuth, `enter Confirm` under its first-run colour scheme, and `enter Toggle` under
+ * its Terms of Service, where an Enter ticks or unticks the box that lets Google use the user's data. Each is the
+ * user's to answer: nothing Tars would type goes in while one is drawn. Its model and effort may follow on the same row.
+ */
+const AGY_PICKER_FOOTER = /^↑\/↓ Navigate · enter (?:Select|Confirm|Toggle)\b/;
+
+/** The footer under agy's permission questions: the same arrows as its pickers, and no `enter` named. */
+const AGY_QUESTION_FOOTER = /^↑\/↓ Navigate · (?!enter\b)/;
+/** One of their answers, the marked one first by default. */
+const AGY_ANSWER = /^(?:>\s*)?\d+\.\s/;
+
+/**
+ * The Antigravity CLI's permission question on the screen of `pty`, as one line (what it asks, and about what), or
+ * undefined. agy asks in normal mode before a file it creates and before a command, and fires no hook for it: the
+ * screen is where Tars sees it (services/agy-dialogs.ts), and where a writer must not type, since an Enter answers
+ * "Yes" (dialogOnScreen).
+ *
+ * Read by its shape, the one both questions measured on agy 1.5.32 have (2026-12-16, signed in): a title that ends on
+ * "?", numbered answers from "1. Yes" to a "No", a footer that starts `↑/↓ Navigate ·`, and `esc to cancel` under it as
+ * the last row but for its own end. A turn that runs ends on that last row too, with its field above and not the footer.
+ * Above the title, under a rule: the file, with how many lines change, or "Requesting permission for:" and the command.
+ * A row the terminal wrapped is read with the next one, as codex's is.
+ */
+export function agyDialogOnScreen(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror) return undefined;
+  const rows = screenLines(mirror.term).map(line => line.trim());
+  while (rows.length > 0 && !rows[rows.length - 1]) rows.pop();
+  // The last row, which a narrow terminal may leave its model on a row of its own under.
+  const cancel = lastRow(rows, row => /^esc to cancel\b/.test(row));
+  if (cancel < 0 || rows.length - cancel > 2) return undefined;
+  let at = cancel - 1;
+  while (at >= 0 && !rows[at]) at--;
+  // The footer, which agy may lay out over two rows itself.
+  if (at >= 1 && !AGY_QUESTION_FOOTER.test(rows[at]) && AGY_QUESTION_FOOTER.test(rows[at - 1])) at--;
+  if (at < 0 || !AGY_QUESTION_FOOTER.test(rows[at])) return undefined;
+  do at--; while (at >= 0 && !rows[at]);
+  const last = at;
+  while (at >= 0 && rows[at] && !/^(?:>\s*)?1\.\s/.test(rows[at])) at--;
+  const answers = rows.slice(Math.max(at, 0), last + 1).filter(row => AGY_ANSWER.test(row)).map(row => row.replace(AGY_ANSWER, ''));
+  if (at < 1 || !/^Yes\b/.test(answers[0] ?? '') || !answers.some(answer => /^No\b/.test(answer))) return undefined;
+  const title = rows[at - 1];
+  if (!/\?$/.test(title)) return undefined;
+  const above = rows.slice(0, at - 1);
+  const rule = lastRow(above, row => /^─{10,}$/.test(row));
+  const first = rule < 0 ? -1 : above.findIndex((row, i) => i > rule && !!row);
+  // A command agy laid out over several rows itself is read to the blank row that ends it.
+  const end = above.indexOf('', first);
+  const subject = first < 0 ? ''
+    : above[first] === 'Requesting permission for:' ? above.slice(first + 1, end < 0 ? undefined : end).join(' ')
+      : above[first].replace(/\s+[+-]\d+(?:\s+[+-]\d+)?$/, '');
+  return subject ? `${title} ${subject}` : title;
+}
+
+function lastRow(rows: string[], is: (row: string) => boolean): number {
+  for (let i = rows.length - 1; i >= 0; i--) if (is(rows[i])) return i;
+  return -1;
+}
+
+/** The screen's rows, a row the terminal wrapped onto the next joined to it. */
+function screenLines(term: Terminal): string[] {
+  const buffer = term.buffer.active;
+  const lines: string[] = [];
+  for (let y = buffer.viewportY; y < buffer.viewportY + term.rows; y++) {
+    const line = buffer.getLine(y);
+    const text = line?.translateToString(false) ?? '';
+    if (line?.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  return lines;
 }
 
 /**

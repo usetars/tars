@@ -21,6 +21,9 @@ import * as os from 'node:os';
  * 4. (2026-11-27) The dialog in which claude 2.1.332 holds another session's
  *    message, in bypass, is typed into: it ends on no "Esc to cancel", and an
  *    Enter denies or delivers the message. Nor its words said in conversation.
+ * 5. (2.1.0) The footers' letters change from a version to the next, and no dialog is seen any more. Nor the other way
+ *    round: a turn that runs, whose last row says nearly the same words on two other CLIs, is taken for a dialog, and
+ *    what the person types in the field meanwhile is followed by nobody.
  * The screen is only ever a reason to hold, never a reason to type: a dialog
  * whose hook said so stays a dialog whatever the screen shows.
  */
@@ -56,7 +59,7 @@ vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
 
-import { attachTerminalMirror, dialogOnScreen } from '../../../electron/core/terminal-mirror';
+import { askQuestionOnScreen, attachTerminalMirror, dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { ptyProcesses, writeProgrammaticInput, resetTerminalInput } from '../../../electron/core/pty-manager';
@@ -89,6 +92,34 @@ describe('a dialog on the screen', () => {
 
   it('2. is seen when the footer is drawn with cursor moves instead of spaces', () => {
     expect(dialogOnScreen(mirrored(['Do you want to proceed?', '❯ 1. Yes', ' Esc\x1b[1Cto\x1b[1Ccancel\x1b[3C·\x1b[1CTab\x1b[1Cto\x1b[1Camend']))).toBe(true);
+  });
+
+  // 2.1.0: the last rows the real Claude Code draws, on the test VM (2026-12-16). 2.1.346 and 2.1.347 write them in
+  // small letters and another order than 2.1.306 did. Read with their capital alone, a dialog was seen only once its
+  // hook had come, and a message typed meanwhile answered it.
+  it.each([
+    ['2.1.306', 'a command or a file', ['3. Yes, and switch to auto mode', '4. No', 'Esc to cancel · Tab to amend'], false],
+    ['2.1.306', 'a question of its own', ['4. Chat about this', 'Enter to select · ↑/↓ to navigate · Esc to cancel'], true],
+    ['2.1.306', 'its model picker', ['◐ Medium effort (default) ←/→ to adjust', 'Enter to set as default · s to use this session only · Esc to cancel'], false],
+    ['2.1.347', 'a command or a file', ['3. Yes, and switch to auto mode', '4. No', 'tab to amend · esc to cancel'], false],
+    ['2.1.347', 'a question of its own', ['3. Type something else', '↑/↓ to navigate · enter to select · esc to cancel'], true],
+    ['2.1.347', 'the warning of its bypass mode', ['❯ No, exit', '  Yes, I accept', 'enter to confirm · esc to cancel'], false],
+    ['2.1.347', 'its model picker', ['◐ Medium effort (default) ←/→ to adjust', '↑/↓ to navigate · s to use this session only · enter to save · esc to cancel'], false],
+    ['2.1.347', 'its model picker, 58 columns wide', ['◐ Medium effort (default) ←/→ to adjust', 's to use this session only · enter to save · esc to', 'cancel'], false],
+    ['2.1.347', 'its question, its footer cut by a narrow terminal', ['3. Type something else', '↑/↓ to navigate · enter to', 'select · esc to cancel'], true],
+    ['2.1.347', 'its permissions panel', ['❯ Add a new rule…', '↓ to navigate · ←/→ to switch · / to search · esc to close'], false],
+    ['2.1.347', 'its config panel', ['↓ 12 more', '↓ to navigate · ↑ to switch tabs · esc to go back'], false],
+  ])('5. on Claude Code %s, %s is seen, and its own question alone is taken for one', (_version, _what, rows, question) => {
+    expect(dialogOnScreen(mirrored(rows))).toBe(true);
+    expect(askQuestionOnScreen(mirrored(rows))).toBe(question);
+  });
+
+  it.each([
+    ['Claude Code', '  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt'],
+    ['the Antigravity CLI', `esc to cancel${' '.repeat(60)}Gemini 4 Hydrogen · low`],
+    ['Qwen Code', '⠋ Working on it (esc to cancel, 4s)'],
+  ])('3. 5. is not seen in a turn that runs on %s, where a person types into the field', (_cli, last) => {
+    expect(dialogOnScreen(mirrored(['● Working', '', '> ', last]))).toBe(false);
   });
 
   // Claude Code 2.1.332 holds a post from another session behind a dialog of its own in bypass (cli-inbound-channels
@@ -124,7 +155,7 @@ describe('a dialog on the screen', () => {
     ]))).toBe(false);
   });
 
-  it('1. holds a message for an agent whose screen shows a dialog its hook has not reported yet', () => {
+  it.each(['Enter to select · ↑/↓ to navigate · Esc to cancel', '↑/↓ to navigate · enter to select · esc to cancel', 'tab to amend · esc to cancel'])('1. 5. holds a message for an agent whose screen shows a dialog its hook has not reported yet: %s', (footer) => {
     wireDialogProbe();
     const terminal = spawnAgentPty({
       binaryName: 'claude', shell: '/bin/bash', args: ['-l'], cwd: os.tmpdir(), cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: 'racer' },
@@ -134,7 +165,7 @@ describe('a dialog on the screen', () => {
       id: 'racer', name: 'Racer', status: 'running', provider: 'claude', projectPath: os.tmpdir(), skills: [], output: [],
       lastActivity: new Date().toISOString(), ptyId: 'pty-racer',
     } as AgentStatus);
-    spawns.at(-1)!.emit(screen(['Delete the build folder?', '❯ 1. Yes, delete it', 'Enter to select · ↑/↓ to navigate · Esc to cancel']));
+    spawns.at(-1)!.emit(screen(['Delete the build folder?', '❯ 1. Yes, delete it', footer]));
 
     const outcome = writeProgrammaticInput(terminal, 'a room post', true, { agentId: 'racer', from: 'JeanBrasse' });
 

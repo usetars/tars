@@ -38,6 +38,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    M2) qwen puts the cut prompt back into the empty field, as the stand-in does: the next task goes in alone;
  * 10. (M2) a message the user typed during a turn, which qwen queued and moves back into the field on Esc: the next
  *    task waits, never typed after the user's words, and goes in once the user has cleared the field.
+ * 11. (QA, 16/12, on the real 0.25.2) its turn over, qwen uses tools by itself (its automatic memory) and sends no
+ *    Stop: qw stays at rest, and the next task goes in. Its settings file turns that memory off.
  * The stand-in's field is qwen's, as its code reads (0.25.2): keys and pastes into it, a backspace out, Ctrl+C
  * clearing it, an Enter during a turn queueing it, and on Esc the queue back into the field, else the cut prompt.
  * Tars's MCP servers are the entry a packaged Tars registers for Qwen Code (~/.tars/qwen-code/mcp-servers.json),
@@ -129,6 +131,8 @@ async function turn(prompt) {
     usageMetadata: { promptTokenCount: 20000, candidatesTokenCount: 400, thoughtsTokenCount: 100, cachedContentTokenCount: 18000, totalTokenCount: 20500 } });
   hook('Stop', { stop_hook_active: false, last_assistant_message: answer, prompt_id: crypto.randomUUID() });
   hook('Notification', { notification_type: 'idle_prompt', message: 'Qwen Code is waiting for your input', title: 'Qwen Code' });
+  // Tools of its own after the turn, as its automatic memory uses them: their hook, and no Stop.
+  if (task === 'TASK-BACKGROUND') setTimeout(() => { for (const tool of ['glob', 'read_file', 'read_file']) hook('PostToolUse', { tool_name: tool, tool_input: {}, tool_response: {} }); }, 2000);
 }
 hook('SessionStart', { source: resume ? 'resume' : 'startup', model: flag('-m'), permission_mode: flag('--approval-mode') });
 process.stdout.write('qwen stand-in ready\n');
@@ -341,6 +345,7 @@ for (const newInterface of [false, true]) {
       expect.soft(Object.keys(s.mcpServers ?? {})).toContain('claude-mgr-orchestrator');
       expect.soft(s.model).toEqual({ reasoningEffort: 'high' });
       expect.soft(s.general).toEqual({ enableAutoUpdate: false });
+      expect.soft((s as { memory?: unknown }).memory).toEqual({ enableManagedAutoMemory: false, enableManagedAutoDream: false });
       expect.soft(JSON.stringify(s)).not.toMatch(new RegExp(`${KEY}|TOKEN`));
       // 8. The administrator's controls, in the slot qwen gives them.
       expect.soft(s.permissions, 'the administrator\'s denylist').toEqual(ADMIN.permissions);
@@ -365,6 +370,17 @@ for (const newInterface of [false, true]) {
       const permAnswer = await perm;
       keep({ permAnswer });
       expect.soft(permAnswer.text).toContain('answer for TASK-PERM');
+
+      // 11. Tools of its own once its turn is over: it stays at rest, and the next task reaches it.
+      const toolsUsed = () => records().filter((r) => r.hook === 'PostToolUse').length;
+      const background = await lead.call('delegate_task', { id: 'qw', prompt: 'TASK-BACKGROUND read the notes again', timeoutSeconds: 120 });
+      await expect.poll(toolsUsed, { timeout: 30_000 }).toBe(3);
+      const rest = await qwNow();
+      const next = await lead.call('delegate_task', { id: 'qw', prompt: 'TASK-NEXT and the index', timeoutSeconds: 30 });
+      keep({ background, rest, next });
+      expect.soft(background.text).toContain('answer for TASK-BACKGROUND');
+      expect.soft(rest.status, 'a tool of its own put it back to work').not.toBe('running');
+      expect.soft(next.text).toContain('answer for TASK-NEXT');
 
       // 9. Esc in a turn: the task ends interrupted, and the next one goes in at once.
       const long = lead.call('delegate_task', { id: 'qw', prompt: 'TASK-LONG write a very long report', timeoutSeconds: 120 });

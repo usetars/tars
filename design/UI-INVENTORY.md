@@ -4,7 +4,7 @@ Every surface the app can render today. A frame must exist for each line here;
 `npm run e2e:guard` checks the routed ones are covered by the visual suite too.
 
 The frames live in two Pencil documents, and the second is a fork of the first
-rather than a companion to it. `design/tars-redesign.pen` holds 363 root frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures and the library sheet uses the tokens, so each has its light version.
+rather than a companion to it. `design/tars-redesign.pen` holds 365 root frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
 `design/chat-design.pen` holds 72 of those, the other two hundred and eighty-seven being newer than the
 fork; the two panel history frames this document dropped with the history view;
 and the eleven frames of the Chat
@@ -98,7 +98,7 @@ it off (JeanBrasse, 12/10). Off, the app draws exactly as before. On:
 | Surface | Frames |
 |---|---|
 | The new shell: main menu (Chat, Projects, then Dashboard, Kanban and Schedules), New chat, the fixed first entry Tars, all projects (today's room, /chat), the chat list, More at the foot | `tars-redesign.pen`: Shell · chats · empty, Shell · chats · list, a chat open |
-| More open: Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
+| More open: Agents, Review, Logs, Vault, Extensions, Usage, Traces, Resources, Brain, Settings, What's New | `tars-redesign.pen`: Shell · chats · More open |
 | A page of More, opened as a card above the app, over a scrim, the page under it not moving | `tars-redesign.pen`: Shell · chats · Settings card |
 | Tars, all projects: the current Chat page, unchanged, in the new shell | `chat-redesign-a.pen`: Chat · chats · Tars, all projects |
 | The chat list, read from the chats' records (#361): Pinned, Active, Working, Snoozed and Settled, the last two folded; each row with its title, project and number, and its runner's state; the project filter; "No chats yet" before a project has an orchestrator | `tars-redesign.pen`: Shell · chats · list, a chat open, Shell · chats · empty |
@@ -128,13 +128,13 @@ shows: Chats · shell · notes, Chats · the list from the records · notes, Cha
 page from the transcripts · notes, and Chats · chat page · notes, which also says how
 the room relates to the chats and what follows the Backend's v2.2.
 
-## Pages (18)
+## Pages (19)
 
 | Route | Name | Frame |
 |---|---|---|
-| `/` | Dashboard (terminal grid) | Dashboard · dark, Dashboard · light, Panel header · fullscreen, Agent error · reason, Message waiting · notice, Agent stopped · who and why, Agent asleep · and how it wakes, Permission asked of Tars (each with its light copy); the orchestrator layout: Dashboard · orchestrator layout · 2 agents, · 3 agents, · 6 agents, · 7 agents, the column scrolled, · equal grid, · narrowest window, · new interface, · a board with no orchestrator (6 agents, equal grid and new interface each with its light copy), and its rules in · notes; since 2.0.5: Checkpoint (2.0.5) · the line in the Dashboard terminal header (and its light copy), Dashboard header (2.0.5) · start, wake and stop in the ··· menu (and its light copy), Blocked (2.0.5) · an agent blocked, its reason (and its light copy), and Dashboard (2.0.5) · twelve agents, three columns, scrolled (and its light copy); since 2.0.6, an agent that cannot start for lack of a terminal, its pane's line main's sentence: Agent cannot start · no terminal left (2.0.6) (and its light copy); since 2.0.7, in the classic shell with no project that has an agent, the first run in place of the empty grid: First run (2.0.7) · states (and its light copy) |
+| `/` | Dashboard (terminal grid) | Dashboard · dark, Dashboard · light, Panel header · fullscreen, Agent error · reason, Message waiting · notice, Agent stopped · who and why, Agent asleep · and how it wakes, Permission asked of Tars (each with its light copy); the orchestrator layout: Dashboard · orchestrator layout · 2 agents, · 3 agents, · 6 agents, · 7 agents, the column scrolled, · equal grid, · narrowest window, · new interface, · a board with no orchestrator (6 agents, equal grid and new interface each with its light copy), and its rules in · notes; since 2.0.5: Checkpoint (2.0.5) · the line in the Dashboard terminal header (and its light copy), Dashboard header (2.0.5) · start, wake and stop in the ··· menu (and its light copy), Blocked (2.0.5) · an agent blocked, its reason (and its light copy), and Dashboard (2.0.5) · twelve agents, three columns, scrolled (and its light copy); since 2.0.6, an agent that cannot start for lack of a terminal, its pane's line main's sentence: Agent cannot start · no terminal left (2.0.6) (and its light copy); since 2.0.7, in the classic shell with no project that has an agent, the first run in place of the empty grid: First run (2.0.7) · states (and its light copy); since 2.1.0, the first run's setup as one list applied at deploy, its team in one click: First run (2.1.0), First run (2.1.0) · states (each with its light copy) |
 | `/chat` | Chat (Hermes overseer + one room per project) | Chat · Overseer (`tars-redesign.pen`). The room, all eleven in `chat-design.pen`: Chat · Hermes · with rooms, Chat · Room · agents at work, Chat · Room · you step in, Chat · Room · limit reached, Chat · Room · all stopped, Chat · Room · no agents, Chat · Room · add an agent, Chat · Room · stop an agent, Chat · Room · edit an agent, Chat · Room · the rows a room is made of, Chat · Room · at rest or stopped. The redesign, in `chat-redesign-a.pen`, which the page implements since #165: Chat · A · Room · agents at work, · at rest, · one agent busy, · one agent stopped, · everyone stopped, · an agent errors, · a long thread, scrolled up, · delivery states, · team folded, · members join and leave, · nothing said yet, how it runs open, · no agents yet, · the bus does not answer; Chat · A · Hermes, · answering, · paused, a write sent, · not connected, · nothing said yet; Chat · A · first run, nothing to watch; the sheets Chat · A · Team rows · states, · Thread rows · states, · Hermes · states, · Composer · states and · Room head · states (a long path, a long name); each with its `· light`; A · notes and A · every state · notes |
-| `/chats` | Chats (the new shell's chats page: the chat open, on its conversation, or a new chat on its first message, or a new chat's record, read from the chats' records) | Shell · chats · list, a chat open, Shell · chats · new chat, its record, Shell · chats · empty (`tars-redesign.pen`), Chat · chats · from its transcripts, working, Chat · chats · from its transcripts, waiting on you, Chat · chats · a new chat, its first message, Chat · chats · the composer, sending, Chat · chats · every slot working (`chat-redesign-a.pen`), each with its light copy; since 2.0.7, with no project that has an agent, the first run: sign in to Claude, add a project folder, deploy its team and give the orchestrator its first task: First run (2.0.7), First run (2.0.7) · states (each with its light copy) |
+| `/chats` | Chats (the new shell's chats page: the chat open, on its conversation, or a new chat on its first message, or a new chat's record, read from the chats' records) | Shell · chats · list, a chat open, Shell · chats · new chat, its record, Shell · chats · empty (`tars-redesign.pen`), Chat · chats · from its transcripts, working, Chat · chats · from its transcripts, waiting on you, Chat · chats · a new chat, its first message, Chat · chats · the composer, sending, Chat · chats · every slot working (`chat-redesign-a.pen`), each with its light copy; since 2.0.7, with no project that has an agent, the first run: sign in to Claude, add a project folder, deploy its team and give the orchestrator its first task: First run (2.0.7), First run (2.0.7) · states (each with its light copy); since 2.1.0, the folder's setup as one list, every line ticked and written when the team is deployed, GitHub from Tars, no Sign in while Claude is checked, the team in one click: First run (2.1.0), First run (2.1.0) · states (each with its light copy) |
 | `/project` | A project's page (the new shell's, under Projects; `?path=` names the project) | Shell · chats · project page, from the records (and its light copy) |
 | `/agents` | Agents | Agents · dark (every project, grouped), Agents · one project, Agents · project picker open, Agent error · reason, Agent stopped · who and why, Agent asleep · and how it wakes (each with its light copy), Permission asked of Tars (an agent's card, and its window; and its light copy), Agents · an agent deleted, what stays and where (its worktree kept, why and where, and its work on a wip/ branch, above the grid until ok; and its light copy); since 2.0.6, the card of an agent that cannot start for lack of a terminal, or asleep with its wake refused, saying main's sentence: Agent cannot start · no terminal left (2.0.6) (and its light copy) |
 | `/kanban` | Kanban | Kanban · dark; since 2.0.7, with no Hermes gateway set up, what the board is and how to get it: First run (2.0.7) · states (its row `kanban without hermes`, and its light copy) |
@@ -145,6 +145,7 @@ the room relates to the chats and what follows the Backend's v2.2.
 | `/projects` | Projects | Projects · dark, Agent stopped · who and why (a stopped agent's row), Agent asleep · and how it wakes (an asleep agent's row); since 2.0.7, a project's panel offers its CI and CLAUDE.md and one permission level for its team, and opens on a project once added: First run (2.0.7) · states, its rows `what a project is offered`, `after yes, and what is not offered`, `see it` and `a project's panel, its team there` (and its light copy) |
 | `/skills` | Extensions (Skills + Plugins) | Extensions · Skills, Extensions · Plugins |
 | `/usage` | Usage | Usage · dark, Usage · light, Usage · daily messages, Usage · last 24 hours, Usage · limits per account, Usage · cost per task, Usage · cost per agent, Usage · pages (five rows a card, states, narrowest window; notes), Usage · cards while they read (each with its light copy; the agent table's headers, figures highest first, words A to Z, and focused, are its col header states) |
+| `/traces` | Traces (the sessions recorded for agents on an inference endpoint that allows it, a session's turns and requests, storage and the reader token, who may be traced, the upload to a back-office: its address, the notice and consent, a session previewed scrubbed, the upload's state, deleting everything sent; ?view= names the view, ?session= a session) | Traces · sessions, · a session's turns, · storage and reader access, · who may be traced, · upload (each with its light copy), · states, · who may be traced · states, · upload · states (each with its light copy); a back-office that no longer knows this Tars, and a deletion in progress: Traces · upload · forgotten, and a deletion in progress (and its light copy); the back-office address before its settings are read and after a save that failed: Traces · upload · the address while settings load, and a save that failed (and its light copy) |
 | `/resources` | Resources (this computer: the heavy-run slot and its queue, what each agent and project holds, the disk janitor; ?view= names the view) | Resources (2.0.5) · heavy runs, · agents and projects, · disk (each with its light copy and at the narrowest window), · heavy runs · states, · agents and projects · states, · disk · states (each with its light copy), · notes; since 2.0.6, the machine's terminals as a fifth figure of Heavy runs, in main's words: Resources (2.0.6) · heavy runs, terminals left (its light copy, the narrowest window), · terminals left · states (and its light copy) |
 | `/memory` | Brain (Projects / Agents / Backends) | Brain · Projects, Brain · Agents, Brain · Backends; a project's row naming the older copy of its memory: Brain · Projects · a row with an older copy · states (and its light copy); fifty agents and a thousand memory files fitted to the canvas, a project's memory one box, with the zoom controls: Brain · Agents · fifty agents, fitted; a project opened, the list of its memory files and one of them open: Brain · Agents · a project's memory files, Brain · Agents · a project's memory file, open (panel); since 2.0.6, a project's MEMORY.md close to or past what Claude Code reads, in guard.notice's words on its row and above the file: Brain · Projects · MEMORY.md past what Claude Code reads (2.0.6) · states (and its light copy) |
 | `/whats-new` | What's new | What's new · dark |
@@ -165,16 +166,26 @@ does not read this table.
 Each frame has its `· light` copy below it. Usage · activity · notes says what each
 part shows and what the Backend would provide.
 
-## Settings (6 groups, 20 sections)
+## Settings (6 groups, 21 sections)
 
 | Group | Sections |
 |---|---|
 | General | Preferences (with the New interface switch last, off by default: Settings · Preferences, and with the row on Settings · Preferences · new interface on, each with its light copy; the last error report beside the Send error reports switch: Settings · Preferences · error reports, the last report, and its light copy), Terminal, Notifications, System (with the disk and the folders no agent owns: Settings · System · folders no agent owns, and its states, each with its light copy); Preferences' Keep this computer awake row since 2.0.5: Keep awake (2.0.5) · Settings, General, Preferences (its light copy, the narrowest window), · states (and its light copy) |
-| AI & Providers | Providers (an API key set, replaced or cleared, never shown: Secrets · Settings, Providers, an API key, and its light copy), Claude accounts, CLI Paths (what Tars found as it opens, the detection Providers reads too: Secrets · CLIs, one detection, and its light copy), Permissions |
+| AI & Providers | Inference endpoints (OpenAI-compatible servers an open harness runs on: a key never shown back, an endpoint an agent added or changed waiting for approval, the hold while one is busy, session headers off by default, Never record closed models on by default: Settings · Inference endpoints and · states, each with its light copy; plain http, unencrypted, allowed by the owner, a key to set again after an agent moved the address, and a back-office that takes no new installs: Inference endpoints and upload · plain http, a moved address, a closed back-office, and its light copy), Providers (an API key set, replaced or cleared, never shown: Secrets · Settings, Providers, an API key, and its light copy), Claude accounts, CLI Paths (what Tars found as it opens, the detection Providers reads too: Secrets · CLIs, one detection, and its light copy), Permissions |
 | Hermes | Connection (+ link out to Schedules): Settings · Connection, its Incoming webhooks row pointing to Gateways; its token set and replaced, never shown: Secrets · Settings, Hermes connection (and its light copy). Its Telegram through Hermes switch moves to Relay, drawn for 2.0.4 (listed at the end). Gateways, every Hermes that hands Tars work, its two addresses, its secret shown and copied by Tars only, added, replaced and removed asking once, and the projects it may reach: Gateways · Settings, Hermes (its light copy, the narrowest window), · states (and its light copy), · notes for the Backend |
 | Integrations | Telegram, Slack, Discord, X (Twitter), Google Workspace; Telegram since 2.0.5, Tars's own bot gone: Telegram goes through Hermes, its one action leading to Settings, Hermes, nothing to type, test or switch, and, when Tars found the old bot's token, the line saying to revoke it with BotFather: Settings · Telegram · Telegram through Hermes (and its light copy); every key and token of the other sections set, replaced or cleared, never shown: Secrets · states (Slack's bot token for the pattern, and its light copy), Secrets · notes for the Backend. The frames that drew the bot itself, Settings · Telegram and Secrets · Settings, Telegram (its light copy, the narrowest window), left the document with it in 2.0.5 |
 | Extensions | Skills & Plugins, Custom MCP, Tasmania |
 | Workspace | Git, Memory Backends |
+
+Inference endpoints lists the OpenAI-compatible servers an open harness (Codex,
+Pi, Qwen Code, opencode) can run on, through Tars, which keeps the key. New agent
+and Edit agent then offer RUNS ON its own account or an endpoint, the endpoint's
+model, and Record traces, offered only when the endpoint allows traces, the
+project records traces (its Projects panel) and the harness and model are among
+the owner's pairs; otherwise the line says why. Frames: Overlay · New agent · on
+an endpoint, Overlay · Edit agent · on an endpoint, Overlay · New agent · on an
+endpoint · states, Projects · a project · Record traces for this project (and
+their light copies).
 
 Claude accounts is off until turned on. On, it lists up to five Claude
 subscriptions, each with its 5 h and weekly use, and the two thresholds that
@@ -256,6 +267,18 @@ Agent · Claude account (and their light copies).
 - The panel's `session` label and its fullscreen button (the arrows, turned inward in fullscreen), in the terminal panel header
 - Project tab bar (dashboard)
 - Toggle, StatusBadge/StatusDot, Field (label/input/select/textarea), Button
+- The application menu, Tars's own since 2.1.0, on macOS only: Tars (About Tars, Settings… on Cmd+comma, Services,
+  Hide Tars, Hide Others, Show All, Quit Tars), Edit, View, Window and Help, with no Reload nor Developer Tools in a
+  published build; no menu on Windows and Linux, in any build. Frame: App menu · macOS (2.1.0). The system draws it:
+  `e2e/app-menu.spec.ts` reads its items rather than a picture
+
+## The window's own page
+
+- Its page did not load (2.1.0): the mark, "Tars could not open its window.", the address and Chromium's error on one
+  line, and Reload, in place of a blank window. Frame: Window · its page did not load (2.1.0), dark only (the window's
+  theme is the renderer's, out of reach when the renderer is what failed). Not a route: a data: page the main process
+  loads (`electron/core/load-failure.ts`), so `e2e/surfaces.mjs` cannot open it; `e2e/window-load-failure.spec.ts`
+  makes a test build's page fail and photographs it
 
 ## Terminal panel
 
@@ -351,3 +374,29 @@ For 2.0.6 (the terminals, the agent that cannot start and the MEMORY.md notice a
 - What the window shows of a note, the waiting digest, both zones and the owner's words: nothing new, said in Messages
   (2.0.6) · a note, the waiting digest, both zones · what the window shows (and its light copy). PR 561 gives the window
   no mark of a note, which never goes through a Chat room.
+
+For the load window (C3 of the trace work, 27/11; new interface only, the engine is the Backend's; drawn first in PR 672, built
+by #896, frames brought into this document on 14/12). **Not in 2.1.0**: there is no Load window page (JeanBrasse's
+decision of 01/12). Nothing in the window leads to it or shows it, in any state: no entry in More, no row in the sidebar,
+no Load agents card on a project's page (its load agents are in the team), and its address goes to the Dashboard. Its
+code and these frames stay, without a way in, until they go:
+- Where it shows: a 32 px row above More in the sidebar, from any page, while a window waits for the owner or runs;
+  it opens the window as a card: Shell · Load window · a window waits,
+  in the sidebar (and its light copy).
+- The approval, the only place a window is approved (a click of the owner; no agent, token or message can): Shell ·
+  Load window card · approval, · approval, refused lines, · approval, a private repo refused, · nothing to approve
+  (each with its light copy).
+- The approval when its pool moves or main refuses it: Shell · Load window card · approval, the pool written again,
+  · approval, shown again after a stale approval, · approval, an error at its foot (each with its light copy).
+- The window at work and after it: Shell · Load window card · running, · ended, · ended, no task started (each with its
+  light copy).
+- Shell · Load window · notes: where it shows and why, every state, and the four stop reasons (window end, the
+  switch, the disk floor, an error), each in its sentence.
+- Where the owner allows a project for load windows, the card's second view (a Window | Projects switch in its head,
+  on every Load window card frame): Shell · Load window card · projects (and its light copy), one project per state:
+  allowed (public), allowed by name (private), not allowed, no endpoint yet, refused because its traces are off. Each
+  sets the endpoint, the model and the harnesses its load agents use. The approval links each refused project there.
+  A folder that is not a git work tree, its row without controls: Shell · Load window card · projects, a folder that
+  is not a git work tree (and its light copy).
+- The load agents in the fleet: Shell · Load window · load agents on the project page (and its light copy), a Load
+  agents card under the team, each marked, with its endpoint and model, and the memory line.

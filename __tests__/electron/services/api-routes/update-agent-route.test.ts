@@ -38,6 +38,10 @@ import { EventEmitter } from 'events';
  *     executable file, a skill name, an empty name or one with ", task t-",
  *     plan on a provider without plan mode, a key provider without its key.
  * 12. A value of the wrong type reaches the record (skills as a string).
+ * 12d. An inference endpoint (native traces) is refused over the API, or taken unchecked: one that does not exist,
+ *     waits for the owner's approval, runs another harness than the agent's, or does not list the model; traces
+ *     that is not a boolean. A valid choice is not written, or is checked against the settings on disk rather than
+ *     those the app holds.
  * 12b. A folder handed besides the project (secondaryProjectPath) that is
  *     ~/.tars-private, inside it, or holds it (the home folder, the root) is
  *     taken, by update_agent or by create_agent: the agent would be handed
@@ -70,6 +74,12 @@ import { EventEmitter } from 'events';
  *        session in its terminal goes on under its old name and skills, its
  *        next session taking the new ones (the Audit's L2 on #480: it said
  *        "now", and "nothing it reads when it starts was changed").
+ *
+ * Gemini CLI takes no new agent (2.1.0, the owner's order of 2026-12-16), written before the code
+ * 17. create_agent makes one, or update_agent moves an agent of another provider to it; or the refusal does not say
+ *     why and what to use instead.
+ * 18. An agent already on it can no longer be changed, its own provider sent or not, or the change moves it off.
+ * 19. An unknown provider's refusal still names gemini among those to ask for.
  */
 
 const mockPtyProcess = { onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn() };
@@ -312,6 +322,36 @@ describe('who may change an agent', () => {
   });
 });
 
+describe('Gemini CLI takes no new agent', () => {
+  it('17. create_agent and update_agent refuse it, saying why and naming Antigravity, and write nothing', async () => {
+    const size = agents.size;
+    const before = recordOf('w2');
+    for (const { answer, status } of [await create({ projectPath: PROJECT, name: 'Made', provider: 'gemini' }), await update('w2', { provider: 'gemini' })]) {
+      expect(status).toBe(400);
+      expect(String(answer.error)).toMatch(/Gemini CLI/);
+      expect(String(answer.error)).toMatch(/18 June 2026/);
+      expect(String(answer.error)).toMatch(/Antigravity CLI/);
+    }
+    expect(agents.size).toBe(size);
+    expect(recordOf('w2')).toEqual(before);
+    expect(saveAgents).not.toHaveBeenCalled();
+  });
+
+  it('18. an agent already on it is changed as before, and stays on it', async () => {
+    agents.set('gem', agent({ id: 'gem', name: 'Gem', role: 'worker', provider: 'gemini', model: 'gemini-3-pro' }));
+    expect((await update('gem', { model: 'gemini-3-flash' })).status).toBe(200);
+    expect((await update('gem', { provider: 'gemini', effort: 'high' })).status).toBe(200);
+    expect(agents.get('gem')).toMatchObject({ provider: 'gemini', model: 'gemini-3-flash', effort: 'high' });
+  });
+
+  it('19. an unknown provider is answered with the ones to ask for, gemini not among them', async () => {
+    for (const { answer } of [await create({ projectPath: PROJECT, provider: 'nope' }), await update('w2', { provider: 'nope' })]) {
+      expect(String(answer.error)).toMatch(/\bantigravity\b/);
+      expect(String(answer.error)).not.toMatch(/\bgemini\b/);
+    }
+  });
+});
+
 describe('what may change', () => {
   it('7. refuses role and orchestratorMode: an orchestrator is made in the Agents page', async () => {
     for (const body of [{ role: 'orchestrator' }, { role: 'worker' }, { orchestratorMode: true }]) {
@@ -383,6 +423,43 @@ describe('what may change', () => {
       expect(status, JSON.stringify(body)).toBe(400);
       expect(recordOf('w2')).toEqual(before);
     }
+  });
+});
+
+describe('an inference endpoint over the API (native traces)', () => {
+  const EP = { id: 'ep-0a0b0c', name: 'Remote host', baseUrl: 'http://192.0.2.10:9000/v1', allowTraces: true, models: ['open-coder-1'], approved: true, approvedBaseUrl: 'http://192.0.2.10:9000/v1', holdMaxSeconds: 120 };
+
+  it('12d. refuses an endpoint that does not fit, or traces that is not a boolean, and writes nothing', async () => {
+    settings.inferenceEndpoints = [EP, { ...EP, id: 'ep-0d0e0f', approved: false }];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1' }));
+    const refused: Array<[Record<string, unknown>, RegExp]> = [
+      [{ endpointId: 'ep-ffffff' }, /no such endpoint/i],
+      [{ endpointId: 'ep-0d0e0f' }, /approve/],
+      [{ endpointId: EP.id, model: 'other-model' }, /does not list/],
+      [{ endpointId: 'not-an-id' }, /endpoint/i],
+      [{ traces: 'yes' }, /traces/],
+    ];
+    for (const [body, why] of refused) {
+      const before = recordOf('q');
+      const { answer, status } = await update('q', body);
+      expect(status, JSON.stringify(body)).toBe(400);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(why);
+      expect(recordOf('q'), JSON.stringify(body)).toEqual(before);
+    }
+    const { answer, status } = await update('w2', { endpointId: EP.id, model: 'open-coder-1' });
+    expect(status).toBe(400);
+    expect(String(answer.error)).toMatch(/codex, pi, qwen-code or opencode/);
+  });
+
+  it('12d. takes a valid endpoint and traces, checked against the settings the app holds', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1' }));
+    const { status, answer } = await update('q', { endpointId: EP.id, traces: true });
+    expect(status, JSON.stringify(answer)).toBe(200);
+    expect(agents.get('q')).toMatchObject({ endpointId: EP.id, traces: true });
+    const off = await update('q', { endpointId: null });
+    expect(off.status).toBe(200);
+    expect(agents.get('q')!.endpointId).toBeUndefined();
   });
 });
 

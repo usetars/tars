@@ -61,6 +61,7 @@ export function AgentOptionsBody(props: {
         { key: 'claude', label: 'Claude' },
         { key: 'codex', label: 'Codex' },
         { key: 'gemini', label: 'Gemini' },
+        { key: 'antigravity', label: 'Antigravity' },
         { key: 'grok', label: 'Grok' },
         { key: 'opencode', label: 'OpenCode' },
         { key: 'amp', label: 'Amp' },
@@ -140,7 +141,8 @@ export function AgentOptionsBody(props: {
             placeholder="default"
             options={[
               { value: '', label: 'default' },
-              ...detectedClis.map((cli) => ({ value: cli.path, label: cli.label, hint: cli.path })),
+              // Gemini CLI takes no new agent: its binary is listed for an agent already on it.
+              ...detectedClis.filter((cli) => cli.key !== 'gemini' || props.provider === 'gemini').map((cli) => ({ value: cli.path, label: cli.label, hint: cli.path })),
             ]}
             onChange={props.onCliPathChange}
           />
