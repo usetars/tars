@@ -67,11 +67,8 @@ export function piEventOfEntry(entry: unknown): PiEvent | null {
   return null;
 }
 
-/** The session folder of one pi agent, in Tars's data folder. */
-export function piSessionDir(dataDir: string, agentId: string): string {
-  if (!/^[A-Za-z0-9._-]+$/.test(agentId) || agentId === '.' || agentId === '..') throw new Error(`not an agent id: ${agentId}`);
-  return path.join(dataDir, 'pi', 'sessions', agentId);
-}
+/** The session folder of one pi agent, in Tars's data folder (providers/pi-session-file.ts, which the resume rule reads too). */
+export { piSessionDir } from '../providers/pi-session-file';
 
 export interface PiSessionWatchDeps {
   /** The agent's session folder (production: piSessionDir of the data folder). */

@@ -268,6 +268,16 @@ function mirrorClaudeJson(configDir: string, home: string, projectPath: string |
 }
 
 /**
+ * The folder's trust copied again from ~/.claude.json into an account's own .claude.json, with what else the launch
+ * mirrors (BAC-903, the Audit's M1 on #938): right before a claude is typed on that account, after Tars's own claude
+ * runs there (the sign-in check, the usage probe) may have written the file back as they read it. Nothing is written
+ * when it holds all of it already (updateSharedJsonSync).
+ */
+export function mirrorAccountTrust(configDir: string, home: string, projectPath: string): void {
+  mirrorClaudeJson(configDir, home, projectPath);
+}
+
+/**
  * The account folder, and its root, made when missing (owner-only) and
  * checked as Tars's own; nothing is written into it. Throws for anything that
  * is not ~/.claude-accounts/<id> or not Tars's own.

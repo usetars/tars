@@ -139,7 +139,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onUpdateLocalSet
         label="Obsidian"
         description={
           <>
-            Read and write your vault as a memory. Agents write into a Tars folder inside it, never into your own notes.{' '}
+            Read your vault as a memory. Agents read it; they do not write into it.{' '}
             <a href="https://obsidian.md" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">
               Docs
             </a>

@@ -13,6 +13,8 @@ import {
   monthToDateByProvider,
   recordsStart,
   spanLabel,
+  spendText,
+  unpricedThisMonth,
   usageHourRows,
   usageRows,
   usageWindow,
@@ -32,6 +34,9 @@ import type { SegmentedOption } from '@/components/ui';
  * read over it. Named by the window it selects rather than by its bars:
  * `daily` over a total read as the day's total.
  */
+/** Under a figure part or all of which has no known price (frame `Usage · a price not known`). */
+const NO_PRICE = 'a model has no price';
+
 const TIMEFRAMES: readonly SegmentedOption<Timeframe>[] = (['hourly', 'daily', 'weekly', 'monthly'] as const)
   .map(value => ({ value, label: TIMEFRAME_TEXT[value].control }));
 
@@ -57,7 +62,7 @@ function StatCard({
   reading?: boolean;
 }) {
   return (
-    <Panel>
+    <Panel data-stat={caption}>
       <PanelCaption>{caption}</PanelCaption>
       {reading ? (
         <div data-loading>
@@ -66,8 +71,8 @@ function StatCard({
         </div>
       ) : (
         <>
-          <p className="mt-2 font-serif text-[28px] leading-none text-foreground">{value}</p>
-          <p className={`mt-2 text-[11px] font-mono ${subClassName}`}>{sub}</p>
+          <p data-value className="mt-2 font-serif text-[28px] leading-none text-foreground">{value}</p>
+          <p data-sub className={`mt-2 text-[11px] font-mono ${subClassName}`}>{sub}</p>
         </>
       )}
     </Panel>
@@ -162,13 +167,15 @@ export default function UsagePage() {
   const days = data?.stats?.dailyModelTokens;
   const hours = data?.stats?.hourlyModelTokens;
   const providerByModel = data?.stats?.providerByModel;
+  // The models whose replies have no known price (PR 929): their cost is unknown, never $0.00 (BAC-906 line 9).
+  const unpricedModels = data?.stats?.unpricedModels;
   const hourly = timeframe === 'hourly';
-  const dayRows = useMemo(() => usageRows(days, ledger.daily, providerByModel), [days, ledger.daily, providerByModel]);
+  const dayRows = useMemo(() => usageRows(days, ledger.daily, providerByModel, unpricedModels), [days, ledger.daily, providerByModel, unpricedModels]);
   // The last 48 hours, of which the window keeps the current one and the 23
   // before it. Frame: `Usage · last 24 hours`.
   const hourRows = useMemo(
-    () => (hourly ? usageHourRows(hours, ledger.hourly, providerByModel) : []),
-    [hourly, hours, ledger.hourly, providerByModel],
+    () => (hourly ? usageHourRows(hours, ledger.hourly, providerByModel, unpricedModels) : []),
+    [hourly, hours, ledger.hourly, providerByModel, unpricedModels],
   );
   const rows = hourly ? hourRows : dayRows;
 
@@ -190,8 +197,9 @@ export default function UsagePage() {
   // "this month", and used to print everything the ledger had ever recorded.
   const providerSpend = useMemo(() => {
     const spend = monthToDateByProvider(dayRows, dayOf(todayKey));
+    const unpriced = unpricedThisMonth(dayRows, dayOf(todayKey));
     return [...new Set(ledger.daily.map(turn => turn.provider))]
-      .map(provider => ({ provider, costUSD: spend.get(provider) ?? 0 }))
+      .map(provider => ({ provider, costUSD: spend.get(provider) ?? 0, unpriced: unpriced.has(provider) }))
       .sort((a, b) => b.costUSD - a.costUSD);
   }, [dayRows, ledger.daily, todayKey]);
 
@@ -294,11 +302,11 @@ export default function UsagePage() {
         <StatCard
           caption="TOTAL COST"
           reading={reading}
-          value={fmtUsd(totals.cost)}
-          sub={overQuota > 0 ? `of which ~${fmtUsd(overQuota)} over quota` : spanLabel(period)}
+          value={spendText(totals.cost, totals.unpriced)}
+          sub={overQuota > 0 ? `of which ~${fmtUsd(overQuota)} over quota` : totals.unpriced ? NO_PRICE : spanLabel(period)}
           subClassName={overQuota > 0 ? 'text-danger' : 'text-muted-foreground'}
         />
-        <StatCard caption={text.latest} reading={reading} value={fmtUsd(latest.cost)} sub={latest.label} />
+        <StatCard caption={text.latest} reading={reading} value={spendText(latest.cost, latest.unpriced)} sub={latest.unpriced ? NO_PRICE : latest.label} />
         <StatCard
           caption="TOTAL TOKENS"
           reading={reading}
@@ -344,6 +352,7 @@ export default function UsagePage() {
                 return (
                   <div
                     key={totalsOf.provider}
+                    data-provider-row={totalsOf.provider}
                     className="flex items-center gap-3 h-8 px-1 hover:bg-secondary"
                   >
                     <div className="flex items-center gap-2 min-w-0 flex-1">
@@ -359,8 +368,8 @@ export default function UsagePage() {
                     <span className="text-[11px] font-mono tabular-nums text-muted-foreground w-12 text-right">
                       {fmtTokens(totalsOf.tokensOut)}
                     </span>
-                    <span className="text-[11px] font-mono tabular-nums text-status-running w-20 text-right">
-                      {totalsOf.cost > 0 ? fmtUsd(totalsOf.cost) : '-'}
+                    <span data-cell="cost" className={`text-[11px] font-mono tabular-nums w-20 text-right ${totalsOf.unpriced && totalsOf.cost === 0 ? 'text-muted-foreground' : 'text-status-running'}`}>
+                      {totalsOf.unpriced ? spendText(totalsOf.cost, true) : totalsOf.cost > 0 ? fmtUsd(totalsOf.cost) : '-'}
                     </span>
                   </div>
                 );
@@ -403,7 +412,7 @@ export default function UsagePage() {
                         <div className={`absolute ${hoverCardAnchor(i, bars.length)} bottom-full mb-1.5 z-20 pointer-events-none border border-border bg-secondary px-2.5 py-1.5 whitespace-nowrap`}>
                           <p className="font-mono text-[10px] text-muted-foreground">{item.label}</p>
                           <p className="font-mono text-xs font-medium text-foreground">
-                            {fmtUsd(item.cost)}
+                            {spendText(item.cost, item.unpriced)}
                           </p>
                         </div>
                       )}

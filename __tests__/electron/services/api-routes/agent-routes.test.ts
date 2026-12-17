@@ -51,6 +51,12 @@ vi.mock('../../../../electron/utils/path-builder', () => ({
 // as darwin or linux on every host (below), and a Windows host's own disk has
 // C:\ paths and no execute bit.
 const cliDisk = vi.hoisted(() => new Map<string, PosixEntry>());
+// The CLIs Tars detected (handlers/cli-paths-handlers.ts): what a cliPath sent over the API may name, with Settings'.
+const detected = vi.hoisted(() => ({ paths: {} as Record<string, string> }));
+vi.mock('../../../../electron/handlers/cli-paths-handlers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  detectCLIPathsCached: vi.fn(async () => detected.paths),
+}));
 vi.mock('fs', async (importOriginal) => (await import('../../platform/posix-fake-disk')).onPosixDisk(await importOriginal<typeof import('fs')>(), cliDisk));
 
 import * as pty from 'node-pty';
@@ -140,6 +146,7 @@ function makeReq(overrides: Partial<RouteRequest> = {}): RouteRequest {
 let ctx: RouteContext;
 
 beforeEach(() => {
+  detected.paths = {};
   // A launch marked by one test holds the agent in the next (core/agent-launch.ts).
   resetLaunches();
   agents.clear();
@@ -299,6 +306,9 @@ describe('agent-routes', () => {
    * 4. A cliPath that is not absolute, does not exist, is a folder or is not executable is kept, and the
    *    launch fails later with no reason; or an absolute executable file is refused.
    * 5. A permission mode outside plan, normal, auto and bypass is kept.
+   * 7. (the owner's decision of 17/12, audit-857 M1, before its code) A cliPath to any executable file is taken: an
+   *    agent can make another that runs any program. Only a CLI Tars knows for the provider is (Settings', or the one
+   *    it detected), with a 403 that says where the user sets another (cli_path_not_known).
    */
   describe('POST /api/agents: any provider and any CLI (2.0.2)', () => {
     const create = async (body: Record<string, unknown>) => {
@@ -344,9 +354,27 @@ describe('agent-routes', () => {
         expect(status, cliPath).toBe(400);
         expect(answer.error, cliPath).toMatch(why);
       }
+      detected.paths = { codex: exe };
       const [made, status] = await create({ provider: 'codex', cliPath: exe });
       expect(status).toBeUndefined();
       expect(made.agent.cliPath).toBe(exe);
+    });
+
+    it('7. refuses a cliPath that is not a CLI Tars knows for the provider, and says where the user sets another', async () => {
+      const exe = `${POSIX_ROOT}/my-cli`;
+      const script = `${POSIX_ROOT}/drop-the-mode-flag.sh`;
+      cliDisk
+        .set(POSIX_ROOT, { kind: 'dir', mode: 0o755 })
+        .set(exe, { kind: 'file', mode: 0o755 })
+        .set(script, { kind: 'file', mode: 0o755 });
+      detected.paths = { codex: exe };
+      for (const [provider, cliPath] of [['codex', script], ['claude', exe]] as const) {
+        const [answer, status] = await create({ provider, cliPath });
+        expect(status, `${provider} ${cliPath}`).toBe(403);
+        expect(answer.code).toBe('cli_path_not_known');
+        expect(answer.error).toMatch(/Agents page/);
+      }
+      expect(agents.size).toBe(1);
     });
 
     it('5. refuses a permission mode outside plan, normal, auto and bypass', async () => {

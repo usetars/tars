@@ -574,7 +574,7 @@ describe("the mod's question to Tars", () => {
     expect(buildTickPayload().find(i => i.id === 'a1')?.permissionAsk).toMatchObject({ tool: 'Bash', subject: 'rm -rf build' });
   });
 
-  it('9. no API route takes an answer: only the window does', () => {
+  it('9. no route of the hooks or of the agents takes an answer: the window does, and since 2.1.0 the worker\'s lead, by its own route (lead-routes.ts)', () => {
     const agentApp = makeRouteApp();
     registerAgentRoutes(agentApp, ctx);
     const all = [...agentApp.routes, ...app.routes].map(r => String(r.pattern));

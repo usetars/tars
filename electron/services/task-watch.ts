@@ -6,7 +6,8 @@ import { agentStatusEmitter } from './agent-events';
 import { pendingBackgroundWork } from './agent-truth';
 import { createTaskLedger, endingOf, setLiveTaskLedger, liveTaskLedger, type TaskRecord } from './task-ledger';
 import { tellDelegationCut } from './agent-watch';
-import { readTaskCosts, selectTasks, taskReport, withDescendants, type TaskQuery, type TaskReport } from './task-cost';
+import { ownTranscriptTasks, readTaskCosts, selectTasks, taskReport, terminalTaskUsage, withDescendants, type TaskQuery, type TaskReport } from './task-cost';
+import { usageByProvider } from './usage-ledger';
 
 /**
  * The ledger of tasks, live: started by main.ts with the rest of the watches.
@@ -94,6 +95,16 @@ export function turnInterruptedAt(agentId: string): number | undefined {
 }
 
 /** The tasks the Usage page asks for, priced: usage:tasks. */
+/**
+ * usage:by-provider: the usage ledger, and the tasks typed into the terminals of the CLIs whose tokens are in no Claude
+ * Code transcript (codex, Qwen Code, Antigravity), which no ledger line holds since delegation left ACP (2.0.4): the
+ * Usage page's totals count them, at their price or as unknown (BAC-906 line 9).
+ */
+export async function usageWithTerminalTasks(sinceDays?: number): Promise<ReturnType<typeof usageByProvider>> {
+  const own = ownTranscriptTasks(liveTaskLedger()?.tasks() ?? []);
+  return usageByProvider(sinceDays, terminalTaskUsage(own, await readTaskCosts(own)));
+}
+
 export async function tasksReport(query: TaskQuery = {}, now = Date.now()): Promise<TaskReport & { agentNames: Record<string, string> }> {
   const all: TaskRecord[] = liveTaskLedger()?.tasks() ?? [];
   const priced = withDescendants(selectTasks(all, query, now), all);

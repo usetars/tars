@@ -136,6 +136,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('agent:answerPermission', id, decision, reason, fingerprint),
     permissionQuestion: (id: string) =>
       ipcRenderer.invoke('agent:permissionQuestion', id),
+    // The register of decisions on workers' questions, and the person taking one back from the chef (BAC-906).
+    permissionDecisions: (opts?: { agentId?: string; limit?: number }) =>
+      ipcRenderer.invoke('agent:permissionDecisions', opts),
+    onPermissionDecided: (callback: (entry: unknown) => void) => {
+      const listener = (_: unknown, entry: unknown) => callback(entry);
+      ipcRenderer.on('agent:permissionDecided', listener);
+      return () => ipcRenderer.removeListener('agent:permissionDecided', listener);
+    },
+    keepPermission: (id: string, fingerprint: string) =>
+      ipcRenderer.invoke('agent:keepPermission', id, fingerprint),
     sendInput: (params: { id: string; input: string }) =>
       ipcRenderer.invoke('agent:input', params),
     wake: (id: string) =>
@@ -510,6 +520,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('chromeWithoutAsking:get'),
     set: (on: boolean) =>
       ipcRenderer.invoke('chromeWithoutAsking:set', on),
+  },
+
+  // The owner's switch, leads answer their workers' questions (BAC-906, on by default): its own channel, in ~/.tars-private.
+  leadsAnswerWorkers: {
+    get: () =>
+      ipcRenderer.invoke('leadsAnswerWorkers:get'),
+    set: (on: boolean) =>
+      ipcRenderer.invoke('leadsAnswerWorkers:set', on),
   },
 
   appSettings: {

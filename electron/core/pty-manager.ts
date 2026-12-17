@@ -668,6 +668,14 @@ interface TerminalInput {
   gone?: boolean;
   /** Non-null while Tars owns the field: keys typed meanwhile land here. */
   held: string[] | null;
+  /**
+   * Non-null while Tars types a lead's answer into the CLI's dialog (holdForAnswer, services/screen-questions.ts): every
+   * key or raw write from the window lands here, a dialog open or not, and is written in order once the answer is
+   * typed (the Audit's M3 on #926).
+   */
+  answering?: Array<{ data: string; raw: boolean }> | null;
+  /** When the window last wrote into this terminal, a held write left out, or 0. */
+  lastWindowAt?: number;
   /** Messages waiting for the field, oldest first. */
   queue: Waiting[];
   /** Armed while something is queued and the field is not free. */
@@ -754,6 +762,46 @@ function inputOf(ptyProcess: pty.IPty): TerminalInput {
   return state;
 }
 
+/**
+ * The terminal's input, held while Tars types a lead's answer into its CLI's dialog (BAC-906, the Audit's M3 on #926):
+ * from before the dialog is read again to after the last key, nothing the window sends goes in, so that the dialog
+ * Tars read is the one its keys reach. `quietFor` is how long ago the window last wrote into it, the keys held now left
+ * out: the answer is read and typed only once a second has passed, so a key sent just before is in the screen read.
+ * Undefined while another answer holds it, or once the terminal has exited. At `release(typed)`: when Tars typed
+ * nothing, what was held is written, in order; once it typed a key, what was held is dropped and counted (the Audit's
+ * N1 on #926), since it would go into what the CLI shows after the answer (codex's next queued dialog, where a held "1"
+ * says yes to a command nobody saw, or its field), and the caller tells the person.
+ */
+export function holdForAnswer(ptyProcess: pty.IPty): { release: (typed: boolean) => number; quietFor: () => number } | undefined {
+  const state = inputOf(ptyProcess);
+  if (state.answering || state.gone) return undefined;
+  state.answering = [];
+  return {
+    quietFor: () => Date.now() - (state.lastWindowAt ?? 0),
+    release: (typed: boolean) => {
+      const held = state.answering ?? [];
+      state.answering = null;
+      if (typed) return held.length;
+      for (const { data, raw } of held) {
+        if (raw) writeWindowRaw(ptyProcess, data);
+        else writeHumanInput(ptyProcess, data);
+      }
+      return 0;
+    },
+  };
+}
+
+/** A raw write from the window into a terminal by its id (pty:write): held, as a key is, while an answer is typed. */
+export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
+  const state = inputOf(ptyProcess);
+  if (state.answering) {
+    state.answering.push({ data, raw: true });
+    return;
+  }
+  state.lastWindowAt = Date.now();
+  ptyProcess.write(data);
+}
+
 /** Test seam: a terminal the test is done with, and its armed timers. */
 export function resetTerminalInput(ptyProcess: pty.IPty): void {
   const state = inputs.get(ptyProcess);
@@ -833,6 +881,12 @@ function tellDialogKeys(agentId: string | undefined, data: string): void {
  */
 export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   const state = inputOf(ptyProcess);
+  // A lead's answer is being typed into the CLI's dialog: nothing from the window goes in between its read and its keys.
+  if (state.answering) {
+    state.answering.push({ data, raw: false });
+    return;
+  }
+  state.lastWindowAt = Date.now();
   // Counted before anything else, held keys included: a line the user types and
   // sends while Tars writes is replayed into the turn, which qwen queues and an
   // Esc moves back into the field (esc-cut-refilled-field.test.ts, F8).

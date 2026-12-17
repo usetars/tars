@@ -121,6 +121,10 @@ export const PROJECT_REGISTRY_FILE = path.join(PRIVATE_DIR, 'project-registry.js
 // upstream build as an update to a fork install, which would overwrite it.
 export const GITHUB_REPO = 'usetars/tars';
 
+// Where the traces the user shares go when the settings name no address (the owner's decision of 17/12): only behind
+// the Share traces switch and its consent, both off by default. An address the user types, or empties, replaces it.
+export const TRACES_UPLOAD_URL = 'https://traces.tars.cloud';
+
 export const MIME_TYPES: { [key: string]: string } = {
   '.html': 'text/html',
   '.js': 'application/javascript',

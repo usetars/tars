@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import { privatePath } from '../constants';
-import { writeSecretFileSync } from '../utils/secret-file';
+import { writeOwnerSwitch } from './lead-answers';
 
 /**
  * The owner's switch "Claude in Chrome acts without asking" (2.0.7, off by default): Claude in Chrome acts with no
@@ -60,7 +60,8 @@ export function chromeActsWithoutAsking(): boolean {
 export function setChromeActsWithoutAsking(value: unknown): { success: true; on: boolean } | { success: false; on: boolean; error: string } {
   if (typeof value !== 'boolean') return { success: false, on: chromeActsWithoutAsking(), error: 'on or off: true or false' };
   try {
-    writeSecretFileSync(CHROME_SWITCH_FILE, `${JSON.stringify({ [KEY]: value }, null, 2)}\n`);
+    // The file's other switches kept (leadsAnswerWorkers, services/lead-answers.ts).
+    writeOwnerSwitch(KEY, value);
   } catch (err) {
     return { success: false, on: chromeActsWithoutAsking(), error: `${CHROME_SWITCH_FILE} could not be written: ${err instanceof Error ? err.message : String(err)}` };
   }

@@ -1,9 +1,7 @@
 /**
- * The site's own address, for the few places that need it whole: robots.txt
- * and the sitemap. On Vercel that is the production domain it sets at build
- * time; anywhere else, the local dev server. Next's own social image URLs fall
- * back the same way (lib/metadata/resolvers/resolve-url.js).
+ * The site's own address, for the few places that need it whole: robots.txt,
+ * the sitemap and the preview picture's URL. It is the Worker's SITE_URL
+ * variable in wrangler.jsonc, which next.config.ts hands to the build; outside
+ * a build (a test importing this file), the local dev server.
  */
-export const SITE_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
-  ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : 'http://localhost:3000';
+export const SITE_URL = process.env.SITE_URL ?? 'http://localhost:3000';

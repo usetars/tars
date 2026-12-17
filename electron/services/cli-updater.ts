@@ -251,10 +251,40 @@ function qwenStandalone(launcher: string, binary: string): Extract<Install, { ki
 }
 
 /**
+ * The version a path of claude's native installer names: versions/<x.y.z>, or,
+ * since 2.1.347 on a Mac, the binary inside
+ * versions/bundles/<x.y.z>@<hash>/claude.app. Null for any other path.
+ */
+const NATIVE_CLAUDE = /\/claude\/versions\/(?:(\d+\.\d+\.\d+[^/]*)|bundles\/(\d+\.\d+\.\d+[^/@]*)@[^/]*\/claude\.app\/Contents\/MacOS\/claude)$/;
+
+function namedVersion(file: string): string | null {
+  const named = NATIVE_CLAUDE.exec(file);
+  return named ? named[1] ?? named[2] : null;
+}
+
+/**
+ * The version a launcher of claude's native installer runs, read off the first
+ * of its links that names one: versions/<x.y.z> was the binary itself until
+ * 2.1.346 and is a link into versions/bundles since (a Mac, BAC-905), whose
+ * end is a file named "claude". Null for another install; throws when the
+ * links end on nothing, so a version that is not there is never reported.
+ */
+function nativeVersion(launcher: string): string | null {
+  const binary = fs.realpathSync(launcher);
+  for (let file = launcher; ;) {
+    // The folder's own links resolved, the file's kept: that one is what names the version.
+    file = path.join(fs.realpathSync(path.dirname(file)), path.basename(file));
+    const version = namedVersion(file);
+    if (version || file === binary) return version;
+    file = path.resolve(path.dirname(file), fs.readlinkSync(file));
+  }
+}
+
+/**
  * How a CLI is installed, read from where its launcher really points.
  *
- * The native installer names each binary after its version, in
- * ~/.local/share/claude/versions. A global npm package lives in
+ * The native installer names each version in ~/.local/share/claude/versions
+ * (nativeVersion). A global npm package lives in
  * <prefix>/lib/node_modules, and the package that owns the binary is the
  * top-level one there: Amp's binary is inside @ampcode/cli, which is itself
  * inside the @sourcegraph/amp that was installed.
@@ -262,11 +292,8 @@ function qwenStandalone(launcher: string, binary: string): Extract<Install, { ki
 export function classifyInstall(launcher: string): Install {
   const binary = fs.realpathSync(launcher);
   if (process.platform === 'win32') return classifyWindowsInstall(launcher, binary);
-  const versions = path.dirname(binary);
-  if (path.basename(versions) === 'versions' && path.basename(path.dirname(versions)) === 'claude'
-    && /^\d+\.\d+\.\d+/.test(path.basename(binary))) {
-    return { kind: 'native', launcher, binary, version: path.basename(binary) };
-  }
+  const version = nativeVersion(launcher);
+  if (version) return { kind: 'native', launcher, binary, version };
   const marker = `${path.sep}lib${path.sep}node_modules${path.sep}`;
   const at = binary.indexOf(marker);
   if (at > 0) {
@@ -315,8 +342,9 @@ async function updateNativeClaude(install: Extract<Install, { kind: 'native' }>,
   const off = claudeUpdatesOff(ctx);
   if (off) return { cli: 'claude', outcome: 'skipped', from, detail: off };
   // A path in Settings that names one version rather than the installer's
-  // link: the update would move the link and every launch would stay put.
-  if (process.platform !== 'win32' && !fs.lstatSync(install.launcher).isSymbolicLink()) {
+  // link: the update would move the link and every launch would stay put. That
+  // path may be a link too, versions/<x.y.z> into versions/bundles.
+  if (process.platform !== 'win32' && (namedVersion(install.launcher) || !fs.lstatSync(install.launcher).isSymbolicLink())) {
     return { cli: 'claude', outcome: 'skipped', from, detail: `${install.launcher} is one fixed version, not the link the installer moves: point Settings at ~/.local/bin/claude` };
   }
 
@@ -326,9 +354,9 @@ async function updateNativeClaude(install: Extract<Install, { kind: 'native' }>,
   // has changed before.
   let to: string | null = null;
   try {
-    to = process.platform === 'win32' ? windowsNativeVersion(install.launcher) : path.basename(fs.realpathSync(install.launcher));
+    to = process.platform === 'win32' ? windowsNativeVersion(install.launcher) : nativeVersion(install.launcher);
   } catch {
-    // Gone mid-update: reported as a failure below.
+    // Gone mid-update, or a link on nothing: reported as a failure below.
   }
   const said = lines(run.stdout).pop();
   const took = `${(run.ms / 1000).toFixed(1)} s`;

@@ -14,7 +14,7 @@ import type { TraceFilter } from '../services/trace-store';
 import { traceExportLines } from '../services/trace-export';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
 import {
-  dropConsentFile, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
+  dropConsentFile, followDeletion, recordConsent, settingsNotWritten, traceUploader, uploadPersistence,
 } from '../services/traces-runtime';
 import { cleanBaseUrl } from '../services/inference-endpoints';
 import { withKeptKeys } from '../services/settings-secrets';
@@ -311,6 +311,8 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   ipcMain.handle('traces:deleteEverywhere', async () => {
     const r = await traceUploader().deleteEverywhere();
     tell('traces:changed');
+    // Still deleting there: asked again by itself, at the time the back-office gave (BAC-876).
+    followDeletion();
     return r;
   });
   ipcMain.handle('traces:giveUploadConsent', () => {

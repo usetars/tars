@@ -248,6 +248,8 @@ export const TOOL_TOPIC: Readonly<Record<string, string>> = {
   heavy_slot_give_back: 'heavy-runs',
   heavy_slot_status: 'heavy-runs',
   record_verdict: 'gates',
+  worker_questions: 'delegation',
+  answer_worker_question: 'delegation',
   // mcp-kanban
   list_tasks: 'kanban',
   get_task: 'kanban',

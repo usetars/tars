@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, privatePath } from '../constants';
+import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
@@ -13,7 +13,7 @@ import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
   CORRECTION_WINDOW_MS, TraceStore, boundOutcomeTasks, type InterventionDuring, type InterventionEvent, type RequestCancel, type TraceEvent,
-  type TraceStart, type TraceTask, type TurnAuthor,
+  type TraceStart, type TraceTask, type TurnAuthor, type WireRecord,
 } from './trace-store';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
@@ -21,7 +21,8 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { defaultTracePairs, traceDecision } from './trace-gate';
+import { closedModel, defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
@@ -442,6 +443,9 @@ export function trainingNote(): { trainingNote?: string } {
  * Whether a session opened now may be used to train models: training on, and sharing on. A session opened while
  * sharing is off is on no list, and is never trainable, even once sharing is turned on.
  */
+/** The CLIs whose sessions are never marked trainable, whatever the switch: Claude Code (the owner's rule, 17/12). */
+const NEVER_TRAINABLE_HARNESSES: ReadonlySet<string> = new Set(['claude']);
+
 function trainingNow(): boolean {
   return readTraining().value && !!uploadConsentAt();
 }
@@ -670,7 +674,8 @@ const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
  * The trace settings with their defaults: no project opted in, 5 GiB, 30 days, no pair (the owner names them), closed
- * models left out, no upload address.
+ * models left out, the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no
+ * consent: nothing leaves until the user shares.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
@@ -680,7 +685,8 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
     pairs: Array.isArray(t?.pairs) ? t!.pairs : defaultTracePairs(),
     excludeClosedModels: t?.excludeClosedModels !== false,
-    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : '',
+    // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
+    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : TRACES_UPLOAD_URL,
     ...(typeof t?.uploadConsentAt === 'string' ? { uploadConsentAt: t.uploadConsentAt } : {}),
     ...(t?.uploadAllowPlainHttp === true ? { uploadAllowPlainHttp: true } : {}),
     ...(typeof t?.uploadDeletedAt === 'number' ? { uploadDeletedAt: t.uploadDeletedAt } : {}),
@@ -706,13 +712,14 @@ export function scrubContextFor(projectPath: string | undefined): ScrubContext {
     try { known.push(fs.readFileSync(file, 'utf8').trim()); } catch { /* none */ }
   }
   const home = os.homedir();
-  const names = projectPath ? cachedPersonNames(projectPath) : { own: [], others: [] };
+  const names = projectPath ? cachedPersonNames(projectPath) : { own: [], others: [], emails: [] };
   return {
     homeDirs: [...new Set([home, home.replace(/\\/g, '/')])],
     knownSecrets: [...new Set(known.filter(k => k.length >= 8))],
     envValues: projectPath ? projectEnvValues(projectPath) : [],
     personNames: names.others,
     ownNames: names.own,
+    ownEmails: names.emails,
   };
 }
 
@@ -804,16 +811,17 @@ export function traceUploader(): TraceUploader {
       },
       // Opted in now, not only when the session was recorded: a project or an agent switched off since is not sent.
       // The trace gate as it is now, so a revoke made since the session was recorded holds it back too.
+      // And each of its requests by the same rule, the model it asked for and the one that served it (BAC-877).
       eligible: (q) => {
         const settings = deps?.getSettings();
         const t = traceSettingsOf(settings);
         const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
-        return traceDecision({
+        return sessionRequestsTraced({
           provider: q.harness, model: q.model,
           endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
           projectOptedIn: t.projects.includes(q.projectPath), agentOptedIn: agentOf(q.agentId)?.traces === true, pairs: t.pairs,
           excludeClosedModels: t.excludeClosedModels,
-        }).traced;
+        }, q.requests ?? []);
       },
       scrubContext: (projectPath) => scrubContextFor(projectPath),
       prepareScrub: (projectPath) => preparePersonNames(projectPath),
@@ -830,11 +838,31 @@ export function traceUploader(): TraceUploader {
 function uploadPass(): void {
   const t = traceSettingsOf(deps?.getSettings());
   // Without consent a pass still sends the per-session deletes owed to the install, and the training value owed
-  // (trace-upload.ts runOnce decides: deletesDue, trainingDue).
-  if (!t.uploadUrl) return;
+  // (trace-upload.ts runOnce decides: deletesDue, trainingDue). A whole deletion owed is asked again whatever the
+  // address says now: the user asked for it, and it goes to the install's own (BAC-876).
+  if (!t.uploadUrl && !traceUploader().isDeletionOwed()) return;
   traceUploader().runOnce()
-    .then((r) => { if (r.sent || r.failed) deps?.emit('traces:changed'); })
+    .then((r) => {
+      if (r.sent || r.failed || r.deletion) deps?.emit('traces:changed');
+      followDeletion();
+    })
     .catch((err) => { console.error(`[traces] an upload pass failed: ${describeSecretFileError(err)}`); });
+}
+
+let deletionSoon: NodeJS.Timeout | null = null;
+
+/**
+ * A whole deletion the back-office is still doing is asked again at the time it gave (its Retry-After), not at the next
+ * 5-minute pass, and at once after a restart (BAC-876, trace-upload.ts deletionRetryAt). Called after each pass and
+ * after the user's « delete everything sent ».
+ */
+export function followDeletion(): void {
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
+  const at = traceUploader().deletionRetryAt();
+  if (at === undefined) return;
+  deletionSoon = setTimeout(() => { deletionSoon = null; uploadPass(); }, Math.max(1_000, at - Date.now()));
+  deletionSoon.unref?.();
 }
 
 function changed(): void {
@@ -953,6 +981,7 @@ function ensureProxy(): void {
       });
     },
     record: (rec) => {
+      if (!requestRecorded(rec)) return;
       if (traceStore().ingest(rec)) {
         changed();
         const t = traceSettingsOf(d.getSettings());
@@ -964,6 +993,48 @@ function ensureProxy(): void {
       d.emit('endpoints:waiting', endpointWaits());
     },
   });
+}
+
+/** The trace gate of a live session, as it stands now. */
+function liveGate(live: LiveSession): TraceGateInput | undefined {
+  const d = deps;
+  const agent = agentOf(live.agentId);
+  if (!d || !agent) return undefined;
+  const settings = d.getSettings();
+  const t = traceSettingsOf(settings);
+  const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === live.endpointId);
+  return {
+    provider: live.harness, model: live.model,
+    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
+    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
+    excludeClosedModels: t.excludeClosedModels,
+  };
+}
+
+/**
+ * Whether one exchange of a traced session is recorded (BAC-877): the model it asked for and the model that served it,
+ * each by the session's own rules. One the gate refuses is never recorded. A side request (a title) is left out alone;
+ * a main one stops the session's recording for good, and what was recorded of it is removed: its answer is in every
+ * later request's history, and nothing of the session can then be told apart from it.
+ */
+function requestRecorded(rec: WireRecord): boolean {
+  const live = [...sessions.values()].find(s => s.traceId === rec.traceId);
+  if (!live) return true;
+  let models: { asked?: string; served?: string };
+  try {
+    models = { asked: parseRequest(rec.surface, rec.requestBody)?.model, served: parseResponse(rec.surface, rec.status, rec.contentType, rec.responseBody).modelServed };
+  } catch {
+    models = {};
+  }
+  const gate = liveGate(live);
+  const decision = gate ? requestDecision(gate, models) : { traced: false, code: 'agent-off' as const, reason: 'the agent is gone' };
+  if (decision.traced) return true;
+  if (traceStore().isSideRequest(rec)) return false;
+  live.traced = false;
+  traceStore().remove({ traceIds: [rec.traceId] });
+  console.warn(`[traces] ${rec.traceId} is no longer recorded, and what was is removed: a request ${decision.reason}`);
+  changed();
+  return false;
 }
 
 export function stopTracesRuntime(): void {
@@ -981,6 +1052,8 @@ export function stopTracesRuntime(): void {
   if (sweepTimer) clearInterval(sweepTimer);
   sweepTimer = null;
   if (uploadTimer) clearInterval(uploadTimer);
+  if (deletionSoon) clearTimeout(deletionSoon);
+  deletionSoon = null;
   if (uploadSoon) clearTimeout(uploadSoon);
   uploadTimer = null;
   uploadSoon = null;
@@ -1099,8 +1172,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   sessions.set(token, live);
   if (decision.traced) {
     // Opened while training and sharing are on: on the private list of trainable sessions, which no agent reaches.
-    // Opened while either is off, it is on no list, and never trainable.
-    const trainable = trainingNow();
+    // Opened while either is off, it is on no list, and never trainable. A Claude Code session never is, whatever the
+    // switch (the owner's rule, 17/12): it is shared, and on no list.
+    const trainable = trainingNow() && !NEVER_TRAINABLE_HARNESSES.has(harness);
     if (trainable) allowSession(traceId);
     try {
       traceStore().openTrace({
@@ -1510,7 +1584,9 @@ export function noteTypedForTraces(origin: { agentId: string; from?: string; sen
     // Anyone with the orchestrator's powers, a chat's runner included, writes as an orchestrator (core/agent-role.ts).
     author = sender && hasOrchestratorPowers(sender) ? 'orchestrator' : 'agent';
     detail = `${s.name ?? sender?.name ?? s.id} (${sender?.provider ?? 'unknown'}${sender?.model ? ` ${sender.model}` : ''})`;
-    closed = !onEndpoint(sender);
+    // Closed, unless on an endpoint's open model: Claude Code's words are its own, whatever the endpoint serves it,
+    // and an endpoint may serve a closed model by name (a gateway's claude-*, the Audit's M4 on #932).
+    closed = !onEndpoint(sender) || sender.provider === 'claude' || closedModel(sender.model);
   } else if (s?.kind === 'tars') {
     author = 'tars';
   } else if (s?.kind === 'channel') {

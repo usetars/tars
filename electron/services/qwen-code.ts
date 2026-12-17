@@ -114,16 +114,19 @@ export const QWEN_ORCHESTRATOR_EXCLUDED = [
  */
 export const QWEN_PEER_EXCLUDED = ['send_message', 'list_agents'] as const;
 
-type HookTable = Record<string, Array<{ matcher?: string; hooks: Array<{ type: 'command'; command: string }> }>>;
+type HookTable = Record<string, Array<{ matcher?: string; hooks: Array<{ type: 'command'; command: string; timeout?: number }> }>>;
 
 /** Each event Tars hears, and the script of Tars's that hears it: Claude Code's own, fed the same fields. */
-const HOOKS: Array<{ event: string; file: string; matcher?: string }> = [
+const HOOKS: Array<{ event: string; file: string; matcher?: string; timeout?: number }> = [
   { event: 'SessionStart', file: 'session-start.sh', matcher: '*' },
   { event: 'UserPromptSubmit', file: 'user-prompt-submit.sh' },
   { event: 'Stop', file: 'on-stop.sh' },
   { event: 'StopFailure', file: 'stop-failure.sh' },
   { event: 'Notification', file: 'notification.sh', matcher: '*' },
-  { event: 'PermissionRequest', file: 'permission-request.sh' },
+  // Held by Tars and answered with its decision (BAC-906, qwen-permission.sh): for as long as the owner's longest
+  // delay, 60 minutes, and a minute more. Qwen Code 0.25.2 reads a command hook's timeout of 1000 or more as
+  // milliseconds (its docs/features/hooks.md); its default, 60 s, would end the hook under every question.
+  { event: 'PermissionRequest', file: 'qwen-permission.sh', timeout: 61 * 60_000 },
   { event: 'SessionEnd', file: 'session-end.sh', matcher: '*' },
   { event: 'PostToolUse', file: 'post-tool-use.sh', matcher: '*' },
 ];
@@ -131,11 +134,11 @@ const HOOKS: Array<{ event: string; file: string; matcher?: string }> = [
 /** The hooks section, the .sh scripts on darwin and linux, the Node runner on win32 (hook-command.ts). */
 export function qwenHookTable(hooksDir: string, platform: NodeJS.Platform = process.platform): HookTable {
   const table: HookTable = {};
-  for (const { event, file, matcher } of HOOKS) {
+  for (const { event, file, matcher, timeout } of HOOKS) {
     const command = usesNodeHooks(platform)
       ? nodeHookCommand(path.join(hooksDir, 'tars-hook.mjs'), file.replace(/\.sh$/, ''))
       : shHookCommand(path.join(hooksDir, file));
-    table[event] = [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command }] }];
+    table[event] = [{ ...(matcher ? { matcher } : {}), hooks: [{ type: 'command', command, ...(timeout ? { timeout } : {}) }] }];
   }
   return table;
 }
@@ -187,17 +190,17 @@ export const QWEN_AUTO_TOOLS: Readonly<Record<string, readonly string[]>> = {
     'task_status', 'task_cancel', 'task_move', 'start_agent', 'stop_agent', 'inbox_read', 'checkpoint', 'ask_user', 'tars_guide',
     'owner_words', 'room_read', 'room_post', 'lesson_record', 'worktree_list', 'worktree_new', 'heavy_slot_take', 'heavy_slot_give_back', 'heavy_slot_status',
   ],
-  'tars-memory': ['memory_read', 'memory_search', 'memory_sources'],
+  'tars-memory': ['memory_read', 'memory_search', 'memory_sources', 'memory_write'],
   'claude-mgr-vault': ['vault_get_document', 'vault_list_documents', 'vault_list_folders', 'vault_search', 'vault_create_document'],
   'claude-mgr-kanban': ['list_tasks', 'get_task', 'assign_task', 'mark_task_done'],
 };
 
 /**
- * A tool refused at once in auto rather than asked about: every agent is told to write down what it learns, and one
- * stopped on that question waits for nobody. Refused, it goes on with its turn. Not allowed, as memory_write takes any
- * project and the gateway's memory, which every project reads.
+ * A tool refused at once in auto rather than asked about: one stopped on that question waits for nobody, refused it
+ * goes on with its turn. None today. memory_write was until 2.1.0; it is allowed above since it writes only in the
+ * agent's own project, and refuses the shared memories (api-routes/memory-routes.ts, ownProject).
  */
-export const QWEN_AUTO_REFUSED: Readonly<Record<string, readonly string[]>> = { 'tars-memory': ['memory_write'] };
+export const QWEN_AUTO_REFUSED: Readonly<Record<string, readonly string[]>> = {};
 
 /**
  * Those tools as qwen's rules, for a launch in auto and no other mode. Only of a server that runs Tars's own bundle: one

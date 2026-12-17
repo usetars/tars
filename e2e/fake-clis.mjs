@@ -250,6 +250,8 @@ export async function run() {
       if (a === '--model' || a === '-m') { opts.model = argv[++i]; continue; }
       if (a === '--provider') { opts.provider = argv[++i]; continue; }
       if (a === '--effort') { i++; continue; }
+      // pi 1.10.0 (`pi --help`, measured on the VM 17/12): `--session <path|id>` opens that session, its file kept.
+      if (kind === 'pi' && a === '--session') { opts.piSession = argv[++i]; continue; }
       if (a.startsWith('-')) continue;
       opts.prompt = opts.prompt ? `${opts.prompt} ${a}` : a;
     }
@@ -388,11 +390,15 @@ export async function run() {
 
   // ---- Its session: id, transcript, hooks.
   const cwd = process.cwd();
-  const sid = opts.resume || opts.sessionId || crypto.randomUUID();
+  // pi's `--session <file>`: that file's session, under the id its header names, written on in that file.
+  const piFile = kind === 'pi' && opts.piSession && fs.existsSync(opts.piSession) ? opts.piSession : null;
+  const piHeader = piFile ? readJson(piFile) ?? JSON.parse(fs.readFileSync(piFile, 'utf8').split('\n', 1)[0]) : null;
+  const sid = piHeader?.id || opts.resume || opts.sessionId || crypto.randomUUID();
   const transcript = kind === 'claude' ? path.join(claudeDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sid}.jsonl`)
     : kind === 'qwen-code' ? path.join(HOME, '.qwen', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', `${sid}.jsonl`)
       : kind === 'gemini' ? path.join(HOME, '.gemini', 'tmp', crypto.createHash('sha256').update(cwd).digest('hex'), 'chats', `session-${sid}.json`)
         // pi 1.3.0 writes its session in the folder Tars names for it (PI_CODING_AGENT_SESSION_DIR), which #483 follows.
+        : piFile ? piFile
         : kind === 'pi' && process.env.PI_CODING_AGENT_SESSION_DIR
           ? path.join(process.env.PI_CODING_AGENT_SESSION_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}_${sid}.jsonl`)
           : null;

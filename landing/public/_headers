@@ -1,0 +1,4 @@
+# Cloudflare serves these files before the Worker runs, with these headers.
+# Next names each of them after its content: a new build gives new names.
+/_next/static/*
+  Cache-Control: public,max-age=31536000,immutable

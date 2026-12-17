@@ -14,7 +14,8 @@ import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
 import { janitorApprove, janitorScan, janitorState, setJanitorProjects } from '../services/disk-janitor';
 import { cloneDependencies, logDependencies } from '../services/worktree-deps';
-import { decidePermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
+import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
+import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
 import { clearSessionStart, noteSessionStart } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
@@ -52,7 +53,7 @@ import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
 import { withoutRetiredSettings } from '../services/telegram-retired';
-import { messagesWaiting, oweToFirstMessage, writeHumanInput } from '../core/pty-manager';
+import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
 import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } from '../core/agent-manager';
@@ -68,8 +69,7 @@ import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
 import { knownProjects, refuseUnknownRepository } from './review-handlers';
 import { registerLoadHandlers } from './load-handlers';
 import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
-import { usageByProvider as ledgerUsageByProvider } from '../services/usage-ledger';
-import { tasksReport } from '../services/task-watch';
+import { tasksReport, usageWithTerminalTasks } from '../services/task-watch';
 import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
 import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, spendResume } from '../utils/resume-session';
@@ -243,6 +243,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerMcpConfigHandlers();
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): the window's own channel, kept in ~/.tars-private.
   registerChromeSwitchHandlers(ipcMain);
+  // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
+  registerLeadsSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -308,7 +310,8 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
   ipcMain.handle('pty:write', async (_event, { id, data }: { id: string; data: string }) => {
     const ptyProcess = ptyProcesses.get(id);
     if (ptyProcess) {
-      ptyProcess.write(data);
+      // Held, as a key is, while a lead's answer is typed into this terminal's dialog (core/pty-manager.ts).
+      writeWindowRaw(ptyProcess, data);
       return { success: true };
     }
     return { success: false, error: 'PTY not found' };
@@ -1178,6 +1181,16 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     return question ? { success: true, question } : { success: false, error: 'Tars holds no permission question for this agent' };
   });
 
+  // The register of decisions on workers' questions, newest first (services/lead-answers.ts, BAC-906).
+  ipcMain.handle('agent:permissionDecisions', async (_event, opts: unknown) => {
+    const o = (opts && typeof opts === 'object' ? opts : {}) as { agentId?: unknown; limit?: unknown };
+    return decisionsOf({ agentId: typeof o.agentId === 'string' ? o.agentId : undefined, limit: typeof o.limit === 'number' ? o.limit : undefined });
+  });
+
+  // The person takes a question back from the worker's lead: only the window answers it from then on.
+  ipcMain.handle('agent:keepPermission', async (_event, id: unknown, fingerprint: unknown) =>
+    (typeof id === 'string' ? keepPermission(id, fingerprint) : { success: false, error: 'An agent id' }));
+
   // Remove an agent
   /**
    * Which providers actually enforce orchestrator mode.
@@ -2008,12 +2021,15 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   ipcMain.handle('logs:fleet', async () => ({ agents: fleetSummary() }));
 
-  // Spend from Tars's own ledger, and only from it: one row per ACP turn, any
-  // provider. Claude's transcripts reach the page through claude:getData.
-  // `daily` and `oldest` cover the whole file whatever sinceDays says, so the
-  // page can cut the same window from them as from the transcripts' days.
+  // Spend from Tars's own ledger, one row per ACP turn, any provider, and from
+  // the tasks typed into the terminals of the CLIs whose tokens are in no Claude
+  // Code transcript (codex, Qwen Code, Antigravity: task-watch.ts
+  // usageWithTerminalTasks). Claude's transcripts reach the page through
+  // claude:getData. `daily` and `oldest` cover the whole file whatever
+  // sinceDays says, so the page can cut the same window from them as from the
+  // transcripts' days. A row's costKnown says whether its cost is all known.
   ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
-    ledgerUsageByProvider(sinceDays));
+    usageWithTerminalTasks(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
   // it, priced from the transcripts when asked (services/task-watch.ts).
