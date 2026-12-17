@@ -244,7 +244,7 @@ inventing an answer.
 
 ## Providers
 
-Eight CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Pi, Amp and Qwen Code),
+Nine CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Kilo CLI, Pi, Amp and Qwen Code),
 twelve reached by API key through Claude Code: DeepSeek, Kimi (Moonshot), MiniMax,
 Mimo, NVIDIA, Nous Portal, Ollama Cloud, OpenRouter, Qwen, Venice AI, Zhipu and any OpenAI-compatible
 endpoint you point Tars at yourself, plus Ollama for whatever you run

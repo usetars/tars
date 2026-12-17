@@ -144,7 +144,7 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 
 `safeEffort()` is exported from the same module and validates reasoning effort against `{low, medium, high, xhigh, max}` before it lands unquoted in a shell string. The value arrives over IPC, so it is validated at the point of use, not trusted from the caller. `effortFlag()` turns it into ` --effort <level>` for the fourteen providers on the claude binary, medium included: without the flag Claude Code starts at the effort it last saved for that model from any terminal (`/effort` writes `modelSettings.<model>.effortLevel` into `~/.claude/settings.json`), not at medium. An agent with no effort gets no flag, which is the one case that means the CLI's own.
 
-### The registry (22 providers)
+### The registry (23 providers)
 
 | id | Display name | Binary | Config dir | Reaches the model via |
 |---|---|---|---|---|
@@ -155,6 +155,7 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `grok` | Grok CLI | `grok` | `~/.grok` | native |
 | `opencode` | OpenCode | `opencode` | `~/.opencode` | native |
 | `pi` | Pi Terminal | `pi` | `~/.pi` | native |
+| `kilo` | Kilo CLI | `kilo` | `~/.config/kilo`, never written by Tars | native, or Tars's inference endpoint (2.1.1, below) |
 | `amp` | Amp | `amp` | `~/.config/amp` | native |
 | `qwen-code` | Qwen Code | `qwen` | `~/.qwen` | native, on the models of the user's own `~/.qwen/settings.json` (2.0.4, below) |
 | `openrouter` | OpenRouter | `claude` | `~/.claude` | `https://openrouter.ai/api` |
@@ -179,14 +180,14 @@ Plus `local`: the `claude` binary pointed at a running Tasmania server (`ANTHROP
 
 | Capability | Value per provider |
 |---|---|
-| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code` and `antigravity`; `false` for `codex`, `grok`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
-| MCP strategy | `flag` (`--mcp-config`) for the claude-binary family; `config-file` for `codex`, `gemini`, `grok`, `opencode`, `pi`, `antigravity` (`~/.gemini/config/mcp_config.json`) |
+| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code`, `antigravity` and `kilo` (Tars's plugin, 2.1.1); `false` for `codex`, `grok`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
+| MCP strategy | `flag` (`--mcp-config`) for the claude-binary family; `config-file` for `codex`, `gemini`, `grok`, `opencode`, `pi`, `antigravity` (`~/.gemini/config/mcp_config.json`), and `kilo`, whose servers go to each terminal in `KILO_CONFIG_CONTENT` from Tars's own record |
 | Skills | `true` everywhere except `pi`, which has packages rather than skills |
 | Skill directories | claude family: `~/.claude/skills` + `~/.agents/skills`; `gemini`: `~/.gemini/skills`; `grok`: `~/.grok/skills` + `~/.agents/skills`; `codex`, `opencode`: `~/.agents/skills`; `pi`: `~/.pi/packages` |
 | Memory base path | `<configDir>/projects` for the claude-binary family; `codex`, `gemini`, `grok`, `opencode` and `pi` return `configDir` itself, a placeholder; they have no Claude-like memory tree |
 | Prompt-injected memory | every provider whose `configDir` is not `~/.claude` (see §5) |
 | ACP mode | `claude`, `codex`, `gemini`, `grok`, `opencode`, `pi` (see §4), no longer used to delegate since 2.0.4 |
-| Orchestrator tool block | a CLI flag on the claude-binary family (`--disallowed-tools`) and on `qwen-code` (`--exclude-tools`); `codex`, `gemini`, `grok`, `opencode`, `pi` and `amp` get none, so their orchestrator is told and not stopped. ACP permission arbitration denied the same tools to a delegated run until 2.0.4, when delegation left ACP |
+| Orchestrator tool block | a CLI flag on the claude-binary family (`--disallowed-tools`) and on `qwen-code` (`--exclude-tools`), denials in `KILO_PERMISSION` on `kilo`; `codex`, `gemini`, `grok`, `opencode`, `pi` and `amp` get none, so their orchestrator is told and not stopped. ACP permission arbitration denied the same tools to a delegated run until 2.0.4, when delegation left ACP |
 | A worker's door to other sessions (2.0.7) | shut on every CLI that opens one, an orchestrator left as its CLI and the user's settings have it: the claude-binary family refuses posts to its inbox and loses ListAgents and SendMessage (`workerPeerFlags`, `--settings '{"crossSessionInbound":"refuse"}'` and `--disallowed-tools`, Tars's one-shot run too); `codex` runs on databases of its own (`-c sqlite_home=`, the agent's `~/.tars/tmp/<id>/codex`), out of the shared queue and daemon; `qwen-code`'s settings file of Tars's turns `agents.crossSessionMessaging` off. `gemini`, `grok`, `opencode`, `pi` and `amp` open none as Tars starts them. SECURITY.md, section 9 |
 
 ### Antigravity CLI (2.0.7): `providers/antigravity-provider.ts`, `services/antigravity.ts`
@@ -219,6 +220,46 @@ The CLI `qwen` (a Gemini CLI fork) as a CLI of Tars's, measured with qwen 0.25.2
 - **Answer, tokens, cost**: from `~/.qwen/projects/<cwd, every character that is not a letter or a digit a dash, lower-cased on win32>/chats/<session>.jsonl`: the final message is the last assistant record's text parts, its thinking (`thought`) left out; tokens from each record's `usageMetadata` (input is the prompt less its cached part, output the candidates and the thoughts), priced from the catalogue by the model id.
 - **Updates**: its standalone install (`~/.local/lib/qwen-code`, a manifest named `@qwen-code/qwen-code`) by its own `qwen update`, once for the fleet, never while a session runs its node, judged by the manifest's version after; an npm install as amp's. Not while the user's `general.enableAutoUpdate` is false.
 
+### Kilo CLI (2.1.1): `providers/kilo-provider.ts`, `hooks/kilo/`
+
+Kilo CLI 7.9.0 (`@kilocode/cli`, the binary `kilo`), a fork of OpenCode, read in the JavaScript its binary embeds and
+measured without a model on 17/12 (BAC-906). Its curl installer puts it in `~/.kilo/bin`, which an app's PATH does not
+hold: CLI Paths looks there. Tars writes nothing into kilo's folders (`~/.config/kilo`, `~/.local/share/kilo`); each
+terminal gets, for that run only:
+- `KILO_CONFIG_CONTENT`: Tars's plugin (`hooks/kilo/tars-kilo.js`, by file URL), the MCP servers of the agent's role (from
+  Tars's own record, `~/.tars/kilo-mcp.json`; a worker without `claude-mgr-telegram` and `dorothy-x`), the effort as
+  `agent.code.variant` with its model (kilo's TUI has no `--variant`), and on an endpoint the endpoint's provider.
+- `KILO_PERMISSION`, which kilo lays over every config layer, the project's included, and after its own rules (seen
+  with `kilo agent list`). The same in every mode:
+
+  | Tars | Kilo |
+  |---|---|
+  | normal | `edit` (kilo's write, edit and patch tools) and `bash` ask; the worker's orchestrator answers |
+  | auto | `--auto`, kilo's own auto: its TUI answers yes to whatever is not denied |
+  | bypass | `--auto` too: kilo has no other step (`--yolo`, `--dangerously-skip-permissions` are the same flag), nothing asks |
+  | plan | `--agent plan`, kilo's read-only agent, whose rules come after the overlay |
+
+  An orchestrator: `edit`, `notebook_edit`, `notebook_execute` and `task` denied, which `--auto` does not open (so its
+  restriction is enforced, `enforcesOrchestratorMode`). A worker: kilo's `question` tool denied, it asks its
+  orchestrator. Every agent: kilo's own board (`board_post`, `board_read`) and agent manager denied; `~/.tars/*` and the
+  secondary project let through as external directories, a pattern that ends at a separator, so never `~/.tars-private`.
+- `KILO_NO_DAEMON=1`: with a `kilo daemon` running, kilo's TUI attaches to it, whose process runs the tools and the MCP
+  servers with its own environment, without the agent's token.
+- `KILO_DISABLE_SESSION_INGEST=1`, `KILO_DISABLE_SHARE=1`: signed in to a Kilo account, kilo sends its sessions to
+  Kilo's service; never an agent of Tars's (the orchestrator's decision of 17/12).
+- `KILO_DISABLE_AUTOUPDATE=1` (`updates-off.ts`).
+
+Kilo has no hooks. Tars's plugin gets every event of kilo's bus and a client of kilo's own API: the agent's session
+(`ses_` and 26 letters or digits, which the hook routes take) registered at `session.created` (startup, or clear for a
+second one) or at its first event (resume, `kilo -s`), a turn's start at `session.status` busy with its prompt, its end
+at `session.idle` with its answer (4000 bytes) and its tokens, `session.error` as a failure (an Esc is a rest), and each
+`permission.asked` asked of Tars (`/api/hooks/permission`) and answered through kilo's API, `once` or `reject` with the
+reason, nothing typed. Subagent sessions (a parentID) are never the agent's. Kilo is typed into only at rest
+(`typedOnlyAtRest`): its permission card takes Enter within a turn. Resume and restart: `-s <id>`, `-s <id> --fork`.
+A restart resumes the session the hooks registered (`utils/resume-session.ts`) on its shape alone: kilo keeps it in its
+own SQLite store, which Tars does not open for this, and on a session it no longer has kilo's TUI says "Session not
+found" and opens on a new conversation (read in its code).
+
 ### codex (2.0.4)
 
 Measured on codex-cli 0.163.0 (standalone install, ChatGPT account), the version these were written against.
@@ -238,7 +279,7 @@ Measured on codex-cli 0.163.0 (standalone install, ChatGPT account), the version
 
 ### Inference endpoints and native traces (`services/inference-endpoints.ts`, `endpoint-proxy.ts`, `trace-store.ts`)
 
-An agent running codex, pi, qwen-code or opencode can run on an OpenAI-compatible inference endpoint, chosen per
+An agent running codex, pi, qwen-code, opencode or kilo can run on an OpenAI-compatible inference endpoint, chosen per
 agent (`endpointId`, with `model` one of the endpoint's own `/v1/models`).
 
 **The proxy.** Tars writes everything the harness needs, through one adapter per harness (`endpoint-harness.ts`).
@@ -251,6 +292,9 @@ token as its key. Measured on 19/11 against a stand-in endpoint, a tool call eac
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
 - **opencode 1.19.6:** an inline provider in `OPENCODE_CONFIG_CONTENT`, and `--model tars-endpoint/<model>`.
+- **kilo 7.9.0 (2.1.1):** the same provider in `KILO_CONFIG_CONTENT` (kilo, a fork of opencode, reads no `OPENCODE_`
+  variable), merged with the agent's own configuration there, and `--model tars-endpoint/<model>`. Its tool calls on
+  the proxy are measured in the matrix (BAC-906).
 
 The proxy:
 - swaps the token for the endpoint's key;
@@ -692,7 +736,8 @@ One key per CLI, beside the API-key providers on the claude binary: codex, qwen-
 | gemini | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) | not installed here: documentation |
 | grok | `GROK_API_KEY` (or `XAI_API_KEY`) | not installed here: documentation |
 | amp | `AMP_API_KEY`, fixed | `amp --help` |
-| opencode, pi, omp, cline, kilo | the one named in Settings: none is passed until then | they read each model provider's own variable |
+| opencode, pi, omp, cline | the one named in Settings: none is passed until then | they read each model provider's own variable |
+| kilo | `KILO_API_KEY`, or the one named in Settings | Kilo Gateway reads `KILO_API_KEY`; each other provider its own variable (kilo 7.9.0, read in its bundle) |
 
 With a key, Tars's codex provider (`-c model_provider=tars-key`) overrides a model provider the user chose in `~/.codex/config.toml`, for Tars's agents only: their own `codex` keeps it. A start in a shell kept from an earlier launch carries the keys set now: a shell spawned with other keys (`keyPrintOf`, in memory) is closed and a new one opened (`killStalePty`), so a key set since reaches it, and a key cleared since leaves it. A key has no whitespace or control character; a variable is in capitals, ends with `_API_KEY`, `_KEY` or `_TOKEN`, and is none Tars sets (`CLAUDE_`, `DOROTHY_`, `TARS_`) nor one that changes how a process runs (`DYLD_`, `LD_`, `NODE_`...). Like every provider key, it sits in `~/.tars-private` since 2.0.4, out of the folder every agent is handed with `--add-dir` (SECURITY.md, The secrets out of `~/.dorothy`).
 

@@ -192,3 +192,35 @@ describe('the ids the CLIs actually send', () => {
     expect(a.status).toBe('waiting');
   });
 });
+
+/**
+ * Kilo CLI (kilo 7.9.0, a fork of OpenCode, 2.1.1) names a session `ses_` and 26 letters or digits (its identifier
+ * module: prefix `ses`, length 26, read in its bundle on 17/12). Its plugin sends the id as kilo gave it, and Tars
+ * hands it back to `kilo -s <id>`, so the same strictness holds:
+ *  8. Kilo's own id is refused, and a kilo agent never registers a session.
+ *  9. Over-correction: an id that only starts like kilo's registers (a separator, a dot, too short, too long, a
+ *     character that is not a letter or a digit).
+ */
+const KILO = 'ses_0123456789abcdefABCDEFghij';
+
+describe('kilo\'s session ids', () => {
+  it('8. kilo\'s id registers', async () => {
+    const a = agent({ currentSessionId: undefined });
+    await sessionStart(KILO);
+    expect(a.currentSessionId).toBe(KILO);
+  });
+
+  it.each([
+    ['a separator', 'ses_0123456789abcdef/BCDEFghij'],
+    ['dots', 'ses_../../0123456789abcdefABC'],
+    ['too short', 'ses_0123456789abcdefABCDEFghi'],
+    ['too long', 'ses_0123456789abcdefABCDEFghijk'],
+    ['a dash', 'ses_0123456789abcdef-BCDEFghij'],
+    ['another prefix', 'msg_0123456789abcdefABCDEFghij'],
+  ])('9. one that only looks like it is refused: %s', async (_what, forged) => {
+    const a = agent({ currentSessionId: undefined });
+    const reply = await sessionStart(forged);
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ error: expect.any(String) }), 400);
+    expect(a.currentSessionId).toBeUndefined();
+  });
+});

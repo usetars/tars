@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-17',
+    updates: [
+      'Agents can run on Kilo CLI (kilo), on its own provider or on an inference endpoint of yours. Tars writes nothing into kilo\'s own settings, keeps every kilo agent off a kilo daemon and off Kilo\'s cloud, and in normal mode a kilo agent asks before it writes a file or runs a command.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',

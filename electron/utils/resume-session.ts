@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
+import { KILO_SESSION_ID } from '../providers/kilo-cli';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -26,7 +27,8 @@ import { codexHome, codexRolloutOf } from '../providers/codex-cli';
  * A codex agent's session is codex's rollout instead (2.0.4): kept in codex's
  * own home under the day it began, whatever the folder, and continued there by
  * `codex resume <id>` (providers/codex-cli.ts). An Antigravity CLI agent's is
- * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/.
+ * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/. A
+ * Kilo CLI agent's is a row of kilo's own store (2.1.1), below.
  */
 
 /** Claude Code's project directory name for a filesystem path. */
@@ -87,6 +89,16 @@ export function resolveResumeSessionId(
   for (const candidate of [agent.resumableSessionId, agent.forkedFromSessionId]) {
     const sessionId = candidate?.trim();
     if (!sessionId) continue;
+
+    // A Kilo CLI session (2.1.1) is a row of kilo's own SQLite store, which is not opened to check it: opened, even
+    // read-only, a store kilo closed cleanly is left with files of Tars's making (services/harness-tool-logs.ts). Its
+    // shape is the check, which keeps it an id on the command line, and kilo the judge of the rest: `kilo -s <id>` on
+    // a session it no longer has shows "Session not found" and opens on a new conversation (its TUI, read in its code).
+    if (agent.provider === 'kilo') {
+      if (KILO_SESSION_ID.test(sessionId)) return sessionId;
+      continue;
+    }
+
     // A UUID and nothing else. This value reaches a command line, and the
     // shape check is what keeps it from being anything but an id.
     if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(sessionId)) continue;

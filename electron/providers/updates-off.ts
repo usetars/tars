@@ -34,6 +34,8 @@ import { app } from 'electron';
  * - agy: AGY_CLI_DISABLE_AUTO_UPDATE=true. Closed source and undocumented: the variable and "Auto-update disabled via
  *   environment variable %s" are in the strings of its binary, and on 1.5.27 "true" stopped it (that line logged, no
  *   check written) where "1" did not (the project's reports/antigravity/MEASURE.md). No config key or flag for it.
+ * - kilo: KILO_DISABLE_AUTOUPDATE, read as "1" or "true" in any case (kilo 7.9.0, a fork of opencode: its bundle's
+ *   `function Ax`, read on 17/12). `kilo upgrade` still works.
  * - qwen: general.enableAutoUpdate false, in the settings file of Tars's each agent runs with (services/qwen-code.ts).
  * - codex: `-c check_for_update_on_startup=false` on its command line (codex-provider.ts, #913).
  */
@@ -44,6 +46,7 @@ const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> 
   grok: () => ({ GROK_DISABLE_AUTOUPDATER: '1' }),
   amp: () => ({ AMP_SKIP_UPDATE_CHECK: '1' }),
   agy: () => ({ AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }),
+  kilo: () => ({ KILO_DISABLE_AUTOUPDATE: '1' }),
   gemini: (notes) => geminiUpdatesOffEnv({ notes }),
 };
 

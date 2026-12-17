@@ -29,6 +29,8 @@ import * as path from 'node:path';
  *                                                          "Auto-update disabled via environment variable %s"), and
  *                                                          measured on 1.5.27: "true" stops it, "1" does not.
  *                                                          Undocumented. No config key or flag in the strings
+ *   kilo      KILO_DISABLE_AUTOUPDATE=1                    kilo 7.9.0, its bundle (a fork of opencode): "1" or
+ *                                                          "true", any case (2.1.1, read on 17/12)
  *
  * How it fails, written before the code:
  *  1. A CLI Tars starts keeps its updater on: nothing in its environment turns it off (gemini, opencode, pi and grok
@@ -130,6 +132,8 @@ const READS: Record<string, (env: Record<string, string | undefined>) => boolean
   grok: (env) => env.GROK_DISABLE_AUTOUPDATER !== undefined && !['', '0', 'false', 'off', 'no'].includes(env.GROK_DISABLE_AUTOUPDATER.trim().toLowerCase()),
   amp: (env) => env.AMP_SKIP_UPDATE_CHECK === '1',
   agy: (env) => env.AGY_CLI_DISABLE_AUTO_UPDATE === 'true',
+  // kilo 7.9.0 reads its boolean switches as "true" or "1", in any case (its bundle, `function Ax`, read on 17/12).
+  kilo: (env) => ['1', 'true'].includes(env.KILO_DISABLE_AUTOUPDATE?.toLowerCase() ?? ''),
 };
 
 /**
@@ -146,10 +150,11 @@ const WHERE: Record<string, string> = {
   qwen: 'its settings file of Tars\'s (qwen-code.ts)',
   codex: 'its command line (#913)',
   agy: 'env',
+  kilo: 'env',
 };
 
 /** Variables these tests make claims about: an agent's terminal running the suite may hand them down. */
-const AMBIENT = ['DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'OPENCODE_DISABLE_AUTOUPDATE', 'PI_SKIP_VERSION_CHECK', 'PI_OFFLINE', 'GROK_DISABLE_AUTOUPDATER', 'AMP_SKIP_UPDATE_CHECK', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'GEMINI_CLI_SYSTEM_SETTINGS_PATH', 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH'];
+const AMBIENT = ['DISABLE_AUTOUPDATER', 'DISABLE_UPDATES', 'OPENCODE_DISABLE_AUTOUPDATE', 'PI_SKIP_VERSION_CHECK', 'PI_OFFLINE', 'GROK_DISABLE_AUTOUPDATER', 'AMP_SKIP_UPDATE_CHECK', 'AGY_CLI_DISABLE_AUTO_UPDATE', 'KILO_DISABLE_AUTOUPDATE', 'GEMINI_CLI_SYSTEM_SETTINGS_PATH', 'GEMINI_CLI_SYSTEM_DEFAULTS_PATH'];
 let saved: Record<string, string | undefined> = {};
 beforeEach(() => {
   spawnCalls.length = 0;
