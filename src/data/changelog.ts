@@ -11,6 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.0',
     date: '2026-12-17',
     updates: [
+      'A Claude agent no longer stops on Claude Code\'s "trust this folder?" question, with "No, exit" selected, at the first task after Tars opens: the folder\'s trust is written again right before its claude starts, after anything that rewrote Claude Code\'s settings in between.',
       'Tars goes straight from 2.0.6 to 2.1.0. 2.0.7 and 2.0.8 were never released: everything in them is in this version, what is listed under 2.0.7 included.',
       'Coming from 2.0.6 or older on a Mac, put this version in by hand, once: an app that was not signed cannot update itself to a signed one. Open the .dmg and drag Tars into Applications, over the old one. Your agents and settings stay, and later updates go through the app again.',
       'The instructions Tars gives agents on Claude Code and the providers that run it no longer stall one working alone: they no longer tell it to enter plan mode, whose way out waits for your approval.',

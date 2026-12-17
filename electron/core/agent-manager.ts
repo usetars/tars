@@ -1246,15 +1246,24 @@ export async function launchIntoTerminal(
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
   // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
   if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
+  // A claude typed into a shell already there: its folder trusted again at the moment the command goes in (BAC-903).
+  // The trust was written when the shell opened (spawnShell), but any claude rewrites ~/.claude.json as it read it,
+  // `claude auth status` as Tars opens among them: the flag was gone by the time this claude read the file, and the
+  // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
+  const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
+  const type = () => {
+    if (claudeBinary) ensureProjectTrusted(start.cwd);
+    writeProgrammaticInput(ptyProcess, start.typedLine);
+  };
   if (opts.delayMs) {
     await new Promise<void>((resolve) => {
       setTimeout(() => {
-        writeProgrammaticInput(ptyProcess, start.typedLine);
+        type();
         resolve();
       }, opts.delayMs);
     });
   } else {
-    writeProgrammaticInput(ptyProcess, start.typedLine);
+    type();
   }
   return ptyProcess;
 }
