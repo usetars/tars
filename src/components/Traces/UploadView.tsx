@@ -6,7 +6,7 @@ import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { Box, Row, Unread } from '@/components/Resources/bits';
 import { Toggle } from '@/components/Settings/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
-import { REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
+import { MASKING_TOO_OLD, REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
 import { StateLine } from './bits';
 import { tracesApi, useUnsavedNote } from './hooks';
 
@@ -42,6 +42,8 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
   if (s.notice === 'install_blocked') return { word: 'this back-office blocked this install · looked at again in 6 hours', tone: 'waiting' };
   // Forgotten by your deletion or by its operator: uploads stopped and the consent withdrawn; sharing again is your act.
   if (s.notice === 'forgotten') return { word: 'this back-office no longer knows this Tars · sharing stopped', tone: 'idle' };
+  // A back-office that needs a newer masking (#934, BAC-877): nothing goes until Tars is updated; the sessions stay.
+  if (s.notice === 'masking_too_old') return { word: MASKING_TOO_OLD, tone: 'waiting' };
   // A deletion the back-office has not confirmed: nothing goes until it does, or until it is given up.
   if (s.deletionOwed) return { word: s.deletion?.state === 'running' ? 'the deletion is running · nothing is sent meanwhile' : 'deletion not confirmed yet · nothing is sent meanwhile', tone: 'waiting' };
   if (s.lastError && /^\d{3} /.test(s.lastError)) return { word: `failed: ${s.lastError}${next}`, tone: 'error' };

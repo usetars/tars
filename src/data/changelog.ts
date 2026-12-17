@@ -73,6 +73,7 @@ export const CHANGELOG: Release[] = [
       'An orchestrator on Codex, Antigravity, Qwen Code, Pi, Gemini, OpenCode, Grok or Amp now starts with its team in front of it, each agent with its id, role and CLI, as one on Claude Code already did: until now it was given no id but its own. delegate_task and send_message also take a teammate\'s exact name in the same project, an agent that is not found is answered with the team and its ids, and an agent can no longer hand a task to itself, which left it waiting on its own turn.',
       'On a Mac, Tars recognises Claude Code as its installer lays it out since 2.1.347. It read no version there, so it had stopped updating Claude Code, and its agents started without the part of Tars that reports their state and lets you answer their permission questions from the window.',
       'Traces, Upload: a session the back-office refused is named under sharing, with its agent, its CLI, when it started and what the back-office did not take; the others were sent, and there is nothing to do. A deletion the back-office is still doing now says it is running and when Tars asks again, instead of failed, with no button to press again.',
+      'Traces, Upload: when the trace server needs a newer Tars to take your traces, the page says to update Tars, and that your sessions stay on this computer, instead of offline.',
     ],
   },
   {

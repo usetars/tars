@@ -45,3 +45,6 @@ export function refusedRow(s: TraceRefusedSession): { line: string; details: str
 
 /** Under the refused sessions: the rest went, and nothing is the user's to do. */
 export const REFUSED_NOTE = 'The others were sent. Tars sends these again once they change, or once Tars is updated: nothing to do.';
+
+/** #934's notice masking_too_old (BAC-877): the back-office needs a newer masking of secrets; the owner's words. */
+export const MASKING_TOO_OLD = 'Update Tars to share again: this version masks secrets in an older way. Your sessions stay on this computer.';
