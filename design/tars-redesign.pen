@@ -1103584,6 +1103584,322 @@
           "fontWeight": "normal"
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "RbMGu",
+      "x": 12320,
+      "y": 152347,
+      "name": "Traces · upload · a Tars that masks in an older way",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 900,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "PjwiA",
+          "fill": "$text-primary",
+          "content": "Traces · upload · a Tars that masks in an older way",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "n3nxr",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "w1hJO",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "LsfCS",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "z1der",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BSZ0G",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "f7u0My",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "XMvJK",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "gIhl6",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "YVp2k",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "z8SoEp",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "kqPRZ",
+                  "fill": "$status-waiting",
+                  "content": "Update Tars to share again: this version masks secrets in an older way. Your sessions stay on this computer.",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "sWaT8",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 850,
+          "content": "Main's notice masking_too_old (#934, BAC-877): the back-office needs a newer masking of secrets than this Tars's. Nothing is sent; the sessions stay on this computer and go with the updated Tars. Said as a wait, never offline or failed, in the owner's words.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-ui",
+          "fontSize": 11.5,
+          "fontWeight": "normal"
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "m5Kee",
+      "x": 13860,
+      "y": 152347,
+      "name": "Traces · upload · a Tars that masks in an older way · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 900,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 12,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "KAyPT",
+          "fill": "$text-primary",
+          "content": "Traces · upload · a Tars that masks in an older way · light",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-mono",
+          "fontSize": 15,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "a3fqgw",
+          "name": "share traces",
+          "width": "fill_container",
+          "fill": "$surface",
+          "stroke": "$border",
+          "strokeWidth": 1,
+          "layout": "vertical",
+          "gap": 10,
+          "padding": [
+            14,
+            16
+          ],
+          "children": [
+            {
+              "type": "text",
+              "id": "RvABc",
+              "fill": "$text-muted",
+              "content": "SHARE TRACES",
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "PvnuN",
+              "name": "row Share traces",
+              "width": "fill_container",
+              "gap": 16,
+              "padding": [
+                6,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "rpeNR",
+                  "name": "l",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 3,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pa4aG",
+                      "fill": "$text-primary",
+                      "content": "Share traces",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12.5,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "j3hmBB",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 440,
+                      "content": "On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.",
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "FkP3s",
+                  "name": "Toggle on",
+                  "width": 30,
+                  "height": 16,
+                  "fill": "$accent",
+                  "stroke": "$accent",
+                  "strokeWidth": 1,
+                  "layout": "none",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "Ghl0B",
+                      "x": 16,
+                      "y": 1,
+                      "name": "knob",
+                      "fill": "$bg",
+                      "width": 12,
+                      "height": 12
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "n9BGT",
+              "name": "state",
+              "gap": 6,
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "rectangle",
+                  "id": "Tcg8b",
+                  "name": "square",
+                  "fill": "$status-waiting",
+                  "width": 6,
+                  "height": 6
+                },
+                {
+                  "type": "text",
+                  "id": "nJFMJ",
+                  "fill": "$status-waiting",
+                  "content": "Update Tars to share again: this version masks secrets in an older way. Your sessions stay on this computer.",
+                  "fontFamily": "$font-mono",
+                  "fontSize": 10.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "text",
+          "id": "HIItU",
+          "fill": "$text-muted",
+          "textGrowth": "fixed-width",
+          "width": 850,
+          "content": "Main's notice masking_too_old (#934, BAC-877): the back-office needs a newer masking of secrets than this Tars's. Nothing is sent; the sessions stay on this computer and go with the updated Tars. Said as a wait, never offline or failed, in the owner's words.",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-ui",
+          "fontSize": 11.5,
+          "fontWeight": "normal"
+        }
+      ]
     }
   ],
   "themes": {
