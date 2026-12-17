@@ -8,6 +8,7 @@ import { ANTIGRAVITY_PROVIDER_ID, AGY_CONVERSATION_ID, agyPricing, agyTranscript
 import { codexPricing, codexRequests, codexUsageLine } from './codex-sessions';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import type { TaskRecord, TurnTokens } from './task-ledger';
+import type { UsageEntry } from './usage-ledger';
 
 /**
  * What each task cost, read from the transcripts of the sessions it ran in and
@@ -41,8 +42,10 @@ export interface TaskCost {
   /** Null: not counted. */
   costUSD: number | null;
   tokens: TaskTokens | null;
-  /** Cost per model the replies came from. */
+  /** Cost per model the replies came from: a model with no known price is not in it. */
   byModel: Record<string, number>;
+  /** Tokens per model the replies came from, a model with no known price included. */
+  tokensByModel: Record<string, TaskTokens>;
   /**
    * What priced it: its transcripts; its turns' usage; both, a session each
    * (`mixed`: one session's transcript is gone, the other's is there); the ACP
@@ -196,6 +199,7 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
         costUSD: task.acp.costUSD,
         tokens: { input: task.acp.inputTokens, output: task.acp.outputTokens, cacheRead: task.acp.cachedReadTokens, cacheWrite: task.acp.cachedWriteTokens },
         byModel: task.acp.costUSD !== null && task.model ? { [task.model]: task.acp.costUSD } : {},
+        tokensByModel: task.model ? { [task.model]: { input: task.acp.inputTokens, output: task.acp.outputTokens, cacheRead: task.acp.cachedReadTokens, cacheWrite: task.acp.cachedWriteTokens } } : {},
         from: 'acp',
         partial: false,
       });
@@ -302,11 +306,12 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
     if (!fromTranscript && !fromTurns) {
-      out.set(task.id, { costUSD: null, tokens: null, byModel: {}, from: null, partial: false });
+      out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
       continue;
     }
     const tokens: TaskTokens = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
     const byModel: Record<string, number> = {};
+    const tokensByModel: Record<string, TaskTokens> = {};
     let costUSD: number | null = 0;
     for (const [model, counts] of counted) {
       const key = priceKey(task, model);
@@ -327,9 +332,47 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       tokens.output += counts.output;
       tokens.cacheRead += counts.cacheRead;
       tokens.cacheWrite += counts.cacheWrite;
+      tokensByModel[model] = { input: counts.input, output: counts.output, cacheRead: counts.cacheRead, cacheWrite: counts.cacheWrite };
     }
     const from = fromTranscript && fromTurns ? 'mixed' : fromTranscript ? 'transcript' : 'turns';
-    out.set(task.id, { costUSD, tokens, byModel, from, partial: missing });
+    out.set(task.id, { costUSD, tokens, byModel, tokensByModel, from, partial: missing });
+  }
+  return out;
+}
+
+/**
+ * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code and the
+ * Antigravity CLI write their own. A claude task, or an API-key provider's (the claude binary), is in Claude Code's
+ * transcripts, which the Usage page reads; an ACP run is in the ledger.
+ */
+const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID]);
+
+/** The terminal tasks of those CLIs: the only ones terminalTaskUsage counts, so the only ones worth pricing for it. */
+export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {
+  return tasks.filter((task) => !task.acp && !!task.provider && OWN_TRANSCRIPT_PROVIDERS.has(task.provider));
+}
+
+/**
+ * The tasks of those CLIs' terminals as ledger entries, one per task and model, at the task's start, for the Usage
+ * page's totals (usage-ledger.ts usageByProvider, BAC-906 line 9): their tokens, and their cost where its price is
+ * known. A model with no known price carries no cost, so its row says its cost is unknown (costKnown), never $0. A task
+ * whose tokens are not known is in none.
+ */
+export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCost>): UsageEntry[] {
+  const out: UsageEntry[] = [];
+  for (const task of ownTranscriptTasks(tasks)) {
+    const cost = costs.get(task.id);
+    if (!cost?.tokens) continue;
+    for (const [model, t] of Object.entries(cost.tokensByModel)) {
+      const priced = Object.prototype.hasOwnProperty.call(cost.byModel, model);
+      out.push({
+        ts: new Date(task.startedAt).toISOString(), agentId: task.agentId, provider: task.provider,
+        ...(model ? { model } : {}),
+        inputTokens: t.input, outputTokens: t.output, cachedReadTokens: t.cacheRead, cachedWriteTokens: t.cacheWrite,
+        ...(priced ? { costUSD: cost.byModel[model] } : {}),
+        transport: 'pty',
+      });
+    }
   }
   return out;
 }
@@ -419,7 +462,7 @@ export function taskReport(tasks: TaskRecord[], costs: Map<string, TaskCost>, qu
   const views: TaskView[] = selectTasks(tasks, query, now)
     .sort((a, b) => b.startedAt - a.startedAt)
     .map((t) => {
-      const cost: TaskCost = costs.get(t.id) ?? { costUSD: null, tokens: null, byModel: {}, from: null, partial: false };
+      const cost: TaskCost = costs.get(t.id) ?? { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false };
       const total = totalOf(t.id, new Set());
       return {
         ...t,
@@ -442,9 +485,12 @@ export function taskReport(tasks: TaskRecord[], costs: Map<string, TaskCost>, qu
   const modelSums = new Map<string, Sum>();
   for (const v of views) {
     tally(agentSums, v.agentId, v);
-    // The model that did most of the work, as the replies name it; the one the
-    // agent was launched on when no reply was counted.
-    const dominant = Object.entries(v.byModel).sort((a, b) => b[1] - a[1])[0]?.[0];
+    // The model that did most of the work, as the replies name it (by cost, else
+    // by tokens where no price is known); the one the agent was launched on when
+    // no reply was counted.
+    const volume = (t: TaskTokens) => t.input + t.output + t.cacheRead + t.cacheWrite;
+    const dominant = Object.entries(v.byModel).sort((a, b) => b[1] - a[1])[0]?.[0]
+      ?? Object.entries(v.tokensByModel).filter(([m]) => m).sort((a, b) => volume(b[1]) - volume(a[1]))[0]?.[0];
     tally(modelSums, dominant ?? v.model ?? v.provider ?? 'unknown', v);
   }
   const averagesOf = (sums: Map<string, Sum>): Record<string, TaskAverage> => {

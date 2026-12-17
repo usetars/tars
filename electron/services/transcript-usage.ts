@@ -102,6 +102,12 @@ export interface TranscriptUsage {
   providerByModel: Record<string, string>;
   /** Most recent day with real activity */
   lastComputedDate: string | null;
+  /**
+   * The models whose replies have no known price (knownPricingFor: neither the catalogue nor a Claude family's own
+   * rate): a Kimi, a GLM or a local model through the claude binary. Their replies cost nothing in the figures above,
+   * which the window shows as unknown, never as $0, and never at Sonnet's rate as until 2.1.0 (BAC-906 line 9).
+   */
+  unpricedModels: string[];
 }
 
 /** How far back the hours go: a rolling day, and the day before it to compare. */
@@ -762,15 +768,17 @@ async function scanTranscripts(
   // catalogue in memory yet (a first launch, offline) a failed read of the
   // cache file at each. The adding up took 5 to 16 s that way. Kept for the
   // scan only, so the next one prices from the catalogue as it is then.
-  const prices = new Map<string, Pricing>();
-  const priceOf = (model: string): Pricing => {
+  const prices = new Map<string, Pricing | null>();
+  const priceOf = (model: string): Pricing | null => {
     let price = prices.get(model);
-    if (!price) {
-      price = pricingFor(model);
+    if (price === undefined) {
+      price = knownPricingFor(model);
       prices.set(model, price);
     }
     return price;
   };
+  /** The models a reply of which had no known price: their cost is not known, and is not counted. */
+  const unpriced = new Set<string>();
   // Null-prototype: a transcript's model id is attacker-influenceable, and
   // `modelUsage[model] ||= …` on a plain object would let "__proto__" write
   // onto Object.prototype inside the main process.
@@ -878,7 +886,9 @@ async function scanTranscripts(
       modelBucket.cacheCreation5mTokens += delta.write5m;
       modelBucket.webSearchRequests += delta.searches;
 
-      const cost = costOf(priceOf(turn.model), delta);
+      const price = priceOf(turn.model);
+      if (!price) unpriced.add(turn.model);
+      const cost = price ? costOf(price, delta) : 0;
       modelBucket.costUSD += cost;
 
       if (turn.date) {
@@ -927,6 +937,7 @@ async function scanTranscripts(
     providerByModel: { ...providerByModel },
     lastComputedDate,
     unreadable,
+    unpricedModels: [...unpriced].sort(),
   };
 
   // Returned to whoever asked either way: they asked before the clear, and

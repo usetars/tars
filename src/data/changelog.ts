@@ -65,6 +65,7 @@ export const CHANGELOG: Release[] = [
       'A codex agent no longer opens on codex\'s update menu, where the Enter of a message typed into its terminal started a global npm install from the agent\'s terminal. Tars turns codex\'s update check off for the runs it starts, never in your own codex settings: updating codex stays yours, from your own terminal.',
       'An agent whose Claude Code asks a question as it starts, about a folder it is given for instance, now takes the tasks sent to it once you have answered: the keys of your answer were taken for a draft left in its field, and every task waited behind it for good. Claude Code no longer asks about Tars\'s own folder, ~/.tars, at each start.',
       'An orchestrator on Codex, Antigravity, Qwen Code, Pi, Gemini, OpenCode, Grok or Amp now starts with its team in front of it, each agent with its id, role and CLI, as one on Claude Code already did: until now it was given no id but its own. delegate_task and send_message also take a teammate\'s exact name in the same project, an agent that is not found is answered with the team and its ids, and an agent can no longer hand a task to itself, which left it waiting on its own turn.',
+      'A task given to a Codex agent now shows its tokens and its cost, read from Codex\'s own session log: each task counts only what it used, a resumed session included, and the Usage page counts Codex tasks in its totals. A model whose price Tars does not know shows its tokens and an unknown cost, where it was priced at Claude Sonnet\'s rate.',
     ],
   },
   {
