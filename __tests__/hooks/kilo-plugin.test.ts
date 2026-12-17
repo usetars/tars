@@ -20,6 +20,10 @@
  *     back (`ask`) is answered anyway instead of staying on kilo's card.
  *  9. A post or a read that fails throws into kilo.
  * 10. The answer is posted whole, past the 4000 bytes the other hooks post.
+ * 11. A field of what kilo asks about that is not text (a number, a list, an object) goes as its JSON without its name
+ *     in `json_fields`, or a field with no value goes at all: the permission route takes either for a question it
+ *     does not hold whole, and hands it back to kilo's card (the contract of hooks-routes.ts askedFields, which the
+ *     state mod of Claude Code keeps).
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createTarsKilo } from '../../hooks/kilo/tars-kilo-core.mjs';
@@ -197,6 +201,16 @@ describe('a permission (8)', () => {
     const q = posts.find((p) => p.route === '/api/hooks/permission')!.body;
     expect(q).toEqual(expect.objectContaining({ session_id: ROOT, tool_use_id: 'per_1', tool: 'bash' }));
     expect(q.input).toEqual(expect.objectContaining({ command: 'echo hi', patterns: 'echo hi' }));
+    expect(q.json_fields, 'a question all in text names no json field').toBeUndefined();
+  });
+
+  it('a field that is not text goes as its JSON, named in json_fields; a field with no value is left out (11)', async () => {
+    const { posts, ev } = harness({ answer: () => ({ decision: 'ask' }) });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('permission.asked', { ...asked, metadata: { command: 'ls', timeout: 5, files: ['a', 'b'], none: undefined, opts: { x: null } } });
+    const q = posts.find((p) => p.route === '/api/hooks/permission')!.body;
+    expect(q.input).toEqual({ patterns: 'echo hi', command: 'ls', timeout: '5', files: '["a","b"]', opts: '{"x":null}' });
+    expect(q.json_fields).toEqual(['files', 'opts', 'timeout']);
   });
 
   it('a permission answered meanwhile in kilo (its card, or --auto) is not answered again', async () => {
