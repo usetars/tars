@@ -23,6 +23,9 @@
  * 9. a question Tars could not receive whole (withheld) is allowed by the lead, who never saw it whole either;
  * 10. the mod does not get the lead's decision, or its reason does not name the lead;
  * 11. the question shown on the worker does not name its lead, so the window cannot say who may answer.
+ * And from the Audit on #926, written before the code:
+ * 12. (M1) a lead not in bypass reads or answers its worker's questions;
+ * 13. (L2) the register keeps a secret of the question as it was asked, where permissions.log masks it.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -111,8 +114,8 @@ beforeEach(() => {
   app = makeRouteApp();
   registerHooksRoutes(app, ctx);
   registerLeadRoutes(app, ctx);
-  put('lead', { role: 'orchestrator' });
-  put('other', { role: 'orchestrator', projectPath: '/p/two' });
+  put('lead', { role: 'orchestrator', permissionMode: 'bypass' });
+  put('other', { role: 'orchestrator', projectPath: '/p/two', permissionMode: 'bypass' });
   put('peer', { role: 'worker' });
   put('w', { role: 'worker', status: 'running', currentSessionId: S1 });
 });
@@ -187,6 +190,25 @@ describe("a worker's question, answered by its lead", () => {
     expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).status).toBe(409);
     expect(answerPermission('w', 'deny', 'the user')).toBe(true);
     expect(decisionsOf()[0]).toMatchObject({ by: { kind: 'person' }, decision: 'deny' });
+  });
+
+  it('12. a lead not in bypass reads and answers nothing: the question is the person\'s', async () => {
+    agents.get('lead')!.permissionMode = 'auto';
+    void modAsks();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(agents.get('w')!.permissionAsk?.chef).toBeUndefined();
+    expect((await listed('lead')).body.questions).toEqual([]);
+    expect((await answer('lead', { decision: 'allow', fingerprint: fp() })).status).toBe(403);
+  });
+
+  it('13. the register masks a secret of the question', async () => {
+    const asked = modAsks({ input: { command: 'curl -H "x-api-key: sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789" https://api.example' } });
+    await vi.advanceTimersByTimeAsync(0);
+    await answer('lead', { decision: 'deny', fingerprint: fp() });
+    await asked;
+    const [entry] = decisionsOf();
+    expect(entry.subject).not.toContain('AbCdEfGhIjKlMnOpQrStUvWxYz0123456789');
+    expect(entry.subject).toContain('curl');
   });
 
   it('6. with the switch off, the lead lists and answers nothing', async () => {

@@ -24,6 +24,12 @@ import * as os from 'node:os';
  * 8. a CLI that is not codex is read as codex.
  * 9. while an answer is being typed (its number typed, its Enter not yet), the dialog with its mark moved is held as a
  *    new question, and the lead is asked about it.
+ * And from the Audit on #926, written before the code:
+ * 10. (M3) a key from the window reaches the terminal between the read and the keys Tars types, and lands on another
+ *     dialog: the terminal's input is held from before the read to after the last key, and Tars reads only once no
+ *     key came for a second;
+ * 11. (L3) a command codex shortened ("…"), or a dialog whose top is past the screen's, is allowed by a lead that never
+ *     saw it whole: it is held withheld, deny only.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -121,6 +127,34 @@ describe("a codex worker's approval, answered by a key", () => {
   });
 });
 
+describe("the terminal's input while an answer is typed (M3)", () => {
+  type Hold = { release: () => void; quietFor: () => number };
+  it('10. held from before the read to after the last key, and released once', async () => {
+    const log: string[] = [];
+    const t = terminal(COMMAND(), (key, term) => { log.push(`key ${JSON.stringify(key)}`); if (key === '\r') term.show(AT_REST); });
+    const hold = (): Hold => { log.push('hold'); return { release: () => log.push('release'), quietFor: () => 5000 }; };
+    expect(await typeAnswer(t, codexDialogWhole(t)!, 'allow', sleep, hold)).toEqual({ delivered: 'typed' });
+    expect(log).toEqual(['hold', 'key "1"', 'key "\\r"', 'release']);
+  });
+
+  it('10. a key from the window under a second ago: Tars waits for the quiet second before it reads', async () => {
+    const log: string[] = [];
+    let quiet = 200;
+    const t = terminal(COMMAND(), (key, term) => { if (key === '\r') term.show(AT_REST); });
+    const wait = () => { log.push('wait'); quiet += 500; return Promise.resolve(); };
+    const hold = (): Hold => ({ release: () => log.push('release'), quietFor: () => quiet });
+    await typeAnswer(t, codexDialogWhole(t)!, 'allow', wait, hold);
+    expect(log.slice(0, 2)).toEqual(['wait', 'wait']);
+    expect(t.typed).toEqual(['1', '\r']);
+  });
+
+  it('10. another answer being typed into it: nothing is typed', async () => {
+    const t = terminal(COMMAND());
+    expect(await typeAnswer(t, codexDialogWhole(t)!, 'allow', sleep, () => undefined)).toMatchObject({ delivered: 'not-delivered' });
+    expect(t.typed).toEqual([]);
+  });
+});
+
 describe('which codex dialogs are held', () => {
   const agent = (over: Record<string, unknown> = {}) => ({ id: 'cx', provider: 'codex', status: 'waiting', waitingReason: 'permission', ...over });
 
@@ -155,6 +189,21 @@ describe('which codex dialogs are held', () => {
     screenQuestionsPass(deps as never);
     expect(hold).toHaveBeenCalledTimes(1);
     await typing;
+  });
+
+  it('11. a shortened command, or a dialog cut at the top of the screen, is held withheld', () => {
+    const hold = vi.fn();
+    const short = terminal(COMMAND().map((r) => r.replace('echo ran > ran.txt', 'echo ran > a-very-long-path/…')));
+    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => short, hold, drop: vi.fn() } as never);
+    expect(hold.mock.calls[0][1]).toMatchObject({ withheld: true });
+    resetScreenQuestions();
+    const cut = terminal(COMMAND().slice(HEAD.length));
+    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => cut, hold, drop: vi.fn() } as never);
+    expect(hold.mock.calls[1][1]).toMatchObject({ withheld: true });
+    resetScreenQuestions();
+    const whole = terminal(COMMAND());
+    screenQuestionsPass({ agents: () => [agent()], ptyOf: () => whole, hold, drop: vi.fn() } as never);
+    expect(hold.mock.calls[2][1].withheld).toBeUndefined();
   });
 
   it('7. a dialog no key could refuse is not held again once refused', async () => {

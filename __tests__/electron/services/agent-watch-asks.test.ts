@@ -24,6 +24,7 @@ import * as path from 'path';
  * 7. a lead that did not hand the task (the project's orchestrator, the worker started by hand) is never told;
  * 8. a question refused at the delay is not told to the lead;
  * 9. a result told beside a wait loses its own advice to read the output.
+ * 10. (the Audit's M1 on #926) an orchestrator not in bypass, to which the question is not given, is not told why.
  *
  * The harness is agent-watch.test.ts's: the real agents map, listener and pty writer, a recording terminal.
  */
@@ -182,6 +183,16 @@ describe("a worker's question or permission, told to its lead", () => {
     expect(text).toContain("only a person can, in Tars's window");
     expect(text).toContain('ask_user');
     expect(text).not.toContain('echo hi');
+  });
+
+  it('10. an orchestrator not in bypass is told why the question is not its to answer', () => {
+    const terminal = worker();
+    agentManager.agents.get('orch')!.role = 'orchestrator';
+    agentManager.agents.get('orch')!.permissionMode = 'auto';
+    wait({ kind: 'permission', text: 'x' });
+    const text = received(terminal);
+    expect(text).toContain("only a person can, in Tars's window");
+    expect(text).toContain('only to a lead that runs in bypass');
   });
 
   it('6. a question the person took back is no longer the lead\'s', () => {

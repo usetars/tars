@@ -18,6 +18,9 @@
  *    hand each other tasks and allow each other's questions);
  * 8. the project's orchestrator is not a lead when the task came from someone else;
  * 9. a lead is named while the switch is off.
+ * And from the Audit's M1 on #926 (the orchestrator's decision of 17/12, 13:00), written before the code:
+ * 15. a lead that is not in bypass answers: it would allow for its workers, one call at a time, what its own mode does
+ *     not let it do. Its worker's questions go to the person.
  * The register:
  * 10. a decision is not written, or is written without who, what, the fingerprint or whether it reached the CLI;
  * 11. it is kept where agents are handed it (~/.tars), so that a worker could write a decision nobody made;
@@ -100,10 +103,10 @@ describe("the owner's switch", () => {
 });
 
 describe("a worker's lead", () => {
-  const lead = agent('lead', { role: 'orchestrator' });
-  const runner = agent('runner', { role: 'worker', kind: 'chat' } as Partial<AgentStatus>);
-  const peer = agent('peer', { role: 'worker' });
-  const other = agent('other', { role: 'orchestrator', projectPath: '/p/two' });
+  const lead = agent('lead', { role: 'orchestrator', permissionMode: 'bypass' });
+  const runner = agent('runner', { role: 'worker', kind: 'chat', permissionMode: 'bypass' } as Partial<AgentStatus>);
+  const peer = agent('peer', { role: 'worker', permissionMode: 'bypass' });
+  const other = agent('other', { role: 'orchestrator', projectPath: '/p/two', permissionMode: 'bypass' });
 
   it("6, 8. the project's orchestrator, never another project's, never a worker, never the worker itself", () => {
     const worker = agent('w', { role: 'worker' });
@@ -129,6 +132,17 @@ describe("a worker's lead", () => {
     const worker = agent('w');
     expect(leadsOf(worker, [peer, worker])).toEqual([]);
     expect(chefOf(worker, [peer, worker])).toBeUndefined();
+  });
+
+  it('15. a lead not in bypass answers nothing: its worker\'s questions are the person\'s', () => {
+    const worker = agent('w', { requestedBy: { agentId: 'runner', ptyId: 'x' } } as Partial<AgentStatus>);
+    for (const mode of ['auto', 'normal', 'plan', undefined] as const) {
+      const narrow = agent('lead', { role: 'orchestrator', permissionMode: mode });
+      const narrowRunner = agent('runner', { role: 'worker', kind: 'chat', permissionMode: mode } as Partial<AgentStatus>);
+      expect(leadsOf(worker, [narrow, narrowRunner, worker]), String(mode)).toEqual([]);
+      expect(chefOf(worker, [narrow, narrowRunner, worker])).toBeUndefined();
+    }
+    expect(leadsOf(worker, [agent('lead', { role: 'orchestrator', permissionMode: 'auto' }), runner, worker]).map((a) => a.id)).toEqual(['runner']);
   });
 
   it('9. nobody while the switch is off', () => {
