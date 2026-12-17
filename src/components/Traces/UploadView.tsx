@@ -52,7 +52,7 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
   // A back-office that needs a newer masking (#934, BAC-877): nothing goes until Tars is updated; the sessions stay. Read after
   // an owed deletion, which holds everything first (the Audit's note on #942).
   if (s.notice === 'masking_too_old') return { word: MASKING_TOO_OLD, tone: 'waiting' };
-  // No trace server answers at the address yet (#932, now #946): sharing and the sessions stay, main tries again. Its
+  // The trace address cannot be reached (#946): sharing and the sessions stay, main tries again. Its
   // own sentence, as a wait, never offline or failed; read after an owed deletion, during which no pass clears it.
   if (s.notice === 'not_yet') return { word: `${s.lastError ? flat(s.lastError) : 'The trace address cannot be reached. Tars keeps the sessions and tries again later.'}${next}`, tone: 'waiting' };
   if (s.lastError && /^\d{3} /.test(s.lastError)) return { word: `failed: ${s.lastError}${next}`, tone: 'error' };
