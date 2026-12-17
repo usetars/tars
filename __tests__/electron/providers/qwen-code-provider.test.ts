@@ -303,7 +303,9 @@ describe('the qwen-code provider', () => {
     const cost = costs.get('t1')!;
     expect(cost.from).toBe('transcript');
     expect(cost.tokens).toEqual({ input: 300, output: 80, cacheRead: 1800, cacheWrite: 0 });
-    expect(cost.costUSD).toBeGreaterThan(0);
+    // No catalogue lists deepseek-v4-flash here: its cost is unknown, never Claude Sonnet's rate (BAC-906 line 9,
+    // task-cost-unknown-price.test.ts). It read > 0 until 2.1.0 only because of that fallback.
+    expect(cost.costUSD).toBeNull();
     expect(resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: sid, projectPath: project } as never)).toBe(sid);
     expect(resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: '0f9b3c1e-1234-4abc-8def-0123456789ac', projectPath: project } as never)).toBeNull();
   });
