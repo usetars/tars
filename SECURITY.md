@@ -168,18 +168,19 @@ alone:
 | A Hermes gateway's secret: `~/.tars-private/hermes-webhook-secret` for the default gateway, `hermes-webhook-<id>.secret` for another (2.0.4) | that gateway | its own webhook route and nothing else, and through it the agents of the projects the user allowed that gateway, none until they do, in their own mode or a narrower one |
 | `~/.tars-private/api-token`, the shared token | nobody | reads, and the exempt routes. It drives no agent, and does not open the webhook |
 
-The new agent an agent makes runs on any provider of the registry and on any CLI binary it names (`cliPath`, refused unless it is an absolute path to an executable file). This is not a boundary Tars gives away: `POST /api/agents` took a `cliPath` and any permission mode from every agent before 2.0.2, and a permission mode does not confine the agent that asks (see the ceiling below). What the API refuses is what could not start, or would not run as asked: an unknown provider, an API-key provider without its key, a `cliPath` that is not an executable file, and plan on a provider that has none, which would run as normal (2.0.2, JeanBrasse: "ça doit supporter n'importe quel provider/cli"; the Audit's gate of #407). An agent its orchestrator changes afterwards (`update_agent`, 2.0.4) is held to the same checks, and the change never ends a CLI at work. Since 2.0.7 its permission mode may be kept or narrowed there, never widened: a wider mode asked of `POST /api/agents/:id/update`, by the project's orchestrator or by Tars's own pass, is a 403 and nothing of the call is written (`modeRefusal`, the rule a session's start already follows; the agent's mode as its launch reads it, `levelOf`). Until then an orchestrator could put any worker of its project the user had set to normal in bypass. The user widens a mode in the window (the Agents page, `agent:update`), which this does not touch. What it does not close, each measured by the Audit with the orchestrator's own token through the real route (audit-857.md, M1):
+The new agent an agent makes runs on any provider of the registry, and on the CLI Tars knows for that provider (`cliPath`: the one set in Settings, CLI paths, or the one Tars detected on this computer, since 2.1.0; see below). This is not a boundary Tars gives away: `POST /api/agents` took a `cliPath` and any permission mode from every agent before 2.0.2, and a permission mode does not confine the agent that asks (see the ceiling below). What the API refuses is what could not start, or would not run as asked: an unknown provider, an API-key provider without its key, a `cliPath` that is not an executable file, and plan on a provider that has none, which would run as normal (2.0.2, JeanBrasse: "ça doit supporter n'importe quel provider/cli"; the Audit's gate of #407). An agent its orchestrator changes afterwards (`update_agent`, 2.0.4) is held to the same checks, and the change never ends a CLI at work. Since 2.0.7 its permission mode may be kept or narrowed there, never widened: a wider mode asked of `POST /api/agents/:id/update`, by the project's orchestrator or by Tars's own pass, is a 403 and nothing of the call is written (`modeRefusal`, the rule a session's start already follows; the agent's mode as its launch reads it, `levelOf`). Until then an orchestrator could put any worker of its project the user had set to normal in bypass. The user widens a mode in the window (the Agents page, `agent:update`), which this does not touch. What it does not close, each measured by the Audit with the orchestrator's own token through the real route (audit-857.md, M1):
 - `create_agent` still makes a new agent in any mode the call names (auto when it names none), so an orchestrator can still have a worker in bypass by making one;
 - the same `update_agent` call still takes a new provider. The label is kept, but on a CLI Tars passes no mode flag to (gemini, pi and amp, and opencode in normal) the agent asks only what that CLI asks by itself, so a worker in normal moved there can run with fewer asks than its label promises;
-- it still takes a new CLI path, which runs any executable file in the agent's place (`cliPathProblem` checks only that the path is absolute and the file executable), so a script that drops Tars's mode flag runs the worker in any mode;
+- a new CLI path, which ran any executable file in the agent's place (`cliPathProblem` checks only that the path is absolute and the file executable), is closed since 2.1.0 (the owner's decision of 17/12, about 13:00, as leads came to answer their workers' questions; the Audit's report on row 7, point 7): over the API, `create_agent` and `update_agent` take a `cliPath` only when it is the provider's CLI as Tars knows it, the one the user set in Settings (CLI paths) or the one Tars detected, compared with links followed, and kept as that known path is written, never as the path sent, which a link the agent made could point elsewhere afterwards (`knownCliPath`, `services/known-cli-path.ts`, after `cliPathProblem`; the Audit 2's must on #935); any other executable is a `403 cli_path_not_known` that names the CLI taken, and nothing is written. Another program is set by the user in the Agents page (`agent:update`), which this does not touch. What stays open on this point: the CLI paths in Settings are the user's, set in the window, but `app-settings.json` is in `~/.tars`, which every agent may write (the record, below), and a CLI Tars knows may itself be one an agent replaced on disk, its folder being the user's;
 - and a mode still does not confine the agent that asks.
 
-Whether to close the first three in code is the owner's decision.
+Whether to close the first two in code is the owner's decision.
 
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
 - **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
-- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is refused, as it takes any project and the gateway's memory, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
+- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
+- **Memory through Tars:** `/api/memory/write` takes the project from the caller's own token and refuses another project and the shared memories (Hermes, gbrain, Honcho), which is what lets `memory_write` into Qwen Code's auto list. It does not stop a Claude Code agent writing gbrain or Honcho through their own servers (§5), nor an agent with a shell writing any project's memory folder (§1).
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
 
 And the record is not a boundary either: `~/.tars/agents.json` is in every agent's `--add-dir`, so an agent that edits it can give an agent a wider mode for its next launch, as it can the orchestrator's role (§2). The route closes the API's way, for an agent's mistake or a prompt it was handed; it does not confine an agent that writes the file.
@@ -1755,7 +1756,8 @@ reported.
 ## 14. Inference endpoints and traces
 
 Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
-OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host. Its sessions can be kept as
+OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host, and one running Claude Code
+(since 17/12) on such an endpoint that speaks Anthropic Messages, with the same proxy, token and approval. Its sessions can be kept as
 traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
 
 **The outbound flow.** Every model call such an agent makes goes to the endpoint, with the agent's whole context:
@@ -1777,7 +1779,9 @@ other address.
 
 **The terminal's token** (`tep_` and 48 hex characters) is what the harness presents to the proxy.
 - It is minted with the agent's terminal (`core/agent-pty.ts`), in memory only, and dies with that terminal.
-- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, and `OPENAI_API_KEY` for qwen-code.
+- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code, and
+  `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
+  does not go out as `x-api-key`.
 - Like the agent's API token (§ 3), it is not secret from the other agents of the same user. Another agent that read
   it could make model calls on that endpoint, recorded under that agent's session, but it would never learn the key.
 
@@ -1943,7 +1947,10 @@ else.
   01/12);
 - the project's switch and the agent's both on;
 - the harness and model pair on the owner's list, which ships empty;
-- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini).
+- with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok, or a router's own choice).
+
+Since 2.1.0 each request is judged by the same rules, the model it asks for and the model that serves it, not only the
+session's model: a request refused is never recorded, and one in the session's main line stops its recording.
 
 The owner can turn that default off in Settings. The window warns that the providers' terms may forbid training on
 their outputs.
@@ -2044,7 +2051,8 @@ owner's decision of 01/12 the view shows no notice and no previewed session befo
   takes the consent back. Without that, the next pass would register again and send everything back, undoing the
   deletion. Sharing starts again only when the user consents again.
 - The deletion withdraws the consent first, so sending stops at once. A DELETE that fails or never goes leaves sharing
-  off and the deletion shown as owed, until it is done.
+  off and the deletion shown as owed, until it is done. While the back-office is still deleting, or out of reach, Tars
+  asks again by itself at the time it gives, after a restart too, and sends nothing else meanwhile (BAC-876).
 - A deletion is the user's word: sharing again sends only the sessions started after it, and the consent says so.
   Its moment is never earlier than the newest session it covers, so a clock moved backward lets none through.
 - An owed deletion holds only while its install is still here: with the install file lost, it is cleared. The user

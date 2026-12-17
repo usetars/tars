@@ -24,6 +24,12 @@
  * 6. A launch reads the version of another claude than the one it runs: the
  *    one Settings names comes first, then the launch's PATH, and a link is
  *    followed to the native installer's versions/<x.y.z>.
+ * 7. (BAC-905, 2026-12-17) versions/<x.y.z> is itself a link, as 2.1.347 is on
+ *    a Mac, to bundles/<x.y.z>@<hash>/claude.app/Contents/MacOS/claude: the
+ *    version read as unknown, and no agent got the mod. It is read whichever
+ *    of the three Settings names (the launcher, the version, the bundle), as
+ *    the version it is (an old one still gets no mod), and a claude.app that
+ *    is not the installer's is still unknown.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import * as fs from 'fs';
@@ -129,6 +135,34 @@ describe('the claude a launch runs (6)', () => {
     const old = nativeInstall('2.1.200');
     const named = path.join(nativeInstall('2.1.301'), 'claude');
     expect(launchedClaudeVersion({ settingsPath: named, envPath: old })).toBe('2.1.301');
+  });
+
+  /** The same install since 2.1.347 on a Mac: versions/<v> is a relative link to the app's binary in versions/bundles. */
+  function bundledInstall(version: string): { bin: string; named: string; binary: string } {
+    const bin = nativeInstall(version);
+    const named = fs.readlinkSync(path.join(bin, 'claude'));
+    const inside = path.join('bundles', `${version}@868551ef31b5.816b379b`, 'claude.app', 'Contents', 'MacOS', 'claude');
+    const binary = path.join(path.dirname(named), inside);
+    fs.mkdirSync(path.dirname(binary), { recursive: true });
+    fs.renameSync(named, binary);
+    fs.symlinkSync(inside, named);
+    return { bin, named, binary };
+  }
+
+  it.skipIf(cannotPlantPosixInstall())('7. reads the version of a claude whose versions/<x.y.z> is a link into bundles', () => {
+    const { bin, named, binary } = bundledInstall('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bin })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: path.join(bin, 'claude'), envPath: '' })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: named, envPath: '' })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: binary, envPath: '' })).toBe('2.1.347');
+    expect(launchedClaudeVersion({ settingsPath: undefined, envPath: bundledInstall('2.1.200').bin })).toBe('2.1.200');
+  });
+
+  it('7. does not take another claude.app for the installer\'s', () => {
+    const other = path.join(dir, 'Applications', '2.1.347@x', 'claude.app', 'Contents', 'MacOS');
+    fs.mkdirSync(other, { recursive: true });
+    fs.writeFileSync(path.join(other, 'claude'), '#!/bin/sh\n', { mode: 0o755 });
+    expect(launchedClaudeVersion({ settingsPath: path.join(other, 'claude'), envPath: '' })).toBeNull();
   });
 
   it('is null when no claude is found, or when it is not an install whose version can be read', () => {

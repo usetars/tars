@@ -5,13 +5,16 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start",
+    "build:worker": "opennextjs-cloudflare build",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "bundle": "opennextjs-cloudflare build && opennextjs-cloudflare populateCache local && wrangler deploy --dry-run --outdir .open-next/bundle",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "lint": "eslint"
   },
   "dependencies": {
-    "@vercel/analytics": "^1.6.1",
+    "@opennextjs/cloudflare": "1.21.1",
     "lucide-react": "^0.563.0",
-    "next": "16.4.2",
+    "next": "16.5.3",
     "react": "19.2.3",
     "react-dom": "19.2.3"
   },
@@ -29,6 +32,7 @@
     "globals": "^16.5.0",
     "tailwindcss": "^4",
     "typescript": "^5",
-    "typescript-eslint": "^8.72.0"
+    "typescript-eslint": "^8.72.0",
+    "wrangler": "4.175.0"
   }
 }

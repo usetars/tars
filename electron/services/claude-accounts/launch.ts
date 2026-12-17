@@ -2,7 +2,7 @@ import * as os from 'os';
 import type { AgentStatus, ClaudeAccountsSettings } from '../../types';
 import type { AccountEnv, AccountEnvPurpose } from '../../core/account-env';
 import { DEFAULT_ACCOUNT_ID, readAccountsSettings } from './registry';
-import { accountDirProblem, claudeCredentialOverrides, projectsProblem, provisionAccountDir } from './provision';
+import { accountDirProblem, claudeCredentialOverrides, mirrorAccountTrust, projectsProblem, provisionAccountDir } from './provision';
 import { readAccountUsage } from './counters';
 import { chooseAccount, type AccountUsage, type Choice } from './choose';
 import { blockedUntil, getAuth, noteMove, recentMoves, takeMove } from './state';
@@ -145,6 +145,26 @@ export function newAgentSignIn(settings: ClaudeAccountsSettings, answers: Record
     return { state: 'signed-out', signedOut: settings.enabled ? out.map(label) : [] };
   }
   return { state: may.every(id => answers[id] === 'signed-in') ? 'signed-in' : 'unknown', signedOut: [] };
+}
+
+/**
+ * The agent's folder trusted again in the folder of the Claude account its terminal started on, right before its
+ * claude is typed (BAC-903, the Audit's M1 on #938): that claude reads CLAUDE_CONFIG_DIR's .claude.json, which Tars's
+ * own claude runs there rewrite as they read it. Nothing for account 1 (ensureProjectTrusted writes ~/.claude.json),
+ * with the option off, or for an account whose folder is not Tars's own. Never throws: a launch goes on.
+ */
+export function trustAgainInAccount(agent: AgentStatus, cwd: string, ctx: { settings?: ClaudeAccountsSettings; home?: string } = {}): void {
+  const id = agent.claudeAccountId;
+  if (!id || id === DEFAULT_ACCOUNT_ID) return;
+  try {
+    const settings = ctx.settings ?? readAccountsSettings();
+    if (!settings.enabled) return;
+    const account = settings.accounts.find(a => a.id === id);
+    if (!account?.configDir || accountDirProblem(account.configDir)) return;
+    mirrorAccountTrust(account.configDir, ctx.home ?? os.homedir(), cwd);
+  } catch (err) {
+    console.warn(`[claude-accounts] ${agent.name || agent.id}: the folder's trust not written again in its account:`, err);
+  }
 }
 
 export function claudeAccountEnvFor(agent: AgentStatus, ctx: LaunchContext): AccountEnv | null {

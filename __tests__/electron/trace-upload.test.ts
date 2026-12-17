@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { TraceStore } from '../../electron/services/trace-store';
 import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-upload';
+import { sessionRequestsTraced } from '../../electron/services/trace-gate';
 import { hasPosixModes } from '../setup/platform-limits';
 
 /**
@@ -137,6 +138,15 @@ import { hasPosixModes } from '../setup/platform-limits';
  *     endpoint moved to since is not that one); or `endpointHost` goes for a host off the public list, so a private or
  *     network address reaches the back-office; or the address itself goes; or a session with no address stored is given
  *     a class (it gives none).
+ * Added before their code, BAC-877 (the end-to-end privacy test of 16/12, O1 and the server's masking minimum, 17/12):
+ * 53. A request goes without the model it asked for and the model that served it (`modelRequested`, `modelServed`,
+ *     which the back-office takes), so nobody downstream can check them; or a home in a model named by its path leaves.
+ * 54. A session recorded before each request was checked, holding a request a closed or unlisted model asked for or
+ *     served, is sent, because only the session's own model is checked at sending.
+ * 56. (The end-to-end privacy test of 17/12 on #934, N2.) The session's own model, named by its path, leaves with the
+ *     home folder in it, where each request's models are scrubbed.
+ * 55. A back-office that needs a newer masking (`masking_version_too_old`) has the sessions marked sent, or retried on
+ *     the short backoff, or the window not told that Tars must be updated; the sessions must stay on this computer.
  */
 
 type Seen = { method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer };
@@ -519,7 +529,8 @@ describe('the trace uploader', () => {
     expect(order).toEqual(['DELETE (consent off)']);
     expect(deletion.owed).toBe(true);
     expect(failing.state()).toMatchObject({ deletionOwed: true });
-    expect((await failing.runOnce()).skipped).toBe('off');
+    // Nothing else goes while it is owed; the DELETE itself is asked again at its time (BAC-876), not now.
+    expect((await failing.runOnce()).skipped).toBe('waiting');
     expect(await uploader().deleteEverywhere()).toMatchObject({ ok: true });
     expect(deletion.owed).toBe(false);
   });
@@ -845,17 +856,18 @@ describe('forgetting the progress after a DELETE that went through, on a full di
     expect(requests.map(r => r.side).sort()).toEqual([false, true]);
   });
 
-  it('40: a back-office that does not know side refuses the batch: nothing is sent without the mark, and it goes once it knows', async () => {
+  it('40: a back-office that does not know side refuses the batch: nothing is sent without the mark, and it goes with the next Tars once it knows', async () => {
     seed('t1', 'list the files');
     const req = Buffer.from(JSON.stringify({ model: 'open-coder-1', messages: [{ role: 'system', content: 'Title generator' }, { role: 'user', content: 'list the files' }] }));
     const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'Listing files' }, finish_reason: 'stop' }] }));
     store.ingest({ traceId: 't1', agentId: 'agent-1', surface: 'openai_chat', startedAt: 1200, endedAt: 1250, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
     bo.unknownRequestFields = ['side'];
     const u = uploader();
-    expect(await u.runOnce()).toMatchObject({ sent: 0, failed: 1 });
+    // Refused for good (BAC-876): passed over, named with its answer, and no longer waiting to be sent.
+    expect(await u.runOnce()).toMatchObject({ sent: 0, failed: 0 });
     expect(bo.rows).toHaveLength(0);
-    expect(u.state().lastError).toMatch(/422/);
-    expect(u.state().pendingSessions).toBe(1);
+    expect(u.state().refused).toEqual([expect.objectContaining({ sessionId: 't1', status: 422 })]);
+    expect(u.state().pendingSessions).toBe(0);
     // Every batch it tried carries the mark, the side request's true.
     const decode = (s: Seen) => {
       const enc = s.headers['content-encoding'];
@@ -865,10 +877,10 @@ describe('forgetting the progress after a DELETE that went through, on a full di
     expect(tried.length).toBeGreaterThan(0);
     expect(tried.every(q => typeof q.side === 'boolean')).toBe(true);
     expect(tried.filter(q => q.side === true).length).toBeGreaterThan(0);
-    // The back-office updated: the next try sends the session, marks and all.
+    // The back-office updated, and Tars with it: the next version asks again, and sends the session, marks and all.
     bo.unknownRequestFields = [];
     clock += 60 * 60_000;
-    expect(await u.runOnce()).toMatchObject({ sent: 1, failed: 0 });
+    expect(await uploader({ client: { name: 'tars', version: '0.0.1-test', platform: process.platform } }).runOnce()).toMatchObject({ sent: 1, failed: 0 });
     const sent = bo.rows.flatMap(b => (b as { requests?: Array<{ side?: unknown }> }).requests ?? []);
     expect(sent.map(r => r.side).sort()).toEqual([false, true]);
   });
@@ -1203,5 +1215,76 @@ describe('who serves the model, on each session (the upload API v1, endpointProv
     const { session } = sessionAt('none', undefined);
     expect(session).not.toHaveProperty('endpointProvider');
     expect(session).not.toHaveProperty('endpointHost');
+  });
+});
+
+describe('the models of each request, and the masking the back-office needs (BAC-877)', () => {
+  /** A session whose one request asked for `asked` and was served by `served`. */
+  function seedModels(traceId: string, asked: string, served: string) {
+    store.openTrace({ traceId, projectPath: PROJECT, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt: 1000 });
+    // With tools, as a main request is: one without is a side request (a title), sent apart.
+    const req = Buffer.from(JSON.stringify({ model: asked, messages: [{ role: 'user', content: 'list the files' }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
+    const resp = Buffer.from(JSON.stringify({ model: served, choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
+    store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
+  }
+  /** The runtime's rule at sending: the session's gate, and each request's models by it (traces-runtime.ts). */
+  const gateOf = (s: { harness: string; model: string }) => ({
+    provider: s.harness, model: s.model, endpoint: { approved: true }, projectOptedIn: true, agentOptedIn: true,
+    pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: true,
+  });
+
+  it('53: each request carries the model it asked for and the model that served it, a home in it masked', async () => {
+    seedModels('t53', 'open-coder-1', `${HOME}/models/open-coder-1.gguf`);
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const requests = bo.rows.flatMap(b => (b.requests as Array<Record<string, unknown>>) ?? []);
+    expect(requests[0]).toMatchObject({ modelRequested: 'open-coder-1' });
+    expect(String(requests[0].modelServed)).toMatch(/^<HOME_\d+>\/models\/open-coder-1\.gguf$/);
+  });
+
+  it('56: the session\'s own model, named by its path, leaves with its home masked', async () => {
+    store.openTrace({ traceId: 't56', projectPath: PROJECT, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: `${HOME}/models/Qwen-local`, startedAt: 1000 });
+    const req = Buffer.from(JSON.stringify({ model: `${HOME}/models/Qwen-local`, messages: [{ role: 'user', content: 'list the files' }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
+    const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
+    store.ingest({ traceId: 't56', agentId: 'agent-1', surface: 'openai_chat', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0 });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const model = String(bo.sessions.get('t56')?.model);
+    expect(model).not.toContain(HOME);
+    expect(model).toMatch(/^<HOME_\d+>\/models\/Qwen-local$/);
+  });
+
+  it('54: a session holding a request a closed model asked for or served is not sent', async () => {
+    seedModels('t54a', 'anthropic/claude-sonnet-5-5', 'open-coder-1');
+    seedModels('t54b', 'open-coder-1', 'gpt-5');
+    seedModels('t54c', 'open-coder-1', 'open-coder-1');
+    const up = uploader({ eligible: (s) => sessionRequestsTraced(gateOf(s), (s as { requests?: Array<{ asked?: string; served?: string }> }).requests ?? []) });
+    expect((await up.runOnce()).sent).toBe(1);
+    expect([...bo.sessions.keys()]).toEqual(['t54c']);
+  });
+
+  it('55: a back-office that needs a newer masking keeps the sessions here, says to update Tars, and asks again hours later', async () => {
+    seedModels('t55', 'open-coder-1', 'open-coder-1');
+    const up = uploader();
+    // Registered as usual, then every batch refused for its masking version.
+    let refused = 0;
+    const put = bo.server.listeners('request')[0] as (req: http.IncomingMessage, res: http.ServerResponse) => void;
+    bo.server.removeAllListeners('request');
+    bo.server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
+      if (req.method === 'PUT' && (req.url ?? '').startsWith('/v1/batches/')) {
+        refused++;
+        req.resume();
+        res.writeHead(422, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'masking_version_too_old', details: { minimum: 'tars-scrub-9' } }));
+        return;
+      }
+      put(req, res);
+    });
+    const r = await up.runOnce();
+    expect(r.sent).toBe(0);
+    expect(refused).toBeGreaterThan(0);
+    const st = up.state();
+    expect(st.notice).toBe('masking_too_old');
+    expect(String(st.lastError)).toMatch(/update Tars/i);
+    expect((st.nextTryAt ?? 0) - clock).toBeGreaterThanOrEqual(3600_000);
+    expect(store.uploadQueue(10).map(q => q.traceId), 'kept to send').toContain('t55');
   });
 });

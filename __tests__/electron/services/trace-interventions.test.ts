@@ -45,6 +45,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  *     replace, a `during` other than answer or tools (a store an older or edited build wrote), or a `next.by` other
  *     than user, orchestrator, agent, relay, tars or unknown. Such an event is dropped, and such an author reads
  *     `unknown`; `delaySec` stays the fraction it is.
+ * 12. (The Audit's M4 on #932, before its fix.) An orchestrator on Claude Code on an endpoint (a gateway that serves it
+ *     claude-*) types its words into a worker's traced session, and the session is not `mixed`: a Claude Code agent on an
+ *     endpoint read as an open model. A lead on Codex on an endpoint's open model makes it `mixed`.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -314,6 +317,28 @@ describe('corrected', () => {
     expect(t[3]).toEqual({ next: { by: 'user', delaySec: 45 } });
     // Done, then the owner past the window: not corrected, whatever the threshold the delay kept.
     expect(t[4]).toEqual({ next: { by: 'user', delaySec: (CORRECTION_WINDOW_MS + 1000) / 1000 } });
+  });
+});
+
+describe('words a lead types, from a closed model or an open one', () => {
+  it('12: a lead on Claude Code, on an endpoint, makes the worker\'s session mixed; a lead on Codex on an open model does not', () => {
+    agent('q');
+    agent('r');
+    agent('leadc', { role: 'orchestrator', provider: 'claude', model: 'claude-sonnet-4-5', endpointId: EP } as Partial<AgentStatus>);
+    agent('leadx', { role: 'orchestrator', provider: 'codex', model: 'open-model-1', endpointId: EP } as Partial<AgentStatus>);
+    const fromClaude = open('q');
+    const fromCodex = open('r');
+    const t0 = Date.now();
+    request(fromClaude.traceId, 'q', t0, { said: 'first task' });
+    request(fromCodex.traceId, 'r', t0, { said: 'first task' });
+    noteTypedForTraces({ agentId: 'q', sender: { kind: 'agent', id: 'leadc', name: 'Lead C' } }, 'now the parser');
+    request(fromClaude.traceId, 'q', t0 + 100, { history: [{ role: 'user', content: 'first task' }, { role: 'assistant', content: 'done' }, { role: 'user', content: 'now the parser' }] });
+    noteTypedForTraces({ agentId: 'r', sender: { kind: 'agent', id: 'leadx', name: 'Lead X' } }, 'now the parser');
+    request(fromCodex.traceId, 'r', t0 + 100, { history: [{ role: 'user', content: 'first task' }, { role: 'assistant', content: 'done' }, { role: 'user', content: 'now the parser' }] });
+    expect(turnsOf(fromClaude.traceId).map(t => t.author)).toContain('orchestrator');
+    expect(traceStore().session(fromClaude.traceId)!.session.mixed, 'a lead on Claude Code').toBe(true);
+    expect(turnsOf(fromCodex.traceId).map(t => t.author)).toContain('orchestrator');
+    expect(traceStore().session(fromCodex.traceId)!.session.mixed, 'a lead on Codex, an open model').toBe(false);
   });
 });
 

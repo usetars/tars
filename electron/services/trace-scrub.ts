@@ -19,16 +19,20 @@ import * as path from 'path';
  * 1. `known_secret`: the exact values Tars holds as secrets (the settings' keys, the endpoints' keys, its own tokens),
  *    8 characters or more, whatever their shape.
  * 2. `env_value`: the exact values of the project's .env-like files (`.env`, `.env.*` but examples, samples and
- *    templates), 8 characters or more, mixing two of digits, capitals and small letters (so a hostname or a word
+ *    templates), at its root and in its sub-folders (tars-scrub-3), 8 characters or more, mixing two of digits, capitals and small letters (so a hostname or a word
  *    is left alone, and so is a secret of small letters only).
  * 3. `private_key`: PEM private key blocks.
  * 4. Keys by shape: `openai_key`, `anthropic_key`, `github_token`, `slack_token`, `aws_access_key`, `google_key`,
- *    `stripe_key`, `npm_token`, `huggingface_token`, `jwt`, `tars_token` (the endpoint and reader tokens).
+ *    `stripe_key`, `npm_token`, `huggingface_token`, `jwt`, `tars_token` (the endpoint and reader tokens, and since
+ *    tars-scrub-3 Tars's own keys and tokens as they are made: `tars_live_`/`tars_test_` and `pc_live_`/`pc_test_`
+ *    followed by a ULID and 43 characters, and `tbr_`, `tbi_`, `tbp_` with 43 of base64url), `gitlab_token`, `linear_key`, `telegram_token`, `supabase_key`.
  * 5. `url_password`: the password in `scheme://user:password@host`, the user part empty too (`redis://:password@host`).
  * 6. `bearer`: the credential after `Bearer` or `Basic`.
  * 7. `named_secret`: a value 6 characters or more after a name that says it is one (key, secret, token, password,
- *    passwd, pwd, credential, private key, access key, auth) and `=` or `:`, quoted or not, the name kept; and an
- *    object property so named.
+ *    passwd, pwd, credential, private key, access key, auth) and `=` or `:`, quoted or not, the quotes escaped or not
+ *    (a JSON string, once or more: tars-scrub-3), the name kept; and an object property so named. And `command_secret`:
+ *    the value after `--password`, `--passwd`, `--token`, `--api-key` or `--secret` on a command line.
+ * An image's bytes (a data URL, a content block's base64 source) are left out before any rule (tars-scrub-3).
  *
  * Then personal data, in this order, so a home path holding a login name is one `<HOME_n>` and an e-mail holding a
  * name one `<EMAIL_n>`:
@@ -52,7 +56,7 @@ import * as path from 'path';
  *
  * What it cannot catch: a secret with no known shape, no telling name and not held by Tars or a .env file (a password
  * in prose, a key in a YAML file under an innocent name); a secret shorter than its rule's floor; a secret or personal
- * data cut across two strings, encoded (base64, hex, URL-encoded but for an e-mail's %40) or inside an image; a name
+ * data cut across two strings, or encoded (base64, hex, URL-encoded but for an e-mail's %40); a name
  * Tars does not know;
  * another person's given or family name alone, or a name of one word that is not the account's; a phone number
  * written another way, or in full-width digits; a home written ~name. And it applies to what is uploaded only: the
@@ -60,7 +64,7 @@ import * as path from 'path';
  */
 
 /** The rules' version, sent with each session as its `maskingVersion`. */
-export const SCRUB_VERSION = 'tars-scrub-2';
+export const SCRUB_VERSION = 'tars-scrub-3';
 
 export interface ScrubContext {
   /** The user's home folder, in every spelling it may appear in (a Windows home with \\ and with /). */
@@ -71,6 +75,8 @@ export interface ScrubContext {
   personNames?: string[];
   /** The account's own names (trace-person-names.ts), masked whole and by their parts. */
   ownNames?: string[];
+  /** The account's own addresses (trace-person-names.ts), masked as e-mails whatever their form (the Audit's M2 on #932). */
+  ownEmails?: string[];
 }
 
 /** The placeholder types, in the order of `maskCounts`. */
@@ -136,10 +142,26 @@ const SHAPES: Array<[RegExp, string]> = [
   [/\bhf_[A-Za-z0-9]{30,}/g, 'huggingface_token'],
   [/\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, 'jwt'],
   [/\b(?:tep|trd)_[0-9a-f]{40,}/g, 'tars_token'],
+  // tars-scrub-3 (BAC-877): Tars's own account and install keys, then GitLab, Linear, Telegram bots, Supabase.
+  [/\b(?:tars|pc)_(?:live|test)_[0-9A-HJKMNP-TV-Z]{26}_[0-9A-Za-z]{43}\b/g, 'tars_token'],
+  [/\btb[irp]_[A-Za-z0-9_-]{43}(?![A-Za-z0-9_-])/g, 'tars_token'],
+  [/\b(?:tars|tbr|tbi)_(?=[A-Za-z0-9]*\d)(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{20,}/g, 'tars_token'],
+  [/\bglpat-[A-Za-z0-9_-]{20,}/g, 'gitlab_token'],
+  [/\blin_(?:api|oauth)_[A-Za-z0-9]{32,}/g, 'linear_key'],
+  // Not after a word boundary: in the Bot API's address the id follows `bot` (`/bot<id>:<key>/`).
+  [/(?<![0-9])\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/g, 'telegram_token'],
+  [/\bsbp_[0-9a-f]{40}\b/g, 'supabase_key'],
+  [/\bsb_secret_[A-Za-z0-9_-]{20,}/g, 'supabase_key'],
 ];
 
 const SECRET_NAME = '[A-Za-z0-9_.-]*(?:api[_-]?key|apikey|secret|token|passwd|password|pwd|credential|private[_-]?key|access[_-]?key|auth[_-]?key)[A-Za-z0-9_.-]*';
-const NAMED = new RegExp(`(\\b${SECRET_NAME}"?\\s*[:=]\\s*)(["']?)([^\\s"',;}]{6,})\\2`, 'gi');
+// The quotes may be escaped, once or more (`\\"password\\": \\"...\\"` in a JSON string, tars-scrub-3): the value stops at a
+// quote or a backslash.
+const NAMED = new RegExp(`(\\b${SECRET_NAME}(?:\\\\*")?\\s*[:=]\\s*)(\\\\*["']?)([^\\s"'\\\\,;}]{6,})`, 'gi');
+/** A password or a token given on a command line: `--password x`, `--token=x` (tars-scrub-3). */
+const FLAG = /(--(?:password|passwd|token|api-key|secret)(?:=|\s+))(["']?)([^\s"']{6,})/gi;
+/** An image as a data URL: its bytes are left out, never sent (tars-scrub-3). */
+const IMAGE_DATA = /\b(data:image\/[a-z0-9.+-]+;base64,)[A-Za-z0-9+/=]+/gi;
 const NAME_ONLY = new RegExp(`^${SECRET_NAME}$`, 'i');
 
 const escapeRe = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -264,6 +286,17 @@ const EMAIL = new RegExp(
   `(?<![\\p{L}\\p{N}._%+\\-])(?:((?:[\\p{L}\\p{N}._+\\-]|%(?!40))+)(?:@|%40)${EMAIL_DOMAIN}|([\\p{L}\\p{N}._%+\\-]+)@${EMAIL_DOMAIN})(?![\\p{L}\\p{N}\\-])`,
   'gu',
 );
+/**
+ * The account's own addresses, found as written whatever their form (no dotted domain, other capitals): keyed as the
+ * address finder keys one, so an address takes one number whichever finds it.
+ */
+function ownEmailFinders(ctx: ScrubContext): Finder[] {
+  const own = [...new Set((ctx.ownEmails ?? []).filter(a => typeof a === 'string' && a.includes('@')).map(a => a.trim()))];
+  if (!own.length) return [];
+  const re = new RegExp(own.sort((a, b) => b.length - a.length).map(a => a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'gi');
+  return [part => spansOf(re, part, (m) => ({ key: m[0].normalize('NFC').toLowerCase() }), 'email', 'EMAIL')];
+}
+
 const emailFinder: Finder = part => spansOf(EMAIL, part, (m) => {
   // git@host:org/repo is a remote over ssh, no person's address.
   if ((m[1] ?? m[3]) === 'git' && part[m.index! + m[0].length] === ':') return null;
@@ -417,7 +450,7 @@ function personalFinders(ctx: ScrubContext): Finder[][] {
   let f = compiled.get(ctx);
   if (!f) {
     // In this order: a home before the name in it, an e-mail before the name in it.
-    f = [homeFinders(ctx), [emailFinder], ipFinders, phoneFinders, personFinders(ctx)];
+    f = [homeFinders(ctx), [...ownEmailFinders(ctx), emailFinder], ipFinders, phoneFinders, personFinders(ctx)];
     compiled.set(ctx, f);
   }
   return f;
@@ -425,7 +458,8 @@ function personalFinders(ctx: ScrubContext): Finder[][] {
 
 /** One string, scrubbed. Without a session, the string is a session of its own. */
 export function scrubText(text: string, ctx: ScrubContext, counts: Record<string, number>, session: MaskSession = newMaskSession()): string {
-  let out = replaceExact(text, ctx.knownSecrets.filter(s => typeof s === 'string' && s.length >= 8), 'known_secret', session, counts);
+  // An image's bytes first, so no rule reads into them.
+  let out = replaceExact(text.replace(IMAGE_DATA, '$1'), ctx.knownSecrets.filter(s => typeof s === 'string' && s.length >= 8), 'known_secret', session, counts);
   out = replaceExact(out, ctx.envValues.filter(s => typeof s === 'string' && s.length >= 8), 'env_value', session, counts);
   for (const [re, kind] of SHAPES) out = replaceShape(out, re, kind, session, counts);
   // The user part may be empty: redis://:password@host is Redis's own form.
@@ -434,7 +468,9 @@ export function scrubText(text: string, ctx: ScrubContext, counts: Record<string
   out = outside(out, part => part.replace(/\b(Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{16,})/g,
     (_m, scheme: string, credential: string) => `${scheme} ${placeholder('SECRET', credential, 'bearer', session, counts)}`));
   out = outside(out, part => part.replace(NAMED,
-    (_m, head: string, quote: string, value: string) => `${head}${quote}${placeholder('SECRET', value, 'named_secret', session, counts)}${quote}`));
+    (_m, head: string, quote: string, value: string) => `${head}${quote}${placeholder('SECRET', value, 'named_secret', session, counts)}`));
+  out = outside(out, part => part.replace(FLAG,
+    (_m, head: string, quote: string, value: string) => `${head}${quote}${placeholder('SECRET', value, 'command_secret', session, counts)}`));
   for (const finders of personalFinders(ctx)) out = maskSpans(out, finders, session, counts);
   return out;
 }
@@ -445,8 +481,12 @@ export function scrubValue(value: unknown, ctx: ScrubContext, counts: Record<str
   if (Array.isArray(value)) return value.map(v => scrubValue(v, ctx, counts, session));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
+    // An image's bytes in a content block (`source: { type: 'base64', data }`) are left out, never sent (tars-scrub-3).
+    const base64 = (value as Record<string, unknown>).type === 'base64' && typeof (value as Record<string, unknown>).data === 'string';
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-      if (typeof v === 'string' && v.length >= 6 && NAME_ONLY.test(k) && !IS_PLACEHOLDER.test(v)) {
+      if (base64 && k === 'data') {
+        out[k] = '';
+      } else if (typeof v === 'string' && v.length >= 6 && NAME_ONLY.test(k) && !IS_PLACEHOLDER.test(v)) {
         out[k] = placeholder('SECRET', v, 'named_secret', session, counts);
       } else {
         out[k] = scrubValue(v, ctx, counts, session);
@@ -474,19 +514,39 @@ export function envValuesFrom(content: string): string[] {
   return [...new Set(out)];
 }
 
-/** The values of the .env-like files at a project's root (64 KiB each at most), examples and templates left out. */
+/** Folders never walked for .env files: dependencies, builds and git's own. */
+const ENV_SKIP = new Set(['node_modules', '.git', '.next', 'dist', 'build', 'out', 'target', 'vendor', '.venv', 'venv', '__pycache__', '.worktrees']);
+/** How deep under the project, and how many folders at most, the .env files are looked for (tars-scrub-3). */
+const ENV_DEPTH = 4;
+const ENV_FOLDERS_MAX = 2000;
+
+/**
+ * The values of the .env-like files of a project (64 KiB each at most), examples and templates left out: at its root,
+ * and since tars-scrub-3 in its sub-folders (`apps/api/.env`), up to ENV_DEPTH deep and ENV_FOLDERS_MAX folders, never
+ * through a link nor into ENV_SKIP.
+ */
 export function projectEnvValues(projectPath: string): string[] {
-  let names: string[];
-  try { names = fs.readdirSync(projectPath); } catch { return []; }
   const values: string[] = [];
-  for (const name of names) {
-    if (!/^\.env(\..+)?$/.test(name) || /\.(example|sample|template|dist)$/i.test(name)) continue;
-    const file = path.join(projectPath, name);
-    try {
-      const st = fs.lstatSync(file);
-      if (!st.isFile() || st.size > 64 * 1024) continue;
-      values.push(...envValuesFrom(fs.readFileSync(file, 'utf8')));
-    } catch { /* unreadable: skipped */ }
+  const queue: Array<{ dir: string; depth: number }> = [{ dir: projectPath, depth: 0 }];
+  let folders = 0;
+  while (queue.length && folders < ENV_FOLDERS_MAX) {
+    const { dir, depth } = queue.shift()!;
+    folders++;
+    let entries: fs.Dirent[];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      if (e.isDirectory()) {
+        if (depth < ENV_DEPTH && !ENV_SKIP.has(e.name)) queue.push({ dir: path.join(dir, e.name), depth: depth + 1 });
+        continue;
+      }
+      if (!e.isFile() || !/^\.env(\..+)?$/.test(e.name) || /\.(example|sample|template|dist)$/i.test(e.name)) continue;
+      const file = path.join(dir, e.name);
+      try {
+        const st = fs.lstatSync(file);
+        if (!st.isFile() || st.size > 64 * 1024) continue;
+        values.push(...envValuesFrom(fs.readFileSync(file, 'utf8')));
+      } catch { /* unreadable: skipped */ }
+    }
   }
   return [...new Set(values)];
 }

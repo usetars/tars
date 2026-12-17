@@ -102,6 +102,9 @@ interface Mirror {
   core: XtermInternals;
   serializer: SerializeAddon;
   repaint?: RepaintWatch;
+  /** The CLI this terminal runs (its binary, `codex`, `agy`, `claude`...), or undefined when nobody said: a dialog of
+   *  one CLI is looked for in that CLI's terminal alone (codexDialogOnScreen, agyDialogOnScreen). */
+  cli?: string;
   /** The last snapshot, until the next write or resize. A full mirror
    *  serializes on the main process in about 24 ms at rest at 2,500 lines (100
    *  to 230 ms at 5,000 under load, the Audit's gate of #319), and agent:get asks
@@ -126,7 +129,7 @@ const mirrors = new WeakMap<IPty, Mirror>();
  */
 export function attachTerminalMirror(
   pty: IPty,
-  opts: { cols: number; rows: number; watchRepaint: boolean; label: string },
+  opts: { cols: number; rows: number; watchRepaint: boolean; label: string; cli?: string },
 ): void {
   if (!xterm) return;
   const term = new xterm.Terminal({
@@ -145,6 +148,7 @@ export function attachTerminalMirror(
     core: (term as unknown as { _core: XtermInternals })._core,
     serializer,
     repaint: opts.watchRepaint ? new RepaintWatch(term, opts.label) : undefined,
+    cli: opts.cli,
   };
   mirrors.set(pty, mirror);
 
@@ -288,7 +292,18 @@ function claudeDialogFooter(footer: string): boolean {
 export function dialogOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
   if (!rows) return false;
-  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || AGY_PICKER_FOOTER.test(row)) || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || (runs(pty, 'agy') && AGY_PICKER_FOOTER.test(row)))
+    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+}
+
+/**
+ * Whether the terminal of `pty` may run `cli`: it does, or nobody said which CLI it runs. A dialog of one CLI is never
+ * looked for in another's terminal: on 2026-12-17 codex's approval dialog, quoted in a note to an orchestrator that runs
+ * claude, read as codex's own and held every message to it for half an hour (quoted-dialog-holds-nothing.test.ts).
+ */
+function runs(pty: IPty | undefined, cli: string): boolean {
+  const own = pty ? mirrors.get(pty)?.cli : undefined;
+  return own === undefined || own === cli;
 }
 
 /** Those rows as one line, read from top to bottom. */
@@ -360,7 +375,7 @@ const AGY_ANSWER = /^(?:>\s*)?\d+\.\s/;
  */
 export function agyDialogOnScreen(pty: IPty | undefined): string | undefined {
   const mirror = pty && mirrors.get(pty);
-  if (!mirror) return undefined;
+  if (!mirror || !runs(pty, 'agy')) return undefined;
   const rows = screenLines(mirror.term).map(line => line.trim());
   while (rows.length > 0 && !rows[rows.length - 1]) rows.pop();
   // The last row, which a narrow terminal may leave its model on a row of its own under.
@@ -454,7 +469,7 @@ export function codexDialogCut(pty: IPty | undefined): string | undefined {
 
 function codexDialogRead(pty: IPty | undefined): { line: string; block: string; cut?: string } | undefined {
   const mirror = pty && mirrors.get(pty);
-  if (!mirror) return undefined;
+  if (!mirror || !runs(pty, 'codex')) return undefined;
   const buffer = mirror.term.buffer.active;
   // A row the terminal wrapped onto the next is read with it, as textOf does: in a terminal narrower than the
   // dialog (a worker's column in the orchestrator layout, about 52), its title runs over two rows (train 2b).
@@ -466,6 +481,11 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string; 
     else lines.push(text);
   }
   const rows = lines.map(line => line.trim());
+  // Anchored at the bottom, as the other dialogs are: codex draws its options, then its footer ("enter to submit |
+  // esc to cancel", "Press enter to confirm or esc to cancel"), as the last rows of its screen. A dialog quoted in the
+  // conversation has codex's own field under it (2026-12-17).
+  const tail = rows.filter(Boolean).slice(-3);
+  if (!tail.some(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row) || /\besc\s+to\s+cancel\b/i.test(row))) return undefined;
   // A title codex laid out itself over the next rows (up to three), ending on the row it is read to.
   const titleAt = (at: number): { title: string; end: number } | undefined => {
     let title = '';

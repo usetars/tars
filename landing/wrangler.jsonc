@@ -1,0 +1,31 @@
+// The site as a Cloudflare Worker, built by OpenNext (README.md, "Deploy").
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tars-landing",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-12-10",
+  "compatibility_flags": [
+    // OpenNext runs Next's server on the Node.js APIs.
+    "nodejs_compat",
+    // The Worker's fetch() of api.github.com goes over the public internet.
+    "global_fetch_strictly_public"
+  ],
+  // The pages, built once by `next build`, and Next's own files.
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "vars": {
+    // The site's own address, the one place it is written. next.config.ts
+    // reads it here at build time, since the pages, robots.txt, the sitemap and
+    // the preview picture's URL are rendered then (src/lib/site.ts).
+    "SITE_URL": "https://tars.cloud"
+  },
+  "routes": [{ "pattern": "tars.cloud", "custom_domain": true }],
+  // One address: no workers.dev copy of the site, no preview URLs.
+  "workers_dev": false,
+  "preview_urls": false,
+  // No Workers Logs: the privacy policy says the site keeps no log of who
+  // downloads, and every request to /api/download would be one.
+  "observability": { "enabled": false }
+}
