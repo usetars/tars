@@ -59,9 +59,13 @@ test('an agent writes memory in its own project only, in the real app', async ()
   try {
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-    const token = await app.evaluate((_e, { dist }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintRunToken('w').token as string, { dist });
+    const identity = await app.evaluate((_e, { dist }) => {
+      const tokens = process.mainModule!.require(`${dist}/core/agent-tokens.js`);
+      return { token: tokens.mintRunToken('w').token as string, instance: tokens.tarsInstanceId() as string };
+    }, { dist });
+    const token = identity.token;
     mcp = spawn(process.execPath, [path.resolve('mcp-memory', 'dist', 'bundle.js')], {
-      env: { PATH: process.env.PATH ?? '', HOME: home, CLAUDE_MGR_API_URL: `http://127.0.0.1:${port}`, CLAUDE_MGR_API_TOKEN: token, CLAUDE_AGENT_ID: 'w', CLAUDE_PROJECT_PATH: harbor },
+      env: { PATH: process.env.PATH ?? '', HOME: home, CLAUDE_MGR_API_URL: `http://127.0.0.1:${port}`, CLAUDE_MGR_API_TOKEN: token, CLAUDE_AGENT_ID: 'w', CLAUDE_PROJECT_PATH: harbor, TARS_INSTANCE_ID: identity.instance },
     });
     const replies = new Map<number, (msg: Record<string, unknown>) => void>();
     let buffered = '';
