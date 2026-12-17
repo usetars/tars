@@ -54,6 +54,22 @@ describe('endpoint launches', () => {
     expect(l.tokenVars).toEqual([ENDPOINT_TOKEN_VAR]);
   });
 
+  it('3 and 5: kilo (a fork of opencode) gets the same inline provider, in KILO_CONFIG_CONTENT', () => {
+    // kilo 7.9.0 reads no OPENCODE_* variable (none is in its bundle) and resolves {env:} in KILO_CONFIG_CONTENT
+    // (measured without a model on 17/12, `kilo debug config`).
+    const l = endpointLaunchFor('kilo', { proxyBase: BASE, model: 'GLM', contextWindow: 131072, maxOutputTokens: 8192 })!;
+    expect(l.env.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+    const config = JSON.parse(l.env.KILO_CONFIG_CONTENT);
+    const provider = config.provider[ENDPOINT_PROVIDER_ID];
+    expect(provider.npm).toBe('@ai-sdk/openai-compatible');
+    expect(provider.options).toEqual({ baseURL: BASE, apiKey: `{env:${ENDPOINT_TOKEN_VAR}}` });
+    expect(provider.models.GLM).toMatchObject({ tool_call: true, limit: { context: 131072, output: 8192 } });
+    expect(l.modelArg).toBe(`${ENDPOINT_PROVIDER_ID}/GLM`);
+    expect(l.tokenVars).toEqual([ENDPOINT_TOKEN_VAR]);
+    expect(l.args).toEqual([]);
+    expect(JSON.stringify(l)).not.toMatch(KEYISH);
+  });
+
   it('3: pi gets a provider of Tars in its models.json, and the user\'s own providers stay as they were', () => {
     const l = endpointLaunchFor('pi', { proxyBase: BASE, model: 'GLM' })!;
     expect(l.args).toEqual(['--provider', ENDPOINT_PROVIDER_ID]);
@@ -69,14 +85,14 @@ describe('endpoint launches', () => {
 
   it('4: a model id with metacharacters is refused rather than escaped into a config', () => {
     for (const model of ['a"b', "a'b", 'a b', 'a\nb', 'a$b', 'a`b', 'a\\b', '']) {
-      for (const h of ['codex', 'qwen-code', 'pi', 'opencode'] as const) {
+      for (const h of ['codex', 'qwen-code', 'pi', 'opencode', 'kilo'] as const) {
         expect(endpointLaunchFor(h, { proxyBase: BASE, model }), `${h} ${JSON.stringify(model)}`).toBeNull();
       }
     }
     expect(endpointLaunchFor('codex', { proxyBase: BASE, model: 'org/Model-1.5:fp8_x' })).not.toBeNull();
   });
 
-  it('7: only the four harnesses', () => {
+  it('7: only the five harnesses (kilo since 2.1.0)', () => {
     for (const h of ['claude', 'gemini', 'custom-openai', 'grok']) {
       expect(endpointLaunchFor(h, { proxyBase: BASE, model: 'GLM' }), h).toBeNull();
     }
