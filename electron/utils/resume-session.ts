@@ -6,6 +6,7 @@ import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
+import { grokHome } from '../providers/grok-home';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -29,7 +30,9 @@ import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
  * A codex agent's session is codex's rollout instead (2.0.4): kept in codex's
  * own home under the day it began, whatever the folder, and continued there by
  * `codex resume <id>` (providers/codex-cli.ts). An Antigravity CLI agent's is
- * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/.
+ * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/. A grok agent's is grok's session (2.1.0),
+ * under $GROK_HOME/sessions/<its folder, URL-encoded, or a slug and a hash for a long path>/<id>/ (grok 2.0.21's docs,
+ * 17-sessions.md:18-27), continued by `grok --resume <id>`.
  */
 
 /** Claude Code's project directory name for a filesystem path. */
@@ -118,6 +121,18 @@ export function resolveResumeSessionId(
     if (agent.provider === 'antigravity') {
       try {
         if (fs.existsSync(path.join(homeDir, '.gemini', 'antigravity-cli', 'brain', sessionId, '.system_generated', 'logs', 'transcript.jsonl'))) return sessionId;
+      } catch {
+        // An unreadable home directory is not a reason to fail the start.
+      }
+      continue;
+    }
+
+    // A grok session is a folder named by its id, under the folder grok names after the one it ran in: looked for under
+    // every such folder, the id being a UUID, rather than by an encoding a long path replaces with a slug.
+    if (agent.provider === 'grok') {
+      try {
+        const sessions = path.join(grokHome(process.env, homeDir), 'sessions');
+        if (fs.existsSync(sessions) && fs.readdirSync(sessions).some((dir) => fs.existsSync(path.join(sessions, dir, sessionId)))) return sessionId;
       } catch {
         // An unreadable home directory is not a reason to fail the start.
       }

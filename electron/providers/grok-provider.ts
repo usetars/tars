@@ -15,6 +15,13 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { safeEffort } from './cli-provider';
+import { grokHome } from './grok-home';
+
+/** A session id as grok makes them (a UUID, 17-sessions.md:18), and nothing else on the command line. */
+const SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** Tars's modes as grok 2.0.21 names them (22-permissions-and-safety.md:33-40): its TUI starts in auto-review when none is given (22:107). */
+const PERMISSION_MODE = { normal: 'default', plan: 'plan', auto: 'auto', bypass: 'bypassPermissions' } as const;
 
 /**
  * Provider for xAI's Grok CLI ("Grok Build", https://x.ai/cli).
@@ -36,12 +43,21 @@ import { safeEffort } from './cli-provider';
  * follows the Codex provider (config.toml with [mcp_servers.<name>] sections).
  * Note: Grok has no `--add-dir`/multi-root flag, so secondary-project and
  * Obsidian-vault mounting are intentionally not emitted.
+ *
+ * 2.1.0, read in grok 2.0.21's own docs (~/.grok/docs/user-guide): its folder is `$GROK_HOME` or `~/.grok` (grok-home.ts),
+ * every launch trusts the agent's folder (`--trust`) and names its mode (`--permission-mode default|plan|auto|
+ * bypassPermissions`), a session is continued by `--resume <id>` (`--fork-session` for a restart), Claude Code's hooks
+ * and MCP servers, which grok also runs, are off for the agent's run, and `grok mcp add <name> -- <command> <args>`.
  */
 export class GrokProvider implements CLIProvider {
   readonly id = 'grok' as const;
   readonly displayName = 'Grok CLI';
   readonly binaryName = 'grok';
-  readonly configDir = path.join(os.homedir(), '.grok');
+
+  /** grok's folder at this moment: `$GROK_HOME` or `~/.grok`, never one kept from another moment (grok-home.ts). */
+  get configDir(): string {
+    return grokHome();
+  }
 
   getModels(): ProviderModel[] {
     // IDs from `grok models` (authenticated). The available set is
@@ -59,20 +75,26 @@ export class GrokProvider implements CLIProvider {
   buildInteractiveCommand(params: InteractiveCommandParams): string {
     let command = `'${params.binaryPath.replace(/'/g, "'\\''")}'`;
 
+    // 2.1.0, grok 2.0.21. The agent's folder trusted, which grok records for it: otherwise grok asks at the start, the
+    // task typed after it waits, and until it is answered grok runs none of the user's hooks, Tars's included
+    // (10-hooks.md:86, 18-sandbox.md:141). A flag always follows it, so it never takes the prompt as its own value.
+    command += ' --trust';
+    // Every mode named: with none, grok's TUI starts in auto-review, not in the mode the user chose (22:107).
+    command += ` --permission-mode ${PERMISSION_MODE[params.permissionMode ?? 'normal']}`;
+
+    // A session to continue (17-sessions.md:105), already checked on disk (utils/resume-session.ts), under a new id
+    // when the restart killed the old one (17:257): a UUID and nothing else.
+    if (params.resumeSessionId && SESSION_ID.test(params.resumeSessionId)) {
+      command += ` --resume '${params.resumeSessionId}'`;
+      if (params.forkSession) command += ' --fork-session';
+    }
+
     // Model
     if (params.model) {
       if (!/^[a-zA-Z0-9._:/-]+$/.test(params.model)) {
         throw new Error('Invalid model name');
       }
       command += ` -m '${params.model}'`;
-    }
-
-    // Permission mode → Grok's Claude-Code-aligned --permission-mode.
-    // (normal keeps Grok's default plan-mode gate; no flag emitted.)
-    if (params.permissionMode === 'auto') {
-      command += ' --permission-mode auto';
-    } else if (params.permissionMode === 'bypass') {
-      command += ' --permission-mode bypassPermissions';
     }
 
     // Reasoning effort (Grok accepts low|medium|high|xhigh|max).
@@ -130,6 +152,11 @@ export class GrokProvider implements CLIProvider {
       CLAUDE_PROJECT_PATH: projectPath,
       // Its API key from Settings, under the variable it reads (services/cli-keys.ts).
       ...keyEnvFor('grok', appSettings),
+      // grok also runs Claude Code's hooks and MCP servers by default (10-hooks.md:64-84, 05:396-411): Tars's Claude
+      // hooks would fire here beside grok's, and its servers load twice. Off for this run only, never in the user's
+      // configuration (26-config-reference.md:154-156).
+      GROK_CLAUDE_HOOKS_ENABLED: 'false',
+      GROK_CLAUDE_MCPS_ENABLED: 'false',
     };
   }
 
@@ -157,12 +184,13 @@ export class GrokProvider implements CLIProvider {
   }
 
   async registerMcpServer(name: string, command: string, args: string[]): Promise<void> {
-    // Try `grok mcp add` first: `grok mcp add <name> <command> -- <args...>`.
+    // Try `grok mcp add` first: `grok mcp add <name> -- <command> <args...>`, everything after `--` being the server's
+    // command in 2.0.21 (07-mcp-servers.md:104-106).
     // execFileSync passes argv as a structured array, so name/command/args are
     // never interpreted by a shell (no command injection).
     try {
       // execCliSync resolves the name first (a grok.exe or an npm grok.cmd on Windows).
-      execCliSync('grok', ['mcp', 'add', name, command, '--', ...args], {
+      execCliSync('grok', ['mcp', 'add', name, '--', command, ...args], {
         encoding: 'utf-8',
         stdio: 'pipe',
       });
