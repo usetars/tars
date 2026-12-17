@@ -3,6 +3,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
+import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -75,7 +77,7 @@ export function transcriptRoots(...paths: Array<string | undefined>): string[] {
  * session id, or a transcript that is no longer on disk.
  */
 export function resolveResumeSessionId(
-  agent: { provider?: string; resumableSessionId?: string; forkedFromSessionId?: string; projectPath?: string; worktreePath?: string },
+  agent: { id?: string; provider?: string; resumableSessionId?: string; forkedFromSessionId?: string; projectPath?: string; worktreePath?: string },
   homeDir = os.homedir(),
 ): string | null {
   // Qwen Code's transcripts are its own (services/qwen-code.ts, which this cannot import: it is below the providers).
@@ -93,6 +95,19 @@ export function resolveResumeSessionId(
 
     if (agent.provider === 'codex') {
       if (codexRolloutOf(sessionId, codexHome(process.env, homeDir))) return sessionId;
+      continue;
+    }
+
+    // A pi session is a file of the agent's own session folder, whose header names it (providers/pi-session-file.ts),
+    // continued by `pi --session <file>`. Only this agent's folder: another's sessions are another agent's.
+    if (agent.provider === 'pi') {
+      if (!agent.id) continue;
+      try {
+        const dataDir = homeDir === os.homedir() ? DATA_DIR : path.join(homeDir, DATA_DIR_NAME);
+        if (piSessionFileOf(piSessionDir(dataDir, agent.id), sessionId)) return sessionId;
+      } catch {
+        // Not an agent id, or an unreadable folder: nothing to resume.
+      }
       continue;
     }
 

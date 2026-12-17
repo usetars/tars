@@ -94,11 +94,24 @@ const isAgy = (command: string) => {
 };
 
 /**
- * The CLI process of a terminal, claude's unless `binary` says codex's (the sleep pass, 2.0.4) or agy's (2.0.7): the
+ * Another CLI by its binary's name (qwen, pi): the binary itself (`qwen`, `qwen.exe`), or node running its script
+ * (`node /usr/local/bin/qwen`, node's own options before it skipped).
+ */
+const isNamed = (name: string) => (command: string): boolean => {
+  const words = command.split(/\s+/).map(word => path.basename(word));
+  const own = (word: string | undefined) => !!word && word.replace(/\.(exe|cmd|js|mjs)$/i, '') === name;
+  if (own(words[0])) return true;
+  if (words[0]?.replace(/\.exe$/i, '') !== 'node') return false;
+  return own(words.slice(1).find(word => !word.startsWith('-')));
+};
+
+/**
+ * The CLI process of a terminal, by the name of the binary its provider runs (getProvider(...).binaryName): claude's
+ * by default, codex's (the sleep pass, 2.0.4), agy's (2.0.7), or another's by its name (qwen, pi; BAC-906): the
  * terminal's own process when the shell exec'd it, else the first under it.
  */
-export function cliProcess(terminalPid: number, procs: Proc[], binary: 'claude' | 'codex' | 'agy' = 'claude'): Proc | undefined {
-  const isCli = binary === 'codex' ? isCodex : binary === 'agy' ? isAgy : isClaude;
+export function cliProcess(terminalPid: number, procs: Proc[], binary = 'claude'): Proc | undefined {
+  const isCli = binary === 'codex' ? isCodex : binary === 'agy' ? isAgy : binary === 'claude' ? isClaude : isNamed(binary);
   const queue = procs.filter(proc => proc.pid === terminalPid);
   for (let i = 0; i < queue.length && i < 64; i++) {
     if (isCli(queue[i].command)) return queue[i];
