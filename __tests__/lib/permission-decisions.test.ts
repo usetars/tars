@@ -23,6 +23,8 @@ import type { AgentStatus, PermissionDecisionEntry } from '../../src/types/elect
  * 12. a question kept by the person still read "<lead> answers", and one with no lead read a lead line at all;
  * 13. the person's own answer and the delay's: the chef's reason shown for them, or the delay's long reason,
  *     where only the lead's reason is the lead's to give;
+ * 15. a refusal at the delay that reached nothing (codex: the delay types nothing, the worker still waits at its
+ *     dialog for the person): read as a refusal the CLI took, where the question was left to the person;
  * 14. a typed question's dialog (codex, Antigravity: `permissionAsk.screen`) is shown as the screen showed it, whole,
  *     in a fixed-width font: a character that hides or turns text was drawn as nothing, so the person allowed what
  *     they did not see; a CR LF read as two breaks; blank lines at its end pushed the answers out of the block.
@@ -85,6 +87,13 @@ describe('decisionLine', () => {
       .toBe(`by the switch ${OWNER_SWITCH_NAMES.chromeActsWithoutAsking}`);
     expect(decisionLine({ ...base, by: { kind: 'owner-switch', name: 'someNewSwitch' } }, now).who).toBe('by the switch someNewSwitch');
     expect(decisionLine({ ...base, by: { kind: 'owner-switch', name: '' } }, now).who).toBe('by an owner switch');
+  });
+
+  it('says a delay that typed nothing left the question to the person, and a delivered one as before (15)', () => {
+    const typedNothing = decisionLine({ ...base, cli: 'codex', decision: 'deny', by: { kind: 'delay', minutes: 10 }, delivered: 'not-delivered', deliveredWhy: 'the delay types nothing' }, now);
+    expect(typedNothing.who).toBe('nobody answered in 10 min: left to you');
+    expect(typedNothing.late).toBe(true);
+    expect(decisionLine({ ...base, decision: 'deny', by: { kind: 'delay', minutes: 10 } }, now).who).toBe('nobody answered in 10 min');
   });
 
   it('says not delivered, late, with or without its why (6)', () => {
