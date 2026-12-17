@@ -12,7 +12,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * The real app on a sandbox HOME, and the real memory MCP server (mcp-memory/dist/bundle.js) run with the identity
  * Tars hands worker `w` of project `harbor`, spoken to over stdio as a CLI speaks to it. Asserted:
- * 1. memory_write with no project lands in harbor's memory, under ~/.claude/projects;
+ * 1. memory_write with no project lands in harbor's memory, under ~/.claude/projects, and memory_read reads it back;
  * 2. memory_write naming the other project (`lighthouse`) is refused, and nothing is written in lighthouse's memory;
  * 3. the same call made straight to the API with w's token is a 403, and nothing is written there either;
  * 4. memory_write to Hermes is refused by the tool itself (it offers the project only), and so is the API (403).
@@ -83,8 +83,8 @@ test('an agent writes memory in its own project only, in the real app', async ()
     });
     await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
     mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
-    const tool = async (args: Record<string, unknown>) => {
-      const reply = await rpc('tools/call', { name: 'memory_write', arguments: args });
+    const tool = async (args: Record<string, unknown>, name = 'memory_write') => {
+      const reply = await rpc('tools/call', { name, arguments: args });
       const result = reply.result as { content?: Array<{ text?: string }>; isError?: boolean } | undefined;
       return { text: result?.content?.map((c) => c.text ?? '').join('\n') ?? JSON.stringify(reply.error), isError: !!result?.isError || !!reply.error };
     };
@@ -96,6 +96,7 @@ test('an agent writes memory in its own project only, in the real app', async ()
     };
 
     values.own = await tool({ content: 'NOTE-HARBOR the parser is in src/parse.ts' });
+    values.readBack = await tool({}, 'memory_read');
     values.otherByTool = await tool({ content: 'NOTE-OTHER-TOOL', project_path: lighthouse });
     values.otherByApi = await api({ content: 'NOTE-OTHER-API', project_path: lighthouse });
     values.hermesByTool = await tool({ content: 'NOTE-HERMES-TOOL', to: ['hermes'] });
@@ -104,6 +105,7 @@ test('an agent writes memory in its own project only, in the real app', async ()
     recordValues(values);
 
     expect(memoryOf(harbor), '1. its own project').toContain('NOTE-HARBOR');
+    expect((values.readBack as { text: string }).text, '1. read back').toContain('NOTE-HARBOR');
     expect((values.otherByTool as { text: string }).text, '2. refused, and why').toMatch(/own project/);
     expect((values.otherByApi as { status: number }).status, '3. the API with its token').toBe(403);
     expect(memoryOf(lighthouse), '2 and 3. nothing in the other project').toBe('');
