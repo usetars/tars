@@ -27,6 +27,10 @@ import * as path from 'path';
  *      JSON as `grok usage`, with a `turnId` per turn), lists a sub-agent's turn in its parent's session, numbered 1 as
  *      the parent's first turn and ended in the same second (measured: fixtures/grok-2.0.21-usage-file-with-subagent.json).
  *      A line's key is the turn's id where grok gives one, its number only where it gives none (`grok usage`).
+ * U10. A fork or a resume lists the turns it inherits again, under their same turnId (measured: the parent 5a64cccd and
+ *      its fork 25c2d7ee). task-cost.ts counts a reply once by its key across every file it reads: a key holding the
+ *      session id counted those turns twice when parent and fork served the same task. The key is grok's and the
+ *      turn's alone (Tars-Backend-2).
  */
 
 const mockExec = vi.fn();
@@ -46,7 +50,7 @@ beforeEach(() => { mockExec.mockReset(); });
 describe('grokUsageLines', () => {
   it('reads the measured turn: the uncached input apart from the cached read, the output as grok counts it (U1, U7)', () => {
     expect(grokUsageLines(MEASURED, SESSION)).toEqual([{
-      key: `${SESSION}:1:grok-4.5`, model: 'grok-4.5', timestamp: '2026-12-17T07:40:16.812369+00:00',
+      key: `grok:${SESSION}:1:grok-4.5`, model: 'grok-4.5', timestamp: '2026-12-17T07:40:16.812369+00:00',
       counts: { input: 16606 - 1152, output: 25, cacheRead: 1152, cacheWrite: 0, write1h: 0, write5m: 0, searches: 0 },
     }]);
   });
@@ -54,7 +58,7 @@ describe('grokUsageLines', () => {
   it('reads the turns, never the session totals a resume or a fork carries (U2)', () => {
     const lines = grokUsageLines(usage([turn(3, { 'grok-4.5': { inputTokens: 100, outputTokens: 5 } })], { inputTokens: 50000, outputTokens: 900 }), SESSION)!;
     expect(lines.map((l) => l.counts.input + l.counts.cacheRead)).toEqual([100]);
-    expect(lines[0].key).toBe(`${SESSION}:3:grok-4.5`);
+    expect(lines[0].key).toBe(`grok:${SESSION}:3:grok-4.5`);
   });
 
   it('a line per model of a turn (U3)', () => {
@@ -88,7 +92,16 @@ describe('grok\'s own usage file (U9)', () => {
     expect(lines).toHaveLength(3);
     expect(new Set(lines.map((l) => l.key)).size).toBe(3);
     expect(lines.map((l) => l.counts.input + l.counts.cacheRead)).toEqual([11525, 53424, 18833]);
-    expect(lines[1].key).toBe('9c229606-441d-464e-9288-a344179673bd:4c591f3f-c7e1-48d7-a0ef-dcccc3473e54:grok-4.5');
+    expect(lines[1].key).toBe('grok:4c591f3f-c7e1-48d7-a0ef-dcccc3473e54:grok-4.5');
+  });
+
+  it('U10: the turns a fork inherits keep their parent\'s keys; its own turn has its own', () => {
+    const read = (id: string, file: string) => grokUsageLines(fs.readFileSync(path.join(__dirname, 'fixtures', file), 'utf8'), id)!;
+    const parent = read('5a64cccd-f221-489b-bc96-b8e007e7b14a', 'grok-2.0.21-usage-file-5a64cccd.json');
+    const fork = read('25c2d7ee-4156-4720-bd34-22299e0db269', 'grok-2.0.21-usage-file-25c2d7ee.json');
+    expect(fork.slice(0, 2).map((l) => l.key)).toEqual(parent.map((l) => l.key));
+    expect(parent.map((l) => l.key)).not.toContain(fork[2].key);
+    expect(new Set([...parent, ...fork].map((l) => l.key)).size).toBe(3);
   });
 });
 
