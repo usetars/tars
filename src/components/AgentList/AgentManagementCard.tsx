@@ -5,6 +5,7 @@ import { AgentMark, Button } from '@/components/ui';
 import { errorReason, wakeRefusedReason } from '@/app/agents/constants';
 import { stopLine } from '@/lib/stop-line';
 import { permissionAskLine } from '@/lib/permission-ask';
+import { leadNote } from '@/lib/permission-decisions';
 import { blockedReason } from '@/lib/blocked-reason';
 import { asleepLine, wakingLine } from '@/lib/asleep-line';
 import { providerWord } from '@/lib/providers';
@@ -45,6 +46,8 @@ export function AgentManagementCard({ agent, onClick, onEdit, onStart, onStop, o
   // A permission question Tars holds for it: what the call would do, which
   // its window answers. Frame: `Permission asked of Tars`.
   const ask = permissionAskLine(agent);
+  // The worker's lead, when one may answer it (BAC-906): under the question, in the muted ink.
+  const lead = ask ? leadNote(agent.permissionAsk) : null;
   // Blocked on its CLI's word (OSC 7501): why, in place of the task. Frame: `Blocked (2.0.5)`.
   const blocked = blockedReason(agent);
   // Asleep since when, or who is waking it. Frame: `Agent asleep · and how it wakes`.
@@ -91,9 +94,16 @@ export function AgentManagementCard({ agent, onClick, onEdit, onStart, onStop, o
             {stop}
           </p>
         ) : ask ? (
-          <p className="text-[11px] text-status-waiting truncate" title={ask.title}>
-            {ask.title}
-          </p>
+          <>
+            <p className="text-[11px] text-status-waiting truncate" title={ask.title}>
+              {ask.title}
+            </p>
+            {lead && (
+              <p data-ask-lead className="font-mono text-[10.5px] text-muted-foreground truncate">
+                {lead.kept ? 'taken back' : `${lead.name} answers it`}
+              </p>
+            )}
+          </>
         ) : blocked ? (
           <p data-blocked-line className={`text-[11px] truncate ${blocked.tone === 'error' ? 'text-status-error' : 'text-status-waiting'}`} title={blocked.line}>
             {blocked.line}
