@@ -1,6 +1,6 @@
 import type { TaskEntry } from '@/types/electron';
 import { getProviderDef } from '@/lib/providers';
-import { fmtUsd } from '@/lib/usage-format';
+import { fmtUsd, getModelDisplayName } from '@/lib/usage-format';
 import { flat } from '@/lib/stop-line';
 
 /**
@@ -89,6 +89,25 @@ export function dominantModel(task: TaskEntry): string | null {
     if (best === null || cost > task.byModel[best]) best = model;
   }
   return best ?? task.model;
+}
+
+/** What starts the key of a task that names no model: no model id holds a NUL, so it is never taken for one. */
+const NO_MODEL = '\u0000';
+
+/**
+ * The row of the averages per model a task goes in: its model, or, when
+ * neither its replies nor its launch named one, its CLI's default model, kept
+ * apart from any model's id ("codex" read as a model, failure 15).
+ */
+export function modelKey(task: TaskEntry): string {
+  return dominantModel(task) ?? `${NO_MODEL}${task.provider ?? 'claude'}`;
+}
+
+/** A model row's name: the model as the page writes it, or `Codex · default model`. */
+export function modelKeyName(key: string): string {
+  if (!key.startsWith(NO_MODEL)) return getModelDisplayName(key);
+  const provider = key.slice(NO_MODEL.length);
+  return `${getProviderDef(provider)?.label ?? provider} · default model`;
 }
 
 export interface AverageRow {
@@ -196,15 +215,58 @@ export function providerText(task: TaskEntry, accountLabels: Record<string, stri
   return getProviderDef(provider)?.label ?? provider;
 }
 
-/** A cost as the page writes it, or `not counted`: never $0.00 for what was not read. */
-export function moneyText(cost: number | null): string {
-  return cost === null ? 'not counted' : fmtUsd(cost);
+/** Its tokens are counted, but its model has no price: its cost is not known, and it is not free either. */
+export function priceUnknown(task: TaskEntry): boolean {
+  return task.costUSD === null && task.tokens !== null;
 }
 
-/** The total with the work handed on, partial when a task in it is not counted. */
+/**
+ * The groups (agents, models) whose tasks without a cost include one at an
+ * unknown price: their sum or mean, when no task of theirs has a cost, says
+ * unknown rather than not counted.
+ */
+export function priceUnknownKeys(tasks: TaskEntry[], keyOf: (t: TaskEntry) => string): Set<string> {
+  const keys = new Set<string>();
+  for (const t of tasks) if (priceUnknown(t)) keys.add(keyOf(t));
+  return keys;
+}
+
+/**
+ * A cost as the page writes it; `unknown` when its tokens were counted at no
+ * known price, `not counted` when none were read: never $0.00 for either.
+ */
+export function moneyText(cost: number | null, unpriced = false): string {
+  if (cost !== null) return fmtUsd(cost);
+  return unpriced ? 'unknown' : 'not counted';
+}
+
+/** The total with the work handed on, partial when a task in it is not counted or has no price. */
 export function totalText(task: TaskEntry): { text: string; partial: boolean } {
-  if (task.costUSD === null && task.totalCostUSD === 0) return { text: 'not counted', partial: false };
+  if (task.costUSD === null && task.totalCostUSD === 0) return { text: moneyText(null, priceUnknown(task)), partial: false };
   return { text: fmtUsd(task.totalCostUSD), partial: task.totalPartial };
+}
+
+/**
+ * What the count beside the list adds: ` · 1 not counted · 2 price unknown`,
+ * or nothing; `1 task`, `2 tasks` beside a count of agents (`named`).
+ */
+export function uncountedText(tasks: TaskEntry[], named = false): string {
+  const unknown = tasks.filter(priceUnknown).length;
+  const none = tasks.filter(t => t.costUSD === null).length - unknown;
+  const n = (count: number) => (named ? `${count} ${count === 1 ? 'task' : 'tasks'}` : String(count));
+  return `${none > 0 ? ` · ${n(none)} not counted` : ''}${unknown > 0 ? ` · ${n(unknown)} price unknown` : ''}`;
+}
+
+const NOT_COUNTED_NOTE = 'Not counted: a task whose CLI left no tokens to read, in a transcript or a session log.';
+const UNKNOWN_NOTE = 'Unknown: the task\'s tokens are counted, but its model has no price in the catalogue, so its cost is not known.';
+const ACP_NOTE = 'Over ACP, a task is counted at what the run reports.';
+
+/** The note under the list: why a task has no cost, for the cases the list holds; null when every task has one. */
+export function costNote(tasks: TaskEntry[]): string | null {
+  const unknown = tasks.some(priceUnknown);
+  const none = tasks.some(t => t.costUSD === null && t.tokens === null);
+  if (!unknown && !none) return null;
+  return [none && NOT_COUNTED_NOTE, unknown && UNKNOWN_NOTE, ACP_NOTE].filter(Boolean).join(' ');
 }
 
 /** `show 20 more`, or what is left when it is less; null when every task is shown. */

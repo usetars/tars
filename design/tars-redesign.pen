@@ -214297,7 +214297,7 @@
           "fill": "$text-secondary",
           "textGrowth": "fixed-width",
           "width": 1100,
-          "content": "Under the four charts, across the page, over the page's one timeframe. A task is one piece of work in one agent: it starts at the first turn after a rest, typed in its window or handed to it by another agent, Tars, a chat or a run over ACP, and ends at its next rest. Its own cost is what its replies cost, read from its transcripts at the page's prices; its total adds every task it handed on, down the line, and says partial when one of them is not counted. A CLI that writes no transcript is not counted, never shown as free. The averages are over the tasks listed: the timeframe, then the project and the agent picked. The switch at the head of the list shows the same tasks by agent (Usage · cost per agent), and the page opens on the view last picked.",
+          "content": "Under the four charts, across the page, over the page's one timeframe. A task is one piece of work in one agent: it starts at the first turn after a rest, typed in its window or handed to it by another agent, Tars, a chat or a run over ACP, and ends at its next rest. Its own cost is what its replies cost, read from its transcripts at the page's prices; its total adds every task it handed on, down the line, and says partial when one of them is not counted. A task whose CLI left no tokens to read is not counted, and one whose model has no price says unknown: neither is ever shown as free. The averages are over the tasks listed: the timeframe, then the project and the agent picked. The switch at the head of the list shows the same tasks by agent (Usage · cost per agent), and the page opens on the view last picked.",
           "lineHeight": 1.4,
           "fontFamily": "$font-ui",
           "fontSize": 12,
@@ -216765,7 +216765,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 900,
-                  "content": "Not counted: a CLI in a terminal that writes no transcript, such as Codex or Gemini. Over ACP, a task is counted at what the run reports.",
+                  "content": "Not counted: a task whose CLI left no tokens to read, in a transcript or a session log. Over ACP, a task is counted at what the run reports.",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,
@@ -218873,6 +218873,541 @@
         },
         {
           "type": "frame",
+          "id": "u0gr7",
+          "name": "col unknown",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "i7Z1Eo",
+              "name": "state",
+              "fill": "$text-muted",
+              "content": "a task whose tokens are counted but whose model has no price: its tokens, and unknown for its cost, never $0.00; the count beside the list and the note under it say why",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "WCzg1",
+              "name": "Tasks · more",
+              "width": 1176,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "yRt5S",
+                  "name": "top",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "YqO2d",
+                      "name": "left",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "JEluE",
+                          "name": "caption",
+                          "fill": "$text-muted",
+                          "content": "TASKS · 14 DAYS",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 10,
+                          "fontWeight": "normal",
+                          "letterSpacing": 0.8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "qSfzC",
+                          "name": "view",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "wNPIn",
+                              "name": "option By task (1)",
+                              "height": 26,
+                              "fill": "$surface-raised",
+                              "stroke": "$border-strong",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "rf7FY",
+                                  "name": "label",
+                                  "fill": "$text-primary",
+                                  "content": "By task (1)",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "tcl6o",
+                              "name": "option By agent (1)",
+                              "height": 26,
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "pkVv2",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "By agent (1)",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "l3AcEu",
+                      "name": "right",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "OOaZY",
+                          "name": "v",
+                          "fill": "$text-muted",
+                          "content": "1 task · 1 price unknown",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "JiyLo",
+                          "name": "dropdown All projects",
+                          "width": 192,
+                          "height": 26,
+                          "fill": "$surface-raised",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "padding": [
+                            0,
+                            8
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "bQN3h",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "All projects",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "path",
+                              "id": "C2L39",
+                              "name": "chev",
+                              "geometry": "M1 1.5l4 4 4-4",
+                              "viewBox": [
+                                0,
+                                0,
+                                10,
+                                7
+                              ],
+                              "fill": "#00000000",
+                              "width": 9,
+                              "height": 6,
+                              "stroke": "$text-muted",
+                              "strokeWidth": 1.4
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "TgX9K",
+                          "name": "dropdown All agents",
+                          "width": 192,
+                          "height": 26,
+                          "fill": "$surface-raised",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "padding": [
+                            0,
+                            8
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "I0QS7g",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "All agents",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "path",
+                              "id": "f8UN5p",
+                              "name": "chev",
+                              "geometry": "M1 1.5l4 4 4-4",
+                              "viewBox": [
+                                0,
+                                0,
+                                10,
+                                7
+                              ],
+                              "fill": "#00000000",
+                              "width": 9,
+                              "height": 6,
+                              "stroke": "$text-muted",
+                              "strokeWidth": 1.4
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "T0I3p",
+                  "name": "table",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "qFC8m",
+                      "name": "task port the settings tests to Linux",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "padding": [
+                        7,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "tY2iI",
+                          "name": "c task",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "J6zOg6",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "port the settings tests to Linux",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "V0iM2",
+                              "name": "sub",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "h5Qfd",
+                                  "name": "s0",
+                                  "fill": "$text-muted",
+                                  "content": "from Lead",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "hPmks",
+                          "name": "c agent",
+                          "width": 100,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "VB3FS",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "Qwen helper",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "ZUF0D",
+                          "name": "c provider",
+                          "width": 112,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "r73yOh",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "Qwen Code",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FBEvw",
+                          "name": "c model",
+                          "width": 92,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "yvv2K",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "qwen3-coder",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "FPMui",
+                          "name": "c started",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "aSAWU",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "14:12",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "c0FvI8",
+                          "name": "c ended",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "TocZN",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "14:20",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "KZliM",
+                          "name": "c time",
+                          "width": 56,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eIkss",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "8 min",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "dJOC7",
+                          "name": "c turns",
+                          "width": 40,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "x1lmYm",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "3",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "fS4T9",
+                          "name": "c tokens",
+                          "width": 56,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "aSdiq",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "212.5k",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "bxKfW",
+                          "name": "c own",
+                          "width": 80,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "tjevC",
+                              "name": "v",
+                              "fill": "$text-muted",
+                              "content": "unknown",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "SCgUY",
+                          "name": "c total",
+                          "width": 80,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Ku4Bf",
+                              "name": "v",
+                              "fill": "$text-muted",
+                              "content": "unknown",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "U7efH",
+                  "name": "note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": 900,
+                  "content": "Unknown: the task's tokens are counted, but its model has no price in the catalogue, so its cost is not known. Over ACP, a task is counted at what the run reports.",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
           "id": "WJ7XM",
           "name": "col empty",
           "width": "fill_container",
@@ -219040,7 +219575,7 @@
           "fill": "$text-secondary",
           "textGrowth": "fixed-width",
           "width": 1100,
-          "content": "Under the four charts, across the page, over the page's one timeframe. A task is one piece of work in one agent: it starts at the first turn after a rest, typed in its window or handed to it by another agent, Tars, a chat or a run over ACP, and ends at its next rest. Its own cost is what its replies cost, read from its transcripts at the page's prices; its total adds every task it handed on, down the line, and says partial when one of them is not counted. A CLI that writes no transcript is not counted, never shown as free. The averages are over the tasks listed: the timeframe, then the project and the agent picked. The switch at the head of the list shows the same tasks by agent (Usage · cost per agent), and the page opens on the view last picked.",
+          "content": "Under the four charts, across the page, over the page's one timeframe. A task is one piece of work in one agent: it starts at the first turn after a rest, typed in its window or handed to it by another agent, Tars, a chat or a run over ACP, and ends at its next rest. Its own cost is what its replies cost, read from its transcripts at the page's prices; its total adds every task it handed on, down the line, and says partial when one of them is not counted. A task whose CLI left no tokens to read is not counted, and one whose model has no price says unknown: neither is ever shown as free. The averages are over the tasks listed: the timeframe, then the project and the agent picked. The switch at the head of the list shows the same tasks by agent (Usage · cost per agent), and the page opens on the view last picked.",
           "lineHeight": 1.4,
           "fontFamily": "$font-ui",
           "fontSize": 12,
@@ -221508,7 +222043,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 900,
-                  "content": "Not counted: a CLI in a terminal that writes no transcript, such as Codex or Gemini. Over ACP, a task is counted at what the run reports.",
+                  "content": "Not counted: a task whose CLI left no tokens to read, in a transcript or a session log. Over ACP, a task is counted at what the run reports.",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,
@@ -223616,6 +224151,541 @@
         },
         {
           "type": "frame",
+          "id": "jARZA",
+          "name": "col unknown",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "h5Kc2",
+              "name": "state",
+              "fill": "$text-muted",
+              "content": "a task whose tokens are counted but whose model has no price: its tokens, and unknown for its cost, never $0.00; the count beside the list and the note under it say why",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "a4gTWh",
+              "name": "Tasks · more",
+              "width": 1176,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 10,
+              "padding": 12,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "qA4po",
+                  "name": "top",
+                  "width": "fill_container",
+                  "justifyContent": "space_between",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "Ckstw",
+                      "name": "left",
+                      "gap": 12,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "Qq7vy",
+                          "name": "caption",
+                          "fill": "$text-muted",
+                          "content": "TASKS · 14 DAYS",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 10,
+                          "fontWeight": "normal",
+                          "letterSpacing": 0.8
+                        },
+                        {
+                          "type": "frame",
+                          "id": "HN4wm",
+                          "name": "view",
+                          "gap": 8,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "u6fGnN",
+                              "name": "option By task (1)",
+                              "height": 26,
+                              "fill": "$surface-raised",
+                              "stroke": "$border-strong",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "M7wDt",
+                                  "name": "label",
+                                  "fill": "$text-primary",
+                                  "content": "By task (1)",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
+                              "id": "lyifX",
+                              "name": "option By agent (1)",
+                              "height": 26,
+                              "stroke": "$border",
+                              "strokeWidth": 1,
+                              "padding": [
+                                0,
+                                10
+                              ],
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "lovON",
+                                  "name": "label",
+                                  "fill": "$text-secondary",
+                                  "content": "By agent (1)",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 12,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "hws9C",
+                      "name": "right",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "w5h7x",
+                          "name": "v",
+                          "fill": "$text-muted",
+                          "content": "1 task · 1 price unknown",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "CULeM",
+                          "name": "dropdown All projects",
+                          "width": 192,
+                          "height": 26,
+                          "fill": "$surface-raised",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "padding": [
+                            0,
+                            8
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "N5UHZ",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "All projects",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "path",
+                              "id": "ursU9",
+                              "name": "chev",
+                              "geometry": "M1 1.5l4 4 4-4",
+                              "viewBox": [
+                                0,
+                                0,
+                                10,
+                                7
+                              ],
+                              "fill": "#00000000",
+                              "width": 9,
+                              "height": 6,
+                              "stroke": "$text-muted",
+                              "strokeWidth": 1.4
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Btd0o",
+                          "name": "dropdown All agents",
+                          "width": 192,
+                          "height": 26,
+                          "fill": "$surface-raised",
+                          "stroke": "$border",
+                          "strokeWidth": 1,
+                          "padding": [
+                            0,
+                            8
+                          ],
+                          "justifyContent": "space_between",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "w6Jf6",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "All agents",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "path",
+                              "id": "qnVI8",
+                              "name": "chev",
+                              "geometry": "M1 1.5l4 4 4-4",
+                              "viewBox": [
+                                0,
+                                0,
+                                10,
+                                7
+                              ],
+                              "fill": "#00000000",
+                              "width": 9,
+                              "height": 6,
+                              "stroke": "$text-muted",
+                              "strokeWidth": 1.4
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WKB78",
+                  "name": "table",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "saQ4X",
+                      "name": "task port the settings tests to Linux",
+                      "width": "fill_container",
+                      "stroke": "$border",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "padding": [
+                        7,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "hSiZC",
+                          "name": "c task",
+                          "width": "fill_container",
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "uXScb",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "port the settings tests to Linux",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "H0vRU",
+                              "name": "sub",
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "KBFpy",
+                                  "name": "s0",
+                                  "fill": "$text-muted",
+                                  "content": "from Lead",
+                                  "lineHeight": 1.4,
+                                  "fontFamily": "$font-mono",
+                                  "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "YdA8e",
+                          "name": "c agent",
+                          "width": 100,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "M61xs",
+                              "name": "v",
+                              "fill": "$text-primary",
+                              "content": "Qwen helper",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "X9cRVL",
+                          "name": "c provider",
+                          "width": 112,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "eMKlT",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "Qwen Code",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-ui",
+                              "fontSize": 12,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "VyczZ",
+                          "name": "c model",
+                          "width": 92,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "M7MFLq",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "qwen3-coder",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jvaGo",
+                          "name": "c started",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "lw9JN",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "14:12",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "jmcxp",
+                          "name": "c ended",
+                          "width": 76,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "s7TGFE",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "14:20",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "x71jBO",
+                          "name": "c time",
+                          "width": 56,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "hZvr0",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "8 min",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "i9nlkV",
+                          "name": "c turns",
+                          "width": 40,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "S5UKt1",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "3",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "Y9g8zK",
+                          "name": "c tokens",
+                          "width": 56,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "lHUkh",
+                              "name": "v",
+                              "fill": "$text-secondary",
+                              "content": "212.5k",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "B3ZSS3",
+                          "name": "c own",
+                          "width": 80,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "Kja6Y",
+                              "name": "v",
+                              "fill": "$text-muted",
+                              "content": "unknown",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        },
+                        {
+                          "type": "frame",
+                          "id": "LtvpW",
+                          "name": "c total",
+                          "width": 80,
+                          "layout": "vertical",
+                          "gap": 2,
+                          "alignItems": "end",
+                          "children": [
+                            {
+                              "type": "text",
+                              "id": "iEsRz",
+                              "name": "v",
+                              "fill": "$text-muted",
+                              "content": "unknown",
+                              "lineHeight": 1.4,
+                              "fontFamily": "$font-mono",
+                              "fontSize": 11,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "text",
+                  "id": "ajldw",
+                  "name": "note",
+                  "fill": "$text-muted",
+                  "textGrowth": "fixed-width",
+                  "width": 900,
+                  "content": "Unknown: the task's tokens are counted, but its model has no price in the catalogue, so its cost is not known. Over ACP, a task is counted at what the run reports.",
+                  "lineHeight": 1.4,
+                  "fontFamily": "$font-ui",
+                  "fontSize": 11,
+                  "fontWeight": "normal"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
           "id": "O8yAz",
           "name": "col empty",
           "width": "fill_container",
@@ -225405,7 +226475,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 900,
-                  "content": "Not counted: a CLI in a terminal that writes no transcript, such as Codex or Gemini. Over ACP, a task is counted at what the run reports.",
+                  "content": "Not counted: a task whose CLI left no tokens to read, in a transcript or a session log. Over ACP, a task is counted at what the run reports.",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,
@@ -234181,7 +235251,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 900,
-                  "content": "Not counted: a CLI in a terminal that writes no transcript, such as Codex or Gemini. Over ACP, a task is counted at what the run reports.",
+                  "content": "Not counted: a task whose CLI left no tokens to read, in a transcript or a session log. Over ACP, a task is counted at what the run reports.",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-ui",
                   "fontSize": 11,

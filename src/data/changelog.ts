@@ -79,6 +79,7 @@ export const CHANGELOG: Release[] = [
       'Traces, Upload: Share traces now says in full what goes to Tars\'s traces server, who may read it, and what turning it off does. Your switch stays as it was. The terms of use and the privacy policy now say that shared traces are also used to train models, and that people and AI agents at Tars may read and replay them.',
       'Traces, Upload: a session the back-office refused is named under sharing, with its agent, its CLI, when it started and what the back-office did not take; the others were sent, and there is nothing to do. A deletion the back-office is still doing now says it is running and when Tars asks again, instead of failed: Delete again waits, and Give up this deletion stays for a back-office that is gone.',
       'Traces, Upload: when the trace server needs a newer Tars to take your traces, the page says to update Tars, and that your sessions stay on this computer, instead of offline.',
+      'In Usage, a task whose tokens are counted but whose model has no known price now reads unknown for its cost, in its row, its agent\'s and its model\'s averages and the view by agent, where it read not counted beside its tokens. A task whose CLI left no tokens still reads not counted, the note under the list says which is which and no longer says that Codex is never counted, and the averages per model list a task that names no model under its CLI, as in Codex · default model.',
     ],
   },
   {
