@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { addDecision, decisionLine, leadNote, OWNER_SWITCH_NAMES } from '../../src/lib/permission-decisions';
+import { addDecision, decisionLine, leadNote, OWNER_SWITCH_NAMES, screenLines } from '../../src/lib/permission-decisions';
 import type { AgentStatus, PermissionDecisionEntry } from '../../src/types/electron';
 
 /**
@@ -22,7 +22,10 @@ import type { AgentStatus, PermissionDecisionEntry } from '../../src/types/elect
  * 11. the list grows without end while the window stays open: kept to the limit asked;
  * 12. a question kept by the person still read "<lead> answers", and one with no lead read a lead line at all;
  * 13. the person's own answer and the delay's: the chef's reason shown for them, or the delay's long reason,
- *     where only the lead's reason is the lead's to give.
+ *     where only the lead's reason is the lead's to give;
+ * 14. a typed question's dialog (codex, Antigravity: `permissionAsk.screen`) is shown as the screen showed it, whole,
+ *     in a fixed-width font: a character that hides or turns text was drawn as nothing, so the person allowed what
+ *     they did not see; a CR LF read as two breaks; blank lines at its end pushed the answers out of the block.
  */
 
 const base: PermissionDecisionEntry = {
@@ -142,5 +145,22 @@ describe('leadNote', () => {
   it('flattens the lead\'s name, and says its lead for an empty one (1, 3)', () => {
     expect(leadNote(ask({ chef: { id: 'o1', name: 'Or\u202Ech' } }))?.label).not.toMatch(/\u202E/);
     expect(leadNote(ask({ chef: { id: 'o1', name: '' } }))?.label).toBe('its lead answers');
+  });
+});
+
+describe('screenLines', () => {
+  it('keeps the dialog whole, line by line, every space kept (14)', () => {
+    expect(screenLines('  Allow command?\n  $ rm -rf build\n\n  1. Yes  2. No')).toEqual(['  Allow command?', '  $ rm -rf build', '', '  1. Yes  2. No']);
+  });
+
+  it('shows a character that hides or turns text as U+FFFD, never as nothing (14)', () => {
+    expect(screenLines('rm -rf \u202Ebuild')).toEqual(['rm -rf \uFFFDbuild']);
+    expect(screenLines('a\u200Bb')).toEqual(['a\uFFFDb']);
+  });
+
+  it('reads CR LF and CR as one break, and drops blank lines at the end (14)', () => {
+    expect(screenLines('one\r\ntwo\rthree\n\n\n')).toEqual(['one', 'two', 'three']);
+    expect(screenLines('')).toEqual([]);
+    expect(screenLines(undefined)).toEqual([]);
   });
 });
