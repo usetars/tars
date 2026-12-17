@@ -5,6 +5,8 @@ import * as path from 'node:path';
 import { computeTranscriptUsage, clearTranscriptUsageCache } from '../../../electron/services/transcript-usage';
 import { usageByProvider, ledgerPath, type UsageEntry } from '../../../electron/services/usage-ledger';
 import { readTaskCosts, clearTaskCostCache, terminalTaskUsage } from '../../../electron/services/task-cost';
+import { getProvider } from '../../../electron/providers';
+import type { AgentProvider } from '../../../electron/types';
 import { resetCatalogCache } from '../../../electron/services/model-catalog';
 import { DATA_DIR } from '../../../electron/constants';
 import type { TaskRecord } from '../../../electron/services/task-ledger';
@@ -29,6 +31,8 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  */
 
 const HOUR = 3_600_000;
+/** What the providers' registry says each provider runs, as task-watch.ts hands it (2.1.1). */
+const binaryOf = (provider: string) => getProvider(provider as AgentProvider).binaryName;
 const NOW = Date.now();
 const T0 = NOW - 2 * HOUR;
 const SESSION = '01a28260-073c-78d1-b3ad-16c7a06a554f';
@@ -101,7 +105,7 @@ describe('the Usage page counts the tasks of the terminals', () => {
   it('U1. a codex task is in the days, the hours and the providers, at its tokens and its price', async () => {
     rollout('gpt-5.5-codex', 3 * M, 2 * M, M);
     const tasks = [task({})];
-    const extra = terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }));
+    const extra = terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }), binaryOf);
 
     const usage = usageByProvider(undefined, extra);
 
@@ -121,13 +125,13 @@ describe('the Usage page counts the tasks of the terminals', () => {
     ];
     const costs = new Map(tasks.map((t) => [t.id, { costUSD: 1, tokens: { input: M, output: 0, cacheRead: 0, cacheWrite: 0 }, byModel: { m: 1 }, tokensByModel: { m: { input: M, output: 0, cacheRead: 0, cacheWrite: 0 } }, from: 'transcript' as const, partial: false }]));
 
-    expect(terminalTaskUsage(tasks, costs)).toEqual([]);
+    expect(terminalTaskUsage(tasks, costs, binaryOf)).toEqual([]);
   });
 
   it('U3. a codex model with no known price: its tokens are counted, its row says its cost is not known', async () => {
     rollout('DeepSeek-V4.1-Flash-1214', M, 0, M);
     const tasks = [task({})];
-    const extra = terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }));
+    const extra = terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }), binaryOf);
 
     const usage = usageByProvider(undefined, extra);
 
@@ -162,6 +166,6 @@ describe('the Usage page counts the tasks of the terminals', () => {
   it('U5. a task whose tokens are not known is in no row', async () => {
     const tasks = [task({ sessionIds: [] })];
 
-    expect(terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }))).toEqual([]);
+    expect(terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }), binaryOf)).toEqual([]);
   });
 });
