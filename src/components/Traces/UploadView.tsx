@@ -23,6 +23,13 @@ function said(what: string, e: unknown): string {
  * A deletion Tars took at a start (deletionBy 'start'), said with what Tars knows of it and no more: under the upload
  * line after it, and under an owed deletion's line in the delete card.
  */
+/** The two switches' words, the owner's of 17/12 (t-7360d4ed), word for word. */
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
+const SHARE_ON = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People at Tars may read and replay them to measure and improve agents. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+const TRAINING_NEEDS = 'Needs Share traces.';
+const TRAINING_OFF = 'Off. What you share is never used to train models.';
+const TRAINING_ON = 'On. Sessions you share may be used to train models. Text written by a closed model is never used. Turning this off withdraws it, for the sessions already sent too. A model already trained on them keeps what it learned.';
+
 const TAKEN_AT_START = 'Taken by Tars when it started: it found your consent still in its settings but not in the file that confirms it, and took that for a withdrawal it could not finish saving, so for a deletion, to be safe.';
 
 /**
@@ -53,10 +60,12 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
 }
 
 /**
- * Traces · upload: one switch, Share traces (the owner's decision of 01/12), on with giveUploadConsent and off with
- * stopSharing, read from the consent the uploader acts on (uploadState.consentAt); training follows it in main. Under
- * it, the back-office's address, which sharing needs, and deleting everything this Tars sent. Frames: `Shell · Traces
- * card · off`, `Shell · Traces card · on`, and their light copies.
+ * Traces · upload: two switches (the owner's words of 17/12). Share traces, on with giveUploadConsent and off with
+ * stopSharing, read from the consent the uploader acts on (uploadState.consentAt); and under it Allow training on
+ * shared traces, its own yes and no (setTrainingConsent, uploadState.trainingConsentAt), greyed while sharing is off.
+ * Sharing on leaves training off; sharing off turns it off in main, and it stays off when sharing comes back. Under
+ * them, the back-office's address, which sharing needs, and deleting everything this Tars sent. Frames:
+ * `Traces · upload`, `Traces · upload · share and training: each state`, and their light copies.
  */
 export function UploadView() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
@@ -75,6 +84,9 @@ export function UploadView() {
   const [switchBusy, setSwitchBusy] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [answerTrainingNote, setAnswerTrainingNote] = useState<string | null>(null);
+  /** The training switch while main answers, and main's refusal of it. */
+  const [trainingBusy, setTrainingBusy] = useState(false);
+  const [trainingError, setTrainingError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   /** The deletion under way: main stops the running upload pass first, then asks the back-office to delete. */
   const [inProgress, setInProgress] = useState(false);
@@ -139,7 +151,7 @@ export function UploadView() {
     void read();
   };
 
-  /** The switch: on gives the consent (training with it, in main), off takes it back at once. */
+  /** The share switch: on gives the consent (training stays off), off takes it back at once, training with it. */
   const toggleShare = async () => {
     const api = tracesApi();
     if (!api) return;
@@ -151,6 +163,7 @@ export function UploadView() {
         const r = await api.stopSharing();
         setState(r.state);
         setAnswerTrainingNote(null);
+        setTrainingError(null);
       } else {
         const r = await api.giveUploadConsent();
         if (r.ok) setAnswerTrainingNote(r.trainingNote ?? null); else setSwitchError(r.error);
@@ -161,6 +174,24 @@ export function UploadView() {
       setSwitchError(said(wasOn ? 'stopping the sharing' : 'turning sharing on', e));
     } finally {
       setSwitchBusy(false);
+      void read();
+    }
+  };
+
+  /** The training switch: its own yes, or its no, which main sends to the back-office for every session shared. */
+  const toggleTraining = async () => {
+    const api = tracesApi();
+    if (!api) return;
+    const wasOn = !!state?.trainingConsentAt;
+    setTrainingBusy(true);
+    setTrainingError(null);
+    try {
+      const r = await api.setTrainingConsent(!wasOn);
+      if (r.ok) setState(r.state); else setTrainingError(r.error);
+    } catch (e) {
+      setTrainingError(said(wasOn ? 'withdrawing training' : 'allowing training', e));
+    } finally {
+      setTrainingBusy(false);
       void read();
     }
   };
@@ -226,16 +257,18 @@ export function UploadView() {
   const on = !!state?.consentAt;
   /** Main's note while a change it holds is not written yet (its answer's, or the upload state's). */
   const unsavedWord = state?.unsaved ?? answerUnsaved;
-  /** Training's own note: the switch is on, but its yes, or its no, could not be saved (main's words). */
+  /** Training's own note: its yes, or its no, could not be saved (main's words). */
   const trainingNote = state?.trainingNote ?? answerTrainingNote;
+  /** Training allowed, as main holds it: never while sharing is off. */
+  const trainingOn = on && !!state?.trainingConsentAt;
   /** The switch can be turned on only where main would take it: an address, and no deletion owed. */
   const canTurnOn = !!address && !owed;
-  // The switch names all it turns on (the Audit's M1 on #896; the owner's answer of 11/12: training follows sharing),
-  // and, off, what it turns off (the agents' own requests to their endpoints, and a deletion, still go: the Audit's L1).
-  const line = on ? 'On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.'
+  // Each switch says all it does, in the owner's words of 17/12, word for word.
+  const line = on ? SHARE_ON
     : !address ? 'Off. Set the back-office address first.'
       : owed ? 'Off until the back-office confirms the deletion, or you give it up.'
-        : 'Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.';
+        : SHARE_OFF;
+  const trainingLine = !on ? TRAINING_NEEDS : trainingOn ? TRAINING_ON : TRAINING_OFF;
   const status = state && address && (on || state.sentSessions > 0 || state.deletionOwed) ? stateWord(state, settings?.uploadDeletedAt) : null;
   /** Nothing uploaded since the last deletion. */
   const sentSince = state ? nothingSentSince(state, settings?.uploadDeletedAt) : false;
@@ -254,17 +287,27 @@ export function UploadView() {
               <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] text-foreground">Share traces</p>
-                  <p className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
+                  <p data-share-words className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
                 </div>
                 <Toggle label="Share traces" enabled={on} disabled={!settings || !state || switchBusy || (!on && !canTurnOn)} onChange={() => { void toggleShare(); }} />
               </div>
               {switchError && <div data-share-error><StateLine wrap word={switchError} tone="error" /></div>}
-              {trainingNote && <div data-training-note><StateLine wrap word={trainingNote} tone="waiting" /></div>}
               {unsaved}
               {status && <div data-upload-status><StateLine word={status.word} tone={status.tone} /></div>}
               {status && byStart && sentSince && !state?.deletionOwed && (
                 <p data-deletion-by-start className="text-[11px] leading-snug text-muted-foreground">{TAKEN_AT_START}</p>
               )}
+            </Row>
+            <Row className="space-y-1.5 py-2.5" data-training>
+              <div className="flex items-center gap-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[12.5px] text-foreground">Allow training on shared traces</p>
+                  <p data-training-words className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{trainingLine}</p>
+                </div>
+                <Toggle label="Allow training on shared traces" enabled={trainingOn} disabled={!on || !state || switchBusy || trainingBusy} onChange={() => { void toggleTraining(); }} />
+              </div>
+              {trainingError && <div data-training-error><StateLine wrap word={trainingError} tone="error" /></div>}
+              {trainingNote && <div data-training-note><StateLine wrap word={trainingNote} tone="waiting" /></div>}
             </Row>
             <Row className="flex items-center gap-4 py-2.5">
               <p className="flex-1 min-w-0 text-[12.5px] text-foreground">Back-office address</p>
