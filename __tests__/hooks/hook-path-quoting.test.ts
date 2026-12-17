@@ -105,6 +105,8 @@ function hooksIn(parent: string): string {
   fs.writeFileSync(path.join(hooks, 'tars-hook.sh'), '# Tars\n');
   fs.writeFileSync(path.join(hooks, 'tars-hook.mjs'), '// Tars\n');
   for (const [, file] of CLAUDE_FILES) fs.writeFileSync(path.join(hooks, file), PROBE, { mode: 0o755 });
+  // Qwen Code's PermissionRequest since 2.1.0 (BAC-906): Tars holds its question and the hook waits for the decision.
+  fs.writeFileSync(path.join(hooks, 'qwen-permission.sh'), PROBE, { mode: 0o755 });
   for (const [, file] of GEMINI_FILES) fs.writeFileSync(path.join(hooks, 'gemini', file), PROBE, { mode: 0o755 });
   return hooks;
 }

@@ -83,6 +83,10 @@ interface Site {
 }
 
 const SITES: Site[] = [
+  // A worker's question answered by its lead (BAC-906, services/lead-answers.ts).
+  { file: 'electron/services/lead-answers.ts', line: 'const qualified = (a: A | undefined): a is A => !!a && a.id !== worker.id && …', is: 'powers', why: 'who may answer a worker\'s question: an agent with the orchestrator\'s powers in its project, in bypass (2.1.0)' },
+  { file: 'electron/services/lead-answers.ts', line: "const lead = all.find((a) => qualified(a) && … && a.kind !== 'chat');", is: 'identity', why: 'the project\'s orchestrator, the lead a worker\'s question goes to when nobody qualified handed the task (2.1.0)' },
+  { file: 'electron/services/agent-watch.ts', line: "const why = me && … && levelOf(me) !== 'bypass' && leadsAnswerWorkers()", is: 'powers', why: 'an orchestrator outside bypass is given no worker\'s question, and its note says why (2.1.0, the Audit\'s M1 on #926)' },
   // core/
   { file: 'electron/core/agent-manager.ts', line: 'const conversing = …;', is: 'powers', why: 'no desktop notification for the turns of the user\'s own conversations' },
   { file: 'electron/core/agent-manager.ts', line: '{ model: agent.model, effort: agent.effort, orchestratorMode: … },', is: 'powers', why: 'a worker\'s door to other sessions shut: the role the settings of Tars\'s a CLI runs with are written for (Qwen Code)' },

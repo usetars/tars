@@ -36,6 +36,12 @@ import * as path from 'node:path';
 
 /** The 30s Tars writes into every hook entry, in claude-provider.ts. */
 const HOOK_TIMEOUT_MS = 30_000;
+/**
+ * The hooks that wait on purpose, and the timeout their CLI is given for them. qwen-permission.sh (2.1.0, BAC-906)
+ * waits for Tars's decision on Qwen Code's permission question, up to the owner's longest delay: Qwen Code runs it
+ * with 61 minutes (services/qwen-code.ts), so its loop of asks, each with its deadline, must end inside that.
+ */
+const LONG_HOOKS: Record<string, number> = { 'qwen-permission.sh': 61 * 60_000 };
 /** Comfortably under it, so a regression shows as a failure and not a hang. */
 const MUST_RETURN_WITHIN_MS = 20_000;
 
@@ -302,14 +308,18 @@ posixDescribe('the properties that keep it that way', () => {
     for (const { name, body } of everyHook()) {
       const waits = [...body.matchAll(/--max-time\s+(\d+)/g)].map(m => Number(m[1]));
       const sleeps = [...body.matchAll(/^\s*sleep\s+(\d+)/gm)].map(m => Number(m[1]));
+      // A hook that waits on purpose has a timeout of its own, and a bounded loop of calls: each of its calls is
+      // counted once per turn of that loop.
+      const own = LONG_HOOKS[name];
+      const turns = own ? Number(/for _ in \$\(seq 1 (\d+)\)/.exec(body)?.[1] ?? NaN) : 1;
       // Every call taking its full deadline: an upper bound, since several sit
       // on branches that cannot all be taken.
-      const worstMs = [...waits, ...sleeps].reduce((a, b) => a + b, 0) * 1000;
+      const worstMs = ([...waits].reduce((a, b) => a + b, 0) * turns + sleeps.reduce((a, b) => a + b, 0)) * 1000;
 
       expect(
         worstMs,
-        `${name} can take ${worstMs}ms, and Tars kills it at ${HOOK_TIMEOUT_MS}ms`,
-      ).toBeLessThan(HOOK_TIMEOUT_MS);
+        `${name} can take ${worstMs}ms, and it is killed at ${own ?? HOOK_TIMEOUT_MS}ms`,
+      ).toBeLessThan(own ?? HOOK_TIMEOUT_MS);
     }
   });
 });

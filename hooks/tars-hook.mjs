@@ -350,6 +350,41 @@ async function permissionRequest(input) {
   return CONTINUE;
 }
 
+// qwen-permission.sh: Qwen Code's PermissionRequest, held by Tars and answered with its decision (BAC-906).
+async function qwenPermission(input) {
+  const { hookLog } = logPaths();
+  const agentId = env.CLAUDE_AGENT_ID || '';
+  appendLog(hookLog, `[${stamp()}] QWEN_PERMISSION hook. AGENT_ID=${agentId || 'unset'}`);
+  const stdin = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const t = stdin.tool_input && typeof stdin.tool_input === 'object' && !Array.isArray(stdin.tool_input) ? stdin.tool_input : {};
+  const fields = {};
+  const jsonFields = [];
+  for (const [key, value] of Object.entries(t)) {
+    if (typeof value === 'string') fields[key] = value;
+    else { fields[key] = JSON.stringify(value) ?? 'null'; jsonFields.push(key); }
+  }
+  const asText = (v) => (v === undefined || v === null ? '' : String(v));
+  const ask = JSON.stringify({
+    agent_id: agentId, session_id: asText(stdin.session_id), tool: codePoints(asText(stdin.tool_name), 200),
+    tool_use_id: asText(stdin.tool_use_id ?? stdin.tool_call_id ?? `qwen-${Date.now()}`), input: fields, json_fields: jsonFields,
+  });
+  let answer = {};
+  if (agentId) {
+    // At most 172 asks of 21 s, inside the 61 minutes Qwen Code gives this hook (qwen-permission.sh says why).
+    for (let i = 0; i < 172; i++) {
+      try { answer = JSON.parse(await postJson(`${apiUrl()}/api/hooks/permission`, token(), ask, 21000) || '{}'); } catch { answer = {}; }
+      if (answer.decision !== 'pending') break;
+    }
+  }
+  if (answer.decision === 'allow' || answer.decision === 'deny') {
+    appendLog(hookLog, `[${stamp()}] QWEN_PERMISSION decided: ${answer.decision}`);
+    return `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest',
+      decision: { behavior: answer.decision, message: typeof answer.reason === 'string' ? answer.reason : `Tars: ${answer.decision}` } } })}\n`;
+  }
+  // Qwen Code's own dialog, as before 2.1.0.
+  return permissionRequest(input);
+}
+
 // task-completed.sh
 async function taskCompleted(input) {
   const { debugLog } = logPaths();
@@ -556,6 +591,7 @@ const EVENTS = {
   'session-end': sessionEnd,
   notification,
   'permission-request': permissionRequest,
+  'qwen-permission': qwenPermission,
   'task-completed': taskCompleted,
   'gemini/session-start': geminiSessionStart,
   'gemini/user-prompt-submit': geminiUserPromptSubmit,
