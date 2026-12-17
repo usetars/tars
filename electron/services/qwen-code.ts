@@ -106,6 +106,14 @@ export const QWEN_ORCHESTRATOR_EXCLUDED = [
   'grep_search', 'glob', 'lsp', 'web_fetch', 'web_search',
 ] as const;
 
+/**
+ * What no agent of Tars on Qwen Code keeps, whatever its role (BAC-906, line 12): Qwen Code's own messaging between its
+ * sessions (ToolNames in 0.25.2), whose send_message and list_agents bear the names of Tars's. A worker answered with
+ * its own send_message, which reaches no agent of Tars. Claude Code's workers lose its SendMessage and ListAgents the
+ * same way (providers/cli-provider.ts, workerPeerFlags).
+ */
+export const QWEN_PEER_EXCLUDED = ['send_message', 'list_agents'] as const;
+
 type HookTable = Record<string, Array<{ matcher?: string; hooks: Array<{ type: 'command'; command: string; timeout?: number }> }>>;
 
 /** Each event Tars hears, and the script of Tars's that hears it: Claude Code's own, fed the same fields. */

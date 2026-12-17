@@ -65,7 +65,7 @@ import * as path from 'node:path';
 
 import { getProvider } from '../../../electron/providers';
 import {
-  qwenProjectDir, qwenTranscriptPath, qwenModels, qwenApprovalMode, qwenHookTable, QWEN_ORCHESTRATOR_EXCLUDED,
+  qwenProjectDir, qwenTranscriptPath, qwenModels, qwenApprovalMode, qwenHookTable, QWEN_ORCHESTRATOR_EXCLUDED, QWEN_PEER_EXCLUDED,
   writeQwenAgentSettings,
 } from '../../../electron/services/qwen-code';
 import { lastInterruptAt } from '../../../electron/services/agent-truth';
@@ -145,7 +145,19 @@ describe('the qwen-code provider', () => {
     for (const tool of QWEN_ORCHESTRATOR_EXCLUDED) expect(QWEN_0_25_2, `${tool} is no tool of Qwen Code 0.25.2`).toContain(tool);
     for (const tool of ['read_file', 'run_shell_command', 'list_directory']) expect(QWEN_ORCHESTRATOR_EXCLUDED).not.toContain(tool);
     expect(cmd).toContain(`--exclude-tools ${QWEN_ORCHESTRATOR_EXCLUDED.join(' ')}`);
-    expect(provider().buildInteractiveCommand(base)).not.toContain('--exclude-tools');
+    expect(provider().buildInteractiveCommand(base)).not.toContain(QWEN_ORCHESTRATOR_EXCLUDED.join(' '));
+  });
+
+  it('Q4b. no agent keeps its own messaging, whose send_message and list_agents are named as Tars\'s are (BAC-906, line 12)', () => {
+    // A Qwen Code worker answered with its own send_message, which reaches no agent of Tars, as Claude Code's workers
+    // lose SendMessage and ListAgents (workerPeerFlags). Both are 0.25.2's ToolNames (Q4's list).
+    expect(QWEN_PEER_EXCLUDED).toEqual(['send_message', 'list_agents']);
+    for (const orchestratorMode of [false, true]) {
+      const cmd = provider().buildInteractiveCommand({ ...base, orchestratorMode });
+      const excluded = /--exclude-tools ((?:[a-z_]+ ?)+)/.exec(cmd)?.[1].trim().split(' ') ?? [];
+      expect(excluded, String(orchestratorMode)).toEqual(expect.arrayContaining(['send_message', 'list_agents']));
+      expect(cmd.match(/--exclude-tools/g), 'one flag').toHaveLength(1);
+    }
   });
 
   it('Q5. its models are the user\'s modelProviders, read without writing, and nothing breaks without them', () => {

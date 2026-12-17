@@ -42,7 +42,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
-import { agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
+import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -384,7 +384,7 @@ async function spawnAgentSessionInSlot(
   const first = withFirstTask(agent, '', { resumes: !!resumeSessionId });
   const firstBlock = first.took ? `${launchPrompt(undefined, first.prompt)}\n\n` : '';
   // The message under its sender's line, its mark for a relay (the Audit's M3 on #569).
-  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${firstBlock}${launchPrompt(opts.sender, prompt)}`;
+  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
   // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
@@ -977,7 +977,7 @@ function mayActIn(req: RouteRequest, driver: Driver, projectPath: string, what: 
   // DELETE requests have no parsed body. Accept the override as a query param.
   if (req.url.searchParams.get('allowCrossProject') === 'true') return true;
   sendJson({
-    error: `Cross-project access denied: ${what}, but you are the orchestrator of ${caller.projectPath}. Use list_agents to see YOUR project's agents, or pass allowCrossProject: true if this is intentional.`,
+    error: `Cross-project access denied: ${what}, and you act in ${caller.projectPath}. Use list_agents to see YOUR project's agents. Another project's, only when the user, or the task you were given, names that project: then an orchestrator passes allowCrossProject: true; a worker never does, and asks its orchestrator.`,
   }, 403);
   return false;
 }

@@ -777,6 +777,12 @@ describe('an agent keeps exactly the rights it had', () => {
 
     expect(status).toBe(403);
     expect(String(body.error)).toContain('Cross-project access denied');
+    // BAC-906, line 3: the refusal says when crossing is meant, and that only a lead crosses; it no longer calls every
+    // caller "the orchestrator of" its project, a worker included, nor offers the flag with no condition.
+    expect(String(body.error)).toContain('only when the user, or the task you were given, names that project');
+    expect(String(body.error)).toContain('a worker never does, and asks its orchestrator');
+    expect(String(body.error)).not.toContain('but you are the orchestrator of');
+    expect(String(body.error)).not.toContain('if this is intentional');
   });
 
   it('still crosses deliberately with allowCrossProject, a worker with a note', async () => {
