@@ -7,9 +7,9 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } 
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Traces, Upload says #932's notice `not_yet` as a wait, in the real app: nothing answers as a trace server at the
- * address yet (a 404 here), sharing stays as it is, the sessions stay, and main tries again later. Frame:
- * `Traces · upload · no trace server yet`, and its light copy.
+ * Traces, Upload says the notice `not_yet` (#946) as a wait, in the real app: the trace address cannot be reached (a 404
+ * here), sharing stays as it is, the sessions stay, and main tries again later. Frame:
+ * `Traces · upload · the trace address cannot be reached`, and its light copy.
  *
  * A sandbox with one traced agent, its project and endpoint opted in, sharing on, and an address on loopback that
  * answers 404 to every call.
@@ -27,7 +27,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const AGENT = 'eeee5555-0000-4000-8000-0000000008f8';
 
-test('upload says a trace server not there yet as a wait, in main\'s words, with its next try', async () => {
+test('upload says a trace address that cannot be reached as a wait, in main\'s words, with its next try', async () => {
   test.setTimeout(240_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-upload-not-yet-'));
   const project = path.join(home, 'projects', 'project-a');
