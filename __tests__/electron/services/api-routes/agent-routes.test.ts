@@ -642,7 +642,9 @@ describe('agent-routes', () => {
       expect(context).toContain('You are "Orchestrator-Alpha"');
       expect(context).toContain('Frontend-Alpha');
       expect(context).not.toContain('Tars-Worker');
-      expect(context).toContain('Delegate ONLY to your project\'s team');
+      expect(context).toContain('Delegate to your project\'s team');
+      // Another project's only on request (BAC-906, line 3): never the bare rule a codex lead read as never.
+      expect(context).toContain('only when the user, or the task you were given, names that project');
       expect(context).toContain('You never do the work yourself');
     });
 

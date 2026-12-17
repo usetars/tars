@@ -40,6 +40,9 @@ import { EventEmitter } from 'node:events';
  *  S1. A CLI with no session hook (codex, antigravity, qwen-code, pi, gemini, opencode, grok, amp) leads a project and
  *      starts with no team; or the text is another than the bootstrap's, and the two drift apart.
  *  S2. Claude Code gets it twice, or a worker's start names a team it cannot hand a task to.
+ *      (Changed with BAC-906, line 5, the owner's 2.1.0: a worker on such a CLI starts with its team as a Claude Code
+ *      worker does from its hook, next to the line that it hands none of them a task: multi-cli-guide.test.ts, T1-T3.
+ *      S2 is now: Claude Code gets it twice, or a worker's team comes without that line.)
  *  S3. A worker on such a CLI starts without the role its owner wrote (a trial of 2026-12-16: an agent moved from Claude
  *      Code to Codex kept its role in Tars, and Codex was never given it), or has it twice, or a worker with no role is
  *      given an empty one.
@@ -407,15 +410,18 @@ describe('the team in the text a session starts on', () => {
     expect(from(text)).toContain('You lead the parser.');
   });
 
-  it('(S2) Claude Code, which reads it from its hook, gets nothing here, and a worker\'s text names no team', () => {
+  it('(S2) Claude Code, which reads it from its hook, gets nothing here, and a worker\'s team gives it no right to hand work', () => {
     const lead = team();
     expect(guideForPrompt(lead, getProvider('claude').configDir)).toBe('');
     const worker = agents.get(CLAUDE)!;
     worker.provider = 'codex';
-    expect(guideForPrompt(worker, getProvider('codex').configDir)).not.toContain(TEAM);
+    const text = guideForPrompt(worker, getProvider('codex').configDir);
+    expect(text.split(TEAM)).toHaveLength(2);
+    expect(text).toContain('you hand none of them a task and stop none');
+    expect(text).not.toContain('## Orchestration rules');
   });
 
-  it.each(NO_HOOK)('(S3) %s: a worker starts with its role, once, in the bootstrap\'s own words, and no team', async (provider) => {
+  it.each(NO_HOOK)('(S3) %s: a worker starts with its role and its team, once, in the bootstrap\'s own words', async (provider) => {
     team();
     const worker = agents.get(CLAUDE)!;
     worker.provider = provider;
@@ -423,9 +429,11 @@ describe('the team in the text a session starts on', () => {
     const text = guideForPrompt(worker, getProvider(provider).configDir);
     expect(text.split('## Your role\nYou keep the parser.\nEnd each file with GARDE.\n')).toHaveLength(2);
     expect(text.split('## Your role')).toHaveLength(2);
-    expect(text).not.toContain(TEAM);
+    expect(text.split(TEAM)).toHaveLength(2);
     const boot = String((await soon(call(`/api/agents/${CLAUDE}/bootstrap`, CLAUDE, {}, 'GET'))).data.context);
     expect(boot).toContain('## Your role\nYou keep the parser.\nEnd each file with GARDE.\n');
+    const from = (whole: string) => whole.slice(whole.indexOf('## Your role'), whole.indexOf('## How Tars works'));
+    expect(from(text)).toBe(from(boot));
   });
 
   it('(S3) a worker with no role is given none, and Claude Code\'s reads its own from its hook', () => {
