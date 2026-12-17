@@ -15,7 +15,7 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { safeEffort } from './cli-provider';
-import { grokHome } from './grok-home';
+import { grokHome, GROK_FOREIGN_SIGN_IN } from './grok-home';
 import { expectLaunchSession } from '../core/launch-session';
 import { nodeHookCommand, shHookCommand, usesNodeHooks } from '../utils/hook-command';
 import { randomUUID } from 'crypto';
@@ -214,8 +214,8 @@ export class GrokProvider implements CLIProvider {
   }
 
   getEnvVarsToDelete(): string[] {
-    // Grok doesn't have a known nested-session env var yet.
-    return [];
+    // A sign-in grok would take before its own file's (grok-home.ts); core/agent-pty.ts removes them on every spawn.
+    return [...GROK_FOREIGN_SIGN_IN];
   }
 
   getHookConfig(): HookConfig {

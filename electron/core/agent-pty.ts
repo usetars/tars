@@ -4,6 +4,7 @@ import * as path from 'path';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { managedCliEnv } from '../providers/cli-provider';
+import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
 import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
@@ -169,6 +170,8 @@ export function spawnAgentPty(opts: {
   // agent): the state mod reads CLAUDE_PID as "another claude started this
   // CLI" and says nothing to Tars then (gate of #380). Never handed on.
   delete env.CLAUDE_PID;
+  // A grok agent signs in as its grok home says, never as a credential the environment carries (providers/grok-home.ts).
+  if (opts.binaryName === 'grok') for (const key of GROK_FOREIGN_SIGN_IN) delete env[key];
 
   // What Tars could not set for this CLI, said in its terminal once it is up (below).
   const notes: string[] = [];
