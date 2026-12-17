@@ -130,7 +130,9 @@ describe('not counted (2) and the total (3)', () => {
     expect(totalText(task({ costUSD: 2.1, totalCostUSD: 5.1, totalPartial: true }))).toEqual({ text: '$5.10', partial: true });
     expect(totalText(task({ costUSD: 2, totalCostUSD: 2, totalPartial: false }))).toEqual({ text: '$2.00', partial: false });
     expect(totalText(task({ costUSD: null, totalCostUSD: 3, totalPartial: true }))).toEqual({ text: '$3.00', partial: true });
-    expect(totalText(task({ costUSD: null, totalCostUSD: 0, totalPartial: true }))).toEqual({ text: 'not counted', partial: false });
+    // Not counted as usage.tasks reports it: no cost and no tokens (task-cost.ts). The fixture's default tokens made
+    // it a task at an unknown price once the two were told apart (13).
+    expect(totalText(task({ costUSD: null, tokens: null, totalCostUSD: 0, totalPartial: true }))).toEqual({ text: 'not counted', partial: false });
   });
 });
 
