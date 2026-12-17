@@ -1106140,7 +1106140,7 @@
       "id": "nlYlr",
       "x": 12320,
       "y": 152828,
-      "name": "Traces · upload · no trace server yet",
+      "name": "Traces · upload · the trace address cannot be reached",
       "theme": {
         "mode": "dark"
       },
@@ -1106154,7 +1106154,7 @@
           "type": "text",
           "id": "xDoot",
           "fill": "$text-primary",
-          "content": "Traces · upload · no trace server yet",
+          "content": "Traces · upload · the trace address cannot be reached",
           "lineHeight": 1.4,
           "fontFamily": "$font-mono",
           "fontSize": 15,
@@ -1106285,7 +1106285,7 @@
           "fill": "$text-muted",
           "textGrowth": "fixed-width",
           "width": 850,
-          "content": "Main's notice not_yet (#932): nothing answers as a trace server at the address yet (no TLS, no connection, a 404). Sharing stays as it is, the sessions stay: said as a wait, in main's own sentence, with the next try. Never failed, never offline.",
+          "content": "Main's notice not_yet (#946): the trace address cannot be reached (no TLS, no connection, a 404). Sharing stays as it is, the sessions stay: said as a wait, in main's own sentence, with the next try. Never failed, never offline.",
           "lineHeight": 1.4,
           "fontFamily": "$font-ui",
           "fontSize": 11.5,
@@ -1106298,7 +1106298,7 @@
       "id": "U5lGQE",
       "x": 13860,
       "y": 152828,
-      "name": "Traces · upload · no trace server yet · light",
+      "name": "Traces · upload · the trace address cannot be reached · light",
       "theme": {
         "mode": "light"
       },
@@ -1106312,7 +1106312,7 @@
           "type": "text",
           "id": "rcb0V",
           "fill": "$text-primary",
-          "content": "Traces · upload · no trace server yet · light",
+          "content": "Traces · upload · the trace address cannot be reached · light",
           "lineHeight": 1.4,
           "fontFamily": "$font-mono",
           "fontSize": 15,
@@ -1106443,7 +1106443,7 @@
           "fill": "$text-muted",
           "textGrowth": "fixed-width",
           "width": 850,
-          "content": "Main's notice not_yet (#932): nothing answers as a trace server at the address yet (no TLS, no connection, a 404). Sharing stays as it is, the sessions stay: said as a wait, in main's own sentence, with the next try. Never failed, never offline.",
+          "content": "Main's notice not_yet (#946): the trace address cannot be reached (no TLS, no connection, a 404). Sharing stays as it is, the sessions stay: said as a wait, in main's own sentence, with the next try. Never failed, never offline.",
           "lineHeight": 1.4,
           "fontFamily": "$font-ui",
           "fontSize": 11.5,
