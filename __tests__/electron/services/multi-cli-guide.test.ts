@@ -42,7 +42,9 @@ import type { AgentStatus } from '../../../electron/types';
  *
  * Line 12, no CLI's own messaging, and no two agents waiting on each other:
  *  M1. An agent is told "send_message" with no word of whose: Qwen Code and Codex have their own, of that very name,
- *      and a Qwen Code worker answered with it, which reaches no Tars agent. Tars's is named in full, with its server.
+ *      and a Qwen Code worker answered with it, which reaches no Tars agent. Tars's is named in full, with its server,
+ *      in each CLI's spelling: mcp__<server>__<tool> in Claude Code and Qwen Code, <server>__<tool> in Grok (grok
+ *      2.0.21's user guide, which reaches MCP tools through search_tool and use_tool).
  *  M2. Nobody tells an agent how to wait for an answer, so it waits in a call for an agent that waits for it. An
  *      orchestrator ends its turn; a worker in a delegated task must not (its turn ending is its report, and its
  *      requester would read the question as its answer): it asks in its final report.
@@ -51,7 +53,7 @@ import type { AgentStatus } from '../../../electron/types';
 
 const folder = '/home/u/.tars/project-files/demo-0123456789';
 const TEAM = '## Your team';
-const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'opencode'] as const;
+const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'opencode', 'grok'] as const;
 
 function topic(id: string): string {
   return GUIDE_TOPICS.find(t => t.id === id)!.text;
@@ -185,7 +187,7 @@ describe('line 12: Tars\'s own send_message, and nobody waits on anybody', () =>
     for (const role of ['orchestrator', 'worker'] as const) {
       const text = identitySection(role, folder).join('\n');
       expect(text, role).toContain(FULL);
-      expect(text, role).toContain('claude-mgr-orchestrator');
+      expect(text, role).toContain('claude-mgr-orchestrator__send_message in Grok');
       expect(text, role).toMatch(/never your CLI's own SendMessage, send_message, spawn_agent or wait_agent/);
     }
     const lead = identitySection('orchestrator', folder).join('\n');
