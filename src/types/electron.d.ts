@@ -3690,7 +3690,7 @@ export interface UploadState {
    *  - 'forgotten': "this back-office no longer knows this Tars" (the user's deletion, or its operator's). Uploads
    *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
    *    giveUploadConsent), which registers a new install. */
-  notice?: 'registration_closed' | 'install_blocked' | 'forgotten';
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'not_yet';
   /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
    *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
   deletionCleared: boolean;
