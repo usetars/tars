@@ -23,6 +23,10 @@ import * as path from 'path';
  *  U7. A cost is invented: none comes on a subscription (14-headless-mode.md:323), and Tars prices the tokens itself,
  *      or says the price is unknown.
  *  U8. Something else than a session id reaches grok's command line; or the command waits for ever.
+ *  U9. Two turns of one session read as one: grok's own file, $GROK_HOME/agent-host/sessions/<id>/usage.json (the same
+ *      JSON as `grok usage`, with a `turnId` per turn), lists a sub-agent's turn in its parent's session, numbered 1 as
+ *      the parent's first turn and ended in the same second (measured: fixtures/grok-2.0.21-usage-file-with-subagent.json).
+ *      A line's key is the turn's id where grok gives one, its number only where it gives none (`grok usage`).
  */
 
 const mockExec = vi.fn();
@@ -31,6 +35,7 @@ vi.mock('../../../electron/core/held-exec', () => ({ execFileHeld: (...args: unk
 import { grokUsageLines, readGrokUsage } from '../../../electron/services/grok-usage';
 
 const MEASURED = fs.readFileSync(path.join(__dirname, 'fixtures', 'grok-2.0.21-usage.json'), 'utf8');
+const WITH_SUBAGENT = fs.readFileSync(path.join(__dirname, 'fixtures', 'grok-2.0.21-usage-file-with-subagent.json'), 'utf8');
 const SESSION = '5a64cccd-f221-489b-bc96-b8e007e7b14a';
 
 const turn = (n: number, models: Record<string, Record<string, number>>, endedAt = `2026-12-17T07:4${n}:00Z`) => ({ turnNumber: n, endedAt, modelUsage: models });
@@ -74,6 +79,16 @@ describe('grokUsageLines', () => {
     const lines = grokUsageLines(usage([turn(1, { 'grok-4.5': { inputTokens: -5, outputTokens: 2.5, cachedReadTokens: Number.NaN as never } })]), SESSION)!;
     expect(lines[0].counts).toMatchObject({ input: 0, output: 0, cacheRead: 0 });
     expect(grokUsageLines(usage([turn(1, { 'grok-4.5': { cachedReadTokens: 50, inputTokens: 20 } })]), SESSION)![0].counts).toMatchObject({ input: 0, cacheRead: 50 });
+  });
+});
+
+describe('grok\'s own usage file (U9)', () => {
+  it('a sub-agent\'s turn and the parent\'s turn of the same number are two lines, each with its own tokens', () => {
+    const lines = grokUsageLines(WITH_SUBAGENT, '9c229606-441d-464e-9288-a344179673bd')!;
+    expect(lines).toHaveLength(3);
+    expect(new Set(lines.map((l) => l.key)).size).toBe(3);
+    expect(lines.map((l) => l.counts.input + l.counts.cacheRead)).toEqual([11525, 53424, 18833]);
+    expect(lines[1].key).toBe('9c229606-441d-464e-9288-a344179673bd:4c591f3f-c7e1-48d7-a0ef-dcccc3473e54:grok-4.5');
   });
 });
 
