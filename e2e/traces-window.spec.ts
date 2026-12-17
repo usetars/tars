@@ -35,14 +35,16 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    5c. (QA, the Audit's L4 on #599, 23/11) the upload view's plain http switch saves nothing when it is moved: a
  *    public http address main refused stays refused while the switch says it is allowed.
  *    5d. (QA, the Audit's L3 and L5 on #599, 23/11) the deletion's states, with a back-office stand-in that registers
- *    this install and refuses its DELETE (404): the refusal is not said, or the deletion is not kept owed ("Delete
+ *    this install and refuses its DELETE (403): the refusal is not said, or the deletion is not kept owed ("Delete
  *    again", "Give up this deletion"); a deletion, a give-up or an acknowledgment that main fails (a full disk: its own
  *    handler wrapped to throw ENOSPC, then put back) is not said in its box in main's own reason ("not deleted: no
  *    space left on device. Nothing was forgotten; try again.", "not acknowledged: no space left on device. OK tries
  *    again."), or says Electron's or the system's words around it (the channel's name, "ENOSPC"), or ends a sentence
- *    twice ("404 not_found.."); or the view does not read main again after it, so a give-up that removed the install,
+ *    twice ("403 forbidden.."); or the view does not read main again after it, so a give-up that removed the install,
  *    then failed, is not said as given up ("given up, though Tars could not finish: no space left on device") and
- *    does not come back as the deletion cleared by itself.
+ *    does not come back as the deletion cleared by itself. And (QA, the Audit 2's rule b on #946, 17/12) a DELETE the
+ *    address answers 404, a page not there yet, is said failed or done instead of running ("the deletion is running",
+ *    Give up this deletion shown, Delete again not, still owed in main, one DELETE asked).
  *    5e. (QA, the Audit's L1 on #599, 24/11; the switch since 01/12) a consent main cannot save (its handler wrapped
  *    to throw ENOSPC) is not said under the switch in main's own reason ("no space left on device"), the switch reads
  *    on, a consent is saved, or anything is asked of the back-office before the next turn on saves it.
@@ -87,7 +89,8 @@ test('the traces window: an endpoint added with its key never shown back, plain 
   const secret = `Zq9${randomBytes(5).toString('hex')}Wv7`;
   const standin = await startStandIn({ key, log: endpointLog });
   const moved = await startStandIn({ log: movedLog });
-  // The back-office (5d): registers this install, takes what is sent, and refuses the deletion (404).
+  // The back-office (5d): registers this install, takes what is sent, and refuses the deletion (403, then 404 for rule b).
+  let deleteAnswer: [number, unknown] = [403, { error: 'forbidden' }];
   const backOfficeLog = test.info().outputPath('back-office-requests.jsonl');
   const backOffice = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -96,7 +99,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
       const route = (req.url ?? '').replace(/^\/traces/, '');
       const [status, body]: [number, unknown] = req.method === 'POST' && route === '/v1/installs'
         ? [201, { installId: 'e2e-install', token: `e2e-install-token-${randomBytes(6).toString('hex')}` }]
-        : req.method === 'DELETE' && route === '/v1/installs/me' ? [404, { error: 'not_found' }]
+        : req.method === 'DELETE' && route === '/v1/installs/me' ? deleteAnswer
           : req.method === 'POST' && route === '/v1/blobs/missing' ? [200, { missing: [] }]
             : [200, {}];
       fs.appendFileSync(backOfficeLog, `${JSON.stringify({ method: req.method, url: req.url, auth: req.headers.authorization ? 'present' : 'none', bytes: Buffer.concat(chunks).length, status })}\n`);
@@ -372,8 +375,8 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     };
     await deletion.getByRole('button', { name: 'Delete everything this Tars sent', exact: true }).click();
     await confirmDeletion();
-    await expect(deletion, 'the refusal said').toContainText('not deleted: The back-office answered 404 not_found', { timeout: 30_000 });
-    await expect.soft(deletion, 'the refusal, its sentence ended once').toContainText('not deleted: The back-office answered 404 not_found. Nothing was forgotten; try again.');
+    await expect(deletion, 'the refusal said').toContainText('not deleted: The back-office answered 403 forbidden', { timeout: 30_000 });
+    await expect.soft(deletion, 'the refusal, its sentence ended once').toContainText('not deleted: The back-office answered 403 forbidden. Nothing was forgotten; try again.');
     await expect(deletion.getByRole('button', { name: 'Give up this deletion', exact: true }), 'the deletion kept owed').toBeVisible({ timeout: 15_000 });
     const refused = { box: await deletion.innerText(), state: await api<UploadState>('traces', 'uploadState'), settings: await api<UploadSettings>('traces', 'settings'), asked: lines(backOfficeLog) };
     await stepShot(page, '6c-deletion-refused-owed');
@@ -450,6 +453,40 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     // OK again, main taking it: the box goes.
     await cleared.getByRole('button', { name: 'OK', exact: true }).click();
     await expect(cleared, 'acknowledged').toHaveCount(0, { timeout: 15_000 });
+
+    // 5d, rule b (the Audit 2 on #946): a DELETE the address answers 404, a page not there yet, is running, never failed
+    // nor done. Sharing on again, this install registered again, the deletion asked: said running, Give up shown,
+    // Delete again not (Tars asks again by itself), still owed in main, one DELETE. Then given up, as before 4.
+    deleteAnswer = [404, { error: 'not_found' }];
+    await address.fill(backOfficeUrl);
+    await address.press('Enter');
+    await expect(share, 'the back-office address saved, the switch ready').toBeEnabled({ timeout: 15_000 });
+    if (!(await share.isChecked())) await share.click();
+    await expect(share, 'sharing on again').toBeChecked({ timeout: 15_000 });
+    const passAgain = await app.evaluate((_e, dist) => process.mainModule!.require(`${dist}/services/traces-runtime.js`).traceUploader().runOnce(), dist);
+    const registeredAgain = await until(() => api<UploadState>('traces', 'uploadState'), s => s.registered === true, 15_000);
+    expect(registeredAgain.registered, `registered again (the pass: ${JSON.stringify(passAgain)})`).toBe(true);
+    const deletesBefore = lines(backOfficeLog).filter(r => r.method === 'DELETE').length;
+    await deletion.getByRole('button', { name: 'Delete everything this Tars sent', exact: true }).click();
+    await confirmDeletion();
+    await expect(deletion, 'a 404 to the DELETE, said running').toContainText('the deletion is running', { timeout: 30_000 });
+    await expect(deletion.getByRole('button', { name: 'Give up this deletion', exact: true }), 'running, it can be given up').toBeVisible({ timeout: 15_000 });
+    await expect(deletion.getByRole('button', { name: 'Delete again', exact: true }), 'running, Tars asks again by itself').toHaveCount(0);
+    const running = { box: await deletion.innerText(), state: await api<UploadState>('traces', 'uploadState'), deletes: lines(backOfficeLog).filter(r => r.method === 'DELETE').length - deletesBefore };
+    await stepShot(page, '6g-deletion-404-running');
+    keep({ passAgain, running });
+    expect(running.box, 'a 404 is never said failed').not.toContain('not deleted');
+    await expect(cleared, 'a 404 is never said done').toHaveCount(0);
+    expect(running.state, 'main keeps it owed').toMatchObject({ deletionOwed: true });
+    expect(running.deletes, 'the DELETE asked once').toBe(1);
+    await deletion.getByRole('button', { name: 'Give up this deletion', exact: true }).click();
+    await page.getByRole('dialog').filter({ hasText: 'Give up this deletion?' }).getByRole('button', { name: 'Give up the deletion', exact: true }).click({ timeout: 15_000 });
+    const givenUp = await until(() => api<UploadState>('traces', 'uploadState'), s => s.deletionOwed === false, 30_000);
+    expect(givenUp.deletionOwed, 'given up, no longer owed').toBe(false);
+    if (await cleared.count()) {
+      await cleared.getByRole('button', { name: 'OK', exact: true }).click();
+      await expect(cleared, 'acknowledged').toHaveCount(0, { timeout: 15_000 });
+    }
 
     // 4. Lead moves the endpoint's address: the key goes, the owner approves the new one in the window, sets a key again.
     const repointed = await lead('endpoint_update', { id: added.id, base_url: moved.baseUrl });
