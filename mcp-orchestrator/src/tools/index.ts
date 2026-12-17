@@ -8,3 +8,4 @@ export { registerDiskTools } from "./disk.js";
 export { registerEndpointTools } from "./endpoints.js";
 export { registerVerdictTools } from "./verdicts.js";
 export { registerWorktreeTools } from "./worktrees.js";
+export { registerWorkerQuestionTools } from "./worker-questions.js";

@@ -152,7 +152,7 @@ import { registerHermesHandlers } from './handlers/hermes-handlers';
 import { registerOverseerHandlers } from './handlers/overseer-handlers';
 import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
-import { startAgentWatch, watchInterruptedTurns, tellQueuesKept } from './services/agent-watch';
+import { startAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
 import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
 import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
@@ -193,6 +193,8 @@ import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
 import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
+import { loadLeadsSwitch, onDecision } from './services/lead-answers';
+import { setPermissionNotices } from './services/permission-asks';
 import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
@@ -642,6 +644,19 @@ app.whenReady().then(async () => {
   // The owner's switch, Claude in Chrome acts without asking, read once here, before any agent is loaded or launched:
   // a write to its file during the run changes nothing until the next start (services/chrome-without-asking.ts).
   loadChromeSwitch();
+  // And the owner's switch, leads answer their workers' questions (BAC-906), the same way and for the same reason.
+  loadLeadsSwitch();
+  // A worker's question now its lead's: the lead is told to read it with its tool; refused at the delay, the lead
+  // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
+  setPermissionNotices({
+    askedLead: (worker, lead) => tellLeadOfQuestion(lead.id, worker),
+    expired: (worker, lead, subject) => {
+      if (lead) tellLeadRefused(lead.id, worker);
+      sendNotification(`${worker.name || worker.id}: a permission question refused`,
+        `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, appSettings);
+    },
+  });
+  onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
   // The key that signs the lessons, when one was made before (services/lessons-runtime.ts): unsealed before any
   // session is given its lessons, waited for 3 s at most, since the system's store may ask the owner first.
   await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000); })]);

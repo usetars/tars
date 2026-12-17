@@ -14,7 +14,8 @@ import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
 import { janitorApprove, janitorScan, janitorState, setJanitorProjects } from '../services/disk-janitor';
 import { cloneDependencies, logDependencies } from '../services/worktree-deps';
-import { decidePermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
+import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
+import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
 import { clearSessionStart, noteSessionStart } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
@@ -243,6 +244,8 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerMcpConfigHandlers();
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): the window's own channel, kept in ~/.tars-private.
   registerChromeSwitchHandlers(ipcMain);
+  // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
+  registerLeadsSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
@@ -1177,6 +1180,16 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const question = typeof id === 'string' ? permissionQuestionOf(id) : undefined;
     return question ? { success: true, question } : { success: false, error: 'Tars holds no permission question for this agent' };
   });
+
+  // The register of decisions on workers' questions, newest first (services/lead-answers.ts, BAC-906).
+  ipcMain.handle('agent:permissionDecisions', async (_event, opts: unknown) => {
+    const o = (opts && typeof opts === 'object' ? opts : {}) as { agentId?: unknown; limit?: unknown };
+    return decisionsOf({ agentId: typeof o.agentId === 'string' ? o.agentId : undefined, limit: typeof o.limit === 'number' ? o.limit : undefined });
+  });
+
+  // The person takes a question back from the worker's lead: only the window answers it from then on.
+  ipcMain.handle('agent:keepPermission', async (_event, id: unknown, fingerprint: unknown) =>
+    (typeof id === 'string' ? keepPermission(id, fingerprint) : { success: false, error: 'An agent id' }));
 
   // Remove an agent
   /**

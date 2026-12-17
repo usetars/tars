@@ -65,7 +65,7 @@ type News = {
    *  while (stall-watch.ts); `reason` holds the minutes of silence.
    *  `not_delivered`: a request never ran, its message given up or its worker
    *  stopped, deleted or cut by a restart (core/task-requests.ts); `reason` says which. */
-  kind: 'outcome' | 'wait' | 'ended' | 'stopped' | 'stalled' | 'not_delivered' | 'kept';
+  kind: 'outcome' | 'wait' | 'ended' | 'stopped' | 'stalled' | 'not_delivered' | 'kept' | 'refused';
   status: AgentStatus['status'];
   reason?: string;
   /** For a `not_delivered` request `cancelled` by another agent: who, and why, already quoted as data. */
@@ -74,8 +74,11 @@ type News = {
   said?: string;
   /** The work this is about, so that news overtaken by new work is not handed over. */
   handedAt?: string;
-  /** For a `wait`: what the agent's CLI asks, as its hook or its screen said it (BAC-906). */
+  /** For a `wait`: what kind of thing its CLI asks (BAC-906). Its words are never typed here: a lead reads the question
+   *  as data, with worker_questions (the Audit's condition 4 on row 7). */
   on?: AgentWaitingOn;
+  /** For a `wait`: the lead Tars shows the question to, which may answer it (services/lead-answers.ts). */
+  lead?: string;
   /**
    * For `ended`: work the agent started and left running when its turn
    * ended (pendingBackgroundWork). Its terminal session brings it back when
@@ -158,7 +161,11 @@ function newsOf(agent: AgentStatus): News | undefined {
     return ranHandedWork(agent) ? { kind: 'ended', status: agent.status, handedAt, ...task } : undefined;
   }
   if (agent.status === 'waiting') {
-    return { kind: 'wait', status: agent.status, reason: agent.waitingReason, handedAt, ...(agent.waitingOn ? { on: { ...agent.waitingOn } } : {}) };
+    return {
+      kind: 'wait', status: agent.status, reason: agent.waitingReason, handedAt,
+      ...(agent.waitingOn ? { on: { ...agent.waitingOn } } : {}),
+      ...(agent.permissionAsk?.chef && !agent.permissionAsk.keptByPerson ? { lead: agent.permissionAsk.chef.id } : {}),
+    };
   }
   return undefined;
 }
@@ -887,7 +894,7 @@ function flush(requesterId: string): void {
   // a queue is the same lie whether the queue is here or one layer down.
   if (held.children.size > 0) {
     const names = [...held.children.keys()].map(id => agents.get(id)?.name ?? id);
-    const outcome = writeProgrammaticInput(ptyProcess, composeNote(held.children), true, {
+    const outcome = writeProgrammaticInput(ptyProcess, composeNote(held.children, requesterId), true, {
       agentId: requesterId,
       from: names.join(', '),
       sender: { kind: 'tars' },
@@ -946,7 +953,7 @@ function abandonBusMessages(recipientId: string, held: Pending): void {
 /** What the note says happened. A permission prompt is named as one: it was
  *  worded like a finished turn, so an orchestrator could not tell a question
  *  from a result. */
-function describeNews(news: News): string {
+function describeNews(news: News, to: string): string {
   if (news.kind === 'ended' && news.background?.length) {
     return `has ended its turn with background work still running (${news.background.map(envelopeValue).join(', ')}): `
       + 'it resumes when that work reports, and you will be told again when it is done';
@@ -974,13 +981,52 @@ function describeNews(news: News): string {
   }
   if (news.kind === 'kept') return news.detail ?? 'has items waiting in its queue';
   if (news.kind === 'ended') return 'has finished its turn';
-  if (asks(news)) {
-    const what = news.on?.kind === 'question'
-      ? `is waiting for an answer to its question: ${envelopeValue(news.on.text)}`
-      : `is waiting for a permission answer${news.on ? `: ${envelopeValue(news.on.text)}` : ''}`;
-    return `${what}. You cannot answer it, and a message you send it waits until it is answered: only a person can, `
-      + "in Tars's window. If the user may not be at the window, tell them with ask_user";
+  if (news.kind === 'refused') {
+    return 'asked a permission question nobody answered in time: Tars refused it at the delay, and it goes on without it. '
+      + 'The register in the window says what it was';
   }
+  if (asks(news)) return askedOf(news, to);
+  return `is now ${news.status}`;
+}
+
+/**
+ * A worker's wait on a question, told to `to` (BAC-906): to its lead, that it may answer it with its tools; to anyone
+ * else, that only a person can. The question's own words are not in it: the worker's model wrote them, and a lead
+ * reads them as data, with worker_questions (the Audit's condition 4 on row 7).
+ */
+function askedOf(news: News, to: string): string {
+  const what = news.on?.kind === 'question' ? 'is waiting for an answer to its question' : 'is waiting for a permission answer';
+  if (news.lead && news.lead === to) {
+    return `${what}, which is yours to answer: read it whole with worker_questions, then allow or deny that one question `
+      + 'with answer_worker_question, naming its fingerprint. A message you send it waits until it is answered, and Tars '
+      + 'refuses the question at the delay if nobody answers';
+  }
+  const lead = news.lead ? agents.get(news.lead) : undefined;
+  if (lead) {
+    return `${what}, which its lead ${envelopeValue(lead.name || lead.id)} answers, or the person in Tars's window. `
+      + 'A message you send it waits until it is answered';
+  }
+  return `${what}. You cannot answer it, and a message you send it waits until it is answered: only a person can, `
+    + "in Tars's window. If the user may not be at the window, tell them with ask_user";
+}
+
+/**
+ * A worker's question that is now its lead's to answer (permission-asks.ts, the lead's notice), told to that lead
+ * when it is not the agent that handed the task, whose own link already tells it (newsOf). Through the same queue as
+ * every note: never into a turn, coalesced per worker.
+ */
+export function tellLeadOfQuestion(leadId: string, worker: AgentStatus): void {
+  const link = worker.requestedBy;
+  if (link && link.agentId === leadId && link.ptyId === worker.ptyId) return;
+  const news = newsOf(worker);
+  if (news?.kind !== 'wait') return;
+  handToRequester(leadId, worker, news);
+}
+
+/** A worker's question refused at the delay, nobody having answered it: told to its lead (the person gets a notification). */
+export function tellLeadRefused(leadId: string, worker: AgentStatus): void {
+  handToRequester(leadId, worker, { kind: 'refused', status: worker.status, handedAt: worker.workHandedAt });
+}
   return `is now ${news.status}`;
 }
 
@@ -1001,25 +1047,25 @@ function taskNamed(news: News): string {
 }
 
 /** What the note says, and, for news carried across a restart, since when it was owed. */
-function describeOwed(news: News): string {
-  const said = describeNews(news) + (news.kind === 'ended' || news.kind === 'outcome' || news.kind === 'not_delivered' ? taskNamed(news) : '');
+function describeOwed(news: News, to: string): string {
+  const said = describeNews(news, to) + (news.kind === 'ended' || news.kind === 'outcome' || news.kind === 'not_delivered' ? taskNamed(news) : '');
   return news.carried && news.since ? `${said} (${carriedSince(news.since)})` : said;
 }
 
-function composeNote(finished: Map<string, News>): string {
+function composeNote(finished: Map<string, News>, to: string): string {
   const lines = Array.from(finished.entries()).map(([id, news]) => {
     const agent = agents.get(id);
     const name = agent?.name || id;
     // Raw until the room note made "This is the user, not a teammate." a sentence
     // Tars really writes: a name with a line break in it could append one here.
-    return `- ${envelopeValue(name)} (${envelopeValue(id)}) ${describeOwed(news)}`;
+    return `- ${envelopeValue(name)} (${envelopeValue(id)}) ${describeOwed(news, to)}`;
   });
 
   // What a restart of Tars kept in a queue is no result to read (2.0.5): its own line says what to do.
   if ([...finished.values()].every((news) => news.kind === 'kept')) {
     return lines.length === 1 ? `[Tars] ${lines[0].slice(2)}` : ['[Tars] What waits in your agents\' queues since Tars restarted:', ...lines].join('\n');
   }
-  if ([...finished.values()].every(asks)) {
+  if ([...finished.values()].every((n) => asks(n) || n.kind === 'refused')) {
     return lines.length === 1 ? `[Tars] ${lines[0].slice(2)}.` : [`[Tars] ${lines.length} agents you dispatched wait on an answer:`, ...lines].join('\n');
   }
   if (lines.length === 1) {
