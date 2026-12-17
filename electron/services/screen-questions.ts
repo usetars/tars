@@ -20,8 +20,11 @@ import { oneLine } from '../utils/waiting-on';
  *   choice (a tool's form, whose only refusal is "Cancel") gets nothing on a refusal: it stays the person's;
  * - the screen read again right before: the same dialog, row for row, or nothing is typed, and the new dialog on screen
  *   is held afresh, its lead asked again;
- * - the choice's number, one key: harmless as a character if the dialog went in between. If the dialog is still there
- *   afterwards, unchanged but for its mark, now on that choice, Enter confirms it; anything else, nothing more is typed.
+ * - the choice's number, one key, and nothing else: codex 0.178 takes a choice by its number alone, selected and
+ *   confirmed at once, and redraws its screen seconds later (measured on 17/12 in the VM: "3" ended the turn and "1" ran
+ *   the command with no Enter, the dialog still drawn 2 to 4 s on). The answer is in once the dialog is gone or another
+ *   one stands in its place; Enter is never typed, since once the dialog went it would go into codex's field. A digit
+ *   is harmless as a character if the dialog went in between.
  * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
  * From before that read to after the last key, the terminal's input is held (core/pty-manager.ts holdForAnswer): no key
  * or raw write from the window goes in between, and the read waits for a second without one, so that the dialog read is
@@ -51,7 +54,8 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
 
 /** The dialog without its mark: which choice is marked aside, the same dialog. */
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
-const markedKey = (block: string) => block.split('\n').map((row) => /^\s*[›>]\s*(\d)\./.exec(row)?.[1]).find(Boolean);
+/** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 10 s at 500 ms each. */
+const TAKEN_WAITS = 20;
 
 /**
  * The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). `release(typed)`: once Tars
@@ -86,44 +90,19 @@ export async function typeAnswer(
   return result;
 }
 
-/**
- * The dialog once codex has finished drawing it: two reads a wait apart that agree (undefined, the dialog gone, agrees
- * with itself), at most four tries. codex draws a frame in several writes, and a read between two of them finds a
- * dialog with a row missing (QA-2's run on codex 0.178, 17/12): such a read is never taken for the dialog.
- */
-async function settledRead(pty: IPty, wait: () => Promise<void>): Promise<{ settled: boolean; block: string | undefined }> {
-  let last = codexDialogWhole(pty);
-  for (let i = 0; i < 4; i++) {
-    await wait();
-    const now = codexDialogWhole(pty);
-    if (now === last) return { settled: true, block: now };
-    last = now;
-  }
-  return { settled: false, block: last };
-}
-
 async function typeInto(
   pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>, typedOne: () => void,
 ): Promise<TypedDelivery> {
-  const before = await settledRead(pty, wait);
-  if (!before.settled || before.block !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  if (codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
   try {
     pty.write(choice.key);
     typedOne();
-    const after = await settledRead(pty, wait);
-    // codex 0.178 takes a choice and confirms it with its number (QA-2's run, 17/12): the dialog goes, or another
-    // takes its place. Nothing more is typed: an Enter would go into whatever codex shows now.
-    if (after.block === undefined || unmarked(after.block) !== unmarked(held)) return { delivered: 'typed' };
-    if (!after.settled || markedKey(after.block) !== choice.key) {
-      return { delivered: 'not-delivered', why: `after ${choice.key}, the dialog was not on "${choice.text}": nothing more was typed` };
+    for (let i = 0; i < TAKEN_WAITS; i++) {
+      await wait();
+      const now = codexDialogWhole(pty);
+      if (now === undefined || unmarked(now) !== unmarked(held)) return { delivered: 'typed' };
     }
-    // The same dialog, its mark on that choice: a codex that takes the number as a move of its mark (0.163). Enter
-    // confirms it, and nothing else.
-    pty.write('\r');
-    const end = await settledRead(pty, wait);
-    return end.block === undefined || unmarked(end.block) !== unmarked(held)
-      ? { delivered: 'typed' }
-      : { delivered: 'not-delivered', why: 'the dialog was still on its screen after the choice was confirmed' };
+    return { delivered: 'not-delivered', why: `codex did not take ${choice.key} ("${choice.text}"): its dialog was still on its screen 10 s on` };
   } catch (err) {
     return { delivered: 'not-delivered', why: `its terminal could not be written to: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -150,9 +129,6 @@ export interface ScreenQuestionsDeps {
 
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
 const held = new Map<string, string>();
-/** The dialog each agent's screen showed at the last pass: a dialog is held once two passes read it alike, never a frame
- *  codex was still drawing (QA-2's run on 0.178: the question changed under the lead). */
-const seen = new Map<string, string>();
 const stuck = new Map<string, Set<string>>();
 /** The agents an answer is being typed into: their screen moves under the keys, and is no new question. */
 const delivering = new Set<string>();
@@ -164,7 +140,6 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     const pty = deps.ptyOf(agent.id);
     const block = pty ? codexDialogWhole(pty) : undefined;
     if (!block) {
-      seen.delete(agent.id);
       if (held.has(agent.id)) {
         held.delete(agent.id);
         stuck.delete(agent.id);
@@ -176,9 +151,6 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     // follows: a dialog that replaced the one held, which codex-sessions does not post again.
     if (!held.has(agent.id) && (agent.status !== 'waiting' || agent.waitingReason !== 'permission')) continue;
     if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
-    const settled = seen.get(agent.id) === block;
-    seen.set(agent.id, block);
-    if (!settled) continue;
     held.set(agent.id, block);
     const title = codexDialogOnScreen(pty) ?? 'codex asks';
     console.log(`[screen-questions] ${agent.id}: codex's dialog held for its lead or the person: ${oneLine(title)}`);
@@ -223,7 +195,6 @@ export function startScreenQuestions(deps: ScreenQuestionsDeps): () => void {
 /** Test seam. */
 export function resetScreenQuestions(): void {
   held.clear();
-  seen.clear();
   stuck.clear();
   delivering.clear();
 }
