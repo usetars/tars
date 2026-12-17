@@ -716,6 +716,40 @@ export interface PermissionQuestionWhole {
   withheldWhy?: string;
 }
 
+/**
+ * One decision on a worker's question, as the register keeps it (agent.permissionDecisions, BAC-906): who decided
+ * (the worker's chef, the person in the window, the delay, or an owner's switch), what, when, and whether the answer
+ * reached the CLI. Newest first. The person's answer always wins: a question the person decided or kept is never the
+ * chef's to answer.
+ */
+export interface PermissionDecisionEntry {
+  /** pd-<8 hex>. */
+  id: string;
+  /** ISO. */
+  at: string;
+  /** The worker. */
+  agentId: string;
+  agentName: string;
+  /** Its provider id (claude, qwen-code, codex, antigravity, opencode, ...). */
+  cli: string;
+  tool: string;
+  /** One line, as the window shows it. */
+  subject: string;
+  /** The exact question decided. */
+  fingerprint: string;
+  decision: 'allow' | 'deny';
+  by:
+    | { kind: 'chef'; id: string; name: string }
+    | { kind: 'person' }
+    | { kind: 'delay'; minutes: number }
+    | { kind: 'owner-switch'; name: string };
+  /** The chef's reason, or Tars's at the delay, as the worker reads it. */
+  reason?: string;
+  /** Whether it reached the CLI: by its hook, typed at its dialog, or not (its dialog had gone or changed: nothing typed). */
+  delivered: 'hook' | 'typed' | 'not-delivered';
+  deliveredWhy?: string;
+}
+
 export interface AgentStatus {
   id: string;
   /** 'stopped': ended by a stop, with stoppedBy, stoppedAt and stopReason, until it is started again.
@@ -777,6 +811,22 @@ export interface AgentStatus {
      * `content: 3,500,000 characters, past the 3 MiB a request to Tars can carry`). Set with withheld only.
      */
     withheldWhy?: string;
+    /**
+     * How the answer reaches the CLI (BAC-906): `hook`, the CLI's own hook waits for it (Claude Code with the state mod,
+     * Qwen Code); `typed`, Tars types the CLI's own choice at its dialog, the screen read again just before (codex,
+     * Antigravity, OpenCode): if the screen changed, nothing is typed.
+     */
+    answerVia?: 'hook' | 'typed';
+    /** For a typed answer: the whole dialog as the screen showed it, which is the question decided. */
+    screen?: string;
+    /**
+     * The agent that may answer it instead of the person (BAC-906, the owner's switch leadsAnswerWorkers): its project's
+     * orchestrator, or the agent that handed the task when it has an orchestrator's powers in that project. None: only
+     * the person.
+     */
+    chef?: { id: string; name: string };
+    /** The person took it back (agent.keepPermission): the chef can no longer answer it. */
+    keptByPerson?: true;
   };
   /** The last start that undid a stop: who stopped it, when and why, and who started it again and when. */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
@@ -1856,6 +1906,15 @@ export interface ElectronAPI {
     answerPermission: (id: string, decision: 'allow' | 'deny' | 'ask', reason?: string, fingerprint?: string) => Promise<{ success: true } | { success: false; code: PermissionRefusal; error: string }>;
     /** The question Tars holds for the agent, whole: every field, its line and the fingerprint an allow names. */
     permissionQuestion: (id: string) => Promise<{ success: true; question: PermissionQuestionWhole } | { success: false; error: string }>;
+    /** The register of decisions on workers' questions (BAC-906), newest first; one agent's when `agentId` is given. */
+    permissionDecisions: (opts?: { agentId?: string; limit?: number }) => Promise<PermissionDecisionEntry[]>;
+    /** Each decision as it is written. Returns its unsubscribe. */
+    onPermissionDecided: (callback: (entry: PermissionDecisionEntry) => void) => () => void;
+    /**
+     * The person takes a question back from the chef: the chef can no longer answer it, the window answers it as
+     * before (answerPermission). False when no such question is held (answered, ended, or another one asked since).
+     */
+    keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
     /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
@@ -2259,6 +2318,17 @@ export interface ElectronAPI {
    * opens. `set` takes true or false only; `on` is the switch after the call.
    */
   chromeWithoutAsking?: {
+    get: () => Promise<{ on: boolean }>;
+    set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
+  /**
+   * The owner's switch "leads answer their workers' questions" (BAC-906, on by default, the owner's decision of 17/12):
+   * a worker's permission question or question goes first to its chef, who may allow or deny that one question; every
+   * answer is in the register (agent.permissionDecisions). Off: only the person answers. Kept in ~/.tars-private, set
+   * only here, read at every question. `set` takes true or false only; `on` is the switch after the call.
+   */
+  leadsAnswerWorkers?: {
     get: () => Promise<{ on: boolean }>;
     set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
   };

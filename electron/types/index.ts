@@ -126,6 +126,17 @@ export interface AgentStatus {
     withheld?: true;
     /** What was withheld and why, `<field>: <why>` joined by `; ` (the state mod's words). */
     withheldWhy?: string;
+    /** How the answer reaches the CLI (BAC-906): `hook`, the CLI's own hook waits for it (Claude Code with the state mod,
+     *  Qwen Code); `typed`, Tars types the CLI's own choice at its dialog, the screen read again just before (codex,
+     *  Antigravity, OpenCode). */
+    answerVia?: 'hook' | 'typed';
+    /** For a typed answer: the whole dialog as the screen showed it, the question the chef and the window decide. */
+    screen?: string;
+    /** The agent that may answer it, read from the fleet: its project's orchestrator, or the agent that handed the task
+     *  when it has an orchestrator's powers in that project. None, or the owner's switch off: only the person. */
+    chef?: { id: string; name: string };
+    /** The person took it back in the window (agent:keepPermission): the chef's answer is refused from then on. */
+    keptByPerson?: true;
   };
   /** The last start that undid a stop: the stop, and who started it again and when (core/agent-stop.ts). */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
