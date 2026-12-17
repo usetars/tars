@@ -4,6 +4,7 @@ import {
 } from '../../../electron/services/agent-guide';
 import { agents } from '../../../electron/core/agent-manager';
 import { getProvider } from '../../../electron/providers';
+import { buildWindowsCommandLine, WINDOWS_COMMAND_LINE_MAX } from '../../../electron/platform/windows-command-line';
 import type { AgentStatus } from '../../../electron/types';
 
 /**
@@ -32,6 +33,10 @@ import type { AgentStatus } from '../../../electron/types';
  *  T1. A worker on a CLI with no session hook (codex, antigravity, qwen-code, pi, opencode...) starts without its team.
  *  T2. The team reads as a right to hand work: nothing next to it says a worker hands none of them a task.
  *  T3. Claude Code's worker, whose bootstrap already gives it, is given it here too.
+ *  T4. On Windows the prompt is an argument of the CLI's command line, which CreateProcess refuses past 32,766
+ *      characters (platform/windows-command-line.ts): a worker of a large team, its team now in its prompt, can no
+ *      longer start with a task an orchestrator writes as a full spec. Nor is a worker's list padded with its
+ *      teammates' branches and skills: it hands them no work, and the lead's own list keeps them.
  *
  * Line 6, after a stop then a start:
  *  R1. The agent started again on its conversation is not told it was stopped, by whom and why, nor that the work it
@@ -152,6 +157,35 @@ describe('line 5: a worker knows its team, which gives it no right to hand work'
     const worker = put('dev');
     expect(guideForPrompt(worker, getProvider('claude').configDir)).toBe('');
     expect(teamSection(worker)).toMatch(/you hand none of them a task and stop none/);
+  });
+});
+
+describe('line 5 on Windows: the team fits the command line', () => {
+  it('T4. a worker of a team of 30 with long names, a memory digest and a long spec stays under the limit, with room', () => {
+    const long = (what: string, i: number) => `${what}-${String(i).padStart(2, '0')}-`.padEnd(64, 'x');
+    put('lead', { role: 'orchestrator', name: long('Lead', 0) });
+    for (let i = 1; i < 30; i++) {
+      put(`0000000${String(i).padStart(2, '0')}-1111-4111-8111-111111111111`, {
+        name: long('Integration-Specialist', i), provider: i % 2 ? 'codex' : 'qwen-code', status: 'running',
+        branchName: long('feat/a-very-long-branch-name', i),
+        skills: ['vercel-react-best-practices', 'supabase-postgres-best-practices', 'web-design-guidelines', 'frontend-design'],
+      });
+    }
+    const worker = put('worker-id-00000000-0000-4000-8000-000000000000', { name: long('Worker', 99), provider: 'codex', savedPrompt: 'r'.repeat(2000) });
+    const guide = guideForPrompt(worker, getProvider('codex').configDir, { identity: false });
+    expect(guide.split('\n').filter(l => l.startsWith('- "')).length).toBe(30);
+    expect(guide).not.toMatch(/, (skills|branch): /);
+    // The rest of what spawnAgentSession types in: its header, the project's memory digest, the task under its sender line.
+    const header = `[Tars: you are agent "${worker.name}" (id ${worker.id}), worker of project ${worker.projectPath}. ${'h'.repeat(400)}]`;
+    const prompt = `${header}\n\n${guide}\n\n${'m'.repeat(6000)}\n\n${'t'.repeat(8000)}`;
+    const line = buildWindowsCommandLine(['C:\\Users\\Sam Lee\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js', '--model', 'gpt-5', '-c', 'x'.repeat(1500), prompt]);
+    expect(line.length, `${line.length} characters, the guide ${guide.length}`).toBeLessThan(WINDOWS_COMMAND_LINE_MAX - 2000);
+  });
+
+  it('T4. the lead\'s list keeps its agents\' branches and skills, which it delegates by', () => {
+    const lead = put('lead', { role: 'orchestrator', provider: 'codex' });
+    put('dev', { branchName: 'feat/parser', skills: ['frontend-design'] });
+    expect(guideForPrompt(lead, getProvider('codex').configDir)).toMatch(/- "Agent dev" \(id: dev\): worker, CLI: claude, status: idle, branch: feat\/parser, skills: frontend-design/);
   });
 });
 
