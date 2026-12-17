@@ -86,11 +86,13 @@ export interface ScreenQuestionsDeps {
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
 const held = new Map<string, string>();
 const stuck = new Map<string, Set<string>>();
+/** The agents an answer is being typed into: their screen moves under the keys, and is no new question. */
+const delivering = new Set<string>();
 
 /** One look at every codex agent's screen. */
 export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
   for (const agent of deps.agents()) {
-    if (agent.provider !== 'codex') continue;
+    if (agent.provider !== 'codex' || delivering.has(agent.id)) continue;
     const pty = deps.ptyOf(agent.id);
     const block = pty ? codexDialogWhole(pty) : undefined;
     if (!block) {
@@ -115,7 +117,13 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     }, {
       cli: 'codex', answerVia: 'typed', screen: block,
       deliver: async (decision) => {
-        const typed = await typeAnswer(deps.ptyOf(agent.id), block, decision);
+        delivering.add(agent.id);
+        let typed: TypedDelivery;
+        try {
+          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision);
+        } finally {
+          delivering.delete(agent.id);
+        }
         if (typed.delivered === 'not-delivered' && !optionFor(block, decision)) {
           const set = stuck.get(agent.id) ?? new Set<string>();
           set.add(block);
@@ -140,4 +148,5 @@ export function startScreenQuestions(deps: ScreenQuestionsDeps): () => void {
 export function resetScreenQuestions(): void {
   held.clear();
   stuck.clear();
+  delivering.clear();
 }
