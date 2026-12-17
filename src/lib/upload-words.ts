@@ -14,6 +14,11 @@ export function runningWord(nextTryAt: number | undefined, now: number): string 
   return `the deletion is running · Tars asks the back-office again ${when}`;
 }
 
+/** A reason inside a sentence: flattened, its trailing spaces and one final period off, so the sentence ends once. */
+function clause(reason: string): string {
+  return flat(reason).trim().replace(/\.$/, '');
+}
+
 /**
  * The deletion box's line while a deletion is owed, and whether Delete again shows: not while it runs, since Tars
  * asks again by itself; null when none is owed. Give up this deletion shows whenever one is owed, running included:
@@ -23,8 +28,8 @@ export function deletionLine(state: UploadState, now: number): { word: string; t
   if (!state.deletionOwed) return null;
   const d = state.deletion;
   if (d?.state === 'running') return { word: runningWord(d.nextTryAt, now), tone: 'waiting', again: false };
-  if (d?.state === 'failed') return { word: `not deleted: ${flat(d.error)}. Delete again, or give it up.`, tone: 'error', again: true };
-  return { word: `not confirmed yet${state.lastError ? `: ${flat(state.lastError)}` : ''}. Nothing new is sent meanwhile.`, tone: 'waiting', again: true };
+  if (d?.state === 'failed') return { word: `not deleted: ${clause(d.error)}. Delete again, or give it up.`, tone: 'error', again: true };
+  return { word: `not confirmed yet${state.lastError ? `: ${clause(state.lastError)}` : ''}. Nothing new is sent meanwhile.`, tone: 'waiting', again: true };
 }
 
 /** `1 session refused by the back-office`, `3 sessions …`. */
