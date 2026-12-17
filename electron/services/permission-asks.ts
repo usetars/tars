@@ -186,7 +186,7 @@ function viewOf(fields: Record<string, string>): { fields: Record<string, string
 }
 
 /** How an answer typed at a CLI's dialog went: typed, or not, and why (the screen changed, the dialog had gone). */
-export type TypedDelivery = { delivered: 'typed' | 'not-delivered'; why?: string };
+export type TypedDelivery = { delivered: 'typed' | 'not-delivered'; why?: string; /** The person's keys dropped meanwhile (N1). */ dropped?: number };
 
 /** Where a question came from and how its answer goes back: the CLI's hook (the default), or typed at its dialog. */
 export type HoldOptions = {
@@ -202,7 +202,8 @@ export type HoldOptions = {
 /** What Tars tells besides the window: the lead, of a question now its to answer, and lead and person at the delay. */
 export type PermissionNotices = {
   askedLead?: (worker: AgentStatus, lead: { id: string; name: string }) => void;
-  expired?: (worker: AgentStatus, lead: { id: string; name: string } | undefined, subject: string) => void;
+  /** `atTerminal`: a question answered by a key, which the delay leaves at the worker's terminal for the person. */
+  expired?: (worker: AgentStatus, lead: { id: string; name: string } | undefined, subject: string, atTerminal: boolean) => void;
 };
 let notices: PermissionNotices = {};
 export function setPermissionNotices(next: PermissionNotices): void {
@@ -266,6 +267,8 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     });
     if (entry.answerVia !== 'typed') write();
     else if (!entry.deliver) write({ delivered: 'not-delivered', why: 'nothing could type it' });
+    // The delay types nothing into a CLI's dialog (the owner's order of 17/12 evening): the question stays at the terminal.
+    else if (who.kind === 'delay') write({ delivered: 'not-delivered', why: 'the delay types nothing: the question waits for the person at the terminal' });
     // Written once the keys are typed, or once Tars knows it typed nothing.
     else {
       Promise.resolve().then(() => entry.deliver!(decision)).then(write, (err) => write({ delivered: 'not-delivered', why: String(err) }));
@@ -350,11 +353,12 @@ export function holdPermissionAsk(
     // Unanswered: refused, with what the agent can do instead, and it runs on.
     // Never back to the dialog, where nobody may answer until morning.
     timer: setTimeout(() => {
-      running(agent);
+      // A question answered by a key stays at its terminal: the worker still waits there for the person.
+      if (entry.answerVia !== 'typed') running(agent);
       const why = question.notAllowedBecause ? ` Tars could not allow it itself: ${question.notAllowedBecause}.` : '';
       const lead = entry.keptByPerson ? undefined : chefOf(agent, agents.values());
       close(agent, entry, { decision: 'deny', reason: expiredReason(minutes) + why }, `the delay (${minutes} minute${minutes === 1 ? '' : 's'})`, { kind: 'delay', minutes });
-      try { notices.expired?.(agent, lead, entry.subject); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
+      try { notices.expired?.(agent, lead, entry.subject, entry.answerVia === 'typed'); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
     }, holdMs),
     changed,
     withheld: question.withheld === true,

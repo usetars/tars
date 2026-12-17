@@ -14,9 +14,10 @@ import { oneLine } from '../utils/waiting-on';
  * agent waits on a permission (codex-sessions.ts posts that wait, read off the same screen), its dialog is held whole as
  * the question (codexDialogWhole): the lead reads every row of it, and the person in the window. The answer is typed:
  * - only the choice that does what was decided: allow is "this once" (never "don't ask again", "for this session",
- *   "always"); deny is the choice that goes on without the call ("No, continue without running it", a tool form's
- *   "Cancel"), never "No, and tell Codex what to do differently", which is codex's Esc and ends its turn. With no such
- *   choice, nothing is typed, and the question stays the person's at the terminal;
+ *   "always"); deny is "No, and tell Codex what to do differently", found by its words (the owner's order of 17/12
+ *   evening; codex 0.178's command dialog offers no other refusal, measured): codex's turn ends, and the lead sends what
+ *   to do instead as a message, which goes in once the turn has ended. Its number, never Esc. A dialog without that
+ *   choice (a tool's form, whose only refusal is "Cancel") gets nothing on a refusal: it stays the person's;
  * - the screen read again right before: the same dialog, row for row, or nothing is typed, and the new dialog on screen
  *   is held afresh, its lead asked again;
  * - the choice's number, one key: harmless as a character if the dialog went in between. If the dialog is still there
@@ -30,7 +31,8 @@ import { oneLine } from '../utils/waiting-on';
 
 const ALLOW = /^(?:Yes, proceed|Yes, just this once|Allow)\b/;
 const MORE_THAN_ONCE = /don't ask again|for this session|always|remember/i;
-const DENY = /^(?:No, continue without|Cancel)\b/;
+/** The one refusal Tars types: codex ends its turn, the lead's message tells it what to do instead. */
+const DENY = /^No, and tell Codex what to do differently\b/;
 const OPTION = /^\s*(?:[›>]\s*)?(\d)\.\s+(.*\S)\s*$/;
 
 /** The choice of the dialog that does exactly `decision`, by its number, or undefined when it offers none. */
@@ -51,8 +53,11 @@ export function optionFor(block: string, decision: 'allow' | 'deny'): { key: str
 const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
 const markedKey = (block: string) => block.split('\n').map((row) => /^\s*[›>]\s*(\d)\./.exec(row)?.[1]).find(Boolean);
 
-/** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
-export type InputHold = { release: () => void; quietFor: () => number };
+/**
+ * The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). `release(typed)`: once Tars
+ * typed a key, the keys held are dropped (the Audit's N1 on #926) and their count returned, for the person to be told.
+ */
+export type InputHold = { release: (typed: boolean) => number; quietFor: () => number };
 /** How long no key from the window must have come before the dialog is read and answered. */
 const QUIET_MS = 1000;
 
@@ -66,20 +71,28 @@ export async function typeAnswer(
   if (!pty) return { delivered: 'not-delivered', why: 'its terminal is gone: nothing was typed' };
   const hold = holdInput?.(pty);
   if (holdInput && !hold) return { delivered: 'not-delivered', why: 'another answer was being typed into its terminal: nothing was typed' };
+  let typed = false;
+  let result: TypedDelivery = { delivered: 'not-delivered', why: 'nothing was typed' };
   try {
     // A key the window sent just before is in the screen read: at most four waits, the keys sent meanwhile held.
     for (let i = 0; hold && hold.quietFor() < QUIET_MS && i < 4; i++) await wait();
     if (hold && hold.quietFor() < QUIET_MS) return { delivered: 'not-delivered', why: 'keys kept coming from the window: nothing was typed' };
-    return await typeInto(pty, held, choice, wait);
+    result = await typeInto(pty, held, choice, wait, () => { typed = true; });
   } finally {
-    hold?.release();
+    // Once a key went in, what the window held would go into what codex shows next: dropped, and counted.
+    const dropped = hold?.release(typed) ?? 0;
+    if (typed && dropped > 0) result = { ...result, dropped };
   }
+  return result;
 }
 
-async function typeInto(pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>): Promise<TypedDelivery> {
+async function typeInto(
+  pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>, typedOne: () => void,
+): Promise<TypedDelivery> {
   if (codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
   try {
     pty.write(choice.key);
+    typedOne();
     await wait();
     const now = codexDialogWhole(pty);
     if (now === undefined) return { delivered: 'typed' };
@@ -111,6 +124,8 @@ export interface ScreenQuestionsDeps {
   drop: (agentId: string) => void;
   /** The terminal's input held while an answer is typed (core/pty-manager.ts holdForAnswer). */
   holdInput?: (pty: IPty) => InputHold | undefined;
+  /** The person's keys dropped because Tars typed an answer meanwhile (N1): the person is told how many. */
+  tellDropped?: (agentId: string, count: number) => void;
 }
 
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
@@ -157,6 +172,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
         } finally {
           delivering.delete(agent.id);
         }
+        if (typed.dropped) deps.tellDropped?.(agent.id, typed.dropped);
         if (typed.delivered === 'not-delivered' && !optionFor(block, decision)) {
           const set = stuck.get(agent.id) ?? new Set<string>();
           set.add(block);

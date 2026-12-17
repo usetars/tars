@@ -651,10 +651,11 @@ app.whenReady().then(async () => {
   // and the person are told (services/lead-answers.ts). Each decision reaches the window as it is written.
   setPermissionNotices({
     askedLead: (worker, lead) => tellLeadOfQuestion(lead.id, worker),
-    expired: (worker, lead, subject) => {
-      if (lead) tellLeadRefused(lead.id, worker);
-      sendNotification(`${worker.name || worker.id}: a permission question refused`,
-        `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, appSettings);
+    expired: (worker, lead, subject, atTerminal) => {
+      if (lead) tellLeadRefused(lead.id, worker, atTerminal);
+      sendNotification(`${worker.name || worker.id}: ${atTerminal ? 'a question waits in its terminal' : 'a permission question refused'}`,
+        atTerminal ? `Nobody answered it in time: it waits for you in the agent's terminal: ${subject.slice(0, 160)}`
+          : `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, appSettings);
     },
   });
   onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
@@ -1098,6 +1099,12 @@ app.whenReady().then(async () => {
     drop: (agentId) => dropPermissionAsks(agentId),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
     holdInput: (pty) => holdForAnswer(pty),
+    // The person's keys Tars dropped because it typed the answer meanwhile (the Audit's N1 on #926): said, never lost silently.
+    tellDropped: (agentId, count) => {
+      const agent = agents.get(agentId);
+      sendNotification(`${agent?.name || agentId}: ${count} key${count === 1 ? '' : 's'} not sent`,
+        'The keys you typed while the lead\'s answer was being typed were not sent: the dialog was answered.', agentId, appSettings);
+    },
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days
   // and 20 GB in all (services/agent-tmp.ts). A development run may bring the

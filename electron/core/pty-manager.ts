@@ -767,22 +767,26 @@ function inputOf(ptyProcess: pty.IPty): TerminalInput {
  * from before the dialog is read again to after the last key, nothing the window sends goes in, so that the dialog
  * Tars read is the one its keys reach. `quietFor` is how long ago the window last wrote into it, the keys held now left
  * out: the answer is read and typed only once a second has passed, so a key sent just before is in the screen read.
- * Undefined while another answer holds it, or once the terminal has exited. What was held is written, in order, at
- * `release`.
+ * Undefined while another answer holds it, or once the terminal has exited. At `release(typed)`: when Tars typed
+ * nothing, what was held is written, in order; once it typed a key, what was held is dropped and counted (the Audit's
+ * N1 on #926), since it would go into what the CLI shows after the answer (codex's next queued dialog, where a held "1"
+ * says yes to a command nobody saw, or its field), and the caller tells the person.
  */
-export function holdForAnswer(ptyProcess: pty.IPty): { release: () => void; quietFor: () => number } | undefined {
+export function holdForAnswer(ptyProcess: pty.IPty): { release: (typed: boolean) => number; quietFor: () => number } | undefined {
   const state = inputOf(ptyProcess);
   if (state.answering || state.gone) return undefined;
   state.answering = [];
   return {
     quietFor: () => Date.now() - (state.lastWindowAt ?? 0),
-    release: () => {
+    release: (typed: boolean) => {
       const held = state.answering ?? [];
       state.answering = null;
+      if (typed) return held.length;
       for (const { data, raw } of held) {
         if (raw) writeWindowRaw(ptyProcess, data);
         else writeHumanInput(ptyProcess, data);
       }
+      return 0;
     },
   };
 }
