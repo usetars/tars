@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, privatePath } from '../constants';
+import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
 import type { AgentStatus, AppSettings, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
@@ -671,7 +671,8 @@ const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
  * The trace settings with their defaults: no project opted in, 5 GiB, 30 days, no pair (the owner names them), closed
- * models left out, no upload address.
+ * models left out, the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no
+ * consent: nothing leaves until the user shares.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
@@ -681,7 +682,8 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
     pairs: Array.isArray(t?.pairs) ? t!.pairs : defaultTracePairs(),
     excludeClosedModels: t?.excludeClosedModels !== false,
-    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : '',
+    // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
+    uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : TRACES_UPLOAD_URL,
     ...(typeof t?.uploadConsentAt === 'string' ? { uploadConsentAt: t.uploadConsentAt } : {}),
     ...(t?.uploadAllowPlainHttp === true ? { uploadAllowPlainHttp: true } : {}),
     ...(typeof t?.uploadDeletedAt === 'number' ? { uploadDeletedAt: t.uploadDeletedAt } : {}),

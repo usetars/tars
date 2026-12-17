@@ -1077,7 +1077,7 @@ export interface TraceSettings {
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;
-  /** Where opted-in sessions are uploaded (a back-office the user points at), empty until set. */
+  /** Where opted-in sessions are uploaded: the address the user set, '' once they emptied it; never set, the default (constants TRACES_UPLOAD_URL). */
   uploadUrl: string;
   /** The user has seen what leaves the machine, and when. */
   uploadConsentAt?: string;

@@ -510,8 +510,13 @@ A deleted session leaves a tombstone, written in the same transaction as the del
 feed's shape, one install), so it deletes its own copies. A tombstone is kept 365 days, then pruned by the hourly
 sweep, but one whose per-session delete is still owed to the back-office (below) stays until it is sent.
 
-**Upload** (`trace-upload.ts`, `trace-scrub.ts`). With a back-office address set (empty by default) and the user's
-consent, opted-in sessions are uploaded:
+**Upload** (`trace-upload.ts`, `trace-scrub.ts`). To the back-office address set, `TRACES_UPLOAD_URL` (constants)
+while the settings never named one, none once the user emptied it, and with the user's consent (off by default),
+opted-in sessions are uploaded. A back-office that is not there yet (no TLS, no connection, a timeout, a 404, a
+redirect, a 401 that is not its own `{"error":"unauthorized"}` to this install's token, a registration with no
+install) is « not yet », `notice: 'not_yet'`: sharing and the sessions stay, nothing is kept as an install, and the
+pass, the registration included, is tried again on the backoff. Only the back-office's own 401 to this install's
+token means the install is deleted. Each session is uploaded with:
 - each string scrubbed: secrets, home paths, e-mail addresses, IP addresses, phone numbers and the names Tars knows
   (the project's git authors and committers written whole, the account's own name whole or by its parts) become
   placeholders numbered within the session (`<SECRET_1>`, `<EMAIL_2>`...), the same numbers in every upload of it
