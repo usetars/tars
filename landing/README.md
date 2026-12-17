@@ -8,7 +8,8 @@ macOS build from this repository's GitHub releases.
 ```bash
 cd landing
 npm install
-npm run dev        # http://localhost:3000
+npm run dev        # next dev, http://localhost:3000
+npm run preview    # the Worker itself, in workerd, http://localhost:8787
 ```
 
 ## What it is made of
@@ -20,8 +21,29 @@ npm run dev        # http://localhost:3000
 - **The picture under the hero.** `src/assets/dashboard.png` is a capture of the real app: a sandbox Tars running four real Claude Code sessions on one project. The model's answers were scripted for the capture.
 - **`/api/download`** resolves the latest release of `usetars/tars` at request time and redirects to its macOS dmg, or to the releases page.
 - **The download counter.** `/api/stats` and the counter under the hero read GitHub's own `download_count` for the `.dmg` of every release (`src/lib/downloads.ts`), cached an hour by the server. The zip and `latest-mac.yml` are left out: installed apps fetch them to update. Nothing about a download is stored, and the counter stays hidden when GitHub does not answer.
-- **Analytics.** `@vercel/analytics`, cookieless, active only once the site runs on Vercel.
+- **No analytics.** The page loads no measuring script.
 
 ## Deploy
 
-Not deployed yet. On Vercel, it needs a project with Root Directory `landing/` and production branch `main`. The absolute URLs (the preview picture, `robots.txt`, the sitemap) come from `src/lib/site.ts`: the `VERCEL_PROJECT_PRODUCTION_URL` that Vercel provides, or localhost. Once the domain is known it can be written there.
+The site is the Cloudflare Worker `tars-landing`, served at `https://tars.cloud`. [OpenNext](https://opennext.js.org/cloudflare) (`@opennextjs/cloudflare`) runs the real `next build`, then turns its output into a Worker: `.open-next/worker.js` and the files it serves, `.open-next/assets`.
+
+- **What it needs.** `wrangler.jsonc` says it all: the name, the compatibility date and flags, one binding (`ASSETS`, the static files), one variable (`SITE_URL`), the custom domain `tars.cloud` (its zone must be in the account) and no workers.dev address. No secret, no R2, KV, D1 or Durable Object: every page is rendered by `next build` and served from the static files (`open-next.config.ts`), and only `/api/download` and `/api/stats` run on each request.
+- **The address.** `SITE_URL` in `wrangler.jsonc` is the one place the domain is written. The build reads it there too (`next.config.ts`), since the pages, `robots.txt`, the sitemap and the preview picture's URL are rendered at build time: change it there, then build again.
+- **GitHub.** The two API routes ask `api.github.com` with a User-Agent, without which GitHub refuses them, and Cloudflare keeps a good answer an hour (`GITHUB_API_INIT` in `src/lib/downloads.ts`). When GitHub does not answer, the button leads to the releases page and the counter stays hidden.
+- **No logs.** Workers Logs are off: the privacy policy says the site keeps no log of who downloads.
+
+Deploy, with an API token that can edit Workers scripts and routes on the account (`CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`):
+
+```bash
+cd landing
+npm ci
+npm run deploy     # opennextjs-cloudflare build, then deploy
+```
+
+Or build what a deploy would upload, without sending anything, and look at it first:
+
+```bash
+npm run bundle     # the Worker's modules in .open-next/bundle, its files in .open-next/assets
+```
+
+Then check the live site: `/`, `/privacy`, `/terms` and an unknown path (its 404) answer with the pages, `/api/stats` with `{"total":...}`, and `/api/download` redirects to the latest release's `.dmg` on GitHub.

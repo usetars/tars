@@ -13,8 +13,8 @@ const mono = Roboto_Mono({ subsets: ["latin"], weight: ["400", "500"], variable:
 const display = Instrument_Serif({ subsets: ["latin"], weight: "400", style: ["normal", "italic"], variable: "--font-display", display: "swap" });
 
 export const metadata: Metadata = {
-  // Absolute URLs for the preview picture: the production domain on Vercel,
-  // localhost anywhere else (src/lib/site.ts).
+  // Absolute URLs for the preview picture: the Worker's SITE_URL
+  // (src/lib/site.ts).
   metadataBase: new URL(SITE_URL),
   title: "Tars - Run a team of AI coding agents",
   description: "A desktop control room for AI coding agents: run them in parallel across your projects, deploy whole teams, share one memory, and drive it all from Hermes.",
