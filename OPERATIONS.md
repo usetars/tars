@@ -1538,11 +1538,9 @@ the agents rather than raising the ceiling.
 - A session sent and then deleted here, by you or by retention, is deleted there too at the next pass
   (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap removes stays there. A refused delete waits
   as the uploads do and is tried again, a restart included.
-- "May be used to train models" has its own box since 2.1.0 (the owner's decision of 17/12): its yes only while
-  sharing is on (`traces:setTraining`), off with sharing, and sharing on again does not reopen it. It is kept in
-  `~/.tars-private/traces-training.json` (`training`, `owed` while the back-office has not taken a change, and `own`,
-  the mark of this rule: a file without it, from before 2.1.0, reads as a no and is rewritten so at the first start,
-  `migrateTraining`, its trainable sessions leaving the list). Each change goes as `PUT /v1/installs/me/consent` within seconds, sharing on or off, so turning sharing off
+- "May be used to train models" follows the share switch: on with it, off with it, and nothing else sets it. It is
+  kept in `~/.tars-private/traces-training.json` (`training`, and `owed` while the back-office has not taken a
+  change). Each change goes as `PUT /v1/installs/me/consent` within seconds, sharing on or off, so turning sharing off
   withdraws it for the sessions already sent; one refused stays owed and is sent at the next pass, after a restart
   too. Each session carries the value it ran under in `consent.training`: true only for a session on
   `~/.tars-private/traces-training-allowed.json`, the list of those opened while sharing was on and never turned off

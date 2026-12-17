@@ -3378,25 +3378,17 @@ export interface ElectronAPI {
     /** Adds the pairs of a JSON file the owner picks (an array of { harness, models, note? }); `added` new ones. */
     importPairs: () => Promise<({ ok: true; added: number } & TracePairsView) | { ok: false; error: string; cancelled?: true }>;
     /**
-     * The share switch turned on (the owner's decision of 01/12): uploads may start. Training stays as it was, off
-     * unless its own box says yes (the owner's decision of 17/12): sharing on never turns it on. Refused while no
-     * address is set, or a deletion is owed. `trainingNote` no longer comes (kept for the window built before 17/12).
+     * The one share switch turned on (the owner's decision of 01/12): uploads may start, and training with them (the
+     * sessions opened from now may be used to train models). Refused while no address is set, or a deletion is owed.
+     * `trainingNote`: sharing is on, but training's yes could not be saved, so training stays off; say it.
      */
     giveUploadConsent: () => Promise<{ ok: true; at: string; trainingNote?: string } | { ok: false; error: string }>;
     /**
-     * The switch turned off: nothing is sent from now, and training goes off with it, at once, for the sessions running
-     * and, through the back-office, for the ones already sent; sharing on again does not reopen it. Nothing is deleted
-     * (that is deleteEverywhere). Off when it is off already changes nothing.
+     * The switch turned off: nothing is sent from now, and training is withdrawn at once, for the sessions running and,
+     * through the back-office, for the ones already sent. Nothing is deleted (that is deleteEverywhere). Off when it is
+     * off already changes nothing.
      */
     stopSharing: () => Promise<{ ok: true; state: UploadState }>;
-    /**
-     * Training's own box (the owner's decision of 17/12): whether the sessions opened from now, and the install's value
-     * at the back-office, may be used to train models. Its yes is refused while sharing is off (`ok: false`, a sentence
-     * to show); its no is taken at any time, and applies at once to the sessions running. The back-office learns the
-     * value at the next pass, sent again until it answers (`trainingOwed` in the state meanwhile). Off after the
-     * update to 2.1.0 for everyone, whatever the one switch said.
-     */
-    setTraining: (value: boolean) => Promise<{ ok: true; state: UploadState } | { ok: false; error: string }>;
     /** The uploader's state. */
     uploadState: () => Promise<UploadState>;
     /** Asks the back-office to delete everything this install sent, then forgets the install and what was sent. */
@@ -3697,9 +3689,7 @@ export interface UploadState {
    *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
    *  - 'forgotten': "this back-office no longer knows this Tars" (the user's deletion, or its operator's). Uploads
    *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
-   *    giveUploadConsent), which registers a new install.
-   *  - 'not_yet': "no trace server answers at this address yet; Tars keeps the sessions and tries again later"
-   *    (`lastError` says why). Sharing stays as it is: not an error the user must act on. */
+   *    giveUploadConsent), which registers a new install. */
   notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'not_yet';
   /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
    *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
@@ -3718,10 +3708,6 @@ export interface UploadState {
   trainingNote?: string;
   /** Whose the latest deletion is, while there is one: 'you' or 'start' (TraceSettings.uploadDeletionBy). */
   deletionBy?: 'you' | 'start';
-  /** Training's own box (traces.setTraining): ticked or not. */
-  training: boolean;
-  /** Its value is not taken by the back-office yet: say « not sent yet » beside the box. */
-  trainingOwed: boolean;
 }
 
 export interface TraceStats {

@@ -1237,11 +1237,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
     removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),
     importPairs: () => ipcRenderer.invoke('traces:importPairs'),
-    // The share switch (the owner's decision of 01/12): on, and off. Training has its own box (17/12): its yes only
-    // while sharing is on; sharing off takes it off, sharing on does not reopen it.
+    // The one share switch (the owner's decision of 01/12): on, and off. Training follows it.
     giveUploadConsent: () => ipcRenderer.invoke('traces:giveUploadConsent'),
     stopSharing: () => ipcRenderer.invoke('traces:stopSharing'),
-    setTraining: (value: boolean) => ipcRenderer.invoke('traces:setTraining', value),
     uploadState: () => ipcRenderer.invoke('traces:uploadState'),
     deleteEverywhere: () => ipcRenderer.invoke('traces:deleteEverywhere'),
     abandonDeletion: () => ipcRenderer.invoke('traces:abandonDeletion'),

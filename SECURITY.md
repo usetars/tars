@@ -2017,10 +2017,9 @@ owner's decision of 01/12 the view shows no notice and no previewed session befo
   upload call, so one deleted while its batches land, or after a pass that failed half way, is owed its delete too. A
   new install, a whole deletion that went through, or an install that is gone forgets the deletes owed to the old one.
 
-**Training consent** (trace feature A5). Since 2.1.0 it has its own box (the owner's decision of 17/12): its yes only
-while sharing is on, off with sharing, never reopened by sharing on again, and off for everyone after the update to
-2.1.0 whatever the one switch of 01/12 said (`migrateTraining`); each session records it as it stood while the session
-ran. What leaves, and who decides:
+**Training consent** (trace feature A5). There is no switch of its own: consent to training follows the one share
+switch (the owner's decision of 01/12), on with it and off with it, and each session records it as it stood while the
+session ran. What leaves, and who decides:
 - Each session carries `consent: { training }`, as the switch stood while it ran: off at any moment, false for good.
   Turned off while a session runs, the session goes again with false. A session recorded before the switch existed
   reads false.
