@@ -17,6 +17,7 @@ import type {
   PtyLaunch,
 } from './cli-provider';
 import { safeEffort } from './cli-provider';
+import { KILO_SESSION_ID } from './kilo-cli';
 
 /**
  * Kilo CLI (`kilo`, kilo 7.9.0, `@kilocode/cli`), a fork of OpenCode (2.1.1, BAC-906).
@@ -44,8 +45,7 @@ import { safeEffort } from './cli-provider';
  * reach it, so a terminal whose mode changed at a start cannot carry the rules of another.
  */
 
-/** Kilo's session ids: `ses_` and 26 letters or digits (its identifier module, prefix `ses`, length 26). */
-export const KILO_SESSION_ID = /^ses_[0-9A-Za-z]{26}$/;
+export { KILO_SESSION_ID };
 
 /** The servers only an agent with the orchestrator's powers gets (services/mcp-roles.ts ORCHESTRATOR_ONLY_MCP). */
 const ORCHESTRATOR_ONLY = new Set(['claude-mgr-telegram', 'dorothy-x']);

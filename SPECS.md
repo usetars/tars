@@ -256,6 +256,9 @@ at `session.idle` with its answer (4000 bytes) and its tokens, `session.error` a
 `permission.asked` asked of Tars (`/api/hooks/permission`) and answered through kilo's API, `once` or `reject` with the
 reason, nothing typed. Subagent sessions (a parentID) are never the agent's. Kilo is typed into only at rest
 (`typedOnlyAtRest`): its permission card takes Enter within a turn. Resume and restart: `-s <id>`, `-s <id> --fork`.
+A restart resumes the session the hooks registered (`utils/resume-session.ts`) on its shape alone: kilo keeps it in its
+own SQLite store, which Tars does not open for this, and on a session it no longer has kilo's TUI says "Session not
+found" and opens on a new conversation (read in its code).
 
 ### codex (2.0.4)
 
