@@ -314,7 +314,9 @@ read is kept, and its models can still be chosen.
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
   summary) open none;
-- requests carry their timing, usage, attempts and the endpoint's `X-Request-Id`. The time to the first token
+- requests carry their timing, usage, attempts and the endpoint's `X-Request-Id`. The input counts the cached tokens on
+  every wire: Anthropic Messages' `input_tokens` with its cache reads and writes, as chat completions' and Responses'
+  input already do (trace-format 1.0's `tokens.in`); the cached part is the tokens read from the cache. The time to the first token
   (`ttft_ms`) measures the model: for a stream, when the first chunk with text, reasoning or a tool call came, on
   chat completions, Responses and Anthropic Messages alike (a chunk with only a role, or empty, is not one; a stream
   with no content has none); for a response that is not streamed, its first byte. It is read on the copy once the

@@ -218,14 +218,30 @@ function readResponses(streamed: boolean, text: string): WireResponse {
   };
 }
 
+/**
+ * An Anthropic Messages usage as the other wires count it: the input with the tokens read from the cache and those
+ * written to it (`input_tokens` alone leaves both out), the cached part the tokens read from it (trace-format 1.0:
+ * `tokens.in` counts the cached ones too, whatever the API). Only the counts the usage holds: one it does not hold
+ * leaves `into` as it was.
+ */
+function messagesUsage(u: Json, into: { input: number; cached: number; output: number }): void {
+  const has = (k: string) => u[k] !== undefined;
+  if (has('input_tokens') || has('cache_read_input_tokens') || has('cache_creation_input_tokens')) {
+    into.input = tokenCount(asNum(u.input_tokens) + asNum(u.cache_read_input_tokens) + asNum(u.cache_creation_input_tokens));
+    into.cached = tokenCount(u.cache_read_input_tokens);
+  }
+  if (has('output_tokens')) into.output = tokenCount(u.output_tokens);
+}
+
 function readMessages(streamed: boolean, text: string): WireResponse {
   if (!streamed) {
     const b = asObj(JSON.parse(text));
-    const u = asObj(b.usage);
+    const usage = { input: 0, cached: 0, output: 0 };
+    messagesUsage(asObj(b.usage), usage);
     const content = asArr(b.content);
     return {
       output: { role: 'assistant', content }, finishReason: asStr(b.stop_reason) || undefined, modelServed: asStr(b.model) || undefined,
-      usage: { input: tokenCount(u.input_tokens), cached: tokenCount(u.cache_read_input_tokens), output: tokenCount(u.output_tokens) },
+      usage,
       toolCalls: content.filter(c => asObj(c).type === 'tool_use').length,
     };
   }
@@ -238,10 +254,7 @@ function readMessages(streamed: boolean, text: string): WireResponse {
     if (type === 'message_start') {
       const m = asObj(e.message);
       model = asStr(m.model) || undefined;
-      const u = asObj(m.usage);
-      usage.input = tokenCount(u.input_tokens);
-      usage.cached = tokenCount(u.cache_read_input_tokens);
-      usage.output = tokenCount(u.output_tokens);
+      messagesUsage(asObj(m.usage), usage);
     } else if (type === 'content_block_start') {
       blocks.set(asNum(e.index), { ...asObj(e.content_block) });
     } else if (type === 'content_block_delta') {
@@ -254,8 +267,8 @@ function readMessages(streamed: boolean, text: string): WireResponse {
       else if (d.type === 'input_json_delta') block._json = (block._json ?? '') + asStr(d.partial_json);
     } else if (type === 'message_delta') {
       finish = asStr(asObj(e.delta).stop_reason) || finish;
-      const u = asObj(e.usage);
-      if (u.output_tokens !== undefined) usage.output = tokenCount(u.output_tokens);
+      // The final usage: the output always, the input and the cache when the endpoint sends them again here.
+      messagesUsage(asObj(e.usage), usage);
     }
   }
   const content = [...blocks.entries()].sort((a, b) => a[0] - b[0]).map(([, b]) => {
