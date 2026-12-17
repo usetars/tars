@@ -81,7 +81,7 @@ function ownProject(req: RouteRequest): { project: string; agentId?: string } | 
   return { project: agent.projectPath, agentId: agent.id };
 }
 
-/** The memories every project and session reads: the owner's, written from the window, never by an agent. */
+/** The memories every project and session reads: the owner's to write, never an agent's through this route. */
 const SHARED_TARGETS: MemoryWriteTarget[] = ['hermes', 'gbrain', 'honcho', 'obsidian'];
 
 export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
@@ -181,13 +181,13 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
       : Array.isArray(req.body.to) ? req.body.to.map(String) : [];
     const unknown = asked.filter((t: string) => !WRITE_TARGETS.includes(t as MemoryWriteTarget));
     if (unknown.length) {
-      sendJson({ success: false, error: `Unknown memory target(s): ${unknown.join(', ')}. Use one of ${WRITE_TARGETS.join(', ')}.` }, 400);
+      sendJson({ success: false, error: `Unknown memory target(s): ${unknown.join(', ')}. Write to your project's memory: project.` }, 400);
       return;
     }
     const targets = (asked.length ? asked : ['project']) as MemoryWriteTarget[];
     const shared = req.internal ? [] : targets.filter(t => SHARED_TARGETS.includes(t));
     if (shared.length) {
-      sendJson({ success: false, error: `${shared.join(', ')}: a shared memory, which every project reads, is the owner's to write, from the window. Write to your project's memory.` }, 403);
+      sendJson({ success: false, error: `${shared.join(', ')}: a shared memory, which every project reads, is the owner's to write. Write to your project's memory.` }, 403);
       return;
     }
 

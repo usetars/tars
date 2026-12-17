@@ -110,20 +110,16 @@ function createServer(): McpServer {
       description:
         "Record a durable fact for every future session: an architectural decision, a root " +
         "cause, where something lives, a constraint the user stated. Not for progress " +
-        "updates or anything the code or git history already says. `to` picks which memory " +
-        "it goes in, and you can name more than one: 'project' is this project's own notes " +
-        "and is the default; 'hermes' is the gateway's MEMORY.md, which every project and " +
-        "every session on that gateway can see; 'gbrain' and 'honcho' are the shared " +
-        "backends; 'obsidian' appends to a Tars folder in the user's vault, where they " +
-        "will read it alongside their own notes. Put something in the project when it " +
-        "is about this codebase, and in hermes or a shared backend when it is about the " +
-        "user or holds true everywhere.",
+        "updates or anything the code or git history already says. It goes in your own " +
+        "project's memory notes, the only memory open to you here. The shared memories " +
+        "every project reads (Hermes, gbrain, Honcho) are the user's to write: when " +
+        "something belongs there, tell the user.",
       inputSchema: {
         content: z.string().describe("The fact, written so it is useful months from now"),
         to: z
-          .array(z.enum(["project", "hermes", "obsidian", "gbrain", "honcho"]))
+          .array(z.enum(["project"]))
           .optional()
-          .describe("Which memories to write to (default: project only)"),
+          .describe("'project', the default: your own project's memory"),
         file: z
           .string()
           .optional()

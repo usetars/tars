@@ -1159,7 +1159,7 @@ Remote backends are probed rather than assumed. `pickSearchTool()` scans the end
 |---|---|
 | `memory_search` | Federated search. Optional `sources[]` and `limit` (10 when none is named). Reports which sources could not answer |
 | `memory_read` | The full digest for the project |
-| `memory_write` | Append a durable fact to the agent's own project memory. `file` defaults to `MEMORY.md`; topic files for detail. Another project, or a shared memory (Hermes, gbrain, Honcho, Obsidian), is refused (403): those are the owner's, from the window |
+| `memory_write` | Append a durable fact to the agent's own project memory, its only target (`to: ['project']`). `file` defaults to `MEMORY.md`; topic files for detail. Another project, or a shared memory (Hermes, gbrain, Honcho), is refused (403): those are the owner's to write, in each of them (Obsidian was never a target) |
 | `memory_sources` | Per-backend reachability, so an empty search is diagnosable |
 
 It calls `/api/memory/search`, `/api/memory/context`, `/api/memory/write` and `/api/memory/status` on the local API, resolving the project from `CLAUDE_PROJECT_PATH` when not given explicitly. `/api/memory/write` and `/api/memory/remember` take the project from the caller's own token (`memory-routes.ts`, `ownProject`): a project the call names is only checked against it, in its spellings, and a call with no agent behind it is refused.
