@@ -23,6 +23,10 @@ function said(what: string, e: unknown): string {
  * A deletion Tars took at a start (deletionBy 'start'), said with what Tars knows of it and no more: under the upload
  * line after it, and under an owed deletion's line in the delete card.
  */
+/** The switch's words, the owner's of 17/12, word for word. */
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
+const SHARE_ON = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+
 const TAKEN_AT_START = 'Taken by Tars when it started: it found your consent still in its settings but not in the file that confirms it, and took that for a withdrawal it could not finish saving, so for a deletion, to be safe.';
 
 /**
@@ -230,12 +234,12 @@ export function UploadView() {
   const trainingNote = state?.trainingNote ?? answerTrainingNote;
   /** The switch can be turned on only where main would take it: an address, and no deletion owed. */
   const canTurnOn = !!address && !owed;
-  // The switch names all it turns on (the Audit's M1 on #896; the owner's answer of 11/12: training follows sharing),
-  // and, off, what it turns off (the agents' own requests to their endpoints, and a deletion, still go: the Audit's L1).
-  const line = on ? 'On. Sessions of the agents and projects you opt in go to your back-office, may be used to train models, and each endpoint is told the agent, session and install of every request.'
+  // The switch says all it does, in the owner's words of 17/12, word for word; training follows it in main, and the
+  // terms say that shared traces also train models (his decision of 17/12: one switch).
+  const line = on ? SHARE_ON
     : !address ? 'Off. Set the back-office address first.'
       : owed ? 'Off until the back-office confirms the deletion, or you give it up.'
-        : 'Off. No session goes to a back-office or trains a model, and no endpoint is told the agent, session or install of a request.';
+        : SHARE_OFF;
   const status = state && address && (on || state.sentSessions > 0 || state.deletionOwed) ? stateWord(state, settings?.uploadDeletedAt) : null;
   /** Nothing uploaded since the last deletion. */
   const sentSince = state ? nothingSentSince(state, settings?.uploadDeletedAt) : false;
@@ -254,7 +258,7 @@ export function UploadView() {
               <div className="flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <p className="text-[12.5px] text-foreground">Share traces</p>
-                  <p className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
+                  <p data-share-words className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
                 </div>
                 <Toggle label="Share traces" enabled={on} disabled={!settings || !state || switchBusy || (!on && !canTurnOn)} onChange={() => { void toggleShare(); }} />
               </div>

@@ -76,6 +76,7 @@ export const CHANGELOG: Release[] = [
       'An orchestrator on Codex, Antigravity, Qwen Code, Pi, Gemini, OpenCode, Grok or Amp now starts with its team in front of it, each agent with its id, role and CLI, as one on Claude Code already did: until now it was given no id but its own. delegate_task and send_message also take a teammate\'s exact name in the same project, an agent that is not found is answered with the team and its ids, and an agent can no longer hand a task to itself, which left it waiting on its own turn.',
       'On a Mac, Tars recognises Claude Code as its installer lays it out since 2.1.347. It read no version there, so it had stopped updating Claude Code, and its agents started without the part of Tars that reports their state and lets you answer their permission questions from the window.',
       'A task given to a Codex agent now shows its tokens and its cost, read from Codex\'s own session log: each task counts only what it used, a resumed session included, and the Usage page counts Codex tasks in its totals. A model whose price Tars does not know shows its tokens and an unknown cost, where it was priced at Claude Sonnet\'s rate.',
+      'Traces, Upload: Share traces now says in full what goes to Tars\'s traces server, who may read it, and what turning it off does. Your switch stays as it was. The terms of use and the privacy policy now say that shared traces are also used to train models, and that people and AI agents at Tars may read and replay them.',
     ],
   },
   {
