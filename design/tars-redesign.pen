@@ -36392,7 +36392,7 @@
                                       "fill": "$text-muted",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Any CLI. The agent that handed the task, else the orchestrator, allows or denies; your own answer wins.",
+                                      "content": "Claude Code, Qwen Code and Codex workers. The agent that handed the task, else the orchestrator, when it runs in bypass, allows or denies; your own answer wins.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
                                       "fontWeight": "normal"
@@ -1104481,7 +1104481,7 @@
                                       "fill": "$text-muted",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Any CLI. The agent that handed the task, else the orchestrator, allows or denies; your own answer wins.",
+                                      "content": "Claude Code, Qwen Code and Codex workers. The agent that handed the task, else the orchestrator, when it runs in bypass, allows or denies; your own answer wins.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
                                       "fontWeight": "normal"
