@@ -171,7 +171,7 @@ describe('a trace server that is not there yet', () => {
     await expectNotYet(uploader([]));
   });
 
-  it('1 and 2: a 404, the server's JSON or a placeholder's page, is « not yet », registration included', async () => {
+  it('1 and 2: a 404, the server\'s JSON or a placeholder\'s page, is « not yet », registration included', async () => {
     for (const answer of [{ status: 404, type: 'application/json', body: '{"error":"not_found"}' }, { status: 404, type: 'text/html', body: '<html>404 Not Found</html>' }]) {
       withdrawn = 0;
       settings.url = await answering(answer);

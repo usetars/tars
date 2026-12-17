@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as http from 'http';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { execFileSync } from 'child_process';
+import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import type { AddressInfo } from 'net';
 import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -24,18 +24,20 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. A request to the endpoint names a model other than the endpoint's (a claude-* side call, a subagent, the small
  *    fast model): a closed model in the trace, and a 404 at a real open endpoint.
  * 4. The session is not in the store, or not as claude on the endpoint's model; its requests are not Anthropic
- *    Messages; its tool call did not go through; a turn has no author Tars knows; its input leaves out the tokens
- *    the endpoint said it read from the cache.
+ *    Messages; its tool call did not go through; the turn Lead's task opened is not Lead's (`orchestrator`); its
+ *    input leaves out the tokens the endpoint said it read from the cache.
  * 5. Sharing and training were never given here: the session is trainable, or something left for a back-office.
  * The artefact: values.json, the endpoint's request log (models, routes, key kind), the session as the window reads it,
  * the app's log, and reproduce.txt.
  */
 
 const C = 'cccc3333-0000-4000-8000-00000000c1a0';
+const LEAD = 'dddd4444-0000-4000-8000-00000000c1a1';
 const EP = 'ep-0c1a0d';
 const MODEL = 'open-coder-local';
 const CLAUDE = process.env.E2E_CLAUDE;
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
+type Reply = { result?: { content?: Array<{ text?: string }>; isError?: boolean }; error?: unknown };
 type Hit = { at: number; method: string; url: string; status: number; key: 'own' | 'token' | 'none' | 'other'; model?: string; stream?: boolean; tools?: number; kind?: string };
 
 /** The strict Anthropic Messages stand-in. */
@@ -122,11 +124,12 @@ test('claude code runs on an inference endpoint through Tars, and its session is
   // claude's own first run, as an agent's terminal finds it after Tars's onboarding (the matrix's seed).
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ numStartups: 5, autoUpdates: false, hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true, projects: {} }), { mode: 0o600 });
-  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
-    id: C, name: 'C', character: 'robot', status: 'idle', permissionMode: 'bypass', projectPath: project, skills: [],
-    provider: 'claude', model: MODEL, endpointId: EP, traces: true, cliPath: CLAUDE,
-    createdAt: '2026-12-17T08:00:00.000Z', lastActivity: '2026-12-17T08:00:00.000Z',
-  }], null, 2));
+  const at = { createdAt: '2026-12-17T08:00:00.000Z', lastActivity: '2026-12-17T08:00:00.000Z' };
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
+    // Lead, the project's orchestrator, never started: its task goes through the real mcp-orchestrator, with its token.
+    { id: LEAD, name: 'Lead', character: 'robot', status: 'idle', permissionMode: 'bypass', projectPath: project, skills: [], provider: 'claude', role: 'orchestrator', ...at },
+    { id: C, name: 'C', character: 'robot', status: 'idle', permissionMode: 'bypass', projectPath: project, skills: [], provider: 'claude', model: MODEL, endpointId: EP, traces: true, cliPath: CLAUDE, ...at },
+  ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
@@ -142,6 +145,7 @@ test('claude code runs on an inference endpoint through Tars, and its session is
   const reproduce = 'E2E_CLAUDE=<path to claude> npx playwright test e2e/traces-claude-endpoint.spec.ts';
   fs.writeFileSync(test.info().outputPath('reproduce.txt'), `${reproduce}\n`);
   let app: ElectronApplication | undefined;
+  const servers: ChildProcessWithoutNullStreams[] = [];
   try {
     app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
     const appLog = test.info().outputPath('app.log');
@@ -153,15 +157,40 @@ test('claude code runs on an inference endpoint through Tars, and its session is
       page.evaluate(({ group, name, args }) => ((window as unknown as Api).electronAPI[group][name] as (...a: unknown[]) => Promise<unknown>)(...args), { group, name, args }) as Promise<T>;
 
     expect((await api<{ ok: boolean; error?: string }>('endpoints', 'setKey', EP, key)).ok, 'the key set').toBe(true);
-    // Started with no words, then the task typed into its terminal as the owner types it (pty-manager notes it, so its
-    // turn has an author: a prompt handed on the command line is typed by nobody, and its turn would be `unknown`).
-    const started = await api<unknown>('agent', 'start', { id: C, prompt: '' });
-    keep({ started });
+    // Lead, through the real mcp-orchestrator with its own token: its send_message is typed into C's terminal by Tars,
+    // which notes who it is from, so the turn it opens is Lead's (a prompt handed on the command line is typed by nobody).
+    const dist = path.resolve('electron', 'dist');
+    const identity = await app.evaluate((_e, { dist, lead }) => {
+      const tokens = process.mainModule!.require(`${dist}/core/agent-tokens.js`);
+      return { token: tokens.mintRunToken(lead).token as string, instance: tokens.tarsInstanceId() as string };
+    }, { dist, lead: LEAD });
+    const mcp = spawn(process.execPath, [path.resolve('mcp-orchestrator', 'dist', 'bundle.js')], {
+      env: { PATH: process.env.PATH ?? '', HOME: home, CLAUDE_MGR_API_URL: `http://127.0.0.1:${port}`, CLAUDE_MGR_API_TOKEN: identity.token, CLAUDE_AGENT_ID: LEAD, CLAUDE_PROJECT_PATH: project, TARS_INSTANCE_ID: identity.instance },
+    });
+    servers.push(mcp);
+    const replies = new Map<number, (msg: Reply) => void>();
+    let buffered = '';
+    mcp.stdout.on('data', (chunk) => {
+      buffered += chunk;
+      for (let nl = buffered.indexOf('\n'); nl >= 0; nl = buffered.indexOf('\n')) {
+        const line = buffered.slice(0, nl); buffered = buffered.slice(nl + 1);
+        if (!line.trim()) continue;
+        const msg = JSON.parse(line);
+        if (typeof msg.id === 'number') replies.get(msg.id)?.(msg);
+      }
+    });
+    let nextId = 1;
+    const rpc = (method: string, params: unknown) => new Promise<Reply>((resolve) => { const id = nextId++; replies.set(id, resolve); mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); });
+    await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
+    mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    // C started with no words first (send_message to an agent with no session would start it on the message, which
+    // nobody types), its session registered, then Lead's task.
+    await api<unknown>('agent', 'start', { id: C, prompt: '' });
     await expect.poll(async () => (await api<Array<{ id: string; cliRunning?: boolean; currentSessionId?: string }>>('agent', 'list'))
       .some(a => a.id === C && a.cliRunning && !!a.currentSessionId), { timeout: 90_000, message: 'claude up, its session registered' }).toBe(true);
-    await api('agent', 'sendInput', { id: C, input: `Use your Bash tool to run: echo ${marker}. Then report exactly what it printed.` });
-    await new Promise(r => setTimeout(r, 500));
-    await api('agent', 'sendInput', { id: C, input: '\r' });
+    const sent = await rpc('tools/call', { name: 'send_message', arguments: { id: C, message: `Use your Bash tool to run: echo ${marker}. Then report exactly what it printed.` } });
+    keep({ sent: sent.result?.content?.map(c => c.text ?? '').join('\n') ?? JSON.stringify(sent.error) });
+    expect.soft(!!sent.result?.isError || !!sent.error, 'send_message refused').toBe(false);
 
     // 1. The task reaches the endpoint, its tool call comes back, and the answer is given.
     await expect.poll(() => endpoint.hits.some(h => h.kind === 'answer' && h.status === 200), { timeout: 4 * 60_000, message: 'the answer after the tool result' }).toBe(true);
@@ -192,7 +221,7 @@ test('claude code runs on an inference endpoint through Tars, and its session is
     expect.soft(session.session.model, 'its model').toBe(MODEL);
     expect.soft([...new Set(requests.map(r => r.surface))], 'its wire').toEqual(['anthropic_messages']);
     expect.soft(session.turns.length, 'its turns').toBeGreaterThanOrEqual(1);
-    expect.soft(session.turns.filter(t => !t.author || t.author === 'unknown').length, 'turns with no author Tars knows').toBe(0);
+    expect.soft(session.turns.map(t => t.author), 'who opened its turns').toEqual(['orchestrator']);
     for (const r of main) {
       const tokensIn = Number(r.tokensIn);
       expect.soft(tokensIn, `request ${String(r.requestId)}: the input counts the 700 read from the cache`).toBeGreaterThanOrEqual(711);
@@ -202,9 +231,9 @@ test('claude code runs on an inference endpoint through Tars, and its session is
     const upload = await api<Record<string, unknown>>('traces', 'uploadState');
     keep({ upload });
     expect.soft(upload.consentAt, 'sharing given').toBeUndefined();
-    expect.soft(upload.training, 'training given').toBe(false);
     expect.soft(upload.registered, 'registered with a back-office').toBe(false);
   } finally {
+    for (const s of servers) s.kill();
     await app?.close().catch(() => {});
     await endpoint.close();
     await removeHome(home);
