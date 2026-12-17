@@ -34,7 +34,7 @@ export function registerLeadRoutes(app: RouteApp, _ctx: RouteContext): void {
     }
     const reason = typeof body.reason === 'string' ? body.reason : undefined;
     const taken = leadDecides(req.callerAgentId, req.params.id, body.decision, body.fingerprint, reason);
-    if (taken.ok) sendJson({ success: true });
+    if (taken.ok) sendJson(taken.note ? { success: true, note: taken.note } : { success: true });
     else sendJson({ error: taken.error, code: taken.code }, taken.status);
   });
 }

@@ -1103,7 +1103,7 @@ app.whenReady().then(async () => {
     tellDropped: (agentId, count) => {
       const agent = agents.get(agentId);
       sendNotification(`${agent?.name || agentId}: ${count} key${count === 1 ? '' : 's'} not sent`,
-        'The keys you typed while the lead\'s answer was being typed were not sent: the dialog was answered.', agentId, appSettings);
+        'The keys you typed while an answer was being typed into its dialog were not sent: the dialog was answered.', agentId, appSettings);
     },
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days

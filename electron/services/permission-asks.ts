@@ -267,8 +267,9 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     });
     if (entry.answerVia !== 'typed') write();
     else if (!entry.deliver) write({ delivered: 'not-delivered', why: 'nothing could type it' });
-    // The delay types nothing into a CLI's dialog (the owner's order of 17/12 evening): the question stays at the terminal.
-    else if (who.kind === 'delay') write({ delivered: 'not-delivered', why: 'the delay types nothing: the question waits for the person at the terminal' });
+    // The delay types nothing into a CLI's dialog (the owner's order of 17/12 evening): the question stays at the
+    // terminal, the person's, and nothing was decided, so nothing is written as decided (the Audit's L8 on #926).
+    else if (who.kind === 'delay') { /* nothing decided */ }
     // Written once the keys are typed, or once Tars knows it typed nothing.
     else {
       Promise.resolve().then(() => entry.deliver!(decision)).then(write, (err) => write({ delivered: 'not-delivered', why: String(err) }));
@@ -491,7 +492,7 @@ const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
  */
 export function leadDecides(
   callerId: string | undefined, workerId: string, decision: unknown, fingerprint: unknown, reason?: unknown,
-): { ok: true } | { ok: false; code: LeadRefusal; status: number; error: string } {
+): { ok: true; note?: string } | { ok: false; code: LeadRefusal; status: number; error: string } {
   const refuse = (code: LeadRefusal) => ({ ok: false as const, code, ...LEAD_REFUSALS[code] });
   const said: 'allow' | 'deny' | undefined = decision === 'allow' ? 'allow' : decision === 'deny' ? 'deny' : undefined;
   if (!said) return refuse('not-a-decision');
@@ -507,9 +508,15 @@ export function leadDecides(
   running(worker);
   const name = lead.name || lead.id;
   const text = reasonFor(said, `Your lead "${name}"`, typeof reason === 'string' ? reason : undefined);
+  // A no typed at codex's dialog is "No, and tell Codex what to do differently": the turn ends there, and the lead's
+  // reason never reaches the worker. The lead is told, and what to do (the Audit's M4 on #926).
+  const typedNo = said === 'deny' && entry.answerVia === 'typed';
   close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the lead ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
-  return { ok: true };
+  return typedNo ? { ok: true, note: CODEX_NO_NOTE } : { ok: true };
 }
+
+/** What a lead is told after its no to a codex worker (the Audit's M4 on #926). */
+export const CODEX_NO_NOTE = 'Codex stopped its turn: your reason did not reach it. Send it what to do instead with send_message.';
 
 /** The person takes a question back from the lead (agent:keepPermission): the lead can no longer answer it. */
 export function keepPermission(agentId: string, fingerprint: unknown): { success: boolean; error?: string } {
