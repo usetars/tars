@@ -1,6 +1,6 @@
 # Tars Privacy Policy
 
-Last updated: 2026-10-28.
+Last updated: 2026-12-17.
 
 This policy covers two things: the Tars desktop app, and the website that offers it for download.
 
@@ -68,6 +68,7 @@ Nothing below happens unless you set it up, except where a sentence says otherwi
   - memory searches, and the memory notes your agents write there;
   - if you turn on Telegram through Hermes, the messages Tars sends you on Telegram and your replies to them (see Telegram above).
 - **Memory services** (Honcho, gbrain), if you enable them. Memory notes and searches go to the address you enter.
+- **Shared traces**, if you turn on Share traces in Traces, Upload: the sessions that switch names go to Tars's traces server (traces.tars.cloud). People and AI agents at Tars may read and replay shared traces to measure and improve agents, and shared traces are also used to train models.
 - **Google Workspace**, if you set up the `gws` tool from Settings. Your agents can then use Gmail, Drive, Calendar, Sheets and Docs through Google, under your authorization.
 - **Jira**, if you enter your details. Tars only checks the connection against your Jira site.
 - **Claude in Chrome**, if you turn it on. Claude Code can then drive your Chrome browser.
