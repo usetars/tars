@@ -41,7 +41,7 @@ export interface ClaudeStats {
    * than the truth, and the page has to say so.
    */
   unreadable?: number;
-  /** The models whose replies have no known price (#929): counted at nothing in the figures, shown as unknown. */
+  /** The models whose replies have no known price (PR 929): counted at nothing in the figures, shown as unknown. */
   unpricedModels?: string[];
   dailyActivity: Array<{
     date: string;

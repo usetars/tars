@@ -172,7 +172,7 @@ export interface UsageRow {
   cost: number;
   /** Replies, which only the transcripts count. */
   messages: number;
-  /** Some of its tokens have no known price (#929: a ledger row's costKnown false, a model of unpricedModels): its
+  /** Some of its tokens have no known price (PR 929: a ledger row's costKnown false, a model of unpricedModels): its
    *  cost is only the priced part. Absent when all is priced. */
   unpriced?: true;
 }
@@ -252,7 +252,7 @@ function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Rec
       cacheWrite: turn.cachedWriteTokens,
       cost: turn.costUSD,
       messages: 0,
-      // A row from before #929 carries no costKnown: priced, as it was read then.
+      // A row from before PR 929 carries no costKnown: priced, as it was read then.
       ...(turn.costKnown === false ? { unpriced: true as const } : {}),
     });
   }
