@@ -39331,6 +39331,125 @@
                             },
                             {
                               "type": "frame",
+                              "id": "KLnfS",
+                              "name": "row Obsidian",
+                              "width": "fill_container",
+                              "stroke": "$border",
+                              "strokeWidth": {
+                                "bottom": 1
+                              },
+                              "gap": 16,
+                              "padding": [
+                                11,
+                                0
+                              ],
+                              "justifyContent": "space_between",
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "xUIjo",
+                                  "name": "l",
+                                  "width": 560,
+                                  "layout": "vertical",
+                                  "gap": 2,
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "RTocz",
+                                      "name": "n",
+                                      "fill": "$text-primary",
+                                      "content": "Obsidian",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "USMVM",
+                                      "name": "h",
+                                      "fill": "$text-muted",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Read your vault as a memory. Agents read it; they do not write into it.",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "TVctP",
+                                  "name": "g",
+                                  "gap": 8,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "oeE3L",
+                                      "name": "input",
+                                      "width": 300,
+                                      "height": 32,
+                                      "fill": "$surface-raised",
+                                      "stroke": "$border",
+                                      "strokeWidth": 1,
+                                      "gap": 8,
+                                      "padding": [
+                                        7,
+                                        10
+                                      ],
+                                      "justifyContent": "space_between",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "tCAnh",
+                                          "name": "v",
+                                          "fill": "$text-primary",
+                                          "content": "/Users/you/Documents/MyVault",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 11.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "wOU04",
+                                      "name": "b browse",
+                                      "height": 32,
+                                      "stroke": "$border",
+                                      "strokeWidth": 1,
+                                      "padding": [
+                                        6,
+                                        11
+                                      ],
+                                      "justifyContent": "center",
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "text",
+                                          "id": "O7TDLG",
+                                          "name": "l",
+                                          "fill": "$text-muted",
+                                          "content": "Browse",
+                                          "lineHeight": 1.4,
+                                          "fontFamily": "$font-mono",
+                                          "fontSize": 11,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "frame",
                               "id": "AKBJg",
                               "name": "row Honcho",
                               "width": "fill_container",
@@ -854404,7 +854523,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -856738,7 +856857,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -862744,7 +862863,7 @@
                           "fill": "$text-secondary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                          "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 11,
@@ -862825,7 +862944,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 860,
-                      "content": "Their providers' terms may forbid training on their outputs. Tars records what you allow; what you do with it is yours to check.",
+                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it. Tars records what you allow; what you do with it is yours to check.",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-ui",
                       "fontSize": 12,
@@ -862896,7 +863015,7 @@
                           "fill": "$text-secondary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                          "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 11,
@@ -868810,7 +868929,7 @@
                           "fill": "$text-secondary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                          "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 11,
@@ -868891,7 +869010,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 860,
-                      "content": "Their providers' terms may forbid training on their outputs. Tars records what you allow; what you do with it is yours to check.",
+                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it. Tars records what you allow; what you do with it is yours to check.",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-ui",
                       "fontSize": 12,
@@ -868962,7 +869081,7 @@
                           "fill": "$text-secondary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                          "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 11,
@@ -915178,7 +915297,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 1080,
-                      "content": "Their providers' terms may forbid training on their outputs. A pair on this list now records them too.",
+                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it. A pair on this list now records them too.",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-ui",
                       "fontSize": 12,
@@ -917934,7 +918053,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": 1080,
-                      "content": "Their providers' terms may forbid training on their outputs. A pair on this list now records them too.",
+                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it. A pair on this list now records them too.",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-ui",
                       "fontSize": 12,
@@ -953836,7 +953955,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -956374,7 +956493,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Their providers' terms may forbid training on their outputs: read them before you turn this off.",
+                                      "content": "Claude, GPT, o-series, Gemini and Grok models, and a router's own choice, are left out of traces by default: their providers' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
