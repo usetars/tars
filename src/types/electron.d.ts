@@ -636,7 +636,7 @@ export type AgentProvider =
   | 'codex'
   | 'gemini'
   | 'grok'
-  /** Kilo CLI, the binary `kilo` (2.1.0), a fork of OpenCode. */
+  /** Kilo CLI, the binary `kilo` (2.1.1), a fork of OpenCode. */
   | 'kilo'
   | 'opencode'
   | 'pi'

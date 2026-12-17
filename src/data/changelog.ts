@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-17',
+    updates: [
+      'Agents can run on Kilo CLI (kilo), on its own provider or on an inference endpoint of yours. Tars writes nothing into kilo\'s own settings, keeps every kilo agent off a kilo daemon and off Kilo\'s cloud, and in normal mode a kilo agent asks before it writes a file or runs a command.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
@@ -21,7 +29,6 @@ export const CHANGELOG: Release[] = [
       'Qwen Code agents no longer send usage statistics, which told its maker the name of the model. Only the settings Tars gives them change, never your own.',
       'Agents are told to keep in their memory what will help later sessions, and to delete a note as soon as it becomes wrong, instead of saving every correction as a standing rule.',
       'Agents can run on Google\'s Antigravity CLI (agy). Sign in with your Google account in the agent\'s terminal the first time: Tars types nothing there while agy shows its sign-in. Tars reads a task\'s report, the tokens it used and their cost from agy\'s own transcript, and puts an agy agent to sleep after 30 minutes at rest and wakes it on its own conversation, as it does the others.',
-      'Agents can run on Kilo CLI (kilo), on its own provider or on an inference endpoint of yours. Tars writes nothing into kilo\'s own settings, keeps every kilo agent off a kilo daemon and off Kilo\'s cloud, and in normal mode a kilo agent asks before it writes a file or runs a command.',
       'Tars no longer offers Gemini CLI for a new agent: since 18 June 2026 Google no longer serves it to free, AI Pro and AI Ultra accounts, and points to the Antigravity CLI, which Tars offers. An agent you already have on Gemini CLI stays as it is and starts as before: it still works with a paid Gemini key or a company licence. Settings lists Gemini CLI only while one of your agents is on it or a key is saved for it, so you can still clear that key.',
       'An Antigravity agent that asks before creating a file or running a command now shows as waiting, with the file or the command it asks about, as the others do. Answer it in the agent\'s terminal. It used to look as if it were still working.',
       'The role you write for an agent now reaches it on every CLI. An agent that leads no team and runs on Codex, Qwen Code, Antigravity, Pi, Gemini, OpenCode, Grok or Amp started without it, also after you moved it there from Claude Code.',

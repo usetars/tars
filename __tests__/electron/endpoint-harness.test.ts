@@ -92,7 +92,7 @@ describe('endpoint launches', () => {
     expect(endpointLaunchFor('codex', { proxyBase: BASE, model: 'org/Model-1.5:fp8_x' })).not.toBeNull();
   });
 
-  it('7: only the five harnesses (kilo since 2.1.0)', () => {
+  it('7: only the five harnesses (kilo since 2.1.1)', () => {
     for (const h of ['claude', 'gemini', 'custom-openai', 'grok']) {
       expect(endpointLaunchFor(h, { proxyBase: BASE, model: 'GLM' }), h).toBeNull();
     }

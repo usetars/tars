@@ -41,7 +41,7 @@ const providers: Record<string, CLIProvider> = {
   codex: new CodexProvider(),
   gemini: new GeminiProvider(),
   grok: new GrokProvider(),
-  // Kilo CLI, a fork of OpenCode (2.1.0).
+  // Kilo CLI, a fork of OpenCode (2.1.1).
   kilo: new KiloProvider(),
   opencode: new OpenCodeProvider(),
   pi: new PiProvider(),

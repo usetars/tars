@@ -155,7 +155,7 @@ Next.js 16.4 App Router, static-exported (`ELECTRON_BUILD=1 next build` with `sr
 | `grok` | Grok CLI | `grok` | `~/.grok` | native |
 | `opencode` | OpenCode | `opencode` | `~/.opencode` | native |
 | `pi` | Pi Terminal | `pi` | `~/.pi` | native |
-| `kilo` | Kilo CLI | `kilo` | `~/.config/kilo`, never written by Tars | native, or Tars's inference endpoint (2.1.0, below) |
+| `kilo` | Kilo CLI | `kilo` | `~/.config/kilo`, never written by Tars | native, or Tars's inference endpoint (2.1.1, below) |
 | `amp` | Amp | `amp` | `~/.config/amp` | native |
 | `qwen-code` | Qwen Code | `qwen` | `~/.qwen` | native, on the models of the user's own `~/.qwen/settings.json` (2.0.4, below) |
 | `openrouter` | OpenRouter | `claude` | `~/.claude` | `https://openrouter.ai/api` |
@@ -180,7 +180,7 @@ Plus `local`: the `claude` binary pointed at a running Tasmania server (`ANTHROP
 
 | Capability | Value per provider |
 |---|---|
-| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code`, `antigravity` and `kilo` (Tars's plugin, 2.1.0); `false` for `codex`, `grok`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
+| Native hooks | `true` for `claude` and all thirteen claude-binary providers (they share `~/.claude/settings.json`), `gemini`, `qwen-code`, `antigravity` and `kilo` (Tars's plugin, 2.1.1); `false` for `codex`, `grok`, `opencode`, `pi` and `amp`. codex's and pi's turns are read from their own session log instead (`turnsReported`, below) |
 | MCP strategy | `flag` (`--mcp-config`) for the claude-binary family; `config-file` for `codex`, `gemini`, `grok`, `opencode`, `pi`, `antigravity` (`~/.gemini/config/mcp_config.json`), and `kilo`, whose servers go to each terminal in `KILO_CONFIG_CONTENT` from Tars's own record |
 | Skills | `true` everywhere except `pi`, which has packages rather than skills |
 | Skill directories | claude family: `~/.claude/skills` + `~/.agents/skills`; `gemini`: `~/.gemini/skills`; `grok`: `~/.grok/skills` + `~/.agents/skills`; `codex`, `opencode`: `~/.agents/skills`; `pi`: `~/.pi/packages` |
@@ -220,7 +220,7 @@ The CLI `qwen` (a Gemini CLI fork) as a CLI of Tars's, measured with qwen 0.25.2
 - **Answer, tokens, cost**: from `~/.qwen/projects/<cwd, every character that is not a letter or a digit a dash, lower-cased on win32>/chats/<session>.jsonl`: the final message is the last assistant record's text parts, its thinking (`thought`) left out; tokens from each record's `usageMetadata` (input is the prompt less its cached part, output the candidates and the thoughts), priced from the catalogue by the model id.
 - **Updates**: its standalone install (`~/.local/lib/qwen-code`, a manifest named `@qwen-code/qwen-code`) by its own `qwen update`, once for the fleet, never while a session runs its node, judged by the manifest's version after; an npm install as amp's. Not while the user's `general.enableAutoUpdate` is false.
 
-### Kilo CLI (2.1.0): `providers/kilo-provider.ts`, `hooks/kilo/`
+### Kilo CLI (2.1.1): `providers/kilo-provider.ts`, `hooks/kilo/`
 
 Kilo CLI 7.9.0 (`@kilocode/cli`, the binary `kilo`), a fork of OpenCode, read in the JavaScript its binary embeds and
 measured without a model on 17/12 (BAC-906). Its curl installer puts it in `~/.kilo/bin`, which an app's PATH does not
@@ -289,7 +289,7 @@ token as its key. Measured on 19/11 against a stand-in endpoint, a tool call eac
   `OPENAI_API_KEY`.
 - **pi 1.5.2:** one provider of Tars's in its `models.json`, named with `--provider`.
 - **opencode 1.19.6:** an inline provider in `OPENCODE_CONFIG_CONTENT`, and `--model tars-endpoint/<model>`.
-- **kilo 7.9.0 (2.1.0):** the same provider in `KILO_CONFIG_CONTENT` (kilo, a fork of opencode, reads no `OPENCODE_`
+- **kilo 7.9.0 (2.1.1):** the same provider in `KILO_CONFIG_CONTENT` (kilo, a fork of opencode, reads no `OPENCODE_`
   variable), merged with the agent's own configuration there, and `--model tars-endpoint/<model>`. Its tool calls on
   the proxy are measured in the matrix (BAC-906).
 

@@ -194,7 +194,7 @@ describe('the ids the CLIs actually send', () => {
 });
 
 /**
- * Kilo CLI (kilo 7.9.0, a fork of OpenCode, 2.1.0) names a session `ses_` and 26 letters or digits (its identifier
+ * Kilo CLI (kilo 7.9.0, a fork of OpenCode, 2.1.1) names a session `ses_` and 26 letters or digits (its identifier
  * module: prefix `ses`, length 26, read in its bundle on 17/12). Its plugin sends the id as kilo gave it, and Tars
  * hands it back to `kilo -s <id>`, so the same strictness holds:
  *  8. Kilo's own id is refused, and a kilo agent never registers a session.

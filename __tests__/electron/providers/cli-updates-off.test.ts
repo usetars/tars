@@ -30,7 +30,7 @@ import * as path from 'node:path';
  *                                                          measured on 1.5.27: "true" stops it, "1" does not.
  *                                                          Undocumented. No config key or flag in the strings
  *   kilo      KILO_DISABLE_AUTOUPDATE=1                    kilo 7.9.0, its bundle (a fork of opencode): "1" or
- *                                                          "true", any case (2.1.0, read on 17/12)
+ *                                                          "true", any case (2.1.1, read on 17/12)
  *
  * How it fails, written before the code:
  *  1. A CLI Tars starts keeps its updater on: nothing in its environment turns it off (gemini, opencode, pi and grok

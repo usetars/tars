@@ -1,4 +1,4 @@
-// Tars's plugin for Kilo CLI, its core (2.1.0). Kilo (7.9.0, a fork of OpenCode) has no hooks: a plugin it loads gets
+// Tars's plugin for Kilo CLI, its core (2.1.1). Kilo (7.9.0, a fork of OpenCode) has no hooks: a plugin it loads gets
 // every event of its bus and a client of its own API (read in its bundle on 17/12). This turns the events of the
 // agent's own session into the posts Tars's hooks make (/api/hooks/*), and answers kilo's permission questions with
 // Tars's decision, through kilo's API: nothing is typed into its terminal. tars-kilo.js is the plugin kilo loads; it
