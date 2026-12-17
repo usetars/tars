@@ -373,10 +373,12 @@ export function teamSection(agent: AgentStatus): string {
   const isOrchestrator = hasOrchestratorPowers(agent);
   // A chat's runner is a conversation with the orchestrator, not a teammate
   // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
+  // A worker's list says who its teammates are, not what to hand them: their branches and skills are what a lead
+  // delegates by, and a worker's prompt is a Windows command line too (BAC-906, line 5: 32,766 characters at most).
   const teammates = teamOf(agent, agents)
     .map(a => `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
-              (a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
-              (a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
+              (isOrchestrator && a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
+              (isOrchestrator && a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
   const lines: string[] = [];
   lines.push(...roleLines(agent));
   lines.push(`## Your team (project ${agent.projectPath})`);
