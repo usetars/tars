@@ -270,6 +270,8 @@ describe('GrokProvider', () => {
  * 13. Agents share one background service, started with the first one's environment, and run their hooks and MCP
  *     servers with another agent's identity: one service per window (`features.shared_daemon` false, through the
  *     GROK_CONFIG overlay), the user's own GROK_CONFIG kept.
+ * 14. grok's own cross-session memory is on for an agent because the user's config turns it on: an agent keeps Tars's
+ *     memory only, as Qwen Code's own is off (row 8). `--no-memory` on every launch.
  */
 describe('2.1.0: hooks, the session Tars starts, questions, one service per window', () => {
   const SESSION = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
@@ -334,6 +336,17 @@ describe('2.1.0: hooks, the session Tars starts, questions, one service per wind
 
     const another = provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', agentId: 'g2' });
     expect(/-s '([^']+)'/.exec(another)?.[1]).not.toBe(chosen);
+  });
+
+  it('turns grok\'s own memory off for the agent\'s run, whatever the user\'s config says (14)', async () => {
+    // Tars's memory only (Tars-Backend-5, row 8 of BAC-906), as for Qwen Code: a user's own [memory] enabled would turn
+    // grok's back on for every agent. `--no-memory`: "Disable cross-session memory for this process" (grok 2.0.21 --help).
+    const provider = await getProvider();
+    for (const permissionMode of ['normal', 'plan', 'auto', 'bypass'] as const) {
+      expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: 'x', permissionMode })).toContain(' --no-memory');
+    }
+    expect(provider.buildInteractiveCommand({ binaryPath: 'grok', prompt: '', resumeSessionId: '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a' })).toContain(' --no-memory');
+    expect(provider.getPtyEnvVars('g1', '/work/p', []).GROK_MEMORY).toBeUndefined();
   });
 
   it('turns the question card off (12) and gives each window its own service, the user\'s overlay kept (13)', async () => {
