@@ -297,11 +297,16 @@ export const PARAMS_MAX_BYTES = 16 * 1024;
 
 /**
  * The keys of a request body that never go in its params: its history, system prompt, instructions and tools, which go
- * apart (its messages, its toolsHash), and the identifiers of a device, an account or a person, which the masking does
- * not know: Claude Code's `metadata` (its `user_id` holds the device's id and the Claude account's), codex's
- * `client_metadata` (its session and turn), a client's `user` and `safety_identifier` (the person it acts for).
+ * apart (its messages, its toolsHash), and the identifiers of a device, an account, a person or a conversation, which
+ * the masking does not know: Claude Code's `metadata` (its `user_id` holds the device's id and the Claude account's),
+ * codex's `client_metadata` (its session and turn) and `prompt_cache_key` (its conversation id, the name of its session
+ * file on this computer), a client's `user` and `safety_identifier` (the person it acts for), and the ids of a
+ * conversation or a response the endpoint keeps (`conversation`, `previous_response_id`; the Audit's M1 on #946).
  */
-const PARAMS_LEFT_OUT = new Set(['input', 'instructions', 'messages', 'system', 'tools', 'metadata', 'client_metadata', 'user', 'safety_identifier']);
+const PARAMS_LEFT_OUT = new Set([
+  'input', 'instructions', 'messages', 'system', 'tools',
+  'metadata', 'client_metadata', 'user', 'safety_identifier', 'prompt_cache_key', 'previous_response_id', 'conversation',
+]);
 
 /**
  * A request's params as they go up: its body's other keys, scrubbed, or none when their scrubbed JSON is over
