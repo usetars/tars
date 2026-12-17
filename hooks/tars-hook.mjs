@@ -370,9 +370,9 @@ async function qwenPermission(input) {
   });
   let answer = {};
   if (agentId) {
-    // At most 200 asks of 30 s: past the owner's longest delay (60 minutes), which the route refuses at.
-    for (let i = 0; i < 200; i++) {
-      try { answer = JSON.parse(await postJson(`${apiUrl()}/api/hooks/permission`, token(), ask, 30000) || '{}'); } catch { answer = {}; }
+    // At most 172 asks of 21 s, inside the 61 minutes Qwen Code gives this hook (qwen-permission.sh says why).
+    for (let i = 0; i < 172; i++) {
+      try { answer = JSON.parse(await postJson(`${apiUrl()}/api/hooks/permission`, token(), ask, 21000) || '{}'); } catch { answer = {}; }
       if (answer.decision !== 'pending') break;
     }
   }

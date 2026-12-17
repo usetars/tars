@@ -26,9 +26,11 @@ ASK=$(printf '%s' "$INPUT" | jq -c --arg agent "$AGENT_ID" '
 DECISION=""
 ANSWER=""
 if [ -n "$ASK" ] && [ -n "$AGENT_ID" ]; then
-  # At most 200 asks of 30 s: past the owner's longest delay (60 minutes), which the route refuses at.
-  for _ in $(seq 1 200); do
-    ANSWER=$(printf '%s' "$ASK" | curl -s --max-time 30 -X POST "$API_URL/api/hooks/permission" -H @<(tars_auth) \
+  # The route answers `pending` every 20 s: at most 172 asks of 21 s each, 60.2 minutes at worst and about 57 in fact,
+  # inside the 61 minutes Qwen Code gives this hook (qwen-code.ts). A delay the owner set past 57 minutes ends here
+  # first: Qwen Code's own dialog then shows, as before 2.1.0.
+  for _ in $(seq 1 172); do
+    ANSWER=$(printf '%s' "$ASK" | curl -s --max-time 21 -X POST "$API_URL/api/hooks/permission" -H @<(tars_auth) \
       -H "Content-Type: application/json" --data-binary @- 2>/dev/null)
     DECISION=$(printf '%s' "$ANSWER" | jq -r '.decision // empty' 2>/dev/null)
     [ "$DECISION" = "pending" ] || break

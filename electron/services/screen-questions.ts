@@ -139,6 +139,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
     held.set(agent.id, block);
     const title = codexDialogOnScreen(pty) ?? 'codex asks';
+    console.log(`[screen-questions] ${agent.id}: codex's dialog held for its lead or the person: ${oneLine(title)}`);
     const cut = codexDialogCut(pty);
     deps.hold(agent, {
       tool: 'codex',
