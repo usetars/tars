@@ -27,6 +27,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    Messages; its tool call did not go through; the turn Lead's task opened is not Lead's (`orchestrator`); its
  *    input leaves out the tokens the endpoint said it read from the cache.
  * 5. Sharing and training were never given here: the session is trainable, or something left for a back-office.
+ * 6. (HQ's measure of the Audit's M2 on #932, before its fix.) Claude Code adds to a session's first message the
+ *    signed-in account's address (`userEmail`) and the git user (`Git user:`): the batch an upload would send carries
+ *    the account's address, or the project's git user.name or user.email. The local store keeps a request as it came,
+ *    so what the first stored request carries is recorded, as the measure, not asserted.
  * The artefact: values.json, the endpoint's request log (models, routes, key kind), the session as the window reads it,
  * the app's log, and reproduce.txt.
  */
@@ -117,13 +121,17 @@ test('claude code runs on an inference endpoint through Tars, and its session is
   const dir = path.join(home, '.tars');
   for (const d of [project, dir, path.join(home, '.claude')]) fs.mkdirSync(d, { recursive: true });
   execFileSync('git', ['init', '-q', project]);
+  // 6. The probe values: a Claude account address, a git user name and e-mail, each found nowhere else.
+  const probe = { email: `probe.${randomBytes(3).toString('hex')}@account-probe.example`, name: `Probe ${randomBytes(2).toString('hex')} Quillfeather`, gitEmail: `git.${randomBytes(3).toString('hex')}@lan` };
+  execFileSync('git', ['-C', project, 'config', 'user.name', probe.name]);
+  execFileSync('git', ['-C', project, 'config', 'user.email', probe.gitEmail]);
   const key = `e2e-endpoint-key-${randomBytes(6).toString('hex')}`;
   const marker = `MARK-${randomBytes(4).toString('hex')}`;
   const endpoint = await messagesEndpoint(key, marker);
 
   // claude's own first run, as an agent's terminal finds it after Tars's onboarding (the matrix's seed).
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
-  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ numStartups: 5, autoUpdates: false, hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true, projects: {} }), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ numStartups: 5, autoUpdates: false, hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true, projects: {}, oauthAccount: { emailAddress: probe.email } }), { mode: 0o600 });
   const at = { createdAt: '2026-12-17T08:00:00.000Z', lastActivity: '2026-12-17T08:00:00.000Z' };
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
     // Lead, the project's orchestrator, never started: its task goes through the real mcp-orchestrator, with its token.
@@ -226,6 +234,21 @@ test('claude code runs on an inference endpoint through Tars, and its session is
       const tokensIn = Number(r.tokensIn);
       expect.soft(tokensIn, `request ${String(r.requestId)}: the input counts the 700 read from the cache`).toBeGreaterThanOrEqual(711);
     }
+    // 6. The first stored request as it came (the measure), and the batch an upload would send (none of the three).
+    const traceId = list.sessions[0]!.traceId;
+    const seen = await app.evaluate(async (_e, { dist, traceId }) => {
+      const rt = process.mainModule!.require(`${dist}/services/traces-runtime.js`);
+      const store = rt.traceStore();
+      const first = store.session(traceId)?.turns?.[0]?.requests?.[0];
+      const raw = first ? store.requestMessages(first.requestId)?.raw : undefined;
+      const preview = await rt.previewUpload(traceId);
+      return { stored: JSON.stringify(raw ?? null), sent: JSON.stringify(preview ?? null) };
+    }, { dist, traceId });
+    const carries = (text: string) => ({ email: text.includes(probe.email), name: text.includes(probe.name), gitEmail: text.includes(probe.gitEmail) });
+    keep({ probe, firstStoredCarries: carries(seen.stored), sentCarries: carries(seen.sent), previewMade: seen.sent !== 'null' });
+    expect.soft(seen.sent, 'an upload preview of the session').not.toBe('null');
+    expect.soft(carries(seen.sent), 'what an upload would send').toEqual({ email: false, name: false, gitEmail: false });
+
     // 5. Nothing given, nothing trainable, nothing sent.
     expect.soft(session.session.consent, 'its consent').toEqual({ training: false });
     const upload = await api<Record<string, unknown>>('traces', 'uploadState');
