@@ -1106270,7 +1106270,7 @@
                   "type": "text",
                   "id": "MfcS8",
                   "fill": "$status-waiting",
-                  "content": "No trace server answers at this address yet (404 not found). Tars keeps the sessions and tries again later. · next try 16:42",
+                  "content": "The trace address cannot be reached (404 not found). Tars keeps the sessions and tries again later. · next try 16:42",
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
                   "fontWeight": "normal"
@@ -1106428,7 +1106428,7 @@
                   "type": "text",
                   "id": "JdtHj",
                   "fill": "$status-waiting",
-                  "content": "No trace server answers at this address yet (404 not found). Tars keeps the sessions and tries again later. · next try 16:42",
+                  "content": "The trace address cannot be reached (404 not found). Tars keeps the sessions and tries again later. · next try 16:42",
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
                   "fontWeight": "normal"
