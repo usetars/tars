@@ -184,7 +184,7 @@ function ingest(traceId: string, at: number, text: string) {
   const body = (v: unknown) => Buffer.from(JSON.stringify(v));
   store.ingest({
     traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt: at, endedAt: at + 100, status: 200, contentType: 'application/json',
-    requestBody: body({ model: 'open-coder-1', messages: [{ role: 'user', content: text }] }),
+    requestBody: body({ model: 'open-coder-1', messages: [{ role: 'system', content: 'You work in the project' }, { role: 'user', content: text }], tools: [{ type: 'function', function: { name: 'bash' } }] }),
     responseBody: body({ choices: [{ message: { role: 'assistant', content: `done with ${traceId}` }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }),
     attempts: 1, heldMs: 0,
   });
