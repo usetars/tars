@@ -27,7 +27,6 @@ import { startRelayRouting } from './services/hermes-relay-routing';
 import { reportsOn } from './services/event-reports';
 import { app, dialog, ipcMain, Notification, powerMonitor, powerSaveBlocker } from 'electron';
 import { applyAppMenu } from './core/devtools-policy';
-import { endPermissionAsks } from './services/permission-asks';
 import { stopSharedMcp } from './services/mcp-shared';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -194,7 +193,8 @@ import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './
 import { approvalsAsHeld } from './services/endpoint-approvals';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
-import { setPermissionNotices } from './services/permission-asks';
+import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
+import { startScreenQuestions } from './services/screen-questions';
 import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
@@ -1072,6 +1072,29 @@ app.whenReady().then(async () => {
       scheduleTick();
       emitAgentStatus(agentId);
     },
+  });
+  // A codex worker's approval, held whole for its lead and the person, and answered by the key of the choice decided,
+  // the screen read again first (services/screen-questions.ts, BAC-906).
+  const askChanged = (changed: AgentStatus) => {
+    saveAgents();
+    handleStatusChangeNotificationWrapper(changed, changed.status);
+    emitAgentStatus(changed.id);
+    broadcastToAllWindows('agent:status', {
+      agentId: changed.id, status: changed.status, waitingReason: changed.waitingReason, permissionAsk: changed.permissionAsk ?? null,
+    });
+    scheduleTick();
+  };
+  startScreenQuestions({
+    agents: () => agents.values(),
+    ptyOf: (agentId) => {
+      const agent = agents.get(agentId);
+      return agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+    },
+    hold: (worker, question, opts) => {
+      const agent = agents.get(worker.id);
+      if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
+    },
+    drop: (agentId) => dropPermissionAsks(agentId),
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days
   // and 20 GB in all (services/agent-tmp.ts). A development run may bring the

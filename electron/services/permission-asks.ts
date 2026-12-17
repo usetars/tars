@@ -196,7 +196,7 @@ export type HoldOptions = {
   /** For a typed answer: the dialog whole, as the screen shows it. */
   screen?: string;
   /** For a typed answer: types the CLI's own choice for this decision, the screen read again first. */
-  deliver?: (decision: 'allow' | 'deny') => TypedDelivery;
+  deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
 };
 
 /** What Tars tells besides the window: the lead, of a question now its to answer, and lead and person at the delay. */
@@ -227,7 +227,7 @@ type Held = {
   withheld: boolean;
   cli: string;
   answerVia: 'hook' | 'typed';
-  deliver?: (decision: 'allow' | 'deny') => TypedDelivery;
+  deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
   /** The person took it back: no lead answers it. */
   keptByPerson: boolean;
 };
@@ -255,16 +255,20 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
   if (held.get(entry.agentId) === entry) held.delete(entry.agentId);
   // A decision, whoever made it, goes to the register; a typed one is typed first, the screen read again.
   if (who && answer.decision !== 'ask') {
-    const typed = entry.answerVia === 'typed'
-      ? (entry.deliver?.(answer.decision) ?? { delivered: 'not-delivered' as const, why: 'nothing could type it' })
-      : undefined;
-    recordDecision({
+    const decision = answer.decision;
+    const write = (typed?: TypedDelivery) => recordDecision({
       agentId: entry.agentId, agentName: agent?.name || entry.agentId, cli: entry.cli, tool: entry.tool, subject: entry.subject,
-      fingerprint: entry.fingerprint, decision: answer.decision, by: who,
+      fingerprint: entry.fingerprint, decision, by: who,
       ...(answer.reason ? { reason: answer.reason } : {}),
       delivered: typed ? typed.delivered : 'hook',
       ...(typed?.why ? { deliveredWhy: typed.why } : {}),
     });
+    if (entry.answerVia !== 'typed') write();
+    else if (!entry.deliver) write({ delivered: 'not-delivered', why: 'nothing could type it' });
+    // Written once the keys are typed, or once Tars knows it typed nothing.
+    else {
+      Promise.resolve().then(() => entry.deliver!(decision)).then(write, (err) => write({ delivered: 'not-delivered', why: String(err) }));
+    }
   }
   const decided: PermissionAnswer = answer.decision === 'ask' ? answer : { ...answer, fingerprint: entry.fingerprint };
   if (entry.waiters.size === 0) {

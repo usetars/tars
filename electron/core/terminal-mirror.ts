@@ -431,6 +431,19 @@ const CODEX_DIALOG_OPTION = /^(?:[›>]\s*)?\d+\.\s/;
  * type, since an Enter answers it (dialogOnScreen).
  */
 export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.line;
+}
+
+/**
+ * codex's approval dialog whole, as the screen shows it: every row from its title to its last row (the options and the
+ * keys it names), each trimmed at its end, or undefined. What a worker's lead reads and decides (BAC-906), and what is
+ * read again right before Tars types an answer into it: the same rows, or nothing is typed (services/screen-questions.ts).
+ */
+export function codexDialogWhole(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.block;
+}
+
+function codexDialogRead(pty: IPty | undefined): { line: string; block: string } | undefined {
   const mirror = pty && mirrors.get(pty);
   if (!mirror) return undefined;
   const buffer = mirror.term.buffer.active;
@@ -464,7 +477,10 @@ export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
     // of one, carried onto a row of its own in a terminal narrower than the dialog.
     const options = below.findIndex(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row));
     const subject = below.slice(0, options).find(row => row && !/\b(?:enter|esc)\b/i.test(row));
-    return subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title;
+    let last = below.length - 1;
+    while (last >= 0 && !below[last]) last--;
+    const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');
+    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block };
   }
   return undefined;
 }

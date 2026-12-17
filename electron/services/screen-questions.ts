@@ -1,0 +1,143 @@
+import { createHash } from 'crypto';
+import type { IPty } from 'node-pty';
+import { codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
+import type { AgentWaitingOn } from '../types';
+import type { HoldOptions, TypedDelivery } from './permission-asks';
+import { oneLine } from '../utils/waiting-on';
+
+/**
+ * A codex worker's approval, held for its lead and answered by a key (BAC-906, the owner's decision of 17/12, "tout,
+ * quel que soit le cli ou le modèle"; services/lead-answers.ts).
+ *
+ * codex 0.163 to 0.178 says in no file that it waits on an approval, and takes no answer but a key in its dialog (its
+ * structured channel is its app-server, which Tars does not run: Tars runs its TUI in a terminal). So, while a codex
+ * agent waits on a permission (codex-sessions.ts posts that wait, read off the same screen), its dialog is held whole as
+ * the question (codexDialogWhole): the lead reads every row of it, and the person in the window. The answer is typed:
+ * - only the choice that does what was decided: allow is "this once" (never "don't ask again", "for this session",
+ *   "always"); deny is the choice that goes on without the call ("No, continue without running it", a tool form's
+ *   "Cancel"), never "No, and tell Codex what to do differently", which is codex's Esc and ends its turn. With no such
+ *   choice, nothing is typed, and the question stays the person's at the terminal;
+ * - the screen read again right before: the same dialog, row for row, or nothing is typed, and the new dialog on screen
+ *   is held afresh, its lead asked again;
+ * - the choice's number, one key: harmless as a character if the dialog went in between. If the dialog is still there
+ *   afterwards, unchanged but for its mark, now on that choice, Enter confirms it; anything else, nothing more is typed.
+ * A refusal no key could deliver (no safe choice) is not held again for that same dialog.
+ */
+
+const ALLOW = /^(?:Yes, proceed|Yes, just this once|Allow)\b/;
+const MORE_THAN_ONCE = /don't ask again|for this session|always|remember/i;
+const DENY = /^(?:No, continue without|Cancel)\b/;
+const OPTION = /^\s*(?:[›>]\s*)?(\d)\.\s+(.*\S)\s*$/;
+
+/** The choice of the dialog that does exactly `decision`, by its number, or undefined when it offers none. */
+export function optionFor(block: string, decision: 'allow' | 'deny'): { key: string; text: string } | undefined {
+  for (const row of block.split('\n')) {
+    const m = OPTION.exec(row);
+    if (!m) continue;
+    // A tool form's choice holds its name, then its description after a run of spaces.
+    const words = m[2].trim();
+    const text = words.split(/\s{2,}/)[0];
+    if (decision === 'allow' && ALLOW.test(words) && !MORE_THAN_ONCE.test(words)) return { key: m[1], text };
+    if (decision === 'deny' && DENY.test(words)) return { key: m[1], text };
+  }
+  return undefined;
+}
+
+/** The dialog without its mark: which choice is marked aside, the same dialog. */
+const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
+const markedKey = (block: string) => block.split('\n').map((row) => /^\s*[›>]\s*(\d)\./.exec(row)?.[1]).find(Boolean);
+
+/** Types `decision` into the codex dialog `held`, as said above. Never throws. */
+export async function typeAnswer(
+  pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = () => new Promise((r) => setTimeout(r, 500)),
+): Promise<TypedDelivery> {
+  const choice = optionFor(held, decision);
+  if (!choice) return { delivered: 'not-delivered', why: `codex offers no choice that ${decision === 'allow' ? 'allows this call once' : 'refuses this call and goes on'}: nothing was typed` };
+  if (!pty || codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  try {
+    pty.write(choice.key);
+    await wait();
+    const now = codexDialogWhole(pty);
+    if (now === undefined) return { delivered: 'typed' };
+    if (unmarked(now) !== unmarked(held) || markedKey(now) !== choice.key) {
+      return { delivered: 'not-delivered', why: `after ${choice.key}, the dialog was not on "${choice.text}": nothing more was typed` };
+    }
+    pty.write('\r');
+    await wait();
+    return codexDialogWhole(pty) === undefined
+      ? { delivered: 'typed' }
+      : { delivered: 'not-delivered', why: 'the dialog was still on its screen after the choice was confirmed' };
+  } catch (err) {
+    return { delivered: 'not-delivered', why: `its terminal could not be written to: ${err instanceof Error ? err.message : String(err)}` };
+  }
+}
+
+export type ScreenQuestion = { tool: string; toolUseId: string; fields: Record<string, string>; waitingOn: AgentWaitingOn };
+type ScreenAgent = { id: string; provider?: string; status: string; waitingReason?: string };
+export interface ScreenQuestionsDeps {
+  agents: () => Iterable<ScreenAgent>;
+  ptyOf: (agentId: string) => IPty | undefined;
+  /** holdPermissionAsk, for this agent (main.ts). */
+  hold: (agent: ScreenAgent, question: ScreenQuestion, opts: HoldOptions) => void;
+  /** dropPermissionAsks: the dialog went, answered at the terminal or ended. */
+  drop: (agentId: string) => void;
+}
+
+/** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
+const held = new Map<string, string>();
+const stuck = new Map<string, Set<string>>();
+
+/** One look at every codex agent's screen. */
+export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
+  for (const agent of deps.agents()) {
+    if (agent.provider !== 'codex') continue;
+    const pty = deps.ptyOf(agent.id);
+    const block = pty ? codexDialogWhole(pty) : undefined;
+    if (!block) {
+      if (held.has(agent.id)) {
+        held.delete(agent.id);
+        stuck.delete(agent.id);
+        deps.drop(agent.id);
+      }
+      continue;
+    }
+    // A codex waiting on a permission (codex-sessions.ts posts it, its turn open), or one whose dialog Tars already
+    // follows: a dialog that replaced the one held, which codex-sessions does not post again.
+    if (!held.has(agent.id) && (agent.status !== 'waiting' || agent.waitingReason !== 'permission')) continue;
+    if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
+    held.set(agent.id, block);
+    const title = codexDialogOnScreen(pty) ?? 'codex asks';
+    deps.hold(agent, {
+      tool: 'codex',
+      toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
+      fields: { dialog: block },
+      waitingOn: { kind: 'permission', text: oneLine(title) },
+    }, {
+      cli: 'codex', answerVia: 'typed', screen: block,
+      deliver: async (decision) => {
+        const typed = await typeAnswer(deps.ptyOf(agent.id), block, decision);
+        if (typed.delivered === 'not-delivered' && !optionFor(block, decision)) {
+          const set = stuck.get(agent.id) ?? new Set<string>();
+          set.add(block);
+          stuck.set(agent.id, set);
+        }
+        return typed;
+      },
+    });
+  }
+}
+
+/** Every second, while Tars runs (main.ts). */
+export function startScreenQuestions(deps: ScreenQuestionsDeps): () => void {
+  const timer = setInterval(() => {
+    try { screenQuestionsPass(deps); } catch (err) { console.warn('[screen-questions] a pass failed:', err); }
+  }, 1000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
+
+/** Test seam. */
+export function resetScreenQuestions(): void {
+  held.clear();
+  stuck.clear();
+}
