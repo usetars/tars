@@ -10295,7 +10295,7 @@
           {
             "name": "memory_write",
             "title": "Remember something",
-            "description": "Record a durable fact for every future session: an architectural decision, a root cause, where something lives, a constraint the user stated. Not for progress updates or anything the code or git history already says. `to` picks which memory it goes in, and you can name more than one: 'project' is this project's own notes and is the default; 'hermes' is the gateway's MEMORY.md, which every project and every session on that gateway can see; 'gbrain' and 'honcho' are the shared backends; 'obsidian' appends to a Tars folder in the user's vault, where they will read it alongside their own notes. Put something in the project when it is about this codebase, and in hermes or a shared backend when it is about the user or holds true everywhere.",
+            "description": "Record a durable fact for every future session: an architectural decision, a root cause, where something lives, a constraint the user stated. Not for progress updates or anything the code or git history already says. It goes in your own project's memory notes, the only memory open to you here. The shared memories every project reads (Hermes, gbrain, Honcho) are the user's to write: when something belongs there, tell the user.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10308,14 +10308,10 @@
                   "items": {
                     "type": "string",
                     "enum": [
-                      "project",
-                      "hermes",
-                      "obsidian",
-                      "gbrain",
-                      "honcho"
+                      "project"
                     ]
                   },
-                  "description": "Which memories to write to (default: project only)"
+                  "description": "'project', the default: your own project's memory"
                 },
                 "file": {
                   "type": "string",
@@ -10726,36 +10722,17 @@
               "file": "ports.md"
             }
           },
-          "requests": [
-            {
-              "to": "tars",
-              "method": "POST",
-              "path": "/api/memory/write",
-              "headers": [
-                "host: 127.0.0.1:<port>",
-                "connection: keep-alive",
-                "Content-Type: application/json",
-                "X-Tars-Client: mcp",
-                "X-Tars-Caller-Id: agent-lead",
-                "X-Tars-Caller-Project: /projects/alpha",
-                "accept: */*",
-                "accept-language: *",
-                "sec-fetch-mode: cors",
-                "user-agent: node",
-                "accept-encoding: gzip, deflate",
-                "content-length: 117"
-              ],
-              "body": "{\"project_path\":\"/projects/alpha\",\"content\":\"Use port 31478 for proofs.\",\"file\":\"ports.md\",\"to\":[\"project\",\"hermes\"]}"
-            }
-          ],
+          "requests": [],
           "answer": {
             "content": [
               {
                 "type": "text",
-                "text": "project: recorded in /projects/alpha/memory/ports.md\nhermes: Hermes is not configured"
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool memory_write: Invalid enum value. Expected 'project', received 'hermes' at to[1]"
               }
-            ]
-          }
+            ],
+            "isError": true
+          },
+          "unansweredScripts": 1
         },
         {
           "scenario": "memory_write, recorded",
@@ -11007,7 +10984,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "MCP error -32602: Input validation error: Invalid arguments for tool memory_write: Invalid enum value. Expected 'project' | 'hermes' | 'obsidian' | 'gbrain' | 'honcho', received 'notes' at to[0]"
+                "text": "MCP error -32602: Input validation error: Invalid arguments for tool memory_write: Invalid enum value. Expected 'project', received 'notes' at to[0]"
               }
             ],
             "isError": true
@@ -11171,7 +11148,7 @@
           {
             "name": "memory_write",
             "title": "Remember something",
-            "description": "Record a durable fact for every future session: an architectural decision, a root cause, where something lives, a constraint the user stated. Not for progress updates or anything the code or git history already says. `to` picks which memory it goes in, and you can name more than one: 'project' is this project's own notes and is the default; 'hermes' is the gateway's MEMORY.md, which every project and every session on that gateway can see; 'gbrain' and 'honcho' are the shared backends; 'obsidian' appends to a Tars folder in the user's vault, where they will read it alongside their own notes. Put something in the project when it is about this codebase, and in hermes or a shared backend when it is about the user or holds true everywhere.",
+            "description": "Record a durable fact for every future session: an architectural decision, a root cause, where something lives, a constraint the user stated. Not for progress updates or anything the code or git history already says. It goes in your own project's memory notes, the only memory open to you here. The shared memories every project reads (Hermes, gbrain, Honcho) are the user's to write: when something belongs there, tell the user.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -11184,14 +11161,10 @@
                   "items": {
                     "type": "string",
                     "enum": [
-                      "project",
-                      "hermes",
-                      "obsidian",
-                      "gbrain",
-                      "honcho"
+                      "project"
                     ]
                   },
-                  "description": "Which memories to write to (default: project only)"
+                  "description": "'project', the default: your own project's memory"
                 },
                 "file": {
                   "type": "string",
