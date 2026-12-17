@@ -447,7 +447,7 @@ describe('an inference endpoint over the API (native traces)', () => {
       expect(recordOf('q'), JSON.stringify(body)).toEqual(before);
     }
     // A CLI with no endpoint case (Claude Code has one since 17/12, BAC-906 line 14).
-    agents.set('g', agent({ id: 'g', name: 'G', role: 'worker', provider: 'gemini', model: 'gemini-x' }));
+    agents.set('g', agent({ id: 'g', name: 'G', role: 'worker', provider: 'grok', model: 'grok-build' }));
     const before = recordOf('g');
     const { answer, status } = await update('g', { endpointId: EP.id, model: 'open-coder-1' });
     expect(status).toBe(400);

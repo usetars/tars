@@ -60,7 +60,7 @@ function mixedAfterWordsOf(from: Partial<AgentStatus>): boolean {
   expect(openEndpointSession('q').token, 'no endpoint session').toBeTruthy();
   const traceId = liveTraceOf('q')!;
   turnFrom(traceId, 'lead', `task ${JSON.stringify(from)}`, Date.now());
-  return traceStore().session(traceId)!.mixed;
+  return traceStore().session(traceId)!.session.mixed;
 }
 
 beforeEach(() => {
