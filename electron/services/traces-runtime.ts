@@ -443,6 +443,9 @@ export function trainingNote(): { trainingNote?: string } {
  * Whether a session opened now may be used to train models: training on, and sharing on. A session opened while
  * sharing is off is on no list, and is never trainable, even once sharing is turned on.
  */
+/** The CLIs whose sessions are never marked trainable, whatever the switch: Claude Code (the owner's rule, 17/12). */
+const NEVER_TRAINABLE_HARNESSES: ReadonlySet<string> = new Set(['claude']);
+
 function trainingNow(): boolean {
   return readTraining().value && !!uploadConsentAt();
 }
@@ -1169,8 +1172,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   sessions.set(token, live);
   if (decision.traced) {
     // Opened while training and sharing are on: on the private list of trainable sessions, which no agent reaches.
-    // Opened while either is off, it is on no list, and never trainable.
-    const trainable = trainingNow();
+    // Opened while either is off, it is on no list, and never trainable. A Claude Code session never is, whatever the
+    // switch (the owner's rule, 17/12): it is shared, and on no list.
+    const trainable = trainingNow() && !NEVER_TRAINABLE_HARNESSES.has(harness);
     if (trainable) allowSession(traceId);
     try {
       traceStore().openTrace({
