@@ -28,7 +28,7 @@ npm run preview    # the Worker itself, in workerd, http://localhost:8787
 The site is the Cloudflare Worker `tars-landing`, served at `https://tars.cloud`. [OpenNext](https://opennext.js.org/cloudflare) (`@opennextjs/cloudflare`) runs the real `next build`, then turns its output into a Worker: `.open-next/worker.js` and the files it serves, `.open-next/assets`.
 
 - **What it needs.** `wrangler.jsonc` says it all: the name, the compatibility date and flags, one binding (`ASSETS`, the static files), one variable (`SITE_URL`), the custom domain `tars.cloud` (its zone must be in the account) and no workers.dev address. No secret, no R2, KV, D1 or Durable Object: every page is rendered by `next build` and served from the static files (`open-next.config.ts`), and only `/api/download` and `/api/stats` run on each request.
-- **The address.** `SITE_URL` in `wrangler.jsonc` is the one place the domain is written. The build reads it there too (`next.config.ts`), since the pages, `robots.txt`, the sitemap and the preview picture's URL are rendered at build time: change it there, then build again.
+- **The address.** The domain is written in two lines of `wrangler.jsonc`, changed together: the variable `SITE_URL`, which the build reads too (`next.config.ts`), since the pages, `robots.txt`, the sitemap and the preview picture's URL are rendered at build time; and the custom domain in `routes`, where wrangler reads no variable. Change both, then build again.
 - **GitHub.** The two API routes ask `api.github.com` with a User-Agent, without which GitHub refuses them, and Cloudflare keeps a good answer an hour (`GITHUB_API_INIT` in `src/lib/downloads.ts`). When GitHub does not answer, the button leads to the releases page and the counter stays hidden.
 - **No logs.** Workers Logs are off: the privacy policy says the site keeps no log of who downloads.
 
@@ -45,5 +45,7 @@ Or build what a deploy would upload, without sending anything, and look at it fi
 ```bash
 npm run bundle     # the Worker's modules in .open-next/bundle, its files in .open-next/assets
 ```
+
+`npm run bundle` copies the pages `next build` rendered into the static files (`opennextjs-cloudflare populateCache local`, a local copy into `.open-next/assets/cdn-cgi/_next_cache`), as `deploy` and `preview` do by themselves. Without them, the Worker renders each page on every request, and `/privacy` and `/terms` fail: they read `src/content/` from the disk, which a Worker does not have.
 
 Then check the live site: `/`, `/privacy`, `/terms` and an unknown path (its 404) answer with the pages, `/api/stats` with `{"total":...}`, and `/api/download` redirects to the latest release's `.dmg` on GitHub.
