@@ -3,7 +3,7 @@ import { clockOf, dayClockOf } from '@/lib/traces-format';
 import { flat } from '@/lib/stop-line';
 
 /**
- * What Traces, Upload says of a deletion owed and of the sessions the back-office refused (BAC-876 C1, on #937's
+ * What Traces, Upload says of a deletion owed and of the sessions the back-office refused (BAC-876 C1, on PR 937's
  * contract). Frame: `Traces · upload · a session refused, and a deletion running`, and its light copy. Its failures
  * are listed, and pinned, in __tests__/lib/upload-words.test.ts.
  */
@@ -22,7 +22,7 @@ function clause(reason: string): string {
 /**
  * The deletion box's line while a deletion is owed, and whether Delete again shows: not while it runs, since Tars
  * asks again by itself; null when none is owed. Give up this deletion shows whenever one is owed, running included:
- * #937 counts no answer as running, and a person whose back-office is gone needs it (the Audit's M1 on #942).
+ * PR 937 counts no answer as running, and a person whose back-office is gone needs it (the Audit's M1 on PR 942).
  */
 export function deletionLine(state: UploadState, now: number): { word: string; tone: 'waiting' | 'error'; again: boolean } | null {
   if (!state.deletionOwed) return null;
@@ -52,5 +52,5 @@ export function refusedRow(s: TraceRefusedSession): { line: string; details: str
 /** Under the refused sessions: the rest went, and nothing is the user's to do. */
 export const REFUSED_NOTE = 'The others were sent. Tars sends these again once they change, or once Tars is updated: nothing to do.';
 
-/** #934's notice masking_too_old (BAC-877): the back-office needs a newer masking of secrets; the owner's words. */
+/** PR 934's notice masking_too_old (BAC-877): the back-office needs a newer masking of secrets; the owner's words. */
 export const MASKING_TOO_OLD = 'Update Tars to share again: this version masks secrets in an older way. Your sessions stay on this computer.';

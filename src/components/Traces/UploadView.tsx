@@ -49,8 +49,8 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
   if (s.notice === 'forgotten') return { word: 'this back-office no longer knows this Tars · sharing stopped', tone: 'idle' };
   // A deletion the back-office has not confirmed: nothing goes until it does, or until it is given up.
   if (s.deletionOwed) return { word: s.deletion?.state === 'running' ? 'the deletion is running · nothing is sent meanwhile' : 'deletion not confirmed yet · nothing is sent meanwhile', tone: 'waiting' };
-  // A back-office that needs a newer masking (#934, BAC-877): nothing goes until Tars is updated; the sessions stay. Read after
-  // an owed deletion, which holds everything first (the Audit's note on #942).
+  // A back-office that needs a newer masking (PR 934, BAC-877): nothing goes until Tars is updated; the sessions stay. Read after
+  // an owed deletion, which holds everything first (the Audit's note on PR 942).
   if (s.notice === 'masking_too_old') return { word: MASKING_TOO_OLD, tone: 'waiting' };
   // The trace address cannot be reached (#946): sharing and the sessions stay, main tries again. Its
   // own sentence, as a wait, never offline or failed; read after an owed deletion, during which no pass clears it.
@@ -73,6 +73,8 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
 export function UploadView() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
   const [state, setState] = useState<UploadState | null>(null);
+  /** When the upload state was last read: the deletion's line says its next try against it, never Date.now() in render. */
+  const [now, setNow] = useState(0);
   const [url, setUrl] = useState('');
   /**
    * The address the owner is typing, not yet saved: a read of the settings (at mount, on every traces event) never
@@ -112,6 +114,7 @@ export function UploadView() {
         setPlainHttp(s.uploadAllowPlainHttp === true);
       }
       setState(await api.uploadState());
+      setNow(Date.now());
       setError(null);
     } catch (e) { setError(said('reading the settings', e)); }
   }, []);
@@ -120,7 +123,7 @@ export function UploadView() {
     void read();
     const off = tracesApi()?.onChanged(() => { void read(); });
     // The uploader works on its own: its state is read again every 10 s while the view is open.
-    const tick = setInterval(() => { void tracesApi()?.uploadState().then(setState).catch(() => undefined); }, 10_000);
+    const tick = setInterval(() => { void tracesApi()?.uploadState().then(s => { setState(s); setNow(Date.now()); }).catch(() => undefined); }, 10_000);
     return () => { off?.(); clearInterval(tick); };
   }, [read]);
 
@@ -192,7 +195,7 @@ export function UploadView() {
     } finally {
       setInProgress(false);
     }
-    // Still being deleted (#937): running, not a failure. The box says it from the state, with when Tars asks again.
+    // Still being deleted (PR 937): running, not a failure. The box says it from the state, with when Tars asks again.
     if (!r.ok && 'running' in r && r.running) {
       setDeleted({ word: runningWord(r.nextTryAt, Date.now()), tone: 'waiting', running: true });
       void read();
@@ -256,8 +259,8 @@ export function UploadView() {
         : SHARE_OFF;
   const status = state && address && (on || state.sentSessions > 0 || state.deletionOwed) ? stateWord(state, settings?.uploadDeletedAt) : null;
   /** An owed deletion's line, and whether its buttons show: never while the back-office is still deleting. */
-  const deletion = state ? deletionLine(state, Date.now()) : null;
-  /** The sessions the back-office refused as they are now (#937), newest first. */
+  const deletion = state ? deletionLine(state, now) : null;
+  /** The sessions the back-office refused as they are now (PR 937), newest first. */
   const refused = state?.refused ?? [];
   /** Nothing uploaded since the last deletion. */
   const sentSince = state ? nothingSentSince(state, settings?.uploadDeletedAt) : false;
