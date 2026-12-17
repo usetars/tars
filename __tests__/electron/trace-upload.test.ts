@@ -153,7 +153,9 @@ import { hasPosixModes } from '../setup/platform-limits';
  *     tools, which go apart (its `messages`, its `toolsHash`).
  * 58. A value in `params` leaves as it was sent: a key Tars holds, or the home folder.
  * 59. `params` carries an identifier of a device, an account or a person: Claude Code's `metadata.user_id` (the
- *     device's id and the Claude account's), codex's `client_metadata`, a `user` or a `safety_identifier`.
+ *     device's id and the Claude account's), codex's `client_metadata`, a `user` or a `safety_identifier`; or of a
+ *     conversation: codex's `prompt_cache_key` (its conversation id, the name of its session file on this computer),
+ *     a `previous_response_id` or a `conversation`. (The Audit's M1 on #946, 17/12.)
  * 60. `params` over 16 KiB of JSON once masked goes (the back-office refuses the whole batch for it), or goes cut (a cut
  *     object says something else); or the request goes without its other fields.
  * 61. A request whose body was not JSON says it was not streamed, which nobody knows, or carries params.
@@ -1351,7 +1353,7 @@ describe('each request\'s parameters and whether it was streamed', () => {
     expect(claude[0]).toMatchObject({ surface: 'anthropic_messages', streamed: true, params: { model: 'open-coder-1', max_tokens: 32000, temperature: 1, stream: true } });
     expect(codex[0]).toMatchObject({
       surface: 'openai_responses', streamed: false,
-      params: { model: 'open-coder-1', tool_choice: 'auto', parallel_tool_calls: false, reasoning: { effort: 'medium', summary: 'auto' }, store: false, stream: false, include: ['reasoning.encrypted_content'], prompt_cache_key: 'conv-1' },
+      params: { model: 'open-coder-1', tool_choice: 'auto', parallel_tool_calls: false, reasoning: { effort: 'medium', summary: 'auto' }, store: false, stream: false, include: ['reasoning.encrypted_content'] },
     });
     for (const q of [claude[0], codex[0]]) {
       for (const k of ['input', 'instructions', 'messages', 'system', 'tools']) expect(q.params, `${String(q.surface)}: ${k}`).not.toHaveProperty(k);
@@ -1362,30 +1364,36 @@ describe('each request\'s parameters and whether it was streamed', () => {
   });
 
   it('58: a value in params leaves masked, as every other string sent', async () => {
-    seedCodex('t58', { prompt_cache_key: `${HOME}/work/conv-58`, text: { verbosity: `low, key ${SECRET}` } });
+    seedCodex('t58', { text: { verbosity: `low, key ${SECRET}`, format: { type: 'text', note: `${HOME}/work/format-58` } } });
     expect((await uploader().runOnce()).sent).toBe(1);
     const [q] = sentRequests('t58');
     const params = JSON.stringify(q.params);
     expect(params).not.toContain(SECRET);
     expect(params).not.toContain(HOME);
     expect(q.params).toMatchObject({
-      prompt_cache_key: expect.stringMatching(/^<HOME_\d+>\/work\/conv-58$/),
-      text: { verbosity: expect.stringMatching(/^low, key <SECRET_\d+>$/) },
+      text: { verbosity: expect.stringMatching(/^low, key <SECRET_\d+>$/), format: { type: 'text', note: expect.stringMatching(/^<HOME_\d+>\/work\/format-58$/) } },
     });
   });
 
-  it('59: no identifier of a device, an account or a person goes in params', async () => {
+  it('59: no identifier of a device, an account, a person or a conversation goes in params', async () => {
     seedClaude('t59c');
-    seedCodex('t59x', { user: 'person-59', safety_identifier: 'safety-59', metadata: { team: 'team-59' } });
+    seedCodex('t59x', {
+      user: 'person-59', safety_identifier: 'safety-59', metadata: { team: 'team-59' },
+      prompt_cache_key: 'conv-59-0d0e', previous_response_id: 'resp-prev-59', conversation: { id: 'conv-store-59' },
+    });
     expect((await uploader().runOnce()).sent).toBe(2);
     const everything = allSent();
-    for (const id of [USER_ID, ACCOUNT, '0d0e0000-0000-4000-8000-000000000003', 'person-59', 'safety-59', 'team-59']) expect(everything, id).not.toContain(id);
+    for (const id of [USER_ID, ACCOUNT, '0d0e0000-0000-4000-8000-000000000003', 'person-59', 'safety-59', 'team-59', 'conv-59-0d0e', 'resp-prev-59', 'conv-store-59', 'conv-1']) {
+      expect(everything, id).not.toContain(id);
+    }
     for (const q of [...sentRequests('t59c'), ...sentRequests('t59x')]) {
       expect(q.params, String(q.surface)).toBeDefined();
-      for (const k of ['metadata', 'client_metadata', 'user', 'safety_identifier']) expect(q.params, `${String(q.surface)}: ${k}`).not.toHaveProperty(k);
+      for (const k of ['metadata', 'client_metadata', 'user', 'safety_identifier', 'prompt_cache_key', 'previous_response_id', 'conversation']) {
+        expect(q.params, `${String(q.surface)}: ${k}`).not.toHaveProperty(k);
+      }
     }
     // What is no identifier stays.
-    expect(sentRequests('t59x')[0].params).toMatchObject({ prompt_cache_key: 'conv-1', tool_choice: 'auto' });
+    expect(sentRequests('t59x')[0].params).toMatchObject({ tool_choice: 'auto', reasoning: { effort: 'medium', summary: 'auto' } });
   });
 
   it('60: params over 16 KiB of JSON once masked is left out whole, never cut, and its request goes with the rest', async () => {
