@@ -42,7 +42,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 8. chat B's runner cannot cancel chat C's queued task (not_your_task); Main's orchestrator cannot without a
  *    reason, and can with one, and chat C is told (R6);
  * 9. a steer by Main's orchestrator, or a restart by chat B's runner, of the worker busy with chat C's work is refused,
- *    worker_busy_for_other_chat, naming chat C (PR B's rule, the chat case);
+ *    worker_busy_for_other_chat, naming chat C (PR B's rule, the chat case); the project's orchestrator's restart of it
+ *    is refused without a reason, and goes with one: the worker gets its words in a new session, and chat C is told its
+ *    work was cut (17/12: a worker held a chat's task for five hours, out of its orchestrator's reach);
  * 10. a chat whose runner was stopped goes on with its conversation, under a new id (--fork-session), not a new one;
  * 11. a chat whose runner's CLI ended by itself goes on with the same session (--resume <its id>);
  * 12. under 2 GB free, a first send answers with the reason and makes no worktree (R7);
@@ -560,7 +562,16 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     expect(steerByMain).toMatchObject({ status: 409, body: { code: 'worker_busy_for_other_chat', chat: chatOfC } });
     expect(restartByB).toMatchObject({ status: 409, body: { code: 'worker_busy_for_other_chat', chat: chatOfC } });
     expect(String(steerByMain.body.error)).toContain(`the chat "${startedChat.title}" (#${startedChat.number})`);
-    release('w1');
+    // The project's orchestrator may restart it, with a reason: chat C's work is cut, and C is told.
+    const w1Before = launchesOf('w1').length;
+    const leadNoReason = await api('/api/agents/w1/dispatch', 'o1', { message: 'RELAUNCH>> by the lead', mode: 'restart' });
+    const leadRestart = await api('/api/agents/w1/dispatch', 'o1', { message: 'RELAUNCH>> by the lead', mode: 'restart', reason: 'stuck in one turn since this morning' });
+    keep({ leadNoReason, leadRestart });
+    expect(leadNoReason).toMatchObject({ status: 400, body: { code: 'reason_required' } });
+    expect(leadRestart.status).toBe(200);
+    await expect.poll(() => launchesOf('w1').length, { timeout: 30_000 }).toBe(w1Before + 1);
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('RELAUNCH>> by the lead')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => promptsOf(runnerC.id).some((p) => p.includes('was stopped while working on what you asked of it')), { timeout: 30_000 }).toBe(true);
     await atRest('w1');
     expect(promptsOf('w1').some((p) => p.includes('STEER>>') || p.includes('RESTART>>'))).toBe(false);
 
@@ -627,8 +638,8 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     expect(await agentOf(runnerB.id)).toBeUndefined();
     expect(worktrees()).not.toContain(real(runnerB.worktreePath!));
     expect(git(project, 'branch', '--list', runnerB.branchName!)).toContain(runnerB.branchName!);
-    // The worker the edited record named: launched once, by the test, and never given its words.
-    expect(launchesOf('w1')).toHaveLength(1);
+    // The worker the edited record named: launched by the test and by its lead's restart (9), never given its words.
+    expect(launchesOf('w1')).toHaveLength(2);
     expect(promptsOf('w1').some((p) => p.includes('EDITED>>'))).toBe(false);
 
     // 15. A permission ask from chat C's runner shows in chat C, and the window's answer reaches its CLI.

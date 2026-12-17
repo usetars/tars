@@ -217,6 +217,25 @@ export function mayRestart(worker: RequestWorker, callerId: string | undefined):
   return !callerId || !(worker.taskQueue ?? []).some((r) => r.requesterAgentId !== callerId);
 }
 
+/** Who asks for a restart, as the fleet knows it. */
+export interface RestartCaller { id: string; role?: string; kind?: string; projectPath?: string }
+
+/**
+ * Whether `caller` may restart this worker though the work it holds, or has
+ * queued, is another asker's: only the worker's own project's orchestrator
+ * (its role, not a chat's runner, in the worker's project). A worker held a
+ * chat's task in one turn for five hours on 17/12, every message to it
+ * waiting for that turn's end, and its orchestrator's steer and restart were
+ * refused as the chat's work: only the person could end it. The restart ends
+ * the chat's request and tells it (endWorkerRequests, `cut`); the route asks
+ * for a reason and logs it. Never a steer, which would leave the chat's task
+ * bound to a turn it no longer leads.
+ */
+export function projectLeadMayRestart(worker: RequestWorker & { projectPath?: string }, caller: RestartCaller | undefined): boolean {
+  return !!caller && caller.id !== worker.id && caller.role === 'orchestrator' && caller.kind !== 'chat'
+    && !!worker.projectPath && caller.projectPath === worker.projectPath;
+}
+
 /**
  * Whose work a steer or a restart would cut, which mayInterrupt or mayRestart
  * refuses it for: the asker of the work in hand, or, for a restart, the first

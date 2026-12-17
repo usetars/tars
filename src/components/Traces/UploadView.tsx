@@ -7,6 +7,7 @@ import { Box, Row, Unread } from '@/components/Resources/bits';
 import { Toggle } from '@/components/Settings/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
 import { MASKING_TOO_OLD, REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
+import { flat } from '@/lib/stop-line';
 import { StateLine } from './bits';
 import { tracesApi, useUnsavedNote } from './hooks';
 import { shareOnLine } from '@/lib/share-traces-line';
@@ -51,6 +52,9 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
   // A back-office that needs a newer masking (#934, BAC-877): nothing goes until Tars is updated; the sessions stay. Read after
   // an owed deletion, which holds everything first (the Audit's note on #942).
   if (s.notice === 'masking_too_old') return { word: MASKING_TOO_OLD, tone: 'waiting' };
+  // The trace address cannot be reached (#946): sharing and the sessions stay, main tries again. Its
+  // own sentence, as a wait, never offline or failed; read after an owed deletion, during which no pass clears it.
+  if (s.notice === 'not_yet') return { word: `${s.lastError ? flat(s.lastError) : 'The trace address cannot be reached. Tars keeps the sessions and tries again later.'}${next}`, tone: 'waiting' };
   if (s.lastError && /^\d{3} /.test(s.lastError)) return { word: `failed: ${s.lastError}${next}`, tone: 'error' };
   if (s.lastError) return { word: `offline: the back-office was not reached (${s.lastError})${next}`, tone: 'waiting' };
   // After a deletion, what was sent before it is never "all sent": nothing has gone since.
