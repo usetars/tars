@@ -11,7 +11,8 @@ import type { TraceRefusedSession, UploadState } from '../../src/types/electron'
  * 1. a deletion still running reads as failed, or offers Delete again; or hides Give up this deletion, which a person
  *    whose back-office is gone needs (#937 counts no answer as running: the Audit's M1 on #942); or its next try is
  *    not said, or a next try already past reads as a time rather than now;
- * 2. a deletion that failed loses its reason, or hides Delete again and Give up this deletion;
+ * 2. a deletion that failed loses its reason, or hides Delete again and Give up this deletion; or a reason that
+ *    ends with a period reads "..", which the traces-window spec saw in -b3's run ("404 not_found.. Delete again");
  * 3. an owed deletion of a main before #937 (no `deletion`) loses the line it had;
  * 4. a refused session is not named with its agent, its CLI, when it started, its status and code; or its details
  *    are lost; or an agent's name, or the back-office's words, carry what hides, turns or breaks a line;
@@ -37,6 +38,15 @@ describe('a deletion (1, 2, 3)', () => {
   it('says a failed deletion with its reason, and keeps its two buttons', () => {
     expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'failed', error: 'the back-office answered 403 forbidden' } }), NOW))
       .toEqual({ word: 'not deleted: the back-office answered 403 forbidden. Delete again, or give it up.', tone: 'error', again: true });
+  });
+
+  it('ends a sentence once, when the reason already ends with a period, at both lines', () => {
+    expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'failed', error: 'The back-office answered 404 not_found.' } }), NOW)?.word)
+      .toBe('not deleted: The back-office answered 404 not_found. Delete again, or give it up.');
+    expect(deletionLine(state({ deletionOwed: true, deletion: { state: 'failed', error: 'gone. ' } }), NOW)?.word)
+      .toBe('not deleted: gone. Delete again, or give it up.');
+    expect(deletionLine(state({ deletionOwed: true, lastError: 'The back-office was not reached.' }), NOW)?.word)
+      .toBe('not confirmed yet: The back-office was not reached. Nothing new is sent meanwhile.');
   });
 
   it('keeps the line of an owed deletion without a state, and says nothing when none is owed', () => {
