@@ -126,6 +126,7 @@ test('a fresh home: the Custom row is the model servers, and no new agent goes o
     keep({ createCustomOpenAI: created });
     expect.soft(created.isError, `create_agent let a new agent on custom-openai: ${created.text}`).toBe(true);
     expect.soft(created.text, 'the refusal does not name the model servers').toContain('Custom (OpenAI-compatible) is now your model servers, in Settings > AI providers.');
+    expect.soft(created.text, 'the refusal ends on two periods').not.toContain('providers..');
 
     // 1. The row shows the model servers, and nothing of the old provider.
     const rowShown = await openCustomRow(page);
@@ -155,9 +156,15 @@ test('a home with the old setting filled: its block is there, and its agent stil
 
     // 4. The agent already on custom-openai starts, its CLI pointed at Tars's translator.
     await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), OLD);
-    await expect.poll(() => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8') : ''), { timeout: 30_000 }).toContain('argv').catch(() => {});
-    const launch = fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).pop() : null;
-    keep({ oldAgentLaunch: launch });
+    // Waits for the launch itself: the `claude auth status` probe may be written first (run b5-co-4, pass W-co).
+    const launched = () => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean)
+      .some(l => (JSON.parse(l) as { argv: string[] }).argv[0] !== 'auth') : false);
+    await expect.poll(launched, { timeout: 30_000 }).toBe(true).catch(() => {});
+    // Every start of the stand-in: Tars also runs it as `claude auth status`, before or after the launch (seen on the
+    // VM, run b5-co-3); the launch is the one that is not that probe.
+    const all = (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []) as Array<{ argv: string[]; base: string | null; provider: string | null }>;
+    const launch = all.filter(l => l.argv[0] !== 'auth').pop() ?? null;
+    keep({ oldAgentRuns: all.map(l => ({ argv0: l.argv.slice(0, 2), provider: l.provider, base: l.base })), oldAgentLaunch: launch });
     expect.soft(launch, 'the agent on custom-openai did not start').toBeTruthy();
     expect.soft(launch?.provider, 'it did not start as custom-openai').toBe('custom-openai');
     expect.soft(String(launch?.base ?? ''), 'its CLI is not pointed at the translator').toMatch(/^http:\/\/127\.0\.0\.1:\d+\/custom$/);
