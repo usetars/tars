@@ -21,7 +21,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    try again; or Retry writes something other than the value shown, or the row still says "not saved" once it is.
  * 4. Anything uncaught on the page.
  *
- * Red on the shell (84fa9889b2: no switch named "Add Claude as co-author", a page Save), green with #960 (fb5f8556b8).
+ * Red on the shell (84fa9889b2: no switch named "Add Claude as co-author", a page Save), green with #960 (b76b571cbf,
+ * the owner's series 2 of 18/12: one switch per source, nothing under a row but 2.1.0's consents). Adapted to it by
+ * Tars-Design-3 from QA's first version (e06a22edf5), which held #960 at fb5f8556b8.
  * The artefact: values.json (the file and the settings as each step left them), the screenshots and the trace.
  * Reproduce: npx playwright test e2e/settings-workspace-c7.spec.ts
  */
@@ -86,20 +88,40 @@ test('settings, workspace: git keeps its switch across pages and says a failed w
     keep({ afterRoundTrip: { file: readJson(s.claudeSettings), switch: await coAuthor.getAttribute('aria-checked') } });
     await stepShot(page, '01-git-on-after-memory');
 
-    // 2. Memory: gbrain on with no address reads on, says so, and turns off.
+    // 2. Memory (series 2 of 18/12, Q5 Q6 Q12): one switch per source, its rows shown while on; no Advanced, no overseer
+    //    switches, nothing under a row but 2.1.0's two consents. gbrain on with no address shows its empty address, turns off.
     await page_(page, 'memory').click();
+    const memory = page.locator('#settings-block-memory');
     const gbrainOn = page.getByRole('switch', { name: 'gbrain on', exact: true });
-    const gbrainState = page.locator('[data-memory-state="gbrain"]');
+    const gbrainAddress = page.getByRole('textbox', { name: 'gbrain address', exact: true });
     await expect(gbrainOn).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
-    await expect(gbrainState).toHaveText('no address yet');
+    await expect(gbrainAddress).toHaveValue('');
+    // A step to take reads in the row, not in a tooltip alone.
+    await expect(memory.locator('[data-memory-state="gbrain"]')).toHaveText('No address');
     await expect(gbrainOn).toBeEnabled();
+    await expect(memory.locator('[data-memory-advanced]')).toHaveCount(0);
+    await expect(memory.getByText('Advanced', { exact: true })).toHaveCount(0);
+    await expect(memory.getByRole('switch', { name: /Nudge|Restart/ })).toHaveCount(0);
+    await expect(memory.getByRole('button', { name: /^(Check|Set up|Read again)$/ })).toHaveCount(0);
+    await expect(memory.locator('[data-settings-hint]')).toHaveText(['Sent as a bearer token to gbrain\'s MCP server.']);
     await stepShot(page, '02-gbrain-on-no-address');
     await gbrainOn.click();
     await expect.poll(() => readJson(s.appSettings).memoryGbrainEnabled, { timeout: 15_000 }).toBe(false);
-    // Off with no address and no token: nothing of gbrain is set up any more, and the line says so.
-    await expect(gbrainState).toHaveText('not set up', { timeout: 15_000 });
+    await expect(gbrainAddress).toHaveCount(0);
     await expect(page.getByRole('switch', { name: 'gbrain on', exact: true, checked: true })).toHaveCount(0);
-    keep({ gbrain: { saved: readJson(s.appSettings).memoryGbrainEnabled, state: await gbrainState.innerText() } });
+    await expect(memory.locator('[data-settings-hint]')).toHaveCount(0);
+    // Honcho on writes an address with it (its field left with Advanced), and shows its key with its consent only.
+    const honchoOn = page.getByRole('switch', { name: 'Honcho on', exact: true });
+    await honchoOn.click();
+    await expect.poll(() => readJson(s.appSettings).memoryHonchoEnabled, { timeout: 15_000 }).toBe(true);
+    expect(readJson(s.appSettings).memoryHonchoMcpUrl).toBe('https://mcp.honcho.dev');
+    await expect(memory.locator('[data-memory-state="honcho"]')).toHaveText('No key');
+    await expect(memory.locator('[data-settings-hint]')).toHaveText(['Sent to Honcho\'s MCP server.']);
+    await expect(page.getByRole('textbox', { name: 'Honcho workspace', exact: true })).toBeVisible();
+    await stepShot(page, '03a-honcho-on');
+    await honchoOn.click();
+    await expect.poll(() => readJson(s.appSettings).memoryHonchoEnabled, { timeout: 15_000 }).toBe(false);
+    keep({ memory: { gbrain: readJson(s.appSettings).memoryGbrainEnabled, honcho: readJson(s.appSettings).memoryHonchoEnabled, honchoUrl: readJson(s.appSettings).memoryHonchoMcpUrl } });
     await stepShot(page, '03-gbrain-off');
 
     // 3. Git, a write that fails: its row says so, with Retry; Retry once the folder can be written writes it.
@@ -111,8 +133,10 @@ test('settings, workspace: git keeps its switch across pages and says a failed w
     fs.chmodSync(s.claudeDir, 0o555);
     try {
       await coAuthor.click();
+      // Series 2: nothing under the row; Not saved reads in the row, at the right, with Retry.
       const notSaved = git.locator('[data-settings-error]');
-      await expect(notSaved).toHaveText('not saved', { timeout: 15_000 });
+      await expect(notSaved).toHaveText('Not saved', { timeout: 15_000 });
+      await expect(git.locator('[data-settings-hint]')).toHaveCount(0);
       const retry = git.getByRole('button', { name: 'Retry', exact: true });
       await expect(retry).toBeVisible();
       expect(readJson(s.claudeSettings).includeCoAuthoredBy, 'nothing written').toBe(true);
