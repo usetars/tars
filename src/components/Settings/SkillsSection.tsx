@@ -68,7 +68,7 @@ export const SkillsSection = ({ skills }: SkillsSectionProps) => {
 
   return (
     <div className="flex flex-col gap-[18px]">
-      <ExtensionsBlock title="Installed">
+      <ExtensionsBlock id="skills" title="Installed">
         <ExtensionsRow
           label="Skills"
           value={skills.length === 0
@@ -94,7 +94,7 @@ export const SkillsSection = ({ skills }: SkillsSectionProps) => {
       </ExtensionsBlock>
 
       {agents.length > 0 && (
-        <ExtensionsBlock title="Your coding agents">
+        <ExtensionsBlock id="skills-agents" title="Your coding agents">
           {agents.map(a => (
             <ExtensionsRow
               key={a.id}
@@ -110,9 +110,9 @@ export const SkillsSection = ({ skills }: SkillsSectionProps) => {
       )}
 
       <ExtensionsBlock
+        id="skills-sources"
         title="Sources"
         count={sourcesError || sourcesLoading ? undefined : marketplaces.length}
-        error={!!sourcesError}
       >
         {sourcesError ? (
           <ExtensionsRow

@@ -21,6 +21,12 @@ export type ToolServerEditing = { mode: 'add' } | { mode: 'edit'; name: string }
  */
 const MCP_PROVIDER = 'claude';
 
+/**
+ * The names of the servers Tars writes into the same file and the list hides (DOROTHY_MANAGED_MCPS in
+ * electron/handlers/mcp-config-handlers.ts): a server added under one would replace Tars's and vanish from the list.
+ */
+const TARS_NAMES = new Set(['claude-mgr-orchestrator', 'claude-mgr-kanban', 'claude-mgr-vault', 'dorothy-socialdata', 'dorothy-x', 'google-workspace', 'tasmania']);
+
 const commandLine = (s: Pick<ToolServer, 'command' | 'args'>) => [s.command, ...s.args].join(' ').trim();
 const keysWord = (n: number) => (n === 0 ? 'no key' : n === 1 ? '1 key' : `${n} keys`);
 
@@ -43,6 +49,7 @@ const draftOf = (s?: ToolServer): Draft => ({
 function draftProblem(d: Draft, servers: ToolServer[], editing: ToolServerEditing): string | null {
   const name = d.name.trim();
   if (!name) return 'Give it a name.';
+  if (TARS_NAMES.has(name)) return `${name} is a name Tars uses.`;
   if (!d.command.trim()) return 'Say which program to run.';
   const taken = servers.some(s => s.name === name && !(editing.mode === 'edit' && editing.name === name));
   if (taken) return `A tool server named ${name} already exists.`;
@@ -123,7 +130,7 @@ export function McpSection({
 
   if (readError) {
     return (
-      <ExtensionsBlock title="Your tool servers" right={forClaude} error>
+      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
         <ExtensionsRow
           lead={<span className="w-2 h-2 bg-status-error" />}
           label="Could not read your tool servers"
@@ -142,7 +149,7 @@ export function McpSection({
 
   if (loading && servers.length === 0) {
     return (
-      <ExtensionsBlock title="Your tool servers" right={forClaude}>
+      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
         <ExtensionsRow label="Reading your tool servers" right={<BrandSpinner size={26} label="Reading your tool servers" />} />
       </ExtensionsBlock>
     );
@@ -150,7 +157,7 @@ export function McpSection({
 
   if (servers.length === 0) {
     return (
-      <ExtensionsBlock title="Your tool servers" right={forClaude}>
+      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
         <div data-tool-servers-empty className="h-[320px] flex flex-col items-center justify-center gap-3">
           <Plug className="w-5 h-5 text-muted-foreground" />
           <p className="text-[13px] text-foreground">No tool servers yet</p>
@@ -160,7 +167,7 @@ export function McpSection({
   }
 
   return (
-    <ExtensionsBlock title="Your tool servers" count={servers.length} right={forClaude}>
+    <ExtensionsBlock id="mcp" title="Your tool servers" count={servers.length} right={forClaude}>
       {servers.map(s => (
         <ExtensionsRow
           key={s.name}
