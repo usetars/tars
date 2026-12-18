@@ -213,12 +213,15 @@ function ToolServerForm({
         command: draft.command.trim(),
         args: draft.args.filter(a => a !== ''),
         env,
+        // The name the masked values were saved under, when the form renamed the server (#970).
+        ...(editing.mode === 'edit' && editing.name !== name ? { renamedFrom: editing.name } : {}),
       });
       if (!result?.success) {
         setError(result?.error || 'Could not save it.');
         return;
       }
-      // A rename is a new entry under the new name, then the old one removed: the file is keyed by name.
+      // A rename is a new entry under the new name, then the old one removed: the file is keyed by name, and
+      // mcp:update reads renamedFrom only for the saved values its masks stand for.
       if (editing.mode === 'edit' && editing.name !== name) {
         const removed = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name: editing.name });
         if (!removed?.success) {
