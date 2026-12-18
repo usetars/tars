@@ -140,7 +140,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
         }
       />
 
-      <Advanced defaultOpen={!canEnableXPosting && posting}>
+      <Advanced openWhen={!canEnableXPosting && posting}>
         {xKey('xApiKey', 'Consumer key', 'key', "Your X app's API key.")}
         {xKey('xApiSecret', 'Consumer secret', 'secret', "Your X app's API secret.")}
         {xKey('xAccessToken', 'Access token', 'token', 'With Read and Write permissions, or posting fails.')}

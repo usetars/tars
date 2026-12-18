@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { StatusBadge, StatusSquare } from '@/components/ui';
@@ -63,16 +63,21 @@ export function StateBlock({ tone, title, children, actions }: {
   );
 }
 
-/** Advanced: what a user rarely sets, closed until its line is clicked. */
-export function Advanced({ children, defaultOpen = false }: { children: ReactNode; defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen);
+/**
+ * Advanced: what a user rarely sets, closed until its line is clicked. `openWhen` opens it once it turns true (a saved
+ * SSH connection, read after the first render): read on every render, not only the first (the Audit's BAS 1 on #957).
+ * It holds no block of its own, so the shell's target (useSettingsTarget) never has to open it.
+ */
+export function Advanced({ children, openWhen = false }: { children: ReactNode; openWhen?: boolean }) {
+  const [open, setOpen] = useState(openWhen);
+  useEffect(() => { if (openWhen) setOpen(true); }, [openWhen]);
   return (
     <>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(o => !o)}
-        className="shrink-0 w-full px-4 h-10 flex items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
+        className="shrink-0 w-full px-4 h-11 flex items-center gap-1.5 text-left text-xs text-muted-foreground hover:text-foreground transition-colors"
       >
         {open ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
         Advanced

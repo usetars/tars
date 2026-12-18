@@ -126,7 +126,6 @@ function AddressRow({ label, description, address, empty }: { label: string; des
           {address && (
             <Button
               size="sm"
-             
               onClick={() => {
                 void navigator.clipboard?.writeText(address).then(() => {
                   setCopied(true);

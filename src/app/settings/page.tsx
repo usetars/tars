@@ -70,11 +70,9 @@ function SettingsPageInner() {
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
-  // A block of the page already drawn (Hermes, Telegram and Hermes connections share Connected apps): the page does
-  // not change, so its animation does not end again to scroll; the block is scrolled to at once.
-  const goToBlock = (block: SettingsSection) => {
-    document.getElementById(`settings-block-${block}`)?.scrollIntoView({ block: 'start' });
-  };
+  // Moves on each save of the Hermes connection, so the Telegram block on the same page reads it again (the Audit's B1
+  // on #957: it said « Connect Hermes first » after Hermes was connected, until the page was left).
+  const [hermesSaves, setHermesSaves] = useState(0);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -135,7 +133,7 @@ function SettingsPageInner() {
         );
       case 'telegram':
         return (
-          <TelegramSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} onOpenHermes={() => goToBlock('hermes')} />
+          <TelegramSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} hermesSaves={hermesSaves} onOpenHermes={() => navigate('connected-apps', 'hermes')} />
         );
       case 'slack':
         return (
@@ -204,8 +202,9 @@ function SettingsPageInner() {
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
-            onOpenGateways={() => goToBlock('hermes-gateways')}
-            onOpenTelegram={() => goToBlock('telegram')}
+            onOpenGateways={() => navigate('connected-apps', 'hermes-gateways')}
+            onOpenTelegram={() => navigate('connected-apps', 'telegram')}
+            onSaved={() => setHermesSaves(n => n + 1)}
           />
         );
       case 'hermes-gateways':

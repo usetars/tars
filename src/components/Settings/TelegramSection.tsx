@@ -16,6 +16,8 @@ interface TelegramSectionProps {
   onSaveAppSettings: (updates: Partial<AppSettings>) => void;
   /** Opens Settings, Hermes. */
   onOpenHermes: () => void;
+  /** Moves on each save of the Hermes connection on the same page: the block reads the connection again. */
+  hermesSaves?: number;
 }
 
 const SWITCH = 'Your agents write to you on Telegram';
@@ -41,7 +43,7 @@ function hhmm(iso?: string): string | null {
  * turning it off saves at once. A Hermes that is not set up yet is the first thing to do, and each way the relay can
  * fail says what to do about it.
  */
-export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }: TelegramSectionProps) {
+export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes, hermesSaves = 0 }: TelegramSectionProps) {
   const enabled = appSettings.hermesRelayEnabled === true;
   const [status, setStatus] = useState<HermesRelayStatus | null>(null);
   const [hermesUrl, setHermesUrl] = useState<string | null | undefined>(undefined);
@@ -49,24 +51,28 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }
 
   const look = () => window.electronAPI?.hermes?.relayStatus?.().then(setStatus).catch(() => undefined);
 
+  // The connection is read at first, again each time Hermes is saved on this page (hermesSaves), and again each time
+  // the relay's state changes: Telegram never says « Connect Hermes first » about a Hermes that is connected.
   useEffect(() => {
     let live = true;
-    window.electronAPI?.hermes?.relayStatus?.().then(s => { if (live) setStatus(s); }).catch(() => undefined);
-    window.electronAPI?.hermes?.getConnection?.()
+    const readConnection = () => window.electronAPI?.hermes?.getConnection?.()
       .then(r => { if (live) setHermesUrl(r?.baseUrl || null); })
       .catch(() => { if (live) setHermesUrl(null); });
-    const off = window.electronAPI?.hermes?.onRelayStatus?.(s => { if (live) setStatus(s); });
+    void readConnection();
+    window.electronAPI?.hermes?.relayStatus?.().then(s => { if (live) setStatus(s); }).catch(() => undefined);
+    const off = window.electronAPI?.hermes?.onRelayStatus?.(s => { if (!live) return; setStatus(s); void readConnection(); });
     return () => { live = false; off?.(); };
-  }, []);
+  }, [hermesSaves]);
 
-  const noHermes = hermesUrl === null || (enabled && status?.state === 'no-connection');
+  // What Tars reads of the saved connection decides; until it is read, the relay's own word for it.
+  const noHermes = hermesUrl === undefined ? (enabled && status?.state === 'no-connection') : hermesUrl === null;
   const trouble = enabled && status ? TROUBLE[status.state] : undefined;
   const reply = hhmm(status?.lastReplyAt);
   const waiting = status?.waiting ?? 0;
 
   let tone: StatusTone = 'idle';
   let line = 'off';
-  if (noHermes) line = 'off · Hermes not connected';
+  if (noHermes) { tone = enabled ? 'waiting' : 'idle'; line = `${enabled ? 'on' : 'off'} · Hermes not connected`; }
   else if (trouble) { tone = 'error'; line = 'on · not working'; }
   else if (enabled) { tone = 'running'; line = reply ? `on · last reply ${reply}` : 'on'; }
 
@@ -78,7 +84,7 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }
     <>
       <SectionState tone={tone} allows="Your agents write to you on Telegram through your Hermes, and what you answer there reaches them and can give them work.">{line}</SectionState>
 
-      {noHermes ? (
+      {noHermes && (
         <StateBlock
           tone="idle"
           title="Connect Hermes first"
@@ -86,7 +92,9 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }
         >
           Tars reaches Telegram through your Hermes.
         </StateBlock>
-      ) : (
+      )}
+      {/* Without Hermes the switch still shows while it is on (the Audit's BAS 5 on #957): it can be turned off. */}
+      {(!noHermes || enabled) && (
         <>
           <SettingsRow
             label={SWITCH}
@@ -100,7 +108,7 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }
               <Button size="sm" variant="primary" onClick={() => { setAsking(false); onSaveAppSettings({ hermesRelayEnabled: true }); }}>Turn on</Button>
             </div>
           )}
-          {trouble && status && (
+          {!noHermes && trouble && status && (
             <StateBlock
               tone="error"
               title={trouble.title}
