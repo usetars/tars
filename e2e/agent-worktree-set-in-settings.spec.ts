@@ -123,8 +123,10 @@ test('a save in Edit agent keeps the worktree update_agent set, offers none, and
       await expect(dialog).toBeVisible({ timeout: 30_000 });
       const options = dialog.getByRole('button', { name: 'Options' });
       if (await options.count()) await options.first().click();
+      // The controls 2.1.0 had, by their labels: a path that holds ".worktrees" (the agent's own folder, shown where it
+      // works) is no control and may stay (run qset8-1).
       return {
-        worktreeWords: await dialog.getByText(/worktree|working folder|works in|\bbranch\b/i).count(),
+        worktreeWords: await dialog.getByText(/^(Its own worktree|Working folder|Works in|Branch)$/i).count(),
         branchField: await dialog.getByPlaceholder('feat/frontend').count(),
       };
     };
