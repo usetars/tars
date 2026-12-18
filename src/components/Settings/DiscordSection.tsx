@@ -148,7 +148,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     <>
       <SectionState
         tone={tone}
-        about="Talk to your agents from your Discord server."
+        allows="The people listed below can give your agents work from Discord, and your agents post their answers there."
         actions={on ? (
           <>
             <Button size="sm" onClick={sendTest} disabled={!channel || testing} title={channel ? undefined : 'Write to the bot in Discord first: its channel is found then.'}>

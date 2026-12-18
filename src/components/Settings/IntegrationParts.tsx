@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { StatusBadge, StatusSquare } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 
@@ -12,30 +12,22 @@ import type { StatusTone } from '@/components/ui';
  * block that says what does not work and the one step that fixes it, and Advanced, closed until opened.
  */
 
-/** An explanation that must exist, out of the row: an "i" of 14 whose tooltip says it (the page type of 18 December). */
-export function InfoTip({ children }: { children: string }) {
-  return (
-    <span role="img" aria-label={children} title={children} className="inline-flex shrink-0 text-muted-foreground hover:text-foreground cursor-help">
-      <Info className="w-3.5 h-3.5" />
-    </span>
-  );
-}
-
 /**
- * The block's state, a square and a few words in its tone (`on · last reply 14:02`), what the app is for in the "i"
- * beside it, and the block's own actions.
+ * The block's state, a square and a few words in its tone (`on · last reply 14:02`), and the block's own actions. Under
+ * them, `allows`: what the connection lets through (what leaves this computer, what a message sent there can make the
+ * agents do), always in sight and whole, never in a tooltip (the Audit's rule on #955, 18 December).
  */
-export function SectionState({ tone, children, about, actions }: { tone: StatusTone; children: ReactNode; about?: string; actions?: ReactNode }) {
+export function SectionState({ tone, children, allows, actions }: { tone: StatusTone; children: ReactNode; allows?: string; actions?: ReactNode }) {
   return (
-    <div data-settings-state={tone} className="shrink-0 px-4 py-3 flex items-center gap-4">
-      <div className="min-w-0 flex-1 flex items-center gap-2">
-        <StatusBadge tone={tone} className="font-mono text-[11px] min-w-0">
+    <div data-settings-state={tone} className="shrink-0 px-4 py-3">
+      <div className="flex items-center gap-4">
+        <StatusBadge tone={tone} className="font-mono text-[11px] min-w-0 flex-1">
           <StatusSquare tone={tone} />
           <span className="truncate">{children}</span>
         </StatusBadge>
-        {about && <InfoTip>{about}</InfoTip>}
+        {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
       </div>
-      {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
+      {allows && <p data-settings-allows className="mt-1.5 max-w-[640px] text-xs leading-snug text-muted-foreground">{allows}</p>}
     </div>
   );
 }

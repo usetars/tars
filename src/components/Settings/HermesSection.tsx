@@ -244,7 +244,7 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram }: H
   return (
     <>
       <SectionState
-        about="Your assistant on Telegram and elsewhere, working with your agents."
+        allows="Hermes, your assistant on Telegram and elsewhere, can give your agents work in the projects each Hermes connection allows."
         tone={notSetUp ? 'idle' : statusTone as StatusTone}
         actions={<>{!notSetUp && checkAgain}{connDirty && <Button variant="primary" onClick={handleSaveConn}>Save</Button>}</>}
       >
