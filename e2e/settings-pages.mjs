@@ -2,6 +2,10 @@
 // SETTINGS_NAV): nine pages in four groups, all in sight in the settings column (`settings-nav`), each page stacking
 // the blocks that were the sub-pages of 2.1.0. A block is reached by its page's name, then scrolled into sight; there
 // is no group to open first any more. __tests__/e2e-settings-pages.test.ts holds this map to SETTINGS_NAV.
+//
+// A block is found by its anchor, `#settings-block-<id>`: a block of its own carries it (SettingsBlock), and so does a
+// block drawn inside another one (chapter c2: the model servers, inside AI providers' Custom row). Such a block is
+// drawn only once its row is open, which its link does, `/settings?section=<id>`: reach it that way, not from here.
 
 /** The page each block is on, by the block's id (a `SettingsSection`) and the page's id (a `SettingsPageId`). */
 export const SETTINGS_BLOCK_PAGE = {
@@ -37,7 +41,7 @@ export async function openSettingsBlock(page, block, { timeout = 30_000 } = {}) 
   const owner = SETTINGS_BLOCK_PAGE[block];
   if (!owner) throw new Error(`openSettingsBlock: no settings block "${block}" (e2e/settings-pages.mjs)`);
   await page.getByTestId('settings-nav').locator(`[data-settings-page="${owner}"]`).click({ timeout });
-  const section = page.locator(`[data-settings-block="${block}"]`);
+  const section = page.locator(`#settings-block-${block}`);
   await section.waitFor({ state: 'visible', timeout });
   await section.scrollIntoViewIfNeeded();
   return section;

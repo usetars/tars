@@ -92,7 +92,7 @@ const SETTINGS_PAGE_SURFACES = [
 // The blocks that are not at the top of their page, each a sub-page of 2.1.0 that still counts: reached by its link,
 // `/settings?section=<block id>`, which opens the block's page and scrolls to it (settingsTarget), as an old link or a
 // link from elsewhere in the app does. The surface keeps the sub-page's name of 2.1.0; `block` is the id of its
-// `[data-settings-block]`, which surfaces.spec.ts checks is in sight and sets at the top before the picture.
+// anchor, `#settings-block-<id>`, which surfaces.spec.ts checks is in sight and sets at the top before the picture.
 const SETTINGS_BLOCK_SURFACES = [
   ['terminal', 'terminal', 'general'],
   ['system', 'system', 'general'],

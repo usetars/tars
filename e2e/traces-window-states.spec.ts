@@ -6,7 +6,6 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
-import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The traces window's states (#599 on #596), each where the owner meets it: what main could not do, said beside the
@@ -188,8 +187,8 @@ async function openUpload(page: Page) {
   await expect(page.getByLabel('Back-office address'), 'the upload view has read its settings').toBeEnabled({ timeout: 60_000 });
 }
 async function openEndpoints(page: Page) {
-  await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-  await openSettingsBlock(page, 'inference-endpoints', { timeout: 60_000 });
+  // The model servers by their link (e2e/settings-pages.mjs): a block of AI providers on the shell, inside its Custom row from chapter c2 on, which only the link opens.
+  await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('button', { name: 'add an endpoint', exact: true })).toBeVisible({ timeout: 30_000 });
 }
 /** The one share switch (the owner's decision of 01/12): checked while the consent the uploader acts on stands (uploadState.consentAt). */

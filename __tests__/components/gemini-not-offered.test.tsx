@@ -188,7 +188,9 @@ describe('Settings', () => {
     page = mount(() => CLIPathsSection({ appSettings: { cliPaths } as never, onSaveAppSettings: (s) => { writes.push(s as never); } }));
     const row = (label: string) => (ofType(page!.result, SettingsRow) as unknown as El[]).find(r => r.props.label === label)!;
     ((row('Claude Code').props.control as El).props.onChange as (e: unknown) => void)({ target: { value: '/opt/claude' } });
-    ((row('Save CLI paths').props.control as El).props.onClick as () => void)();
+    // No Save on a settings page since the redesign of 18 December (chapter c2): a path is saved as its field is left,
+    // the row read again for the field the change drew.
+    ((row('Claude Code').props.control as El).props.onBlur as () => void)();
     expect(writes).toHaveLength(1);
     expect(writes[0].cliPaths).toMatchObject({ claude: '/opt/claude', gemini: '/opt/gemini' });
   });

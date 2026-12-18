@@ -105,7 +105,8 @@ for (const surface of ALL as Array<{ name: string; route: string; clickText?: st
     // A settings block reached by its link, `?section=<block id>` (surfaces.mjs, SETTINGS_BLOCK_SURFACES): the link
     // opens the block's page and scrolls to it, which is what an old link or a link from elsewhere in the app does,
     // so the block is in sight now or the link is broken. Soft, so the picture is still taken.
-    const block = surface.block ? page.locator(`[data-settings-block="${surface.block}"]`) : null;
+    // By its anchor, which a block drawn inside another one carries too (chapter c2's model servers).
+    const block = surface.block ? page.locator(`#settings-block-${surface.block}`) : null;
     if (block) {
       await block.waitFor({ state: 'visible', timeout: 8000 });
       await expect.soft(block, `?section=${surface.block} brings its block into sight`).toBeInViewport();
