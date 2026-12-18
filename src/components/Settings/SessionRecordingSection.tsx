@@ -68,7 +68,8 @@ export const SessionRecordingSection = () => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   /** Under « Delete everything sent », only when it did not end: refused, or still running at the back-office. */
-  const [deleteValue, setDeleteValue] = useState<{ text: string; tone: Tone } | null>(null);
+  const [deleteValue, setDeleteValue] = useState<{ text: string; tone: Tone; running?: true } | null>(null);
+  const [confirmGiveUp, setConfirmGiveUp] = useState(false);
 
   if (error && !settings) {
     return (
@@ -130,11 +131,26 @@ export const SessionRecordingSection = () => {
     try {
       const r = await api.deleteEverywhere();
       // Still being deleted (PR 937): running, not a failure.
-      if (!r.ok && 'running' in r && r.running) setDeleteValue({ text: runningWord(r.nextTryAt, Date.now()), tone: 'waiting' });
+      if (!r.ok && 'running' in r && r.running) setDeleteValue({ text: runningWord(r.nextTryAt, Date.now()), tone: 'waiting', running: true });
       else if (!r.ok) setDeleteValue({ text: `not deleted · ${reasonOf(r.error)}`, tone: 'error' });
     } catch (e) { setDeleteValue({ text: `not deleted · ${reasonOf(e)}`, tone: 'error' }); }
     finally { setDeleteBusy(false); void read(); }
   };
+
+  // What SHARE_OWED promises (« or you give it up »), as 2.1.0 did it: Tars stops trying to delete.
+  const giveUp = async () => {
+    const api = tracesApi();
+    if (!api) return;
+    setConfirmGiveUp(false);
+    try {
+      const r = await api.abandonDeletion();
+      if (r.ok) { setUpload(r.state); setDeleteValue(null); }
+      else setDeleteValue({ text: `not given up · ${reasonOf(r.error)}`, tone: 'error' });
+    } catch (e) { setDeleteValue({ text: `not given up · ${reasonOf(e)}`, tone: 'error' }); }
+    finally { void read(); }
+  };
+  /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
+  const deletionPending = owed || !!deleteValue?.running;
 
   const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
     : recording && onServers === 0 ? { text: `on · 0 of ${agents.length} agents use your own model servers`, tone: 'waiting' }
@@ -180,8 +196,14 @@ export const SessionRecordingSection = () => {
         )}
       />
       <SettingsRow
+        wrap={deletionPending}
         label="Delete everything sent"
-        description={deleteValue ? <Value data-delete-value="" text={deleteValue.text} tone={deleteValue.tone} /> : undefined}
+        description={deleteValue || deletionPending ? (
+          <span className="flex items-center gap-2">
+            {deleteValue && <Value data-delete-value="" text={deleteValue.text} tone={deleteValue.tone} />}
+            {deletionPending && !deleteBusy && <Button size="sm" variant="ghost" onClick={() => setConfirmGiveUp(true)}>Give up this deletion</Button>}
+          </span>
+        ) : undefined}
         control={<Button size="sm" variant="danger" disabled={!address || deleteBusy} onClick={() => setConfirmDelete(true)}>Delete</Button>}
       />
 
@@ -195,6 +217,20 @@ export const SessionRecordingSection = () => {
           footerRight={<>
             <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
             <Button variant="danger" onClick={() => { void deleteAll(); }}>Delete everything</Button>
+          </>}
+        />
+      )}
+
+      {confirmGiveUp && (
+        <DialogShell
+          onClose={() => setConfirmGiveUp(false)}
+          width={560}
+          // 2.1.0's confirmation, word for word (Traces, Upload).
+          title="Give up this deletion?"
+          subtitle="What you shared may still be there. Tars stops trying to delete it, and still never sends what was recorded before the deletion."
+          footerRight={<>
+            <Button onClick={() => setConfirmGiveUp(false)}>Keep trying</Button>
+            <Button variant="danger" onClick={() => { void giveUp(); }}>Give up the deletion</Button>
           </>}
         />
       )}
