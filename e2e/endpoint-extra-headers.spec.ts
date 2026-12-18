@@ -4,6 +4,7 @@ import * as path from 'path';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * An endpoint's extra headers in the window (#599 on #596's contract, the owner's decision of 26/11), driven by its
@@ -92,8 +93,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     };
 
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-    await page.getByText('AI & Providers', { exact: true }).first().click({ timeout: 60_000 });
-    await page.getByText('Inference endpoints', { exact: true }).first().click({ timeout: 15_000 });
+    await openSettingsBlock(page, 'inference-endpoints', { timeout: 60_000 });
     await expect(row).toBeVisible({ timeout: 30_000 });
 
     // 1, 2. The owner opens the endpoint and adds a header; the row counts it, the next request carries it.

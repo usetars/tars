@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The window's side of Qwen Code (2.0.4, on PR 461's provider `qwen-code`, the CLI `qwen`).
@@ -49,9 +50,7 @@ for (const newInterface of [false, true]) {
 
       // 1. Its models, from the CLI.
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-      const nav = page.getByTestId('settings-nav');
-      await nav.getByText('AI & Providers', { exact: true }).first().click({ timeout: 30_000 });
-      await nav.getByText('Providers', { exact: true }).first().click();
+      await openSettingsBlock(page, 'ai-providers');
       await page.getByRole('list', { name: 'Command-line agents' }).getByRole('button', { name: /^Qwen Code/ }).click({ timeout: 20_000 });
       const models = page.getByRole('list', { name: 'Qwen Code models' });
       await expect.soft(models, "Qwen Code's own models").toBeVisible({ timeout: 15_000 });

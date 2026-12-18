@@ -70,46 +70,66 @@ export const PAGES = [
   { name: 'tray-panel', route: '/tray-panel', settle: 2000 },
 ];
 
-// Les 20 sections de Settings. Depuis le regroupement, chaque section est un
-// groupe cliqué puis son enfant : le nom de surface reste celui d'avant pour
-// que les baselines et l'inventaire ne bougent pas.
-const SETTINGS_TREE = [
-  ['terminal', 'General', 'Terminal'],
-  ['ai-providers', 'AI & Providers', 'Providers'],
-  ['claude-accounts', 'AI & Providers', 'Claude accounts'],
-  // #599: OpenAI-compatible endpoints and Never record closed models, between Claude accounts and CLI Paths as in
-  // the settings' own list.
-  ['inference-endpoints', 'AI & Providers', 'Inference endpoints'],
-  ['cli-paths', 'AI & Providers', 'CLI Paths'],
-  ['permissions', 'AI & Providers', 'Permissions'],
-  ['hermes', 'Hermes', 'Connection'],
-  ['hermes-gateways', 'Hermes', 'Gateways'],
-  ['notifications', 'General', 'Notifications'],
-  ['system', 'General', 'System'],
-  ['telegram', 'Integrations', 'Telegram'],
-  ['slack', 'Integrations', 'Slack'],
-  ['discord', 'Integrations', 'Discord'],
-  ['x-twitter', 'Integrations', 'X (Twitter)'],
-  ['google-workspace', 'Integrations', 'Google Workspace'],
-  ['skills-plugins', 'Extensions', 'Skills & Plugins'],
-  ['custom-mcp', 'Extensions', 'Custom MCP'],
-  ['tasmania', 'Extensions', 'Tasmania'],
-  ['git', 'Workspace', 'Git'],
-  ['memory-backends', 'Workspace', 'Memory Backends'],
+// Settings since the redesign of 18 December (src/components/Settings/constants.ts, SETTINGS_NAV): nine pages in four
+// groups, all in sight, each one stacking titled blocks that were the sub-pages of 2.1.0. Nothing folds any more, so
+// a page is one click on its name in the settings column (`settings-nav`), never a group and then a child.
+//
+// The nine pages. General is `settings-general` in PAGES: /settings opens on it. A page whose first block is a
+// sub-page of 2.1.0 under the same id keeps that sub-page's surface name (notifications, ai-providers, permissions,
+// git), so the inventory and the masks keep it; the others take their page's id: Session recording is new, and
+// Connected apps, Extensions and Memory open on what were Hermes, Skills & Plugins and Memory Backends.
+const SETTINGS_PAGE_SURFACES = [
+  ['notifications', 'Notifications'],
+  ['ai-providers', 'AI providers'],
+  ['permissions', 'Permissions'],
+  ['session-recording', 'Session recording'],
+  ['connected-apps', 'Connected apps'],
+  ['extensions', 'Extensions'],
+  ['git', 'Git'],
+  ['memory', 'Memory'],
+];
+
+// The blocks that are not at the top of their page, each a sub-page of 2.1.0 that still counts: reached by its link,
+// `/settings?section=<block id>`, which opens the block's page and scrolls to it (settingsTarget), as an old link or a
+// link from elsewhere in the app does. The surface keeps the sub-page's name of 2.1.0; `block` is the id of its
+// `[data-settings-block]`, which surfaces.spec.ts checks is in sight and sets at the top before the picture.
+const SETTINGS_BLOCK_SURFACES = [
+  ['terminal', 'terminal', 'general'],
+  ['system', 'system', 'general'],
+  ['claude-accounts', 'claude-accounts', 'ai-providers'],
+  ['inference-endpoints', 'inference-endpoints', 'ai-providers'],
+  ['cli-paths', 'cli', 'ai-providers'],
+  ['tasmania', 'tasmania', 'ai-providers'],
+  ['hermes-gateways', 'hermes-gateways', 'connected-apps'],
+  ['telegram', 'telegram', 'connected-apps'],
+  ['slack', 'slack', 'connected-apps'],
+  ['discord', 'discord', 'connected-apps'],
+  ['x-twitter', 'socialdata', 'connected-apps'],
+  ['google-workspace', 'google-workspace', 'connected-apps'],
+  ['custom-mcp', 'mcp', 'extensions'],
 ];
 
 // Claude accounts is not offered on a Windows build until it is ported
 // (src/lib/claude-accounts-offered.ts): no surface to photograph there.
-const SETTINGS_SHOWN = process.platform === 'win32'
-  ? SETTINGS_TREE.filter(([name]) => name !== 'claude-accounts')
-  : SETTINGS_TREE;
+const SETTINGS_BLOCKS_SHOWN = process.platform === 'win32'
+  ? SETTINGS_BLOCK_SURFACES.filter(([, block]) => block !== 'claude-accounts')
+  : SETTINGS_BLOCK_SURFACES;
 
-export const SETTINGS_SECTIONS = SETTINGS_SHOWN.map(([name, group, child]) => ({
-  name: 'settings-' + name,
-  route: '/settings',
-  clickText: group,
-  clickText2: child,
-}));
+export const SETTINGS_SECTIONS = [
+  ...SETTINGS_PAGE_SURFACES.map(([name, label]) => ({ name: 'settings-' + name, route: '/settings', clickText: label })),
+  ...SETTINGS_BLOCKS_SHOWN.map(([name, block]) => ({ name: 'settings-' + name, route: `/settings?section=${block}`, block })),
+];
+
+/**
+ * Every surface of one settings page: its own picture and those of its blocks. A page draws all its blocks, so what
+ * one block shows that moves between runs (a version, a path, a port) can be in sight on any picture of its page, and
+ * a mask in VOLATILE names the whole page through this.
+ */
+const settingsPageSurfaces = page => [
+  // A page's surface is named by its id (SETTINGS_PAGE_SURFACES), General's by PAGES.
+  page === 'general' ? 'settings-general' : 'settings-' + page,
+  ...SETTINGS_BLOCK_SURFACES.filter(([, , owner]) => owner === page).map(([name]) => 'settings-' + name),
+];
 
 // Overlays dont le déclencheur est connu et stable. Les autres entrées de
 // l'inventaire sont ajoutées ici au fur et à mesure que le redesign les touche
@@ -245,18 +265,19 @@ export const VOLATILE = {
     selector: ':not([data-cli-path]):text-matches("dorothy-e2e")',
     why: 'the sandbox HOME is a mkdtemp directory, so its name is different in every run',
   },
+  // The About block is on the General page (SETTINGS_NAV): any picture of the page can show it.
   'tars-version': {
-    surfaces: ['settings-system'],
+    surfaces: settingsPageSurfaces('general'),
     selector: 'text=/^Version \\d+\\.\\d+\\.\\d+/',
     why: "Tars's own version, which changes at every release and is read from package.json",
   },
   'electron-node-versions': {
-    surfaces: ['settings-system'],
+    surfaces: settingsPageSurfaces('general'),
     selector: 'text=/^\\d+\\.\\d+\\.\\d+ · Node /',
     why: 'the Electron and Node versions of the machine recording, which move with every dependency bump',
   },
   'disk-space': {
-    surfaces: ['settings-system'],
+    surfaces: settingsPageSurfaces('general'),
     // The Disk row's hint and its 300px control column, boxes whose size the
     // numbers do not move: masking the "N GB free" text itself gave a box one
     // digit wider or narrower when the disk crossed 10 or 100 GB free, about
@@ -265,7 +286,7 @@ export const VOLATILE = {
     why: 'the free and total space of the disk the run is on, which moves with everything written to it',
   },
   'cli-versions': {
-    surfaces: ['settings-ai-providers'],
+    surfaces: settingsPageSurfaces('ai-providers'),
     // A version is its number alone in an element of its own (2.0.4, the Audit's
     // L5 on #460): under each CLI of the list, after its command (`claude
     // 2.1.302`), and in the picked CLI's chip. The mask covers the number and
@@ -277,7 +298,7 @@ export const VOLATILE = {
     why: 'the version of each CLI installed on the machine recording; Claude Code updates itself weekly, codex and amp as often',
   },
   'cli-paths': {
-    surfaces: ['settings-ai-providers', 'settings-cli-paths'],
+    surfaces: settingsPageSurfaces('ai-providers'),
     // Where the one detection found each CLI (2.0.4): CLI Paths shows it as it
     // opens, and Providers' Command row names it. Masked with the row's left
     // column (its name and the line that holds the path), a box as wide as the
@@ -291,7 +312,7 @@ export const VOLATILE = {
     why: 'where the CLIs are installed on the machine recording, which moves with each install and each Node version',
   },
   'local-api-port': {
-    surfaces: ['settings-hermes-gateways'],
+    surfaces: settingsPageSurfaces('connected-apps'),
     // A gateway's address on this machine carries the local API's port, which
     // each run's E2E_PORT_OFFSET moves (e2e/ports.mjs). The field alone is
     // masked: its row's words stay compared.
@@ -316,13 +337,13 @@ export const VOLATILE = {
   // runner reads `no tailscale · a VPS cannot reach this machine`. The line is
   // masked in every state, so it is the same picture on any machine.
   'tailscale-state': {
-    surfaces: ['settings-hermes'],
+    surfaces: settingsPageSurfaces('connected-apps'),
     platforms: ['win32'],
     selector: 'text=/tailscale/',
     why: "the recording machine's Tailscale state and tailnet host name",
   },
   'webhook-url': {
-    surfaces: ['settings-hermes'],
+    surfaces: settingsPageSurfaces('connected-apps'),
     platforms: ['win32'],
     selector: 'input[value*="/api/webhooks/hermes"]',
     why: "the webhook URL, on the recording machine's tailnet when it has one",

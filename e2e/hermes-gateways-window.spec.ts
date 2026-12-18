@@ -5,6 +5,7 @@ import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Settings, Hermes, Gateways (2.0.4, the window of #469): every Hermes that hands Tars work, its two addresses, its
@@ -89,10 +90,10 @@ const held = (page: Page, needles: string[]) => page.evaluate((list) => {
   return list.filter((n) => places.some((p) => p.includes(n)));
 }, needles);
 
-async function section(page: Page, group: string, child: string) {
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText(group, { exact: true }).first().click({ timeout: 30_000 });
-  await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
+// Connection and Gateways are the Hermes and Hermes connections blocks of the Connected apps page since the redesign
+// of 18 December (e2e/settings-pages.mjs): the page, then the block scrolled to.
+async function section(page: Page, block: 'hermes' | 'hermes-gateways') {
+  return openSettingsBlock(page, block);
 }
 const rowOf = (page: Page, scope: Page | Locator, label: string) =>
   scope.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: new RegExp(`^${label}$`) }) });
@@ -129,7 +130,7 @@ for (const newInterface of [false, true]) {
     try {
       // 1. Hermes, the default, from before 2.0.4: its two addresses, a secret set, no remove, no project.
       keep({ registryBefore: s.registry() });
-      await section(page, 'Hermes', 'Gateways');
+      await section(page, 'hermes-gateways');
       const hermes = gatewayOf(page, 'Hermes');
       await expect(hermes).toBeVisible({ timeout: 30_000 });
       await expect(hermes).toContainText('HERMES');
@@ -256,13 +257,15 @@ for (const newInterface of [false, true]) {
       });
 
       // 7. Connection's Incoming webhooks row points to Gateways.
-      await section(page, 'Hermes', 'Connection');
-      const pointer = rowOf(page, page, 'Incoming webhooks');
+      const connection = await section(page, 'hermes');
+      const pointer = rowOf(page, connection, 'Incoming webhooks');
       await expect(pointer).toContainText('Each Hermes that hands Tars work has its own address, secret and projects, set in Gateways.', { timeout: 30_000 });
       await expect(pointer.locator('input')).toHaveCount(0);
       await stepShot(page, '08-connection-points-to-gateways');
       await pointer.getByRole('button', { name: 'open gateways', exact: true }).click();
-      await expect(gatewayOf(page, 'Hermes')).toBeVisible({ timeout: 15_000 });
+      // On the same page since the redesign of 18 December: the block is drawn already, so the button is proven by
+      // bringing it into sight, not by its being there.
+      await expect(gatewayOf(page, 'Hermes')).toBeInViewport({ timeout: 15_000 });
 
       keep({ pageErrors: s.errors });
       expect(s.errors, s.errors.join('\n')).toEqual([]);

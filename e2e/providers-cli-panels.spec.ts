@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Settings > Providers, one panel per CLI (2.0.4, the maintainer's request of 18/10; frame `Providers · one panel per
@@ -47,13 +48,11 @@ for (const newInterface of [false, true]) {
       page.on('pageerror', (e) => pageErrors.push(e.message));
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
-      const nav = page.getByTestId('settings-nav');
-      const open = async (group: string, child: string) => {
-        await nav.getByText(group, { exact: true }).first().click({ timeout: 30_000 });
-        await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
-      };
+      // Providers and CLI Paths are two blocks of the AI providers page since the redesign of 18 December
+      // (e2e/settings-pages.mjs): the page, then the block scrolled to.
+      const open = async (block: 'ai-providers' | 'cli') => openSettingsBlock(page, block);
       const keys = () => page.evaluate(() => (window as unknown as Api).electronAPI.cliKeys.list());
-      await open('AI & Providers', 'Providers');
+      await open('ai-providers');
 
       // 1. One list.
       const clis = page.getByRole('list', { name: 'Command-line agents' });
@@ -115,18 +114,19 @@ for (const newInterface of [false, true]) {
       await stepShot(page, '04-codex-cleared');
 
       // 4. CLI Paths names the same CLIs.
-      await open('AI & Providers', 'CLI Paths');
-      const paths = page.locator('main');
+      const paths = await open('cli');
       await expect.soft(paths.getByText('Grok CLI', { exact: true }).first(), 'CLI Paths: Grok CLI').toBeVisible({ timeout: 10_000 });
       await expect.soft(paths.getByText('Antigravity CLI', { exact: true }).first(), 'CLI Paths: Antigravity CLI').toBeVisible();
       await expect.soft(paths.getByText('Gemini CLI', { exact: true }), 'CLI Paths: no Gemini CLI').toHaveCount(0);
 
       // 5, end. Claude Code's Claude accounts button opens that section.
-      await open('AI & Providers', 'Providers');
+      await open('ai-providers');
       if (await clis.count()) await clis.getByRole('button', { name: /^Claude Code/ }).click();
       const accounts = page.getByRole('region', { name: 'Claude Code settings' }).getByRole('button', { name: 'Claude accounts' });
       if (await accounts.count()) await accounts.click();
-      await expect.soft(page.getByRole('heading', { name: 'Claude accounts' }), 'the button opens Claude accounts').toBeVisible({ timeout: 10_000 });
+      // On the same page since the redesign of 18 December: the block is drawn already, so the button is proven by
+      // bringing it into sight, not by its being there.
+      await expect.soft(page.locator('[data-settings-block="claude-accounts"]'), 'the button opens Claude accounts').toBeInViewport({ timeout: 10_000 });
       await stepShot(page, '05-claude-accounts');
       keep({ pageErrors });
       expect.soft(pageErrors, 'no page error').toEqual([]);

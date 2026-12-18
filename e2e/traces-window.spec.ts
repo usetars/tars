@@ -9,6 +9,7 @@ import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } 
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The traces window (#599), on #596's native traces, driven by its owner in the real app: Settings, AI & Providers,
@@ -149,8 +150,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
 
     const openEndpoints = async () => {
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-      await page.getByText('AI & Providers', { exact: true }).first().click({ timeout: 60_000 });
-      await page.getByText('Inference endpoints', { exact: true }).first().click({ timeout: 15_000 });
+      await openSettingsBlock(page, 'inference-endpoints', { timeout: 60_000 });
       await expect(page.getByRole('button', { name: 'add an endpoint', exact: true })).toBeVisible({ timeout: 30_000 });
     };
     const form = page.locator('[data-endpoint-form]');

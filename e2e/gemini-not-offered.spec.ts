@@ -5,6 +5,7 @@ import * as path from 'path';
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Tars offers Gemini CLI to no new agent, and keeps an agent already on it (2.1.0, the owner's order of 2026-12-16).
@@ -94,13 +95,14 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
 
     // 1. Settings.
     await open('/settings');
-    const nav = page.getByTestId('settings-nav');
-    const section = async (child: string) => {
-      await nav.getByText('AI & Providers', { exact: true }).first().click({ timeout: 30_000 });
-      await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
+    // Providers and CLI Paths are two blocks of the AI providers page since the redesign of 18 December
+    // (e2e/settings-pages.mjs): each opened by its page, then scrolled to; the paths read in their own block.
+    const section = async (child: 'Providers' | 'CLI Paths') => {
+      await openSettingsBlock(page, child === 'Providers' ? 'ai-providers' : 'cli');
     };
     const clis = page.getByRole('list', { name: 'Command-line agents' });
-    const pathRow = (name: string) => page.locator('[data-settings-label]').getByText(name, { exact: true });
+    const paths = page.locator('[data-settings-block="cli"]');
+    const pathRow = (name: string) => paths.locator('[data-settings-label]').getByText(name, { exact: true });
     await section('Providers');
     await expect.soft(clis, 'Providers, with an agent on it').toContainText('Gemini CLI', { timeout: 30_000 });
     await stepShot(page, '01-providers-agent-alone');
@@ -238,8 +240,8 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     await stepShot(page, '09-providers-neither');
     await section('CLI Paths');
     await expect(pathRow('Grok CLI')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('[data-settings-hint]', { hasText: /^looking$/ })).toHaveCount(0, { timeout: 30_000 });
-    const pathsListed = await page.locator('[data-settings-label]').allInnerTexts();
+    await expect(paths.locator('[data-settings-hint]', { hasText: /^looking$/ })).toHaveCount(0, { timeout: 30_000 });
+    const pathsListed = await paths.locator('[data-settings-label]').allInnerTexts();
     await stepShot(page, '10-cli-paths-neither');
     keep({ geminiKey: { before, after }, left, providersListed, pathsListed, errors });
     expect.soft({ before, after }).toEqual({ before: false, after: false });

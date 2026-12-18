@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Claude's data is one store for the window (#233), kept from page to page.
@@ -32,9 +33,7 @@ test('claude data store: a skill added since the last read shows when Settings i
     // Client-side navigation only, as a person moves through the app: a page
     // load would build the store again from nothing and hide what it keeps.
     const toSkills = async () => {
-      const nav = page.getByTestId('settings-nav');
-      await nav.getByRole('button', { name: 'Extensions' }).click({ timeout: 90_000 });
-      await nav.getByRole('button', { name: 'Skills & Plugins' }).click();
+      await openSettingsBlock(page, 'skills', { timeout: 90_000 });
       await expect(count()).toBeVisible({ timeout: 30_000 });
     };
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });

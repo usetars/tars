@@ -48,11 +48,15 @@ function seed(newInterface: boolean, tag: string) {
 const reportsRow = (page: Page) => page.locator('[data-settings-row]')
   .filter({ has: page.locator('[data-settings-label]', { hasText: /^Send error reports$/ }) });
 
-/** Preferences opened again, from another section: the page asks main for the last report as it opens. */
+/**
+ * Preferences opened again, from another page: the page asks main for the last report as it opens. Preferences is the
+ * first block of the General page since the redesign of 18 December (e2e/settings-pages.mjs), and a page draws its
+ * blocks anew each time it is opened, so another page and back.
+ */
 async function reopenPreferences(page: Page) {
   const nav = page.getByTestId('settings-nav');
-  await nav.getByText('Terminal', { exact: true }).click({ timeout: 10_000 });
-  await nav.getByText('Preferences', { exact: true }).click({ timeout: 10_000 });
+  await nav.locator('[data-settings-page="notifications"]').click({ timeout: 10_000 });
+  await nav.locator('[data-settings-page="general"]').click({ timeout: 10_000 });
 }
 
 for (const newInterface of [false, true]) {

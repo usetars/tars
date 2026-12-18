@@ -4,9 +4,10 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, seedSandbox, recordValues, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
- * Settings > CLI Paths > Additional PATH keeps each folder the user types,
+ * Settings > AI providers > Program location > Additional PATH keeps each folder the user types,
  * through Save and a reload.
  *
  * The row is one PATH string. It was split and joined on `:`, which is inside
@@ -23,12 +24,10 @@ const EXPECTED = onWindows ? ['C:\\tools', 'D:\\a b (x)'] : ['/opt/tools', '/usr
 async function openCliPaths(page: import('@playwright/test').Page) {
   await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText('AI & Providers', { exact: true }).click();
-  await page.waitForTimeout(400);
-  await nav.getByText('CLI Paths', { exact: true }).click();
+  // The Program location block of the AI providers page (e2e/settings-pages.mjs), its own Save in it.
+  const block = await openSettingsBlock(page, 'cli');
   await page.waitForTimeout(1200);
-  return page.getByPlaceholder('/path/to/directory');
+  return { field: block.getByPlaceholder('/path/to/directory'), save: block.getByRole('button', { name: 'Save', exact: true }) };
 }
 
 test('the extra PATH list keeps a drive path through save and reload', async () => {
@@ -44,16 +43,16 @@ test('the extra PATH list keeps a drive path through save and reload', async () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState('domcontentloaded');
 
-    const field = await openCliPaths(page);
+    const { field, save } = await openCliPaths(page);
     await field.fill(TYPED);
-    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await save.click();
     await page.waitForTimeout(1500);
     await stepShot(page, 'saved');
 
     const saved = JSON.parse(fs.readFileSync(settingsFile, 'utf-8')).cliPaths?.additionalPaths;
 
     await page.reload({ waitUntil: 'domcontentloaded' });
-    const reloaded = await (await openCliPaths(page)).inputValue();
+    const reloaded = await (await openCliPaths(page)).field.inputValue();
     await stepShot(page, 'reloaded');
 
     recordValues({ platform: process.platform, typed: TYPED, saved, reloaded, command: 'E2E_PORT_OFFSET=20 npx playwright test e2e/cli-paths-extra-path.spec.ts' });

@@ -5,6 +5,7 @@ import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The window's side of #466 (2.0.4): since the secrets left ~/.tars, Settings is handed none, and holds none.
@@ -118,16 +119,33 @@ const held = (page: Page, needles: string[]) => page.evaluate((list) => {
 }, needles);
 
 async function open(page: Page) {
+  shown = null;
   await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('settings-nav')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 15_000 });
 }
+// The sections of 2.1.0 these steps name, and the block each one is since the redesign of 18 December
+// (e2e/settings-pages.mjs). A page now draws all its blocks at once (Slack's and Discord's Bot token rows are on the
+// Connected apps page together), so a row is looked for in the block the last section() opened.
+const BLOCK_OF: Record<string, string> = {
+  'Integrations / Telegram': 'telegram',
+  'Integrations / Slack': 'slack',
+  'Integrations / Discord': 'discord',
+  'Integrations / X (Twitter)': 'socialdata',
+  'Workspace / Memory Backends': 'memory',
+  'AI & Providers / Providers': 'ai-providers',
+  'AI & Providers / CLI Paths': 'cli',
+  'Hermes / Connection': 'hermes',
+  'Hermes / Gateways': 'hermes-gateways',
+};
+let shown: string | null = null;
 async function section(page: Page, group: string, child: string) {
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText(group, { exact: true }).first().click({ timeout: 30_000 });
-  await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
+  const block = BLOCK_OF[`${group} / ${child}`];
+  if (!block) throw new Error(`no block for ${group} / ${child}`);
+  await openSettingsBlock(page, block);
+  shown = block;
 }
-const rowsOf = (page: Page) => page.locator('[data-settings-row]');
+const rowsOf = (page: Page) => (shown ? page.locator(`[data-settings-block="${shown}"]`) : page).locator('[data-settings-row]');
 const rowOf = (page: Page, label: string) =>
   rowsOf(page).filter({ has: page.locator('[data-settings-label]', { hasText: new RegExp(`^${label.replace(/[+()]/g, '\\$&')}$`) }) });
 

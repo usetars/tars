@@ -75,7 +75,7 @@ test.afterAll(async () => {
   await removeShotSandbox(sandboxHome);
 });
 
-for (const surface of ALL as Array<{ name: string; route: string; clickText?: string; clickText2?: string; clickRole?: 'radio'; settle?: number }>) {
+for (const surface of ALL as Array<{ name: string; route: string; clickText?: string; clickText2?: string; clickRole?: 'radio'; settle?: number; block?: string }>) {
   test(`surface: ${surface.name}`, async () => {
     const errorsBefore = pageErrors.length;
 
@@ -102,6 +102,15 @@ for (const surface of ALL as Array<{ name: string; route: string; clickText?: st
       await page.waitForTimeout(400);
     }
 
+    // A settings block reached by its link, `?section=<block id>` (surfaces.mjs, SETTINGS_BLOCK_SURFACES): the link
+    // opens the block's page and scrolls to it, which is what an old link or a link from elsewhere in the app does,
+    // so the block is in sight now or the link is broken. Soft, so the picture is still taken.
+    const block = surface.block ? page.locator(`[data-settings-block="${surface.block}"]`) : null;
+    if (block) {
+      await block.waitFor({ state: 'visible', timeout: 8000 });
+      await expect.soft(block, `?section=${surface.block} brings its block into sight`).toBeInViewport();
+    }
+
     // Anything that publishes an async probe state waits for it to land rather
     // than being photographed mid-probe. Chat's gateway banner is the case
     // that forced this: it appears a beat late and moves the whole thread, a
@@ -120,6 +129,13 @@ for (const surface of ALL as Array<{ name: string; route: string; clickText?: st
     }
 
     await page.waitForTimeout(surface.settle ?? 900);
+
+    // The block at the top of its page for the picture, wherever the blocks above it ended once their reads were in:
+    // the link scrolled before they had all drawn, so where it stopped is not a fixed place.
+    if (block) {
+      await block.evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(300);
+    }
 
     // Known pre-existing defects are recorded rather than failed. Each one is
     // declared in surfaces.mjs, and e2e/known-errors.spec.ts fails when a
