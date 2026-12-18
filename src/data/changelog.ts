@@ -11,6 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.0',
     date: '2026-12-17',
     updates: [
+      'Your own model servers are in Settings, AI providers, Custom (OpenAI-compatible): the Inference endpoints page is gone. The old Custom provider, Claude Code on one address, takes no new agent; if you had set it, it stays there as a previous setting you can turn off or change.',
       'A Claude agent no longer stops on Claude Code\'s "trust this folder?" question, with "No, exit" selected, at the first task after Tars opens: the folder\'s trust is written again right before its claude starts, after anything that rewrote Claude Code\'s settings in between.',
       'Messages to an agent are no longer held for good because its conversation quotes a Codex or Antigravity question: Tars looks for a CLI\'s question in that CLI\'s own terminal only, and only where the CLI draws it, at the bottom of its screen.',
       'A project\'s orchestrator can restart one of its workers stuck in a long turn on a task from a chat: it gives a reason, and the chat is told its task was cut. Until now its restart was refused there, and only you could end that turn. A chat still cannot cut another chat\'s work.',

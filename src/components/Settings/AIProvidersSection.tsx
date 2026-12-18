@@ -79,6 +79,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const { endpoints } = useEndpoints();
   const servers = endpoints ?? [];
   const waiting = servers.filter(e => !e.approved).length;
+  // The retired custom-openai provider is shown only to whoever had filled it in.
+  const previousSetting = !!appSettings.customOpenAIEnabled || !!appSettings.customOpenAIBaseUrl?.trim();
   const [cliVersions, setCliVersions] = useState<CliVersions>(() =>
     Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
   );
@@ -129,60 +131,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   // Same fields the provider cards carried, one entry per provider. The key
   // handlers are unchanged: type into local settings, persist on blur.
   const apiProviders = [
-    {
-      // Not a section of its own: it is a provider like the others, with two
-      // more fields. A vendor with no catalogue still belongs in the list of
-      // vendors.
-      id: 'custom-openai',
-      name: 'Custom (OpenAI-compatible)',
-      detail: servers.length === 0 ? 'no model server yet'
-        : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`,
-      note: 'Leave blank if the endpoint needs none.',
-      docsUrl: 'https://platform.openai.com/docs/api-reference/chat',
-      placeholder: 'sk-... (optional)',
-      enabled: !!appSettings.customOpenAIEnabled,
-      onToggle: () => onSaveAppSettings({ customOpenAIEnabled: !appSettings.customOpenAIEnabled }),
-      keyField: 'customOpenAIApiKey' as const,
-      models: [appSettings.customOpenAIModel || 'no model set'],
-      extraRows: (
-        <>
-          {/* Your model servers: each with its address, its key and its models (was Settings, Inference endpoints). */}
-          <div id="settings-block-inference-endpoints" data-model-servers className="scroll-mt-4">
-            <InferenceEndpointsSection />
-          </div>
-          <div className="px-4 pt-3 pb-1"><PanelCaption>CLAUDE CODE ON ONE ADDRESS</PanelCaption></div>
-          <SettingsRow
-            label="Address"
-            description={
-              customUrlInvalid
-                ? <span className="text-danger">Must be a full http:// or https:// URL, and not a link-local address, e.g. https://api.example.com/v1</span>
-                : undefined
-            }
-            control={
-              <Input
-                width="control"
-                value={appSettings.customOpenAIBaseUrl ?? ''}
-                onChange={(e) => { onUpdateLocalSettings({ customOpenAIBaseUrl: e.target.value }); setCustomUrlInvalid(false); }}
-                onBlur={handleCustomUrlBlur}
-                placeholder="https://api.example.com/v1"
-              />
-            }
-          />
-          <SettingsRow
-            label="Model"
-            control={
-              <Input
-                width="control"
-                value={appSettings.customOpenAIModel || ''}
-                onChange={(e) => onUpdateLocalSettings({ customOpenAIModel: e.target.value })}
-                onBlur={() => onSaveAppSettings({ customOpenAIModel: appSettings.customOpenAIModel })}
-                placeholder="llama-3.1-70b-instruct"
-              />
-            }
-          />
-        </>
-      ),
-    },
     {
       id: 'openrouter',
       name: 'OpenRouter',
@@ -426,6 +374,77 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       <div className="px-4 pt-4 pb-2">
         <PanelCaption>WITH AN API KEY</PanelCaption>
       </div>
+
+      {/* Custom (OpenAI-compatible): your own model servers, and nothing else (the owner, 18 December). */}
+      <div>
+        <SettingsRow
+          label={
+            <ProviderLabel
+              name="Custom (OpenAI-compatible)"
+              status={servers.length === 0 ? 'no model server yet'
+                : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`}
+              tone={waiting ? 'waiting' : servers.length ? 'running' : 'idle'}
+              on={servers.length > 0}
+            />
+          }
+          control={<ConfigureButton open={expanded === 'custom-openai'} onClick={() => toggleExpanded('custom-openai')} />}
+        />
+        {expanded === 'custom-openai' && (
+          <ConfigureArea>
+            <div id="settings-block-inference-endpoints" data-model-servers className="scroll-mt-4">
+              <InferenceEndpointsSection />
+            </div>
+          </ConfigureArea>
+        )}
+      </div>
+
+      {/* The retired custom-openai provider, only for whoever had filled it in: to turn it off or change it. */}
+      {previousSetting && (
+        <div data-previous-setting="custom-openai">
+          <div className="px-4 pt-3 pb-1"><PanelCaption>PREVIOUS SETTING: CLAUDE CODE ON ONE ADDRESS</PanelCaption></div>
+          <SettingsRow
+            label="Claude Code on one address"
+            control={<Toggle label="Claude Code on one address" enabled={!!appSettings.customOpenAIEnabled} onChange={() => onSaveAppSettings({ customOpenAIEnabled: !appSettings.customOpenAIEnabled })} />}
+          />
+          <SettingsRow
+            label="Address"
+            description={
+              customUrlInvalid
+                ? <span className="text-danger">Must be a full http:// or https:// URL, and not a link-local address, e.g. https://api.example.com/v1</span>
+                : undefined
+            }
+            control={
+              <Input
+                width="control"
+                value={appSettings.customOpenAIBaseUrl ?? ''}
+                onChange={(e) => { onUpdateLocalSettings({ customOpenAIBaseUrl: e.target.value }); setCustomUrlInvalid(false); }}
+                onBlur={handleCustomUrlBlur}
+                placeholder="https://api.example.com/v1"
+              />
+            }
+          />
+          <SettingsRow
+            label="Model"
+            control={
+              <Input
+                width="control"
+                value={appSettings.customOpenAIModel || ''}
+                onChange={(e) => onUpdateLocalSettings({ customOpenAIModel: e.target.value })}
+                onBlur={() => onSaveAppSettings({ customOpenAIModel: appSettings.customOpenAIModel })}
+                placeholder="llama-3.1-70b-instruct"
+              />
+            }
+          />
+          <SecretRow
+            field="customOpenAIApiKey"
+            label="Key"
+            set={secretIsSet(appSettings, 'customOpenAIApiKey')}
+            placeholder="sk-... (optional)"
+            clearWarning="Clear this key? Claude Code on this address goes without it from its next start."
+            onChanged={onSecretChanged}
+          />
+        </div>
+      )}
 
       {apiProviders.map((p) => {
         const hasKey = secretIsSet(appSettings, p.keyField);
