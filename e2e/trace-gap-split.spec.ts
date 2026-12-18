@@ -73,7 +73,7 @@ test('each traced request\'s gap splits into its tools\' run, read from codex\'s
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { codex: fakes.codex, pi: fakes.pi, qwencode: fakes['qwen-code'], opencode: fakes.opencode },
     inferenceEndpoints: [{ id: EP, name: 'Remote host', baseUrl: standin.baseUrl, allowTraces: true, models: [MODEL_ID], approved: true, approvedBaseUrl: standin.baseUrl, holdMaxSeconds: 30 }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: ['codex', 'pi', 'qwen-code', 'opencode'].map(harness => ({ harness, models: '*' })) },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: ['codex', 'pi', 'qwen-code', 'opencode'].map(harness => ({ harness, models: '*' })) },
   }, null, 2));
   const dropDir = path.join(dir, 'endpoint-keys');
   fs.mkdirSync(dropDir, { recursive: true });

@@ -6,6 +6,7 @@ import * as path from 'path';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 import { DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
+import { hasPosixModes } from '../../setup/platform-limits';
 
 /**
  * Traces in two switches (the owner's order of 18/12, B4): (1) record my agents' sessions on this computer, (2) share
@@ -24,9 +25,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  * R4. Recording turned off: the next session is recorded, or a session recorded before is still among those a pass
  *     would send (sharing on).
  * R5. A `record` that is not on or off is taken.
- * R6. Settings an earlier 2.1.0 build wrote (a project opted in, no `record`): recording reads off, so its owner
- *     silently stops recording; or it reads on with no project opted in; or an explicit `record` is overridden. And
- *     once written, `record` is kept as it was read. (The contract of the window's c3, 18/12: projects alone decide.)
+ * R6. Settings an earlier 2.1.0 build wrote (projects opted in, pairs named, no `record`): recording reads on, which
+ *     would widen what is recorded without the owner's act (the old rule also asked an agent's switch); or an explicit
+ *     `record` is overridden. (The orchestrator's decision of 18/12, after the Audit's B1 on #956: no carry-over.)
  * R7. The window's question for one harness, model and endpoint (`traces:offer`) still names a project or a pair, or
  *     says it is offered while recording is off.
  * R8. Sharing (2) is off: a pass sends a recorded session, or is not told it is off.
@@ -34,6 +35,10 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  *     empty lets through a pair it does not hold. Removing the last pair widens to every pair: applied before it is
  *     written, so a disk that refuses it leaves more recorded than the owner's settings say. A first pair on an empty
  *     list narrows: written before it applies, so a disk that refuses it leaves it unapplied and the answer an error.
+ * R10. A consent to share given before the two switches (under words that covered only the agents and projects opted
+ *     in): it still stands after the first start with them; or the ask runs again, so a consent the owner gives under
+ *     the new words is taken back at the next start; or an install not sharing has anything changed (training's no owed
+ *     for nothing); or a record of the ask that cannot be written leaves the old consent standing.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -82,7 +87,7 @@ beforeEach(async () => {
   // No `traces` field of its own: the agent's switch is gone.
   agent = { id: AGENT, name: 'A', projectPath: P1, provider: 'qwen-code', model: 'open-coder-1', endpointId: EP };
   runtime = await import('../../../electron/services/traces-runtime');
-  fs.rmSync(runtime.TRACES_CONSENT_FILE, { force: true });
+  for (const f of [runtime.TRACES_CONSENT_FILE, runtime.TRACES_TRAINING_FILE, runtime.TRACES_TRAINING_ALLOWED_FILE, runtime.TRACES_INSTALL_FILE]) fs.rmSync(f, { recursive: true, force: true });
   const getAgent = (id: string) => (id === AGENT ? (agent as AgentStatus) : undefined);
   runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: () => {}, getAgent, emit: () => {} });
   const { registerTracesHandlers } = await import('../../../electron/handlers/traces-handlers');
@@ -93,7 +98,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.restoreAllMocks();
   runtime.stopTracesRuntime();
-  fs.rmSync(runtime.TRACES_CONSENT_FILE, { force: true });
+  for (const f of [runtime.TRACES_CONSENT_FILE, runtime.TRACES_TRAINING_FILE, runtime.TRACES_TRAINING_ALLOWED_FILE, runtime.TRACES_INSTALL_FILE]) fs.rmSync(f, { recursive: true, force: true });
   fs.rmSync(path.dirname(runtime.TRACES_DB_FILE), { recursive: true, force: true });
 });
 
@@ -144,22 +149,60 @@ describe('switch (1): record my agents\' sessions on this computer', () => {
   });
 });
 
-describe('an earlier 2.1.0 setup carried over', () => {
+describe('an earlier 2.1.0 setup is not carried over', () => {
   const legacy = (traces: Record<string, unknown>) => ({ ...fresh(), traces: { uploadUrl: 'https://backoffice.example.com', ...traces } }) as unknown as AppSettings;
 
-  it('R6. a project opted in: on; none: off; an explicit record wins; kept once written', () => {
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1] })).record).toBe(true);
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1], pairs: [] })).record).toBe(true);
-    expect(runtime.traceSettingsOf(legacy({ projects: [], pairs: [{ harness: 'codex', models: '*' }] })).record).toBe(false);
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1], record: false })).record).toBe(false);
-    expect(runtime.traceSettingsOf(legacy({ record: true })).record).toBe(true);
-    // Its owner goes on recording, for every agent on an approved endpoint, whatever its project.
-    memory = legacy({ projects: [path.join(DATA_DIR, '..', 'projects', 'another')] });
-    expect(recorded()).toBe(true);
-    // A later save writes `record` as it was read: the projects emptied then turn nothing off.
-    call('traces:setSettings', { projects: [] });
-    expect((memory.traces as { record?: boolean }).record).toBe(true);
-    expect(recorded()).toBe(true);
+  it('R6. projects opted in and pairs named: recording off, nothing recorded; an explicit record wins', () => {
+    const old = legacy({ projects: [P1], pairs: [{ harness: 'qwen-code', models: '*' }] });
+    expect(runtime.traceSettingsOf(old).record).toBe(false);
+    expect(runtime.traceSettingsOf(legacy({ projects: [P1], record: true })).record).toBe(true);
+    expect(runtime.traceSettingsOf(legacy({ record: 'yes' })).record).toBe(false);
+    memory = old;
+    agent = { ...agent, traces: true };
+    expect(recorded(), 'its project, its agent and its pair all on, as they were').toBe(false);
+  });
+});
+
+describe('a consent given before the two switches', () => {
+  const ASKED = () => runtime.TRACES_TWO_SWITCHES_ASKED_FILE;
+  const AT = '2026-12-10T10:00:00.000Z';
+  const consentGiven = () => {
+    runtime.recordConsent(AT);
+    memory = { ...memory, traces: { ...memory.traces!, uploadConsentAt: AT } };
+  };
+  afterEach(() => { fs.rmSync(ASKED(), { force: true }); });
+
+  it('R10. taken back once at the first start, never again; an install not sharing is untouched', () => {
+    consentGiven();
+    expect(runtime.uploadConsentAt()).toBe(AT);
+    runtime.askConsentAgainForTwoSwitches();
+    expect(runtime.uploadConsentAt(), 'the old consent').toBeUndefined();
+    expect(runtime.traceSettingsOf(memory).uploadConsentAt).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(ASKED(), 'utf8'))).toMatchObject({ sharingTurnedOff: true });
+    // Given again under the new words: the next start keeps it.
+    expect(call('traces:giveUploadConsent')).toMatchObject({ ok: true });
+    runtime.askConsentAgainForTwoSwitches();
+    expect(typeof runtime.uploadConsentAt(), 'the owner\'s new yes').toBe('string');
+  });
+
+  it('R10. not sharing: nothing changes, and the ask is recorded', () => {
+    const before = structuredClone(memory);
+    runtime.askConsentAgainForTwoSwitches();
+    expect(memory).toEqual(before);
+    expect(runtime.readTraining().owed).toBe(false);
+    expect(JSON.parse(fs.readFileSync(ASKED(), 'utf8'))).toMatchObject({ sharingTurnedOff: false });
+  });
+
+  it.skipIf(!hasPosixModes())('R10. a record that cannot be written: the old consent goes all the same', () => {
+    consentGiven();
+    fs.chmodSync(PRIVATE_DIR, 0o500);
+    try {
+      runtime.askConsentAgainForTwoSwitches();
+      expect(runtime.uploadConsentAt()).toBeUndefined();
+      expect(fs.existsSync(ASKED())).toBe(false);
+    } finally {
+      fs.chmodSync(PRIVATE_DIR, 0o700);
+    }
   });
 });
 

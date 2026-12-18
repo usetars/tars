@@ -114,7 +114,7 @@ test('a gate records its verdict through the tool, and the session shows it on t
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: EP, name: 'Stand-in', baseUrl, allowTraces: true, approved: true, approvedBaseUrl: baseUrl, models: [MODEL] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
   }, null, 2));
 
   const port = apiPort(31969);

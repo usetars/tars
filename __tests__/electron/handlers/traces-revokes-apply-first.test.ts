@@ -85,7 +85,7 @@ let runtime: typeof import('../../../electron/services/traces-runtime');
 
 const settings = (): AppSettings => ({
   inferenceEndpoints: [{ id: EP, name: 'Local', baseUrl: BASE, allowTraces: true, approved: true, approvedBaseUrl: BASE, models: ['open-coder-1'] }],
-  traces: { projects: [P1, P2], pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'codex', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com', uploadConsentAt: AT },
+  traces: { record: true, projects: [P1, P2], pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'codex', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com', uploadConsentAt: AT },
 }) as unknown as AppSettings;
 
 const record = (traceId: string, model = 'open-coder-1', projectPath = P1) => {
