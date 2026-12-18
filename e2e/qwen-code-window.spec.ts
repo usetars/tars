@@ -49,11 +49,17 @@ for (const newInterface of [false, true]) {
 
       // 1. Its models, from the CLI.
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-      const nav = page.getByTestId('settings-nav');
-      await nav.getByText('AI & Providers', { exact: true }).first().click({ timeout: 30_000 });
-      await nav.getByText('Providers', { exact: true }).first().click();
-      await page.getByRole('list', { name: 'Command-line agents' }).getByRole('button', { name: /^Qwen Code/ }).click({ timeout: 20_000 });
-      const models = page.getByRole('list', { name: 'Qwen Code models' });
+      // Series 2 (#961, frame 2.18): AI providers is a list in three groups, each row opening its provider's page; a CLI
+      // not found on this computer is folded under "N not installed", once the versions are read (QA's port of 18/12).
+      await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
+      const qwenRow = page.locator('[data-provider-row="qwen-code"]');
+      await expect(page.locator('[data-provider-page="list"]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
+      const fold = page.locator('[data-provider-row="not-installed"]');
+      if (!(await qwenRow.isVisible()) && await fold.count()) await fold.click({ timeout: 20_000 });
+      await qwenRow.click({ timeout: 20_000 });
+      await expect(page.locator('[data-provider-page="qwen-code"]')).toBeVisible({ timeout: 15_000 });
+      const models = page.getByLabel('Qwen Code models');
       await expect.soft(models, "Qwen Code's own models").toBeVisible({ timeout: 15_000 });
       const listed = (await models.count()) ? await models.innerText() : '';
       keep({ listed });

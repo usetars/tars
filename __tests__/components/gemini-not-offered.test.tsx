@@ -1,12 +1,10 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { mount, settle, elements, ofType, textOf, type Mount } from './hook-runtime';
+import { mount, settle, elements, ofType, type Mount } from './hook-runtime';
 import { ProviderAndModel } from '../../src/components/NewChatModal/ProviderAndModel';
 import { AgentOptionsBody } from '../../src/components/NewChatModal/AgentOptionsBody';
 import { MembersTable } from '../../src/components/NewChatModal/MembersTable';
 import { TemplateFormDialog } from '../../src/components/Templates/TemplateFormDialog';
-import CliPanels from '../../src/components/Settings/CliPanels';
-import { CLIPathsSection } from '../../src/components/Settings/CLIPathsSection';
-import { SettingsRow } from '../../src/components/Settings/SettingsRow';
+import { useShownClis } from '../../src/hooks/useShownClis';
 import { Dropdown } from '../../src/components/ui';
 import { PROVIDER_REGISTRY, offeredProviders, providerWord } from '../../src/lib/providers';
 import { CLIS, shownClis } from '../../src/lib/clis';
@@ -38,6 +36,12 @@ vi.mock('../../src/hooks/useCliDetection', () => ({
  * 7. CLI Paths, saved, drops the gemini path set before: the agents on it would lose their binary.
  * 8. Its name and logo leave the registry, so an agent on it reads as another, or as nothing.
  * 9. Google's models leave with it: Antigravity, its models, and OpenRouter's Gemini stay.
+ *
+ * Series 2 (#961, frame 2.18; QA's port of 18/12): Settings > AI providers is one list, its "Coding agents" drawn from
+ * useShownClis (AIProvidersSection), and each CLI's page holds its Program location; CliPanels is now one CLI's page
+ * and CLIPathsSection is drawn by no page. So 6 and 6b read the list where the page reads it, useShownClis, and 7
+ * goes: no page saves the paths of every CLI at once any more (a CLI's Choose… writes its own key), which this file
+ * cannot reach; that is the e2e's to cover.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -69,28 +73,33 @@ const picker = (provider: string, ownProvider?: string) => {
   }));
 };
 
+// Series 2 (#974, the owner's of 18 December; QA's port of 18/12): New and Edit agent pick the provider in one list,
+// "What it runs", which replaced the tiles and "Another provider"; cases 1 to 3 read that list.
 describe('New agent and Edit agent', () => {
-  it('1, 2. offer it neither as a tile nor in the list, on any other provider', () => {
+  const runs = () => valuesOf(dropdown(page!.result, 'What it runs'));
+
+  it('1, 2. offer it nowhere in the list, on any other provider', () => {
     for (const provider of ['claude', 'codex', 'antigravity']) {
       for (const own of [undefined, provider]) {
         picker(provider, own);
-        expect(tiles(), provider).not.toContain('gemini');
-        expect(valuesOf(dropdown(page!.result, 'Another provider')), provider).not.toContain('gemini');
+        expect(tiles(), 'no tile any more').toEqual([]);
+        expect(runs(), provider).not.toContain('gemini');
         page!.unmount();
       }
     }
     picker('claude');
-    expect(tiles()).toEqual(['claude', 'codex', 'grok']);
-    expect(valuesOf(dropdown(page!.result, 'Another provider'))).toContain('antigravity');
+    for (const id of ['claude', 'codex', 'grok', 'antigravity']) expect(runs(), id).toContain(id);
   });
 
-  it('3. an agent on it keeps its tile, and still has it once another is clicked', () => {
+  it('3. an agent on it keeps it in its list, and still has it once another is picked', () => {
     picker('gemini', 'gemini');
-    expect(tiles()).toEqual(['claude', 'codex', 'gemini', 'grok']);
+    expect(runs()).toContain('gemini');
     page!.unmount();
     picker('claude', 'gemini');
-    expect(tiles()).toEqual(['claude', 'codex', 'gemini', 'grok']);
-    expect(valuesOf(dropdown(page!.result, 'Another provider'))).not.toContain('gemini');
+    expect(runs()).toContain('gemini');
+    page!.unmount();
+    picker('claude', 'codex');
+    expect(runs()).not.toContain('gemini');
   });
 
   it('2, 3. the CLI binary list holds its binary for an agent on it only', async () => {
@@ -143,54 +152,32 @@ describe('a template', () => {
 });
 
 describe('Settings', () => {
-  const listed = () => textOf((elements(page!.result) as unknown as El[]).find(el => el.props['aria-label'] === 'Command-line agents')!.props.children as never);
+  /** The CLIs the AI providers list draws, as the page reads them (useShownClis), "to come" ones left out. */
+  const listed = () => (page!.result as ReturnType<typeof useShownClis>).clis.filter(c => !c.soon).map(c => c.name);
 
   for (const [what, keys, agents, shown] of [
     ['a saved key alone', KEY, NO_AGENT, true], ['an agent alone', NO_KEY, AGENT, true], ['neither', NO_KEY, NO_AGENT, false],
   ] as const) {
-    it(`6. Providers and CLI Paths, with ${what}: ${shown ? 'list it' : 'do not list it'}`, async () => {
+    it(`6. AI providers, with ${what}: ${shown ? 'list it' : 'do not list it'}`, async () => {
       saved.keys = [...keys];
       saved.agents = [...agents];
-      page = mount(() => CliPanels({ versions: {}, claudeRows: null }));
+      page = mount(() => useShownClis());
       await settle();
-      expect(listed().includes('Gemini CLI'), 'Providers').toBe(shown);
+      expect(listed().includes('Gemini CLI'), 'AI providers').toBe(shown);
       expect(listed()).toContain('Antigravity CLI');
-      page.unmount();
-      page = mount(() => CLIPathsSection({ appSettings: {} as never, onSaveAppSettings: () => {} }));
-      await settle();
-      const labels = (ofType(page.result, SettingsRow) as unknown as El[]).map(r => r.props.label);
-      expect(labels.includes('Gemini CLI'), 'CLI Paths').toBe(shown);
-      expect(labels).toContain('Antigravity CLI');
     });
   }
 
-  it('6b. its key cleared, with no agent on it, its row goes and the page shows Claude Code', async () => {
+  it('6b. its key cleared, with no agent on it, its row goes', async () => {
     saved.keys = KEY;
-    page = mount(() => CliPanels({ versions: {}, claudeRows: null }));
+    page = mount(() => useShownClis());
     await settle();
-    const button = (elements(page.result) as unknown as El[]).find(el => el.type === 'button' && textOf(el.props.children as never).startsWith('Gemini CLI'))!;
-    (button.props.onClick as () => void)();
-    const region = () => (elements(page!.result) as unknown as El[]).find(el => el.type === 'section')!.props['aria-label'];
-    expect(region()).toBe('Gemini CLI settings');
-    // The key's row is there to clear it, and tells the page once it is done.
-    const keyRow = (elements(page.result) as unknown as El[]).find(el => typeof el.props.onChanged === 'function')!;
-    expect(keyRow.props.state).toMatchObject({ id: 'gemini', hasKey: true });
+    expect(listed()).toContain('Gemini CLI');
+    // The key's row tells the list once its key is cleared (readKeys), and the list reads the keys again.
     saved.keys = NO_KEY;
-    await (keyRow.props.onChanged as () => Promise<void>)();
+    await (page.result as ReturnType<typeof useShownClis>).readKeys();
     await settle();
-    expect(listed()).not.toContain('Gemini');
-    expect(region()).toBe('Claude Code settings');
-  });
-
-  it('7. CLI Paths, saved after another path changed, keeps the gemini path set before', () => {
-    const writes: Array<{ cliPaths?: Record<string, unknown> }> = [];
-    const cliPaths = { claude: '', gemini: '/opt/gemini', additionalPaths: [] };
-    page = mount(() => CLIPathsSection({ appSettings: { cliPaths } as never, onSaveAppSettings: (s) => { writes.push(s as never); } }));
-    const row = (label: string) => (ofType(page!.result, SettingsRow) as unknown as El[]).find(r => r.props.label === label)!;
-    ((row('Claude Code').props.control as El).props.onChange as (e: unknown) => void)({ target: { value: '/opt/claude' } });
-    ((row('Save CLI paths').props.control as El).props.onClick as () => void)();
-    expect(writes).toHaveLength(1);
-    expect(writes[0].cliPaths).toMatchObject({ claude: '/opt/claude', gemini: '/opt/gemini' });
+    expect(listed()).not.toContain('Gemini CLI');
   });
 });
 
@@ -202,7 +189,9 @@ describe('what stays', () => {
   });
 
   it('9. every other provider and CLI, and Google\'s models on them', () => {
-    expect(offeredProviders().map(p => p.id)).toEqual(PROVIDER_REGISTRY.map(p => p.id).filter(id => id !== 'gemini'));
+    // custom-openai is retired like Gemini since chapter c2 (#961, the orchestrator's decision of 18/12): Custom
+    // (OpenAI-compatible) holds only your model servers, so no new agent is offered either; every other one is.
+    expect(offeredProviders().map(p => p.id)).toEqual(PROVIDER_REGISTRY.map(p => p.id).filter(id => id !== 'gemini' && id !== 'custom-openai'));
     const without = CLIS.map(c => c.id).filter(id => id !== 'gemini');
     for (const unread of [null, []]) expect(shownClis(unread, unread).map(c => c.id)).toEqual(without);
     expect(offeredProviders().find(p => p.id === 'antigravity')!.models.some(m => m.id.startsWith('gemini-'))).toBe(true);

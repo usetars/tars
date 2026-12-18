@@ -5,6 +5,7 @@ import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The window's side of #466 (2.0.4): since the secrets left ~/.tars, Settings is handed none, and holds none.
@@ -29,6 +30,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    for every CLI, CLI Paths shows a path exactly when Providers says ready. The login shell the detection asks is
  *    slow here (3 s, as under load), so CLI Paths is read once its detection has answered; opened again after
  *    Providers, it shows at once what Providers read and never says "looking" again.
+ * Since the owner's series 2 of 18 December (the integration of #957, #960, #961): Settings has no Telegram block, so
+ * nothing there can hold a Telegram secret (1); Memory draws a source's key only while the source is on, so both are on
+ * from the start, and its Token and Key say only where each goes, 2.1.0's consent word for word, Replace, offered only
+ * for a saved one, saying it is saved (1); OpenRouter is a row of AI providers' list that opens its own page, the API
+ * key row on it (1); Hermes's Token row offers Replace for a saved token, with its own Save, and the default gateway's
+ * Secret key is copied by its Copy (2); the CLI Paths page went, each coding agent's page saying where its program is,
+ * Program location: the list reads one detection, codex `9.9.9`, and each agent's page, opened from it, shows a path
+ * exactly where the list says ready, at once, never "looking", codex's the one set in the settings (3).
  * Red on 2a2a019f (#466's head, the page before this): Telegram's bot token field holds the mask (1); Hermes's
  * token field holds it and copy secret copies through the page (2); CLI Paths shows nothing as it opens and Providers
  * reads `codex codex-cli 9.9.9` (3). Red on main 30a1c6b1 (3): CLI Paths opened again after Providers renders
@@ -51,7 +60,8 @@ const NEW_BOT = 'xoxb-e2e-window-slack-NEW';
 const NEW_ROUTER = 'sk-or-e2e-window-openrouter-NEW';
 const NEW_HERMES = 'e2e-window-hermes-form-token-NEW';
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
-const DRIVEN = ['Claude Code', 'Codex', 'Qwen Code', 'Grok CLI', 'OpenCode', 'Pi', 'Amp'];
+// The coding agents Tars drives, by their row's id in AI providers' list (src/lib/clis.ts).
+const DRIVEN = ['claude', 'codex', 'qwen-code', 'grok', 'opencode', 'pi', 'amp'];
 type Handoffs = { copied: string[]; dialogs: { message: string; detail: string }[] };
 
 function seed(newInterface: boolean, tag: string) {
@@ -71,7 +81,10 @@ function seed(newInterface: boolean, tag: string) {
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface,
     slackEnabled: false, discordEnabled: false, socialDataEnabled: false, xPostingEnabled: false,
-    openRouterEnabled: true, deepSeekEnabled: true, memoryGbrainEnabled: false, memoryHonchoEnabled: false,
+    openRouterEnabled: true, deepSeekEnabled: true,
+    // On, so Memory draws their key rows (series 2): each on an address nothing answers on.
+    memoryGbrainEnabled: true, memoryGbrainMcpUrl: 'http://127.0.0.1:9/mcp',
+    memoryHonchoEnabled: true, memoryHonchoMcpUrl: 'http://127.0.0.1:9/mcp',
     cliPaths: { codex, additionalPaths: [] },
   }));
   fs.writeFileSync(path.join(priv, 'settings-secrets.json'), JSON.stringify(SEEDED), { mode: 0o600 });
@@ -118,16 +131,31 @@ const held = (page: Page, needles: string[]) => page.evaluate((list) => {
 }, needles);
 
 async function open(page: Page) {
+  shown = null;
   await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('settings-nav')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 15_000 });
 }
+// The sections of 2.1.0 these steps name, and the block each one is since the redesign of 18 December
+// (e2e/settings-pages.mjs). A page now draws all its blocks at once (Slack's and Discord's Bot token rows are on the
+// Connected apps page together), so a row is looked for in the block the last section() opened.
+const BLOCK_OF: Record<string, string> = {
+  'Integrations / Slack': 'slack',
+  'Integrations / Discord': 'discord',
+  'Integrations / X (Twitter)': 'socialdata',
+  'Workspace / Memory': 'memory',
+  'AI & Providers / Providers': 'ai-providers',
+  'Hermes / Connection': 'hermes',
+  'Hermes / Gateways': 'hermes-gateways',
+};
+let shown: string | null = null;
 async function section(page: Page, group: string, child: string) {
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText(group, { exact: true }).first().click({ timeout: 30_000 });
-  await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
+  const block = BLOCK_OF[`${group} / ${child}`];
+  if (!block) throw new Error(`no block for ${group} / ${child}`);
+  await openSettingsBlock(page, block);
+  shown = block;
 }
-const rowsOf = (page: Page) => page.locator('[data-settings-row]');
+const rowsOf = (page: Page) => (shown ? page.locator(`[data-settings-block="${shown}"]`) : page).locator('[data-settings-row]');
 const rowOf = (page: Page, label: string) =>
   rowsOf(page).filter({ has: page.locator('[data-settings-label]', { hasText: new RegExp(`^${label.replace(/[+()]/g, '\\$&')}$`) }) });
 
@@ -158,12 +186,12 @@ for (const newInterface of [false, true]) {
     const { page } = s;
     const needles = [...Object.values(SEEDED), MASK];
     try {
-      // Telegram: nothing of a bot since 2.0.5, and no secret.
-      await section(page, 'Integrations', 'Telegram');
-      await expect(rowOf(page, 'Telegram goes through Hermes')).toBeVisible({ timeout: 30_000 });
-      await expect(rowsOf(page).locator('input')).toHaveCount(0);
-      expect(await held(page, needles), 'Telegram holds no secret').toEqual([]);
-      await stepShot(page, '01-telegram-through-hermes');
+      // Telegram: nothing of a bot since 2.0.5, and since series 2 no block in Settings at all, so no secret.
+      await section(page, 'Integrations', 'Slack');
+      await expect(page.locator('[data-settings-block="telegram"]')).toHaveCount(0);
+      await expect(page.locator('#settings-block-telegram')).toHaveCount(0);
+      expect(await held(page, needles), 'Connected apps holds no secret').toEqual([]);
+      await stepShot(page, '01-no-telegram-block');
 
       // Slack's bot token: replace opens an empty field; the token set lands in the private file and reads set again.
       await section(page, 'Integrations', 'Slack');
@@ -191,28 +219,40 @@ for (const newInterface of [false, true]) {
       await expect(rowOf(page, 'Bot token').locator('input')).toHaveValue('');
       keep({ slack: { secretsAfter: Object.keys(s.secrets()) } });
 
-      // Slack, Discord, X and SocialData, Memory backends: each set, held nowhere.
+      // Slack, Discord, X and SocialData, Memory backends: each set, held nowhere. Memory since chapter c7 (#960) and
+      // series 2: its gbrain Token and Honcho Key say only where each goes, 2.1.0's consent word for word, and offer
+      // Replace, which a source shows only for a saved one, and no field.
       const readsSet: Record<string, string[]> = {};
+      const IS_SET = /a (key|token|secret) is set/;
       for (const [group, child, rows] of [
-        ['Integrations', 'Slack', ['App token']],
-        ['Integrations', 'Discord', ['Bot token']],
-        ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret']],
-        ['Workspace', 'Memory Backends', ['Auth token', 'API key']],
+        ['Integrations', 'Slack', [['App token', IS_SET]]],
+        ['Integrations', 'Discord', [['Bot token', IS_SET]]],
+        ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret'].map(l => [l, IS_SET] as const)],
+        ['Workspace', 'Memory', [['Token', "Sent as a bearer token to gbrain's MCP server."], ['Key', "Sent to Honcho's MCP server."]]],
       ] as const) {
         await section(page, group, child);
-        for (const label of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(/a (key|token|secret) is set/, { timeout: 30_000 });
+        for (const [label, said] of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(said, { timeout: 30_000 });
+        if (child === 'Memory') {
+          for (const [label] of rows) {
+            await expect(rowOf(page, label).getByRole('button', { name: 'Replace', exact: true }), `${child}, ${label} saved`).toBeVisible();
+            await expect(rowOf(page, label).locator('input')).toHaveCount(0);
+          }
+        }
         readsSet[child] = await rowsOf(page).locator('[data-settings-label]').allTextContents();
         expect(await held(page, needles), `${child} holds no secret`).toEqual([]);
         await stepShot(page, `05-${child.replace(/\W+/g, '-').toLowerCase()}`);
       }
       keep({ readsSet });
 
-      // Providers: OpenRouter's key set, replaced and cleared through its row.
+      // Providers: OpenRouter's key set, replaced and cleared through its row. Since series 2 (#961) OpenRouter is a
+      // row of AI providers' list, on (a key and switched on), which opens its page, the API key row on it.
       await section(page, 'AI & Providers', 'Providers');
-      const router = rowsOf(page).filter({ has: page.locator('[data-settings-label]', { hasText: /^OpenRouter/ }) });
-      await expect(router).toContainText('key set', { timeout: 30_000 });
-      await router.getByRole('button', { name: 'configure' }).click();
-      const key = rowOf(page, 'API key');
+      const list = page.locator('[data-provider-page="list"]');
+      const router = list.locator('[data-provider-row="openrouter"]');
+      await expect(router).toContainText(/OpenRouter\s*on$/, { timeout: 30_000 });
+      await router.click();
+      const routerPage = page.locator('[data-provider-page="openrouter"]');
+      const key = routerPage.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^API key$/ }) });
       await expect(key).toContainText('a key is set');
       await expect(key.locator('input')).toHaveCount(0);
       expect(await held(page, needles), 'Providers holds no secret').toEqual([]);
@@ -226,6 +266,11 @@ for (const newInterface of [false, true]) {
       await key.getByRole('button', { name: 'clear', exact: true }).click();
       await page.getByRole('alertdialog', { name: 'Clear API key' }).getByRole('button', { name: 'clear', exact: true }).click();
       await expect.poll(() => s.secrets().openRouterApiKey ?? '', { timeout: 15_000 }).toBe('');
+      await expect(key.locator('input')).toHaveValue('');
+      // Back on the list, OpenRouter is with the providers without a key, folded until opened.
+      await routerPage.getByRole('button', { name: 'AI providers', exact: true }).click();
+      const noKey = list.locator('[data-provider-row="no-key"]');
+      if (await noKey.getAttribute('aria-expanded') === 'false') await noKey.click();
       await expect(router).toContainText('no key');
       expect(await held(page, [...needles, NEW_ROUTER]), 'Providers holds no secret after').toEqual([]);
       await stepShot(page, '07-providers-key-cleared');
@@ -245,11 +290,10 @@ for (const newInterface of [false, true]) {
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
     const { page } = s;
     try {
+      // Series 2 (#957): the Token row offers Replace for a saved token, and no field; nothing under its label.
       await section(page, 'Hermes', 'Connection');
-      const auth = rowOf(page, 'Auth');
-      await expect(auth).toContainText('a token is set', { timeout: 30_000 });
-      // Nothing in the form clears it (main keeps it on the mask or an empty field): the row says what OAuth does to it.
-      await expect(auth).toContainText('Switching to OAuth keeps it, unused.');
+      const auth = rowOf(page, 'Token');
+      await expect(auth.getByRole('button', { name: 'Replace', exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(auth.locator('input')).toHaveCount(0);
       expect(await held(page, [HERMES_TOKEN, MASK]), 'Hermes holds no token').toEqual([]);
       await stepShot(page, '01-hermes-token-set');
@@ -257,9 +301,10 @@ for (const newInterface of [false, true]) {
       // The webhook's secret is the default gateway's: Gateways shows it on Hermes's block since #469's window.
       await section(page, 'Hermes', 'Gateways');
       const webhookRow = page.getByRole('region', { name: 'Hermes', exact: true }).locator('[data-settings-row]')
-        .filter({ has: page.locator('[data-settings-label]', { hasText: /^Secret$/ }) });
-      await webhookRow.getByRole('button', { name: 'copy secret', exact: true }).click({ timeout: 30_000 });
-      await expect(webhookRow.getByRole('button', { name: 'copied', exact: true })).toBeVisible();
+        .filter({ has: page.locator('[data-settings-label]', { hasText: /^Secret key$/ }) });
+      const copy = webhookRow.getByRole('button', { name: 'Copy secret key', exact: true });
+      await copy.click({ timeout: 30_000 });
+      await expect(copy).toHaveText('Copied');
       const secret = s.webhookSecret();
       expect(secret.length).toBeGreaterThan(20);
       expect((await handoffs(s.app)).copied).toEqual([secret]);
@@ -267,12 +312,13 @@ for (const newInterface of [false, true]) {
       await stepShot(page, '02-hermes-secret-copied');
 
       await section(page, 'Hermes', 'Connection');
-      await auth.getByRole('button', { name: 'replace', exact: true }).click({ timeout: 30_000 });
+      await auth.getByRole('button', { name: 'Replace', exact: true }).click({ timeout: 30_000 });
       await expect(auth.locator('input')).toHaveValue('');
       await auth.locator('input').fill(NEW_HERMES);
-      await rowOf(page, 'Status').getByRole('button', { name: 'save', exact: true }).click();
+      // A secret has its own Save, in its row (#957's M3).
+      await auth.getByRole('button', { name: 'Save', exact: true }).click();
       await expect.poll(() => s.hermesToken(), { timeout: 15_000 }).toBe(NEW_HERMES);
-      await expect(auth).toContainText('a token is set', { timeout: 15_000 });
+      await expect(auth.getByRole('button', { name: 'Replace', exact: true })).toBeVisible({ timeout: 15_000 });
       await expect(auth.locator('input')).toHaveCount(0);
       expect(await held(page, [HERMES_TOKEN, NEW_HERMES, MASK]), 'Hermes holds no token after').toEqual([]);
       await stepShot(page, '03-hermes-token-replaced');
@@ -285,65 +331,58 @@ for (const newInterface of [false, true]) {
     }
   });
 
-  test(`cli paths and providers read one detection, and a cli's version is its number alone${shell}`, async () => {
+  test(`ai providers' list and each agent's program location read one detection, and a cli's version is its number alone${shell}`, async () => {
     test.setTimeout(240_000);
     const s = await launch(newInterface, 'clis', newInterface ? 31556 : 31555, (sandbox) => ({ SHELL: sandbox.slowShell }));
     const values: Record<string, unknown> = { newInterface };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
     const { page } = s;
     try {
-      // CLI Paths, as it opens: the codex set in the settings, then what Tars found for the others, once the detection
-      // has answered. Codex's path is the settings' and shows before it: read then, the others raced the detection
-      // (red once in each full run of trains 2b and 3 of 2.0.4).
-      await section(page, 'AI & Providers', 'CLI Paths');
-      await expect(rowOf(page, 'Codex').locator('[data-cli-path]')).toHaveText(s.codex, { timeout: 30_000 });
-      const looking = page.locator('[data-settings-hint]', { hasText: /^looking$/ });
-      await expect(looking).toHaveCount(0, { timeout: 30_000 });
-      const found: Record<string, boolean> = {};
-      for (const name of DRIVEN) found[name] = (await rowOf(page, name).locator('[data-cli-path]').count()) > 0;
-      await stepShot(page, '01-cli-paths');
-
-      // Providers: the same CLIs ready, codex's version its number alone, its Command row naming that path.
+      // AI providers' list: each coding agent ready or not installed once the one detection has answered (the login
+      // shell it asks is slow here, 3 s, as under load), codex's version its number alone.
       await section(page, 'AI & Providers', 'Providers');
-      const list = page.getByRole('list', { name: 'Command-line agents' });
-      await expect(list).toBeVisible({ timeout: 30_000 });
-      const codex = list.getByRole('button', { name: /^Codex/ });
-      await expect(codex).toContainText('codex 9.9.9', { timeout: 30_000 });
+      const list = page.locator('[data-provider-page="list"]');
+      const codex = list.locator('[data-provider-row="codex"]');
+      await expect(codex.locator('[data-cli-version]')).toHaveText('9.9.9', { timeout: 30_000 });
       await expect(codex).not.toContainText('codex-cli');
+      const folded = list.locator('[data-provider-row="not-installed"]');
+      if (await folded.count() && await folded.getAttribute('aria-expanded') === 'false') await folded.click();
       const ready: Record<string, boolean> = {};
-      for (const name of DRIVEN) {
-        const item = list.getByRole('button', { name: new RegExp(`^${name}`) });
+      for (const id of DRIVEN) {
+        const item = list.locator(`[data-provider-row="${id}"]`);
+        await expect(item).toHaveCount(1);
         await expect(item).not.toContainText('checking', { timeout: 30_000 });
-        ready[name] = (await item.innerText()).includes('ready');
+        ready[id] = (await item.innerText()).includes('ready');
       }
-      keep({ found, ready });
-      expect(ready, 'Providers says ready exactly where CLI Paths shows a path').toEqual(found);
+      expect(ready.codex, 'codex, set in the settings, is ready').toBe(true);
+      await stepShot(page, '01-providers-list');
 
-      // CLI Paths again: the window holds the detection already, so it shows it as it opens, read at once, and never
-      // says "looking" (watched from before the click). It asked main again on every opening, and said "looking" until
-      // main answered: read then, Claude Code had no path where Providers said ready.
+      // Each agent's page, opened from the list: Program location shows a path exactly where the list said ready, at
+      // once, never "looking" (watched from before the first click): the page reads the list's detection, not one of
+      // its own. Codex's is the one set in the settings.
       await page.evaluate(() => {
         const w = window as unknown as { __lookingSeen: number };
         w.__lookingSeen = 0;
-        const seen = () => { if (Array.from(document.querySelectorAll('[data-settings-hint]')).some((e) => e.textContent === 'looking')) w.__lookingSeen += 1; };
+        const seen = () => { if (Array.from(document.querySelectorAll('[data-cli-detail] span')).some((e) => e.textContent === 'looking')) w.__lookingSeen += 1; };
         new MutationObserver(seen).observe(document.body, { childList: true, subtree: true, characterData: true });
       });
-      await section(page, 'AI & Providers', 'CLI Paths');
-      await expect(rowOf(page, 'Codex').locator('[data-cli-path]')).toHaveText(s.codex);
-      const again: Record<string, boolean> = {};
-      for (const name of DRIVEN) again[name] = (await rowOf(page, name).locator('[data-cli-path]').count()) > 0;
+      const found: Record<string, boolean> = {};
+      for (const id of DRIVEN) {
+        await list.locator(`[data-provider-row="${id}"]`).click();
+        const detail = page.locator(`[data-provider-page="${id}"] [data-cli-detail="${id}"]`);
+        await expect(detail).toBeVisible({ timeout: 15_000 });
+        found[id] = (await detail.locator('[data-cli-path]').count()) > 0;
+        if (id === 'codex') {
+          await expect(detail.locator('[data-cli-path]')).toHaveText(s.codex);
+          await stepShot(page, '02-codex-page');
+        }
+        await page.locator(`[data-provider-page="${id}"]`).getByRole('button', { name: 'AI providers', exact: true }).click();
+        if (await folded.count() && await folded.getAttribute('aria-expanded') === 'false') await folded.click();
+      }
       const lookingSeen = await page.evaluate(() => (window as unknown as { __lookingSeen: number }).__lookingSeen);
-      keep({ again, lookingSeen });
-      expect(lookingSeen, 'CLI Paths opened again never says looking').toBe(0);
-      expect(again, 'CLI Paths opened again shows at once what Providers read').toEqual(ready);
-      await stepShot(page, '02-cli-paths-again');
-
-      await section(page, 'AI & Providers', 'Providers');
-      await codex.click();
-      const command = page.getByRole('region', { name: 'Codex settings' }).locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Command$/ }) });
-      await expect(command.locator('[data-cli-path]')).toHaveText(s.codex);
-      await expect(command).toContainText('set in CLI Paths');
-      await stepShot(page, '03-providers-codex');
+      keep({ ready, found, lookingSeen });
+      expect(found, 'each page shows a path exactly where the list says ready').toEqual(ready);
+      expect(lookingSeen, 'a page opened from the list never says looking').toBe(0);
 
       keep({ pageErrors: s.errors });
       expect(s.errors, s.errors.join('\n')).toEqual([]);

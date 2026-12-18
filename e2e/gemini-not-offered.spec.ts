@@ -15,7 +15,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * offered is not offered for being absent.
  *
  * Asserted:
- * 1. Settings, Providers and CLI Paths list Gemini CLI while `gem` is on it, with no Gemini key saved;
+ * 1. Settings, Providers and CLI Paths list Gemini CLI while `gem` is on it, with no Gemini key saved (series 2,
+ *    QA's port of 18/12: AI providers lists it, and its page holds its Program location);
  * 2. New agent has no Gemini tile, and "another provider" offers Antigravity and not Gemini;
  * 3. New team offers Gemini to no member;
  * 4. Edit agent of `w` offers it neither;
@@ -94,39 +95,43 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
 
     // 1. Settings.
     await open('/settings');
-    const nav = page.getByTestId('settings-nav');
-    const section = async (child: string) => {
-      await nav.getByText('AI & Providers', { exact: true }).first().click({ timeout: 30_000 });
-      await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
-    };
-    const clis = page.getByRole('list', { name: 'Command-line agents' });
-    const pathRow = (name: string) => page.locator('[data-settings-label]').getByText(name, { exact: true });
-    await section('Providers');
-    await expect.soft(clis, 'Providers, with an agent on it').toContainText('Gemini CLI', { timeout: 30_000 });
+    // Series 2 (#961, frame 2.18; QA's port of 18/12): AI providers is one list, "Coding agents" first, a CLI not
+    // found folded under "N not installed", each row opening its CLI's page, which holds its Program location.
+    await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
+    await expect.soft(page.locator('[data-provider-page="list"]'), 'the AI providers list').toBeVisible({ timeout: 30_000 });
+    // Once the CLIs' versions are read: until then every CLI is in the group, "checking", and none is folded.
+    await expect.soft(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
+    const fold = page.locator('[data-provider-row="not-installed"]');
+    if (await fold.count() && (await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+    const geminiRow = page.locator('[data-provider-row="gemini"]');
+    await expect.soft(geminiRow, 'AI providers, with an agent on it').toContainText('Gemini CLI', { timeout: 30_000 });
     await stepShot(page, '01-providers-agent-alone');
-    await section('CLI Paths');
-    await expect.soft(pathRow('Gemini CLI'), 'CLI Paths, with an agent on it').toBeVisible({ timeout: 30_000 });
+    if (await geminiRow.count()) await geminiRow.click();
+    await expect.soft(page.locator('[data-cli-detail="gemini"]').getByText('Program location', { exact: true }), 'its page, with its Program location').toBeVisible({ timeout: 30_000 });
     await stepShot(page, '02-cli-paths-agent-alone');
 
     // 2. New agent.
     await open('/agents');
     const dialog = (title: string) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+    // Series 2 (#974, the owner's of 18 December; QA's port of 18/12): New and Edit agent pick the provider in one list,
+    // "What it runs", where the tiles and "Another provider" were: every provider it offers is an option of it.
     const offered = async (title: string, shot: string) => {
       const d = dialog(title);
-      await expect(d.locator('[data-provider-state="claude"]')).toBeVisible({ timeout: 30_000 });
-      const tiles = await d.locator('[data-provider-state]').evaluateAll((els) => els.map((e) => e.getAttribute('data-provider-state')));
-      await d.getByRole('button', { name: 'Another provider', exact: true }).click();
+      const runs = d.getByRole('button', { name: 'What it runs', exact: true });
+      await expect(runs).toBeVisible({ timeout: 30_000 });
+      await runs.click();
+      // The menu is drawn over the page (#967) a moment after the click: read once its first option shows (run qset5-1).
+      await expect(page.getByRole('option').first()).toBeVisible({ timeout: 10_000 });
       const others = await page.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('data-value')));
       await stepShot(page, shot);
-      await d.getByRole('button', { name: 'Another provider', exact: true }).click();
-      return { tiles, others };
+      await runs.click();
+      return { others };
     };
     await page.getByRole('button', { name: '+ Agent', exact: true }).click({ timeout: 60_000 });
     const newAgent = await offered('New agent', '03-new-agent');
     keep({ newAgent });
-    expect.soft(newAgent.tiles).toEqual(['claude', 'codex', 'grok']);
+    for (const id of ['claude', 'codex', 'grok', 'antigravity']) expect.soft(newAgent.others, `${id} is offered`).toContain(id);
     expect.soft(newAgent.others).not.toContain('gemini');
-    expect.soft(newAgent.others).toContain('antigravity');
 
     // 3. New team: the first member's provider.
     await open('/agents');
@@ -134,6 +139,7 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     const team = dialog('New team');
     await expect(team).toBeVisible({ timeout: 30_000 });
     await team.getByRole('button', { name: 'Claude', exact: true }).first().click();
+    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 10_000 });
     const teamProviders = await page.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('data-value')));
     await stepShot(page, '04-new-team');
     keep({ teamProviders });
@@ -146,7 +152,7 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     await edit('w');
     const editOther = await offered('Edit agent', '05-edit-codex-agent');
     keep({ editOther });
-    expect.soft(editOther.tiles).not.toContain('gemini');
+    expect.soft(editOther.others).toContain('codex');
     expect.soft(editOther.others).not.toContain('gemini');
     await dialog('Edit agent').getByRole('button', { name: 'Cancel', exact: true }).click();
 
@@ -207,7 +213,8 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     await edit('gem');
     const editGem = await offered('Edit agent', '06-edit-gemini-agent');
     await dialog('Edit agent').getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect.soft(editGem.tiles).toContain('gemini');
+    // An agent on it keeps it in its own list (series 2: an option of "What it runs").
+    expect.soft(editGem.others).toContain('gemini');
     const renamed = await api<{ success: boolean; agent?: { provider: string; model: string } }>('agent', 'update', { id: 'gem', provider: 'gemini', name: 'Gemini Renamed' });
     expect.soft(renamed).toMatchObject({ success: true, agent: { provider: 'gemini', model: 'gemini-3-pro' } });
     await api('agent', 'start', { id: 'gem', prompt: '' });
@@ -223,30 +230,33 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     expect((await api<{ success: boolean }>('cliKeys', 'set', 'gemini', { key: 'e2e-gemini-key-0000' })).success).toBe(true);
     await api('agent', 'remove', 'gem');
     const left = (await api<Array<{ id: string }>>('agent', 'list')).map((a) => a.id).sort();
-    await open('/settings');
-    await section('CLI Paths');
-    await expect.soft(pathRow('Gemini CLI'), 'CLI Paths, with a key alone').toBeVisible({ timeout: 30_000 });
-    await section('Providers');
-    await expect.soft(clis, 'Providers, with a key alone').toContainText('Gemini CLI', { timeout: 30_000 });
+    // Series 2 (QA's port of 18/12): the list, Gemini CLI's page and its key row there; the Program location is each
+    // CLI's page's, so "CLI Paths" reads as the list itself.
+    const providersList = async () => {
+      await open('/settings?section=ai-providers');
+      await expect(page.locator('[data-provider-page="list"]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
+      const fold7 = page.locator('[data-provider-row="not-installed"]');
+      if (await fold7.count() && (await fold7.getAttribute('aria-expanded')) !== 'true') await fold7.click();
+      return page.locator('[data-provider-group="Coding agents"]');
+    };
+    let agents = await providersList();
+    await expect.soft(agents, 'AI providers, with a key alone').toContainText('Gemini CLI', { timeout: 30_000 });
     await stepShot(page, '08-providers-key-alone');
-    await clis.getByRole('button', { name: /^Gemini CLI/ }).click();
-    await page.getByRole('region', { name: 'Gemini CLI settings' }).getByRole('button', { name: 'clear', exact: true }).click();
+    await page.locator('[data-provider-row="gemini"]').click();
+    await page.locator('[data-provider-page="gemini"]').getByRole('button', { name: 'clear', exact: true }).click();
     await page.getByRole('alertdialog', { name: "Clear Gemini CLI's key" }).getByRole('button', { name: 'clear', exact: true }).click();
-    await expect.soft(clis, 'Providers, with neither').not.toContainText('Gemini', { timeout: 10_000 });
+    await expect.poll(geminiKey, { timeout: 10_000 }).toBe(false);
     const after = await geminiKey();
-    const providersListed = await clis.innerText();
+    agents = await providersList();
+    await expect.soft(agents, 'AI providers, with neither').not.toContainText('Gemini', { timeout: 10_000 });
+    const providersListed = await agents.innerText();
     await stepShot(page, '09-providers-neither');
-    await section('CLI Paths');
-    await expect(pathRow('Grok CLI')).toBeVisible({ timeout: 30_000 });
-    await expect(page.locator('[data-settings-hint]', { hasText: /^looking$/ })).toHaveCount(0, { timeout: 30_000 });
-    const pathsListed = await page.locator('[data-settings-label]').allInnerTexts();
-    await stepShot(page, '10-cli-paths-neither');
-    keep({ geminiKey: { before, after }, left, providersListed, pathsListed, errors });
+    keep({ geminiKey: { before, after }, left, providersListed, errors });
     expect.soft({ before, after }).toEqual({ before: false, after: false });
     expect.soft(left).toEqual(['lead', 'w']);
     expect.soft(providersListed).toContain('Antigravity CLI');
-    expect.soft(pathsListed).not.toContain('Gemini CLI');
-    expect.soft(pathsListed).toContain('Antigravity CLI');
+    expect.soft(providersListed).not.toContain('Gemini CLI');
 
     // 8.
     expect.soft(errors, 'errors in the page').toEqual([]);

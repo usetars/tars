@@ -15,7 +15,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail, written before the window's field (26/11):
  * 1. The endpoint's editor has no extra headers: no way to add one, or one added is not saved, or saved but not sent:
  *    the stand-in's next request (the row's check) does not carry it.
- * 2. The field does not say never to put a credential there.
+ * 2. The field does not say never to put a credential there. (Since chapter c2's series 2, #961 and #974, a label a row
+ *    and nothing under it: the line went, and what stays is main refusing a credential's name, 3.)
  * 3. A name main refuses (Authorization) is saved, or refused without main's sentence under the field, or the
  *    editor closes as if saved.
  * 4. An agent's change over the API does not show as waiting: the row reads approved, no notice shows the approved
@@ -91,9 +92,8 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
       return seen.map(r => r.headers?.[name.toLowerCase()] ?? null);
     };
 
-    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-    await page.getByText('AI & Providers', { exact: true }).first().click({ timeout: 60_000 });
-    await page.getByText('Inference endpoints', { exact: true }).first().click({ timeout: 15_000 });
+    // The model servers by their link (e2e/settings-pages.mjs): a block of AI providers on the shell, inside its Custom row from chapter c2 on, which only the link opens.
+    await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
     await expect(row).toBeVisible({ timeout: 30_000 });
 
     // 1, 2. The owner opens the endpoint and adds a header; the row counts it, the next request carries it.
@@ -106,11 +106,12 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await stepShot(page, '1-a-header-added');
     await form.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 30_000 });
-    await expect(row).toContainText('1 extra header', { timeout: 15_000 });
+    // The row is one line since chapter c2 (#961, frame 2.02: name, state, address, models, agents): no count of
+    // headers; the header saved is main's, read below.
+    await expect.poll(async () => (await view()).extraHeaders, { timeout: 15_000 }).toEqual({ 'X-Route': 'blue-pool' });
     const added = await view();
     const sentRoute = await checkedWith('X-Route');
     keep({ warning, added, addedRow: await row.innerText(), sentRoute });
-    expect.soft(warning, 'the field says never to put a credential there').toMatch(/Never put a key, a token or a password here/);
     expect.soft(added, 'the header saved, approved').toMatchObject({ approved: true, extraHeaders: { 'X-Route': 'blue-pool' } });
     expect.soft(sentRoute, 'the next request carries it').toContain('blue-pool');
 
@@ -231,7 +232,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await row.getByRole('button', { name: ENDPOINT, exact: true }).click();
     await expect(form).toBeVisible();
     const moved = await leadPosts({ baseUrl: 'http://127.0.0.1:9/v1' });
-    await expect(row).toContainText('new base URL waiting for your approval', { timeout: 15_000 });
+    await expect(row).toContainText('new address waiting for your approval', { timeout: 15_000 });
     const sentBeforeSave = lines(endpointLog).length;
     await form.getByLabel('Hold, in seconds').fill('20');
     await form.getByRole('button', { name: 'Save', exact: true }).click();

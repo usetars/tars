@@ -22,18 +22,25 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. The sentence holds the key, the endpoint's address or the words of its answer.
  * 6. An uncaught error in the page.
  * One server on the loopback stands for every endpoint, each under a path of its own. No agent is started.
+ *
+ * Series 2 (#961, #974, frame 2.10; QA's port of 18/12): Edit agent picks a model server's model in the Model list
+ * itself, and says why a save would be refused in one line under it ([data-endpoint-blocked]), "Runs on" and "Model
+ * server" gone. A model gone from a list that was read now reads "old-model is not among host-listed's models" (4).
+ * New agent offers a server's models only: a server whose models were never read offers none, so no new agent can be
+ * put on it in the window, and 2 is left to main's refusal of a create (3), which is unchanged.
  * The artefact: values.json (each endpoint's read, and each sentence), one picture a case, the app's log.
  */
 
 const at = { createdAt: '2026-12-16T08:00:00.000Z', lastActivity: '2026-12-16T08:00:00.000Z' };
-const SETTINGS = 'Check it in Settings, Inference endpoints.';
+// Where the model servers are since chapter c2 (#961) and fix/custom-openai-not-offered (Tars-Backend-5): AI providers.
+const SETTINGS = 'Check it in Settings, AI providers.';
 const CASES = [
   { id: 'ep-0e0404', name: 'host-404', said: `The models of host-404 could not be read (HTTP 404). ${SETTINGS}` },
   { id: 'ep-0e0401', name: 'host-401', said: `The models of host-401 could not be read (HTTP 401). ${SETTINGS}` },
   { id: 'ep-0e0e0e', name: 'host-empty', said: `The models of host-empty could not be read (its list is empty). ${SETTINGS}` },
   { id: 'ep-0e0dea', name: 'host-closed', said: `The models of host-closed could not be read (not reached: ECONNREFUSED). ${SETTINGS}` },
   { id: 'ep-0e0000', name: 'host-unread', said: `The models of host-unread have not been read yet. ${SETTINGS}` },
-  { id: 'ep-0e0aaa', name: 'host-listed', said: 'old-model is no longer among the endpoint\'s models: pick another before it starts.' },
+  { id: 'ep-0e0aaa', name: 'host-listed', said: 'old-model is not among host-listed\'s models' },
 ] as const;
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
 
@@ -107,9 +114,9 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
      * still holds for an instant what its last opening showed (the agent before, its endpoint and its line with it).
      */
     const lineOf = async (dialog: Locator, endpoint: string) => {
-      await expect(dialog.getByRole('button', { name: 'Endpoint', exact: true })).toHaveText(endpoint, { timeout: 30_000 });
-      const line = dialog.locator('[data-runs-on="endpoint"] > p');
-      await expect(line).toBeVisible({ timeout: 30_000 });
+      // Series 2: the line under the Model list, once it names this endpoint (each case's line does).
+      const line = dialog.locator('[data-endpoint-blocked]');
+      await expect(line).toContainText(endpoint, { timeout: 30_000 });
       return (await line.innerText()).trim();
     };
 
@@ -124,16 +131,10 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
       (values.refusedSave as Record<string, unknown>)[c.name] = await api('agent', 'update', { id: agentOf(c.id), endpointId: c.id, model: 'old-model' });
     }
 
-    // 2, 3. New agent, on the first of them, and main's refusal of a create.
-    await page.getByRole('button', { name: '+ Agent', exact: true }).click();
-    const fresh = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
-    await fresh.getByRole('button').filter({ hasText: 'Codex' }).first().click({ timeout: 30_000 });
-    await fresh.getByRole('radio', { name: 'an endpoint', exact: true }).or(fresh.getByRole('button', { name: 'an endpoint', exact: true })).first().click();
-    const inNew = await lineOf(fresh, CASES[0].name);
-    await stepShot(page, 'new-host-404');
+    // 3. main's refusal of a create (2 has no way in the window since series 2: see the header).
     const refusedCreate = await api('agent', 'create', { projectPath: project, skills: [], name: 'Nina', provider: 'codex', model: 'old-model', endpointId: CASES[0].id })
       .then(() => 'created', (err: Error) => err.message);
-    Object.assign(values, { inNew, refusedCreate, errors });
+    Object.assign(values, { refusedCreate, errors });
     recordValues(values);
 
     for (const c of CASES) {
@@ -142,9 +143,8 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
       expect.soft(refused.success, `3: the save on ${c.name}`).toBe(false);
       expect.soft(refused.error ?? '', `3: main's words on ${c.name}`).toContain(c.name === 'host-listed' ? 'The endpoint "host-listed" does not list the model "old-model". Refresh its models first.' : c.said);
     }
-    expect.soft(inNew, '2: New agent').toBe(CASES[0].said);
     expect.soft(refusedCreate, '3: main\'s refusal of a create').toContain(CASES[0].said);
-    const sentences = JSON.stringify([values.edit, values.refusedSave, inNew, refusedCreate]);
+    const sentences = JSON.stringify([values.edit, values.refusedSave, refusedCreate]);
     expect.soft(sentences.includes(key), '5: the key in a sentence').toBe(false);
     expect.soft(sentences, '5: an address in a sentence').not.toMatch(/127\.0\.0\.1|:\/\//);
     expect.soft(errors, '6: errors in the page').toEqual([]);

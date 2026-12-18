@@ -5,6 +5,7 @@ import * as path from 'path';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Settings, Hermes, Gateways (2.0.4, the window of #469): every Hermes that hands Tars work, its two addresses, its
@@ -27,6 +28,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. remove asks once, then the gateway and its secret are gone; Hermes, the default, stays.
  * 7. Connection's Incoming webhooks row points to Gateways, and open gateways opens it.
  * Red on 721583f7 (this branch before the page: #469's 68d91cd9 with #484's d726356d): Hermes has no Gateways (1).
+ * Since chapter c4's series 2 (#957; the owner's rule of 18 December, a label a row and nothing under it): the
+ * addresses are « Address » (this machine) and « From another computer » (the tailnet), the secret « Secret key » with
+ * Copy and Replace, the projects « Projects it reaches » with Allow projects or Change, then Save; the buttons are
+ * capitalised and no line explains a row; Connection no longer points to Gateways, which are on the same page (7).
  * The artefact: values.json (the rows read, the registry before and after, which secrets Tars showed and copied, by
  * whose they were, never their values), the screenshots, and with E2E_TRACE=on the app's trace.
  */
@@ -89,10 +94,10 @@ const held = (page: Page, needles: string[]) => page.evaluate((list) => {
   return list.filter((n) => places.some((p) => p.includes(n)));
 }, needles);
 
-async function section(page: Page, group: string, child: string) {
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText(group, { exact: true }).first().click({ timeout: 30_000 });
-  await nav.getByText(child, { exact: true }).first().click({ timeout: 10_000 });
+// Connection and Gateways are the Hermes and Hermes connections blocks of the Connected apps page since the redesign
+// of 18 December (e2e/settings-pages.mjs): the page, then the block scrolled to.
+async function section(page: Page, block: 'hermes' | 'hermes-gateways') {
+  return openSettingsBlock(page, block);
 }
 const rowOf = (page: Page, scope: Page | Locator, label: string) =>
   scope.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: new RegExp(`^${label}$`) }) });
@@ -129,71 +134,70 @@ for (const newInterface of [false, true]) {
     try {
       // 1. Hermes, the default, from before 2.0.4: its two addresses, a secret set, no remove, no project.
       keep({ registryBefore: s.registry() });
-      await section(page, 'Hermes', 'Gateways');
+      await section(page, 'hermes-gateways');
       const hermes = gatewayOf(page, 'Hermes');
       await expect(hermes).toBeVisible({ timeout: 30_000 });
       await expect(hermes).toContainText('HERMES');
       await expect(hermes).toContainText('default · /api/webhooks/hermes');
-      await expect(rowOf(page, hermes, 'Address').locator('input')).toHaveValue(`https://${TAILNET}/api/webhooks/hermes`, { timeout: 30_000 });
-      await expect(rowOf(page, hermes, 'Address')).toContainText(`tailscale serve active · ${TAILNET}: a Hermes on another machine posts here.`);
-      await expect(rowOf(page, hermes, 'On this machine').locator('input')).toHaveValue(`http://127.0.0.1:${s.port}/api/webhooks/hermes`);
-      await expect(rowOf(page, hermes, 'Secret')).toContainText('a secret is set');
-      await expect(rowOf(page, hermes, 'Projects')).toContainText('none');
-      await expect(rowOf(page, hermes, 'Projects')).toContainText('Reaches no project yet. Its Hermes jobs get not found until you allow one.');
-      await expect(hermes.getByRole('button', { name: 'remove', exact: true })).toHaveCount(0);
+      await expect(rowOf(page, hermes, 'From another computer').locator('input')).toHaveValue(`https://${TAILNET}/api/webhooks/hermes`, { timeout: 30_000 });
+      await expect(rowOf(page, hermes, 'Address').locator('input')).toHaveValue(`http://127.0.0.1:${s.port}/api/webhooks/hermes`);
+      await expect(rowOf(page, hermes, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true })).toBeVisible();
+      await expect(rowOf(page, hermes, 'Projects it reaches')).toContainText('none');
+      await expect(hermes.getByRole('button', { name: 'Remove', exact: true })).toHaveCount(0);
       keep({ default: { rows: await rowOf(page, hermes, '.+').locator('[data-settings-label]').allTextContents() } });
       await stepShot(page, '01-hermes-reaches-no-project');
 
       // 2. allow projects: Tars's two projects, none ticked; one saved is the registry's and shows as its chip.
-      await rowOf(page, hermes, 'Projects').getByRole('button', { name: 'allow projects', exact: true }).click();
+      await rowOf(page, hermes, 'Projects it reaches').getByRole('button', { name: 'Allow projects', exact: true }).click();
       await expect(hermes.getByRole('checkbox')).toHaveCount(2);
       await expect(hermes.getByRole('checkbox', { name: 'harbor-billing', exact: true })).toHaveAttribute('aria-checked', 'false');
       await expect(hermes.getByRole('checkbox', { name: 'landing-site', exact: true })).toHaveAttribute('aria-checked', 'false');
-      await expect(rowOf(page, hermes, 'Projects')).toContainText('Tick the projects this gateway may reach.');
       await hermes.getByRole('checkbox', { name: 'harbor-billing', exact: true }).click();
       await expect(hermes.getByRole('checkbox', { name: 'harbor-billing', exact: true })).toHaveAttribute('aria-checked', 'true');
       await stepShot(page, '02-allowing-projects');
-      await hermes.getByRole('button', { name: 'save', exact: true }).click();
+      await hermes.getByRole('button', { name: 'Save', exact: true }).click();
       await expect.poll(() => s.registry()?.find((g) => g.id === 'default')?.projects, { timeout: 15_000 }).toEqual([s.billing]);
       await expect(hermes.getByRole('checkbox')).toHaveCount(0);
-      await expect(rowOf(page, hermes, 'Projects')).toContainText('harbor-billing');
-      await expect(rowOf(page, hermes, 'Projects')).toContainText('A job for any other project is answered not found.');
+      await expect(rowOf(page, hermes, 'Projects it reaches')).toContainText('harbor-billing');
 
       // A save the private folder refuses: said in the page's words, nothing changed.
       const root = process.getuid?.() === 0;
       if (!root) {
-        await rowOf(page, hermes, 'Projects').getByRole('button', { name: 'change', exact: true }).click();
+        await rowOf(page, hermes, 'Projects it reaches').getByRole('button', { name: 'Change', exact: true }).click();
         await hermes.getByRole('checkbox', { name: 'landing-site', exact: true }).click();
         fs.chmodSync(s.priv, 0o500);
         try {
-          await hermes.getByRole('button', { name: 'save', exact: true }).click();
+          await hermes.getByRole('button', { name: 'Save', exact: true }).click();
           await expect(hermes).toContainText('Not saved: Tars could not write its private settings (permission denied).', { timeout: 15_000 });
         } finally {
           fs.chmodSync(s.priv, 0o700);
         }
         expect(s.registry()?.find((g) => g.id === 'default')?.projects).toEqual([s.billing]);
         await expect(hermes.getByRole('checkbox')).toHaveCount(0);
-        await expect(rowOf(page, hermes, 'Projects')).not.toContainText('landing-site');
+        await expect(rowOf(page, hermes, 'Projects it reaches')).not.toContainText('landing-site');
         await stepShot(page, '03-not-saved');
       }
       keep({ notSavedStaged: !root, registryAllowed: s.registry()?.map((g) => ({ id: g.id, projects: g.projects.map((p) => path.basename(p)) })) });
 
       // 3. copy secret: Tars copies the default's secret, the webhook's; the page holds it nowhere.
-      await rowOf(page, hermes, 'Secret').getByRole('button', { name: 'copy secret', exact: true }).click();
-      await expect(rowOf(page, hermes, 'Secret').getByRole('button', { name: 'copied', exact: true })).toBeVisible();
+      await rowOf(page, hermes, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true }).click();
+      await expect(rowOf(page, hermes, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true })).toHaveText('Copied');
       const webhook = s.secretOf('default');
       expect(webhook.length).toBeGreaterThan(20);
       expect((await handoffs(s.app)).copied).toEqual([webhook]);
       expect(await held(page, [webhook]), 'the webhook secret is held nowhere').toEqual([]);
 
-      // 4. add gateway: a name only; Tars shows the new secret in its own dialog, the page lists the gateway.
-      await page.getByRole('button', { name: 'add gateway', exact: true }).click();
+      // 4. add gateway: a name only; Tars shows the new secret in its own dialog, the page lists the gateway. The page
+      // header's action is the block's own since the redesign of 18 December, beside its title.
+      await page.locator('#settings-block-hermes-gateways').getByRole('button', { name: 'Add a Hermes connection', exact: true }).click();
       const name = page.getByRole('textbox', { name: 'Gateway name', exact: true });
       await expect(name).toBeFocused();
-      await expect(page.getByRole('button', { name: 'add', exact: true })).toBeDisabled();
+      // The block's own add: the Connected apps page draws Slack's and Discord's member add too.
+      const addGateway = page.locator('#settings-block-hermes-gateways').getByRole('button', { name: 'Add', exact: true });
+      await expect(addGateway).toBeDisabled();
       await name.fill('Hermes on the VPS');
       await stepShot(page, '04-adding-a-gateway');
-      await page.getByRole('button', { name: 'add', exact: true }).click();
+      await addGateway.click();
       const vps = gatewayOf(page, 'Hermes on the VPS');
       await expect(vps).toBeVisible({ timeout: 15_000 });
       await expect(name).toHaveCount(0);
@@ -208,28 +212,28 @@ for (const newInterface of [false, true]) {
       expect(shown.detail).toContain(minted);
       await expect(vps).toContainText('HERMES ON THE VPS');
       await expect(vps).toContainText(`${id} · /api/webhooks/hermes/${id}`);
-      await expect(rowOf(page, vps, 'Address').locator('input')).toHaveValue(`https://${TAILNET}/api/webhooks/hermes/${id}`);
-      await expect(rowOf(page, vps, 'On this machine').locator('input')).toHaveValue(`http://127.0.0.1:${s.port}/api/webhooks/hermes/${id}`);
-      await expect(rowOf(page, vps, 'Secret')).toContainText('a secret is set');
-      await expect(rowOf(page, vps, 'Projects')).toContainText('none');
-      await expect(vps.getByRole('button', { name: 'remove', exact: true })).toBeVisible();
+      await expect(rowOf(page, vps, 'From another computer').locator('input')).toHaveValue(`https://${TAILNET}/api/webhooks/hermes/${id}`);
+      await expect(rowOf(page, vps, 'Address').locator('input')).toHaveValue(`http://127.0.0.1:${s.port}/api/webhooks/hermes/${id}`);
+      await expect(rowOf(page, vps, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true })).toBeVisible();
+      await expect(rowOf(page, vps, 'Projects it reaches')).toContainText('none');
+      await expect(vps.getByRole('button', { name: 'Remove', exact: true })).toBeVisible();
       expect(await held(page, [webhook, minted]), 'no secret is held after the add').toEqual([]);
       await stepShot(page, '05-gateway-added');
-      await rowOf(page, vps, 'Secret').getByRole('button', { name: 'copy secret', exact: true }).click();
-      await expect(rowOf(page, vps, 'Secret').getByRole('button', { name: 'copied', exact: true })).toBeVisible();
+      await rowOf(page, vps, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true }).click();
+      await expect(rowOf(page, vps, 'Secret key').getByRole('button', { name: 'Copy secret key', exact: true })).toHaveText('Copied');
       expect((await handoffs(s.app)).copied).toEqual([webhook, minted]);
 
       // 5. replace asks once: cancel changes nothing; replace makes a new secret, shown by Tars only.
-      await rowOf(page, vps, 'Secret').getByRole('button', { name: 'replace', exact: true }).click();
+      await rowOf(page, vps, 'Secret key').getByRole('button', { name: 'Replace', exact: true }).click();
       const replacing = page.getByRole('alertdialog', { name: 'Replace the secret of Hermes on the VPS', exact: true });
-      await expect(replacing).toContainText("Replace this gateway's secret? The one its Hermes holds stops working now, and Tars shows the new one once.");
+      await expect(replacing).toContainText('Replace the secret key of this Hermes connection? The one Hermes holds stops working now, and Tars shows the new one once.');
       await stepShot(page, '06-replace-asks');
-      await replacing.getByRole('button', { name: 'cancel', exact: true }).click();
+      await replacing.getByRole('button', { name: 'Cancel', exact: true }).click();
       await expect(replacing).toHaveCount(0);
       expect(s.secretOf(id)).toBe(minted);
       expect((await handoffs(s.app)).dialogs).toHaveLength(1);
-      await rowOf(page, vps, 'Secret').getByRole('button', { name: 'replace', exact: true }).click();
-      await replacing.getByRole('button', { name: 'replace', exact: true }).click();
+      await rowOf(page, vps, 'Secret key').getByRole('button', { name: 'Replace', exact: true }).click();
+      await replacing.getByRole('button', { name: 'Replace', exact: true }).click();
       await expect.poll(() => s.secretOf(id), { timeout: 15_000 }).not.toBe(minted);
       const rotated = s.secretOf(id);
       await expect.poll(async () => (await handoffs(s.app)).dialogs.length, { timeout: 15_000 }).toBe(2);
@@ -238,11 +242,11 @@ for (const newInterface of [false, true]) {
       expect(await held(page, [webhook, minted, rotated]), 'no secret is held after the replace').toEqual([]);
 
       // 6. remove asks once; then the gateway and its secret are gone, Hermes stays.
-      await vps.getByRole('button', { name: 'remove', exact: true }).click();
+      await vps.getByRole('button', { name: 'Remove', exact: true }).click();
       const removing = page.getByRole('alertdialog', { name: 'Remove Hermes on the VPS', exact: true });
-      await expect(removing).toContainText('Remove Hermes on the VPS? Its address stops answering now, and its secret is deleted.');
+      await expect(removing).toContainText('Remove Hermes on the VPS? Its address stops answering now, and its secret key is deleted.');
       await stepShot(page, '07-remove-asks');
-      await removing.getByRole('button', { name: 'remove', exact: true }).click();
+      await removing.getByRole('button', { name: 'Remove', exact: true }).click();
       await expect(vps).toHaveCount(0, { timeout: 15_000 });
       expect(s.registry()?.map((g) => g.id)).toEqual(['default']);
       expect(fs.existsSync(s.secretFile(id))).toBe(false);
@@ -255,14 +259,12 @@ for (const newInterface of [false, true]) {
         registryAfter: s.registry()?.map((g) => ({ id: g.id, projects: g.projects.map((p) => path.basename(p)) })),
       });
 
-      // 7. Connection's Incoming webhooks row points to Gateways.
-      await section(page, 'Hermes', 'Connection');
-      const pointer = rowOf(page, page, 'Incoming webhooks');
-      await expect(pointer).toContainText('Each Hermes that hands Tars work has its own address, secret and projects, set in Gateways.', { timeout: 30_000 });
-      await expect(pointer.locator('input')).toHaveCount(0);
-      await stepShot(page, '08-connection-points-to-gateways');
-      await pointer.getByRole('button', { name: 'open gateways', exact: true }).click();
-      await expect(gatewayOf(page, 'Hermes')).toBeVisible({ timeout: 15_000 });
+      // 7. Connection no longer points to Gateways (series 2: the two blocks are on the same page, Connected apps), and
+      // holds no webhook field of its own.
+      const connection = await section(page, 'hermes');
+      await expect(rowOf(page, connection, 'Incoming webhooks')).toHaveCount(0);
+      await expect(connection.locator('input[value*="/api/webhooks/hermes"]')).toHaveCount(0);
+      await stepShot(page, '08-connection-without-gateways');
 
       keep({ pageErrors: s.errors });
       expect(s.errors, s.errors.join('\n')).toEqual([]);
