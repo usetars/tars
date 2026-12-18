@@ -160,7 +160,7 @@ function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | n
       {state && !state.envVarFixed && state.envVarChoices.length > 0 && (
         <SettingsRow
           label="Key variable"
-          description={`${cli.name} reads a key per model provider: the variable its agents get the key under.`}
+          description="the variable its agents get the key under"
           control={
             <Dropdown
               className="w-[220px]"
@@ -213,8 +213,8 @@ function QwenCodeRows() {
           </ul>
         ) : undefined}
       />
-      <SettingsRow label="Effort" description="Written into the settings Tars gives each Qwen Code agent, from the effort the agent is given." />
-      <SettingsRow label="Permission mode" description="Plan, normal, auto or bypass, picked for each agent in New agent: Qwen Code runs them as its own approval modes." />
+      <SettingsRow label="Effort" description="set for each agent" />
+      <SettingsRow label="Permission mode" description="set for each agent" />
     </>
   );
 }

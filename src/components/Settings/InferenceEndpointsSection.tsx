@@ -244,7 +244,7 @@ export const InferenceEndpointsSection = () => {
 
             {by && by.tracesWereOn && !e.approved && (
               <p className="mt-2 font-mono text-[10.5px] text-status-waiting">
-                {`Changed by ${by.agentName} at ${clockOf(by.at)}. Recording stopped for its agents until you approve it again; the sessions already recorded stay in Traces.`}
+                {`Changed by ${by.agentName} at ${clockOf(by.at)}. Recording stopped for its agents until you approve it again.`}
               </p>
             )}
 
@@ -253,7 +253,7 @@ export const InferenceEndpointsSection = () => {
                 <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve</Button>
                 <Button size="sm" className="font-mono lowercase" onClick={() => askRemove(e)}>remove</Button>
               </>}>
-                <p>{`${e.changedBy?.agentName ?? 'An agent'} added it${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it here: agents cannot approve a model server.`}</p>
+                <p>{`${e.changedBy?.agentName ?? 'An agent'} added it${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it.`}</p>
                 {/* Approve approves its headers too: each with its value, before approve is offered (the Audit's L-c). */}
                 <p className="font-mono text-[11px] text-text-secondary whitespace-pre-wrap">
                   {Object.keys(e.extraHeaders ?? {}).length > 0 ? `extra headers   ${headersLineOf(e.extraHeaders)}` : 'no extra headers'}
@@ -267,7 +267,7 @@ export const InferenceEndpointsSection = () => {
                 <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve the new URL</Button>
                 <Button size="sm" className="font-mono lowercase" onClick={() => { void putBack(e); }}>put back the approved one</Button>
               </>}>
-                <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its address${headersWait ? ' and its extra headers' : ''}${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use this model server until you approve the new one, or put back the approved one.${e.keySet ? '' : ' Its key went with the old address: set it again before you approve.'}`}</p>
+                <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its address${headersWait ? ' and its extra headers' : ''}${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it.${e.keySet ? '' : ' Set its key again first.'}`}</p>
                 <p className="font-mono text-[11px] text-text-secondary">{`approved   ${e.approvedBaseUrl}`}</p>
                 <p className="font-mono text-[11px] text-status-waiting">{`new        ${e.baseUrl}`}</p>
                 {headerLines}
@@ -279,7 +279,7 @@ export const InferenceEndpointsSection = () => {
                 <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve the new headers</Button>
                 <Button size="sm" className="font-mono lowercase" onClick={() => { void putBack(e); }}>put back the approved ones</Button>
               </>}>
-                <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its extra headers${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use this model server until you approve them, or put back the approved ones. Its key stays: the address did not change.`}</p>
+                <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its extra headers${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve them.`}</p>
                 {headerLines}
               </Notice>
             )}
@@ -289,7 +289,7 @@ export const InferenceEndpointsSection = () => {
                 <Button size="sm" className="font-mono lowercase" onClick={() => router.push('/agents')}>open Agents</Button>
                 <Button size="sm" variant="ghost" className="font-mono lowercase" onClick={() => setRemoving(null)}>close</Button>
               </>}>
-                <p>{`Not removed: ${removing.refusedBy.join(' and ')} ${removing.refusedBy.length === 1 ? 'runs' : 'run'} on it. Move them to another model server, or to their own account, then remove it.`}</p>
+                <p>{`Not removed: ${removing.refusedBy.join(' and ')} ${removing.refusedBy.length === 1 ? 'runs' : 'run'} on it. Move them first.`}</p>
               </Notice>
             ) : (
               <Notice danger answers={<>
@@ -298,7 +298,7 @@ export const InferenceEndpointsSection = () => {
               </>}>
                 {removing.error
                   ? <p data-endpoint-remove-refused>{`Not removed: ${clauseOf(removing.error)}.`}</p>
-                  : <p>{`Remove ${e.name}? Its key goes with it. Sessions recorded on it stay in Traces until you delete them there.`}</p>}
+                  : <p>{`Remove ${e.name}? Its key goes with it.`}</p>}
               </Notice>
             ))}
           </div>
@@ -484,7 +484,6 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
     <div data-endpoint-form className="border border-border-accent bg-background px-4 py-3.5 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <p className="text-[12.5px] text-foreground">{endpoint ? endpoint.name : 'Add a model server'}</p>
-        <p className="font-mono text-[10.5px] text-muted-foreground">OpenAI-compatible: /v1/models, /v1/chat/completions, /v1/responses</p>
       </div>
 
       <div className="flex gap-3">
@@ -542,7 +541,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] text-foreground">Allow plain http to this address</p>
               <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-                Requests, the model server&apos;s key and your agents&apos; context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.
+                Your key and your agents&apos; context go unencrypted.
               </p>
             </div>
             <Toggle label="Allow plain http to this address" enabled={plainHttp} onChange={() => setPlainHttp(v => !v)} />
@@ -553,10 +552,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
 
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
-          <p className="text-[12.5px] text-foreground">When it is busy, hold a request for up to</p>
-          <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-            While the model server answers 503, 429 or 502, or refuses the connection, the agent waits instead of failing, and Tars tries again. Past this, the error reaches the agent as it came.
-          </p>
+          <p className="text-[12.5px] text-foreground">Wait while it is busy, up to</p>
         </div>
         <div className="w-[90px] shrink-0 flex items-center gap-1.5">
           <Input aria-label="Hold, in seconds" mono compact value={hold} error={!holdOk} onChange={e => setHold(e.target.value)} />
@@ -565,8 +561,8 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
       </div>
 
       {([
-        ['window', 'Context size', 'The model\'s real context window, in tokens (1,024 to 10,000,000). Tars gives it to the harness when it starts an agent on this model server, so the harness compacts before the model server refuses a prompt. Empty: the harness keeps its own guess.', windowTyped, setWindowTyped, windowBad ? WINDOW_REFUSED : null],
-        ['cap', 'Output cap', 'The most tokens the model writes in one answer (1 up to the context window). Tars gives it to the harness at start. Empty: the harness keeps its own.', capTyped, setCapTyped, capBad ? CAP_REFUSED : null],
+        ['window', 'Context size', '', windowTyped, setWindowTyped, windowBad ? WINDOW_REFUSED : null],
+        ['cap', 'Max reply length', '', capTyped, setCapTyped, capBad ? CAP_REFUSED : null],
       ] as const).map(([row, label, help, value, set, typedError]) => {
         const refused = typedError ?? (limitError?.row === row ? limitError.text : null);
         return (
@@ -574,7 +570,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
             <div className="flex items-center gap-3">
               <div className="min-w-0 flex-1">
                 <p className="text-[12.5px] text-foreground">{label}</p>
-                <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">{help}</p>
+                {help && <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">{help}</p>}
               </div>
               <div className="w-[150px] shrink-0 flex items-center gap-1.5">
                 <Input aria-label={`${label}, in tokens`} mono compact inputMode="numeric" placeholder="not set" value={value} error={!!refused}
@@ -592,7 +588,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
           <div className="min-w-0 flex-1">
             <p className="text-[12.5px] text-foreground">Extra headers</p>
             <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-              Fixed headers sent with every request to this model server, for a server that asks for one. Not secret: every agent can read them. Never put a key, a token or a password here; the key above is the place for one.
+              Every agent can read them: never a key here.
             </p>
           </div>
           <span className="font-mono text-[10.5px] text-muted-foreground">{`${headers.length} of ${MAX_EXTRA_HEADERS}`}</span>
@@ -620,7 +616,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
       <div className="flex items-center gap-2">
         {note ? <State word={note.text} tone={note.tone} /> : (
           <span className="font-mono text-[10.5px] text-muted-foreground">
-            {endpoint ? 'agents on it start their next session on what you save' : 'Adding it approves it: it is yours'}
+            {endpoint ? '' : 'Adding it approves it'}
           </span>
         )}
         <span className="flex-1" />

@@ -129,9 +129,9 @@ export function WorkingFolderField({ projectPath, useWorktree, onToggleWorktree,
 function PreviewLine({ preview }: { preview: Exclude<Preview, { kind: 'reading' }> }) {
   const at = tildePath(preview.path);
   const [Icon, tone, text] =
-    preview.kind === 'uses' ? [Folder, 'text-muted-foreground', `Uses the existing folder ${at} as it is, on its branch ${preview.branch}. Nothing is created.`]
-      : preview.kind === 'plain' ? [TriangleAlert, 'text-status-waiting', `${at} is not a separate copy of the project: the agent works in it as it is, outside the project's history. Nothing is created.`]
-        : [FolderPlus, 'text-muted-foreground', `Creates a new folder, ${at}: a separate copy of the project on a new branch ${preview.name}, made from ${preview.from}.`];
+    preview.kind === 'uses' ? [Folder, 'text-muted-foreground', `Uses ${at} as it is, on branch ${preview.branch}.`]
+      : preview.kind === 'plain' ? [TriangleAlert, 'text-status-waiting', `${at} is not a copy of the project: used as it is.`]
+        : [FolderPlus, 'text-muted-foreground', `Creates ${at}, a new copy on branch ${preview.name} from ${preview.from}.`];
   return (
     <p data-working-folder-preview={preview.kind} className={`flex items-start gap-2 px-2.5 py-2 border border-border bg-secondary text-[12px] leading-snug ${tone}`}>
       <Icon className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />

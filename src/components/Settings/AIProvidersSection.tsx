@@ -314,7 +314,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                 />
                 <SettingsRow
                   label="Default model"
-                  description="The model a new Claude agent starts on."
                   control={
                     <Dropdown
                       className="w-[300px]"
@@ -331,7 +330,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                 />
                 <SettingsRow
                   label="Detailed output"
-                  description="Starts agents with --verbose for detailed output."
                   control={
                     <Toggle
                       enabled={!!appSettings.verboseModeEnabled}
@@ -364,7 +362,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                 />
                 <SettingsRow
                   label="Status line"
-                  description="Model, context, branch, session time and tokens, live inside the CLI."
                   control={
                     <Toggle
                       enabled={appSettings.statusLineEnabled === true}
@@ -398,7 +395,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
           <ConfigureArea>
             <SettingsRow
               label="Base URL"
-              description="Needs Ollama 0.14 or later."
               control={
                 <Input
                   width="control"
@@ -411,7 +407,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
             />
             <SettingsRow
               label="Connection"
-              description="Checks whether the server answers, not whether any particular model is pulled."
               control={
                 <Button size="sm" variant="ghost" onClick={checkOllama} disabled={ollamaStatus.checking}>
                   {ollamaStatus.checking ? 'checking…' : 'test connection'}

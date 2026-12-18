@@ -24,13 +24,13 @@ const labelOf = (p: AgentProvider) => PROVIDER_REGISTRY.find(r => r.id === p)?.l
 function harnessLine(provider: AgentProvider, support?: HarnessSupport): { text: string; tone: StatusTone | 'muted'; refused: boolean } {
   const label = labelOf(provider);
   if (!support || support.toolCalls === 'unmeasured') {
-    return { text: `${label} was not measured on this computer: it may work, Tars does not say it does.`, tone: 'waiting', refused: false };
+    return { text: `${label} not measured on this computer`, tone: 'waiting', refused: false };
   }
   if (support.toolCalls === 'failed') {
-    return { text: `${label}'s tool calls failed against a model server here${support.note ? ` (${support.note})` : ''}. Pick another coding agent for a model server's model.`, tone: 'error', refused: true };
+    return { text: `${label}'s tool calls failed on a model server here${support.note ? ` (${support.note})` : ''}`, tone: 'error', refused: true };
   }
   const path = support.api === 'responses' ? '/v1/responses' : '/v1/chat/completions';
-  return { text: `${label}${support.measuredOn ? ` ${support.measuredOn}` : ''} reaches it through Tars, on ${path}; its tool calls were measured working. The key stays in Tars.`, tone: 'muted', refused: false };
+  return { text: `${label}${support.measuredOn ? ` ${support.measuredOn}` : ''} · ${path} · tool calls work`, tone: 'muted', refused: false };
 }
 
 export interface EndpointChoice {
@@ -120,9 +120,9 @@ export function EndpointFields({ provider, model, onModelChange, projectPath, ch
               </div>
               <p className={`font-mono text-[10.5px] leading-snug ${
                 blocked && blocked !== line.text ? 'text-status-error' : line.tone === 'error' ? 'text-status-error' : line.tone === 'waiting' ? 'text-status-waiting' : 'text-muted-foreground'}`}>
-                {!endpoint ? 'Pick one of your model servers, in Settings, AI providers.'
-                  : !endpoint.approved ? `${endpoint.name} waits for your approval, in Settings, AI providers: no agent can use it until then.`
-                    : !served ? endpoint.modelsUnread ?? `${model} is no longer among the model server's models: pick another before it starts.`
+                {!endpoint ? 'Pick a model server'
+                  : !endpoint.approved ? `${endpoint.name} waits for your approval, in Settings, AI providers`
+                    : !served ? endpoint.modelsUnread ?? `${model} is no longer on this model server`
                       : endpoint.modelsError ? `${endpoint.name}'s models were not read${endpoint.modelsReadAt ? `; the list of ${clockOf(endpoint.modelsReadAt)} is kept` : ''}. ${line.text}`
                         : line.text}
               </p>

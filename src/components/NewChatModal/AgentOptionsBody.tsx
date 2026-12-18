@@ -90,7 +90,7 @@ export function AgentOptionsBody(props: {
         onToggle={props.onToggleSkill}
       />
 
-      <OptionRow label="Effort" hint="How hard it thinks before it acts. Costs more at the top.">
+      <OptionRow label="Effort">
         <SegmentedControl
           className="font-mono"
           ariaLabel="Effort"
@@ -100,7 +100,7 @@ export function AgentOptionsBody(props: {
         />
       </OptionRow>
 
-      <OptionRow label="Permissions" hint="Plan reads and plans, and edits nothing. Manual asks before each tool. Bypass skips every check.">
+      <OptionRow label="Permissions">
         <SegmentedControl
           className="font-mono"
           ariaLabel="Permission mode"
@@ -130,7 +130,7 @@ export function AgentOptionsBody(props: {
       />
 
       {detectedClis.length > 0 && (
-        <OptionRow label="CLI binary" hint="Which binary runs it. The provider's own by default.">
+        <OptionRow label="Program">
           <Dropdown
             mono
             className={OPTION_CONTROL_WIDTH}

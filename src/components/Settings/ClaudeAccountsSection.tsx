@@ -110,7 +110,6 @@ export const ClaudeAccountsSection = () => {
           <SettingsRow
             wrap
             label="Move agents at"
-            description="Tars keeps agents on accounts below both thresholds, each from 50 to 100 percent. When every account is at its limit, agents wait for the first reset."
             control={
               <ThresholdFields
                 fiveHour={view.settings.fiveHourThreshold}
