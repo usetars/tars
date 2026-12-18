@@ -15,6 +15,7 @@ import { TasmaniaSection } from './TasmaniaSection';
 import { CLIS } from '@/lib/clis';
 import { useShownClis } from '@/hooks/useShownClis';
 import { versionNumber } from '@/lib/cli-version';
+import { tildePath } from '@/lib/display-path';
 import { secretIsSet } from '@/lib/secret-settings';
 import { useCliDetection } from '@/hooks/useCliDetection';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
@@ -91,6 +92,15 @@ const ListRow = ({ label, value, onOpen, open, chevron = 'right', id, version = 
       : <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
   </button>
 );
+
+/** The tools the agents reach for whose path a previous Settings page set: shown only when set (frame 2.24). */
+const TOOL_PATHS: { key: 'gws' | 'gcloud' | 'gh' | 'node' | 'minimax'; label: string }[] = [
+  { key: 'gws', label: 'Google Workspace (gws)' },
+  { key: 'gcloud', label: 'Google Cloud SDK (gcloud)' },
+  { key: 'gh', label: 'GitHub CLI (gh)' },
+  { key: 'node', label: 'Node.js' },
+  { key: 'minimax', label: 'MiniMax' },
+];
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
@@ -271,6 +281,21 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const withKey = apiProviders.filter((p) => secretIsSet(appSettings, p.keyField));
   const noKey = apiProviders.filter((p) => !secretIsSet(appSettings, p.keyField));
   const tasmaniaOn = !!appSettings.tasmaniaEnabled;
+  const savedPaths: CLIPaths = appSettings.cliPaths ?? ({ additionalPaths: [] } as unknown as CLIPaths);
+  const previousPaths = [
+    ...TOOL_PATHS.filter((t) => !!savedPaths[t.key]).map((t) => ({
+      key: t.key,
+      label: t.label,
+      value: savedPaths[t.key] as string,
+      clear: () => onSaveAppSettings({ cliPaths: { ...savedPaths, [t.key]: '' } }),
+    })),
+    ...(savedPaths.additionalPaths ?? []).map((dir, i) => ({
+      key: `folder-${i}`,
+      label: 'More folders to look in',
+      value: dir,
+      clear: () => onSaveAppSettings({ cliPaths: { ...savedPaths, additionalPaths: (savedPaths.additionalPaths ?? []).filter((_, j) => j !== i) } }),
+    })),
+  ];
 
   const cliRow = (c: (typeof driven)[number]) => {
     const v = cliVersions[c.id];
@@ -556,6 +581,25 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
           </>
         )}
       </Group>
+
+      {/* What was set before and still goes first in every agent's PATH (the Audit's B1, frame 2.24): one row
+          per value, to clear; nothing when nothing is set. */}
+      {previousPaths.length > 0 && (
+        <Group title="Previous settings">
+          {previousPaths.map((row) => (
+            <SettingsRow
+              key={row.key}
+              label={row.label}
+              control={
+                <div data-previous-path={row.key} className="flex min-w-0 items-center justify-end gap-2">
+                  <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{tildePath(row.value)}</span>
+                  <Button variant="secondary" size="sm" onClick={row.clear}>Clear</Button>
+                </div>
+              }
+            />
+          ))}
+        </Group>
+      )}
     </div>
   );
 };
