@@ -119,7 +119,7 @@ export function PairsView() {
 
       {removed && (
         <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => { void undo(); }}>undo</Button>}>
-          {`${pairWords(removed)} removed. Its recorded sessions stay in Traces.`}
+          {`${pairWords(removed)} removed: ${pairs && pairs.length > 0 ? 'its agents record nothing from their next session' : 'the list is empty, so every model is recorded from the next session'}. Its recorded sessions stay in Traces.`}
           {unsaved && <div data-pairs-unsaved className="mt-1.5"><StateLine wrap word={unsaved} tone="waiting" /></div>}
         </Notice>
       )}

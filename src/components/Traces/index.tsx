@@ -12,6 +12,8 @@ import { useTraceStats } from './hooks';
 
 /** Settings, Session recording: where the switches and everything under Advanced went (the map of 18 December). */
 const RECORDING = '/settings?section=session-recording';
+/** Its Advanced fold, opened by the link: the allowed models, the storage, the reader key and sharing. */
+const ADVANCED = '/settings?section=session-recording-advanced';
 /** The views of 2.1.0 whose settings moved under Advanced: a link to one of them lands there. */
 const MOVED = ['storage', 'pairs', 'upload'];
 
@@ -29,7 +31,7 @@ export function TracesPage() {
 
   // An old link to Storage, Who may be traced or Upload: their settings live in Session recording now.
   const view = params.get('view');
-  useEffect(() => { if (view && MOVED.includes(view)) router.replace(RECORDING); }, [view, router]);
+  useEffect(() => { if (view && MOVED.includes(view)) router.replace(ADVANCED); }, [view, router]);
 
   const go = useCallback((next: { session?: string | null }) => {
     const url = new URL(window.location.href);
@@ -53,7 +55,7 @@ export function TracesPage() {
       <div className="flex flex-col flex-1 min-h-0">
         {session
           ? <SessionView traceId={session} onBack={() => go({ session: null })} />
-          : <SessionsView onOpen={id => go({ session: id })} onRecording={() => router.push(RECORDING)} />}
+          : <SessionsView onOpen={id => go({ session: id })} onRecording={advanced => router.push(advanced ? ADVANCED : RECORDING)} />}
       </div>
       {exporting && <ExportDialog filter={{}} onClose={() => setExporting(false)} />}
     </div>

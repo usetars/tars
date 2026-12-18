@@ -115,8 +115,8 @@ export const PermissionRules = ({ kind, settings }: { kind: 'allow' | 'deny'; se
   if (rules.length === 0) return <SettingsRow label={<span data-permission-rule-none className="text-muted-foreground">none</span>} />;
   return (
     <>
-      {rules.map(rule => (
-        <SettingsRow key={rule} label={<span data-permission-rule={kind} className="font-mono">{rule}</span>} />
+      {rules.map((rule, i) => (
+        <SettingsRow key={`${i}-${rule}`} label={<span data-permission-rule={kind} className="font-mono">{rule}</span>} />
       ))}
     </>
   );

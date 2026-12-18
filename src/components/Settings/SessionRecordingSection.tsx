@@ -16,6 +16,7 @@ import { UploadView, stateWord } from '@/components/Traces/UploadView';
 import { SettingsBlock } from './SettingsBlock';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
+import { useSettingsTarget } from './settings-target';
 
 type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
@@ -36,8 +37,9 @@ function Label({ text, tip }: { text: string; tip: string }) {
   );
 }
 
-/** The recording settings and the uploader's state, read again on every 'traces:changed'. */
-function useRecording() {
+/** The recording settings and the uploader's state, read again on every 'traces:changed'; `poll`: the uploader's state
+ *  read again every 10 s too, for the one block that shows it. */
+function useRecording(poll = true) {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
   const [upload, setUpload] = useState<UploadState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,9 +56,9 @@ function useRecording() {
     void read();
     const off = tracesApi()?.onChanged(() => { void read(); });
     // The uploader works on its own: its state is read again every 10 s while the page is open.
-    const tick = setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000);
-    return () => { off?.(); clearInterval(tick); };
-  }, [read]);
+    const tick = poll ? setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000) : undefined;
+    return () => { off?.(); if (tick) clearInterval(tick); };
+  }, [read, poll]);
   return { settings, setSettings, upload, setUpload, error, read };
 }
 
@@ -79,6 +81,8 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** Training's note in main's answer to the consent: sharing is on, but training's yes could not be saved. */
+  const [answerTrainingNote, setAnswerTrainingNote] = useState<string | null>(null);
 
   if (error && !settings) {
     return (
@@ -120,10 +124,11 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
     try {
       if (on) {
         const r = await api.giveUploadConsent();
-        if (!r.ok) setShareError(r.error);
+        if (r.ok) setAnswerTrainingNote(r.trainingNote ?? null); else setShareError(r.error);
       } else {
         const r = await api.stopSharing();
         setUpload(r.state);
+        setAnswerTrainingNote(null);
       }
     } catch (e) { setShareError(reasonOf(e)); }
     finally { setShareBusy(false); void read(); }
@@ -139,8 +144,10 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
   const shareValue: { text: string; tone: Tone } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
     : !upload ? { text: 'reading', tone: 'idle' }
       : status ? { text: `on · ${status.word}`, tone: status.tone }
+        // Why the switch does not answer, said on the line, not in an infobulle alone (the Audit's M2 on #956).
+        : owed ? { text: 'off · a deletion waits for its confirmation, under Advanced', tone: 'waiting' }
         : upload.sentSessions > 0 ? { text: `off · ${upload.sentSessions} sent before`, tone: 'idle' }
-          : { text: 'off · nothing sent to Tars', tone: 'idle' };
+          : { text: 'off · nothing sent', tone: 'idle' };
 
   const servers = endpoints?.length ?? 0;
   return (
@@ -159,10 +166,13 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
           <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />
           <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">
             {address
-              // The owner's own sentence of 17/12, word for word (lib/share-traces-line), said before it is turned on too.
+              // The owner's own sentence (lib/share-traces-line, his words of 17/12 and his yes of 18/12), said before it is turned on too.
               ? (shared ? shareOnLine(address) : `Off: nothing leaves this computer. ${shareOnLine(address)}`)
               : 'Off: nothing leaves this computer. Set where shared recordings go, under Advanced, to turn it on.'}
           </span>
+          {(upload?.trainingNote ?? answerTrainingNote) && (
+            <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
+          )}
         </>}
         control={(
           <span title={!shared ? whyNot : undefined} className="inline-flex">
@@ -193,7 +203,8 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
         <DialogShell
           onClose={() => setAsking(false)}
           width={560}
-          title="Share your recordings with Tars?"
+          // No receiver in the title: the sentence under it and the To row name the address set (the Audit's I1 on #956).
+          title="Share your recordings?"
           subtitle={shareOnLine(address)}
           footerRight={<>
             <Button onClick={() => setAsking(false)}>Cancel</Button>
@@ -225,8 +236,17 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
  * go with « Delete everything sent », each as Traces kept them until 2.1.0.
  */
 export const SessionRecordingAdvanced = () => {
-  const [open, setOpen] = useState(false);
-  const { settings, setSettings } = useRecording();
+  // Open when you open it, and when a search or a link names it (the shell's target): naming it again opens it again
+  // after you closed it (the Audit's I2 on #956).
+  const target = useSettingsTarget();
+  const [userOpen, setUserOpen] = useState(false);
+  const [dismissedSeq, setDismissedSeq] = useState(-1);
+  const named = target.block === 'session-recording-advanced' && target.seq !== dismissedSeq;
+  const open = userOpen || named;
+  const toggle = () => {
+    if (open) { setUserOpen(false); setDismissedSeq(target.seq); } else setUserOpen(true);
+  };
+  const { settings, setSettings } = useRecording(false);
   const [error, setError] = useState<string | null>(null);
 
   const skip = settings?.excludeClosedModels !== false;
@@ -250,7 +270,7 @@ export const SessionRecordingAdvanced = () => {
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(o => !o)}
+        onClick={toggle}
         className="w-full flex items-center gap-2 py-2.5 border-b border-border text-left cursor-pointer"
       >
         {open ? <ChevronDown className="w-3 h-3 text-muted-foreground" /> : <ChevronRight className="w-3 h-3 text-muted-foreground" />}

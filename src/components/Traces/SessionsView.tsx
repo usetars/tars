@@ -36,7 +36,7 @@ const rangeWords: Record<Range, string> = { '24h': 'the last 24 hours', '7d': 't
  * first, 50 at a time. Empty, it says why in one line and leads to Settings, Session recording; at the cap, it says new
  * requests keep their timings but not their messages.
  */
-export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: () => void }) {
+export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: (advanced?: boolean) => void }) {
   const [project, setProject] = useState(ALL);
   const [harness, setHarness] = useState(ALL);
   const [model, setModel] = useState(ALL);
@@ -59,11 +59,14 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
   const { endpoints } = useEndpoints();
   // Whether sessions are recorded and shared, for the line over the list and the empty page (Settings, Session recording).
   const [recording, setRecording] = useState<TraceSettingsView | null>(null);
-  const [shared, setShared] = useState<boolean | null>(null);
+  /** The address recordings are shared with, while sharing is on: named as it is set, never as Tars when it is not. */
+  const [shared, setShared] = useState<string | null>(null);
   useEffect(() => {
     const read = () => {
       void tracesApi()?.settings().then(setRecording).catch(() => undefined);
-      void tracesApi()?.uploadState().then(u => setShared(!!u.consentAt)).catch(() => undefined);
+      void Promise.all([tracesApi()?.settings(), tracesApi()?.uploadState()])
+        .then(([s, u]) => setShared(u?.consentAt && s?.uploadUrl ? s.uploadUrl.replace(/^https?:\/\//, '').replace(/\/+$/, '') : null))
+        .catch(() => undefined);
     };
     read();
     return tracesApi()?.onChanged(read);
@@ -116,7 +119,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
         <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
         <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
         <div className="pt-2">
-          <Button variant="primary" onClick={onRecording}>Session recording</Button>
+          <Button variant="primary" onClick={() => onRecording()}>Session recording</Button>
         </div>
       </section>
     );
@@ -133,12 +136,12 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
       {recording && (
         <div data-traces-recording className="flex items-center gap-2 shrink-0">
-          <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? 'shared with Tars' : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />
+          <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? `shared with ${shared}` : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />
         </div>
       )}
 
       {stats?.bodiesDropped && (
-        <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={onRecording}>raise the cap</Button>}>
+        <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => onRecording(true)}>raise the cap</Button>}>
           {`At the cap: ${bytes(stats.capBytes)}. The oldest sessions go at the next sweep. Until then, new requests keep their timings and tokens but not their messages.`}
         </Notice>
       )}
