@@ -1010,13 +1010,13 @@ function askedOf(news: News, to: string): string {
   }
   const lead = news.lead ? agents.get(news.lead) : undefined;
   if (lead) {
-    return `${what}, which its lead ${envelopeValue(lead.name || lead.id)} answers, or the person in Tars's window. `
+    return `${what}, which its orchestrator ${envelopeValue(lead.name || lead.id)} answers, or the person in Tars's window. `
       + 'A message you send it waits until it is answered';
   }
   // An orchestrator not in bypass is given no question (lead-answers.ts, the Audit's M1 on #926): told why.
   const me = agents.get(to);
   const why = me && hasOrchestratorPowers(me) && levelOf(me) !== 'bypass' && leadsAnswerWorkers()
-    ? ' Tars gives a worker\'s questions only to a lead that runs in bypass, and you do not.' : '';
+    ? ' Tars gives a worker\'s questions only to an orchestrator that runs in bypass, and you do not.' : '';
   return `${what}. You cannot answer it, and a message you send it waits until it is answered: only a person can, `
     + `in Tars's window.${why} If the user may not be at the window, tell them with ask_user`;
 }
