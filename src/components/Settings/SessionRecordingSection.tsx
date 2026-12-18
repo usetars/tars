@@ -189,7 +189,7 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
         <DialogShell
           onClose={() => setAsking(false)}
           width={560}
-          // No receiver in the title: the sentence under it and the To row name the address set (the Audit's I1 on #956).
+          // No receiver in the title: the sentence under it names the address set (the Audit's I1 on #956).
           title="Share your recordings?"
           subtitle={shareOnLine(address)}
           footerRight={<>

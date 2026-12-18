@@ -279,6 +279,7 @@ export function UploadView() {
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] text-foreground">Allow plain http to the back-office</p>
+                    <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Unencrypted: only on a network you trust. A private address needs no leave.</p>
                   </div>
                   <Toggle label="Allow plain http to the back-office" enabled={plainHttp} onChange={() => { const next = !plainHttp; edited.current = true; setPlainHttp(next); void saveUrl(next); }} />
                 </div>
