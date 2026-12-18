@@ -77,6 +77,10 @@ export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: st
       ].join(' '),
     };
   }
+  // A team main refuses whole before making anything (a saved team with a branch a worktree cannot take, or two
+  // members on one): the same two words for the first member it names, its sentence in the tooltip.
+  const named = a.code === 'invalid' ? a.failed.find(f => f.member.trim()) : undefined;
+  if (named) return { done: false, tone: 'error', offer: null, lines: [`${named.member} not made`], reason: a.error };
   return { done: false, tone: 'error', offer: null, lines: [a.error] };
 }
 
