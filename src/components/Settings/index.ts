@@ -18,10 +18,10 @@ export { InstallTerminalModal } from './InstallTerminalModal';
 // Icons
 
 // Section Components
-export { GeneralSection } from './GeneralSection';
-export { TerminalSection } from './TerminalSection';
+export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer, GeneralAdvanced } from './GeneralSection';
+export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
-export { NotificationsSection } from './NotificationsSection';
+export { NotificationsSection, NotificationEvents } from './NotificationsSection';
 export { TelegramSection } from './TelegramSection';
 export { SlackSection } from './SlackSection';
 export { DiscordSection } from './DiscordSection';
@@ -39,4 +39,3 @@ export { MemorySection } from './MemorySection';
 export { HermesSection } from './HermesSection';
 export { HermesGatewaysSection } from './HermesGatewaysSection';
 export { CLIPathsSection } from './CLIPathsSection';
-export { SystemSection } from './SystemSection';

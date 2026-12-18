@@ -385,7 +385,7 @@ export interface AgentStatus {
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
    *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
   endpointId?: string;
-  /** The agent's own trace switch (off by default); a session is traced only with its project's on too. */
+  /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
   /**
    * A load agent (trace feature C3): one of a project's fixed set of endpoint agents that run a load window's tasks,
@@ -1081,10 +1081,16 @@ export interface InferenceEndpoint {
 }
 
 export interface TraceSettings {
+  /**
+   * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on, for settings an
+   * earlier 2.1.0 build wrote too, whatever projects they opted in (traces-runtime.ts traceSettingsOf).
+   */
+  record: boolean;
+  /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
   capBytes: number;
   retentionDays: number;
-  /** The harness and model pairs that may be traced: empty as it ships. */
+  /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;

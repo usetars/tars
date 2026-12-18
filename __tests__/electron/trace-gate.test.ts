@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { traceDecision, closedModel, defaultTracePairs, pairAllows, CLOSED_MODELS_WARNING, type TraceGateInput } from '../../electron/services/trace-gate';
+import { traceDecision, closedModel, pairAllows, CLOSED_MODELS_WARNING, type TraceGateInput } from '../../electron/services/trace-gate';
 
 /**
  * Who is traced (native traces). Traces are off by default and kept only for an
@@ -28,16 +28,25 @@ import { traceDecision, closedModel, defaultTracePairs, pairAllows, CLOSED_MODEL
  * 10. An xAI Grok model served by an endpoint (`grok-4`, `xai/grok-code-fast-1`, `x-ai/grok-4.1-fast`) is traced
  *     with the default on, since grok is no closed family; or the warning the window shows does not name Grok; or an
  *     open model whose name only starts alike (`grokky-7b`) is refused.
+ *
+ * The two switches (the owner's order of 18/12, B4, the contract of the window's c3): the project's and the agent's
+ * switches go, the owner's one recording switch replaces them, and the list of pairs moves to Advanced, where an empty
+ * list lets every pair through. Cases 4, 6 and 7 say now, written before the code:
+ * 4. Recording off (as it ships) is not enough to refuse: something is traced before the owner turns it on, a harness
+ *    without an endpoint included.
+ * 6. Recording on is not enough, beside the safety rules and the list: a project or an agent still decides.
+ * 7. An empty list refuses a pair (it must let every one through), or a list that is not empty lets a pair through
+ *    that it does not hold.
  */
 
 const base: TraceGateInput = {
   provider: 'qwen-code', model: 'open-coder-1-q8',
   endpoint: { approved: true },
-  projectOptedIn: true, agentOptedIn: true, pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'codex', models: '*' }], excludeClosedModels: true,
+  recording: true, excludeClosedModels: true, pairs: [],
 };
 
 describe('trace gate', () => {
-  it('traces an open harness on an open model of an approved endpoint, both switches on', () => {
+  it('traces an open harness on an open model of an approved endpoint, recording on', () => {
     expect(traceDecision(base)).toEqual({ traced: true, code: 'traced', reason: 'traced' });
   });
 
@@ -45,22 +54,20 @@ describe('trace gate', () => {
     expect(traceDecision({ ...base, endpoint: undefined }).traced).toBe(false);
   });
 
-  it('2: a closed model is left out by default, whatever the list says, and only the owner\'s setting lets it in', () => {
-    const everything = [{ harness: '*', models: '*' }];
+  it('2: a closed model is left out by default, and only the owner\'s setting lets it in', () => {
     for (const model of ['claude-sonnet-5', 'anthropic/claude-x', 'gpt-5.1', 'openai/gpt-oss-120b', 'o3', 'o4-mini', 'gemini-3-pro', 'google/gemini-2.5-flash']) {
       expect(closedModel(model), model).toBe(true);
-      expect(traceDecision({ ...base, model, pairs: everything }).traced, model).toBe(false);
-      expect(traceDecision({ ...base, model, pairs: everything, excludeClosedModels: false }).traced, model).toBe(true);
-      expect(traceDecision({ ...base, model, pairs: [], excludeClosedModels: false }).traced, model).toBe(false);
+      expect(traceDecision({ ...base, model }).traced, model).toBe(false);
+      expect(traceDecision({ ...base, model, excludeClosedModels: false }).traced, model).toBe(true);
+      expect(traceDecision({ ...base, model, recording: false, excludeClosedModels: false }).traced, model).toBe(false);
     }
   });
 
   it('10: xAI\'s Grok models are closed too, on any endpoint and behind a vendor prefix, and the warning names them', () => {
-    const everything = [{ harness: '*', models: '*' }];
     for (const model of ['grok-4', 'grok-build', 'grok-code-fast-1', 'xai/grok-code-fast-1', 'x-ai/grok-4.1-fast', 'Grok-3_mini']) {
       expect(closedModel(model), model).toBe(true);
-      expect(traceDecision({ ...base, provider: 'codex', model, pairs: everything }), model).toMatchObject({ traced: false, code: 'closed-model' });
-      expect(traceDecision({ ...base, provider: 'codex', model, pairs: everything, excludeClosedModels: false }).traced, model).toBe(true);
+      expect(traceDecision({ ...base, provider: 'codex', model }), model).toMatchObject({ traced: false, code: 'closed-model' });
+      expect(traceDecision({ ...base, provider: 'codex', model, excludeClosedModels: false }).traced, model).toBe(true);
     }
     expect(closedModel('grokky-7b')).toBe(false);
     expect(CLOSED_MODELS_WARNING).toMatch(/\bGrok\b/);
@@ -72,12 +79,10 @@ describe('trace gate', () => {
     }
   });
 
-  it('4: the list ships empty, and nothing is traced until the owner names a pair', () => {
-    expect(defaultTracePairs()).toEqual([]);
-    expect(traceDecision({ ...base, pairs: defaultTracePairs() }).traced).toBe(false);
-    for (const provider of ['claude', 'custom-openai', 'venice', 'gemini']) {
-      expect(traceDecision({ ...base, provider }).traced, provider).toBe(false);
-    }
+  it('4: recording off, as it ships, refuses everything, an agent without an endpoint included', () => {
+    expect(traceDecision({ ...base, recording: false })).toMatchObject({ traced: false, code: 'recording-off' });
+    expect(traceDecision({ ...base, recording: undefined as unknown as boolean }).traced).toBe(false);
+    expect(traceDecision({ ...base, recording: false, endpoint: undefined }).code).toBe('recording-off');
   });
 
   it('5: an endpoint not approved is not traced; the owner\'s approval turns its traces on, whatever a stored allowTraces says', () => {
@@ -87,14 +92,19 @@ describe('trace gate', () => {
     expect(traceDecision({ ...base, endpoint: { approved: true, allowTraces: false } as TraceGateInput['endpoint'] })).toEqual({ traced: true, code: 'traced', reason: 'traced' });
   });
 
-  it('6: both switches are needed', () => {
-    expect(traceDecision({ ...base, projectOptedIn: false }).traced).toBe(false);
-    expect(traceDecision({ ...base, agentOptedIn: false }).traced).toBe(false);
+  it('6: recording on, the safety rules and the list decide alone: no project, no agent', () => {
+    // The gate's input has no project or agent any more: one given is read nowhere.
+    expect(traceDecision({ ...base, projectOptedIn: false, agentOptedIn: false } as TraceGateInput).traced).toBe(true);
   });
 
-  it('7: the list decides which harness and model pairs are allowed', () => {
+  it('7: an empty list lets every pair through; a list that is not empty, only the pairs it holds', () => {
+    for (const provider of ['qwen-code', 'codex', 'pi', 'opencode', 'claude']) {
+      for (const model of ['open-coder-1-q8', 'DeepSeek-V4.1-Flash-1214', 'qwen3-coder-30b']) {
+        expect(traceDecision({ ...base, provider, model, pairs: [] }), `${provider} on ${model}`).toEqual({ traced: true, code: 'traced', reason: 'traced' });
+      }
+    }
     const pairs = [{ harness: 'codex', models: 'open-coder-*' }];
-    expect(traceDecision({ ...base, provider: 'qwen-code', pairs }).traced).toBe(false);
+    expect(traceDecision({ ...base, provider: 'qwen-code', pairs })).toMatchObject({ traced: false, code: 'not-on-list' });
     expect(traceDecision({ ...base, provider: 'codex', pairs }).traced).toBe(true);
     expect(traceDecision({ ...base, provider: 'codex', model: 'qwen3-coder-30b', pairs }).traced).toBe(false);
   });
@@ -107,25 +117,16 @@ describe('trace gate', () => {
   });
 
   it('9: every refusal says which condition refused it', () => {
-    const reasons = [
-      traceDecision({ ...base, endpoint: undefined }).reason,
-      traceDecision({ ...base, model: 'gpt-5' }).reason,
-      traceDecision({ ...base, pairs: [] }).reason,
-      traceDecision({ ...base, endpoint: { approved: false } }).reason,
-      traceDecision({ ...base, projectOptedIn: false }).reason,
-      traceDecision({ ...base, agentOptedIn: false }).reason,
+    const refusals = [
+      traceDecision({ ...base, recording: false }),
+      traceDecision({ ...base, endpoint: undefined }),
+      traceDecision({ ...base, endpoint: { approved: false } }),
+      traceDecision({ ...base, model: 'gpt-5' }),
+      traceDecision({ ...base, pairs: [{ harness: 'codex', models: '*' }] }),
     ];
-    expect(new Set(reasons).size).toBe(reasons.length);
+    expect(new Set(refusals.map(r => r.reason)).size).toBe(refusals.length);
     // And a stable code for each, which the window reads instead of the text.
-    expect([
-      traceDecision({ ...base, endpoint: undefined }).code,
-      traceDecision({ ...base, endpoint: { approved: false } }).code,
-      traceDecision({ ...base, projectOptedIn: false }).code,
-      traceDecision({ ...base, agentOptedIn: false }).code,
-      traceDecision({ ...base, model: 'gpt-5' }).code,
-      traceDecision({ ...base, pairs: [] }).code,
-      traceDecision(base).code,
-    ]).toEqual(['no-endpoint', 'endpoint-not-approved', 'project-off', 'agent-off', 'closed-model', 'not-on-list', 'traced']);
-    for (const r of reasons) expect(r).not.toBe('traced');
+    expect([...refusals.map(r => r.code), traceDecision(base).code]).toEqual(['recording-off', 'no-endpoint', 'endpoint-not-approved', 'closed-model', 'not-on-list', 'traced']);
+    for (const r of refusals) expect(r.reason).not.toBe('traced');
   });
 });

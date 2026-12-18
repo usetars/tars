@@ -35,7 +35,9 @@ const call = (channel: string, ...args: unknown[]) => {
   return fn({}, ...args) as Promise<Record<string, unknown>> | Record<string, unknown>;
 };
 
-const BASE = { traces: { projects: [], uploadUrl: 'http://127.0.0.1:9/backoffice' } } as unknown as AppSettings;
+// One pair on the list already: adding another widens it, a grant, written first. (Since the two switches of 18/12 an
+// empty list lets every pair through, and a first pair on it narrows, applied first: traces-two-switches.test.ts R9.)
+const BASE = { traces: { projects: [], pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: 'http://127.0.0.1:9/backoffice' } } as unknown as AppSettings;
 let memory: AppSettings;
 let disk: AppSettings | null;
 let events: string[];

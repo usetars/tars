@@ -87,7 +87,6 @@ export function TerminalShellRows({ appSettings, onSaveAppSettings }: ShellRowsP
     <>
       <SettingsRow
         label="Shell"
-        description="The shell every new terminal opens in. Terminals already open keep theirs."
         control={
           <Dropdown
             className="w-[300px]"
@@ -101,7 +100,6 @@ export function TerminalShellRows({ appSettings, onSaveAppSettings }: ShellRowsP
       {value === 'custom' && (
         <SettingsRow
           label="Shell path"
-          description="Full path to the executable. Arguments are not supported."
           control={
             <Input
               width="control"

@@ -75,7 +75,7 @@ let runtime: typeof import('../../../electron/services/traces-runtime');
 /** Sharing off: an address set, no consent given. */
 const settings = (): AppSettings => ({
   inferenceEndpoints: [{ id: EP, name: 'Local', baseUrl: BASE, allowTraces: true, approved: true, approvedBaseUrl: BASE, models: ['open-coder-1'] }],
-  traces: { projects: [P1], pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com' },
+  traces: { record: true, projects: [P1], pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com' },
 }) as unknown as AppSettings;
 
 const consentOf = (traceId: string) => runtime.traceStore().session(traceId)?.session.consent;
