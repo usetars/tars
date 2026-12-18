@@ -291,7 +291,15 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     });
     keep({ beforeRead });
     expect.soft(beforeRead, 'a switch that takes a click before its settings are read').toEqual({ record: false, share: false });
-    const setAddress = (url: string) => api<{ ok: boolean; error?: string }>('traces', 'setSettings', { uploadUrl: url });
+    const setAddress = async (url: string) => {
+      const answer = await api<{ ok: boolean; error?: string }>('traces', 'setSettings', { uploadUrl: url });
+      // The block reads its settings as it opens and on main's traces:changed, which a settings write does not send
+      // (the window saved its own address, and read the answer): opened again, as the owner would.
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await expect(record, 'the block has read its settings again').toBeEnabled({ timeout: 30_000 });
+      await expect(shareValue).not.toHaveText('reading', { timeout: 30_000 });
+      return answer;
+    };
     const firstAddress = await setAddress('http://127.0.0.1:9/traces');
     await expect(shareValue, 'an address set, sharing still off').toHaveText(SHARE_OFF, { timeout: 15_000 });
     await expect(shareWhat, 'what would leave, in sight before the switch').toHaveText(SHARE_ON('http://127.0.0.1:9/traces'));
