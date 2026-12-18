@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
 import { initialIndex, stepIndex } from './dropdown-logic';
+import { FloatingPanel } from './FloatingPanel';
 
 export interface MenuPickerOption<T extends string = string> {
   value: T;
@@ -40,7 +41,9 @@ export function pickerTriggerClass(open: boolean): string {
 
 /**
  * A picker for a row of controls: a quiet trigger, and a panel that opens
- * upward over whatever is above it, with the current choice checked.
+ * upward over whatever is above it (FloatingPanel: downward only when it does
+ * not fit above), with the current choice checked. It never makes the box
+ * behind it taller.
  *
  * Not `Dropdown`, whose selection is an accent square on an accent tint, which
  * is right for a form and wrong beside a send button that is the only orange
@@ -74,6 +77,7 @@ export function MenuPicker<T extends string = string>({
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const current = options.find(o => o.value === value);
 
   // Where the pointer last was, as the rows heard it: null until they hear of
@@ -114,8 +118,11 @@ export function MenuPicker<T extends string = string>({
 
   useEffect(() => {
     if (!open) return;
+    // The panel is not inside `ref`: it is drawn at the end of the body.
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || panelRef.current?.contains(t)) return;
+      close();
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
@@ -198,10 +205,18 @@ export function MenuPicker<T extends string = string>({
       </button>
 
       {open && (
-        <div
+        <FloatingPanel
+          anchor={ref}
+          panelRef={panelRef}
+          drop="up"
+          gap={6}
+          fitAnchor={false}
+          minWidth={220}
+          cap={320}
+          onLeave={close}
           role="listbox"
-          aria-label={ariaLabel}
-          className="absolute z-[90] bottom-full mb-1.5 left-0 w-max min-w-[220px] max-w-[min(24rem,calc(100vw-2rem))] max-h-[320px] overflow-y-auto border border-border bg-card p-1"
+          ariaLabel={ariaLabel}
+          className="w-max max-w-[min(24rem,calc(100vw-2rem))] overflow-y-auto border border-border bg-card p-1"
         >
           {options.map((o, i) => (
             <Fragment key={o.value}>
@@ -236,7 +251,7 @@ export function MenuPicker<T extends string = string>({
               </button>
             </Fragment>
           ))}
-        </div>
+        </FloatingPanel>
       )}
     </div>
   );

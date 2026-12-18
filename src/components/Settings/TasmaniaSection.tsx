@@ -48,16 +48,6 @@ function formatBytes(bytes: number): string {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 }
 
-function formatUptime(startedAt: number | null): string {
-  if (!startedAt) return '-';
-  const seconds = Math.floor((Date.now() - startedAt) / 1000);
-  if (seconds < 60) return `${seconds}s`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ${seconds % 60}s`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
-}
-
 export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings }: TasmaniaSectionProps) => {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
@@ -66,8 +56,8 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
   const [loadingModels, setLoadingModels] = useState(false);
   const [loadingModel, setLoadingModel] = useState<string | null>(null);
   const [stoppingModel, setStoppingModel] = useState(false);
-  const [mcpConfigured, setMcpConfigured] = useState(false);
-  const [settingUpMcp, setSettingUpMcp] = useState(false);
+  const [, setMcpConfigured] = useState(false);
+  const [, setSettingUpMcp] = useState(false);
 
   // Guard against overlapping status polls (each request has a 5s timeout)
   const statusFetchingRef = useRef(false);
@@ -209,37 +199,10 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
     }
   };
 
-  const enableDescription = settingUpMcp
-    ? 'Registering the MCP server with Claude Code…'
-    : mcpConfigured
-      ? 'Registered with Claude Code. Every agent can reach the local model.'
-      : 'Registers Tasmania as an MCP server so agents can run a local model.';
-
-  // The test tells the whole story of the path, so it takes the row's one line.
-  const pathDescription = testResult ? (
-    <span className={testResult.success ? 'text-status-running' : 'text-status-error'}>{testResult.message}</span>
-  ) : (
-    'Where the Tasmania MCP server lives on disk.'
-  );
-
-  // Raw status vocabulary, and the server's own words when it errors.
-  const modelsDescription = !appSettings.tasmaniaEnabled
-    ? 'Enable Tasmania to read the GGUF models on disk.'
-    : !serverStatus
-      ? 'Tasmania is not answering. Make sure the app is running.'
-      : serverStatus.status === 'running'
-        ? `running · ${serverStatus.modelName ?? 'model loaded'} · ${serverStatus.endpoint ?? ''} · ${formatUptime(serverStatus.startedAt)}`
-        : serverStatus.status === 'starting'
-          ? 'starting'
-          : serverStatus.status === 'error'
-            ? serverStatus.error || 'error'
-            : 'idle · nothing loaded';
-
   return (
     <>
       <SettingsRow
         label="Enable Tasmania"
-        description={enableDescription}
         control={
           <Toggle
             enabled={appSettings.tasmaniaEnabled}
@@ -250,7 +213,6 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
 
       <SettingsRow
         label="Server path"
-        description={pathDescription}
         control={
           <div className="flex w-full items-center justify-end gap-2">
             <Input
@@ -266,7 +228,7 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
               placeholder="/path/to/tasmania/src/main/mcp/server.ts"
             />
             <Button size="sm" className={ACTION} onClick={handleTestConnection} disabled={testing}>
-              {testing ? 'testing' : 'test'}
+              {testing ? 'testing' : testResult ? (testResult.success ? 'works' : 'failed') : 'test'}
             </Button>
           </div>
         }
@@ -274,7 +236,6 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
 
       <SettingsRow
         label="Installed models"
-        description={modelsDescription}
         control={
           models.length === 0 ? (
             <span className={READOUT}>{loadingModels ? 'looking…' : 'none detected'}</span>
@@ -298,11 +259,6 @@ export const TasmaniaSection = ({ appSettings, onSaveAppSettings, onUpdateLocalS
         }
       />
 
-      <SettingsRow
-        label="Metering"
-        description="Inference runs on this machine, so nothing is billed and nothing is counted."
-        control={<span className={READOUT}>no cost tracking</span>}
-      />
     </>
   );
 };
