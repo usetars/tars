@@ -66,9 +66,11 @@ const Group = ({ title, children }: { title?: string; children: ReactNode }) => 
 );
 
 /** A provider in the list: its mark, name and state on one line, a value at the right, and the way into its page. */
-const ListRow = ({ label, value, onOpen, open, chevron = 'right', id }: {
+const ListRow = ({ label, value, onOpen, open, chevron = 'right', id, version = false }: {
   label: ReactNode;
   value?: string;
+  /** The value is a CLI's version, which the surfaces' screenshots mask (data-cli-version). */
+  version?: boolean;
   onOpen: () => void;
   open?: boolean;
   chevron?: 'right' | 'down';
@@ -83,7 +85,7 @@ const ListRow = ({ label, value, onOpen, open, chevron = 'right', id }: {
   >
     <span className="min-w-0 flex items-center gap-2">{label}</span>
     <span className="flex-1" />
-    {value && <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{value}</span>}
+    {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{value}</span>}
     {chevron === 'right'
       ? <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden />
       : <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
@@ -279,6 +281,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         id={c.id}
         onOpen={() => setPage(c.id)}
         value={v?.version ?? undefined}
+        version
         label={<ProviderLabel name={c.name} on={ready} status={v?.loading ? 'checking' : ready ? 'ready' : 'not installed'} tone={v?.loading ? 'idle' : ready ? 'running' : 'idle'} />}
       />
     );
