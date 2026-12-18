@@ -82,25 +82,11 @@ function SettingsPageInner() {
     skills,
     loading,
     error,
-    hasChanges,
     fetchSettings,
-    handleSave,
     handleSaveAppSettings,
-    updateSettings,
     updateLocalAppSettings,
     setSecretState,
   } = useSettings();
-
-  // No Save for a page (the page type of 18 December): a change to Claude Code's own settings (Git's co-author
-  // line) is written as soon as it is made, as every other setting already is. Once per change: a save that fails
-  // says so in the page's error line and is not tried again on its own.
-  const [savePending, setSavePending] = useState(false);
-  const updateAndSave = (updates: Parameters<typeof updateSettings>[0]) => { updateSettings(updates); setSavePending(true); };
-  useEffect(() => {
-    if (!savePending || !hasChanges) return;
-    setSavePending(false);
-    void handleSave();
-  }, [savePending, hasChanges, handleSave]);
 
   // A block a link or a search named: scrolled to once its page has drawn it (the page's entrance is 150 ms), on
   // another page or on the one already open, then forgotten.
@@ -120,7 +106,8 @@ function SettingsPageInner() {
       case 'terminal':
         return <TerminalSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
-        return <GitSection settings={settings} onUpdateSettings={updateAndSave} />;
+        // Git writes its one switch itself, the moment it is flipped, and says in its row when that failed (frames 7.01 to 7.04).
+        return <GitSection settings={settings} info={info} />;
       case 'notifications':
         return (
           <NotificationsSection
@@ -209,7 +196,6 @@ function SettingsPageInner() {
           <MemorySection
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
           />
         );

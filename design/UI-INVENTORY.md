@@ -175,7 +175,7 @@ part shows and what the Backend would provide.
 | Hermes | Connection (+ link out to Schedules): Settings · Connection, its Incoming webhooks row pointing to Gateways; its token set and replaced, never shown: Secrets · Settings, Hermes connection (and its light copy). Its Telegram through Hermes switch moves to Relay, drawn for 2.0.4 (listed at the end). Gateways, every Hermes that hands Tars work, its two addresses, its secret shown and copied by Tars only, added, replaced and removed asking once, and the projects it may reach: Gateways · Settings, Hermes (its light copy, the narrowest window), · states (and its light copy), · notes for the Backend |
 | Integrations | Telegram, Slack, Discord, X (Twitter), Google Workspace; Telegram since 2.0.5, Tars's own bot gone: Telegram goes through Hermes, its one action leading to Settings, Hermes, nothing to type, test or switch, and, when Tars found the old bot's token, the line saying to revoke it with BotFather: Settings · Telegram · Telegram through Hermes (and its light copy); every key and token of the other sections set, replaced or cleared, never shown: Secrets · states (Slack's bot token for the pattern, and its light copy), Secrets · notes for the Backend. The frames that drew the bot itself, Settings · Telegram and Secrets · Settings, Telegram (its light copy, the narrowest window), left the document with it in 2.0.5 |
 | Extensions | Skills & Plugins, Custom MCP, Tasmania |
-| Workspace | Git, Memory Backends |
+| Workspace | Git, Memory |
 
 Inference endpoints lists the OpenAI-compatible servers an open harness (Codex,
 Pi, Qwen Code, opencode) can run on, through Tars, which keeps the key. New agent
