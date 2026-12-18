@@ -99,7 +99,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   // Frame c4 4.08: two parts that read on their own, search with its one key, post with its four keys in Advanced.
   return (
     <>
-      <SectionState tone={tone} allows="Posts, replies and deletes on X in your name.">{line}</SectionState>
+      <SectionState tone={tone}>{line}</SectionState>
 
       <GroupCaption>Search X</GroupCaption>
       <SettingsRow
@@ -126,9 +126,11 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
       />
 
       <GroupCaption>Post on X</GroupCaption>
+      {/* 2.1.0's consent, word for word (settings-1812/consentements-210.md, F): never shortened. */}
       <SettingsRow
-        label="Post in your name"
-        description={result(testXResult) ?? (canEnableXPosting ? 'keys saved' : 'keys missing')}
+        label="Posting"
+        description={result(testXResult) ?? 'Post, reply and delete on your behalf. OAuth 1.0a, from the X developer portal.'}
+        wrap
         control={<Button size="sm" onClick={handleTestXConnection} disabled={!canEnableXPosting || testingX}>Check</Button>}
         secondaryControl={
           <Toggle
