@@ -548,8 +548,9 @@ export default function NewChatModal({
         footerLeft={
           isEditMode
             ? saveRefusal && (
-              <p role="alert" className="text-xs text-status-error">
-                Not saved: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your changes are still here.
+              // One short word, main's reason in its tooltip (frame `Overlay · Edit agent · not saved`).
+              <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                Not saved
               </p>
             )
             : mode === 'team'
@@ -558,8 +559,9 @@ export default function NewChatModal({
               // Frame: `Overlay · New agent · not created`.
               : saveRefusal
                 ? (
-                  <p role="alert" className="text-xs text-status-error">
-                    Not created: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your choices are still here.
+                  // One short word, main's reason in its tooltip (frame `Overlay · New agent · not created`).
+                  <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                    Not created
                   </p>
                 )
                 : <span className="text-xs text-muted-foreground">It starts as soon as you create it.</span>
