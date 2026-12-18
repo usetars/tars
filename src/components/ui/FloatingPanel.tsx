@@ -19,7 +19,8 @@ const sameStyle = (a: CSSProperties, b: CSSProperties) => {
 /**
  * The panel of a picker, drawn over the page rather than inside it.
  *
- * Portalled to the body at a fixed position. A panel absolutely placed inside its control's box is part of whatever
+ * Portalled at a fixed position: into the dialog that holds its control, when one does (a modal dialog's list stays
+ * in it, for a screen reader and for Tab), else into the body. A panel absolutely placed inside its control's box is part of whatever
  * scrolls around that box: opened in a Settings page or a dialog, it made that page or dialog taller, a scrollbar
  * came, and the window behind seemed to grow with the menu (the owner's words of 18 December: « pourquoi le menu
  * déroulant augmente la taille de la fenêtre derrière »). Here nothing behind it moves.
@@ -68,6 +69,11 @@ export function FloatingPanel({
   const box = useRef<HTMLDivElement | null>(null);
   const side = useRef<Side | null>(null);
   const [place, setPlace] = useState<Place | null>(null);
+  /** Where it is drawn: the nearest dialog around its control, or the body. */
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    setHost(anchor.current?.closest<HTMLElement>('[role="dialog"]') ?? document.body);
+  }, [anchor]);
   // The listeners call the current one: callers pass a new one every render.
   const leave = useRef(onLeave);
   useLayoutEffect(() => { leave.current = onLeave; });
@@ -94,23 +100,26 @@ export function FloatingPanel({
         : (h > below && above > below ? 'up' : 'down');
     }
     const s = side.current;
+    // Its containing block: the window, or a dialog with a transform (DialogShell is centred by one), whose corner is
+    // then the panel's 0, 0. Read from where the panel is against where its style put it.
+    const now = panel.getBoundingClientRect();
+    const ox = now.left - (parseFloat(panel.style.left) || 0);
+    const oy = now.top - (parseFloat(panel.style.top) || 0);
     const least = Math.max(fitAnchor ? r.width : 0, minWidth);
     // Its width once `least` applies: min-width wins over the content and over the max-width class.
     const width = Math.max(panel.offsetWidth, least);
     const wanted = align === 'right' ? r.right - width : r.left;
     const left = Math.max(EDGE, Math.min(wanted, vw - width - EDGE));
     const room = Math.max(0, s === 'up' ? above : below);
-    const style: CSSProperties = {
-      left,
-      minWidth: least,
-      maxHeight: cap === undefined ? room : Math.min(cap, room),
-      ...(s === 'up' ? { bottom: vh - r.top + gap } : { top: r.bottom + gap }),
-    };
+    const maxHeight = cap === undefined ? room : Math.min(cap, room);
+    // Upward, its foot on the control: placed by its height, measured again whenever that height changes.
+    const top = s === 'up' ? r.top - gap - Math.min(panel.offsetHeight, maxHeight) : r.bottom + gap;
+    const style: CSSProperties = { left: left - ox, top: top - oy, minWidth: least, maxHeight };
     setPlace(prev => (prev && prev.side === s && sameStyle(prev.style, style) ? prev : { side: s, style }));
   }, [anchor, drop, align, gap, fitAnchor, minWidth, cap]);
 
   // Placed before the first paint: the panel is drawn hidden at the corner, measured, then shown where it goes.
-  useLayoutEffect(() => { measure(); }, [measure]);
+  useLayoutEffect(() => { measure(); }, [measure, host]);
 
   useLayoutEffect(() => {
     const panel = box.current;
@@ -135,9 +144,9 @@ export function FloatingPanel({
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', onScroll, true);
     };
-  }, [anchor, measure]);
+  }, [anchor, measure, host]);
 
-  if (typeof document === 'undefined') return null;
+  if (!host) return null;
   return createPortal(
     <div
       ref={attach}
@@ -149,6 +158,6 @@ export function FloatingPanel({
     >
       {children}
     </div>,
-    document.body,
+    host,
   );
 }
