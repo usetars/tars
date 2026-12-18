@@ -100,7 +100,6 @@ function SettingsPageInner() {
     settings,
     appSettings,
     info,
-    skills,
     loading,
     error,
     hasChanges,
@@ -317,7 +316,6 @@ function SettingsPageInner() {
           {page.id === 'extensions' ? (
             <div className="pb-4">
               <ExtensionsSection
-                skills={skills}
                 tab={extensionsTab}
                 onTabChange={(tab) => { setToolEditing(null); setExtensionsTab(tab); }}
                 editing={toolEditing}

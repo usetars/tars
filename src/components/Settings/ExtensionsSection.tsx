@@ -4,10 +4,10 @@ import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowUpRight, Plus } from 'lucide-react';
 import { Button } from '@/components/ui';
-import { SkillsSection } from './SkillsSection';
+import { useElectronSkills } from '@/hooks/useElectron';
+import { SkillsSection, skillAgents } from './SkillsSection';
 import { McpSection } from './McpSection';
 import type { ToolServerEditing } from './McpSection';
-import type { Skill } from './types';
 
 export type ExtensionsTab = 'skills' | 'tools';
 export type { ToolServerEditing };
@@ -18,13 +18,11 @@ export type { ToolServerEditing };
  * server form is open, the form's title (extensionsHeading, ExtensionsHeaderAction).
  */
 export function ExtensionsSection({
-  skills,
   tab,
   onTabChange,
   editing,
   onEditingChange,
 }: {
-  skills: Skill[];
   tab: ExtensionsTab;
   onTabChange: (tab: ExtensionsTab) => void;
   editing: ToolServerEditing | null;
@@ -32,6 +30,10 @@ export function ExtensionsSection({
 }) {
   const [toolCount, setToolCount] = useState<number | null>(null);
   const onCountChange = useCallback((n: number | null) => setToolCount(n), []);
+  // The tab's count and the block's rows read the same list (the Design Reviewer's 1 on #958).
+  const { installedSkillsByProvider, isLoading } = useElectronSkills();
+  const agents = skillAgents(installedSkillsByProvider);
+  const skillCount = isLoading && agents.length === 0 ? null : agents.reduce((n, a) => n + a.count, 0);
 
   // The tabs go while a form is open: the header says which form, and its crumb leads back.
   const showTabs = !(tab === 'tools' && editing);
@@ -40,7 +42,7 @@ export function ExtensionsSection({
     <div data-extensions-tab={tab} className="flex flex-col gap-[18px]">
       {showTabs && (
         <div role="tablist" aria-label="Extensions" className="flex gap-0">
-          {([['skills', 'Skills & plugins', skills.length], ['tools', 'Tool servers', toolCount]] as const).map(([id, label, count]) => (
+          {([['skills', 'Skills & plugins', skillCount], ['tools', 'Tool servers', toolCount]] as const).map(([id, label, count]) => (
             <Button
               key={id}
               role="tab"
@@ -56,7 +58,7 @@ export function ExtensionsSection({
         </div>
       )}
       {tab === 'skills' ? (
-        <SkillsSection />
+        <SkillsSection agents={agents} isLoading={isLoading} />
       ) : (
         <McpSection editing={editing} onEditingChange={onEditingChange} onCountChange={onCountChange} />
       )}

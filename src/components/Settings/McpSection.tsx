@@ -192,7 +192,8 @@ function ToolServerForm({
 }) {
   const [draft, setDraft] = useState<Draft>(() => draftOf(server));
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  /** A failed save or removal: one short word in the footer, its reason the word's tooltip (frame 6.13). */
+  const [error, setError] = useState<{ word: 'Not saved' | 'Not removed'; reason: string } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);
 
@@ -217,7 +218,7 @@ function ToolServerForm({
         ...(editing.mode === 'edit' && editing.name !== name ? { renamedFrom: editing.name } : {}),
       });
       if (!result?.success) {
-        setError(result?.error || 'Could not save it.');
+        setError({ word: 'Not saved', reason: result?.error || 'Could not save it.' });
         return;
       }
       // A rename is a new entry under the new name, then the old one removed: the file is keyed by name, and
@@ -225,13 +226,13 @@ function ToolServerForm({
       if (editing.mode === 'edit' && editing.name !== name) {
         const removed = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name: editing.name });
         if (!removed?.success) {
-          setError(removed?.error || `Saved as ${name}, but ${editing.name} could not be removed.`);
+          setError({ word: 'Not removed', reason: removed?.error || `Saved as ${name}, but ${editing.name} could not be removed.` });
           return;
         }
       }
       await onDone();
     } catch (err) {
-      setError(String(err));
+      setError({ word: 'Not saved', reason: String(err) });
     } finally {
       setSaving(false);
     }
@@ -244,14 +245,14 @@ function ToolServerForm({
     try {
       const result = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name: editing.name });
       if (!result?.success) {
-        setError(result?.error || 'Could not remove it.');
+        setError({ word: 'Not removed', reason: result?.error || 'Could not remove it.' });
         setConfirmRemove(false);
         return;
       }
       setConfirmRemove(false);
       await onDone();
     } catch (err) {
-      setError(String(err));
+      setError({ word: 'Not removed', reason: String(err) });
       setConfirmRemove(false);
     } finally {
       setRemoving(false);
@@ -328,8 +329,9 @@ function ToolServerForm({
         {editing.mode === 'edit' && (
           <Button variant="danger" onClick={() => setConfirmRemove(true)} disabled={saving || removing}>Remove</Button>
         )}
-        {error && <span data-tool-server-error className="min-w-0 truncate text-[11.5px] text-status-error" title={error}>{error}</span>}
         <div className="ml-auto flex items-center gap-2">
+          {/* The word alone, the reason its tooltip; the primary button tries again (frame 6.13). */}
+          {error && <span data-tool-server-error className="text-[12px] text-status-error" title={error.reason}>{error.word}</span>}
           <Button onClick={onCancel} disabled={saving}>Cancel</Button>
           {/* The reason a save waits is the button's tooltip, never a line on the page. */}
           <span title={problem ?? undefined}>
