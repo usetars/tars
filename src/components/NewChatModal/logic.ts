@@ -50,9 +50,11 @@ export function folderNameOf(typed: string): string {
 }
 
 /** What a save of an agent's settings sends for its worktree: one turned on for an agent with none, with a branch. */
-export function worktreeToSave(state: { useWorktree: boolean; branchName: string }, agent: { worktreePath?: string }): { enabled: true; branchName: string } | undefined {
+export function worktreeToSave(state: { useWorktree: boolean; branchName: string; create?: boolean }, agent: { worktreePath?: string }): { enabled: true; branchName: string; create?: true } | undefined {
   const branchName = folderNameOf(state.branchName);
-  return state.useWorktree && !agent.worktreePath && branchName ? { enabled: true, branchName } : undefined;
+  if (!state.useWorktree || agent.worktreePath || !branchName) return undefined;
+  // A new copy only when the preview said so (#952: never made on an update without create).
+  return state.create ? { enabled: true, branchName, create: true } : { enabled: true, branchName };
 }
 
 /** Project is required; a worktree with no branch name has nowhere to be created. */

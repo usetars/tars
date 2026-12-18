@@ -16,6 +16,7 @@ import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
+import type { FolderVerdict } from './WorkingFolderField';
 import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, folderNameOf, ownWorktreeOf, teamDeployFooter, worktreeCount, worktreeToSave } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
@@ -110,6 +111,9 @@ export default function NewChatModal({
   const [prompt, setPrompt] = useState('');
   const [useWorktree, setUseWorktree] = useState(false);
   const [branchName, setBranchName] = useState('');
+  // What the working folder's preview said: Save waits for it, and a new copy is asked with create.
+  const [folderVerdict, setFolderVerdict] = useState<FolderVerdict>({ ready: true, refused: false, creates: false });
+  const folderOk = folderVerdict.ready && !folderVerdict.refused;
   // Why the main process refused the last save of an agent's settings, or its creation; the dialog stays open with what was chosen.
   const [saveRefusal, setSaveRefusal] = useState<string | null>(null);
   const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('auto');
@@ -356,7 +360,7 @@ export default function NewChatModal({
     setIsSubmitting(true);
     try {
       if (isEditMode && editAgent && onUpdate) {
-        const worktreeConfig = worktreeToSave({ useWorktree, branchName }, editAgent);
+        const worktreeConfig = worktreeToSave({ useWorktree, branchName, create: folderVerdict.creates }, editAgent);
         setSaveRefusal(null);
         const result = await onUpdate(editAgent.id, {
           projectPath,
@@ -413,12 +417,12 @@ export default function NewChatModal({
     } finally {
       setIsSubmitting(false);
     }
-  }, [projectPath, prompt, selectedSkills, useWorktree, branchName, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator, endpointChoice]);
+  }, [projectPath, prompt, selectedSkills, useWorktree, branchName, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator, endpointChoice, folderVerdict.creates]);
 
   // Switching the toggle on, creating with it on and moving an orchestrator into
   // another project all end here: the project is the one the dialog now names.
   const handleSubmitAgent = useCallback(async () => {
-    if (!canSubmitAgent({ projectPath, useWorktree, branchName }) || endpointBlocked) return;
+    if (!canSubmitAgent({ projectPath, useWorktree, branchName }) || endpointBlocked || !folderOk) return;
     if (isOrchestrator) {
       // Busy while it looks, as it is while it saves: a second click in
       // between would otherwise save twice.
@@ -440,7 +444,7 @@ export default function NewChatModal({
       }
     }
     await commitAgent();
-  }, [projectPath, useWorktree, branchName, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent, endpointBlocked]);
+  }, [projectPath, useWorktree, branchName, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent, endpointBlocked, folderOk]);
 
   /* ── submit: a team ──────────────────────────────────────────────── */
   const selectedMembers = useMemo(
@@ -531,7 +535,7 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  const canStartAgent = canSubmitAgent({ projectPath, useWorktree, branchName }) && !endpointBlocked;
+  const canStartAgent = canSubmitAgent({ projectPath, useWorktree, branchName }) && !endpointBlocked && folderOk;
   const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed;
 
   if (!open) return null;
@@ -653,6 +657,8 @@ export default function NewChatModal({
               onToggleWorktree={() => setUseWorktree(v => !v)}
               worktreeLocked={isEditMode && ownWorktreeOf(editAgent ?? {}).locked}
               worktreePath={isEditMode ? editAgent?.worktreePath : undefined}
+              agentId={isEditMode ? editAgent?.id : undefined}
+              onFolderVerdict={setFolderVerdict}
               branchName={branchName}
               onBranchNameChange={setBranchName}
               isOrchestrator={isOrchestrator}
