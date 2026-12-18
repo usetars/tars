@@ -7,7 +7,6 @@ import { useModelCatalog } from '@/hooks/useModelCatalog';
 import { AgentMark, Button, Dropdown, Input } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
 import { EFFORT_LEVELS, deployedMemberName } from './logic';
-import { branchSlug } from './team-defaults';
 
 const EFFORT_DROPDOWN_OPTIONS = [
   { value: '', label: 'default' },
@@ -35,8 +34,7 @@ function MemberModelPicker({ provider, value, onChange }: {
 
 /**
  * The columns line up across every row - that is the whole point. Two members
- * on the same model, or one with no branch and so no worktree, has to be
- * obvious at a glance, which a stack of per-member cards (the old
+ * on the same model has to be obvious at a glance, which a stack of per-member cards (the old
  * `DeployTeamDialog`) never gave you: you had to open five cards to notice.
  */
 export function MembersTable({ members, projectPath, selected, onToggleSelect, onPatch, onRemove, onAdd, availability }: {
@@ -92,15 +90,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
                 <AgentMark name={deployedMemberName(m.name, projectPath)} orchestrator={m.role === 'orchestrator'} />
                 <Input
                   value={m.name}
-                  onChange={(e) => {
-                    const name = e.target.value;
-                    // Prefill the branch from the role name, same as typing over a
-                    // suggestion - but only while the branch is still untouched, so
-                    // this never overwrites one the user already set.
-                    const patch: Partial<TeamTemplateMember> = { name };
-                    if (!m.worktreeBranch) patch.worktreeBranch = branchSlug(name) || undefined;
-                    onPatch(i, patch);
-                  }}
+                  onChange={(e) => onPatch(i, { name: e.target.value })}
                   placeholder="Role"
                   className="min-w-0"
                   compact
