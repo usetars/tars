@@ -210,14 +210,15 @@ for (const newInterface of [false, true]) {
       keep({ slack: { secretsAfter: Object.keys(s.secrets()) } });
 
       // Slack, Discord, X and SocialData, Memory backends: each set, held nowhere. Memory since chapter c7 (#960): its
-      // gbrain Token and Honcho Key, each "a token is saved" or "a key is saved", and to which source alone it goes.
+      // gbrain Token and Honcho Key, each "a token is saved" or "a key is saved", then where it goes in 2.1.0's own
+      // consent, word for word.
       const readsSet: Record<string, string[]> = {};
       const IS_SET = /a (key|token|secret) is set/;
       for (const [group, child, rows] of [
         ['Integrations', 'Slack', [['App token', IS_SET]]],
         ['Integrations', 'Discord', [['Bot token', IS_SET]]],
         ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret'].map(l => [l, IS_SET] as const)],
-        ['Workspace', 'Memory', [['Token', 'a token is saved · sent only to gbrain'], ['Key', 'a key is saved · sent only to Honcho']]],
+        ['Workspace', 'Memory', [['Token', "a token is saved · Sent as a bearer token to gbrain's MCP server."], ['Key', "a key is saved · Sent to Honcho's MCP server."]]],
       ] as const) {
         await section(page, group, child);
         for (const [label, said] of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(said, { timeout: 30_000 });
