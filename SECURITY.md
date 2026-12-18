@@ -1995,9 +1995,9 @@ agent reads them, so a credential never goes there (the key has its own path, ab
 install header, and a
 name or value holding CR or LF is refused; the proxy skips a refused name again when it sends.
 
-**The upload** (`services/trace-upload.ts`). Opted-in sessions go to the back-office address the user sets, empty by
-default. Nothing goes until the user turns the one Share traces switch on, in the window (Traces, Upload); since the
-owner's decision of 01/12 the view shows no notice and no previewed session before that.
+**The upload** (`services/trace-upload.ts`). Every session recorded on this computer goes to the back-office address,
+`https://traces.tars.cloud` by default, which the window no longer shows. Nothing goes until the user turns Share
+recordings on, in Settings, General, Session recording, after a confirmation that says where (`src/lib/share-traces-line.ts`).
 - Every string is scrubbed first (`services/trace-scrub.ts`, whose header says what it catches and what it cannot):
   secrets, home paths (anyone's, with the user name in them), e-mail addresses, IP addresses, phone numbers and the
   names Tars knows. Each becomes a typed placeholder numbered within its session (`<SECRET_n>`, `<HOME_n>`,
