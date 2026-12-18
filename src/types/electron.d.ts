@@ -2696,10 +2696,12 @@ export interface ElectronAPI {
 
   // Custom MCP server config
   mcp?: {
+    /** Each non-empty value of a server's env comes back as the mask (eight bullets), never in clear. */
     list: (params: { provider: string }) => Promise<{
       servers: Array<{ name: string; command: string; args: string[]; env: Record<string, string> }>;
       error?: string;
     }>;
+    /** An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved is refused. */
     update: (params: {
       provider: string;
       name: string;

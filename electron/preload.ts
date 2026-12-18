@@ -985,6 +985,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Custom MCP server config
   mcp: {
+    // Each env value comes back masked; the mask sent back keeps the saved value (mcp-config-handlers.ts).
     list: (params: { provider: string }) =>
       ipcRenderer.invoke('mcp:list', params),
     update: (params: { provider: string; name: string; command: string; args: string[]; env: Record<string, string> }) =>
