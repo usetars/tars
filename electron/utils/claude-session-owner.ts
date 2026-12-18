@@ -11,8 +11,10 @@ import * as path from 'path';
  * not to ask about again: `approvedAccountMoves` in .claude.json, keyed `login:<account>:<org>>login:<account>:<org>`.
  *
  * On 2026-12-18 the owner signed Claude Code in to another account: every asleep agent whose conversation was begun
- * on the account before was woken onto that question, its task dropped, and no turn began. Tars now resumes no
- * conversation Claude Code would ask about (utils/resume-session.ts): the agent starts a new one, which takes its task.
+ * on the account before was woken onto that question, its task dropped, and no turn began. A start that carries a task
+ * now resumes no conversation Claude Code would ask about, decided against the account that launch runs on: it begins
+ * a new one, which takes its task, and says so to the sender, the agent and its output. A start with no task (a person
+ * at the window) resumes as before: the question is theirs to answer, and Tars types nothing into it.
  *
  * On any doubt (no owner on record, a session not begun on a login, a file Tars cannot read), it says Claude Code
  * would not ask, and the conversation is resumed as before.
@@ -85,14 +87,18 @@ export function asksWhichAccount(transcript: string, claudeJson: string): boolea
 }
 
 /**
- * The .claude.json of the Tars account an agent starts on: account 1's in the home folder, another's in its own
- * folder, ~/.claude-accounts/<id> (services/claude-accounts/registry.ts), which its CLI runs in as CLAUDE_CONFIG_DIR.
+ * The .claude.json a launch's Claude Code reads: `CLAUDE_CONFIG_DIR`'s, the folder of the Tars account the launch was
+ * put on (core/account-env.ts, chosen for this launch, a move included), or the home folder's with none.
  */
-export function claudeJsonOf(homeDir: string, accountId: string | undefined): string {
-  if (accountId && /^acct-[0-9a-f]{6}$/.test(accountId)) {
-    let home = homeDir;
-    try { home = fs.realpathSync(homeDir); } catch { /* the home as given */ }
-    return path.join(home, '.claude-accounts', accountId, '.claude.json');
-  }
-  return path.join(homeDir, '.claude.json');
+export function claudeJsonIn(configDir: string | undefined, homeDir: string): string {
+  return configDir ? path.join(configDir, '.claude.json') : path.join(homeDir, '.claude.json');
 }
+
+/** Why a start with a task began a new conversation: kept on the agent and told its sender (B2). */
+export interface NewConversation { why: 'begun-on-another-claude-account'; previousSessionId: string; at: string }
+
+/** What the agent itself is told, before its task, when its start began a new conversation. */
+export const NEW_CONVERSATION_NOTE = '[Tars: this session is a new conversation. Your last one was begun on another Claude account than the one Claude Code is signed in to now, and Claude Code would not continue it without asking. What you knew from it is not here: ask whoever sent this task for what you need.]';
+
+/** The line put in the agent's output, where a person reading its terminal's history finds it. */
+export const NEW_CONVERSATION_LINE = '[Tars] This session is a new conversation: the last one was begun on another Claude account than the one Claude Code is signed in to, which Claude Code would not continue without asking, and this start carried a task.';

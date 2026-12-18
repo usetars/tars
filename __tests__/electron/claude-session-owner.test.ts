@@ -2,8 +2,8 @@ import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { sessionOwnerIn, signedInOf, accountAsked, asksWhichAccount, claudeJsonOf } from '../../electron/utils/claude-session-owner';
-import { encodeProjectDirName, resolveResumeSessionId } from '../../electron/utils/resume-session';
+import { sessionOwnerIn, signedInOf, accountAsked, asksWhichAccount, claudeJsonIn } from '../../electron/utils/claude-session-owner';
+import { encodeProjectDirName, resolveResumeSessionId, resumeAsksAccount } from '../../electron/utils/resume-session';
 
 /**
  * A conversation Claude Code would not resume without asking which account to continue it on (B2, 2026-12-18).
@@ -26,9 +26,15 @@ import { encodeProjectDirName, resolveResumeSessionId } from '../../electron/uti
  * 4. The first owner line is read rather than the last.
  * 5. The words `session-owner` said in a message, or quoted by the model, read as the record.
  * 6. The whole transcript read (the owner's run 280 MB): only its tail is.
- * 7. An agent on another Tars account compared with account 1's sign-in rather than its own folder's.
+ * 7. The sign-in read is not the one the launch runs on: account 1's for an agent put on another Tars account, or the
+ *    account the agent last ran on when Tars moves it to another for this launch, or the option is off (the Audit's I1
+ *    on #953). Only the launch's own CLAUDE_CONFIG_DIR says.
  * 8. The same account in another organisation taken for the same: the key holds both.
  * 9. A session begun on anything but a login (`via` other than `login`) compared as one.
+ * 10. (the Audit's B1 on #953) The rule applied to every resume: a person who starts an agent from the window, with
+ *     no task, loses a conversation they could have kept by answering Claude Code. resolveResumeSessionId stays as it
+ *     was; only a start that carries a task asks resumeAsksAccount.
+ * 11. Asked of a CLI that is not Claude Code (codex, pi, agy, Qwen Code): another CLI's session is never refused.
  */
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-owner-'));
@@ -129,36 +135,46 @@ describe('from the files', () => {
     expect(asksWhichAccount(transcript, path.join(home, 'none.json'))).toBe(false);
   });
 
-  it('reads the sign-in of the agent\'s own Tars account (7)', () => {
-    expect(claudeJsonOf(home, undefined)).toBe(path.join(home, '.claude.json'));
-    expect(claudeJsonOf(home, 'default')).toBe(path.join(home, '.claude.json'));
-    expect(claudeJsonOf(home, 'acct-0a1b2c')).toBe(path.join(fs.realpathSync(home), '.claude-accounts', 'acct-0a1b2c', '.claude.json'));
-    // Anything else is no account of Tars's: account 1's.
-    expect(claudeJsonOf(home, '../../etc')).toBe(path.join(home, '.claude.json'));
+  it('reads the sign-in of the folder the launch runs on (7)', () => {
+    expect(claudeJsonIn(undefined, home)).toBe(path.join(home, '.claude.json'));
+    expect(claudeJsonIn(path.join(home, '.claude-accounts', 'acct-0a1b2c'), home)).toBe(path.join(home, '.claude-accounts', 'acct-0a1b2c', '.claude.json'));
   });
 });
 
-describe('the resume an asleep agent is woken on', () => {
+describe('the resume a start with a task decides', () => {
   const PROJECT = '/Users/you/tars';
   const dir = path.join(home, '.claude', 'projects', encodeProjectDirName(PROJECT));
+  const acct = path.join(home, '.claude-accounts', 'acct-0a1b2c');
   beforeEach(() => {
     fs.rmSync(path.join(home, '.claude'), { recursive: true, force: true });
+    fs.rmSync(path.join(home, '.claude-accounts'), { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(acct, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${SID}.jsonl`), `${ownerLine(OLD)}\n`);
   });
 
-  it('is refused for a conversation Claude Code would ask about, and kept otherwise (1, 2)', () => {
-    fs.writeFileSync(path.join(dir, `${SID}.jsonl`), `${ownerLine(OLD)}\n`);
-    fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(NEW));
-    expect(resolveResumeSessionId({ resumableSessionId: SID, projectPath: PROJECT }, home)).toBeNull();
+  it('asks for the account the launch runs on, whatever the agent ran on before (1, 7)', () => {
+    // Account 1 still signs in the old account; the launch is put on another Tars account, signed in to the new one.
     fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(OLD));
+    fs.writeFileSync(path.join(acct, '.claude.json'), claudeJson(NEW));
+    const agent = { provider: 'claude', projectPath: PROJECT };
+    expect(resumeAsksAccount(agent, SID, acct, home)).toBe(true);
+    expect(resumeAsksAccount(agent, SID, undefined, home)).toBe(false);
+    // And the other way round: back on account 1, signed in to the new one.
+    fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(NEW));
+    fs.writeFileSync(path.join(acct, '.claude.json'), claudeJson(OLD));
+    expect(resumeAsksAccount(agent, SID, undefined, home)).toBe(true);
+    expect(resumeAsksAccount(agent, SID, acct, home)).toBe(false);
+  });
+
+  it('leaves the resume of a start with no task as it was (10)', () => {
+    fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(NEW));
     expect(resolveResumeSessionId({ resumableSessionId: SID, projectPath: PROJECT }, home)).toBe(SID);
   });
 
-  it('compares an agent on another Tars account with that account\'s sign-in (7)', () => {
-    fs.writeFileSync(path.join(dir, `${SID}.jsonl`), `${ownerLine(OLD)}\n`);
+  it('never refuses another CLI\'s session, nor a transcript not found (11, 3)', () => {
     fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(NEW));
-    fs.mkdirSync(path.join(home, '.claude-accounts', 'acct-0a1b2c'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.claude-accounts', 'acct-0a1b2c', '.claude.json'), claudeJson(OLD));
-    expect(resolveResumeSessionId({ resumableSessionId: SID, projectPath: PROJECT, claudeAccountId: 'acct-0a1b2c' }, home)).toBe(SID);
+    for (const provider of ['codex', 'pi', 'antigravity', 'qwen-code']) expect(resumeAsksAccount({ provider, projectPath: PROJECT }, SID, undefined, home)).toBe(false);
+    expect(resumeAsksAccount({ provider: 'claude', projectPath: '/Users/you/elsewhere' }, SID, undefined, home)).toBe(false);
   });
 });

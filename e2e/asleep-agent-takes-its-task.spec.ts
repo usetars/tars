@@ -73,6 +73,11 @@ async function turn(prompt) {
     const answer = await api('/api/agents/worker/run-task', { task: 'TASK>> draw the board' });
     record('calls.jsonl', { status: answer.status, body: await answer.json() });
   }
+  // The same, to the keeper, which a person woke onto the question and has not answered yet.
+  if (id === 'lead' && prompt.includes('DELEGATE2>>')) {
+    const answer = await api('/api/agents/keeper/run-task', { task: 'TASK2>> sort the inbox' });
+    record('calls2.jsonl', { status: answer.status, body: await answer.json() });
+  }
   const said = id === 'worker' && prompt.includes('TASK>>') ? 'BOARD-DRAWN' : 'done';
   line({ type: 'assistant', timestamp: new Date().toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: said }] } });
   await sleep(300);
@@ -82,40 +87,50 @@ async function turn(prompt) {
 process.stdin.setRawMode(true);
 hook('session-start.sh', { hook_event_name: 'SessionStart', source: resumed === -1 ? 'startup' : 'resume' });
 let queue = Promise.resolve();
-if (asks) {
+let asking = asks;
+let buffer = '';
+let pasting = false;
+if (asking) {
   // Claude Code's question, its rows as 2.1.352 draws them; the task on the command line is dropped.
   process.stdout.write('\r\n This session belongs to another account\r\n Started as old@example.com · Logged in as new@example.com\r\n\r\n'
     + ' ❯ 1. Copy to new@example.com and continue\r\n   2. Continue, and don\'t ask again for this pair of accounts\r\n   3. Exit Claude Code\r\n\r\n'
     + ' enter to confirm · esc to exit');
-  process.stdin.on('data', (data) => {
-    record('question-keys.jsonl', { keys: data.toString('hex') });
-    if (data.toString().startsWith('\x1b')) process.exit(0);
-  });
 } else {
   process.stdout.write('SCREEN-OF-' + id + ' session ' + sid + '\r\n> ');
   if (launchPrompt.trim()) queue = queue.then(() => turn(launchPrompt));
-  let buffer = '';
-  let pasting = false;
-  process.stdin.on('data', (data) => {
-    for (const piece of data.toString().split(/(\x1b\[20[01]~)/)) {
-      if (piece === '\x1b[200~') { pasting = true; continue; }
-      if (piece === '\x1b[201~') { pasting = false; continue; }
-      for (const ch of piece) {
-        if (ch === '\r' && !pasting) {
-          const typed = buffer;
-          buffer = '';
-          if (typed.trim()) queue = queue.then(() => turn(typed));
-        } else buffer += ch;
-      }
-    }
-  });
 }
+process.stdin.on('data', (data) => {
+  if (asking) {
+    record('question-keys.jsonl', { keys: data.toString('hex') });
+    // Esc (a bracketed paste opens with one) is "Exit Claude Code"; Enter, the first answer, copies the conversation
+    // to the account signed in and goes on in it, at its prompt. The task the command line carried stays dropped.
+    if (data.toString().startsWith('\x1b')) process.exit(0);
+    if (data.toString().includes('\r')) {
+      asking = false;
+      line({ type: 'session-owner', accountUuid: login.accountUuid, organizationUuid: login.organizationUuid, via: 'login', sessionId: sid });
+      process.stdout.write('\x1b[2J\x1b[HSCREEN-OF-' + id + ' session ' + sid + '\r\n> ');
+    }
+    return;
+  }
+  for (const piece of data.toString().split(/(\x1b\[20[01]~)/)) {
+    if (piece === '\x1b[200~') { pasting = true; continue; }
+    if (piece === '\x1b[201~') { pasting = false; continue; }
+    for (const ch of piece) {
+      if (ch === '\r' && !pasting) {
+        const typed = buffer;
+        buffer = '';
+        if (typed.trim()) queue = queue.then(() => turn(typed));
+      } else buffer += ch;
+    }
+  }
+});
 process.stdin.resume();
 `;
 
-type Agent = { id: string; status: string; cliRunning?: boolean; currentSessionId?: string };
+type Agent = { id: string; status: string; cliRunning?: boolean; currentSessionId?: string; newConversation?: { why: string } };
 type Api = { electronAPI: { agent: {
   start(p: { id: string; prompt: string }): Promise<unknown>;
+  wake(id: string): Promise<{ success: boolean; error?: string }>;
   list(): Promise<Agent[]>;
   get(id: string): Promise<Agent>;
   sendInput(p: { id: string; input: string }): Promise<{ success: boolean }>;
@@ -138,7 +153,7 @@ test('a task handed to an asleep agent, whose conversation was begun on another 
     id, name, character: 'robot', provider: 'claude', status: 'idle', role, permissionMode: 'normal',
     projectPath: project, skills: [], cliPath: cli, createdAt: '2026-12-18T08:00:00.000Z', lastActivity: '2026-12-18T08:00:00.000Z',
   });
-  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator'), agent('worker', 'Board Worker')], null, 2));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator'), agent('worker', 'Board Worker'), agent('keeper', 'Inbox Keeper')], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
@@ -165,53 +180,98 @@ test('a task handed to an asleep agent, whose conversation was begun on another 
     const list = () => page.evaluate(() => (window as unknown as Api).electronAPI.agent.list());
     const get = (id: string) => page.evaluate((i) => (window as unknown as Api).electronAPI.agent.get(i), id);
 
-    for (const id of ['lead', 'worker']) await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id);
-    await expect.poll(async () => (await list()).filter((a) => a.cliRunning && a.currentSessionId).length, { timeout: 90_000 }).toBe(2);
-    const first = lines(launchesFile).find((l) => l.id === 'worker');
+    for (const id of ['lead', 'worker', 'keeper']) await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id);
+    await expect.poll(async () => (await list()).filter((a) => a.cliRunning && a.currentSessionId).length, { timeout: 90_000 }).toBe(3);
+    const first = Object.fromEntries(lines(launchesFile).map((l) => [l.id, l]));
+    const launchesOf = (id: string) => lines(launchesFile).filter((l) => l.id === id);
+    const keysOf = (id: string) => lines(path.join(home, 'question-keys.jsonl')).filter((k) => k.id === id).map((k) => k.keys);
 
-    // ── The worker rests 40 minutes, and the pass that runs every minute puts it to sleep ──
+    // ── The worker and the keeper rest 40 minutes, and the pass that runs every minute puts them to sleep ──
     const restAndCheck = () => app.evaluate(async (_e, { dist }) => {
       const req = process.mainModule!.require;
       const { agents } = req(`${dist}/core/agent-manager.js`);
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
-      const w = agents.get('worker');
-      w.statusSince = fortyMinutesAgo;
-      w.lastTurnStartedAt = undefined;
-      w.workHandedAt = undefined;
+      for (const id of ['worker', 'keeper']) {
+        const w = agents.get(id);
+        w.statusSince = fortyMinutesAgo;
+        w.lastTurnStartedAt = undefined;
+        w.workHandedAt = undefined;
+      }
       return req(`${dist}/services/agent-sleep.js`).checkSleep() as Promise<Array<{ agentId: string; slept: boolean; why?: string }>>;
     }, { dist });
-    await expect.poll(async () => (await restAndCheck()).find((o) => o.agentId === 'worker')?.slept ?? (await get('worker')).status, { timeout: 30_000, intervals: [500] }).toBe(true);
-    expect((await get('worker')).status).toBe('asleep');
+    await expect.poll(async () => {
+      await restAndCheck();
+      return `${(await get('worker')).status} ${(await get('keeper')).status}`;
+    }, { timeout: 30_000, intervals: [500] }).toBe('asleep asleep');
 
     // ── The owner signs Claude Code in to another account ──
     signIn(NEW);
 
-    // ── The lead hands the asleep worker a task ──
+    // ── 1. The lead hands the asleep worker a task: a new conversation takes it, and everyone is told ──
     const handedAt = Date.now();
     await page.evaluate(() => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'lead', input: 'DELEGATE>> give the worker the board\r' }));
-    await expect.poll(() => lines(launchesFile).filter((l) => l.id === 'worker').length, { timeout: 30_000, message: 'the worker was woken' }).toBe(2);
-    const wake = lines(launchesFile).filter((l) => l.id === 'worker')[1];
+    await expect.poll(() => launchesOf('worker').length, { timeout: 30_000, message: 'the worker was woken' }).toBe(2);
+    const wake = launchesOf('worker')[1];
     // The call answers once the task has ended: its turn began and ended.
     let call: { status: number; body: Record<string, unknown> } | undefined;
+    let worker: Agent | undefined;
+    let keptOutput = '';
     try {
       await expect.poll(() => (call = lines(callsFile)[0]), { timeout: 90_000, message: 'the lead\'s run-task answered' }).toBeTruthy();
     } finally {
+      worker = await get('worker').catch(() => undefined);
+      // Its kept output, which the Logs page reads (agent:get gives the terminal's screen instead).
+      keptOutput = await app.evaluate((_e, { dist }) => {
+        const { agents } = process.mainModule!.require(`${dist}/core/agent-manager.js`);
+        return (agents.get('worker').output as string[]).join('');
+      }, { dist }).catch(() => '');
       recordValues({
-        first, wake, call, sinceHandedMs: Date.now() - handedAt,
+        first: first.worker, wake, call, sinceHandedMs: Date.now() - handedAt,
         workerPrompts: lines(promptsFile).filter((p) => p.id === 'worker'),
-        keysIntoTheQuestion: lines(path.join(home, 'question-keys.jsonl')),
-        worker: await get('worker').catch(() => undefined),
+        keysIntoTheWorkersQuestion: keysOf('worker'),
+        worker: worker && { status: worker.status, newConversation: worker.newConversation }, keptOutputTail: keptOutput.slice(-600),
       });
     }
 
     expect(wake.asks, 'the worker was woken onto Claude Code\'s question which account to continue on').toBe(false);
-    expect(wake.resume, 'a conversation Claude Code would ask about is not resumed: a new one is started').toBeNull();
+    expect(wake.resume, 'a conversation Claude Code would ask about is not resumed by a start with a task: a new one is started').toBeNull();
     expect(wake.prompt).toContain('TASK>> draw the board');
+    expect(wake.prompt, 'the agent is told its conversation is a new one').toContain('[Tars: this session is a new conversation.');
     expect(lines(promptsFile).filter((p) => p.id === 'worker' && p.prompt.includes('TASK>> draw the board')).length).toBe(1);
     expect(call!.status).toBe(200);
-    expect(call!.body).toMatchObject({ ok: true, started: true, outcome: 'completed' });
+    expect(call!.body).toMatchObject({ ok: true, started: true, outcome: 'completed', newConversation: { why: 'begun-on-another-claude-account' } });
     expect(String(call!.body.text ?? '')).toContain('BOARD-DRAWN');
-    expect(lines(path.join(home, 'question-keys.jsonl')), 'nothing was typed into the question').toEqual([]);
+    expect(worker?.newConversation?.why).toBe('begun-on-another-claude-account');
+    expect(keptOutput, 'its output says it').toContain('[Tars] This session is a new conversation');
+    expect(keysOf('worker'), 'nothing was typed into the question').toEqual([]);
+
+    // ── 2. A person wakes the keeper from the window, with no task: it resumes, and the question is theirs ──
+    const woke = await page.evaluate(() => (window as unknown as Api).electronAPI.agent.wake('keeper'));
+    await expect.poll(() => launchesOf('keeper').length, { timeout: 30_000, message: 'the keeper was woken' }).toBe(2);
+    const keeperWake = launchesOf('keeper')[1];
+    await expect.poll(async () => (await get('keeper')).currentSessionId, { timeout: 30_000, message: 'its session registered' }).toBe(first.keeper.sid);
+    // The lead hands it a task while the question shows: refused at once, with why, and taken back.
+    const handed2At = Date.now();
+    await page.evaluate(() => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'lead', input: 'DELEGATE2>> give the keeper the inbox\r' }));
+    let call2: { status: number; body: Record<string, unknown> } | undefined;
+    try {
+      await expect.poll(() => (call2 = lines(path.join(home, 'calls2.jsonl'))[0]), { timeout: 30_000, message: 'the lead\'s second run-task answered' }).toBeTruthy();
+    } finally {
+      recordValues({ woke, keeperWake, call2, call2Ms: Date.now() - handed2At, keysBeforeTheAnswer: keysOf('keeper') });
+    }
+    expect(woke.success).toBe(true);
+    expect(keeperWake.resume, 'a start with no task resumes: the person may keep the conversation').toBe(first.keeper.sid);
+    expect(keeperWake.asks).toBe(true);
+    expect(call2!.status).toBe(409);
+    expect(call2!.body).toMatchObject({ code: 'account_question', started: false });
+    expect(keysOf('keeper'), 'nothing Tars typed went into the question').toEqual([]);
+    // The person answers "Copy to ... and continue": the task taken back does not go in by itself.
+    await page.evaluate(() => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'keeper', input: '\r' }));
+    await expect.poll(() => keysOf('keeper'), { timeout: 10_000 }).toEqual(['0d']);
+    await new Promise((r) => setTimeout(r, 4_000));
+    const keeperPrompts = lines(promptsFile).filter((p) => p.id === 'keeper');
+    recordValues({ keysAfterTheAnswer: keysOf('keeper'), keeperPrompts });
+    expect(keeperPrompts.filter((p) => p.prompt.includes('TASK2>>')), 'the task its sender was told to send again never ran').toEqual([]);
   } finally {
     await app.close().catch(() => { /* gone */ });
   }

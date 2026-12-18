@@ -5,7 +5,7 @@ import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
-import { asksWhichAccount, claudeJsonOf } from './claude-session-owner';
+import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -78,7 +78,7 @@ export function transcriptRoots(...paths: Array<string | undefined>): string[] {
  * session id, or a transcript that is no longer on disk.
  */
 export function resolveResumeSessionId(
-  agent: { id?: string; provider?: string; resumableSessionId?: string; forkedFromSessionId?: string; projectPath?: string; worktreePath?: string; claudeAccountId?: string },
+  agent: { id?: string; provider?: string; resumableSessionId?: string; forkedFromSessionId?: string; projectPath?: string; worktreePath?: string },
   homeDir = os.homedir(),
 ): string | null {
   // Qwen Code's transcripts are its own (services/qwen-code.ts, which this cannot import: it is below the providers).
@@ -131,15 +131,7 @@ export function resolveResumeSessionId(
     for (const root of roots) {
       for (const spelling of spellingsOf(root)) {
         try {
-          const file = fileOf(spelling, sessionId);
-          if (!fs.existsSync(file)) continue;
-          // A conversation begun on another Claude account, which Claude Code would ask about before it continues
-          // it, dropping the task it was started with (utils/claude-session-owner.ts, B2): a new one is started.
-          if (agent.provider !== 'qwen-code' && asksWhichAccount(file, claudeJsonOf(homeDir, agent.claudeAccountId))) {
-            console.log(`[resume] ${agent.id ?? 'an agent'}: session ${sessionId} was begun on another Claude account than the one signed in, so a new conversation is started`);
-            return null;
-          }
-          return sessionId;
+          if (fs.existsSync(fileOf(spelling, sessionId))) return sessionId;
         } catch {
           // An unreadable home directory is not a reason to fail the start.
         }
@@ -147,6 +139,27 @@ export function resolveResumeSessionId(
     }
   }
   return null;
+}
+
+/**
+ * Whether Claude Code would ask which account to continue the claude session `sessionId` on, rather than continue it,
+ * once launched on `configDir` (its CLAUDE_CONFIG_DIR, none for the home folder's): utils/claude-session-owner.ts.
+ * Read from the transcript resolveResumeSessionId found; false for any other CLI, or a transcript not found.
+ */
+export function resumeAsksAccount(
+  agent: { provider?: string; projectPath?: string; worktreePath?: string },
+  sessionId: string,
+  configDir: string | undefined,
+  homeDir = os.homedir(),
+): boolean {
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity') return false;
+  for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
+    for (const spelling of spellingsOf(root)) {
+      const file = transcriptPath(spelling, sessionId, homeDir);
+      if (fs.existsSync(file)) return asksWhichAccount(file, claudeJsonIn(configDir, homeDir));
+    }
+  }
+  return false;
 }
 
 /**
