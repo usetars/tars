@@ -730,7 +730,7 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "update_agent",
-    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character or secondary project path. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. The answer says when the change applies and whether the conversation is kept.",
+    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character, secondary project path or its own worktree. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. Its own worktree (worktree): a folder under your project's .worktrees that exists (a clone or a worktree, named by its folder's name there or its full path) is taken as it is, nothing written in it; a new git worktree is made only with create: true, and without it a name that matches no folder is refused (worktree_missing), nothing made; { enabled: false } takes it away, deleting nothing. Refused: a folder outside .worktrees (worktree_outside), one that is not a git checkout of its own (worktree_not_checkout), and any change of worktree while a CLI runs in the agent's terminal (cli_running): stop it first. Its next start then runs in that folder, on a new conversation. The answer says when the change applies and whether the conversation is kept.",
     schema: {
       id: z.string().describe("The agent ID"),
       name: z.string().min(1).optional().describe("Its new name"),
@@ -745,6 +745,14 @@ const AGENT_TOOLS: Tool[] = [
       skills: z.array(z.string()).optional().describe("Its skills: the whole list, which replaces the one it has"),
       character: z.enum(CHARACTERS).optional().describe("Visual character for the agent"),
       secondaryProjectPath: z.string().nullable().optional().describe("Secondary project path added as context (--add-dir); null to take it away"),
+      worktree: z
+        .object({
+          enabled: z.boolean().describe("false takes its worktree away (nothing is deleted); true sets one"),
+          branchName: z.string().optional().describe("With enabled true: the folder's name under your project's .worktrees (e.g. 'Tars-Backend-8-tars'), or its full path; for a new worktree, its branch"),
+          create: z.boolean().optional().describe("true makes a new git worktree there, on that branch, when no folder is there; without it nothing is made"),
+        })
+        .optional()
+        .describe("Its own worktree, in your project's .worktrees only"),
     },
     failure: "updating agent",
     async run({ id, ...fields }) {
