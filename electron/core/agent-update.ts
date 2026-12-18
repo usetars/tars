@@ -183,7 +183,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   const worktreeProject = moving ? params.projectPath! : agent.projectPath;
   const wtValue = typeof wt?.branchName === 'string' ? wt.branchName.trim() : '';
   const named = wt?.enabled && wtValue ? worktreeFolderOf(worktreeProject, wtValue) : undefined;
-  if (named && 'code' in named) return { success: false, error: opts.endsNoCli ? named.error : `Not saved: ${named.error}`, code: named.code };
+  if (named && 'code' in named) return { success: false, error: named.error, code: named.code };
   // The folder it has already: nothing to change.
   const settingWorktree = !!named && (moving || !agent.worktreePath || !samePath(agent.worktreePath, named.folder));
   const removingWorktree = !!(wt && !wt.enabled && agent.worktreePath && !moving);
@@ -204,7 +204,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ? `A CLI runs in the terminal of "${agent.name || agent.id}", and a new ${ending.join(' and ')} needs a new one: `
           + 'ending it would cut what it is doing. Stop the agent with stop_agent once its work is done, then change it; '
           + 'its next start runs the new CLI. Nothing was changed.'
-        : `Not saved: "${agent.name || agent.id}" is at work, and a new worktree needs a new terminal, which would cut what it is doing. `
+        : `"${agent.name || agent.id}" is at work, and a new worktree needs a new terminal, which would cut what it is doing. `
           + 'Stop the agent once its work is done, then change its worktree.',
     };
   }
@@ -213,7 +213,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   let worktree: SettledWorktree | undefined;
   if (settingWorktree) {
     const settled = await settleWorktree(worktreeProject, wtValue, { create: wt!.create === true });
-    if ('code' in settled) return { success: false, error: opts.endsNoCli ? settled.error : `Not saved: ${settled.error}`, code: settled.code };
+    if ('code' in settled) return { success: false, error: settled.error, code: settled.code };
     worktree = settled;
   }
   // What the running CLI was started with, as far as this edit can change it.
