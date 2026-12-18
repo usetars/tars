@@ -15,7 +15,9 @@ type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
 /** Share's lines while it is off, word for word as 2.1.0 said them (Traces, Upload): consents stay as they were. */
 const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
-const SHARE_NO_ADDRESS = 'Off. Set the back-office address first.';
+/** Main holds no address at all (its reset to Tars's own, traces-runtime.ts resetHiddenSettings, could not be written):
+ *  no window field sets one any more, so the line sends nowhere (the Audit on #975). */
+const SHARE_NO_ADDRESS = 'Not available';
 const SHARE_OWED = 'Off until the back-office confirms the deletion, or you give it up.';
 function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
