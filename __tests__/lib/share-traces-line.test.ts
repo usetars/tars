@@ -17,7 +17,7 @@ import { shareOnLine } from '../../src/lib/share-traces-line';
  * 6. an address that does not parse as a URL, or one with spaces around it: dropped, or the approved sentence shown.
  */
 
-const APPROVED = 'On. The full sessions recorded on this computer go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+const APPROVED = 'On. The full sessions of the agents and projects you opt in go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
 const TARS = 'Tars\'s traces server (traces.tars.cloud)';
 
 describe('shareOnLine', () => {
