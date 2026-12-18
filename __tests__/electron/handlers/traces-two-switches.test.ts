@@ -29,7 +29,7 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  *     pair); or an explicit `record` is overridden by them. And once written, `record` is kept as it was read.
  * R7. The window's question for one harness, model and endpoint (`traces:offer`) still names a project or a pair, or
  *     says it is offered while recording is off.
- * R8. Sharing (2) is off: a recorded session is sent, or counted among those a pass would send.
+ * R8. Sharing (2) is off: a pass sends a recorded session, or is not told it is off.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -49,7 +49,7 @@ const call = (channel: string, ...args: unknown[]) => {
 };
 
 const P1 = path.join(DATA_DIR, '..', 'projects', 'one');
-const EP = 'ep-0a0b2s';
+const EP = 'ep-0a0b2f';
 const BASE = 'http://127.0.0.1:9/v1';
 const AGENT = 'agent-two-switches';
 let memory: AppSettings;
@@ -169,10 +169,10 @@ describe('the window\'s question and sharing', () => {
     expect(call('traces:offer', { ...q, model: 'claude-sonnet-5-5' })).toMatchObject({ offered: false, code: 'closed-model' });
   });
 
-  it('R8. sharing off: a recorded session is not counted among those a pass would send', () => {
+  it('R8. sharing off: a pass sends nothing of a recorded session', async () => {
     call('traces:setSettings', { record: true });
     expect(recorded()).toBe(true);
     expect(runtime.uploadConsentAt()).toBeUndefined();
-    expect(pending()).toBe(0);
+    expect(await runtime.traceUploader().runOnce()).toMatchObject({ sent: 0, skipped: 'off' });
   });
 });

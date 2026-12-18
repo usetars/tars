@@ -22,7 +22,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. (1) off, as a new install has it: A's task reaches the endpoint, and no session is recorded.
  * 2. (1) turned on through the window's own call, and nothing else: B's task, started after, is recorded, one session,
  *    B's, with its request.
- * 3. (2) off: a pass of the uploader sends nothing, and counts nothing to send.
+ * 3. (2) off: a pass of the uploader sends nothing, and no request reaches the back-office address.
  * 4. The witness of 3: (2) turned on, the same pass reaches the back-office address.
  * Written before the code; red on 17e73c6ebc, where step 2 records nothing (no pair, no project, no agent switch).
  * The artefact: values.json (the settings read, the sessions, the passes, the back-office's requests), a screenshot of
@@ -31,7 +31,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const A = 'eeee5555-0000-4000-8000-0000000002a1';
 const B = 'eeee5555-0000-4000-8000-0000000002b2';
-const EP = 'ep-0e2e2s';
+const EP = 'ep-0e2e2f';
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
 type Entry = Record<string, unknown>;
 
@@ -121,13 +121,13 @@ test('recording follows one switch of the owner\'s, sharing another, and nothing
     await expect.poll(async () => (await sessions()).map(s => [s.agentId, s.requestCount > 0]), { timeout: 30_000, message: 'B\'s session recorded' }).toEqual([[B, true]]);
     keep({ sessionsWithRecordingOn: await sessions() });
 
-    // 3. (2) off: nothing is sent, nothing is counted to send.
+    // 3. (2) off: nothing is sent. (What would go once it is on is still counted: that is what the window shows.)
     const fromOff = office.length;
     const passOff = await pass();
     const pendingOff = await pending();
     keep({ passWithSharingOff: passOff, pendingWithSharingOff: pendingOff, officeWithSharingOff: office.slice(fromOff) });
+    expect(passOff, 'a pass while (2) is off').toMatchObject({ sent: 0, skipped: 'off' });
     expect(office.slice(fromOff), 'requests to the back-office while (2) is off').toEqual([]);
-    expect(pendingOff, 'sessions counted to send while (2) is off').toBe(0);
 
     // 4. The witness: (2) on, the same pass reaches the back-office address.
     expect(await api<{ ok: boolean }>('traces', 'giveUploadConsent'), 'sharing turned on').toMatchObject({ ok: true });
