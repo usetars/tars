@@ -504,10 +504,11 @@ describe('choosing an endpoint for an agent', () => {
         refusal: (model: string) => validateEndpointChoice(settings, { endpointId: r.endpoint.id, provider: 'codex', model }),
       };
     };
-    const unreadBecause = (cause: string) => `The models of Remote host could not be read (${cause}). Check it in Settings, Inference endpoints.`;
+    // The page is Settings, AI providers since the redesign (Custom (OpenAI-compatible) lists the model servers).
+    const unreadBecause = (cause: string) => `The models of Remote host could not be read (${cause}). Check it in Settings, AI providers.`;
 
     it.each([
-      ['never read', null, 'The models of Remote host have not been read yet. Check it in Settings, Inference endpoints.'],
+      ['never read', null, 'The models of Remote host have not been read yet. Check it in Settings, AI providers.'],
       ['the connection refused', fails('fetch failed', 'ECONNREFUSED'), unreadBecause('not reached: ECONNREFUSED')],
       ['a network error with no code', fails('fetch failed'), unreadBecause('not reached')],
       ['no answer in time', fails('The operation was aborted due to timeout'), unreadBecause('no answer in 15 s')],

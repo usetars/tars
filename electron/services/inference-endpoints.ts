@@ -347,7 +347,7 @@ export function endpointTarget(settings: AppSettings, id: string, installId?: st
   const e = endpointsOf(settings).find(x => x.id === id);
   if (!e) return { refused: { status: 404, type: 'endpoint_not_found', message: 'This agent\'s endpoint is no longer in Tars.' } };
   if (!e.approved || !e.approvedBaseUrl || e.approvedBaseUrl !== e.baseUrl) {
-    return { refused: { status: 403, type: 'endpoint_not_approved', message: `The owner has not approved the endpoint "${e.name}" at this address yet: Settings, Inference endpoints.` } };
+    return { refused: { status: 403, type: 'endpoint_not_approved', message: `The owner has not approved the endpoint "${e.name}" at this address yet: Settings, AI providers.` } };
   }
   const sendSessionHeaders = sharing;
   return {
@@ -376,7 +376,7 @@ function readFailureOf(error: string): string {
  * can be chosen, and the reason is the endpoint's.
  */
 export function modelsUnreadOf(e: Pick<InferenceEndpoint, 'name' | 'models' | 'modelsError'>): string | null {
-  const where = 'Check it in Settings, Inference endpoints.';
+  const where = 'Check it in Settings, AI providers.';
   if (e.modelsError) return `The models of ${e.name} could not be read (${readFailureOf(e.modelsError)}). ${where}`;
   return e.models?.length ? null : `The models of ${e.name} have not been read yet. ${where}`;
 }
