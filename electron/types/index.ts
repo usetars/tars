@@ -503,9 +503,9 @@ export interface AppSettings {
   notifyOnStop: boolean;
   notifyOnError: boolean;
   /**
-   * The relay to the user's Telegram through their Hermes (services/hermes-relay.ts): off unless turned on in
-   * Settings, Hermes. The only way to their Telegram since 2.0.5, when Tars's own bot went: questions, reports, the
-   * Sentry go-ahead and the orchestrator's send_telegram go through it, and nothing does while it is off.
+   * The relay's switch until 2.1.0, read by nothing since (B2 of the Audit of #957): the relay to the user's Telegram
+   * through their Hermes (services/hermes-relay.ts) runs whenever a Hermes connection is saved. Kept in the settings
+   * file, without effect, for a way back.
    */
   hermesRelayEnabled?: boolean;
   /**

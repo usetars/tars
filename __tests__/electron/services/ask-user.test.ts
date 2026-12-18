@@ -111,7 +111,6 @@ let ptyProcesses: Map<string, unknown>;
 let senderLine: typeof import('../../../electron/core/pty-manager').senderLine;
 let spawnAgentPty: typeof import('../../../electron/core/agent-pty').spawnAgentPty;
 let fake: FakeRelay;
-let relayOn = true;
 
 /** A fresh Tars: every module loaded again, as after a restart. */
 async function load() {
@@ -124,7 +123,7 @@ async function load() {
   const config = await import('../../../electron/services/hermes-config');
   config.writeHermesConnection({ mode: 'local', localPort: fake.port, authMode: 'token', token: fake.token });
   relay = await import('../../../electron/services/hermes-relay');
-  relay.startHermesRelay({ enabled: () => relayOn, pollMs: 0 });
+  relay.startHermesRelay({ pollMs: 0 });
   q = await import('../../../electron/services/user-questions');
   q.startUserQuestions({ sweep: false });
 }
@@ -167,7 +166,6 @@ beforeEach(async () => {
   for (const key of Object.keys(typed)) delete typed[key];
   for (const key of Object.keys(exits)) delete exits[key];
   foreground.value = '2.1.286';
-  relayOn = true;
   fake.mode = 'ok';
   fake.sends.length = 0;
   fake.replies.length = 0;
@@ -226,7 +224,7 @@ describe('asking', () => {
 
   it('12. with the relay off, nothing leaves, and the agent is told why', async () => {
     agent('a1', 'One');
-    relayOn = false;
+    fs.rmSync(path.join(os.homedir(), '.tars-private', 'hermes-connection.json'), { force: true }); // Hermes not connected
     const r = await q.askUser({ agentId: 'a1', question: 'Anyone?' }, T0);
     expect(r).toMatchObject({ ok: false, status: 503, error: expect.stringMatching(/Hermes/) });
     expect(fake.sends).toEqual([]);
