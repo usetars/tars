@@ -6,6 +6,9 @@ export interface SettingsBlockDef {
   title: string;
   /** More words a search finds it by, in the lexicon's words. */
   keywords?: string[];
+  /** Drawn inside another block of its page, its anchor there (the model servers in Custom's page, Claude accounts
+   *  and Program location in Claude Code's, Tasmania in its own). */
+  inline?: true;
 }
 
 export interface SettingsPageDef {
@@ -29,12 +32,18 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     label: null,
     pages: [
       { id: 'general', label: 'General', blocks: [
-        { id: 'general', title: 'Preferences', keywords: ['updates', 'startup', 'crash reports', 'language', 'new interface'] },
-        { id: 'terminal', title: 'Appearance', keywords: ['text size', 'theme', 'sessions'] },
-        { id: 'system', title: 'About', keywords: ['version', 'updates', 'this computer'] },
+        // Chapter 5 (design/settings-1812/c5-general.pen): Preferences, Terminal and System as five blocks and a
+        // closed Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
+        { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
+        { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
+        { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light'] },
+        { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
+        { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk'] },
+        { id: 'general-advanced', title: 'Advanced', keywords: ['new interface', 'leftover project copies', 'version details'] },
       ] },
       { id: 'notifications', label: 'Notifications', blocks: [
-        { id: 'notifications', title: 'Notifications', keywords: ['sounds', 'alerts'] },
+        { id: 'notifications', title: 'Notifications', keywords: ['show notifications', 'alerts'] },
+        { id: 'notification-events', title: 'Tell me when', keywords: ['sound', 'an agent asks me something', 'an agent finishes a reply', 'a task is done', 'an agent stops on an error'] },
       ] },
     ],
   },
@@ -43,10 +52,10 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     pages: [
       { id: 'ai-providers', label: 'AI providers', blocks: [
         { id: 'ai-providers', title: 'AI providers', keywords: ['coding agents', 'Claude Code', 'Codex', 'key', 'model', 'Ollama', 'with an API key', 'on this computer'] },
-        { id: 'claude-accounts', title: 'Claude accounts', keywords: ['accounts', 'subscriptions', 'limits'] },
-        { id: 'inference-endpoints', title: 'Model servers', keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
-        { id: 'cli', title: 'Program location', keywords: ['find installed apps', 'path'] },
-        { id: 'tasmania', title: 'Tasmania', keywords: ['on this computer'] },
+        { id: 'claude-accounts', title: 'Claude accounts', inline: true, keywords: ['accounts', 'subscriptions', 'limits'] },
+        { id: 'inference-endpoints', title: 'Model servers', inline: true, keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
+        { id: 'cli', title: 'Program location', inline: true, keywords: ['find installed apps', 'path'] },
+        { id: 'tasmania', title: 'Tasmania', inline: true, keywords: ['on this computer'] },
       ] },
       { id: 'permissions', label: 'Permissions', blocks: [
         { id: 'permissions', title: 'Permissions', keywords: ['never ask', 'allow', 'deny'] },
@@ -60,7 +69,6 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { id: 'connected-apps', label: 'Connected apps', blocks: [
         { id: 'hermes', title: 'Hermes', keywords: ['connection'] },
         { id: 'hermes-gateways', title: 'Hermes connections', keywords: ['secret key', 'projects'] },
-        { id: 'telegram', title: 'Telegram' },
         { id: 'slack', title: 'Slack' },
         { id: 'discord', title: 'Discord' },
         { id: 'socialdata', title: 'X', keywords: ['twitter'] },
@@ -109,6 +117,9 @@ export function settingsTarget(id: string | null | undefined): { page: SettingsP
 }
 
 /** The privacy policy Cooper Labs publishes, as the repository holds it. */
+/** A release's page on GitHub, its tag v<version> appended: where What's new opens. */
+export const RELEASE_TAG_URL = 'https://github.com/usetars/tars/releases/tag/v';
+
 export const PRIVACY_POLICY_URL = 'https://github.com/usetars/tars/blob/main/landing/src/content/privacy.md';
 
 export const DEFAULT_APP_SETTINGS = {

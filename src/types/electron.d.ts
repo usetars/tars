@@ -626,8 +626,32 @@ export interface ImportPreview {
 
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /** On an update, make a new git worktree there when no folder is: never without it (BAC-927). */
+  create?: boolean;
 }
+
+/** Why a worktree value is refused (electron/core/agent-worktree.ts). */
+export type WorktreeRefusalCode = 'worktree_outside' | 'worktree_invalid' | 'worktree_not_checkout' | 'worktree_missing' | 'worktree_busy' | 'worktree_git';
+
+/** A folder of a project's .worktrees, as the worktree field offers it (electron/core/agent-worktree.ts). */
+export interface WorktreeFolder {
+  /** Its name under .worktrees: what agent.update's worktree.branchName takes. */
+  name: string;
+  worktreePath: string;
+  /** worktree: a git worktree of the project's repository; clone: a checkout with its own .git; folder: a plain folder (refused, worktree_not_checkout); link: refused (worktree_outside). */
+  kind: 'worktree' | 'clone' | 'folder' | 'link';
+  /** The branch it is on; absent when detached or unread. */
+  branch?: string;
+  /** The ids of the agents whose worktree it is. */
+  usedBy: string[];
+}
+
+/** What an agent's worktree became on a save: a folder taken as it is, a new git worktree made, or none any more. */
+export type WorktreeOutcome =
+  | { outcome: 'existing' | 'created'; worktreePath: string; branchName: string }
+  | { outcome: 'removed' };
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking' | 'frog';
 
@@ -847,6 +871,8 @@ export interface AgentStatus {
   secondaryProjectPath?: string; // Secondary project added via --add-dir
   worktreePath?: string;
   branchName?: string;
+  /** Its worktree was a folder that existed, taken as it was: Tars never removes it with the agent (BAC-927). */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   /** Empty from agent:list. From agent:get, what to write into a fresh terminal
@@ -1042,10 +1068,11 @@ export interface HermesSessionState {
 
 /**
  * The relay to the user's Telegram through their Hermes (electron/services/hermes-relay.ts), as Settings, Hermes shows
- * it. `state`: off (the switch, hermesRelayEnabled, is off); ready; unreachable (Hermes did not answer); not-configured
- * (the tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized
- * (the dashboard token was refused); no-connection (no Hermes connection saved). `waiting`: sends Hermes has not
- * taken yet, which go when it does.
+ * it. It has no switch: it runs whenever a Hermes connection is saved, and `enabled` says one is. `state`: off (the
+ * relay is not running: Tars starts or quits); ready; unreachable (Hermes did not answer); not-configured (the
+ * tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized (the
+ * dashboard token was refused); no-connection (no Hermes connection saved: the relay is off). `waiting`: sends Hermes
+ * has not taken yet, which go when it does.
  */
 export interface HermesRelayStatus {
   enabled: boolean;
@@ -1889,7 +1916,18 @@ export interface ElectronAPI {
        *  session). */
       endpointId?: string | null;
       traces?: boolean;
-    }) => Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
+    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome }>;
+    /**
+     * What a save of this worktree value would do, before it: `existing` (the folder there, taken as it is, on the branch
+     * it is on), `missing` (none there: a save makes a new git worktree on that branch only with create), or why it is
+     * refused. Nothing is written.
+     */
+    checkWorktree: (id: string, value: string) => Promise<
+      | { outcome: 'existing' | 'missing'; worktreePath: string; branchName: string }
+      | { error: string; code: WorktreeRefusalCode | 'not_found' }
+    >;
+    /** The folders of a project's .worktrees, each with its kind, branch and the agents in it; [] when it has none. Read only. */
+    worktreeFolders: (projectPath: string) => Promise<WorktreeFolder[]>;
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;
@@ -2102,6 +2140,7 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
+      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
@@ -2696,16 +2735,23 @@ export interface ElectronAPI {
 
   // Custom MCP server config
   mcp?: {
+    /** Each non-empty value of a server's env comes back as the mask (eight bullets), never in clear. */
     list: (params: { provider: string }) => Promise<{
       servers: Array<{ name: string; command: string; args: string[]; env: Record<string, string> }>;
       error?: string;
     }>;
+    /**
+     * An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved, or a mask
+     * edited in part, is refused ("Not saved: type the value of X again"). renamedFrom: the server's name before the
+     * form renamed it, whose saved values the masks stand for.
+     */
     update: (params: {
       provider: string;
       name: string;
       command: string;
       args: string[];
       env: Record<string, string>;
+      renamedFrom?: string;
     }) => Promise<{ success: boolean; error?: string }>;
     delete: (params: { provider: string; name: string }) => Promise<{ success: boolean; error?: string }>;
   };
@@ -3448,10 +3494,12 @@ export interface ElectronAPI {
     settings: () => Promise<TraceSettingsView>;
     /** `uploadUrl`: the back-office address any user may point at their own server, '' for none. A new address
      *  clears the consent: the notice is shown again. */
-    /** A change that takes away from sharing (projects opted out, closed models left out) applies at once: ok, with
+    /** `record`: the owner's switch (1), record my agents' sessions on this computer (off until turned on). Sharing
+     *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
+     *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
      *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3490,9 +3538,8 @@ export interface ElectronAPI {
     abandonDeletion: () => Promise<{ ok: true; state: UploadState } | { ok: false; error: string }>;
     /** The window has shown UploadState.deletionCleared: it stops being reported. */
     ackDeletionCleared: () => Promise<{ ok: true }>;
-    /** Whether "Record traces" is offered for this harness, model and endpoint, and why not (the rule stays in main).
-     *  `offered` counts the agent's own switch as on; `projectOptedIn` says the project's apart, and `reason` says it
-     *  when it is the one missing. */
+    /** Whether a session of this harness and model on this endpoint is recorded, and why not (the rule stays in
+     *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
     stats: () => Promise<TraceStats>;
     list: (f: TraceFilter) => Promise<TraceList>;
@@ -3600,13 +3647,17 @@ export interface EndpointWait {
   giveUpAt: number;
 }
 
-/** Why "Record traces" is or is not offered: stable codes the window words itself. `no-endpoint`: the agent runs on
- *  its CLI's own account. `agent-off` never comes from offer (it counts the agent's switch as on). */
-export type TraceOfferCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+/** Why a session is or is not recorded: stable codes the window words itself. `recording-off`: the owner's switch (1)
+ *  is off. `no-endpoint`: the agent runs on its CLI's own account. `not-on-list`: the owner's list of pairs, in
+ *  Advanced, is not empty and does not hold this one. `project-off` and `agent-off` never come since the two switches
+ *  (18/12); kept for a window that still words them. */
+export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
 export interface TraceSettingsView {
+  /** The owner's switch (1): record my agents' sessions on this computer. */
+  record: boolean;
   projects: string[];
   capBytes: number;
   retentionDays: number;

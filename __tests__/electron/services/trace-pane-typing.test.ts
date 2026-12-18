@@ -83,7 +83,7 @@ beforeEach(() => {
   agents += 1;
   agent = { id: `a${agents}`, name: 'Coder', provider: 'qwen-code', model: 'open-coder', endpointId: ENDPOINT.id, projectPath: project, traces: true } as unknown as AgentStatus;
   settings = {
-    inferenceEndpoints: [ENDPOINT], traces: { projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
+    inferenceEndpoints: [ENDPOINT], traces: { record: true, projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
   } as unknown as AppSettings;
   startTracesRuntime({
     getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {},

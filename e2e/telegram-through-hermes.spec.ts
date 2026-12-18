@@ -21,10 +21,12 @@ import { BOT_TOKEN, OWNER_ID, startFakeTelegram } from '../__tests__/fixtures/fa
  * 1. Nothing asks Telegram's Bot API anything for 15 s after the window is up (no getMe, no getUpdates);
  * 2. app-settings.json holds none of the bot's fields, and says it was retired with a token to revoke; the private
  *    file holds neither token, and the other secret it held stays;
- * 3. send_telegram from the orchestrator (POST /api/telegram/send, its own token), the relay off: 409, the reason
- *    names Settings, Hermes; nothing reaches either stand-in;
- * 4. the relay turned on: the same send goes through the relay's stand-in under the project, and Telegram's stand-in
- *    is still never asked.
+ * 3. send_telegram from the orchestrator (POST /api/telegram/send, its own token), no Hermes connection saved: 409,
+ *    the reason says to connect Hermes and names no setting of the Settings; nothing reaches either stand-in;
+ * 4. Hermes connected, and nothing else (2026-12-18, B2 of the Audit of #957: the window no longer has the relay's
+ *    switch, and app-settings.json still says hermesRelayEnabled false): the relay comes ready on its own, the same
+ *    send goes through the relay's stand-in under the project, the settings file still says false, and Telegram's
+ *    stand-in is still never asked.
  * Run once with the classic interface and once with the new one. The artefact: values.json (the files, each answer,
  * what each stand-in received), and a screenshot of the window at each step.
  */
@@ -70,10 +72,6 @@ for (const newInterface of [false, true]) {
       const page: Page = await app.firstWindow();
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
-      await app.evaluate((_e, { dist, port, token }) => {
-        const req = process.mainModule!.require;
-        req(`${dist}/services/hermes-config.js`).writeHermesConnection({ mode: 'local', localPort: port, authMode: 'token', token });
-      }, { dist, port: hermes.port, token: hermes.token });
       const token = await app.evaluate((_e, { dist }) => {
         const req = process.mainModule!.require;
         return req(`${dist}/core/agent-tokens.js`).mintAgentToken('o1') as string;
@@ -101,18 +99,21 @@ for (const newInterface of [false, true]) {
       expect(settings.telegramBotRetired).toMatchObject({ hadToken: true });
       expect(secrets).toEqual({ slackBotToken: 'xoxb-e2e' });
 
-      // 3. send_telegram, the relay off.
+      // 3. send_telegram, no Hermes connection saved.
       const off = await send('OFF>> a report');
       keep({ off });
       expect(off.status).toBe(409);
       expect(off.body).toMatchObject({ error: 'telegram_through_hermes' });
-      expect(String(off.body.reason)).toContain('Settings, Hermes');
+      expect(String(off.body.reason)).toMatch(/connect/i);
+      expect(String(off.body.reason)).not.toMatch(/Settings|turn (it )?on|switch/i);
       expect(telegram.sent).toEqual([]);
       expect(hermes.sends).toEqual([]);
 
-      // 4. The relay on.
-      const saved = await page.evaluate(() => (window as unknown as { electronAPI: { appSettings: { save(s: unknown): Promise<unknown> } } }).electronAPI.appSettings.save({ hermesRelayEnabled: true }));
-      keep({ saved });
+      // 4. Hermes connected, and nothing switched: the settings file keeps the old switch off.
+      await app.evaluate((_e, { dist, port, token }) => {
+        const req = process.mainModule!.require;
+        req(`${dist}/services/hermes-config.js`).writeHermesConnection({ mode: 'local', localPort: port, authMode: 'token', token });
+      }, { dist, port: hermes.port, token: hermes.token });
       const relayStatus = () => page.evaluate(() => (window as unknown as { electronAPI: { hermes: { relayStatus(): Promise<{ state: string }> } } }).electronAPI.hermes.relayStatus());
       await expect.poll(async () => (await relayStatus()).state, { timeout: 30_000 }).toBe('ready');
       const on = await send('ON>> a report through Hermes');
@@ -121,6 +122,9 @@ for (const newInterface of [false, true]) {
       expect(on.status).toBeLessThan(300);
       expect(hermes.sends).toEqual([expect.objectContaining({ kind: 'report', project: 'demo', text: expect.stringContaining('ON>> a report through Hermes') })]);
       expect(telegram.calls).toEqual([]);
+      const after = read(settingsFile);
+      keep({ settingsAfter: after });
+      expect(after.hermesRelayEnabled).toBe(false);
     } finally {
       await app.close();
       await telegram.close();

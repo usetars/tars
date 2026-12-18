@@ -24,7 +24,7 @@ export function registerWorkerQuestionTools(server: McpServer): void {
     }),
     tool({
       name: "answer_worker_question",
-      description: "Allow or deny ONE question a worker of yours is waiting on, the exact one you read whole with worker_questions, named by its fingerprint. It answers that call and nothing else: no \"always allow\", no change to what is asked, no other question of that worker or any other. Read the question whole before you allow it, and deny what you would not do yourself. Your answer is written to the owner's register with your name, and the owner's own answer in the window wins over yours. Refused when the question was answered, ended or changed meanwhile (read it again), when the person took it back, or when you are not that worker's lead.",
+      description: "Allow or deny ONE question a worker of yours is waiting on, the exact one you read whole with worker_questions, named by its fingerprint. It answers that call and nothing else: no \"always allow\", no change to what is asked, no other question of that worker or any other. Read the question whole before you allow it, and deny what you would not do yourself. Your answer is written to the owner's register with your name, and the owner's own answer in the window wins over yours. Refused when the question was answered, ended or changed meanwhile (read it again), when the person took it back, or when you are not that worker's orchestrator.",
       schema: {
         worker_id: z.string().min(1).max(200).describe("The worker's id, as worker_questions gives it."),
         decision: z.enum(["allow", "deny"]).describe("allow or deny: nothing else."),

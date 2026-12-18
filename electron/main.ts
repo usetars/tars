@@ -125,7 +125,7 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { flushAgents, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
 import {
   setupMcpOrchestrator,
   setupMemoryBackends,
@@ -834,6 +834,7 @@ app.whenReady().then(async () => {
   // owner's day; on the phone only through the owner's own Hermes relay, never with a refused token or private name.
   const lessonDelivery: LessonDeliveryDeps = {
     settings: () => appSettings,
+    relayOn: relayEnabled,
     broadcast: broadcastToAllWindows,
     tellUser: (text, projectPath) => tellUser(text, projectPath),
     projects: () => [...agents.values()].map((a) => a.projectPath),
@@ -844,10 +845,11 @@ app.whenReady().then(async () => {
   startLessonSummaries(lessonDelivery);
 
 
-  // The relay to the user's Telegram through their Hermes, following its switch
-  // live (services/hermes-relay.ts): the only way to their Telegram since 2.0.5,
-  // when Tars's own bot went (services/telegram-retired.ts).
-  startHermesRelay({ enabled: () => appSettings.hermesRelayEnabled === true });
+  // The relay to the user's Telegram through their Hermes, running whenever a
+  // Hermes connection is saved, with no switch (services/hermes-relay.ts): the
+  // only way to their Telegram since 2.0.5, when Tars's own bot went
+  // (services/telegram-retired.ts). hermesRelayEnabled is read by nothing.
+  startHermesRelay();
   startRelayRouting({
     agents, ptyProcesses, settings: () => appSettings, saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(agent, getMainWindow(), handleStatusChangeNotificationWrapper, saveAgents),
@@ -1299,7 +1301,8 @@ app.on('before-quit', (event) => {
     // per row, so a turn that ends in a quit is the one that never gets there.
     runShutdownSteps([
       ['flushBus', flushBus],
-      ['saveAgents', saveAgents],
+      // Whatever the autosave had not written yet, the agents' output with it (BAC-929).
+      ['saveAgents', flushAgents],
       // Before the app exits, which neither the stop's timer nor a run left
       // reparented to launchd would wait for: at most a second, then SIGKILL.
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],

@@ -1,13 +1,17 @@
 /**
  * Who is traced (native traces).
  *
- * A session of an agent is kept as a trace only when all of these hold:
- * - the agent runs on an inference endpoint, which is approved, and which the user marked as allowing traces;
- * - the project and the agent are both opted in (both off by default);
- * - the harness and model pair is on the owner's list (`AppSettings.traces.pairs`). The list ships empty: what is
- *   traced is the owner's data, never a default of Tars's (Tars is a general app, the owner's decision of 19/11);
+ * Two switches, both the owner's, both global (the owner's order of 18/12: "pourquoi ça me propose les traces à cet
+ * endroit?? Ça n'a aucun sens"): (1) record my agents' sessions on this computer (`AppSettings.traces.record`, off
+ * until the owner turns it on), which this gate reads; (2) share them with Tars, which only the upload reads
+ * (traces-runtime.ts uploadConsentAt). A session of an agent is kept as a trace only when all of these hold:
+ * - recording is on;
+ * - the agent runs on an inference endpoint, which the owner approved;
  * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok). The
- *   owner can turn it off in Settings, warned that the providers' terms may forbid training on their outputs.
+ *   owner can turn it off, warned that the providers' terms may forbid training on their outputs;
+ * - the owner's list of harness and model pairs (`AppSettings.traces.pairs`, in Advanced) is empty, which lets every
+ *   one through, or holds this one.
+ * No project and no agent decides any more: their settings stay on disk, read by nothing.
  */
 
 export interface TracePair {
@@ -26,21 +30,17 @@ export interface TraceGateInput {
    * ruling of 01/12): it has no trace setting of its own.
    */
   endpoint?: { approved: boolean };
-  projectOptedIn: boolean;
-  agentOptedIn: boolean;
-  pairs: TracePair[];
+  /** The owner's switch (1): record my agents' sessions on this computer. */
+  recording: boolean;
   /** Leave closed models out (the default). */
   excludeClosedModels: boolean;
+  /** The owner's list in Advanced: empty, every harness and model; else only the pairs it holds. */
+  pairs: TracePair[];
 }
 
 /** Why, as a stable code the window reads (its own words for each), beside the reason in English. */
-export type TraceCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+export type TraceCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'closed-model' | 'not-on-list';
 export type TraceDecision = { traced: boolean; code: TraceCode; reason: string };
-
-/** The owner's list as it ships: empty. Nothing is traced until the owner names a pair. */
-export function defaultTracePairs(): TracePair[] {
-  return [];
-}
 
 /** Said beside the closed-model setting in the window. */
 export const CLOSED_MODELS_WARNING = 'Claude, GPT, o-series, Gemini and Grok models, and a router\'s own choice, are left out of traces by default: their providers\' terms may forbid training on their outputs. Turn this off only if the terms of the models you trace allow it.';
@@ -71,14 +71,13 @@ export function pairAllows(pair: TracePair, harness: string, model: string): boo
 
 /** Whether this session is traced, and the condition that decided it. */
 export function traceDecision(input: TraceGateInput): TraceDecision {
+  if (input.recording !== true) return { traced: false, code: 'recording-off', reason: 'recording sessions is off (Settings)' };
   if (!input.endpoint) return { traced: false, code: 'no-endpoint', reason: 'not on an inference endpoint' };
   if (!input.endpoint.approved) return { traced: false, code: 'endpoint-not-approved', reason: 'the endpoint is not approved' };
-  if (!input.projectOptedIn) return { traced: false, code: 'project-off', reason: 'the project is not opted in' };
-  if (!input.agentOptedIn) return { traced: false, code: 'agent-off', reason: 'the agent is not opted in' };
   const model = input.model ?? '';
   if (input.excludeClosedModels !== false && closedModel(model)) return { traced: false, code: 'closed-model', reason: 'closed models are left out of traces (Settings)' };
-  const harness = input.provider ?? '';
-  if (!(input.pairs ?? []).some(p => pairAllows(p, harness, model))) {
+  const pairs = input.pairs ?? [];
+  if (pairs.length > 0 && !pairs.some(p => pairAllows(p, input.provider ?? '', model))) {
     return { traced: false, code: 'not-on-list', reason: 'this harness and model pair is not on the list' };
   }
   return { traced: true, code: 'traced', reason: 'traced' };

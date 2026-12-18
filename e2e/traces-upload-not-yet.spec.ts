@@ -53,7 +53,7 @@ test('upload says a trace address that cannot be reached as a wait, in main\'s w
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: 'ep-000001', name: 'E', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', models: ['open-coder-1'] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
   }, null, 2));
 
   const values: Record<string, unknown> = { uploadUrl };
