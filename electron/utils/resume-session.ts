@@ -5,6 +5,7 @@ import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
+import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -138,6 +139,27 @@ export function resolveResumeSessionId(
     }
   }
   return null;
+}
+
+/**
+ * Whether Claude Code would ask which account to continue the claude session `sessionId` on, rather than continue it,
+ * once launched on `configDir` (its CLAUDE_CONFIG_DIR, none for the home folder's): utils/claude-session-owner.ts.
+ * Read from the transcript resolveResumeSessionId found; false for any other CLI, or a transcript not found.
+ */
+export function resumeAsksAccount(
+  agent: { provider?: string; projectPath?: string; worktreePath?: string },
+  sessionId: string,
+  configDir: string | undefined,
+  homeDir = os.homedir(),
+): boolean {
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity') return false;
+  for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
+    for (const spelling of spellingsOf(root)) {
+      const file = transcriptPath(spelling, sessionId, homeDir);
+      if (fs.existsSync(file)) return asksWhichAccount(file, claudeJsonIn(configDir, homeDir));
+    }
+  }
+  return false;
 }
 
 /**

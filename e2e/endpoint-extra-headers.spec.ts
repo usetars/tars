@@ -85,7 +85,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     // What reached the stand-in with the row's check: its GET /v1/models, the headers it carried.
     const checkedWith = async (name: string) => {
       const before = lines(endpointLog).length;
-      await row.getByRole('button', { name: 'check', exact: true }).click();
+      await row.getByRole('button', { name: 'Check', exact: true }).click();
       await expect.poll(() => lines(endpointLog).length, { timeout: 30_000 }).toBeGreaterThan(before);
       const seen = lines(endpointLog).slice(before).filter(r => r.method === 'GET' && /\/v1\/models$/.test(String(r.url)));
       return seen.map(r => r.headers?.[name.toLowerCase()] ?? null);
@@ -99,7 +99,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await row.getByRole('button', { name: ENDPOINT, exact: true }).click();
     await expect(form).toBeVisible();
     const warning = await form.locator('[data-extra-headers]').innerText();
-    await form.getByRole('button', { name: 'add a header', exact: true }).click();
+    await form.getByRole('button', { name: 'Add a header', exact: true }).click();
     await form.getByLabel('Header name').last().fill('X-Route');
     await form.getByLabel('Header value').last().fill('blue-pool');
     await stepShot(page, '1-a-header-added');
@@ -118,7 +118,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
 
     // 3. A name main refuses: its sentence under the field, nothing saved, the editor left open.
     await row.getByRole('button', { name: ENDPOINT, exact: true }).click();
-    await form.getByRole('button', { name: 'add a header', exact: true }).click();
+    await form.getByRole('button', { name: 'Add a header', exact: true }).click();
     await form.getByLabel('Header name').last().fill('Authorization');
     await form.getByLabel('Header value').last().fill('see-the-key-field');
     await form.getByRole('button', { name: 'Save', exact: true }).click();
@@ -187,7 +187,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     });
     const changedAgain = await byLead({ 'X-Route': 'amber-pool', 'X-Batch': 'nightly' });
     const stale = await notice.innerText();
-    await notice.getByRole('button', { name: 'approve the new headers', exact: true }).click();
+    await notice.getByRole('button', { name: 'Approve the new headers', exact: true }).click();
     const refusedAgain = row.locator('[data-endpoint-row-error]');
     await expect(refusedAgain).toContainText('changed since it was shown', { timeout: 15_000 });
     await expect(notice).toContainText('X-Route: amber-pool', { timeout: 15_000 });
@@ -204,7 +204,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     expect.soft(changedTwice.view, 'nothing approved').toMatchObject({ approved: false, approvedExtraHeaders: { 'X-Route': 'blue-pool' } });
 
     // 4e. Approve what is shown now: approved, and the next request carries it.
-    await notice.getByRole('button', { name: 'approve the new headers', exact: true }).click();
+    await notice.getByRole('button', { name: 'Approve the new headers', exact: true }).click();
     await expect(row).not.toContainText('waiting for your approval', { timeout: 15_000 });
     const approved = await view();
     const sentAfter = await checkedWith('X-Route');
@@ -216,7 +216,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     // 5. Lead changes them again; the owner puts back the approved ones.
     const again = await byLead({ 'X-Route': 'red-pool' });
     await expect(row).toContainText('new extra headers waiting for your approval', { timeout: 15_000 });
-    await notice.getByRole('button', { name: 'put back the approved ones', exact: true }).click();
+    await notice.getByRole('button', { name: 'Put back the approved ones', exact: true }).click();
     await expect(row).not.toContainText('waiting for your approval', { timeout: 15_000 });
     const putBack = await view();
     keep({ again, putBack, putBackRow: await row.innerText() });
@@ -265,7 +265,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await stepShot(page, '6-added-with-a-header');
     expect.soft(listed.added, 'Lead\'s endpoint').toMatchObject({ status: 201, body: { needsApproval: true } });
     expect.soft(listed.notice, 'the header listed before approve').toMatch(/extra headers\s+X-Tenant: harbor/);
-    await addedNotice.getByRole('button', { name: 'approve', exact: true }).click();
+    await addedNotice.getByRole('button', { name: 'Approve', exact: true }).click();
     await expect(addedRow).not.toContainText('waiting for your approval', { timeout: 15_000 });
     const addedView = ((await page.evaluate(() => ((window as unknown as Api).electronAPI.endpoints.list)())) as View[]).find(v => v.id === addedByLead.body.endpoint?.id);
     keep({ addedView });

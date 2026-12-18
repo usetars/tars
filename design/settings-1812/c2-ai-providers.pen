@@ -27071,9 +27071,6 @@
                               "name": "row Allow plain http",
                               "width": "fill_container",
                               "stroke": "$border",
-                              "strokeWidth": {
-                                "bottom": 1
-                              },
                               "gap": 12,
                               "padding": [
                                 10,
@@ -27142,67 +27139,6 @@
                                     {
                                       "type": "rectangle",
                                       "id": "Y17Mx",
-                                      "name": "knob",
-                                      "fill": "$text-muted",
-                                      "width": 12,
-                                      "height": 12
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "gnEvH",
-                              "name": "row Send the agent and session with each request",
-                              "width": "fill_container",
-                              "height": 52,
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "V4KVE",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 2,
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "yPzIT",
-                                      "name": "t",
-                                      "fill": "$text-primary",
-                                      "content": "Send the agent and session with each request",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 13,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "inFlc",
-                                  "name": "toggle off",
-                                  "width": 30,
-                                  "height": 16,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    0,
-                                    1
-                                  ],
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "SxpNx",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -87745,9 +87681,6 @@
                               "name": "row Allow plain http",
                               "width": "fill_container",
                               "stroke": "$border",
-                              "strokeWidth": {
-                                "bottom": 1
-                              },
                               "gap": 12,
                               "padding": [
                                 10,
@@ -87816,67 +87749,6 @@
                                     {
                                       "type": "rectangle",
                                       "id": "FCvbq",
-                                      "name": "knob",
-                                      "fill": "$text-muted",
-                                      "width": 12,
-                                      "height": 12
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "QzjuV",
-                              "name": "row Send the agent and session with each request",
-                              "width": "fill_container",
-                              "height": 52,
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "p46W3",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 2,
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "uKmGz",
-                                      "name": "t",
-                                      "fill": "$text-primary",
-                                      "content": "Send the agent and session with each request",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 13,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "WMmK1",
-                                  "name": "toggle off",
-                                  "width": 30,
-                                  "height": 16,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    0,
-                                    1
-                                  ],
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "mHWvT",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,

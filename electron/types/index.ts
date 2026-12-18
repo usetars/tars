@@ -146,6 +146,12 @@ export interface AgentStatus {
   };
   /** The last start that undid a stop: the stop, and who started it again and when (core/agent-stop.ts). */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
+  /**
+   * Its last start carried a task and began a new conversation, since Claude Code would not have continued the last one
+   * without asking which account to continue it on (B2, utils/claude-session-owner.ts): when, why, and the session left.
+   * Told to whoever sent the task (`newConversation` in the answer); cleared by the next start.
+   */
+  newConversation?: { why: 'begun-on-another-claude-account'; previousSessionId: string; at: string };
   /** ISO: running, yet its transcript has had no write since then (30 minutes
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
@@ -597,8 +603,9 @@ export interface AppSettings {
    * The shell a terminal runs on Windows: a path (Git Bash is
    * `C:\Program Files\Git\bin\bash.exe`; a bare `bash` finds WSL's first), or a
    * name on the PATH such as `pwsh`. Unset: pwsh.exe, else Windows PowerShell,
-   * else cmd.exe. Read on Windows only, where Settings > Terminal sets it (the
-   * Shell row: a shell it found, or a path typed in).
+   * else cmd.exe. Read on Windows only. Settings no longer shows its row (#966):
+   * cleared once at the first start of that build (traces-runtime.ts
+   * resetHiddenSettings); the window no longer writes it.
    */
   terminalShell?: string;
   /** Windows: the first close has explained that Tars keeps running in the tray. */

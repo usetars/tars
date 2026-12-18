@@ -16,7 +16,7 @@ import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
-import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, teamDeployFooter, worktreeCount } from './logic';
+import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
 import type { PendingReplace } from './ReplaceOrchestratorDialog';
@@ -25,7 +25,7 @@ import { ipcReason } from '@/lib/ipc-error';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { runsOnEndpoints } from './EndpointFields';
 import type { EndpointChoice } from './EndpointFields';
-import { deployOutcome, gitInitLine, setupLines } from '@/lib/first-run';
+import { deployOutcome, setupLines } from '@/lib/first-run';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 
 const MODE_OPTIONS: SegmentedOption<CreationMode>[] = [
@@ -163,11 +163,12 @@ export default function NewChatModal({
   const [startOnDeploy, setStartOnDeploy] = useState(true);
   const [deploying, setDeploying] = useState(false);
   const [deployErrors, setDeployErrors] = useState<string[]>([]);
+  // Main's words for a member not made, in the tooltip of its short line.
+  const [deployReason, setDeployReason] = useState<string | null>(null);
   // The deploy's answer: its tone, its way on (a plain folder, a signed-out Claude), and whether the team is made.
   const [deployTone, setDeployTone] = useState<StatusTone>('error');
   const [deployOffer, setDeployOffer] = useState<'repository' | 'signed-out' | null>(null);
   const [deployed, setDeployed] = useState(false);
-  const [gitLine, setGitLine] = useState<{ tone: StatusTone; text: string } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   // Loading a preset replaces the working roster with a fresh copy of its
@@ -439,19 +440,6 @@ export default function NewChatModal({
     if (open && mode === 'team') onMembers?.(selectedMembers);
   }, [open, mode, selectedMembers, onMembers]);
 
-  // Make it a repository: main's git init and a first commit (PR 584), then the members keep their worktrees.
-  const makeRepository = useCallback(async () => {
-    const gitInit = window.electronAPI?.project?.gitInit;
-    if (!gitInit || !projectPath) return;
-    const answer = await gitInit(projectPath).catch((err: unknown) => ({ success: false as const, error: ipcReason(err, 'git init did not run'), code: 'failed' as const }));
-    setGitLine(gitInitLine(answer));
-    if (answer.success) {
-      setPlainFolder(false);
-      setDeployErrors([]);
-      setDeployOffer(null);
-    }
-  }, [projectPath]);
-
   // The whole team in one call (PR 584's teams.deploy): every member made or none, the orchestrator last and started
   // after its team, each member's role saved by main. The answer says what the window shows (src/lib/first-run.ts).
   const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean }) => {
@@ -459,10 +447,23 @@ export default function NewChatModal({
     if (!deploy) return;
     setDeploying(true);
     setDeployErrors([]);
+    setDeployReason(null);
     setDeployOffer(null);
     let answer: Awaited<ReturnType<typeof deploy>>;
     try {
-      answer = await deploy({ projectPath, members: selectedMembers, brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup });
+      // A folder that is not a git repository: the team is deployed in the folder itself, its members asking for no
+      // worktree, said nowhere (the owner's rule, no git word in the agent form). Found only by main's answer: once
+      // more, in the folder itself, without a word.
+      const send = (plain: boolean) => deploy({
+        projectPath,
+        members: plain ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers,
+        brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup,
+      });
+      answer = await send(plainFolder);
+      if (!answer.success && answer.code === 'not-a-repository' && !plainFolder) {
+        setPlainFolder(true);
+        answer = await send(true);
+      }
     } catch (err) {
       setDeploying(false);
       setDeployTone('error');
@@ -479,11 +480,12 @@ export default function NewChatModal({
       if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
       setDeployed(true);
     }
-    if (outcome.offer === 'repository') setPlainFolder(true);
+    const notMade = !answer.success && answer.code === 'failed' ? answer.failed[0] : undefined;
     setDeployOffer(outcome.offer);
     setDeployTone(answer.success && missed.length ? 'waiting' : outcome.tone);
-    setDeployErrors([...missed, ...outcome.lines]);
-  }, [projectPath, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
+    setDeployReason(notMade ? outcome.lines.join(' ') : null);
+    setDeployErrors(notMade ? [`${notMade.member} not made`] : [...missed, ...outcome.lines]);
+  }, [projectPath, plainFolder, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
 
   // A team with an orchestrator member, deployed into a project that already
   // has one, takes the role from it. Not when that member is the orchestrator
@@ -535,8 +537,9 @@ export default function NewChatModal({
         title={isEditMode ? 'Edit agent' : mode === 'team' ? 'New team' : 'New agent'}
         subtitle={isEditMode
           ? 'Everything about this agent, on one screen.'
+          // No git word in the agent form (the owner, Q4): a team says nothing under its title.
           : mode === 'team'
-            ? 'Several agents on one project, working in git worktrees.'
+            ? undefined
             : 'A folder, a CLI, and what you want done.'}
         headerRight={!isEditMode && !teamOnly && (
           <SegmentedControl size="md" ariaLabel="Creation mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />
@@ -545,18 +548,20 @@ export default function NewChatModal({
         footerLeft={
           isEditMode
             ? saveRefusal && (
-              <p role="alert" className="text-xs text-status-error">
-                Not saved: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your changes are still here.
+              // One short word, main's reason in its tooltip (frame `Overlay · Edit agent · not saved`).
+              <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                Not saved
               </p>
             )
             : mode === 'team'
-              ? <span data-team-footer className="text-xs text-muted-foreground">{teamDeployFooter(worktreeCount(selectedMembers))}</span>
+              ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.
               // Frame: `Overlay · New agent · not created`.
               : saveRefusal
                 ? (
-                  <p role="alert" className="text-xs text-status-error">
-                    Not created: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your choices are still here.
+                  // One short word, main's reason in its tooltip (frame `Overlay · New agent · not created`).
+                  <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                    Not created
                   </p>
                 )
                 : <span className="text-xs text-muted-foreground">It starts as soon as you create it.</span>
@@ -579,7 +584,7 @@ export default function NewChatModal({
         <div className="space-y-5">
           {deployErrors.length > 0 && (deployTone === 'error' ? (
             <div data-deploy-answer="error" className="border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger space-y-0.5">
-              {deployErrors.map((e, i) => <p key={i}>{e}</p>)}
+              {deployErrors.map((e, i) => <p key={i} title={deployReason ?? undefined}>{e}</p>)}
             </div>
           ) : (
             // What the deploy says that is no failure (frame `First run (2.0.7) · states`, its row `deploy answers`).
@@ -649,31 +654,6 @@ export default function NewChatModal({
             />
           ) : (
             <>
-            {/* A folder that is not a git repository, while members still ask for worktrees (frame `First run (2.0.7) · states`, its row `plain folder`). */}
-            {plainFolder && worktreeCount(selectedMembers) > 0 && (
-              <div data-plain-folder className="mb-4 flex flex-col gap-2 px-3.5 py-3 border border-border bg-card">
-                <p className="flex items-start gap-2 text-xs text-foreground">
-                  <span className="mt-[5px]"><StatusSquare tone="waiting" /></span>
-                  {`${lastPathPart(projectPath) || projectPath} is not a git repository, so its members cannot each work in a worktree of their own.`}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  {window.electronAPI?.project?.gitInit && (
-                    <Button size="sm" className="font-mono lowercase" disabled={deploying} onClick={() => { void makeRepository(); }}>
-                      make it a repository
-                    </Button>
-                  )}
-                  <Button size="sm" className="font-mono lowercase" onClick={() => setEditedMembers(ms => ms.map(m => ({ ...m, worktreeBranch: undefined })))}>
-                    deploy without worktrees
-                  </Button>
-                </div>
-              </div>
-            )}
-            {gitLine && (
-              <p data-git-init={gitLine.tone} className="mb-4 flex items-start gap-2 text-xs text-foreground">
-                <span className="mt-[5px]"><StatusSquare tone={gitLine.tone} /></span>
-                {gitLine.text}
-              </p>
-            )}
             <TeamPanel
               projects={projects}
               projectPath={projectPath}

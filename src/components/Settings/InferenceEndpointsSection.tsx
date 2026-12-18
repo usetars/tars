@@ -219,8 +219,8 @@ export const InferenceEndpointsSection = () => {
               </span>
               <div className="flex-1" />
               <div className="flex items-center gap-2 shrink-0">
-                <Button size="sm" className="font-mono lowercase" onClick={() => { void check(e.id); }} disabled={checking[e.id]}>check</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => askRemove(e)}>remove</Button>
+                <Button size="sm" onClick={() => { void check(e.id); }} disabled={checking[e.id]}>Check</Button>
+                <Button size="sm" onClick={() => askRemove(e)}>Remove</Button>
               </div>
             </div>
 
@@ -235,8 +235,8 @@ export const InferenceEndpointsSection = () => {
 
             {!e.approved && !baseUrlWaits && !headersWait && (
               <Notice answers={<>
-                <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => askRemove(e)}>remove</Button>
+                <Button size="sm" variant="primary" onClick={() => { void approve(e); }}>Approve</Button>
+                <Button size="sm" onClick={() => askRemove(e)}>Remove</Button>
               </>}>
                 <p>{`${e.changedBy?.agentName ?? 'An agent'} added it${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it.`}</p>
                 {/* Approve approves its headers too: each with its value, before approve is offered (the Audit's L-c). */}
@@ -248,9 +248,9 @@ export const InferenceEndpointsSection = () => {
 
             {baseUrlWaits && (
               <Notice answers={<>
-                {!e.keySet && <Button size="sm" className="font-mono lowercase" onClick={() => setForm({ id: e.id })}>set the key</Button>}
-                <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve the new URL</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => { void putBack(e); }}>put back the approved one</Button>
+                {!e.keySet && <Button size="sm" onClick={() => setForm({ id: e.id })}>Set the key</Button>}
+                <Button size="sm" variant="primary" onClick={() => { void approve(e); }}>Approve the new URL</Button>
+                <Button size="sm" onClick={() => { void putBack(e); }}>Put back the approved one</Button>
               </>}>
                 <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its address${headersWait ? ' and its extra headers' : ''}${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it.${e.keySet ? '' : ' Set its key again first.'}`}</p>
                 <p className="font-mono text-[11px] text-text-secondary">{`approved   ${e.approvedBaseUrl}`}</p>
@@ -261,8 +261,8 @@ export const InferenceEndpointsSection = () => {
 
             {headersWait && !baseUrlWaits && (
               <Notice answers={<>
-                <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve the new headers</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => { void putBack(e); }}>put back the approved ones</Button>
+                <Button size="sm" variant="primary" onClick={() => { void approve(e); }}>Approve the new headers</Button>
+                <Button size="sm" onClick={() => { void putBack(e); }}>Put back the approved ones</Button>
               </>}>
                 <p>{`${e.changedBy?.agentName ?? 'An agent'} changed its extra headers${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve them.`}</p>
                 {headerLines}
@@ -271,15 +271,15 @@ export const InferenceEndpointsSection = () => {
 
             {removing?.id === e.id && (removing.refusedBy && removing.refusedBy.length > 0 ? (
               <Notice answers={<>
-                <Button size="sm" className="font-mono lowercase" onClick={() => router.push('/agents')}>open Agents</Button>
-                <Button size="sm" variant="ghost" className="font-mono lowercase" onClick={() => setRemoving(null)}>close</Button>
+                <Button size="sm" onClick={() => router.push('/agents')}>Open Agents</Button>
+                <Button size="sm" variant="ghost" onClick={() => setRemoving(null)}>Close</Button>
               </>}>
                 <p>{`Not removed: ${removing.refusedBy.join(' and ')} ${removing.refusedBy.length === 1 ? 'runs' : 'run'} on it. Move them first.`}</p>
               </Notice>
             ) : (
               <Notice danger answers={<>
-                <Button size="sm" variant="danger" className="font-mono lowercase" onClick={() => { void remove(e.id); }}>remove</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => setRemoving(null)}>keep it</Button>
+                <Button size="sm" variant="danger" onClick={() => { void remove(e.id); }}>Remove</Button>
+                <Button size="sm" onClick={() => setRemoving(null)}>Keep it</Button>
               </>}>
                 {removing.error
                   ? <p data-endpoint-remove-refused>{`Not removed: ${clauseOf(removing.error)}.`}</p>
@@ -509,7 +509,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
               {`${endpoint.models.length} read from /v1/models${endpoint.modelsReadAt ? ` at ${clockOf(endpoint.modelsReadAt)}` : ''}`}
             </span>
             <span className="flex-1" />
-            <Button size="sm" className="font-mono lowercase" disabled={reading} onClick={() => { void readAgain(); }}>read again</Button>
+            <Button size="sm" disabled={reading} onClick={() => { void readAgain(); }}>Read again</Button>
           </div>
           <p className="font-mono text-[11px] leading-relaxed text-text-secondary">{endpoint.models.join(' · ') || 'no model read'}</p>
         </div>
@@ -584,14 +584,14 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
               </div>
               <Input aria-label="Header value" mono compact value={h.value} maxLength={1024} placeholder="value"
                 onChange={ev => { const v = ev.target.value; setHeaders(rows => rows.map((r, j) => (j === i ? { ...r, value: v } : r))); setHeadersError(null); }} />
-              <Button size="sm" className="font-mono lowercase" onClick={() => { setHeaders(rows => rows.filter((_, j) => j !== i)); setHeadersError(null); }}>remove</Button>
+              <Button size="sm" onClick={() => { setHeaders(rows => rows.filter((_, j) => j !== i)); setHeadersError(null); }}>Remove</Button>
             </div>
             {headersError?.row === i && <p data-extra-headers-refused className="font-mono text-[10.5px] text-status-error">{headersError.text}</p>}
           </div>
         ))}
         {headersError?.row === -1 && <p data-extra-headers-refused className="font-mono text-[10.5px] text-status-error">{headersError.text}</p>}
-        <Button size="sm" className="font-mono lowercase" disabled={headers.length >= MAX_EXTRA_HEADERS} onClick={() => setHeaders(rows => [...rows, { name: '', value: '' }])}>
-          add a header
+        <Button size="sm" disabled={headers.length >= MAX_EXTRA_HEADERS} onClick={() => setHeaders(rows => [...rows, { name: '', value: '' }])}>
+          Add a header
         </Button>
       </div>
 

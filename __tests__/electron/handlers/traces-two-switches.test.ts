@@ -42,6 +42,9 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * R11. (The Audit's I3 on #959, added before its code.) The withdrawal could be written nowhere (the consent's file
  *     neither removed nor emptied, the settings refused): the ask is recorded all the same, so the next start, which
  *     reads the old consent back, never asks again and shares under the old words.
+ * R12. (The Audit's M1 on #964, added before its code.) The consent's file is removed but the settings cannot be
+ *     written: the ask is recorded all the same, though the settings on disk still say the old consent, which the
+ *     next start reads (reconcileConsent) without its file. Done only once both hold.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -217,6 +220,16 @@ describe('a consent given before the two switches', () => {
       refusal.file = null;
     }
     expect(fs.readFileSync(runtime.TRACES_CONSENT_FILE, 'utf8'), 'the consent\'s file, as it was').toBe(AT);
+    expect(runtime.uploadConsentAt(), 'withdrawn in memory').toBeUndefined();
+    expect(fs.existsSync(ASKED()), 'the ask, not recorded').toBe(false);
+  });
+
+  it('R12. the consent\'s file removed, the settings refused: the ask is not recorded', () => {
+    consentGiven();
+    const getAgent = (id: string) => (id === AGENT ? (agent as AgentStatus) : undefined);
+    runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); }, getAgent, emit: () => {} });
+    runtime.askConsentAgainForTwoSwitches();
+    expect(fs.existsSync(runtime.TRACES_CONSENT_FILE) ? fs.readFileSync(runtime.TRACES_CONSENT_FILE, 'utf8') : '', 'the consent\'s file').toBe('');
     expect(runtime.uploadConsentAt(), 'withdrawn in memory').toBeUndefined();
     expect(fs.existsSync(ASKED()), 'the ask, not recorded').toBe(false);
   });

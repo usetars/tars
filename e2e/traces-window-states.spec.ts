@@ -565,13 +565,13 @@ test('a revoke main holds but could not write is held until main writes it, the 
       await openEndpoints(page);
       const answer = await wrap(app!, 'endpoints:remove', { answerFor: ['ep-not-held'] }) as Answer;
       const gamma = endpointRow(page, 'Gamma');
-      await gamma.getByRole('button', { name: 'remove', exact: true }).first().click();
-      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'remove', exact: true }).click();
+      await gamma.getByRole('button', { name: 'Remove', exact: true }).first().click();
+      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'Remove', exact: true }).click();
       await expect(gamma.locator('[data-endpoint-remove-refused]')).toHaveText(`Not removed: ${clause(String(answer.error))}.`, { timeout: 15_000 });
       await expect(gamma.locator('[data-endpoint-notice] p'), 'the refusal alone, not the question').toHaveCount(1);
       await stepShot(page, 'f-remove-refused');
       await wrap(app!, 'endpoints:remove', 'put back');
-      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'keep it', exact: true }).click();
+      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'Keep it', exact: true }).click();
       keep({ f: { answer } });
       expect(answer.ok, JSON.stringify(answer)).toBe(false);
       await expect(gamma, 'still listed').toHaveCount(1);
@@ -600,8 +600,8 @@ test('a revoke main holds but could not write is held until main writes it, the 
 
         // n5. An endpoint removed: its row is gone, main's note goes above the list.
         const delta = endpointRow(page, 'Delta');
-        await delta.getByRole('button', { name: 'remove', exact: true }).first().click();
-        await delta.locator('[data-endpoint-notice]').getByRole('button', { name: 'remove', exact: true }).click();
+        await delta.getByRole('button', { name: 'Remove', exact: true }).first().click();
+        await delta.locator('[data-endpoint-notice]').getByRole('button', { name: 'Remove', exact: true }).click();
         await expect(delta, 'removed at once').toHaveCount(0, { timeout: 15_000 });
         state = await upload(page);
         await expect(page.locator('[data-endpoint-remove-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });

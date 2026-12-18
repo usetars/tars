@@ -24,6 +24,10 @@ import * as os from 'node:os';
  * 5. (2.1.0) The footers' letters change from a version to the next, and no dialog is seen any more. Nor the other way
  *    round: a turn that runs, whose last row says nearly the same words on two other CLIs, is taken for a dialog, and
  *    what the person types in the field meanwhile is followed by nobody.
+ * 6. (B2, 2026-12-18) Claude Code's question which account to continue a conversation on ("This session belongs to
+ *    another account", footer "enter to confirm · esc to exit"), drawn when a session begun on another account is
+ *    resumed, is typed into: the Esc that opens a bracketed paste picks "Exit Claude Code", and the CLI quits. Nor is
+ *    it told from the other dialogs, so a task waits 15 minutes for a turn no one will begin.
  * The screen is only ever a reason to hold, never a reason to type: a dialog
  * whose hook said so stays a dialog whatever the screen shows.
  */
@@ -59,7 +63,7 @@ vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
 vi.mock('../../../electron/services/agent-events', () => ({ emitAgentStatus: vi.fn() }));
 
-import { askQuestionOnScreen, attachTerminalMirror, dialogOnScreen } from '../../../electron/core/terminal-mirror';
+import { accountQuestionOnScreen, askQuestionOnScreen, attachTerminalMirror, dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { agents, wireDialogProbe } from '../../../electron/core/agent-manager';
 import { ptyProcesses, writeProgrammaticInput, resetTerminalInput } from '../../../electron/core/pty-manager';
@@ -148,6 +152,26 @@ describe('a dialog on the screen', () => {
     ]))).toBe(false);
   });
 
+  // The rows the owner's agents showed on 2026-12-18 (claude 2.1.352), read in their terminals' kept output.
+  const ACCOUNT_QUESTION = [
+    ' This session belongs to another account', ' Started as old@example.com · Logged in as new@example.com', '',
+    ' ❯ 1. Copy to new@example.com and continue', '   2. Continue, and don\'t ask again for this pair of accounts',
+    '   3. Exit Claude Code', '', ' enter to confirm · esc to exit',
+  ];
+
+  it('6. is seen in the question which account to continue on, and told from every other dialog', () => {
+    expect(dialogOnScreen(mirrored(ACCOUNT_QUESTION))).toBe(true);
+    expect(accountQuestionOnScreen(mirrored(ACCOUNT_QUESTION))).toBe(true);
+    expect(askQuestionOnScreen(mirrored(ACCOUNT_QUESTION))).toBe(false);
+    expect(accountQuestionOnScreen(mirrored(['Delete the build folder?', '❯ 1. Yes, delete it', '↑/↓ to navigate · enter to select · esc to cancel']))).toBe(false);
+  });
+
+  it('6. is not seen when its words are only said in the conversation', () => {
+    const said = ['It said: This session belongs to another account.', 'enter to confirm · esc to exit, it offered.', '', '─'.repeat(100), '❯ ', '─'.repeat(100), '  ? for shortcuts'];
+    expect(dialogOnScreen(mirrored(said))).toBe(false);
+    expect(accountQuestionOnScreen(mirrored(said))).toBe(false);
+  });
+
   it('3. is not seen in a running turn, nor in the conversation above the input box', () => {
     expect(dialogOnScreen(mirrored(['⏺ Running the suite', '✳ Cogitating… (esc to interrupt)', '─'.repeat(100), '❯ ', '─'.repeat(100), '  ? for shortcuts']))).toBe(false);
     expect(dialogOnScreen(mirrored([
@@ -155,7 +179,7 @@ describe('a dialog on the screen', () => {
     ]))).toBe(false);
   });
 
-  it.each(['Enter to select · ↑/↓ to navigate · Esc to cancel', '↑/↓ to navigate · enter to select · esc to cancel', 'tab to amend · esc to cancel'])('1. 5. holds a message for an agent whose screen shows a dialog its hook has not reported yet: %s', (footer) => {
+  it.each(['Enter to select · ↑/↓ to navigate · Esc to cancel', '↑/↓ to navigate · enter to select · esc to cancel', 'tab to amend · esc to cancel', 'enter to confirm · esc to exit'])('1. 5. 6. holds a message for an agent whose screen shows a dialog its hook has not reported yet: %s', (footer) => {
     wireDialogProbe();
     const terminal = spawnAgentPty({
       binaryName: 'claude', shell: '/bin/bash', args: ['-l'], cwd: os.tmpdir(), cols: 120, rows: 30, env: { CLAUDE_AGENT_ID: 'racer' },
