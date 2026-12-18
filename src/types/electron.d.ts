@@ -3604,8 +3604,9 @@ export interface EndpointWait {
 }
 
 /** Why a session is or is not recorded: stable codes the window words itself. `recording-off`: the owner's switch (1)
- *  is off. `no-endpoint`: the agent runs on its CLI's own account. `project-off`, `agent-off` and `not-on-list` never
- *  come since the two switches (18/12); kept for a window that still words them. */
+ *  is off. `no-endpoint`: the agent runs on its CLI's own account. `not-on-list`: the owner's list of pairs, in
+ *  Advanced, is not empty and does not hold this one. `project-off` and `agent-off` never come since the two switches
+ *  (18/12); kept for a window that still words them. */
 export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
 export interface TracePair { harness: string; models: string; note?: string }
