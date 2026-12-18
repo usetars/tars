@@ -117,6 +117,8 @@ describe('create_agent: any provider and any CLI (2.0.2)', () => {
     for (const id of offeredProviderIds()) expect(description).toContain(id);
     // No new agent on Gemini CLI (2.1.0): never among the ids to ask for.
     expect(description).not.toMatch(/\bgemini\b/);
+    // Nor on the old Custom (OpenAI-compatible) (2.1.0, 18/12): its name is now the model servers'.
+    expect(description).not.toMatch(/\bcustom-openai\b/);
   });
 
   it('8. refuses an effort or a permission mode outside its values before the API', async () => {
