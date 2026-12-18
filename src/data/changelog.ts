@@ -11,6 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.0',
     date: '2026-12-17',
     updates: [
+      'On Windows, terminals start in the shell Tars finds on your computer again, and a shell chosen in an earlier version is no longer kept.',
       'Traces now come down to two switches for your whole computer: record your agents\' sessions here, and share them. With recording on, every session of an agent on a model server you approved is recorded, without choosing projects or agents, and closed models are still left out. Nothing is recorded until you turn it on, and nothing leaves without sharing. After an earlier 2.1.0 test build, recording starts off and sharing is turned off once, to be turned on again under its new words; what was recorded stays.',
       'A Claude agent no longer stops on Claude Code\'s "trust this folder?" question, with "No, exit" selected, at the first task after Tars opens: the folder\'s trust is written again right before its claude starts, after anything that rewrote Claude Code\'s settings in between.',
       'Messages to an agent are no longer held for good because its conversation quotes a Codex or Antigravity question: Tars looks for a CLI\'s question in that CLI\'s own terminal only, and only where the CLI draws it, at the bottom of its screen.',
