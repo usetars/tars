@@ -1500,8 +1500,9 @@ the agents rather than raising the ceiling.
   words. Remove that file to have it asked once more.
 - At the same first start, the trace settings the window no longer shows go back to their defaults, once: the reader
   token is revoked, closed models are left out, the address is https://traces.tars.cloud without plain http, the list
-  of pairs is emptied, and a consent given for another address is taken back. Recording, the cap, the retention and
-  the sessions stay. Recorded in `~/.tars-private/traces-hidden-settings-reset.json`; until every write holds, the
+  of pairs is emptied, a consent given for another address is taken back, and the Windows shell chosen in the Shell
+  row that went (`terminalShell`) is cleared, so terminals get the detected shell again. Recording, the cap, the retention and
+  the sessions stay. Recorded in `~/.tars-private/hidden-settings-reset.json`; until every write holds, the
   next start does it again.
 - The list of CLI and model pairs, in Advanced, ships empty, which lets every pair through. Add pairs, or import a JSON
   file of `{ harness, models }`, to record only those.

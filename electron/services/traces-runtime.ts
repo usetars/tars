@@ -683,24 +683,26 @@ export function askConsentAgainForTwoSwitches(): void {
 }
 
 /**
- * The record that the trace settings the window no longer shows were put back to their defaults (the owner's decision,
- * series 2, the Audit's B1 on #956): `{ at, readerTokenRevoked, settingsChanged, sharingTurnedOff }`, 0600 in the private
- * folder. While it is there, the reset never runs again.
+ * The record that the settings the window no longer shows were put back to their defaults (the owner's decision,
+ * series 2; the Audit's B1 on #956 and on #966): `{ at, readerTokenRevoked, settingsChanged, sharingTurnedOff }`, 0600
+ * in the private folder. While it is there, the reset never runs again.
  */
-export const TRACES_HIDDEN_RESET_FILE = privatePath('traces-hidden-settings-reset.json');
+export const HIDDEN_SETTINGS_RESET_FILE = privatePath('hidden-settings-reset.json');
 
 /**
  * Once, at the first start of the build whose window shows no advanced trace setting: what an earlier build let the
  * owner change, and the window can no longer show, goes back to its default, so nothing stays in force unseen. The
  * reader token is revoked (Tars is the only server it opens: refused at once, its file removed or emptied); closed
- * models are left out; the address is Tars's (TRACES_UPLOAD_URL), without plain http; the list of pairs is empty. A
+ * models are left out; the address is Tars's (TRACES_UPLOAD_URL), without plain http; the list of pairs is empty; and
+ * the Windows shell chosen in Settings' Shell row (`terminalShell`, platform/shell.ts), which went with #966, is cleared,
+ * so a terminal gets the detected shell again rather than one nobody sees, which may be gone. A
  * consent given for an address of the owner's own does not follow the address to Tars's: it is taken back, as a change
  * of address takes it back in the window. Recording, sharing for Tars's own address, the cap, the retention and every
  * session recorded stay. The settings are written before they apply; it is recorded done only when the settings, the
  * consent's withdrawal and the token's file all held, else the next start does it again.
  */
-export function resetHiddenTraceSettings(): void {
-  if (!deps || fs.existsSync(TRACES_HIDDEN_RESET_FILE)) return;
+export function resetHiddenSettings(): void {
+  if (!deps || fs.existsSync(HIDDEN_SETTINGS_RESET_FILE)) return;
   const hadToken = !!readReaderToken();
   const tokenKept = hadToken ? dropReaderToken() : null;
   let sharingTurnedOff = false;
@@ -708,7 +710,7 @@ export function resetHiddenTraceSettings(): void {
     const withdrawn = withdrawUploadConsent();
     sharingTurnedOff = true;
     if (!withdrawn.dropped || !withdrawn.written) {
-      console.error('[traces] the consent given for another address is not withdrawn everywhere: the hidden trace settings are put back at the next start');
+      console.error('[traces] the consent given for another address is not withdrawn everywhere: the hidden settings are put back at the next start');
       return;
     }
   }
@@ -716,13 +718,14 @@ export function resetHiddenTraceSettings(): void {
   const t = traceSettingsOf(settings);
   const { uploadAllowPlainHttp: _http, ...kept } = t;
   const next: TraceSettings = { ...kept, excludeClosedModels: true, uploadUrl: TRACES_UPLOAD_URL, pairs: [] };
-  const settingsChanged = JSON.stringify(next) !== JSON.stringify(t);
+  const { terminalShell, ...withoutShell } = settings;
+  const settingsChanged = JSON.stringify(next) !== JSON.stringify(t) || terminalShell !== undefined;
   if (settingsChanged) {
-    const updated = { ...settings, traces: next };
+    const updated: AppSettings = { ...withoutShell, traces: next };
     try {
       deps.writeSettings(updated);
     } catch (err) {
-      console.error(`[traces] ${settingsNotWritten(err, 'the hidden trace settings are put back at the next start')}`);
+      console.error(`[traces] ${settingsNotWritten(err, 'the hidden settings are put back at the next start')}`);
       return;
     }
     deps.setSettings(updated);
@@ -733,10 +736,10 @@ export function resetHiddenTraceSettings(): void {
     return;
   }
   try {
-    fs.mkdirSync(path.dirname(TRACES_HIDDEN_RESET_FILE), { recursive: true, mode: 0o700 });
-    writeSecretFileSync(TRACES_HIDDEN_RESET_FILE, `${JSON.stringify({ at: new Date().toISOString(), readerTokenRevoked: hadToken, settingsChanged, sharingTurnedOff })}\n`);
+    fs.mkdirSync(path.dirname(HIDDEN_SETTINGS_RESET_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(HIDDEN_SETTINGS_RESET_FILE, `${JSON.stringify({ at: new Date().toISOString(), readerTokenRevoked: hadToken, settingsChanged, sharingTurnedOff })}\n`);
   } catch (err) {
-    console.error(`[traces] the reset of the hidden trace settings could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+    console.error(`[traces] the reset of the hidden settings could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
   }
 }
 
@@ -1061,8 +1064,9 @@ export function startTracesRuntime(d: TracesDeps): void {
   askEndpointNoAgain();
   // A consent given before the two switches, asked again once, before anything is sent (18/12).
   askConsentAgainForTwoSwitches();
-  // The trace settings the window no longer shows, put back once, before anything is sent (18/12).
-  resetHiddenTraceSettings();
+  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once, before anything
+  // is sent (18/12).
+  resetHiddenSettings();
   uploadPass();
 }
 
