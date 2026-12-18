@@ -370,6 +370,8 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     label: 'Custom (OpenAI)',
     icon: { type: 'text', content: 'API' },
     accent: 'foreground',
+    // Your own model servers took its place, in Settings, AI providers, Custom (OpenAI-compatible) (18 December).
+    retired: true,
     // No catalogue, no curated floor: a private endpoint has exactly one
     // model, whatever was typed into Settings. This placeholder id is never
     // actually reachable - computeProviderAvailability below keeps the

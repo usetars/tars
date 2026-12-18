@@ -111,7 +111,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
       localModel?: string | null;
       savedPrompt?: string | null;
       obsidianVaultPaths?: string[];
-      worktree?: { enabled: boolean; branchName: string };
+      /** enabled false takes it away; a folder there is taken as it is; a new git worktree only with create (BAC-927). */
+      worktree?: { enabled: boolean; branchName: string; create?: boolean };
       /** The Orchestrator toggle: 'orchestrator' takes the role from the
        *  project's current one, which becomes a worker; both CLIs restart. */
       role?: 'orchestrator' | 'worker';
@@ -122,6 +123,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
       endpointId?: string | null;
       traces?: boolean;
     }) => ipcRenderer.invoke('agent:update', params),
+    /** What a save of this worktree value would do for the agent, read only: nothing is written (BAC-927). */
+    checkWorktree: (id: string, value: string) => ipcRenderer.invoke('agent:worktree-check', id, value),
+    /** The folders of a project's .worktrees, with their kind, branch and the agents in each (BAC-927). */
+    worktreeFolders: (projectPath: string) => ipcRenderer.invoke('agent:worktree-folders', projectPath),
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: string; localModel?: string } }) =>
       ipcRenderer.invoke('agent:start', params),
     get: (id: string) =>
@@ -985,9 +990,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Custom MCP server config
   mcp: {
+    // Each env value comes back masked; the mask sent back keeps the saved value (mcp-config-handlers.ts).
     list: (params: { provider: string }) =>
       ipcRenderer.invoke('mcp:list', params),
-    update: (params: { provider: string; name: string; command: string; args: string[]; env: Record<string, string> }) =>
+    update: (params: { provider: string; name: string; command: string; args: string[]; env: Record<string, string>; renamedFrom?: string }) =>
       ipcRenderer.invoke('mcp:update', params),
     delete: (params: { provider: string; name: string }) =>
       ipcRenderer.invoke('mcp:delete', params),
@@ -1250,7 +1256,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // pairs that may be traced, and the external reader's token (shown once when rotated).
   traces: {
     settings: () => ipcRenderer.invoke('traces:settings'),
-    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
     pairs: () => ipcRenderer.invoke('traces:pairs'),
     addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
     removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),

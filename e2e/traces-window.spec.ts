@@ -125,7 +125,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'] },
     // An address the user emptied (since 2.1.0, settings that never named one take the default trace address): the
     // view's empty-address state, then an address typed (5).
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
   }, null, 2));
 
   const port = apiPort(31942);

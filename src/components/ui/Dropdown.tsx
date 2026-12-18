@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import type { ReactNode } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { filterOptions, initialIndex, stepIndex } from './dropdown-logic';
+import { FloatingPanel } from './FloatingPanel';
 
 export interface DropdownOption<T extends string = string> {
   value: T;
@@ -30,6 +31,9 @@ export interface DropdownOption<T extends string = string> {
  * row is scrolled into view. `searchable` adds a filter field for lists too long
  * to scan - the model catalogue runs to fifty entries and the project list grows
  * without bound.
+ *
+ * The panel opens over the page (FloatingPanel): it never makes the page, the
+ * card or the dialog behind it taller.
  */
 export function Dropdown<T extends string = string>({
   value,
@@ -68,9 +72,10 @@ export function Dropdown<T extends string = string>({
   title?: string;
   /** 32px (default) or the 26px row used in dense tables, e.g. a team's member grid. */
   size?: 'sm' | 'md';
-  /** Which way the panel opens. `up` for a control near the bottom of the
-   *  window, where a downward panel would open off-screen: the Chat composer
-   *  sits on the last row of the page. */
+  /** Which way the panel opens first. `up` for a control near the bottom of the
+   *  window: the Chat composer sits on the last row of the page. Either way it
+   *  opens on the other side when it does not fit on this one and fits better
+   *  there. */
   drop?: 'down' | 'up';
   /** Drops the box: text and a chevron, gaining a surface only on hover. For a
    *  picker that describes something rather than acting on it, where a full
@@ -91,6 +96,7 @@ export function Dropdown<T extends string = string>({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(-1);
   const ref = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -135,8 +141,11 @@ export function Dropdown<T extends string = string>({
 
   useEffect(() => {
     if (!open) return;
+    // The panel is not inside `ref`: it is drawn at the end of the body.
     const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
+      const t = e.target as Node;
+      if (ref.current?.contains(t) || panelRef.current?.contains(t)) return;
+      close();
     };
     window.addEventListener('mousedown', onDown);
     return () => window.removeEventListener('mousedown', onDown);
@@ -234,18 +243,25 @@ export function Dropdown<T extends string = string>({
       </button>
 
       {open && (
-        <div
-          /* Sized by its content, not by its trigger. `min-w-full` alone made
-             the panel exactly as wide as the control it hangs off, so the model
-             picker in a team's member grid - a 1fr column of a 920px dialog,
-             about 130px - truncated every row to a few characters. The cap
-             keeps a long label from running off the window; rows still
-             truncate, so one degrades gracefully instead of widening the page. */
-          className={`absolute z-[90] w-max min-w-full max-w-[min(24rem,calc(100vw-2rem))] bg-card border border-border ${drop === 'up' ? 'bottom-full mb-1' : 'mt-1'} ${align === 'right' ? 'right-0' : 'left-0'}`}
-          style={panelMinWidth ? { minWidth: panelMinWidth } : undefined}
+        <FloatingPanel
+          anchor={ref}
+          panelRef={panelRef}
+          drop={drop}
+          align={align}
+          minWidth={panelMinWidth}
+          onLeave={close}
+          /* Sized by its content, at least as wide as its trigger (minWidth).
+             Sized by the trigger alone, the model picker in a team's member
+             grid - a 1fr column of a 920px dialog, about 130px - truncated
+             every row to a few characters. The cap keeps a long label from
+             running off the window; rows still truncate, so one degrades
+             gracefully instead of widening the page. A column: when the room
+             on its side is short, the list shrinks and scrolls, the filter and
+             the footer stay. */
+          className="w-max max-w-[min(24rem,calc(100vw-2rem))] flex flex-col bg-card border border-border"
         >
           {searchable && (
-            <div className="flex items-center gap-2 h-8 px-2.5 border-b border-border">
+            <div className="shrink-0 flex items-center gap-2 h-8 px-2.5 border-b border-border">
               <Search className="w-3 h-3 text-muted-foreground shrink-0" />
               <input
                 ref={searchRef}
@@ -258,9 +274,9 @@ export function Dropdown<T extends string = string>({
           )}
 
           {caption && (
-            <p className="h-7 px-3 flex items-center text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{caption}</p>
+            <p className="shrink-0 h-7 px-3 flex items-center text-[10px] uppercase tracking-[0.08em] text-muted-foreground">{caption}</p>
           )}
-          <div ref={listRef} role="listbox" className="max-h-64 overflow-y-auto">
+          <div ref={listRef} role="listbox" className="max-h-64 min-h-0 overflow-y-auto">
             {visible.length === 0 ? (
               <p className="px-3 py-2 text-xs text-muted-foreground">No match for “{query}”.</p>
             ) : visible.map((o, i) => (
@@ -296,9 +312,9 @@ export function Dropdown<T extends string = string>({
           {footer && (
             // As wide as the options, never wider: `w-0 min-w-full` keeps a
             // long note from widening the panel it sits in.
-            <p className="w-0 min-w-full px-3 py-2 border-t border-border text-[11px] leading-snug text-muted-foreground">{footer}</p>
+            <p className="shrink-0 w-0 min-w-full px-3 py-2 border-t border-border text-[11px] leading-snug text-muted-foreground">{footer}</p>
           )}
-        </div>
+        </FloatingPanel>
       )}
     </div>
   );

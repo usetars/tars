@@ -1,9 +1,7 @@
 import { Notification } from 'electron';
 import { safeGitDetached } from '../utils/safe-git';
-import { pathKey } from '../platform/path-compare';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import * as fs from 'fs';
-import * as path from 'path';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
@@ -16,6 +14,7 @@ import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../se
 import { gitRefusal } from './chat-slots';
 import { endBornOf } from './agent-stop';
 import { folderUsers, userInside } from './worktree-users';
+import { markRemoving } from './worktree-removing';
 
 export interface RemovedAgent {
   success: true;
@@ -77,7 +76,10 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   const processes = agent ? await endBornOf(agent) : undefined;
 
   let savedTo: string | undefined;
-  let worktreeKept = agent?.worktreePath ? keptForUsers(agent.worktreePath) : undefined;
+  // A folder the agent took as it was (a clone, another task's worktree) is not Tars's to delete (BAC-927).
+  let worktreeKept = agent?.worktreePath
+    ? (agent.worktreeTaken ? `Tars did not make it (it was taken as it was), so its worktree was kept at ${agent.worktreePath}` : keptForUsers(agent.worktreePath))
+    : undefined;
   if (!worktreeKept && agent?.worktreePath && agent?.branchName && fs.existsSync(agent.worktreePath)) {
     try {
       const saved = await saveUncommittedWork(agent.worktreePath, agent.name || agent.id);
@@ -158,13 +160,6 @@ function keptForUsers(folder: string): string | undefined {
  */
 export const REMOVAL_WAIT_MS = 2_000;
 
-/** The worktrees git is deleting now, by pathKey: a new agent is never handed one (ipc-handlers.ts, makeAgentWorktree). */
-const removing = new Set<string>();
-
-export function worktreeBeingRemoved(folder: string): boolean {
-  return removing.has(pathKey(path.resolve(folder)));
-}
-
 /**
  * `git worktree remove --force`, in a process group of its own (safeGitDetached): a quit of Tars, or a signal to its
  * group, does not stop it halfway, so a worktree is never left half deleted by Tars going. Never rejects: why the
@@ -173,8 +168,7 @@ export function worktreeBeingRemoved(folder: string): boolean {
  * uses the folder, BAC-648): its reason keeps the folder, and git is never started.
  */
 async function removeWorktree(projectPath: string, folder: string, lastLook: () => string | undefined): Promise<{ kept?: string }> {
-  const key = pathKey(path.resolve(folder));
-  removing.add(key);
+  const done = markRemoving(folder);
   try {
     console.log(`Removing worktree at ${folder}`);
     // argv, not a shell string (an apostrophe in the project path once made this fail silently), in the C locale:
@@ -191,7 +185,7 @@ async function removeWorktree(projectPath: string, folder: string, lastLook: () 
     console.warn(`[agent:remove] git worktree remove ${folder}: ${reason}`);
     return fs.existsSync(folder) ? { kept: `git could not remove it (${reason}), so its worktree was kept at ${folder}` } : {};
   } finally {
-    removing.delete(key);
+    done();
   }
 }
 
