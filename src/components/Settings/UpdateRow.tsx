@@ -20,7 +20,7 @@ const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.
  * The Tars version and its update, in one row of General › Updates (frames 5.02 and 5.05 to 5.08 of
  * design/settings-1812/c5-general.pen). The row itself says where the update is, and never opens a window:
  * out (Update to x.y.z), downloading in %, stopped with its reason (Retry), ready (Restart to update).
- * The logic is System's update checker as it was, moved here with the row.
+ * The state sits in the row, right of the label, never under it. The logic is System's update checker as it was.
  */
 export function UpdateRow() {
   const [appVersion, setAppVersion] = useState<string | null>(null);
@@ -96,18 +96,17 @@ export function UpdateRow() {
   // electron-updater's event names no release page (update-checker.ts): its tag's page, v<version>, is the same one.
   const releaseUrl = info?.releaseUrl || (latest ? `${RELEASE_TAG_URL}${latest}` : '');
 
-  let line: { text: string; tone: string } | null = null;
+  // The state, said in the row beside its button (series 2 of the owner's answers: nothing under a label).
+  let line: { text: string; tone: string; title?: string } | null = null;
   let control: ReactNode = null;
   switch (state) {
     case 'checking':
-      line = { text: 'checking', tone: 'text-text-muted' };
       control = <Button size="sm" disabled><RefreshCw className="w-3 h-3" />Check now</Button>;
       break;
     case 'up-to-date':
-      line = { text: `up to date${checkedAt ? ` · checked ${checkedAt}` : ''}`, tone: 'text-text-muted' };
+      line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
       break;
     case 'update-available':
-      line = { text: `${latest} is out`, tone: 'text-status-waiting' };
       control = (
         <div className="flex items-center gap-2">
           {releaseUrl && (
@@ -118,14 +117,13 @@ export function UpdateRow() {
       );
       break;
     case 'downloading':
-      line = { text: `downloading ${latest} · ${percent.toFixed(0)}%`, tone: 'text-text-secondary' };
+      line = { text: `${percent.toFixed(0)}%`, tone: 'font-mono text-text-secondary' };
       break;
     case 'downloaded':
-      line = { text: `${latest} is ready`, tone: 'text-status-running' };
       control = <Button size="sm" variant="primary" onClick={() => window.electronAPI?.updates?.quitAndInstall()}>Restart to update</Button>;
       break;
     case 'error':
-      line = { text: `stopped · ${error || 'the update failed'}`, tone: 'text-status-error' };
+      line = { text: error || 'the update failed', tone: 'text-status-error' };
       control = <Button size="sm" onClick={retry}><RotateCcw className="w-3 h-3" />Retry</Button>;
       break;
   }
@@ -135,19 +133,21 @@ export function UpdateRow() {
   return (
     <SettingsRow
       label={`Tars ${version}`}
-      description={
-        line && (
-          <span data-update-line={state} className={`font-mono text-[10.5px] ${line.tone}`}>
-            {line.text}
-            {state === 'downloading' && (
-              <span className="mt-1 block h-[2px] w-[286px] max-w-full bg-border">
-                <span className="block h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
-              </span>
-            )}
-          </span>
-        )
+      control={
+        <div className="min-w-0 flex items-center justify-end gap-3">
+          {state === 'downloading' && (
+            <span className="block h-[2px] w-[120px] shrink-0 bg-border">
+              <span className="block h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+            </span>
+          )}
+          {line && (
+            <span data-update-line={state} title={line.title ?? line.text} className={`min-w-0 truncate text-[11.5px] ${line.tone}`}>
+              {line.text}
+            </span>
+          )}
+          {control && <div className="shrink-0">{control}</div>}
+        </div>
       }
-      control={control}
     />
   );
 }

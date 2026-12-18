@@ -262,8 +262,18 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * draft model must follow them. `footer` is those rows joined: in a narrow terminal claude cuts a footer between words.
  */
 function claudeDialogFooter(footer: string): boolean {
-  return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer);
+  return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
+    || ACCOUNT_QUESTION_FOOTER.test(footer);
 }
+
+/**
+ * The footer of Claude Code's question which account to continue a conversation on (claude 2.1.352, B2, 2026-12-18),
+ * drawn when a session begun on another account than the one signed in is resumed: "enter to confirm · esc to exit".
+ * Its Esc picks "Exit Claude Code", and the Esc that opens a bracketed paste is one: a message typed there ends the CLI.
+ */
+const ACCOUNT_QUESTION_FOOTER = /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+exit\b/i;
+/** Its title, a row of its own. */
+const ACCOUNT_QUESTION_TITLE = /^\s*This session belongs to another account\s*$/;
 
 /**
  * True when the screen of `pty` ends on a dialog's footer: "Esc to cancel" in
@@ -336,6 +346,17 @@ export function askQuestionOnScreen(pty: IPty | undefined): boolean {
   const footer = joined(rows);
   if (/\btab\s+to\s+amend\b/i.test(footer) || rows.some(row => HELD_PEER_MESSAGE.test(row))) return false;
   return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
+}
+
+/**
+ * True when the screen shows Claude Code's question which account to continue the conversation on: its footer among
+ * the last rows (dialogOnScreen) and its title on a row of its own. Nothing Tars types goes into it, and a task that
+ * waits on it is told why at once rather than after its turn's wait (api-routes/agent-routes.ts runInTerminal).
+ */
+export function accountQuestionOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows || !ACCOUNT_QUESTION_FOOTER.test(joined(rows))) return false;
+  return (screenText(pty) ?? '').split('\n').some((row) => ACCOUNT_QUESTION_TITLE.test(row));
 }
 
 /** The text of the screen as shown now, its visible rows only, or undefined for a terminal with no mirror. */

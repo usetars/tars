@@ -24,7 +24,7 @@ const POINTS = [
   },
   {
     title: 'Off until you turn it on',
-    body: 'Settings, General, Advanced, New interface. Today’s interface stays exactly as it is until then, and comes back the moment you turn it off.',
+    body: 'Settings, General, New interface. Today’s interface stays exactly as it is until then, and comes back the moment you turn it off.',
   },
 ];
 

@@ -194,7 +194,7 @@ export default function FirstRun() {
         <Step
           name="project" n={2} done={!!folder}
           title="Add a project folder"
-          detail={folder ?? 'The folder your agents work in. In a git repository, they work in worktrees of their own.'}
+          detail={folder ?? undefined}
           state={folderWord ? { word: folderWord, tone: known?.error ? 'error' : branch ? 'running' : 'waiting' } : addError ? { word: addError, tone: 'error' } : null}
           action={deployed ? null : <Button size={folder ? 'sm' : undefined} onClick={() => { void addFolder(); }}>{folder ? 'Add another' : 'Add a folder'}</Button>}
         >
@@ -330,7 +330,7 @@ function Line({ line, data, children }: { line: Said; data?: string; children?: 
 }
 
 function Step({ name, n, done, dim, title, detail, state, action, children }: {
-  name: string; n: number; done: boolean; dim?: boolean; title: string; detail: string;
+  name: string; n: number; done: boolean; dim?: boolean; title: string; detail?: string;
   state: { word: string; tone: StatusTone } | null; action: ReactNode; children?: ReactNode;
 }) {
   return (
@@ -340,7 +340,7 @@ function Step({ name, n, done, dim, title, detail, state, action, children }: {
       </span>
       <div className="min-w-0 flex-1 flex flex-col gap-[3px]">
         <p className={`text-[13.5px] ${dim ? 'text-text-muted' : 'text-foreground'}`}>{title}</p>
-        <p className="text-[11.5px] leading-[1.45] text-text-muted break-words">{detail}</p>
+        {detail && <p className="text-[11.5px] leading-[1.45] text-text-muted break-words">{detail}</p>}
         {state && (
           <p className="flex items-center gap-1.5 font-mono text-[11px]">
             <StatusSquare tone={state.tone} />

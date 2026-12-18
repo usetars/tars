@@ -1,22 +1,20 @@
 import { useState, useEffect } from 'react';
-import { Copy } from 'lucide-react';
-import { Button, Dropdown, SegmentedControl } from '@/components/ui';
+import { Dropdown, SegmentedControl } from '@/components/ui';
 import { Toggle } from './Toggle';
 import { SettingsRow } from './SettingsRow';
 import { UpdateRow } from './UpdateRow';
-import { TerminalShellRows } from './TerminalShellRows';
 import { OrphanFolders } from './OrphanFolders';
-import type { ClaudeInfo, AppSettings } from './types';
+import type { AppSettings } from './types';
 import type { DiskSpace } from '@/types/electron';
 import { PRIVACY_POLICY_URL } from './constants';
-import { lastReportLine } from '@/lib/error-report-line';
 import { diskLine } from '@/lib/orphan-folders';
 
 /*
- * Settings › General, the page Settings opens on (frames 5.02 and 5.03 of design/settings-1812/c5-general.pen): what
- * were Preferences, Terminal and System, as the blocks the page stacks (constants.ts, SETTINGS_NAV): Updates, Startup,
- * Appearance, Privacy, This computer, then a closed Advanced. Every control applies at once, and under a label there
- * is a state, never a sentence.
+ * Settings › General, the page Settings opens on (frames 5.02 and 5.16 to 5.18 of design/settings-1812/c5-general.pen):
+ * what were Preferences, Terminal and System, and the two recording switches, as the blocks the page stacks
+ * (constants.ts, SETTINGS_NAV): Updates, Startup, Appearance, Session recording, Privacy, This computer. No Advanced
+ * (the owner's answers, series 2): every control applies at once, one label per row and nothing under it, but for a
+ * consent, word for word.
  */
 
 interface BlockProps {
@@ -43,14 +41,14 @@ export const GeneralUpdates = ({ appSettings, onSaveAppSettings }: BlockProps) =
 
 /** Startup: agents resumed at launch, and whether the computer may sleep while they work. */
 export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) => {
-  // Whether Tars keeps the computer awake right now (#511's keepAwake:state), read as the block opens, after each
-  // change, and every five seconds while it is open, since a turn starting or ending changes it.
+  // Whether the system refused to stay awake (#511's keepAwake:state), read as the block opens, after each change, and
+  // every five seconds while it is open.
   const keepAwakeMode = appSettings.keepAwake ?? 'while-working';
-  const [awake, setAwake] = useState<{ active: boolean; working: number; refused?: true } | null>(null);
+  const [awake, setAwake] = useState<{ refused?: true } | null>(null);
   useEffect(() => {
     let live = true;
     const read = () => window.electronAPI?.keepAwake?.state()
-      .then((s) => { if (live) setAwake({ active: s.active, working: s.working, refused: s.refused }); })
+      .then((s) => { if (live) setAwake({ refused: s.refused }); })
       .catch(() => { /* an older main without the channel: no line */ });
     read();
     const every = setInterval(read, 5_000);
@@ -70,13 +68,11 @@ export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) =
         }
       />
       <SettingsRow
-        label="Keep this computer awake"
+        // Nothing under the label: only a refusal by the system is said, in the row, since the setting then does nothing.
+        label={awake?.refused ? (
+          <>Keep this computer awake <span data-keep-awake-line className="text-status-waiting">· refused by the system</span></>
+        ) : 'Keep this computer awake'}
         wide
-        description={awake && (
-          <span data-keep-awake-line className={`font-mono text-[10.5px] ${awake.refused ? 'text-status-waiting' : awake.active ? 'text-status-running' : 'text-text-muted'}`}>
-            {keepAwakeLine(keepAwakeMode, awake)}
-          </span>
-        )}
         control={
           <SegmentedControl
             ariaLabel="Keep this computer awake"
@@ -96,7 +92,7 @@ export const GeneralStartup = ({ appSettings, onSaveAppSettings }: BlockProps) =
 
 const FONT_SIZES = Array.from({ length: 24 - 8 + 1 }, (_, i) => String(8 + i));
 
-/** Appearance: what were Terminal's font size and theme, said of the agents' sessions. */
+/** Appearance: what were Terminal's font size and theme, said of the agents' sessions, and the new interface. */
 export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps) => (
   <>
     <SettingsRow
@@ -125,6 +121,16 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
         />
       }
     />
+    <SettingsRow
+      label="New interface"
+      control={
+        <Toggle
+          label="New interface"
+          enabled={appSettings.newInterface === true}
+          onChange={() => onSaveAppSettings({ newInterface: appSettings.newInterface !== true })}
+        />
+      }
+    />
   </>
 );
 
@@ -132,114 +138,48 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
  * Privacy: the error reports, off unless turned on, including in a settings file older than the key (main sends
  * nothing while it reads anything but true). Not on a Windows build: settingsSectionOffered drops the block there.
  */
-export const GeneralPrivacy = ({ appSettings, onSaveAppSettings }: BlockProps) => {
-  // When the last report left (#474's errorReports:last), read as the block opens.
-  const [lastReport, setLastReport] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    window.electronAPI?.errorReports?.last()
-      .then((last) => { if (live) setLastReport(lastReportLine(last)); })
-      .catch(() => { /* an older main without the channel: no line */ });
-    return () => { live = false; };
-  }, []);
+export const GeneralPrivacy = ({ appSettings, onSaveAppSettings }: BlockProps) => (
+  <SettingsRow
+    wrap
+    label="Send error reports"
+    description={
+      // The consent of 2.1.0, word for word: everything that leaves is said here, in sight before the switch.
+      <>
+        <span className="block">{"Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message."}</span>
+        {/* True of what the main process sends (PR 221): a path under home as ~/..., one outside it whole. */}
+        <span className="block">File paths keep their names, with your home folder shown as ~.</span>
+        <span className="block">
+          Never your code, prompts, conversations or keys.{' '}
+          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy policy</a>
+        </span>
+      </>
+    }
+    control={
+      <Toggle
+        label="Send error reports"
+        enabled={appSettings.errorReportsEnabled === true}
+        onChange={() => onSaveAppSettings({ errorReportsEnabled: appSettings.errorReportsEnabled !== true })}
+      />
+    }
+  />
+);
 
-  return (
-    <SettingsRow
-      wrap
-      label="Send error reports"
-      description={
-        // The consent of 2.1.0, word for word: everything that leaves is said here, in sight before the switch.
-        <>
-          <span className="block">{"Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message."}</span>
-          {/* True of what the main process sends (PR 221): a path under home as ~/..., one outside it whole. */}
-          <span className="block">File paths keep their names, with your home folder shown as ~.</span>
-          <span className="block">
-            Never your code, prompts, conversations or keys.{' '}
-            <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy policy</a>
-          </span>
-        </>
-      }
-      control={
-        <div className="flex items-center gap-3">
-          {lastReport && <span className="text-[11.5px] text-muted-foreground whitespace-nowrap">{lastReport}</span>}
-          <Toggle
-            label="Send error reports"
-            enabled={appSettings.errorReportsEnabled === true}
-            onChange={() => onSaveAppSettings({ errorReportsEnabled: appSettings.errorReportsEnabled !== true })}
-          />
-        </div>
-      }
-    />
-  );
-};
-
-/** This computer: the free disk space, as System read it. */
+/** This computer: the free disk space, as System read it, and the project copies no agent uses any more. */
 export const GeneralComputer = () => {
   const [disk, setDisk] = useState<DiskSpace | null>(null);
   useEffect(() => { window.electronAPI?.system?.disk().then(setDisk).catch(() => {}); }, []);
   const row = disk ? diskLine(disk) : null;
   return (
-    <SettingsRow
-      label="Free disk space"
-      control={
-        <span className={`font-mono text-[11.5px] ${row?.low ? 'text-status-waiting' : 'text-text-secondary'}`}>
-          {row ? row.value : 'reading'}
-        </span>
-      }
-    />
-  );
-};
-
-/** Advanced, closed until asked for: the preview interface, Windows' shell, the leftover copies, the versions. */
-export const GeneralAdvanced = ({ info, appSettings, onSaveAppSettings }: BlockProps & { info: ClaudeInfo | null }) => {
-  const versions = info ? `Electron ${info.electronVersion} · Node ${info.nodeVersion} · ${info.platform} · ${info.arch}` : null;
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const back = setTimeout(() => setCopied(false), 2_000);
-    return () => clearTimeout(back);
-  }, [copied]);
-  const copyVersions = () => {
-    if (!versions) return;
-    navigator.clipboard?.writeText(versions).then(() => setCopied(true)).catch(() => {});
-  };
-  return (
     <>
       <SettingsRow
-        label="New interface"
+        label="Free disk space"
         control={
-          <Toggle
-            label="New interface"
-            enabled={appSettings.newInterface === true}
-            onChange={() => onSaveAppSettings({ newInterface: appSettings.newInterface !== true })}
-          />
+          <span className={`font-mono text-[11.5px] ${row?.low ? 'text-status-waiting' : 'text-text-secondary'}`}>
+            {row ? row.value : 'reading'}
+          </span>
         }
       />
-      <TerminalShellRows appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />
       <OrphanFolders />
-      {versions && (
-        <SettingsRow
-          label="Version details"
-          description={<span className="font-mono text-[10.5px] text-text-muted">{versions}</span>}
-          control={
-            <Button size="sm" onClick={copyVersions}>
-              <Copy className="w-3 h-3" />
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-          }
-        />
-      )}
     </>
   );
 };
-
-/** What the keep awake row says it does now, under its label. */
-function keepAwakeLine(mode: 'while-working' | 'always' | 'never', state: { active: boolean; working: number; refused?: true }): string {
-  // Wanted, but the system would not hold its sleep off (#511's `refused`): the setting stays as chosen.
-  if (state.refused) return 'the system would not stay awake';
-  if (state.active) {
-    if (mode === 'always') return 'awake while Tars is open';
-    return `awake now · ${state.working} ${state.working === 1 ? 'agent' : 'agents'} working`;
-  }
-  return mode === 'never' ? 'sleeps as usual' : 'sleeps as usual · no agent working';
-}
