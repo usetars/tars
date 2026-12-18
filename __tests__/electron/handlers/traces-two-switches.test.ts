@@ -46,6 +46,16 @@ import { hasPosixModes } from '../../setup/platform-limits';
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
 
+// R11: the consent's file refused to unlink and to truncate, and to nothing else (a spy on fs is refused in ESM).
+const refusal = vi.hoisted(() => ({ file: null as string | null }));
+vi.mock('fs', async (original) => {
+  const fs = await original<typeof import('fs')>();
+  const refuse = (file: unknown) => { if (refusal.file && file === refusal.file) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); };
+  const unlinkSync = ((file: unknown) => { refuse(file); return fs.unlinkSync(file as string); }) as typeof fs.unlinkSync;
+  const truncateSync = ((file: unknown, len?: number) => { refuse(file); return fs.truncateSync(file as string, len); }) as typeof fs.truncateSync;
+  return { ...fs, default: { ...fs, unlinkSync, truncateSync }, unlinkSync, truncateSync };
+});
+
 const handlers = new Map<string, (...args: unknown[]) => unknown>();
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, fn: (...args: unknown[]) => unknown) => { handlers.set(channel, fn); } },
@@ -198,15 +208,15 @@ describe('a consent given before the two switches', () => {
 
   it('R11. a withdrawal written nowhere: the ask is not recorded, and runs again at the next start', () => {
     consentGiven();
-    const consentFile = runtime.TRACES_CONSENT_FILE;
-    const refused = (file: unknown) => { if (file === consentFile) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); };
-    const unlink = fs.unlinkSync;
-    const truncate = fs.truncateSync;
-    vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => { refused(file); unlink(file); });
-    vi.spyOn(fs, 'truncateSync').mockImplementation((file, len) => { refused(file); truncate(file, len); });
+    refusal.file = runtime.TRACES_CONSENT_FILE;
     const getAgent = (id: string) => (id === AGENT ? (agent as AgentStatus) : undefined);
     runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); }, getAgent, emit: () => {} });
-    runtime.askConsentAgainForTwoSwitches();
+    try {
+      runtime.askConsentAgainForTwoSwitches();
+    } finally {
+      refusal.file = null;
+    }
+    expect(fs.readFileSync(runtime.TRACES_CONSENT_FILE, 'utf8'), 'the consent\'s file, as it was').toBe(AT);
     expect(runtime.uploadConsentAt(), 'withdrawn in memory').toBeUndefined();
     expect(fs.existsSync(ASKED()), 'the ask, not recorded').toBe(false);
   });
