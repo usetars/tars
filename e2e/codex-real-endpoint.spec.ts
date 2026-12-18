@@ -285,7 +285,9 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
     const row = page.locator('[data-endpoint="endpoint-c"]');
     await expect(row).toBeVisible({ timeout: 30_000 });
-    const shown = (await row.innerText()).replace(/\s+/g, ' ');
+    // Series 2 (one label per row; QA's port of 18/12): the row says "0 models", and why is that count's title.
+    const why = row.locator('[title^="models not read"]');
+    const shown = `${(await row.innerText()).replace(/\s+/g, ' ')} | ${(await why.count()) ? await why.first().getAttribute('title') : ''}`;
     await stepShot(page, 'endpoint-without-models');
     keep({ models, views: views.map(v => ({ id: v.id, models: v.models, modelsError: v.modelsError })), withoutModels: { refresh: models.c, moved, shown } });
     expect.soft(views.find(v => v.id === 'ep-0a0871')?.models, 'endpoint-a\'s models').toEqual(['model-a']);
@@ -297,9 +299,11 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
     await page.locator(`[data-agent-card="${CLEO}"]`).getByRole('button', { name: 'edit', exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
-    const runsOn = dialog.locator('[data-runs-on="endpoint"]');
+    // Series 2 (#961, #974, frame 2.10; QA's port of 18/12): the model server's model is picked in the Model list, and
+    // why a save would be refused is the one line under it ([data-endpoint-blocked]), "Runs on" and "Model server" gone.
     // Once the form holds the endpoints it asked main for: its line says another thing before that.
-    await expect(runsOn.getByRole('button', { name: 'Model server', exact: true })).toHaveText('endpoint-c', { timeout: 30_000 });
+    const runsOn = dialog.locator('[data-endpoint-blocked]');
+    await expect(runsOn).toContainText('endpoint-c', { timeout: 30_000 });
     const inEdit = (await runsOn.innerText()).replace(/\s+/g, ' ');
     await stepShot(page, 'edit-agent-without-models');
     keep({ withoutModels: { refresh: models.c, moved, shown, inEdit } });

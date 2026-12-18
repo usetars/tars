@@ -7,7 +7,6 @@ import type { ReactElement } from 'react';
 import { compile } from 'tailwindcss';
 import { Input, PasswordInput, Select, Textarea } from '../../src/components/ui/Field';
 import { HermesSection } from '../../src/components/Settings/HermesSection';
-import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
 
 // The Hermes section's Open (Schedules) asks Next's router, which needs no app here (chapter c4, #957).
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
@@ -52,6 +51,10 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  *    shows the address derived from the port as its line, whole, with nothing to click or type in, and "Where
  *    Hermes runs" offers "On another computer" to type one. What the three cases below keep: no read-only field
  *    can read as an editable one there, the address is said whole, and the way to type a URL is in sight.
+ *    Series 2 (the owner's three simple choices of 18 December): "This computer" shows its Port and nothing else,
+ *    no Address row, so case 7's line has no subject left and goes (QA's port of 18/12). What stays: Settings >
+ *    Hermes as a fresh install renders it holds no read-only field at all, so none can read as editable; and the
+ *    way to type an address is in sight, "Another computer" and "Hermes Cloud".
  *
  * The suite has no browser, so the look is resolved from the app's own
  * stylesheet: `src/app/globals.css` compiled by the Tailwind the app builds
@@ -270,29 +273,29 @@ describe('a read-only field reads as read-only', () => {
 
 // ─── Settings > Hermes, Local mode ──────────────────────────────────────────
 
-describe('the Local address row says the address whole, and how to type one', () => {
-  /** Settings > Hermes as a fresh install first renders it: Local mode. */
-  function local(): { markup: string; row: string } {
-    const markup = renderToStaticMarkup(<HermesSection appSettings={DEFAULT_APP_SETTINGS} />);
-    const rows = markup.split('<div data-settings-row').slice(1);
-    const row = rows.find(r => r.includes('>Address</p>'));
-    expect(row, 'an Address row').toBeDefined();
-    return { markup, row: row! };
+describe('Settings > Hermes on this computer holds no read-only field, and says how to type an address', () => {
+  /** Settings > Hermes as a fresh install first renders it: This computer, its Port. */
+  function local(): { markup: string; rows: string[] } {
+    const markup = renderToStaticMarkup(<HermesSection />);
+    return { markup, rows: markup.split('<div data-settings-row').slice(1) };
   }
 
-  it('the line is the address derived from the port, whole (7)', () => {
-    // A row's line is one line (SettingsRow); what case 7 kept from being cut was a sentence, and the line is now an
-    // address of 21 characters, which that line holds whole at any width Settings is drawn at.
-    const hint = /<p data-settings-hint="[^"]*" class="[^"]*">([\s\S]*?)<\/p>/.exec(local().row);
-    expect(hint, 'the row has a line').not.toBeNull();
-    expect(hint![1].replace(/<[^>]+>/g, '')).toBe('http://127.0.0.1:9119');
+  it('shows its Port, a field one types in, and no Address row (series 2)', () => {
+    const { rows } = local();
+    const port = rows.find(r => r.includes('>Port</p>'));
+    expect(port, 'a Port row').toBeDefined();
+    expect(port).toMatch(/<input\b/);
+    expect(port).not.toMatch(/\breadonly\b/i);
+    expect(rows.some(r => r.includes('>Address</p>')), 'an Address row on this computer').toBe(false);
   });
 
-  it('holds no field, so nothing there can read as editable and not be (1, 2, 2b)', () => {
-    expect(local().row).not.toMatch(/<(input|textarea|select)\b/);
+  it('holds no read-only field, so nothing there can read as editable and not be (1, 2, 2b)', () => {
+    expect(local().markup).not.toMatch(/<(input|textarea)\b[^>]*\breadonly\b/i);
   });
 
-  it('offers where to type one: Hermes on another computer (7)', () => {
-    expect(local().markup).toContain('On another computer');
+  it('offers where to type an address: another computer, or Hermes Cloud (7)', () => {
+    const { markup } = local();
+    expect(markup).toContain('Another computer');
+    expect(markup).toContain('Hermes Cloud');
   });
 });

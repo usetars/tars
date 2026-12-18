@@ -28,14 +28,17 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  *    change of mode, after which the token field it asks for may be gone;
  * 4. it goes before one of those: on a failed sign-in, or on its own.
  *
- * Since the settings redesign of 18 December (chapter c4, #957) the notice is a state block, "Token not imported" over
- * "Sign in, or paste it in Advanced.", in the waiting tone; Hermes Desktop's settings are taken by "Use them" (or "Use
- * Hermes Desktop" before anything is set up), the mode by "Where Hermes runs", and the sign-in form shows only once
- * Hermes asks for one: the section here reads a saved gateway that does.
+ * Since the settings redesign of 18 December (chapter c4, #957) the notice is a state block, "Token not imported", in
+ * the waiting tone; the mode is "Where Hermes runs", and the sign-in form shows only once Hermes asks for one.
+ * Series 2 (the owner's of 18 December: no Advanced, one label per row, nothing under it): the block has its title
+ * and nothing under it, and Hermes Desktop's settings are offered once, by "Use Hermes Desktop" in "No Hermes yet",
+ * before anything is set up; "Use them" over a saved gateway is gone. So the section here starts with no gateway
+ * saved, and case 3's "an import run again brings the token" has no way left in the window: a second import cannot
+ * be asked for once the first has set the gateway (QA's port of 18/12). The sign-in form appears once "Check again"
+ * finds a gateway that asks for one.
  */
 
 const TITLE = 'Token not imported';
-const LINE = 'Sign in, or paste it in Advanced.';
 const REMOTE = { mode: 'remote', url: 'http://box.example:9119', authMode: 'token' };
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -54,7 +57,8 @@ async function section(imports: Array<Record<string, unknown>>, signIn: { succes
   g.window = {
     electronAPI: {
       hermes: {
-        getConnection: async () => ({ connection: { mode: 'local', localPort: 9119, authMode: 'token' }, baseUrl: 'http://127.0.0.1:9119', desktopConfigAvailable: true }),
+        // Nothing set up yet (no base URL): "No Hermes yet" offers Hermes Desktop's settings.
+        getConnection: async () => ({ connection: { mode: 'local', localPort: 9119, authMode: 'token' }, baseUrl: '', desktopConfigAvailable: true }),
         // A gateway that answers and asks for a sign-in: the form the notice points to is offered.
         testConnection: async () => ({ baseUrl: 'http://127.0.0.1:9119', status: 401, needsSignIn: true, authProviders: ['basic'] }),
         saveConnection: async () => ({ success: true }),
@@ -70,7 +74,10 @@ async function section(imports: Array<Record<string, unknown>>, signIn: { succes
   const button = (...words: string[]) => (ofType(page!.result, Button) as unknown as El[]).find(b => words.includes(textOf(b.props.children as never)))!;
   return {
     notice: () => (ofType(page!.result, StateBlock) as unknown as El[]).find(el => el.props.title === TITLE) ?? null,
-    importIt: async () => { (button('Use them', 'Use Hermes Desktop').props.onClick as () => Promise<void>)(); await settle(); },
+    importIt: async () => { (button('Use Hermes Desktop').props.onClick as () => Promise<void>)(); await settle(); },
+    /** Whether "No Hermes yet" still offers Hermes Desktop's settings. */
+    importOffered: () => !!button('Use Hermes Desktop'),
+    checkAgain: async () => { (button('Check again').props.onClick as () => Promise<void>)(); await settle(); },
     typeToken: (value: string) => {
       const field = (ofType(page!.result, PasswordInput) as unknown as El[]).find(p => p.props['aria-label'] === 'Hermes session token')!;
       (field.props.onChange as (e: unknown) => void)({ target: { value } });
@@ -96,15 +103,18 @@ describe('the notice that an import left the token behind', () => {
     const notice = s.notice();
     expect(notice).not.toBeNull();
     expect(notice!.props.tone).toBe('waiting');
-    expect(textOf(notice!.props.children as never)).toBe(LINE);
+    // One label, nothing under it (series 2): the block's title says it all.
+    expect(notice!.props.children).toBeUndefined();
   });
 
   it('is not shown for an import that brought its token, or had none (2)', async () => {
-    const s = await section([imported, { success: true, connection: REMOTE, baseUrl: REMOTE.url, tokenNotImported: false }]);
-    await s.importIt();
-    expect(s.notice()).toBeNull();
-    await s.importIt();
-    expect(s.notice()).toBeNull();
+    for (const answer of [imported, { success: true, connection: REMOTE, baseUrl: REMOTE.url, tokenNotImported: false }]) {
+      const s = await section([answer]);
+      await s.importIt();
+      expect(s.notice()).toBeNull();
+      page!.unmount();
+      page = null;
+    }
   });
 
   it('goes once a token is typed (3)', async () => {
@@ -117,12 +127,14 @@ describe('the notice that an import left the token behind', () => {
   it('goes once a sign-in succeeds, and stays after one that fails (3, 4)', async () => {
     const failed = await section([notImported], { success: false, error: 'bad password' });
     await failed.importIt();
+    await failed.checkAgain();
     await failed.signIn();
     expect(failed.notice()).not.toBeNull();
     page!.unmount();
 
     const s = await section([notImported]);
     await s.importIt();
+    await s.checkAgain();
     await s.signIn();
     expect(s.notice()).toBeNull();
   });
@@ -134,11 +146,13 @@ describe('the notice that an import left the token behind', () => {
     expect(s.notice()).toBeNull();
   });
 
-  it('goes when an import run again brings the token (3)', async () => {
-    const s = await section([notImported, imported]);
+  // Series 2: "an import run again brings the token" (case 3) has no way in the window any more. What stands in its
+  // place: once an import has set the gateway, no second import is offered, so the notice cannot be left over by one.
+  it('offers no second import once one has set the gateway (3, series 2)', async () => {
+    const s = await section([notImported]);
+    expect(s.importOffered()).toBe(true);
     await s.importIt();
     expect(s.notice()).not.toBeNull();
-    await s.importIt();
-    expect(s.notice()).toBeNull();
+    expect(s.importOffered()).toBe(false);
   });
 });

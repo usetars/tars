@@ -49,6 +49,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     it behind Electron's own "Error invoking remote method 'agent:create': Error: ".
  * The answers are git's lines without the "fatal: " and without its progress, as gitRefusal (#399) gives them, in
  * the C locale. The artefact: values.json with each answer.
+ * Series 2 (#974 and the owner's Q4 = A of 18 December; QA's port of 18/12): the window asks git for no worktree any
+ * more, New agent having no worktree switch and New team no member's branch. 7 is read in main's answer to
+ * agent:create alone, and 10, a dialog that had a refusal of git's to show, has none left to show: both window steps go.
  */
 
 type Answer = { success: boolean; error?: string };
@@ -205,42 +208,10 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.createNotGit = await create({ projectPath: plain, name: 'n-plain', skills: [], worktree: { enabled: true, branchName: 'feat/y' } });
     values.createdByRefusals = (await list()).length - fleet;
     values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], worktree: { enabled: true, branchName: 'feat/new' } });
-    // 7. New team lists the member it could not make, with that answer.
-    await page.getByRole('button', { name: '+ Team', exact: true }).click();
-    const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
-    await modal.getByRole('button', { name: 'Start from', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'Checked out' }).first().click();
-    await modal.getByRole('button', { name: 'Project', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'projects/repo' }).first().click();
-    await modal.getByRole('button', { name: 'Deploy 1 agent', exact: true }).click();
-    // Since 2.0.7 (#584) the deploy asks Claude Code first, here the spec's own, signed out (signedOutClaude): deploy
-    // anyway, as a user who signs in later would, and the worktree git cannot make is what answers.
-    await modal.getByRole('button', { name: 'deploy anyway', exact: true }).click({ timeout: 30_000 });
-    // The deploy answers a member it could not make as #584 words it (frame `First run (2.0.7) · states`, its deploy
-    // answers): "Builder could not be made: <git's reason>".
-    const listed = modal.getByText(/^Builder could not be made: /);
-    await expect(listed).toBeVisible({ timeout: 30_000 });
-    values.teamLine = await listed.innerText();
-    // 10. New agent, on the same branch: the dialog says why, and keeps what was chosen.
-    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(modal).toHaveCount(0);
-    await page.getByRole('button', { name: '+ Agent', exact: true }).click();
-    const agentModal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
-    await expect(agentModal).toBeVisible({ timeout: 30_000 });
-    await agentModal.getByLabel('Agent name').fill('n-dialog');
-    await agentModal.getByRole('button', { name: 'Project', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'projects/repo' }).first().click();
-    await agentModal.getByRole('button', { name: 'Options' }).click();
-    await agentModal.getByText('Its own worktree', { exact: true }).locator('xpath=../..').getByRole('switch').click();
-    await agentModal.getByPlaceholder('feat/frontend').fill('main');
-    const fleetBefore = (await list()).length;
-    await agentModal.getByRole('button', { name: 'Create and start', exact: true }).click();
-    const refusal = agentModal.getByRole('alert');
-    await expect(refusal).toBeVisible({ timeout: 30_000 }).catch(() => { /* recorded below, asserted after */ });
-    values.agentLine = (await refusal.count()) ? await refusal.innerText() : null;
-    values.agentDialogOpen = await agentModal.count();
-    values.agentBranchKept = await agentModal.getByPlaceholder('feat/frontend').inputValue().catch(() => null);
-    values.agentMadeByRefusal = (await list()).length - fleetBefore;
+    // 7 and 10 in the window: gone with series 2 (#974, the owner's of 18 December; QA's port of 18/12). New team
+    // sends no member's branch any more (no word of git, no Branch column) and New agent has no worktree switch, so
+    // neither can ask git for a worktree, and neither has a refusal of git's to show. What stays of 7 is main's own
+    // answer to agent:create above, the one way left to ask for an agent's worktree on creation.
     values.saved = saved().map((a) => ({ id: a.id, worktreePath: a.worktreePath ?? null, branchName: a.branchName ?? null }));
     recordValues(values);
 
@@ -270,16 +241,8 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     expect.soft(values.createNotGit, '7, 8. not a git repository').toEqual({ error: expect.stringMatching(/The worktree could not be made: not a git repository/) });
     for (const made of [values.createCheckedOut, values.createNotGit] as Made[]) expect.soft(made.error ?? '').not.toMatch(notGitsReason);
     expect.soft(values.createdByRefusals, '7. a refused create made an agent').toBe(0);
-    expect.soft(values.teamLine, '7, 10. New team lists git\'s reason, right after the member\'s name').toMatch(new RegExp(`^Builder could not be made: The worktree could not be made: ${CHECKED_OUT} `));
-    expect.soft(values.teamLine).not.toMatch(notGitsReason);
     expect(values.createTaken, '7. a branch git takes').toMatchObject({ worktreePath: path.join(repo, '.worktrees', 'feat', 'new') });
     expect(fs.existsSync(path.join(repo, '.worktrees', 'feat', 'new', 'README.md'))).toBe(true);
-    expect(values.agentLine, '10. New agent says why it did not create').toMatch(new RegExp(`^Not created: The worktree could not be made: ${CHECKED_OUT} .+\\. Your choices are still here\\.$`));
-    expect(values.agentLine).not.toMatch(notGitsReason);
-    expect(values.agentLine).not.toMatch(/Error invoking remote method/);
-    expect(values.agentDialogOpen, '10. the dialog stays open').toBe(1);
-    expect(values.agentBranchKept, '10. with the branch chosen').toBe('main');
-    expect(values.agentMadeByRefusal, '10. and no agent made').toBe(0);
   } finally {
     await app.close();
     await removeHome(home);

@@ -107,8 +107,10 @@ for (const newInterface of [true, false]) {
         await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
         await page.getByRole('button', { name: '+ Agent' }).click();
         const modal = page.getByRole('dialog');
-        await expect(modal.locator('[data-provider-state="claude"]')).toHaveText(/signed out/, { timeout: 30_000 });
-        seen.newAgentProvider = await modal.locator('[data-provider-state="claude"]').innerText();
+        // Series 2 (#974; QA's port of 18/12): no provider tiles any more; Claude Code signed out is said under "What it
+        // runs", with its sign in.
+        await expect(modal.locator('[data-claude-signed-out]')).toContainText('Claude Code is signed out', { timeout: 30_000 });
+        seen.newAgentProvider = await modal.locator('[data-claude-signed-out]').innerText();
         await expect(modal.getByText(/· auto/).first()).toBeVisible();
         seen.newAgentOptions = (await modal.getByText(/· auto/).first().innerText()).trim();
         await stepShot(page, `${tag}0-new-agent-signed-out`);
@@ -159,8 +161,9 @@ for (const newInterface of [true, false]) {
       await expect(teamDialog.getByRole('heading', { name: 'New team' })).toBeVisible({ timeout: 30_000 });
       await expect(teamDialog.getByRole('radio', { name: 'One agent' })).toHaveCount(0);
       // 5b. The brief is the orchestrator's first task (PR 584's teams.deploy), not a brief every member gets.
+      // Series 2 (#974, one label and nothing under it; QA's port of 18/12): the caption says it alone, its help line
+      // ("never kept as its role") is gone.
       await expect(teamDialog).toContainText('The orchestrator\'s first task');
-      await expect(teamDialog).toContainText('never kept as its role');
       await expect(teamDialog).not.toContainText('The brief they all get');
       await expect(teamDialog.locator('[data-plain-folder]')).toHaveCount(0);
       await stepShot(page, `${tag}3-new-team`);

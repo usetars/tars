@@ -53,7 +53,10 @@ describe('the Orchestrator row', () => {
     };
     page = mount(() => OrchestratorModeToggle({ isOrchestrator: false, onToggle: () => {}, ...props }));
     await settle();
-    return (elements(page.result) as unknown as El[]).filter(el => el.type === 'p').map(el => textOf(el.props.children as never));
+    // Series 2 (one label and nothing under it, the owner's of 18 December): what the role does is the label's title,
+    // its tooltip, so the row reads as its label then that title (QA's port of 18/12; the sentences are unchanged).
+    return (elements(page.result) as unknown as El[]).filter(el => el.type === 'p')
+      .flatMap(el => [textOf(el.props.children as never), ...(typeof el.props.title === 'string' ? [el.props.title] : [])]);
   };
 
   it("says what the role gives in the frames' words, for the claude binary and for a CLI that keeps its tools", async () => {

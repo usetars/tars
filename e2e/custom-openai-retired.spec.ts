@@ -15,9 +15,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * The real app on a sandbox HOME, twice: a fresh home, and a home where the old setting was filled before 2.1.0
  * with an agent on it. Lead, the project's orchestrator, calls create_agent through the real mcp-orchestrator.
  * Asserted:
- * 1. fresh home: the Custom row, open, shows the model servers ([data-model-servers]) and nothing of the old
- *    provider: no [data-custom-openai-legacy], no "CLAUDE CODE ON ONE ADDRESS";
- * 2. old setting filled: the old block ([data-custom-openai-legacy]) is there, with the address that was saved;
+ * 1. fresh home: the Custom row, open, shows the model servers ([data-model-servers]); the AI providers list has
+ *    no "previous setting" row ([data-provider-row="previous-custom"]), and no page shows the old block
+ *    ([data-previous-setting]);
+ * 2. old setting filled: the list has its "Claude Code on one address · previous setting" row, which opens the old
+ *    block ([data-previous-setting="custom-openai"]), with the address that was saved.
+ *    Since the settings' series 2 (#961, frame 2.24) the old block is on a page of its own, reached by that row:
+ *    the markers [data-custom-openai-legacy] and "CLAUDE CODE ON ONE ADDRESS" are gone from src/, and counting them
+ *    proved nothing any more (QA's port of 18/12, red on the old marker's absence and on a mutant that shows the row).
  * 3. create_agent with provider custom-openai is refused, with the reason that names the model servers;
  * 4. the agent already on custom-openai starts from the window, its CLI pointed at Tars's translator (/custom), as
  *    before.
@@ -77,6 +82,14 @@ async function openCustomRow(page: Page): Promise<boolean> {
   return servers.isVisible();
 }
 
+/** The AI providers list, its rows drawn (frame 2.18), and its "previous setting" row for the old provider. */
+async function openProvidersList(page: Page) {
+  await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('[data-provider-page="list"]')).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('[data-provider-row="custom-openai"]')).toBeVisible({ timeout: 30_000 });
+  return page.locator('[data-provider-row="previous-custom"]');
+}
+
 /** Lead's create_agent, through the real mcp-orchestrator with Lead's own identity. */
 async function createAgentAsLead(app: ElectronApplication, home: string, project: string, port: string, args: Record<string, unknown>) {
   const dist = path.resolve('electron', 'dist');
@@ -130,12 +143,15 @@ test('a fresh home: the Custom row is the model servers, and no new agent goes o
 
     // 1. The row shows the model servers, and nothing of the old provider.
     const rowShown = await openCustomRow(page);
-    const legacy = await page.locator('[data-custom-openai-legacy]').count();
-    const caption = await page.getByText('CLAUDE CODE ON ONE ADDRESS').count();
-    keep({ freshRowShown: rowShown, freshLegacyBlocks: legacy, freshOldCaption: caption });
+    const legacy = await page.locator('[data-previous-setting]').count();
     await stepShot(page, 'custom-row-fresh');
+    const previousRow = await (await openProvidersList(page)).count();
+    const caption = await page.getByText('Claude Code on one address').count();
+    keep({ freshRowShown: rowShown, freshLegacyBlocks: legacy, freshPreviousRow: previousRow, freshOldCaption: caption });
+    await stepShot(page, 'providers-list-fresh');
     expect.soft(legacy, 'the old provider\'s block shows on a fresh home').toBe(0);
-    expect.soft(caption, 'the old provider\'s caption shows on a fresh home').toBe(0);
+    expect.soft(previousRow, 'the list offers the old provider\'s previous setting on a fresh home').toBe(0);
+    expect.soft(caption, 'the old provider\'s name shows on a fresh home').toBe(0);
   } finally {
     await app?.close();
     await sleep(500);
@@ -169,9 +185,14 @@ test('a home with the old setting filled: its block is there, and its agent stil
     expect.soft(launch?.provider, 'it did not start as custom-openai').toBe('custom-openai');
     expect.soft(String(launch?.base ?? ''), 'its CLI is not pointed at the translator').toMatch(/^http:\/\/127\.0\.0\.1:\d+\/custom$/);
 
-    // 2. The old block is there, with the address that was saved.
+    // 2. The old block is there, with the address that was saved: the list's "previous setting" row opens it.
     const rowShown = await openCustomRow(page);
-    const legacy = page.locator('[data-custom-openai-legacy]');
+    const previousRow = await openProvidersList(page);
+    await expect.soft(previousRow, 'the list has no previous setting row for a user who filled it').toHaveCount(1, { timeout: 30_000 });
+    keep({ oldPreviousRowText: (await previousRow.count()) ? (await previousRow.first().innerText()).replace(/\s+/g, ' ').trim() : '' });
+    if (await previousRow.count()) await previousRow.first().click();
+    const legacy = page.locator('[data-previous-setting="custom-openai"]');
+    await expect.soft(legacy, 'the previous setting row does not open the old block').toHaveCount(1, { timeout: 30_000 });
     const shown = (await legacy.count()) ? await legacy.first().innerText() : '';
     const address = (await legacy.count()) ? await legacy.first().locator('input').evaluateAll(els => els.map(e => (e as HTMLInputElement).value)) : [];
     keep({ oldRowShown: rowShown, oldBlockText: shown.slice(0, 400), oldBlockInputs: address });
