@@ -50,7 +50,7 @@ let held = true;
 /** Tars's start (main.ts), before any agent is loaded: the one read of the private file in a run. */
 export function loadLeadsSwitch(): void {
   held = readSwitches()[KEY] !== false;
-  if (!held) console.log('[leads] leads answer their workers\' questions: off, read at the start');
+  if (!held) console.log('[leads] orchestrators answer their workers\' questions: off, read at the start');
 }
 
 export function leadsAnswerWorkers(): boolean {
@@ -66,7 +66,7 @@ export function setLeadsAnswerWorkers(value: unknown): { success: true; on: bool
     return { success: false, on: held, error: `${LEADS_SWITCH_FILE} could not be written: ${err instanceof Error ? err.message : String(err)}` };
   }
   held = value;
-  console.log(`[leads] leads answer their workers' questions: ${value ? 'on' : 'off'}, set from the window`);
+  console.log(`[leads] orchestrators answer their workers' questions: ${value ? 'on' : 'off'}, set from the window`);
   return { success: true, on: value };
 }
 
