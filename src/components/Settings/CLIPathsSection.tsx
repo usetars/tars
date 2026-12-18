@@ -66,6 +66,8 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
       if (!updatedPaths[key] && paths[key]) updatedPaths[key] = paths[key];
     }
     setLocalPaths(updatedPaths);
+    // No Save on the page: what was found is kept at once.
+    onSaveAppSettings({ cliPaths: updatedPaths });
   };
 
   const handlePathChange = (key: BinaryKey, value: string) => {
@@ -89,8 +91,7 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
   return (
     <>
       <SettingsRow
-        label="Auto-detect"
-        description="Looks in the usual places and fills in every path you have left empty."
+        label="Find installed apps"
         control={
           <Button
             size="sm"
@@ -99,7 +100,7 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
             onClick={handleDetectPaths}
             disabled={detecting}
           >
-            {detecting ? 'detecting' : 'detect now'}
+            {detecting ? 'Looking' : 'Find installed apps'}
           </Button>
         }
       />
@@ -124,7 +125,8 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
                 width="control"
                 value={current}
                 onChange={(e) => handlePathChange(key, e.target.value)}
-                placeholder={detected ? 'detected' : 'set path…'}
+                onBlur={() => { if (hasChanges) handleSave(); }}
+                placeholder={detected ? 'found' : 'where it is…'}
               />
             }
           />
@@ -132,28 +134,19 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
       })}
 
       <SettingsRow
-        label="Additional PATH"
-        description="Extra directories agents get on their PATH, separated by colons. /opt/homebrew/bin, /usr/local/bin and ~/.nvm are always included."
+        label="More folders to look in"
         control={
           <Input
             mono
             width="control"
             value={additionalText}
             onChange={(e) => handleAdditionalChange(e.target.value)}
+            onBlur={() => { if (hasChanges) handleSave(); }}
             placeholder="/path/to/directory"
           />
         }
       />
 
-      <SettingsRow
-        label="Save CLI paths"
-        description="Nothing here takes effect until you save."
-        control={
-          <Button variant="primary" size="md" onClick={handleSave} disabled={!hasChanges}>
-            Save
-          </Button>
-        }
-      />
     </>
   );
 };

@@ -72,7 +72,8 @@ import { noteWaitingOn } from '../agent-watch';
 import { lastInterruptAt, pendingBackgroundWork, withSessionTruth } from '../agent-truth';
 import { turnInterruptedAt } from '../task-watch';
 import { noteLaunch, launchSettings, restartForSettings, type RestartOutcome, type RestartWait } from '../../core/agent-restart';
-import { cliAtWork, updateAgent, type AgentUpdate } from '../../core/agent-update';
+import { cliAtWork, updateAgent, type AgentUpdate, type AgentUpdateResult } from '../../core/agent-update';
+import { listWorktreeFolders } from '../../core/agent-worktree';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/agent-role';
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
@@ -1983,7 +1984,7 @@ const MODEL_NAME = /^[a-zA-Z0-9._:\/\[\]-]+$/;
 /** What update_agent changes, as POST /api/agents/:id/update takes it. */
 const UPDATE_FIELDS = [
   'name', 'character', 'provider', 'model', 'localModel', 'effort', 'permissionMode', 'cliPath', 'skills', 'secondaryProjectPath',
-  'endpointId', 'traces',
+  'endpointId', 'traces', 'worktree',
 ] as const;
 const CHARACTERS: readonly AgentCharacter[] = ['robot', 'ninja', 'wizard', 'astronaut', 'knight', 'pirate', 'alien', 'viking'];
 const EFFORTS: readonly AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -2052,7 +2053,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
   }
   if (!UPDATE_FIELDS.some(field => asked[field] !== undefined)) return { status: 400, error: `Nothing to change: name a setting. ${takes}` };
 
-  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath, endpointId, traces } = asked;
+  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath, endpointId, traces, worktree } = asked;
   const update: Omit<AgentUpdate, 'id'> = {};
   if (name !== undefined) {
     if (typeof name !== 'string' || !name.trim()) return { status: 400, error: 'An agent\'s name is a string with at least one character in it.' };
@@ -2125,6 +2126,17 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
     update.traces = traces;
   }
+  // Its own worktree (BAC-927), in its project's .worktrees only: the folder, and what is in it, are updateAgent's
+  // to check (core/agent-worktree.ts), for the window as for this route.
+  if (worktree !== undefined) {
+    const w = worktree as Record<string, unknown> | null;
+    const shape = 'worktree is { enabled: false } to take it away, or { enabled: true, branchName: "<folder under .worktrees, or a new branch>", create?: true }.';
+    if (!w || typeof w !== 'object' || Array.isArray(w) || typeof w.enabled !== 'boolean') return { status: 400, error: shape };
+    if (Object.keys(w).some(k => !['enabled', 'branchName', 'create'].includes(k))) return { status: 400, error: shape };
+    if (w.create !== undefined && typeof w.create !== 'boolean') return { status: 400, error: shape };
+    if (w.enabled && (typeof w.branchName !== 'string' || !w.branchName.trim())) return { status: 400, error: shape };
+    update.worktree = w.enabled ? { enabled: true, branchName: (w.branchName as string).trim(), ...(w.create ? { create: true } : {}) } : { enabled: false, branchName: '' };
+  }
   // A new provider: the CLI path named the old CLI. Its model, when none is given, is updateAgent's to decide, for the
   // window as for this route: kept where the new CLI runs it or it is the endpoint's, else dropped (modelAfterMove).
   if (update.provider !== undefined && update.provider !== agent.provider) {
@@ -2174,6 +2186,14 @@ const WAIT_TEXT: Record<RestartWait, string> = {
  * since Tars opened (utils/resume-session.ts), never after a move to another
  * binary.
  */
+/** What became of an agent's worktree, in words, for update_agent's answer. */
+function worktreeSaid(worktree: NonNullable<Extract<AgentUpdateResult, { success: true }>['worktree']>, agent: AgentStatus): string {
+  const after = `Its next start runs in ${agent.worktreePath ?? agent.projectPath}, on a new conversation.`;
+  if (worktree.outcome === 'removed') return `It has no worktree any more: it works in its project's folder. Nothing was deleted. ${after}`;
+  if (worktree.outcome === 'existing') return `Took the folder ${worktree.worktreePath}, which exists, as it is (on ${worktree.branchName}): nothing was made or written in it. ${after}`;
+  return `Made a new git worktree at ${worktree.worktreePath}, on the branch ${worktree.branchName}. ${after}`;
+}
+
 function whenItApplies(
   agent: AgentStatus,
   how: { cliWasUp: boolean; newCli: boolean; newBinary: boolean; changed: string[]; changedAtLaunch: string[]; restart?: RestartOutcome },
@@ -2723,19 +2743,41 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const binaryBefore = getProvider(agent.provider).binaryName;
       const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
       if (!result.success) {
-        sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' ? 409 : 400);
+        sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' || result.code === 'worktree_busy' ? 409 : 400);
         return;
       }
       const newCli = result.changed.includes('provider') || result.changed.includes('cliPath');
       // A new conversation then, which updateAgent has seen to (newConversationOnNextStart).
       const newBinary = getProvider(result.agent.provider).binaryName !== binaryBefore;
       const { lastCleanOutput, ...updated } = projectAgent(result.agent);
+      const applies = whenItApplies(result.agent, { cliWasUp, newCli, newBinary, changed: result.changed, changedAtLaunch: result.changedAtLaunch, restart: result.restart });
       sendJson({
         agent: { ...updated, ...(readsAnswersOf(result.agent, req, result.agent.requestedBy?.agentId) && lastCleanOutput !== undefined ? { lastCleanOutput } : {}) },
         changed: result.changed,
-        ...whenItApplies(result.agent, { cliWasUp, newCli, newBinary, changed: result.changed, changedAtLaunch: result.changedAtLaunch, restart: result.restart }),
+        ...applies,
+        // A new folder: no CLI ran in its terminal (refused otherwise), so all of it applies at its next start, which
+        // runs there on a new conversation (updateAgent).
+        ...(result.worktree ? { worktree: result.worktree, applies: 'next-start', session: 'new', text: worktreeSaid(result.worktree, result.agent) } : {}),
       });
     });
+  });
+
+  // GET /api/agents/:id/worktree-folders: the folders of the agent's project's .worktrees, each with its kind
+  // (worktree, clone, folder, link), its branch and the agents in it, as the window's field lists them
+  // (core/agent-worktree.ts, agent:worktree-folders). Read only; its own project's agents only.
+  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, (req, sendJson) => {
+    const driver = resolveDriver(req, sendJson);
+    if (!driver) return;
+    const agent = agents.get(req.params.id);
+    if (!agent) {
+      refuseUnknown(req, sendJson);
+      return;
+    }
+    if (driver.kind === 'agent' && driver.agent.projectPath !== agent.projectPath) {
+      sendJson({ error: `${envelopeValue(agent.name || agent.id)} belongs to another project: an agent reads the worktrees of its own project only.`, code: 'other_project' }, 403);
+      return;
+    }
+    sendJson({ folders: listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
   });
 
   // POST /api/agents/:id/checkpoint, `{ line }`: the line an agent writes
