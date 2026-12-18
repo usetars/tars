@@ -17,7 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. the row is not there for someone who never turned the preview on, as
  *    until 2.0.0;
  * 2. it is there but on, or reads on while today's interface is shown;
- * 3. it is not the last row of Preferences, as the frame draws it;
+ * 3. it is not the last row of Preferences, as the frame draws it (since chapter c5, #955: the first row of
+ *    General's Advanced fold, frame 5.03 of design/settings-1812/c5-general.pen);
  * 4. today's interface is not the one shown before the switch is touched;
  * 5. turned on, the new shell does not come at once, the row does not read
  *    on, or the choice is not saved.
@@ -52,12 +53,15 @@ test('an install that never chose it: Settings, Preferences offers New interface
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
 
-    // 1 to 4: the row, last and off, under today's interface.
+    // 1 to 4: the row, off, under today's interface. Since the settings redesign of 18 December (chapter c5, #955)
+    // it is the first row of General's Advanced fold, closed until opened, where it was the last row of Preferences.
     const rows = page.locator('[data-settings-row]');
-    await expect(rows.filter({ hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 90_000 });
+    await expect(rows.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 90_000 });
+    const advanced = page.locator('#settings-block-general-advanced');
+    await advanced.getByRole('button', { name: 'Advanced', exact: true }).click();
     const row = rows.filter({ hasText: 'New interface' });
     await expect(row).toHaveCount(1);
-    await expect(rows.last()).toContainText('New interface');
+    await expect(advanced.locator('[data-settings-row]').first()).toContainText('New interface');
     const toggle = row.getByRole('switch', { name: 'New interface' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);

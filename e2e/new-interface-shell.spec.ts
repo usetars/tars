@@ -162,11 +162,15 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // the preview is offered to everyone, off by default (Settings · Preferences).
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+    // Since the settings redesign of 18 December (chapter c5, #955): the first row of General's Advanced fold, closed
+    // until opened, where it was the last row of Preferences.
     const rowsOff = page.locator('[data-settings-row]');
-    await expect(rowsOff.filter({ hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    await expect(rowsOff.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    const advancedOff = page.locator('#settings-block-general-advanced');
+    await advancedOff.getByRole('button', { name: 'Advanced', exact: true }).click();
     const rowOff = rowsOff.filter({ hasText: 'New interface' });
     await expect(rowOff).toHaveCount(1);
-    await expect(rowsOff.last()).toContainText('New interface');
+    await expect(advancedOff.locator('[data-settings-row]').first()).toContainText('New interface');
     await expect(rowOff.getByRole('switch', { name: 'New interface' })).toHaveAttribute('aria-checked', 'false');
     seen.rowWhenOff = await rowOff.count();
     seen.switchWhenOff = await rowOff.getByRole('switch', { name: 'New interface' }).getAttribute('aria-checked');

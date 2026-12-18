@@ -97,11 +97,13 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     const page = await app.firstWindow();
     page.on('pageerror', e => pageErrors.push(String(e)));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${DEV_URL}/settings?section=general-advanced`, { waitUntil: 'domcontentloaded' });
 
-    // The list, and the disk above it.
+    // The list, and the disk above it. Since the settings redesign of 18 December (chapter c5, #955): the list is
+    // "Leftover project copies" in General's Advanced fold, which its link opens, and the disk is the This computer
+    // block above it, "Free disk space".
     const block = page.locator('[data-orphan-folders]');
-    await expect(block).toContainText('Folders no agent owns', { timeout: 90_000 });
+    await expect(block).toContainText('Leftover project copies', { timeout: 90_000 });
     await expect(block).toContainText('3 folders,', { timeout: 60_000 });
     const rows = block.locator('[data-orphan-row]');
     await expect(rows).toHaveCount(3);
@@ -121,8 +123,9 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     await expect(block).not.toContainText(unread);
     await expect(block).not.toContainText('not a git repository');
     seen.unread = await unreadLine.innerText();
-    const disk = page.locator('[data-settings-row]', { hasText: 'Disk' });
-    await expect(disk).toContainText(/\d+ GB free of \d+ GB on the startup disk\. Tars warns below 30 GB\./);
+    const disk = page.locator('[data-settings-row]', { hasText: 'Free disk space' });
+    await expect(disk).toContainText('Tars warns below 30 GB');
+    await expect(disk).toContainText(/\d+ GB free/);
     seen.disk = (await disk.innerText()).replace(/\s+/g, ' ');
     seen.listHint = (await block.locator('[data-settings-hint]').first().innerText()).replace(/\s+/g, ' ');
     await stepShot(page, '01-list');
@@ -198,7 +201,7 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     await confirm.getByRole('button', { name: 'remove 2 folders', exact: true }).click();
     await expect(block).toContainText('Removed 2 folders:', { timeout: 60_000 });
     await expect(rows).toHaveCount(0);
-    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${DEV_URL}/settings?section=general-advanced`, { waitUntil: 'domcontentloaded' });
     await expect(block.locator('[data-settings-hint]').first()).toHaveText('None in the projects git could read.', { timeout: 90_000 });
     await expect(block).not.toContainText('belongs to a worktree git knows');
     await expect(unreadLine).toHaveText(UNREAD);
@@ -251,7 +254,7 @@ test('a folder that could not be removed says why in its title, never with its p
     const page = await app.firstWindow();
     page.on('pageerror', e => pageErrors.push(String(e)));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`${DEV_URL}/settings?section=general-advanced`, { waitUntil: 'domcontentloaded' });
     const block = page.locator('[data-orphan-folders]');
     const rows = block.locator('[data-orphan-row]');
     await expect(rows).toHaveCount(2, { timeout: 90_000 });

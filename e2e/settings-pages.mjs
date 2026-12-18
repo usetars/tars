@@ -10,9 +10,13 @@
 /** The page each block is on, by the block's id (a `SettingsSection`) and the page's id (a `SettingsPageId`). */
 export const SETTINGS_BLOCK_PAGE = {
   general: 'general',
+  startup: 'general',
   terminal: 'general',
+  privacy: 'general',
   system: 'general',
+  'general-advanced': 'general',
   notifications: 'notifications',
+  'notification-events': 'notifications',
   'ai-providers': 'ai-providers',
   'claude-accounts': 'ai-providers',
   'inference-endpoints': 'ai-providers',

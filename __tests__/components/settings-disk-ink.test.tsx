@@ -20,9 +20,13 @@ vi.mock('react', async (importOriginal) => ({
  * 2. A disk at the floor or over it reads in the waiting ink: a warning for
  *    nothing, on every machine with room to spare.
  * 3. The line names another figure than the free space that was reported.
+ *
+ * Since the settings redesign of 18 December (chapter c5, #955) the line is General's This computer block,
+ * GeneralComputer, its row "Free disk space", its value in the secondary ink when the disk has room (frame 5.02 of
+ * design/settings-1812/c5-general.pen) where System drew it in the muted one.
  */
 
-import { SystemSection } from '../../src/components/Settings/SystemSection';
+import { GeneralComputer } from '../../src/components/Settings/GeneralSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
 
 const g = globalThis as unknown as { window?: unknown };
@@ -32,16 +36,16 @@ afterEach(() => {
   delete g.window;
 });
 
-/** The Disk row's value, as SystemSection draws it once the main process has answered. */
+/** The Free disk space row's value, as GeneralComputer draws it once the main process has answered. */
 async function diskValue(freeGb: number): Promise<{ text: string; inks: string[] }> {
   g.window = {
     electronAPI: {
       system: { disk: async () => ({ freeBytes: freeGb * GB, totalBytes: 460 * GB, floorBytes: 30 * GB }) },
     },
   };
-  const m = mount(() => SystemSection({ info: null, appSettings: {} as never, onSaveAppSettings: () => {} }));
+  const m = mount(() => GeneralComputer());
   await settle();
-  const row = ofType(m.result, SettingsRow).find(r => r.props.label === 'Disk');
+  const row = ofType(m.result, SettingsRow).find(r => r.props.label === 'Free disk space');
   m.unmount();
   expect(row, 'the Disk line is drawn once the main process has answered').toBeDefined();
   const value = row!.props.control as ReactElement<{ className?: string }>;
@@ -53,14 +57,14 @@ describe('the Disk line of Settings, System', () => {
     const value = await diskValue(9);
     expect(value.text).toBe('9 GB free');
     expect(value.inks).toContain('text-status-waiting');
-    expect(value.inks).not.toContain('text-muted-foreground');
+    expect(value.inks).not.toContain('text-text-secondary');
   });
 
-  it('2, 3. reads it in the muted ink at the floor and over it', async () => {
+  it('2, 3. reads it in the secondary ink at the floor and over it', async () => {
     for (const gb of [30, 68, 123]) {
       const value = await diskValue(gb);
       expect(value.text, `${gb} GB`).toBe(`${gb} GB free`);
-      expect(value.inks, `${gb} GB`).toContain('text-muted-foreground');
+      expect(value.inks, `${gb} GB`).toContain('text-text-secondary');
       expect(value.inks, `${gb} GB`).not.toContain('text-status-waiting');
     }
   });

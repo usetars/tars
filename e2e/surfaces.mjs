@@ -96,6 +96,8 @@ const SETTINGS_PAGE_SURFACES = [
 const SETTINGS_BLOCK_SURFACES = [
   ['terminal', 'terminal', 'general'],
   ['system', 'system', 'general'],
+  // Chapter c5 (#955): General's rare settings, in a fold closed until its link opens it.
+  ['general-advanced', 'general-advanced', 'general'],
   ['claude-accounts', 'claude-accounts', 'ai-providers'],
   ['inference-endpoints', 'inference-endpoints', 'ai-providers'],
   ['cli-paths', 'cli', 'ai-providers'],
@@ -268,12 +270,14 @@ export const VOLATILE = {
   // The About block is on the General page (SETTINGS_NAV): any picture of the page can show it.
   'tars-version': {
     surfaces: settingsPageSurfaces('general'),
-    selector: 'text=/^Version \\d+\\.\\d+\\.\\d+/',
+    // General's Updates row since chapter c5 (#955): `Tars <version>`.
+    selector: 'text=/^Tars \\d+\\.\\d+\\.\\d+$/',
     why: "Tars's own version, which changes at every release and is read from package.json",
   },
   'electron-node-versions': {
     surfaces: settingsPageSurfaces('general'),
-    selector: 'text=/^\\d+\\.\\d+\\.\\d+ · Node /',
+    // Advanced's Version details since chapter c5 (#955): `Electron <version> · Node <version> · <platform> · <arch>`.
+    selector: 'text=/^Electron \\d+\\.\\d+\\.\\d+ · Node /',
     why: 'the Electron and Node versions of the machine recording, which move with every dependency bump',
   },
   'disk-space': {
@@ -282,7 +286,8 @@ export const VOLATILE = {
     // numbers do not move: masking the "N GB free" text itself gave a box one
     // digit wider or narrower when the disk crossed 10 or 100 GB free, about
     // 100 pixels (QA's gate of #336).
-    selector: '[data-settings-row]:has([data-settings-label]:text-is("Disk")) [data-settings-hint], [data-settings-row]:has([data-settings-label]:text-is("Disk")) > div:nth-child(2)',
+    // Since chapter c5 (#955) the row is This computer's "Free disk space", its figure in its control column alone.
+    selector: '[data-settings-row]:has([data-settings-label]:text-is("Free disk space")) > div:nth-child(2)',
     why: 'the free and total space of the disk the run is on, which moves with everything written to it',
   },
   'cli-versions': {

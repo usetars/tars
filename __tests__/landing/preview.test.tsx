@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { PreviewSection } from '../../landing/src/components/PreviewSection';
-import { DEFAULT_APP_SETTINGS, SECTIONS } from '../../src/components/Settings/constants';
+import { DEFAULT_APP_SETTINGS, SETTINGS_PAGES } from '../../src/components/Settings/constants';
 
 /**
  * The landing's section on the preview of 2.0.0 (landing/src/components/
@@ -16,7 +16,8 @@ import { DEFAULT_APP_SETTINGS, SECTIONS } from '../../src/components/Settings/co
  *    while the app's default is off (src/components/Settings/constants.ts);
  * 3. it names a switch the app does not have, or puts it somewhere else: the
  *    row's label in GeneralSection.tsx, in the section Settings lists as
- *    Preferences;
+ *    Preferences; since the settings redesign of 18 December (chapter c5, #955), in GeneralAdvanced, the block
+ *    the General page draws as Advanced (src/app/settings/page.tsx): "Settings, General, Advanced, New interface.";
  * 4. the home page does not show it, shows it twice, or elsewhere than
  *    between What it does and How it works, where the frame has it.
  *
@@ -96,10 +97,15 @@ describe('the landing\'s preview of 2.0.0', () => {
     expect(new Set(labels).size, 'the row and its switch say the same').toBe(1);
     const label = labels[0];
     expect(label).toBe('New interface');
-    // The page GeneralSection draws, as Settings lists it: Preferences, under General.
-    const page = SECTIONS.find(s => s.id === 'general')?.label;
-    expect(page).toBe('Preferences');
-    expect(shown).toContain(`Settings, ${page}, ${label}.`);
+    // The block the row is in: the component that holds it, the block id the settings page draws it for, and that
+    // block's page and title, as Settings lists them: General, then Advanced.
+    const component = general.slice(0, at).match(/export const (\w+) = [^\n]*$(?![\s\S]*export const )/m)?.[1];
+    expect(component).toBe('GeneralAdvanced');
+    const drawn = read('src/app/settings/page.tsx').match(new RegExp(`case '([\\w-]+)':\\s*return <${component}\\b`))?.[1];
+    const page = SETTINGS_PAGES.find(p => p.blocks.some(b => b.id === drawn));
+    const block = page?.blocks.find(b => b.id === drawn);
+    expect([page?.label, block?.title]).toEqual(['General', 'Advanced']);
+    expect(shown).toContain(`Settings, ${page!.label}, ${block!.title}, ${label}.`);
   });
 
   it('shows the picture its frame names, from the app, between its head and its points (6)', () => {
