@@ -6,7 +6,7 @@ import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Settings > Extensions > Custom MCP: a server's env never reaches the window in clear (the Audit's M1 on #958, the
+ * Settings > Extensions > Tool servers (Custom MCP before the redesign): a server's env never reaches the window in clear (the Audit's M1 on #958, the
  * evening's rule of 18/12: no secret comes back to the window in clear). mcp:list answered each env value as the CLI's
  * file holds it, and the form put it in a PasswordInput with a "show" button.
  *
@@ -48,14 +48,12 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
     expect(JSON.stringify(listed)).not.toContain(KEY);
     expect(listed).toMatchObject({ servers: [{ name: 'docs', env: { DOCS_API_KEY: MASK } }] });
 
-    // The form: Extensions > Custom MCP, the server opened.
-    const nav = page.getByTestId('settings-nav');
-    for (const label of ['Extensions', 'Custom MCP']) {
-      const item = nav.getByText(label, { exact: true }).first();
-      await item.waitFor({ state: 'visible', timeout: 30_000 });
-      await item.click();
-    }
-    await page.getByRole('button', { name: 'edit', exact: true }).first().click();
+    // The form: Settings > Extensions, its Tool servers block (the redesign's name for Custom MCP), by the page's own
+    // deep link, then the server opened.
+    await page.goto(`${DEV_URL}/settings?section=mcp`, { waitUntil: 'domcontentloaded' });
+    const edit = page.getByRole('button', { name: 'edit', exact: true }).first();
+    await edit.waitFor({ state: 'visible', timeout: 30_000 });
+    await edit.click();
     const valueField = page.getByPlaceholder('value').first();
     await expect(valueField).toBeVisible({ timeout: 15_000 });
     // 3. A value is shown as set; 1. never as the key, behind "show" either.
