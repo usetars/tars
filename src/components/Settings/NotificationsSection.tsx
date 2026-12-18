@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui';
+import { Dropdown } from '@/components/ui';
 import { lastPathPart } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
@@ -10,127 +10,95 @@ interface NotificationsSectionProps {
 }
 
 type SoundKey = 'waiting' | 'complete' | 'stop' | 'error';
+type Flag = 'notifyOnWaiting' | 'notifyOnStop' | 'notifyOnComplete' | 'notifyOnError';
 
-/**
- * The sound picker for one event. It used to render on a second line under the
- * row; it now lives in the row's own control column, left of the toggle, so
- * every row stays 57px whether a sound is set or not.
- */
-function SoundPicker({
-  soundKey,
-  appSettings,
-  onSaveAppSettings,
-}: {
+/** When Tars tells you, in the words a person uses (frame 5.10 of design/settings-1812/c5-general.pen). */
+const EVENTS: { label: string; sound: SoundKey; flag: Flag }[] = [
+  { label: 'An agent asks me something', sound: 'waiting', flag: 'notifyOnWaiting' },
+  { label: 'An agent finishes a reply', sound: 'stop', flag: 'notifyOnStop' },
+  { label: 'A task is done', sound: 'complete', flag: 'notifyOnComplete' },
+  { label: 'An agent stops on an error', sound: 'error', flag: 'notifyOnError' },
+];
+
+const NO_SOUND = 'none';
+const CURRENT = 'current';
+const CHOOSE = 'choose';
+
+/** One event's sound, a menu in its row: no sound, the file chosen, or another file. */
+function SoundMenu({ soundKey, label, appSettings, onSaveAppSettings }: {
   soundKey: SoundKey;
+  label: string;
   appSettings: AppSettings;
   onSaveAppSettings: (updates: Partial<AppSettings>) => void;
 }) {
-  const currentPath = appSettings.notificationSounds?.[soundKey];
-  const fileName = currentPath ? lastPathPart(currentPath) : null;
+  const path = appSettings.notificationSounds?.[soundKey];
+  const fileName = path ? lastPathPart(path) : null;
 
-  const handlePick = async () => {
-    if (!window.electronAPI?.dialog?.openAudio) return;
-    const filePath = await window.electronAPI.dialog.openAudio();
-    if (filePath) {
-      onSaveAppSettings({
-        notificationSounds: {
-          ...appSettings.notificationSounds,
-          [soundKey]: filePath,
-        },
-      });
+  const choose = async (v: string) => {
+    if (v === NO_SOUND) {
+      const sounds = { ...appSettings.notificationSounds };
+      delete sounds[soundKey];
+      onSaveAppSettings({ notificationSounds: sounds });
+      return;
     }
-  };
-
-  const handleClear = () => {
-    const updated = { ...appSettings.notificationSounds };
-    delete updated[soundKey];
-    onSaveAppSettings({ notificationSounds: updated });
+    if (v !== CHOOSE || !window.electronAPI?.dialog?.openAudio) return;
+    const picked = await window.electronAPI.dialog.openAudio();
+    if (picked) onSaveAppSettings({ notificationSounds: { ...appSettings.notificationSounds, [soundKey]: picked } });
   };
 
   return (
-    <div className="flex items-center gap-2 min-w-0">
-      <Button variant="secondary" onClick={handlePick} className="min-w-0 max-w-[200px] font-mono text-xs">
-        <span className="truncate">{fileName ?? 'choose sound'}</span>
-      </Button>
-      {fileName && (
-        <Button variant="ghost" onClick={handleClear} className="font-mono text-xs">
-          clear
-        </Button>
-      )}
-    </div>
+    <Dropdown
+      className="w-[150px]"
+      ariaLabel={`Sound for ${label}`}
+      value={fileName ? CURRENT : NO_SOUND}
+      onChange={choose}
+      options={[
+        { value: NO_SOUND, label: 'No sound' },
+        ...(fileName ? [{ value: CURRENT, label: fileName }] : []),
+        { value: CHOOSE, label: 'Choose a file…', dividerBefore: true },
+      ]}
+    />
   );
 }
 
-export const NotificationsSection = ({ appSettings, onSaveAppSettings }: NotificationsSectionProps) => {
-  // Everything below the master toggle dims together when notifications are off.
-  // The dimming is per-row rather than on a wrapper so the card's own hairlines
-  // still fall between the rows.
-  const dimmed = appSettings.notificationsEnabled ? '' : 'opacity-50 pointer-events-none';
+/** Settings › Notifications, its first block (frame 5.10): the switch for every notification. */
+export const NotificationsSection = ({ appSettings, onSaveAppSettings }: NotificationsSectionProps) => (
+  <SettingsRow
+    label="Show notifications"
+    control={
+      <Toggle
+        label="Show notifications"
+        enabled={appSettings.notificationsEnabled}
+        onChange={() => onSaveAppSettings({ notificationsEnabled: !appSettings.notificationsEnabled })}
+      />
+    }
+  />
+);
 
+/**
+ * Settings › Notifications › Tell me when (frames 5.10 and 5.11): the four moments Tars tells you about, each with
+ * its sound and its own switch, faded while every notification is off.
+ */
+export const NotificationEvents = ({ appSettings, onSaveAppSettings }: NotificationsSectionProps) => {
+  // Per row rather than on a wrapper so the card's own hairlines still fall between the rows.
+  const dimmed = appSettings.notificationsEnabled ? '' : 'opacity-50 pointer-events-none';
   return (
     <>
-      <SettingsRow
-        label="Enable notifications"
-        description="Master toggle for all desktop notifications."
-        secondaryControl={
-          <Toggle
-            enabled={appSettings.notificationsEnabled}
-            onChange={() => onSaveAppSettings({ notificationsEnabled: !appSettings.notificationsEnabled })}
-          />
-        }
-      />
-
-      <SettingsRow
-        className={dimmed}
-        label="Waiting for input"
-        description="A permission dialog appeared, or the agent asked for something. PermissionRequest and Notification hooks."
-        control={<SoundPicker soundKey="waiting" appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />}
-        secondaryControl={
-          <Toggle
-            enabled={appSettings.notifyOnWaiting}
-            onChange={() => onSaveAppSettings({ notifyOnWaiting: !appSettings.notifyOnWaiting })}
-          />
-        }
-      />
-
-      <SettingsRow
-        className={dimmed}
-        label="Response finished"
-        description="Every time an agent finishes responding. Stop hook (noisy if you run a lot of agents)."
-        control={<SoundPicker soundKey="stop" appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />}
-        secondaryControl={
-          <Toggle
-            enabled={appSettings.notifyOnStop}
-            onChange={() => onSaveAppSettings({ notifyOnStop: !appSettings.notifyOnStop })}
-          />
-        }
-      />
-
-      <SettingsRow
-        className={dimmed}
-        label="Task complete"
-        description="An agent explicitly marked a task as done. TaskCompleted hook."
-        control={<SoundPicker soundKey="complete" appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />}
-        secondaryControl={
-          <Toggle
-            enabled={appSettings.notifyOnComplete}
-            onChange={() => onSaveAppSettings({ notifyOnComplete: !appSettings.notifyOnComplete })}
-          />
-        }
-      />
-
-      <SettingsRow
-        className={dimmed}
-        label="Error alerts"
-        description="An agent process crashed or exited non-zero. Fires from the PTY exit handler."
-        control={<SoundPicker soundKey="error" appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />}
-        secondaryControl={
-          <Toggle
-            enabled={appSettings.notifyOnError}
-            onChange={() => onSaveAppSettings({ notifyOnError: !appSettings.notifyOnError })}
-          />
-        }
-      />
+      {EVENTS.map(({ label, sound, flag }) => (
+        <SettingsRow
+          key={flag}
+          className={dimmed}
+          label={label}
+          control={<SoundMenu soundKey={sound} label={label} appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} />}
+          secondaryControl={
+            <Toggle
+              label={label}
+              enabled={appSettings[flag]}
+              onChange={() => onSaveAppSettings({ [flag]: !appSettings[flag] } as Partial<AppSettings>)}
+            />
+          }
+        />
+      ))}
     </>
   );
 };

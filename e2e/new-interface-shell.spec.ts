@@ -106,9 +106,10 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     await expect(page).toHaveURL(/\/chats\/?$/);
     const row = settings.locator('[data-settings-row]', { hasText: 'New interface' });
     const toggle = row.getByRole('switch', { name: 'New interface' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
-    seen.switchHint = (await row.locator('[data-settings-hint]').innerText()).replace(/\s+/g, ' ').trim();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    // Recorded, never awaited: since #955's 93e594f05d the row has no line under its label.
+    seen.switchHint = (await row.locator('[data-settings-hint]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
     await stepShot(page, '03-settings-card');
     await page.keyboard.press('Escape');
@@ -162,11 +163,14 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // the preview is offered to everyone, off by default (Settings · Preferences).
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+    // Since the owner's series 2 of 18 December (#966): the last row of General's Appearance block, where it was the
+    // last row of Preferences.
     const rowsOff = page.locator('[data-settings-row]');
-    await expect(rowsOff.filter({ hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    await expect(rowsOff.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    const appearanceOff = page.locator('#settings-block-terminal');
     const rowOff = rowsOff.filter({ hasText: 'New interface' });
     await expect(rowOff).toHaveCount(1);
-    await expect(rowsOff.last()).toContainText('New interface');
+    await expect(appearanceOff.locator('[data-settings-row]').last()).toContainText('New interface');
     await expect(rowOff.getByRole('switch', { name: 'New interface' })).toHaveAttribute('aria-checked', 'false');
     seen.rowWhenOff = await rowOff.count();
     seen.switchWhenOff = await rowOff.getByRole('switch', { name: 'New interface' }).getAttribute('aria-checked');

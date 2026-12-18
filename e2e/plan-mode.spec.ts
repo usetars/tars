@@ -130,8 +130,11 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     await stepShot(page, '03-new-agent-plan');
 
     // OpenRouter: plan dimmed with its reason, and the choice falls back to manual.
-    await modal.getByRole('button', { name: 'Another provider', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'OpenRouter' }).first().click();
+    // Series 2 (#974; QA's port of 18/12): the provider is picked in "What it runs", where the tiles and "Another
+    // provider" were.
+    const runs = modal.getByRole('button', { name: 'What it runs', exact: true });
+    await runs.click();
+    await page.locator('[role="option"][data-value="openrouter"]').click();
     const dimmed = group.getByRole('radio', { name: 'plan', exact: true });
     await expect(dimmed).toBeDisabled();
     await expect(dimmed).toHaveAttribute('title', 'OpenRouter has no plan mode here: plan would run as manual.');
@@ -140,7 +143,8 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     await stepShot(page, '04-new-agent-openrouter');
 
     // Back on Claude Code: plan again, then create and start.
-    await modal.getByRole('button').filter({ hasText: 'Claude' }).first().click();
+    await runs.click();
+    await page.locator('[role="option"][data-value="claude"]').click();
     await group.getByRole('radio', { name: 'plan', exact: true }).click();
     await expect(group.getByRole('radio', { name: 'plan', exact: true })).toHaveAttribute('aria-checked', 'true');
     // The Agents page starts a new agent only with a task (an empty one is created and left to start by hand).

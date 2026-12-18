@@ -158,7 +158,8 @@ setInterval(() => {}, 1 << 30);
     for (const refused of [unknown, keyless, relative, notExecutable, planless]) expect(refused.isError).toBe(true);
     expect(planless.text).toContain('has no plan mode here: plan would run as manual');
     expect(unknown.text).toContain('Unknown provider "nope". Providers: amp, antigravity, claude, codex,');
-    expect(unknown.text).toContain('custom-openai');
+    // custom-openai is no provider an agent can be made on since #963: the list does not offer it.
+    expect(unknown.text).not.toContain('custom-openai');
     expect(keyless.text).toContain('No API key configured for provider "openrouter"');
     expect(relative.text).toContain('absolute path');
     expect(notExecutable.text).toContain('is not executable');

@@ -1,15 +1,15 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Copy, RotateCw, Send } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import type { StatusTone } from '@/components/ui';
 import { SECRET_MASK, secretIsSet } from '@/lib/secret-settings';
 import { Toggle } from './Toggle';
-import { SettingsCard } from './SettingsCard';
+import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import type { AppSettings } from './types';
-
-const ACTION = 'font-mono lowercase';
 
 /**
  * A Discord user ID as the bot compares it: 17 to 20 digits. Anything else
@@ -36,6 +36,10 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
   const [newMember, setNewMember] = useState('');
   const [memberError, setMemberError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [botName, setBotName] = useState<string | null>(null);
+  // Which test the result answers: the token's check, or a test message (sent).
+  const [sent, setSent] = useState(false);
+  const sentFailed = sent && !!result && !result.success;
 
   // Whether the token is set is all the page knows of it (2.0.4, #466): it is
   // set and cleared through secrets.set, which restarts the bot (#193).
@@ -96,11 +100,11 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     if (!window.electronAPI?.discord?.test) return;
     setTesting(true);
     setResult(null);
+    setSent(false);
     try {
       const r = await window.electronAPI.discord.test();
-      setResult(r.success
-        ? { success: true, message: r.botName ? `Signed in as ${r.botName}.` : 'Signed in.' }
-        : { success: false, message: r.error || 'Discord did not accept the token.' });
+      if (r.success) { setBotName(r.botName ?? null); setResult(null); }
+      else setResult({ success: false, message: r.error || 'Discord did not accept the token.' });
     } catch {
       setResult({ success: false, message: 'The test could not reach the app.' });
     } finally {
@@ -112,6 +116,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     if (!window.electronAPI?.discord?.sendTest) return;
     setTesting(true);
     setResult(null);
+    setSent(true);
     try {
       const r = await window.electronAPI.discord.sendTest();
       setResult(r.success
@@ -124,70 +129,58 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     }
   };
 
+  const on = appSettings.discordEnabled;
+  const failed = result && !result.success ? result.message : null;
+  let tone: StatusTone = 'idle';
+  let line = tokenSet ? 'off' : 'not connected';
+  if (failed) { tone = 'error'; line = 'not working'; }
+  else if (on && !tokenSet) { tone = 'waiting'; line = 'on · the bot token is missing'; }
+  else if (on) { tone = 'running'; line = ['on', botName && `as ${botName}`, channel ? `channel ${channel}` : 'no channel yet'].filter(Boolean).join(' · '); }
+
+  const connect = async () => {
+    onSaveAppSettings({ discordEnabled: true });
+    await testToken();
+  };
+
+  // Frame c4 4.07: the state on top, the invite and the mention switch, who may talk to the agents, the token; one label
+  // per row, nothing under it.
   return (
-    <SettingsCard>
-      <SettingsRow
-        label="Enable Discord"
-        description="Receive notifications and drive agents from Discord."
-        control={
-          <Toggle
-            enabled={!!appSettings.discordEnabled}
-            onChange={() => onSaveAppSettings({ discordEnabled: !appSettings.discordEnabled })}
-          />
-        }
-      />
-
-      <SecretRow
-        field="discordBotToken"
-        label="Bot token"
-        noun="token"
-        set={tokenSet}
-        // The intent is the part a cut line would lose: without it the bot
-        // reads every message as empty. The frame gives it two lines.
-        wrap
-        description="From the Developer Portal: your application, Bot, Reset Token. Turn on the Message Content intent on the same page, or the bot reads every message as empty."
-        placeholder="Paste a token"
-        clearWarning="Clear the bot token? The Discord bot stops now, and starts again once a token is set."
-        onChanged={onSecretChanged}
-      />
-
-      <SettingsRow
-        label="Invite"
-        description={invite
-          ? 'Adds the bot to a server of yours, allowed to see channels and send messages, in channels, threads and direct messages.'
-          : noBotId
-            ? 'This token holds no bot id.'
-            : 'Set the bot token first: the link is made from it.'}
-        control={
-          <Button size="sm" className={ACTION} onClick={copyInvite} disabled={!invite}>
-            {copied ? 'copied' : 'copy invite link'}
+    <>
+      <SectionState
+        tone={tone}
+        actions={on ? (
+          <>
+            <Button size="sm" onClick={sendTest} disabled={!channel || testing} title={channel ? undefined : 'Write to the bot in Discord first: its channel is found then.'}>
+              <Send className="w-3.5 h-3.5" />Send a test message
+            </Button>
+            <Button size="sm" onClick={() => onSaveAppSettings({ discordEnabled: false })}>Disconnect</Button>
+          </>
+        ) : (
+          <Button variant={tokenSet ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokenSet || testing} title={tokenSet ? undefined : 'Set the bot token first.'}>
+            Connect
           </Button>
-        }
-      />
+        )}
+      >
+        {line}
+      </SectionState>
+
+      {failed && (
+        <StateBlock tone="error" title={sentFailed ? 'The test message was not sent' : 'Discord refused the bot token'} actions={<Button size="sm" onClick={sentFailed ? sendTest : testToken} disabled={testing}><RotateCw className="w-3.5 h-3.5" />Try again</Button>} />
+      )}
+      {result?.success && sent && <StateBlock tone="running" title={result.message} />}
 
       <SettingsRow
-        label="Channel"
-        description="Auto-detected when you mention the bot or DM it."
-        control={
-          <Input
-            mono
-            readOnly
-            width="control"
-            value={channel}
-            placeholder="not connected yet"
-          />
-        }
+        label="Add the bot to a server"
+        control={<Button size="sm" onClick={copyInvite} disabled={!invite} title={invite ? undefined : noBotId ? 'No bot in this token.' : 'Set the bot token first.'}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
+      />
+      <SettingsRow
+        label="Answer only when mentioned"
+        control={<Toggle enabled={requireMention} label="Answer only when mentioned" onChange={() => onSaveAppSettings({ discordRequireMention: !requireMention })} />}
       />
 
+      <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
-        label="Allowed members"
-        description={
-          memberError ? (
-            <span className="text-status-error">{memberError}</span>
-          ) : (
-            'Discord user IDs, 17 to 20 digits. An empty list answers nobody; a refused sender is told their ID.'
-          )
-        }
+        label="Add someone"
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -199,62 +192,29 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
               onKeyDown={(e) => { if (e.key === 'Enter') addMember(); }}
               placeholder="123456789012345678"
             />
-            <Button size="sm" className={ACTION} onClick={addMember} disabled={!newMember.trim()}>
-              add
-            </Button>
+            <Button size="sm" onClick={addMember} disabled={!newMember.trim()}>Add</Button>
           </div>
         }
       />
-
-      {/* One row per ID, as Slack lists its own: removing is the way back out. */}
+      {memberError && <StateBlock tone="error" title={memberError} />}
+      {allowed.length === 0 && <SettingsRow label="Nobody yet" />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
           label={<span className="font-mono">{id}</span>}
-          description="Answered"
-          control={
-            <Button
-              size="sm"
-              className={ACTION}
-              onClick={() => onSaveAppSettings({ discordAllowedUserIds: allowed.filter(member => member !== id) })}
-            >
-              remove
-            </Button>
-          }
+          control={<Button size="sm" onClick={() => onSaveAppSettings({ discordAllowedUserIds: allowed.filter(member => member !== id) })}>Remove</Button>}
         />
       ))}
 
-      <SettingsRow
-        label="Require @mention"
-        description="In server channels the bot only answers when mentioned. Direct messages always work."
-        control={
-          <Toggle
-            enabled={requireMention}
-            onChange={() => onSaveAppSettings({ discordRequireMention: !requireMention })}
-          />
-        }
+      <GroupCaption>Your Discord bot</GroupCaption>
+      <SecretRow
+        field="discordBotToken"
+        label="Bot token"
+        noun="token"
+        set={tokenSet}
+        clearWarning="Clear the bot token? Discord stops now, and starts again once a token is set."
+        onChanged={onSecretChanged}
       />
-
-      <SettingsRow
-        label="Test"
-        description={
-          result ? (
-            <span className={result.success ? 'text-status-running' : 'text-status-error'}>{result.message}</span>
-          ) : (
-            'Checks the token, then posts a message to the detected channel.'
-          )
-        }
-        control={
-          <div className="flex items-center gap-2">
-            <Button size="sm" className={ACTION} onClick={testToken} disabled={!tokenSet || testing}>
-              test token
-            </Button>
-            <Button size="sm" className={ACTION} onClick={sendTest} disabled={!channel || !tokenSet || testing}>
-              send test
-            </Button>
-          </div>
-        }
-      />
-    </SettingsCard>
+    </>
   );
 };

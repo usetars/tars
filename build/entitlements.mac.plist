@@ -5,8 +5,9 @@
     <!--
       Referenced by package.json build.mac as both `entitlements` and
       `entitlementsInherit`, on top of `hardenedRuntime: true`. Every key here
-      switches OFF a hardened-runtime protection, so nothing gets added without
-      a reason written down next to it, and a measurement behind it. No double
+      switches OFF a hardened-runtime protection or lets macOS ask the user for
+      a device, so nothing gets added without a reason written down next to it,
+      and a measurement or a reading behind it. No double
       hyphen in a comment: XML forbids it, and codesign refuses the whole file
       (__tests__/scripts/entitlements.test.ts).
 
@@ -29,6 +30,15 @@
     <!-- Required by Electron/V8: the JIT writes then executes generated code
          (MAP_JIT). Without it V8 cannot reserve its code range: measured above. -->
     <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+
+    <!-- Microphone for the CLIs an agent runs in its terminal (Claude Code's
+         voice mode, 18/12): macOS holds Tars responsible for them, and under
+         the hardened runtime refuses audio input without this key, with no
+         prompt ("No audio detected from microphone"). It only lets macOS ask:
+         the user still allows or refuses, once, for Tars. Tars itself never
+         asks at start. The Audit's reading, reports/mic-voice-mode-1812.md. -->
+    <key>com.apple.security.device.audio-input</key>
     <true/>
 
     <!--

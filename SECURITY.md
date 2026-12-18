@@ -1508,7 +1508,9 @@ window. Nothing else: the shared token names nobody, Tars's own pass and a
 Hermes gateway are no agent, a delegated run's token is not the terminal's, and
 another agent, a chat's lead and its runner included, reads its own inbox only.
 A refusal reads the same whatever id it names. The file is
-`~/.tars-private/agent-inbox.json` (0600, closed on Windows): the messages
+`~/.tars-private/agent-inbox.json`, with its journal `agent-inbox.journal.jsonl`
+beside it, each change appended as it happens and folded into the file (0600,
+closed on Windows): the messages
 carry the owner's words and the other agents' work, and agents are not handed
 that folder. 200 messages per agent, 14 days, 64 KB of each message's text.
 
@@ -1993,9 +1995,9 @@ agent reads them, so a credential never goes there (the key has its own path, ab
 install header, and a
 name or value holding CR or LF is refused; the proxy skips a refused name again when it sends.
 
-**The upload** (`services/trace-upload.ts`). Opted-in sessions go to the back-office address the user sets, empty by
-default. Nothing goes until the user turns the one Share traces switch on, in the window (Traces, Upload); since the
-owner's decision of 01/12 the view shows no notice and no previewed session before that.
+**The upload** (`services/trace-upload.ts`). Every session recorded on this computer goes to the back-office address,
+`https://traces.tars.cloud` by default, which the window no longer shows. Nothing goes until the user turns Share
+recordings on, in Settings, General, Session recording, after a confirmation that says where (`src/lib/share-traces-line.ts`).
 - Every string is scrubbed first (`services/trace-scrub.ts`, whose header says what it catches and what it cannot):
   secrets, home paths (anyone's, with the user name in them), e-mail addresses, IP addresses, phone numbers and the
   names Tars knows. Each becomes a typed placeholder numbered within its session (`<SECRET_n>`, `<HOME_n>`,
@@ -2048,7 +2050,8 @@ owner's decision of 01/12 the view shows no notice and no previewed session befo
   session's outcome already sends its head), two tree hashes that name no file, its files and lines counted, and
   their survival. Never a path or a line of the files.
 - The install's token and that secret are in `~/.tars-private/traces-install.json` (0600).
-- Only sessions whose project and agent are opted in at the moment of sending go.
+- Only sessions the trace gate lets through at the moment of sending go: recording still on, the endpoint still
+  approved, no closed model asked for or served, every pair on the owner's list when it is not empty.
 - One action in the window asks the back-office to delete everything the install sent, then forgets the install and
   takes the consent back. Without that, the next pass would register again and send everything back, undoing the
   deletion. Sharing starts again only when the user consents again.

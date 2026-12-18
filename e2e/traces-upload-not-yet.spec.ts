@@ -9,7 +9,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /**
  * Traces, Upload says the notice `not_yet` (#946) as a wait, in the real app: the trace address cannot be reached (a 404
  * here), sharing stays as it is, the sessions stay, and main tries again later. Frame:
- * `Traces · upload · the trace address cannot be reached`, and its light copy.
+ * `Traces · upload · the trace address cannot be reached`, and its light copy. Since the owner's series 2 of 18
+ * December the line is Share recordings', in Settings, General, Session recording (frames c5 5.16 and 5.17).
  *
  * A sandbox with one traced agent, its project and endpoint opted in, sharing on, and an address on loopback that
  * answers 404 to every call.
@@ -53,7 +54,7 @@ test('upload says a trace address that cannot be reached as a wait, in main\'s w
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: 'ep-000001', name: 'E', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', models: ['open-coder-1'] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
   }, null, 2));
 
   const values: Record<string, unknown> = { uploadUrl };
@@ -78,8 +79,10 @@ test('upload says a trace address that cannot be reached as a wait, in main\'s w
     const page: Page = await app.firstWindow();
     listenForErrors(page, errors);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/traces?view=upload`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByLabel('Back-office address'), 'the upload view has read its settings').toBeEnabled({ timeout: 60_000 });
+    // Series 2 of 18 December (#956, #966): no Upload view; Settings, General, Session recording says it, under Share
+    // recordings, on its line (`on · <the uploader's state>`).
+    await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('switch', { name: 'Record sessions', exact: true }), 'the block has read its settings').toBeEnabled({ timeout: 60_000 });
     const call = <T>(name: string, arg?: unknown) => page.evaluate(([n, x]) => (window as unknown as { electronAPI: { traces: Record<string, (v?: unknown) => Promise<unknown>> } }).electronAPI.traces[n as string](x), [name, arg] as const) as Promise<T>;
     expect(await call<{ ok: boolean }>('giveUploadConsent'), 'the consent to upload').toMatchObject({ ok: true });
     await record(app, 'waiting-a', Date.now() - 5 * 60_000);
@@ -88,19 +91,19 @@ test('upload says a trace address that cannot be reached as a wait, in main\'s w
     expect((values.state as { notice?: string }).notice, "main's notice").toBe('not_yet');
 
     // 1 to 3: main's sentence, as a wait, with its next try; sharing still on.
-    const line = page.locator('[data-upload-status]');
-    await expect(line).toContainText('The trace address cannot be reached (', { timeout: 30_000 });
+    const line = page.locator('[data-share-value]');
+    await expect(line).toContainText('on · The trace address cannot be reached (', { timeout: 30_000 });
     values.line = (await line.innerText()).trim();
     expect(values.line).not.toMatch(/offline|failed/i);
     expect(values.line).toMatch(/· next try \d\d:\d\d$/);
-    await expect(line.locator('.text-status-waiting').first()).toBeVisible();
-    await expect(page.getByRole('switch', { name: 'Share traces', exact: true })).toHaveAttribute('aria-checked', 'true');
+    await expect(line).toHaveClass(/text-status-waiting/);
+    await expect(page.getByRole('switch', { name: 'Share recordings', exact: true })).toHaveAttribute('aria-checked', 'true');
     await stepShot(page, '01-not-yet');
 
     // Light, as its copy of the frame draws it.
     await page.evaluate(() => localStorage.setItem('tars-theme', 'light'));
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-upload-status]')).toContainText('The trace address cannot be reached (', { timeout: 60_000 });
+    await expect(page.locator('[data-share-value]')).toContainText('on · The trace address cannot be reached (', { timeout: 60_000 });
     await stepShot(page, '02-light');
 
     values.requests = requests;

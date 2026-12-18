@@ -304,7 +304,7 @@ describe('the Projects view', () => {
     });
     expect(by[projects.named]).toMatchObject({ visibility: 'not_asked', allowed: true, state: 'allowed_by_name', reason: expect.stringContaining('by name') });
     expect(by[projects.priv]).toMatchObject({ visibility: 'private', allowed: false, state: 'private', reason: expect.stringContaining('Allow it by name'), grant: { endpointId: 'ep-1', harnesses: ['codex', 'qwen-code'] } });
-    expect(by[projects.untraced]).toMatchObject({ traced: false, visibility: 'not_asked', allowed: false, state: 'traces_off', reason: expect.stringContaining('Opt it in') });
+    expect(by[projects.untraced]).toMatchObject({ traced: false, visibility: 'not_asked', allowed: false, state: 'traces_off', reason: expect.stringContaining('Turn recording on') });
     expect(by[projects.fresh]).toMatchObject({ visibility: 'public', allowed: false, state: 'no_endpoint', grant: { endpointId: null, harnesses: ['opencode'] } });
     expect(by[projects.off]).toMatchObject({ visibility: 'public', allowed: false, state: 'off' });
     expect(by[projects.ghfail]).toMatchObject({ visibility: 'unknown', allowed: false, state: 'unknown', reason: expect.stringContaining('not signed in') });

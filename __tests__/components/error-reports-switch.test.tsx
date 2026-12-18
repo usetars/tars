@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, ofType, textOf, type Mount } from './hook-runtime';
-import { GeneralSection } from '../../src/components/Settings/GeneralSection';
+import { GeneralPrivacy } from '../../src/components/Settings/GeneralSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
 import { Toggle } from '../../src/components/Settings/Toggle';
 import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
@@ -36,6 +36,8 @@ vi.mock('react', async (importOriginal) => ({
  * Since 2.0.4 (#474) the switch sits beside the last report's line in the row's control, and the
  * description says what a report carries now: the errors Tars meets, caught or not, and the agents'
  * tool errors as a code, a caught error without its message.
+ * Since the settings redesign of 18 December (chapter c5, #955) the row is General's Privacy block, GeneralPrivacy,
+ * its consent the words of 2.1.0.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -47,11 +49,11 @@ afterEach(() => {
   delete g.window;
 });
 
-/** Preferences on these settings, with every save recorded. */
+/** General's Privacy block on these settings, with every save recorded. */
 function preferences(appSettings: AppSettings) {
   g.window = {};
   const saved: Array<Partial<AppSettings>> = [];
-  page = mount(() => GeneralSection({ info: null, appSettings, onSaveAppSettings: (updates) => { saved.push(updates); } }));
+  page = mount(() => GeneralPrivacy({ appSettings, onSaveAppSettings: (updates) => { saved.push(updates); } }));
   const row = () => {
     const found = (ofType(page!.result, SettingsRow) as unknown as El[]).filter(el => el.props.label === 'Send error reports');
     expect(found).toHaveLength(1);

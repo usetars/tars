@@ -24,7 +24,8 @@ import { useFirstRunHold } from './hold';
 type Api = NonNullable<typeof window.electronAPI>;
 type Readiness = Extract<Awaited<ReturnType<NonNullable<Api['project']>['readiness']>>, { success: true }>;
 type Offer = Extract<Awaited<ReturnType<NonNullable<Api['projectSetup']>['offer']>>, { success: true }>;
-type Said = { tone: StatusTone; text: string; step?: SetupStep };
+// `title`: main's words behind a short line (a member not made), in its tooltip.
+type Said = { tone: StatusTone; text: string; step?: SetupStep; title?: string };
 
 /** The list's facts, from main's readiness and offers. */
 function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts {
@@ -132,8 +133,11 @@ export default function FirstRun() {
   const github = known?.is ? githubLine(known.is.gh, known.is.remote, window.electronAPI?.platform ?? '') : null;
   const gitMissing = known?.is ? readinessLines(known.is).filter(l => l.key === 'git') : [];
   const branch = known?.is?.git.repository && known.is.git.hasCommit ? known.is.git.branch : null;
-  const folderWord = folder
-    ? [lastPathPart(folder) || folder, !known ? 'reading the folder' : known.error ?? (branch ? `a git repository on ${branch}` : 'not a git repository')].join(' · ')
+  // The folder's name alone once read (no word of git on screen, the owner's rule of 18/12): its tone says whether it
+  // is ready; a folder main could not read says "not read", main's words in the tooltip.
+  const folderName = folder ? lastPathPart(folder) || folder : null;
+  const folderWord = folderName
+    ? !known ? `${folderName} · reading the folder` : known.error ? `${folderName} · not read` : folderName
     : null;
   const buttons = teamLine(team?.members.length ?? 0);
 
@@ -156,7 +160,7 @@ export default function FirstRun() {
       const outcome = deployOutcome(answer, { brief: words, lead: team.members.find(m => m.role === 'orchestrator')?.name });
       const out: Said[] = setupLines(answer.setup);
       if (answer.success) out.push({ tone: 'running', text: `Deployed ${answer.agentIds.length} agent${answer.agentIds.length === 1 ? '' : 's'}.` });
-      out.push(...outcome.lines.map(text => ({ tone: outcome.tone, text })));
+      out.push(...outcome.lines.map(text => ({ tone: outcome.tone, text, title: outcome.reason })));
       setSaid({ lines: out, deployed: answer.success && answer.agentIds.length > 0, signedOut: outcome.offer === 'signed-out' });
       if (!answer.success) hold(false);
     } catch (err) {
@@ -194,8 +198,8 @@ export default function FirstRun() {
         <Step
           name="project" n={2} done={!!folder}
           title="Add a project folder"
-          detail={folder ?? 'The folder your agents work in. In a git repository, they work in worktrees of their own.'}
-          state={folderWord ? { word: folderWord, tone: known?.error ? 'error' : branch ? 'running' : 'waiting' } : addError ? { word: addError, tone: 'error' } : null}
+          detail={folder ?? undefined}
+          state={folderWord ? { word: folderWord, tone: known?.error ? 'error' : branch ? 'running' : 'waiting', title: known?.error ?? undefined } : addError ? { word: addError, tone: 'error' } : null}
           action={deployed ? null : <Button size={folder ? 'sm' : undefined} onClick={() => { void addFolder(); }}>{folder ? 'Add another' : 'Add a folder'}</Button>}
         >
           {gitMissing.map(lack => <Line key={lack.key} data={`lack-${lack.key}`} line={{ tone: 'waiting', text: lack.text }} />)}
@@ -323,15 +327,15 @@ function Line({ line, data, children }: { line: Said; data?: string; children?: 
   return (
     <div data-setup={data} className="flex items-center gap-2 text-xs">
       <StatusSquare tone={line.tone} />
-      <span className={`min-w-0 flex-1 break-words ${line.tone === 'idle' ? 'text-text-muted' : 'text-foreground'}`}>{line.text}</span>
+      <span title={line.title} className={`min-w-0 flex-1 break-words ${line.tone === 'idle' ? 'text-text-muted' : 'text-foreground'}`}>{line.text}</span>
       {children && <span className="flex shrink-0 items-center gap-1.5">{children}</span>}
     </div>
   );
 }
 
 function Step({ name, n, done, dim, title, detail, state, action, children }: {
-  name: string; n: number; done: boolean; dim?: boolean; title: string; detail: string;
-  state: { word: string; tone: StatusTone } | null; action: ReactNode; children?: ReactNode;
+  name: string; n: number; done: boolean; dim?: boolean; title: string; detail?: string;
+  state: { word: string; tone: StatusTone; title?: string } | null; action: ReactNode; children?: ReactNode;
 }) {
   return (
     <li data-first-run-step={name} className={`flex ${children ? 'items-start' : 'items-center'} gap-3.5 px-4 py-3.5 border border-border bg-secondary`}>
@@ -340,11 +344,11 @@ function Step({ name, n, done, dim, title, detail, state, action, children }: {
       </span>
       <div className="min-w-0 flex-1 flex flex-col gap-[3px]">
         <p className={`text-[13.5px] ${dim ? 'text-text-muted' : 'text-foreground'}`}>{title}</p>
-        <p className="text-[11.5px] leading-[1.45] text-text-muted break-words">{detail}</p>
+        {detail && <p className="text-[11.5px] leading-[1.45] text-text-muted break-words">{detail}</p>}
         {state && (
           <p className="flex items-center gap-1.5 font-mono text-[11px]">
             <StatusSquare tone={state.tone} />
-            <span className={state.tone === 'running' ? 'text-status-running' : state.tone === 'waiting' ? 'text-status-waiting' : state.tone === 'error' ? 'text-danger' : 'text-text-muted'}>{state.word}</span>
+            <span title={state.title} className={state.tone === 'running' ? 'text-status-running' : state.tone === 'waiting' ? 'text-status-waiting' : state.tone === 'error' ? 'text-danger' : 'text-text-muted'}>{state.word}</span>
           </p>
         )}
         {children && <div className="mt-1.5 flex flex-col gap-1.5">{children}</div>}

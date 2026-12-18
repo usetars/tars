@@ -990,9 +990,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Custom MCP server config
   mcp: {
+    // Each env value comes back masked; the mask sent back keeps the saved value (mcp-config-handlers.ts).
     list: (params: { provider: string }) =>
       ipcRenderer.invoke('mcp:list', params),
-    update: (params: { provider: string; name: string; command: string; args: string[]; env: Record<string, string> }) =>
+    update: (params: { provider: string; name: string; command: string; args: string[]; env: Record<string, string>; renamedFrom?: string }) =>
       ipcRenderer.invoke('mcp:update', params),
     delete: (params: { provider: string; name: string }) =>
       ipcRenderer.invoke('mcp:delete', params),
@@ -1255,7 +1256,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // pairs that may be traced, and the external reader's token (shown once when rotated).
   traces: {
     settings: () => ipcRenderer.invoke('traces:settings'),
-    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => ipcRenderer.invoke('traces:setSettings', s),
     pairs: () => ipcRenderer.invoke('traces:pairs'),
     addPair: (pair: { harness: string; models: string; note?: string }) => ipcRenderer.invoke('traces:addPair', pair),
     removePair: (pair: { harness: string; models: string }) => ipcRenderer.invoke('traces:removePair', pair),

@@ -94,7 +94,7 @@ async function load() {
   config.writeHermesConnection({ mode: 'local', localPort: fake.port, authMode: 'token', token: fake.token });
   relay = await import('../../../electron/services/hermes-relay');
   const routing = await import('../../../electron/services/hermes-relay-routing');
-  relay.startHermesRelay({ enabled: () => true, pollMs: 0 });
+  relay.startHermesRelay({ pollMs: 0 });
   routing.startRelayRouting({
     agents, ptyProcesses: ptyProcesses as never, settings: () => ({}) as never, saveAgents: () => {},
     initAgentPty: async () => { throw new Error('no launch in this test'); },

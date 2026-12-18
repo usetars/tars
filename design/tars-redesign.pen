@@ -49205,123 +49205,6 @@
                       ]
                     }
                   ]
-                },
-                {
-                  "type": "frame",
-                  "id": "D1Iai",
-                  "name": "f WORKTREE",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "gap": 6,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "pxkUf",
-                      "name": "l",
-                      "fill": "$text-muted",
-                      "content": "WORKTREE",
-                      "lineHeight": 1.4,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "TFfAg",
-                      "name": "g",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "zrmqO",
-                          "name": "toggle",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "padding": [
-                            0,
-                            2
-                          ],
-                          "justifyContent": "end",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "qAPPM",
-                              "name": "knob",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        },
-                        {
-                          "type": "text",
-                          "id": "n0cAH",
-                          "name": "l",
-                          "fill": "$text-secondary",
-                          "content": "Give this agent its own branch and directory",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 11.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "fbQoC",
-                  "name": "f BRANCH",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "gap": 6,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "s1pxnP",
-                      "name": "l",
-                      "fill": "$text-muted",
-                      "content": "BRANCH",
-                      "lineHeight": 1.4,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "frame",
-                      "id": "QpETc",
-                      "name": "input",
-                      "width": "fill_container",
-                      "height": 32,
-                      "fill": "$surface-raised",
-                      "stroke": "$border",
-                      "strokeWidth": 1,
-                      "gap": 8,
-                      "padding": [
-                        7,
-                        10
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "xcMln",
-                          "name": "v",
-                          "fill": "$text-primary",
-                          "content": "feat/frontend",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 11.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    }
-                  ]
                 }
               ]
             },
@@ -52319,56 +52202,6 @@
                                   ]
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "eDQIQ",
-                              "name": "f BRANCH",
-                              "layout": "vertical",
-                              "gap": 6,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "KoR6B",
-                                  "name": "l",
-                                  "fill": "$text-muted",
-                                  "content": "BRANCH",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "VQPna",
-                                  "name": "input",
-                                  "width": 190,
-                                  "height": 32,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 8,
-                                  "padding": [
-                                    7,
-                                    10
-                                  ],
-                                  "justifyContent": "space_between",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "l6vFDx",
-                                      "name": "v",
-                                      "fill": "$text-primary",
-                                      "content": "main",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                }
-                              ]
                             }
                           ]
                         }
@@ -52679,56 +52512,6 @@
                                       "height": 6,
                                       "stroke": "$text-muted",
                                       "strokeWidth": 1.4
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "y0xKN5",
-                              "name": "f BRANCH",
-                              "layout": "vertical",
-                              "gap": 6,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "T7Tu0W",
-                                  "name": "l",
-                                  "fill": "$text-muted",
-                                  "content": "BRANCH",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "w4oIOh",
-                                  "name": "input",
-                                  "width": 190,
-                                  "height": 32,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 8,
-                                  "padding": [
-                                    7,
-                                    10
-                                  ],
-                                  "justifyContent": "space_between",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "VPSE9",
-                                      "name": "v",
-                                      "fill": "$text-primary",
-                                      "content": "feat/frontend",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
                                     }
                                   ]
                                 }
@@ -53047,56 +52830,6 @@
                                   ]
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "LFl1v",
-                              "name": "f BRANCH",
-                              "layout": "vertical",
-                              "gap": 6,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "fjXfk",
-                                  "name": "l",
-                                  "fill": "$text-muted",
-                                  "content": "BRANCH",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "D7doQf",
-                                  "name": "input",
-                                  "width": 190,
-                                  "height": 32,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 8,
-                                  "padding": [
-                                    7,
-                                    10
-                                  ],
-                                  "justifyContent": "space_between",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "p4evz",
-                                      "name": "v",
-                                      "fill": "$text-primary",
-                                      "content": "feat/backend",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                }
-                              ]
                             }
                           ]
                         }
@@ -53408,56 +53141,6 @@
                                       "height": 6,
                                       "stroke": "$text-muted",
                                       "strokeWidth": 1.4
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "yBipT",
-                              "name": "f BRANCH",
-                              "layout": "vertical",
-                              "gap": 6,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "vYCcm",
-                                  "name": "l",
-                                  "fill": "$text-muted",
-                                  "content": "BRANCH",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "JJgH6",
-                                  "name": "input",
-                                  "width": 190,
-                                  "height": 32,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 8,
-                                  "padding": [
-                                    7,
-                                    10
-                                  ],
-                                  "justifyContent": "space_between",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "K547c",
-                                      "name": "v",
-                                      "fill": "$text-primary",
-                                      "content": "feat/qa",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
                                     }
                                   ]
                                 }
@@ -63761,56 +63444,6 @@
                                       "height": 6,
                                       "stroke": "$text-muted",
                                       "strokeWidth": 1.4
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "cN5BE",
-                              "name": "f BRANCH",
-                              "layout": "vertical",
-                              "gap": 6,
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "ytPDJ",
-                                  "name": "l",
-                                  "fill": "$text-muted",
-                                  "content": "BRANCH",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "Ybp4w",
-                                  "name": "input",
-                                  "width": 170,
-                                  "height": 32,
-                                  "fill": "$surface-raised",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 8,
-                                  "padding": [
-                                    7,
-                                    10
-                                  ],
-                                  "justifyContent": "space_between",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "DA8bK",
-                                      "name": "v",
-                                      "fill": "$text-primary",
-                                      "content": "feat/frontend",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
                                     }
                                   ]
                                 }
@@ -88337,7 +87970,7 @@
                       "id": "E5OLD",
                       "name": "s",
                       "fill": "$text-muted",
-                      "content": "2 skills · medium effort · own worktree · auto",
+                      "content": "2 skills · medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -88548,17 +88181,6 @@
                       "lineHeight": 1.15,
                       "fontFamily": "$font-display",
                       "fontSize": 24,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "nt6n3",
-                      "name": "s",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12.5,
                       "fontWeight": "normal"
                     }
                   ]
@@ -88803,7 +88425,7 @@
                           "id": "zLAxX",
                           "name": "c",
                           "fill": "$text-muted",
-                          "content": "5 of 6 selected · 4 worktrees",
+                          "content": "5 of 6 selected",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 10,
@@ -88836,7 +88458,7 @@
                           "name": "c1",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 104,
+                          "width": "fill_container",
                           "content": "role",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88849,7 +88471,7 @@
                           "name": "c2",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 108,
+                          "width": "fill_container",
                           "content": "provider",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88862,7 +88484,7 @@
                           "name": "c3",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 116,
+                          "width": "fill_container",
                           "content": "model",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88875,19 +88497,8 @@
                           "name": "c4",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 84,
+                          "width": "fill_container",
                           "content": "effort",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 9.5,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "Z9MSG",
-                          "name": "c5",
-                          "fill": "$text-muted",
-                          "content": "branch",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 9.5,
@@ -88935,7 +88546,7 @@
                               "type": "frame",
                               "id": "lCSoT",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89136,7 +88747,7 @@
                               "type": "frame",
                               "id": "NlX4Y",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89177,7 +88788,7 @@
                               "type": "frame",
                               "id": "c1uPK",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89218,7 +88829,7 @@
                               "type": "frame",
                               "id": "fd6T5",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89251,34 +88862,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "KDqNE",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "limol",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "main  (no worktree)",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -89315,7 +88898,7 @@
                               "type": "frame",
                               "id": "S0E07",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89516,7 +89099,7 @@
                               "type": "frame",
                               "id": "Gxs7k",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89557,7 +89140,7 @@
                               "type": "frame",
                               "id": "PHW6y",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89598,7 +89181,7 @@
                               "type": "frame",
                               "id": "No0i9",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89631,34 +89214,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "AKtSY",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "CIKEj",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/frontend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -89695,7 +89250,7 @@
                               "type": "frame",
                               "id": "QtwqH",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89896,7 +89451,7 @@
                               "type": "frame",
                               "id": "X80VJ",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89937,7 +89492,7 @@
                               "type": "frame",
                               "id": "nD9Vr",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89978,7 +89533,7 @@
                               "type": "frame",
                               "id": "tu2FA",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90011,34 +89566,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "V0WKm",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "S92LHy",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/backend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -90075,7 +89602,7 @@
                               "type": "frame",
                               "id": "s51t9",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -90276,7 +89803,7 @@
                               "type": "frame",
                               "id": "X6bx4",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90317,7 +89844,7 @@
                               "type": "frame",
                               "id": "NjPZ6",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90358,7 +89885,7 @@
                               "type": "frame",
                               "id": "siAad",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90391,34 +89918,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "coxwC",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "ff9hI",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/qa",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -90455,7 +89954,7 @@
                               "type": "frame",
                               "id": "UpcDu",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -90656,7 +90155,7 @@
                               "type": "frame",
                               "id": "Ip8u0",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90697,7 +90196,7 @@
                               "type": "frame",
                               "id": "H0TmRB",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90738,7 +90237,7 @@
                               "type": "frame",
                               "id": "U46Azh",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90774,34 +90273,6 @@
                                   "fontWeight": "normal"
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "rLSWO",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "E5PISY",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/audit",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                }
-                              ]
                             }
                           ]
                         },
@@ -90834,7 +90305,7 @@
                               "type": "frame",
                               "id": "gdzmE",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -91036,7 +90507,7 @@
                               "type": "frame",
                               "id": "o6dAZS",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91077,7 +90548,7 @@
                               "type": "frame",
                               "id": "QeS5o",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91118,7 +90589,7 @@
                               "type": "frame",
                               "id": "fFjVA",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91151,34 +90622,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "GoLUV",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "u2ijo",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/database",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -91273,19 +90716,6 @@
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "KoSNE",
-                      "name": "n",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": "fill_container",
-                      "content": "Typed once when the orchestrator first starts, now or later, and never kept as its role. It splits the work among its team; each member keeps its own role. A team with no orchestrator: every member gets it.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -91363,20 +90793,9 @@
                 14,
                 20
               ],
-              "justifyContent": "space_between",
+              "justifyContent": "end",
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "JSWtC",
-                  "name": "n",
-                  "fill": "$text-muted",
-                  "content": "4 worktrees are created under the project, one for each member with a branch. Nothing is pushed.",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 11.5,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "xw6Ez",
@@ -91620,7 +91039,7 @@
                       "id": "fIbNg",
                       "name": "s",
                       "fill": "$text-muted",
-                      "content": "2 skills · medium effort · own worktree · auto",
+                      "content": "2 skills · medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -92164,166 +91583,6 @@
                                   "fontWeight": "normal"
                                 }
                               ]
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "b9ZN7",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "zqVLT",
-                          "name": "t",
-                          "width": 340,
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "QuQWU",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "NRfSg",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "jJgAW",
-                          "name": "tg",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "justifyContent": "end",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "h6fKbA",
-                              "name": "k",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "y9aUV",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "h1nnJt",
-                          "name": "t",
-                          "width": 340,
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "O8Q0I0",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "NdV5g",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "Aqrxl",
-                          "name": "in",
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "mkiTp",
-                              "name": "v",
-                              "fill": "$text-primary",
-                              "content": "feat/usage-timezone",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -107944,166 +107203,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "lfcqP",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "nm8Yh",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "yAzbB",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "XZaAy",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "S8Gsh",
-                          "name": "toggle off",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "M1WjFH",
-                              "name": "knob",
-                              "fill": "$text-muted",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "mP3yi",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "EX2Kr",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "NO2ag",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "z3Ul2u",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "x79UGE",
-                          "name": "input",
-                          "opacity": 0.5,
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "wqPUS",
-                              "name": "v",
-                              "fill": "$text-muted",
-                              "content": "feat/frontend",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "Z0bPGZ",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -108893,166 +107992,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "CJeHh",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Mcc2V",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "KXx7E",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "TrqmD",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "R7wjA8",
-                          "name": "toggle off",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "TO0JI",
-                              "name": "knob",
-                              "fill": "$text-muted",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "dfxRj",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Yg60N",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "xFfYG",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "KdPpC",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "ppK0H",
-                          "name": "input",
-                          "opacity": 0.5,
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "OZhIl",
-                              "name": "v",
-                              "fill": "$text-muted",
-                              "content": "feat/frontend",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "j3hbg",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -109398,7 +108337,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "If you save, Tars-Lead takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
+                      "content": "If you save, Tars-Orchestrator-2 takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
                       "lineHeight": 1.55,
                       "fontFamily": "$font-ui",
                       "fontSize": 14,
@@ -110120,7 +109059,7 @@
                               "fill": "$text-secondary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "If you save, Tars-Lead takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
+                              "content": "If you save, Tars-Orchestrator-2 takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
                               "lineHeight": 1.55,
                               "fontFamily": "$font-ui",
                               "fontSize": 14,
@@ -110309,7 +109248,7 @@
                               "fill": "$text-secondary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "If you create Tars-Lead, it takes the role and Tars-Orchestrator becomes a worker. Tars-Orchestrator restarts once it is free, or takes the change at its next start.",
+                              "content": "If you create Tars-Orchestrator-2, it takes the role and Tars-Orchestrator becomes a worker. Tars-Orchestrator restarts once it is free, or takes the change at its next start.",
                               "lineHeight": 1.55,
                               "fontFamily": "$font-ui",
                               "fontSize": 14,
@@ -111204,166 +110143,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "BrRxY",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "cPbRk",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "s8ntMS",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "mvKKu",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "KgFde",
-                          "name": "toggle off",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "l6wIW",
-                              "name": "knob",
-                              "fill": "$text-muted",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "H70r7",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "ugrLj",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "mpq5I",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "hxV28",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "X9ddsa",
-                          "name": "input",
-                          "opacity": 0.5,
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "Ihi2M",
-                              "name": "v",
-                              "fill": "$text-muted",
-                              "content": "feat/frontend",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "q9bs16",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -112153,166 +110932,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "q67ETK",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "D9zH7w",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "Tdh6o",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "YeO3U",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "SuMTL",
-                          "name": "toggle off",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "e2me0",
-                              "name": "knob",
-                              "fill": "$text-muted",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "AxM82",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "qtbf2",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "zvIW0",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "JJLND",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "m8kQez",
-                          "name": "input",
-                          "opacity": 0.5,
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "Xx6DI",
-                              "name": "v",
-                              "fill": "$text-muted",
-                              "content": "feat/frontend",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "XnXnp",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -112658,7 +111277,7 @@
                       "fill": "$text-secondary",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "If you save, Tars-Lead takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
+                      "content": "If you save, Tars-Orchestrator-2 takes the role and Tars-Orchestrator becomes a worker. Each restarts once it is free, or takes the change at its next start.",
                       "lineHeight": 1.55,
                       "fontFamily": "$font-ui",
                       "fontSize": 14,
@@ -213735,7 +212354,7 @@
                                   "id": "gCZ02",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -214008,7 +212627,7 @@
                                   "id": "OLgO6",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -214304,7 +212923,7 @@
                               "id": "jQmah",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -215133,7 +213752,7 @@
                                   "id": "EnX9D",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "over ACP, from Lead",
+                                  "content": "over ACP, from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -215687,7 +214306,7 @@
                                   "id": "KlL2S",
                                   "name": "v",
                                   "fill": "$text-primary",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
@@ -217193,7 +215812,7 @@
                                   "id": "zfdr3",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "over ACP, from Lead",
+                                  "content": "over ACP, from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -217764,7 +216383,7 @@
                                   "id": "h5Qfd",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -219013,7 +217632,7 @@
                                   "id": "bHupq",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -219286,7 +217905,7 @@
                                   "id": "JvJ28",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -219582,7 +218201,7 @@
                               "id": "v8bhfO",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -220411,7 +219030,7 @@
                                   "id": "RP9f8",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "over ACP, from Lead",
+                                  "content": "over ACP, from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -220965,7 +219584,7 @@
                                   "id": "YndqO",
                                   "name": "v",
                                   "fill": "$text-primary",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
@@ -222471,7 +221090,7 @@
                                   "id": "FOIXf",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "over ACP, from Lead",
+                                  "content": "over ACP, from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -223042,7 +221661,7 @@
                                   "id": "KBFpy",
                                   "name": "s0",
                                   "fill": "$text-muted",
-                                  "content": "from Lead",
+                                  "content": "from Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -224234,7 +222853,7 @@
                               "id": "sd1aP",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -225397,7 +224016,7 @@
                                   "id": "Eyigx",
                                   "name": "v",
                                   "fill": "$text-primary",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
@@ -227058,7 +225677,7 @@
                               "id": "Sa5P7",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -228302,7 +226921,7 @@
                               "id": "NP9IA",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -230429,7 +229048,7 @@
                               "id": "JiJzb",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -231716,7 +230335,7 @@
                               "id": "ZGAxy",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -233010,7 +231629,7 @@
                               "id": "ZbSmg",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -234173,7 +232792,7 @@
                                   "id": "yS0V2",
                                   "name": "v",
                                   "fill": "$text-primary",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
@@ -235834,7 +234453,7 @@
                               "id": "tKjsk",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -237078,7 +235697,7 @@
                               "id": "nEnxw",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -239205,7 +237824,7 @@
                               "id": "jQWX0",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -240492,7 +239111,7 @@
                               "id": "D8I2vl",
                               "name": "v",
                               "fill": "$text-primary",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -316821,7 +315440,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": 176,
-                                  "content": "Its uncommitted work is on the branch wip/lead-release.",
+                                  "content": "Its uncommitted work is on the branch wip/orchestrator-release.",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 11.5,
@@ -319009,7 +317628,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": 176,
-                                  "content": "Its uncommitted work is on the branch wip/lead-release.",
+                                  "content": "Its uncommitted work is on the branch wip/orchestrator-release.",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 11.5,
@@ -327198,166 +325817,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "n5Kc8y",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Vd98W",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "v484D",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "DXiK8",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "TMP5A",
-                          "name": "toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "justifyContent": "end",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "mPcZA",
-                              "name": "knob",
-                              "fill": "$on-accent",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "GYYoi",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "KMGeW",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "DAagG",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "YY9qt",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "lzAZo",
-                          "name": "input",
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "S0Qrw",
-                              "name": "v",
-                              "fill": "$text-primary",
-                              "content": "feat/notes",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "cMXpC",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -327556,7 +326015,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not saved: Failed to create git worktree. Your changes are still here.",
+                  "content": "Not saved",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -328161,166 +326620,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "xOGV9",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "B6crTy",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "T2JQe",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "Ty4bo",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "K4BK6",
-                          "name": "toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "justifyContent": "end",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "R7uj6",
-                              "name": "knob",
-                              "fill": "$on-accent",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "I1Gmy7",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "MPRFf",
-                          "name": "t",
-                          "width": "fill_container",
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "M8236o",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "KRNLN",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "fzvRq",
-                          "name": "input",
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "dcDwR",
-                              "name": "v",
-                              "fill": "$text-primary",
-                              "content": "feat/notes",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "bdBIj",
                       "name": "o Orchestrator",
                       "width": "fill_container",
@@ -328519,7 +326818,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not saved: Failed to create git worktree. Your changes are still here.",
+                  "content": "Not saved",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -328731,7 +327030,7 @@
                       "id": "FyB2I",
                       "name": "s",
                       "fill": "$text-muted",
-                      "content": "2 skills · medium effort · own worktree · auto",
+                      "content": "2 skills · medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -329282,166 +327581,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "Pz7gi",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "JFmMT",
-                          "name": "t",
-                          "width": 340,
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "BcrSO",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "sHCCJ",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "A separate checkout on its own branch, so two agents cannot overwrite each other.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "iFWlV",
-                          "name": "tg",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            1
-                          ],
-                          "justifyContent": "end",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "KIkWD",
-                              "name": "k",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "AFCL6",
-                      "name": "o Branch",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "O9b62",
-                          "name": "t",
-                          "width": 340,
-                          "layout": "vertical",
-                          "gap": 1,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "m6SsEu",
-                              "name": "l",
-                              "fill": "$text-primary",
-                              "content": "Branch",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "dgbLn",
-                              "name": "n",
-                              "fill": "$text-muted",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Created from the current HEAD.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 10,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "YAXdR",
-                          "name": "in",
-                          "width": 236,
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            8
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "C7uxo",
-                              "name": "v",
-                              "fill": "$text-primary",
-                              "content": "main",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "YU1GA",
                       "name": "o Orchestrator mode",
                       "width": "fill_container",
@@ -329639,7 +327778,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not created: The worktree could not be made: 'main' is already checked out at '~/projects/tars'. Your choices are still here.",
+                  "content": "Not created",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -329820,17 +327959,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 24,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "YrA56",
-                      "name": "s",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -329928,7 +328056,7 @@
                       "fill": "$status-error",
                       "textGrowth": "fixed-width",
                       "width": "fill_container",
-                      "content": "Builder: The worktree could not be made: 'main' is already checked out at '~/projects/tars'.",
+                      "content": "Builder not made",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-ui",
                       "fontSize": 12,
@@ -330103,7 +328231,7 @@
                           "id": "q0fslA",
                           "name": "c",
                           "fill": "$text-muted",
-                          "content": "5 of 6 selected · 4 worktrees",
+                          "content": "5 of 6 selected",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 10,
@@ -330136,7 +328264,7 @@
                           "name": "c1",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 104,
+                          "width": "fill_container",
                           "content": "role",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330149,7 +328277,7 @@
                           "name": "c2",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 108,
+                          "width": "fill_container",
                           "content": "provider",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330162,7 +328290,7 @@
                           "name": "c3",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 116,
+                          "width": "fill_container",
                           "content": "model",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330175,19 +328303,8 @@
                           "name": "c4",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 84,
+                          "width": "fill_container",
                           "content": "effort",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 9.5,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "hGTte",
-                          "name": "c5",
-                          "fill": "$text-muted",
-                          "content": "branch",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 9.5,
@@ -330235,7 +328352,7 @@
                               "type": "frame",
                               "id": "ug04N",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -330436,7 +328553,7 @@
                               "type": "frame",
                               "id": "QOWd2",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330477,7 +328594,7 @@
                               "type": "frame",
                               "id": "zpTAq",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330518,7 +328635,7 @@
                               "type": "frame",
                               "id": "NVvTV",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330551,34 +328668,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "u676v2",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "V98JEY",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "main  (no worktree)",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -330615,7 +328704,7 @@
                               "type": "frame",
                               "id": "snGQK",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -330816,7 +328905,7 @@
                               "type": "frame",
                               "id": "V1QCoN",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330857,7 +328946,7 @@
                               "type": "frame",
                               "id": "LfumL",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330898,7 +328987,7 @@
                               "type": "frame",
                               "id": "z4JI9w",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330931,34 +329020,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "eeSpU",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "JS8py",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/frontend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -330995,7 +329056,7 @@
                               "type": "frame",
                               "id": "rI2tv",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331196,7 +329257,7 @@
                               "type": "frame",
                               "id": "E4mHJe",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331237,7 +329298,7 @@
                               "type": "frame",
                               "id": "C3zDE",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331278,7 +329339,7 @@
                               "type": "frame",
                               "id": "Z1Z5S",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331311,34 +329372,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "Ij8oR",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "S9dyS",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/backend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -331375,7 +329408,7 @@
                               "type": "frame",
                               "id": "zEM3T",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331576,7 +329609,7 @@
                               "type": "frame",
                               "id": "d2M8RU",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331617,7 +329650,7 @@
                               "type": "frame",
                               "id": "TSi4H",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331658,7 +329691,7 @@
                               "type": "frame",
                               "id": "fJRlV",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331691,34 +329724,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "g2PT3g",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "GTX8J",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/qa",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -331755,7 +329760,7 @@
                               "type": "frame",
                               "id": "n4c0Ig",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331956,7 +329961,7 @@
                               "type": "frame",
                               "id": "oJQJf",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331997,7 +330002,7 @@
                               "type": "frame",
                               "id": "PMUaN",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332038,7 +330043,7 @@
                               "type": "frame",
                               "id": "E4BIJ7",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332074,34 +330079,6 @@
                                   "fontWeight": "normal"
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "V5jN1g",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "qaNAJ",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/audit",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                }
-                              ]
                             }
                           ]
                         },
@@ -332134,7 +330111,7 @@
                               "type": "frame",
                               "id": "xbdND",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -332336,7 +330313,7 @@
                               "type": "frame",
                               "id": "CFx0l",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332377,7 +330354,7 @@
                               "type": "frame",
                               "id": "WAyei",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332418,7 +330395,7 @@
                               "type": "frame",
                               "id": "lnvbf",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332451,34 +330428,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "jWHLy",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "U2dOI",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/database",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -332573,19 +330522,6 @@
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "TzkoQ",
-                      "name": "n",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": "fill_container",
-                      "content": "Typed once when the orchestrator first starts, now or later, and never kept as its role. It splits the work among its team; each member keeps its own role. A team with no orchestrator: every member gets it.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 10.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -332663,20 +330599,9 @@
                 14,
                 20
               ],
-              "justifyContent": "space_between",
+              "justifyContent": "end",
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "R8lAl",
-                  "name": "n",
-                  "fill": "$text-muted",
-                  "content": "4 worktrees are created under the project, one for each member with a branch. Nothing is pushed.",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 11.5,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "zgSIW",
@@ -332773,7 +330698,7 @@
               "fill": "$text-secondary",
               "textGrowth": "fixed-width",
               "width": 920,
-              "content": "A member git cannot make a worktree for is listed above the form with git's own reason, after its name, as an agent's settings say it: no longer behind the words Electron puts before every error that crosses from the main process. The members made are made; this one is not.",
+              "content": "A member that cannot be made is listed above the form in two words, its name and not made, with no word of git, in New team and in the first run alike. So is a team main refuses before making anything, such as a saved team whose two members share one branch. Main's reason is in the line's tooltip. Every member made is taken back.",
               "lineHeight": 1.45,
               "fontFamily": "$font-ui",
               "fontSize": 12.5,
@@ -498665,7 +496590,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -499611,7 +497536,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": "fill_container",
-                                      "content": "Lead",
+                                      "content": "Orchestrator",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
@@ -502424,7 +500349,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -504518,7 +502443,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -505869,7 +503794,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -507780,7 +505705,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -508726,7 +506651,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": "fill_container",
-                                      "content": "Lead",
+                                      "content": "Orchestrator",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
@@ -511539,7 +509464,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -513633,7 +511558,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -514984,7 +512909,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
-                              "content": "Lead",
+                              "content": "Orchestrator",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
@@ -516586,7 +514511,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -517679,7 +515604,7 @@
                                   "fill": "$text-primary",
                                   "textGrowth": "fixed-width",
                                   "width": "fill_container",
-                                  "content": "Lead",
+                                  "content": "Orchestrator",
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12,
@@ -843797,18 +841722,6 @@
                                   "fontFamily": "$font-ui",
                                   "fontSize": 13.5,
                                   "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "zhMUU",
-                                  "fill": "$text-muted",
-                                  "textGrowth": "fixed-width",
-                                  "width": 420,
-                                  "content": "The folder your agents work in. In a git repository, they work in worktrees of their own.",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 11.5,
-                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -844205,7 +842118,7 @@
                                   "type": "text",
                                   "id": "bPQFW",
                                   "fill": "$status-running",
-                                  "content": "harbor · a git repository on main",
+                                  "content": "harbor",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -844393,185 +842306,6 @@
                   "textGrowth": "fixed-width",
                   "width": 420,
                   "content": "Once the team is deployed the panel goes: the new interface opens the project's chat Main, the classic shell shows the team's terminals.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "CKj3F",
-          "name": "plain folder",
-          "width": "fill_container",
-          "gap": 24,
-          "children": [
-            {
-              "type": "frame",
-              "id": "u0A9yd",
-              "name": "panel",
-              "width": 660,
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "gXsPz",
-                  "fill": "$text-muted",
-                  "content": "New team on a folder that is not a git repository",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "frame",
-                  "id": "vEOFo",
-                  "name": "plain folder notice",
-                  "width": "fill_container",
-                  "fill": "$surface",
-                  "stroke": "$border",
-                  "strokeWidth": 1,
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "h7jJX",
-                      "name": "notice",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "o9GiKQ",
-                          "name": "square",
-                          "fill": "$status-waiting",
-                          "width": 6,
-                          "height": 6
-                        },
-                        {
-                          "type": "text",
-                          "id": "IyPYI",
-                          "fill": "$text-primary",
-                          "textGrowth": "fixed-width",
-                          "width": 560,
-                          "content": "harbor is not a git repository, so its members cannot each work in a worktree of their own.",
-                          "lineHeight": 1.45,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "gseT5",
-                      "name": "answers",
-                      "gap": 6,
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "taIG4",
-                          "name": "b make it a repository",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "Vcv31",
-                              "fill": "$text-primary",
-                              "content": "make it a repository",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "mJa9W",
-                          "name": "b deploy without worktrees",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "d5D2uL",
-                              "fill": "$text-primary",
-                              "content": "deploy without worktrees",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "r7R30J",
-              "name": "what it is",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "YGvIy",
-                  "fill": "$text-muted",
-                  "content": "the two ways on",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "Y5XkC1",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "make it a repository: git init and a first commit of what the folder holds, by Tars, then the members get their worktrees as usual. Shown only where Tars can do it.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "BRINa",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "deploy without worktrees: every member works in the folder itself. The deploy then makes every member, or none, and says which it could not make.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -845262,25 +842996,13 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 420,
-                          "content": "Builder could not be made: not a git repository (or any of the parent directories): .git. Nothing was kept.",
+                          "content": "Builder not made",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "EiNGO",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 560,
-                      "content": "Left: Planner's worktree at .worktrees/planner, which could not be removed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -845411,7 +843133,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "failed: the member that could not be made and why; every member made is taken back, and what could not be is listed.",
+                  "content": "failed, or refused before anything is made: the member not made, in two words, and no word of git. Main's reason, and anything it could not take back, is in the line's tooltip. Every member made is taken back.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -845731,28 +843453,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 20,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "j5pq5g",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "yGgee",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 600,
-                      "content": "No worktree is made now: your agents make one for each piece of work. Nothing is pushed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -845782,7 +843482,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task. The footer says what the deploy makes: a worktree for each member with a branch, or none when no member asks for one, the agents then making one for each piece of work.",
+                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848274,18 +845974,6 @@
                                   "fontFamily": "$font-ui",
                                   "fontSize": 13.5,
                                   "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "SDtVu",
-                                  "fill": "$text-muted",
-                                  "textGrowth": "fixed-width",
-                                  "width": 420,
-                                  "content": "The folder your agents work in. In a git repository, they work in worktrees of their own.",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "$font-ui",
-                                  "fontSize": 11.5,
-                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -848685,7 +846373,7 @@
                                   "type": "text",
                                   "id": "i5ell",
                                   "fill": "$status-running",
-                                  "content": "harbor · a git repository on main",
+                                  "content": "harbor",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -848873,185 +846561,6 @@
                   "textGrowth": "fixed-width",
                   "width": 420,
                   "content": "Once the team is deployed the panel goes: the new interface opens the project's chat Main, the classic shell shows the team's terminals.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "C5oEjB",
-          "name": "plain folder",
-          "width": "fill_container",
-          "gap": 24,
-          "children": [
-            {
-              "type": "frame",
-              "id": "eQXoZ",
-              "name": "panel",
-              "width": 660,
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "rrXdd",
-                  "fill": "$text-muted",
-                  "content": "New team on a folder that is not a git repository",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "frame",
-                  "id": "bonQl",
-                  "name": "plain folder notice",
-                  "width": "fill_container",
-                  "fill": "$surface",
-                  "stroke": "$border",
-                  "strokeWidth": 1,
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "mKhMN",
-                      "name": "notice",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "bpliZ",
-                          "name": "square",
-                          "fill": "$status-waiting",
-                          "width": 6,
-                          "height": 6
-                        },
-                        {
-                          "type": "text",
-                          "id": "tCFaJ",
-                          "fill": "$text-primary",
-                          "textGrowth": "fixed-width",
-                          "width": 560,
-                          "content": "harbor is not a git repository, so its members cannot each work in a worktree of their own.",
-                          "lineHeight": 1.45,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "dSlzO",
-                      "name": "answers",
-                      "gap": 6,
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "lIz13",
-                          "name": "b make it a repository",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "h6zxGh",
-                              "fill": "$text-primary",
-                              "content": "make it a repository",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "F87ODD",
-                          "name": "b deploy without worktrees",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "tczN4",
-                              "fill": "$text-primary",
-                              "content": "deploy without worktrees",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "ByAPu",
-              "name": "what it is",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "U3pI3",
-                  "fill": "$text-muted",
-                  "content": "the two ways on",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "ii4c0",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "make it a repository: git init and a first commit of what the folder holds, by Tars, then the members get their worktrees as usual. Shown only where Tars can do it.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "T2xWA",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "deploy without worktrees: every member works in the folder itself. The deploy then makes every member, or none, and says which it could not make.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -849742,25 +847251,13 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 420,
-                          "content": "Builder could not be made: not a git repository (or any of the parent directories): .git. Nothing was kept.",
+                          "content": "Builder not made",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "Ehds0",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 560,
-                      "content": "Left: Planner's worktree at .worktrees/planner, which could not be removed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -849891,7 +847388,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "failed: the member that could not be made and why; every member made is taken back, and what could not be is listed.",
+                  "content": "failed, or refused before anything is made: the member not made, in two words, and no word of git. Main's reason, and anything it could not take back, is in the line's tooltip. Every member made is taken back.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -850211,28 +847708,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 20,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "nnHkr",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "NVpj6",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 600,
-                      "content": "No worktree is made now: your agents make one for each piece of work. Nothing is pushed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -850262,7 +847737,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task. The footer says what the deploy makes: a worktree for each member with a branch, or none when no member asks for one, the agents then making one for each piece of work.",
+                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -869522,7 +866997,7 @@
                       "type": "text",
                       "id": "KuYlm",
                       "fill": "$text-muted",
-                      "content": "medium effort · own worktree · auto",
+                      "content": "medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -870569,7 +868044,7 @@
                       "type": "text",
                       "id": "FmhXP",
                       "fill": "$text-muted",
-                      "content": "medium effort · own worktree · auto",
+                      "content": "medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -871429,68 +868904,6 @@
                           ]
                         }
                       ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "LtcYj",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "xTucT",
-                          "name": "l",
-                          "width": 360,
-                          "layout": "vertical",
-                          "gap": 2,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "LHkHU",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "E1IHV",
-                          "name": "Toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "layout": "none",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "H3aOe",
-                              "x": 16,
-                              "y": 1,
-                              "name": "knob",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
                     }
                   ]
                 }
@@ -872342,68 +869755,6 @@
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
                               "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "UbpPk",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "V1kp2I",
-                          "name": "l",
-                          "width": 360,
-                          "layout": "vertical",
-                          "gap": 2,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "yI0y9",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "jTwnx",
-                          "name": "Toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "layout": "none",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "lUcE0",
-                              "x": 16,
-                              "y": 1,
-                              "name": "knob",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
                             }
                           ]
                         }
@@ -962952,7 +960303,7 @@
                                       "type": "text",
                                       "id": "JnL3B",
                                       "fill": "$status-waiting",
-                                      "content": "harbor · not a git repository",
+                                      "content": "harbor",
                                       "fontFamily": "$font-mono",
                                       "fontSize": 11,
                                       "fontWeight": "normal"
@@ -968157,7 +965508,7 @@
                                       "type": "text",
                                       "id": "KS9L4",
                                       "fill": "$status-waiting",
-                                      "content": "harbor · not a git repository",
+                                      "content": "harbor",
                                       "fontFamily": "$font-mono",
                                       "fontSize": 11,
                                       "fontWeight": "normal"
@@ -1106422,7 +1103773,7 @@
                                       "id": "qhMHS",
                                       "name": "t",
                                       "fill": "$text-primary",
-                                      "content": "Leads answer their workers' questions",
+                                      "content": "Orchestrators answer their workers' questions",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
@@ -1108088,7 +1105439,7 @@
                                       "id": "z7eia2",
                                       "name": "t",
                                       "fill": "$text-primary",
-                                      "content": "Leads answer their workers' questions",
+                                      "content": "Orchestrators answer their workers' questions",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
@@ -1108407,7 +1105758,7 @@
           "id": "Y96zg",
           "name": "t",
           "fill": "$text-primary",
-          "content": "Permission asked of Tars · its lead answers it, and the decisions",
+          "content": "Permission asked of Tars · its orchestrator answers it, and the decisions",
           "lineHeight": 1.4,
           "fontFamily": "$font-display",
           "fontSize": 20,
@@ -1108435,7 +1105786,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 660,
-                  "content": "a panel · its lead holds the question · your answer wins, or take it back",
+                  "content": "a panel · its orchestrator holds the question · your answer wins, or take it back",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1109484,7 +1106835,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "a panel 420 wide · the call cut first, the answers kept, the lead in the title",
+                  "content": "a panel 420 wide · the call cut first, the answers kept, the orchestrator in the title",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1110005,7 +1107356,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 384,
-                  "content": "agents card · its lead holds it",
+                  "content": "agents card · its orchestrator holds it",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1110457,7 +1107808,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Allow, deny or ask in terminal at any time: it wins over the lead's. Take it back stops the lead while you read.",
+                  "content": "Allow, deny or ask in terminal at any time: it wins over the orchestrator's. Take it back stops the orchestrator while you read.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -1110481,7 +1107832,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Settings, Permissions: Leads answer their workers' questions, on unless you turn it off, set only from the window. Off, every question comes to you.",
+                  "content": "Settings, Permissions: Orchestrators answer their workers' questions, on unless you turn it off, set only from the window. Off, every question comes to you.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -1110513,7 +1107864,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window · the question in full, its lead under why and rule, your answers and take it back",
+                  "content": "agent window · the question in full, its orchestrator under why and rule, your answers and take it back",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1111324,7 +1108675,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,
@@ -1112435,7 +1109786,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,
@@ -1114049,7 +1111400,7 @@
           "id": "h8YVC",
           "name": "t",
           "fill": "$text-primary",
-          "content": "Permission asked of Tars · its lead answers it, and the decisions",
+          "content": "Permission asked of Tars · its orchestrator answers it, and the decisions",
           "lineHeight": 1.4,
           "fontFamily": "$font-display",
           "fontSize": 20,
@@ -1114077,7 +1111428,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 660,
-                  "content": "a panel · its lead holds the question · your answer wins, or take it back",
+                  "content": "a panel · its orchestrator holds the question · your answer wins, or take it back",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1115126,7 +1112477,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "a panel 420 wide · the call cut first, the answers kept, the lead in the title",
+                  "content": "a panel 420 wide · the call cut first, the answers kept, the orchestrator in the title",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1115647,7 +1112998,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 384,
-                  "content": "agents card · its lead holds it",
+                  "content": "agents card · its orchestrator holds it",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1116099,7 +1113450,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Allow, deny or ask in terminal at any time: it wins over the lead's. Take it back stops the lead while you read.",
+                  "content": "Allow, deny or ask in terminal at any time: it wins over the orchestrator's. Take it back stops the orchestrator while you read.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -1116123,7 +1113474,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Settings, Permissions: Leads answer their workers' questions, on unless you turn it off, set only from the window. Off, every question comes to you.",
+                  "content": "Settings, Permissions: Orchestrators answer their workers' questions, on unless you turn it off, set only from the window. Off, every question comes to you.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -1116155,7 +1113506,7 @@
                   "fill": "$text-muted",
                   "textGrowth": "fixed-width",
                   "width": 860,
-                  "content": "agent window · the question in full, its lead under why and rule, your answers and take it back",
+                  "content": "agent window · the question in full, its orchestrator under why and rule, your answers and take it back",
                   "lineHeight": 1.4,
                   "fontFamily": "$font-mono",
                   "fontSize": 10.5,
@@ -1116966,7 +1114317,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,
@@ -1118077,7 +1115428,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,
@@ -1121765,7 +1119116,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,
@@ -1124780,7 +1122131,7 @@
                                           "fill": "$text-muted",
                                           "textGrowth": "fixed-width",
                                           "width": 30,
-                                          "content": "lead",
+                                          "content": "orchestrator",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-mono",
                                           "fontSize": 11,

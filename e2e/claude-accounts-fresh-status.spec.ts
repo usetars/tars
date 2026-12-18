@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, listenForErrors, recordValues, stepShot, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Settings > Claude accounts shows the account Claude Code is signed in with now, not the one it answered when the
@@ -70,8 +71,7 @@ test('Settings shows the Claude account Claude Code answers now, after a sign-in
     // The window lists the accounts at load; Claude Code answers once.
     await expect.poll(() => statusRuns(log), { timeout: 30_000, message: 'the first list asked Claude Code' }).toBeGreaterThanOrEqual(1);
     values.runsAtLoad = statusRuns(log);
-    await page.getByText('AI & Providers', { exact: true }).click();
-    await page.getByTestId('settings-nav').getByText('Claude accounts', { exact: true }).click();
+    await openSettingsBlock(page, 'claude-accounts');
     await stepShot(page, '1-off');
 
     // Three minutes into the run, a login in a terminal: Claude Code is now signed in with another account.

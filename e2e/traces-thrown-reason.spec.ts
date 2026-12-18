@@ -17,6 +17,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. Settings, Inference endpoints, removing the endpoint: [data-endpoint-remove-refused];
  * 2. Settings, Inference endpoints, Never record closed models: its error line;
  * 3. Traces, Who may be traced, the list read: its alert.
+ *    Since the owner's series 2 of 18 December (#956: session recording all or nothing) neither is on the screen: the
+ *    same two calls are made by Settings, General, Session recording, whose « Record sessions » switch saves through
+ *    traces:setSettings (2: its line, `not changed · <reason>`) and whose block reads traces:settings as it opens
+ *    (3: its row, `could not read it · <reason>`).
  * 4. Settings, Inference endpoints, the list read (useEndpoints, the Audit's L1 on #599 at 465f4454a): the section's
  *    first row.
  * Each holds the sentence, and neither "Error invoking remote method" nor "Error:".
@@ -31,7 +35,7 @@ type Api = { electronAPI: { endpoints: {
   save(e: { name: string; baseUrl: string; allowTraces: boolean; allowPlainHttp?: boolean }): Promise<{ ok: boolean; error?: string }>;
 } } };
 
-test('a call main throws on is said in main\'s own sentence, in the endpoints, the closed models switch and the pairs', async () => {
+test('a call main throws on is said in main\'s own sentence, in the endpoints and in session recording\'s switch and read', async () => {
   test.setTimeout(120_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-thrown-reason-'));
   const dir = path.join(home, '.tars');
@@ -60,27 +64,31 @@ test('a call main throws on is said in main\'s own sentence, in the endpoints, t
     // 1. Removing the endpoint.
     await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
     const row = page.locator('[data-endpoint="Bench"]');
-    await row.getByRole('button', { name: 'remove', exact: true }).first().click();
+    await row.getByRole('button', { name: 'Remove', exact: true }).first().click();
     await throwOn('endpoints:remove');
-    await row.getByRole('button', { name: 'remove', exact: true }).last().click();
+    await row.getByRole('button', { name: 'Remove', exact: true }).last().click();
     const removeLine = page.locator('[data-endpoint-remove-refused]');
     await expect.soft(removeLine, 'the removal refused').toBeVisible({ timeout: 10_000 });
     const removeShown = (await removeLine.textContent({ timeout: 1_000 }).catch(() => null)) ?? null;
     await shot(1);
 
-    // 2. Never record closed models.
+    // 2. Record sessions, saved (traces:setSettings, which Never record closed models saved through).
+    await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+    const record = page.getByRole('switch', { name: 'Record sessions', exact: true });
+    await expect(record).toBeEnabled({ timeout: 30_000 });
     await throwOn('traces:setSettings');
-    await page.getByRole('switch', { name: 'Never record closed models' }).click();
-    const closedLine = page.locator('[data-closed-models] .text-status-error');
-    await expect.soft(closedLine, 'the closed models switch refused').toBeVisible({ timeout: 10_000 });
+    await record.click();
+    const closedLine = page.locator('[data-record-value]');
+    await expect.soft(closedLine, 'the record switch refused').toContainText('not changed · ', { timeout: 10_000 });
+    await expect.soft(closedLine).toHaveClass(/text-status-error/);
     const closedShown = (await closedLine.textContent({ timeout: 1_000 }).catch(() => null)) ?? null;
     await shot(2);
 
-    // 3. The pairs, read.
-    await throwOn('traces:pairs');
-    await page.goto(`${DEV_URL}/traces?view=pairs`, { waitUntil: 'domcontentloaded' });
-    const pairsLine = page.getByRole('alert').filter({ hasText: 'could not read the list' });
-    await expect.soft(pairsLine, 'the list not read').toBeVisible({ timeout: 10_000 });
+    // 3. Session recording's settings, read (traces:settings, as the pairs' list was read).
+    await throwOn('traces:settings');
+    await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+    const pairsLine = page.locator('[data-settings-row]').filter({ hasText: 'could not read it · ' });
+    await expect.soft(pairsLine, 'the settings not read').toBeVisible({ timeout: 10_000 });
     const pairsShown = (await pairsLine.textContent({ timeout: 1_000 }).catch(() => null)) ?? null;
     await shot(3);
 
@@ -93,7 +101,7 @@ test('a call main throws on is said in main\'s own sentence, in the endpoints, t
     await shot(4);
 
     keep({ removeShown, closedShown, pairsShown, listShown });
-    for (const [what, shown] of [['the removal', removeShown], ['the closed models switch', closedShown], ['the pairs', pairsShown], ['the endpoints list', listShown]] as const) {
+    for (const [what, shown] of [['the removal', removeShown], ['the record switch', closedShown], ['session recording read', pairsShown], ['the endpoints list', listShown]] as const) {
       expect.soft(shown ?? '', `${what}: main's sentence`).toContain(SENTENCE);
       expect.soft(shown ?? '', `${what}: no wrapping`).not.toMatch(WRAPPING);
     }

@@ -27,6 +27,21 @@ umask 077
 mkdir -p "$TARS_LOG_DIR" 2>/dev/null
 HOOK_LOG="$TARS_LOG_DIR/hooks.log"
 HOOK_DEBUG_LOG="$TARS_LOG_DIR/hooks-debug.log"
+# Each log is capped (BAC-929: 32.5 MB and 13 MB on the owner's Mac, never
+# cut): past 1 MiB it becomes <log>.1, over the one before, and a new one
+# starts. tars-hook-lib.mjs does the same for the hooks run by node.
+TARS_HOOK_LOG_MAX=1048576
+tars_cap_log() {
+  local size
+  [ -f "$1" ] || return 0
+  size=$(wc -c < "$1" 2>/dev/null | tr -d ' ')
+  if [ -n "$size" ] && [ "$size" -gt "$TARS_HOOK_LOG_MAX" ] 2>/dev/null; then
+    mv -f "$1" "$1.1" 2>/dev/null
+  fi
+  return 0
+}
+tars_cap_log "$HOOK_LOG"
+tars_cap_log "$HOOK_DEBUG_LOG"
 
 # The token of this CLI's own terminal, minted by Tars when it spawned it and
 # passed in its environment. The hook routes take it and nothing else: a post

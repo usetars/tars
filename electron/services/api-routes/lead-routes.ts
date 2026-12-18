@@ -15,7 +15,7 @@ const ANSWER_KEYS = new Set(['decision', 'fingerprint', 'reason']);
 export function registerLeadRoutes(app: RouteApp, _ctx: RouteContext): void {
   app.get('/api/worker-questions', (req, sendJson) => {
     if (!req.callerAgentId) {
-      sendJson({ error: "A worker's questions are read by its lead, with its own token: this call names no agent.", code: 'needs_identity' }, 403);
+      sendJson({ error: "A worker's questions are read by its orchestrator, with its own token: this call names no agent.", code: 'needs_identity' }, 403);
       return;
     }
     sendJson({ questions: questionsForLead(req.callerAgentId) });
@@ -23,7 +23,7 @@ export function registerLeadRoutes(app: RouteApp, _ctx: RouteContext): void {
 
   app.post(/^\/api\/worker-questions\/([^/]+)\/answer$/, (req, sendJson) => {
     if (!req.callerAgentId) {
-      sendJson({ error: "A worker's question is answered by its lead, with its own token: this call names no agent.", code: 'needs_identity' }, 403);
+      sendJson({ error: "A worker's question is answered by its orchestrator, with its own token: this call names no agent.", code: 'needs_identity' }, 403);
       return;
     }
     const body = (req.body ?? {}) as Record<string, unknown>;

@@ -21,7 +21,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
@@ -546,8 +546,8 @@ export function holdRevoke(settings: AppSettings): string | undefined {
  * so nothing uploads from now, then off the disk, its file first, which needs no free space, then the settings.
  * `persisted` when a restart cannot bring it back: the file is gone or empty, or the settings say no consent.
  */
-export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number; by?: 'you' | 'start' }): { persisted: boolean } {
-  if (!deps) return { persisted: false };
+export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number; by?: 'you' | 'start' }): { persisted: boolean; dropped: boolean; written: boolean } {
+  if (!deps) return { persisted: false, dropped: false, written: false };
   const t = traceSettingsOf(deps.getSettings());
   const { uploadConsentAt: _gone, ...kept } = t;
   // A deletion's moment, owed mark and origin go in with the withdrawal, in the same write (the Audit's I-1 at
@@ -573,7 +573,7 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
   // Still to try again while the file holds the consent: a later write of the settings is what removes it then.
   if (!dropped && !written) console.error('[traces] the withdrawal of the consent is in memory only until a write holds; nothing uploads meanwhile');
   deps.emit('traces:changed');
-  return { persisted: dropped || written };
+  return { persisted: dropped || written, dropped, written };
 }
 
 /** Whether this install's file still names an install a DELETE could be asked with. */
@@ -646,6 +646,103 @@ export function askEndpointNoAgain(): void {
   }
 }
 
+/**
+ * The record that a consent given before the two switches was taken back (the orchestrator's decision of 18/12, after
+ * the Audit's B1 on #956): `{ at, sharingTurnedOff }`, 0600 in the private folder, which no agent is handed. While it is
+ * there, the ask never runs again.
+ */
+export const TRACES_TWO_SWITCHES_ASKED_FILE = privatePath('traces-two-switches-asked.json');
+
+/**
+ * Once, at the first start with the two switches. A consent to share was given under the old words ("the agents and
+ * projects you opt in"), which covered less than "the sessions recorded on this computer": it is taken back, as the
+ * switch turns it off (withdrawUploadConsent: training's no owed, nothing deleted), and the owner gives it again under
+ * the new words. An install not sharing is untouched. The ask is recorded once the withdrawal holds in both places,
+ * its file dropped and the settings written: one written nowhere comes back at the next start, which must ask again
+ * (the Audit's I3 on #959), and settings that still say the consent beside a file gone are read at the next start
+ * without it (reconcileConsent), so the ask is not done either (its M1 on #964). A record that cannot be written
+ * leaves it to the next start too, which costs a question, never a leak.
+ */
+export function askConsentAgainForTwoSwitches(): void {
+  if (!deps || fs.existsSync(TRACES_TWO_SWITCHES_ASKED_FILE)) return;
+  const turnOff = !!uploadConsentAt();
+  if (turnOff) {
+    console.error('[traces] sharing turned off, once: its consent was given before recording became one switch of its own, and the owner gives it again under the new words');
+    const withdrawn = withdrawUploadConsent();
+    if (!withdrawn.dropped || !withdrawn.written) {
+      console.error(`[traces] the withdrawal of the consent given before the two switches is not written everywhere (its file ${withdrawn.dropped ? 'dropped' : 'kept'}, the settings ${withdrawn.written ? 'written' : 'not written'}): the ask runs again at the next start`);
+      return;
+    }
+  }
+  try {
+    fs.mkdirSync(path.dirname(TRACES_TWO_SWITCHES_ASKED_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(TRACES_TWO_SWITCHES_ASKED_FILE, `${JSON.stringify({ at: new Date().toISOString(), sharingTurnedOff: turnOff })}\n`);
+  } catch (err) {
+    console.error(`[traces] the ask about the consent given before the two switches could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+  }
+}
+
+/**
+ * The record that the settings the window no longer shows were put back to their defaults (the owner's decision,
+ * series 2; the Audit's B1 on #956 and on #966): `{ at, readerTokenRevoked, settingsChanged, sharingTurnedOff }`, 0600
+ * in the private folder. While it is there, the reset never runs again.
+ */
+export const HIDDEN_SETTINGS_RESET_FILE = privatePath('hidden-settings-reset.json');
+
+/**
+ * Once, at the first start of the build whose window shows no advanced trace setting: what an earlier build let the
+ * owner change, and the window can no longer show, goes back to its default, so nothing stays in force unseen. The
+ * reader token is revoked (Tars is the only server it opens: refused at once, its file removed or emptied); closed
+ * models are left out; the address is Tars's (TRACES_UPLOAD_URL), without plain http; the list of pairs is empty; and
+ * the Windows shell chosen in Settings' Shell row (`terminalShell`, platform/shell.ts), which went with #966, is cleared,
+ * so a terminal gets the detected shell again rather than one nobody sees, which may be gone. A
+ * consent given for an address of the owner's own does not follow the address to Tars's: it is taken back, as a change
+ * of address takes it back in the window. Recording, sharing for Tars's own address, the cap, the retention and every
+ * session recorded stay. The settings are written before they apply; it is recorded done only when the settings, the
+ * consent's withdrawal and the token's file all held, else the next start does it again.
+ */
+export function resetHiddenSettings(): void {
+  if (!deps || fs.existsSync(HIDDEN_SETTINGS_RESET_FILE)) return;
+  const hadToken = !!readReaderToken();
+  const tokenKept = hadToken ? dropReaderToken() : null;
+  let sharingTurnedOff = false;
+  if (traceSettingsOf(deps.getSettings()).uploadUrl !== TRACES_UPLOAD_URL && uploadConsentAt()) {
+    const withdrawn = withdrawUploadConsent();
+    sharingTurnedOff = true;
+    if (!withdrawn.dropped || !withdrawn.written) {
+      console.error('[traces] the consent given for another address is not withdrawn everywhere: the hidden settings are put back at the next start');
+      return;
+    }
+  }
+  const settings = deps.getSettings();
+  const t = traceSettingsOf(settings);
+  const { uploadAllowPlainHttp: _http, ...kept } = t;
+  const next: TraceSettings = { ...kept, excludeClosedModels: true, uploadUrl: TRACES_UPLOAD_URL, pairs: [] };
+  const { terminalShell, ...withoutShell } = settings;
+  const settingsChanged = JSON.stringify(next) !== JSON.stringify(t) || terminalShell !== undefined;
+  if (settingsChanged) {
+    const updated: AppSettings = { ...withoutShell, traces: next };
+    try {
+      deps.writeSettings(updated);
+    } catch (err) {
+      console.error(`[traces] ${settingsNotWritten(err, 'the hidden settings are put back at the next start')}`);
+      return;
+    }
+    deps.setSettings(updated);
+    deps.emit('traces:changed');
+  }
+  if (tokenKept) {
+    console.error('[traces] the reader token is refused, but its file stays: it is removed at the next start');
+    return;
+  }
+  try {
+    fs.mkdirSync(path.dirname(HIDDEN_SETTINGS_RESET_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(HIDDEN_SETTINGS_RESET_FILE, `${JSON.stringify({ at: new Date().toISOString(), readerTokenRevoked: hadToken, settingsChanged, sharingTurnedOff })}\n`);
+  } catch (err) {
+    console.error(`[traces] the reset of the hidden settings could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+  }
+}
+
 /** An agent being created, whose terminal is spawned before its record is in the fleet (agent:create). */
 const preRegistered = new Map<string, AgentStatus>();
 export function preRegisterAgent(agent: Partial<AgentStatus> & { id: string }): void {
@@ -673,17 +770,25 @@ const sessions = new Map<string, LiveSession>();
 const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
- * The trace settings with their defaults: no project opted in, 5 GiB, 30 days, no pair (the owner names them), closed
- * models left out, the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no
- * consent: nothing leaves until the user shares.
+ * The trace settings with their defaults: recording off, 5 GiB, 30 days, closed models left out, the default upload
+ * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
+ * owner turns recording on, and nothing leaves until the owner shares.
+ *
+ * `record` never written (settings an earlier 2.1.0 build wrote) is off, whatever projects were opted in (the
+ * orchestrator's decision of 18/12, after the Audit's B1 on #956): turning it on for them would widen what is recorded
+ * without the owner's act, the old rule having asked a project, an agent and a pair besides. Nothing is recorded until
+ * the owner turns it on.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
+  const projects = Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [];
+  const pairs = Array.isArray(t?.pairs) ? t!.pairs : [];
   return {
-    projects: Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [],
+    record: t?.record === true,
+    projects,
     capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
-    pairs: Array.isArray(t?.pairs) ? t!.pairs : defaultTracePairs(),
+    pairs,
     excludeClosedModels: t?.excludeClosedModels !== false,
     // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
     uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : TRACES_UPLOAD_URL,
@@ -692,6 +797,22 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
     ...(typeof t?.uploadDeletedAt === 'number' ? { uploadDeletedAt: t.uploadDeletedAt } : {}),
     ...(t?.uploadDeletionOwed === true ? { uploadDeletionOwed: true } : {}),
     ...(t?.uploadDeletionBy === 'you' || t?.uploadDeletionBy === 'start' ? { uploadDeletionBy: t.uploadDeletionBy } : {}),
+  };
+}
+
+/**
+ * The trace gate's input for a session of this harness and model on this endpoint, as the settings stand: the owner's
+ * recording switch, the endpoint's approval of its address, the closed models, the list of pairs (empty: all). The one
+ * place it is built, for the
+ * terminal's start, each request, each upload and the window's question (traces:offer).
+ */
+export function gateInputOf(settings: AppSettings | undefined, q: { harness: string | undefined; model: string | undefined; endpointId: string | undefined }): TraceGateInput {
+  const t = traceSettingsOf(settings);
+  const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
+  return {
+    provider: q.harness, model: q.model,
+    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
+    recording: t.record, excludeClosedModels: t.excludeClosedModels, pairs: t.pairs,
   };
 }
 
@@ -809,20 +930,10 @@ export function traceUploader(): TraceUploader {
         persistSettings();
         deps.emit('traces:changed');
       },
-      // Opted in now, not only when the session was recorded: a project or an agent switched off since is not sent.
-      // The trace gate as it is now, so a revoke made since the session was recorded holds it back too.
-      // And each of its requests by the same rule, the model it asked for and the one that served it (BAC-877).
-      eligible: (q) => {
-        const settings = deps?.getSettings();
-        const t = traceSettingsOf(settings);
-        const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
-        return sessionRequestsTraced({
-          provider: q.harness, model: q.model,
-          endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-          projectOptedIn: t.projects.includes(q.projectPath), agentOptedIn: agentOf(q.agentId)?.traces === true, pairs: t.pairs,
-          excludeClosedModels: t.excludeClosedModels,
-        }, q.requests ?? []);
-      },
+      // The trace gate as it is now, not only when the session was recorded: recording turned off, or an approval
+      // taken back, since holds it back too. And each of its requests by the same rule, the model it asked for and
+      // the one that served it (BAC-877).
+      eligible: (q) => sessionRequestsTraced(gateInputOf(deps?.getSettings(), { harness: q.harness, model: q.model, endpointId: q.endpointId }), q.requests ?? []),
       scrubContext: (projectPath) => scrubContextFor(projectPath),
       prepareScrub: (projectPath) => preparePersonNames(projectPath),
       client: { name: 'tars', version: deps?.clientVersion ?? 'unknown', platform: process.platform },
@@ -951,6 +1062,11 @@ export function startTracesRuntime(d: TracesDeps): void {
   reconcileConsent();
   // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
   askEndpointNoAgain();
+  // A consent given before the two switches, asked again once, before anything is sent (18/12).
+  askConsentAgainForTwoSwitches();
+  // The settings the window no longer shows (the advanced traces, the Windows shell), put back once, before anything
+  // is sent (18/12).
+  resetHiddenSettings();
   uploadPass();
 }
 
@@ -1000,22 +1116,16 @@ function liveGate(live: LiveSession): TraceGateInput | undefined {
   const d = deps;
   const agent = agentOf(live.agentId);
   if (!d || !agent) return undefined;
-  const settings = d.getSettings();
-  const t = traceSettingsOf(settings);
-  const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === live.endpointId);
-  return {
-    provider: live.harness, model: live.model,
-    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
-    excludeClosedModels: t.excludeClosedModels,
-  };
+  return gateInputOf(d.getSettings(), { harness: live.harness, model: live.model, endpointId: live.endpointId });
 }
 
 /**
  * Whether one exchange of a traced session is recorded (BAC-877): the model it asked for and the model that served it,
  * each by the session's own rules. One the gate refuses is never recorded. A side request (a title) is left out alone;
  * a main one stops the session's recording for good, and what was recorded of it is removed: its answer is in every
- * later request's history, and nothing of the session can then be told apart from it.
+ * later request's history, and nothing of the session can then be told apart from it. Recording turned off is not
+ * such a refusal (the Audit's I2 on #959): the session stops being recorded there, and what it recorded before stays,
+ * ended as at its terminal's close; deleting it is Delete's, apart.
  */
 function requestRecorded(rec: WireRecord): boolean {
   const live = [...sessions.values()].find(s => s.traceId === rec.traceId);
@@ -1029,6 +1139,12 @@ function requestRecorded(rec: WireRecord): boolean {
   const gate = liveGate(live);
   const decision = gate ? requestDecision(gate, models) : { traced: false, code: 'agent-off' as const, reason: 'the agent is gone' };
   if (decision.traced) return true;
+  if (decision.code === 'recording-off') {
+    endTracedSession(live, Date.now());
+    live.traced = false;
+    console.warn(`[traces] ${rec.traceId} is no longer recorded from now: recording was turned off; what it recorded stays`);
+    return false;
+  }
   if (traceStore().isSideRequest(rec)) return false;
   live.traced = false;
   traceStore().remove({ traceIds: [rec.traceId] });
@@ -1156,13 +1272,7 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   ensureProxy();
   const settings = deps.getSettings();
   const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === agent.endpointId);
-  const t = traceSettingsOf(settings);
-  const decision = traceDecision({
-    provider: harness, model: agent.model,
-    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
-    excludeClosedModels: t.excludeClosedModels,
-  });
+  const decision = traceDecision(gateInputOf(settings, { harness, model: agent.model, endpointId: agent.endpointId }));
   const token = `tep_${randomBytes(24).toString('hex')}`;
   const traceId = `tr_${Date.now().toString(36)}${randomBytes(8).toString('hex')}`;
   const live: LiveSession = {
@@ -1302,7 +1412,11 @@ export function closeEndpointSession(token: string | undefined): void {
   waits.delete(live.agentId);
   windowKeys.forget(live.agentId);
   if (!live.traced) return;
-  const endedAt = Date.now();
+  endTracedSession(live, Date.now());
+}
+
+/** A traced session ended in the store: at its terminal's close, or where recording was turned off (requestRecorded). */
+function endTracedSession(live: LiveSession, endedAt: number): void {
   // Its harness's log, if read here, is still read a while for what it writes as it exits.
   const followed = followedOf(live, endedAt);
   if (followed) endedFollowed.push(followed);

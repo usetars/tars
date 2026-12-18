@@ -263,6 +263,9 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(dir, 'app-settings.json.bak'), JSON.stringify({ openRouterApiKey: BACKUP_KEY }));
     // A private folder Tars may not write: EACCES on the move, as a full disk gives ENOSPC.
     fs.mkdirSync(priv, { recursive: true, mode: 0o700 });
+    // The one reset of the hidden trace settings marked done before the folder is locked, as e2e/fixture.mjs marks it
+    // for every sandbox (#969): the fixture cannot write it into a folder this test made read-only (EACCES).
+    fs.writeFileSync(path.join(priv, 'hidden-settings-reset.json'), `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e spec' })}\n`, { mode: 0o600 });
     fs.chmodSync(priv, 0o500);
     const port = apiPort(newInterface ? 31974 : 31973);
     const values: Record<string, unknown> = { newInterface, home };
