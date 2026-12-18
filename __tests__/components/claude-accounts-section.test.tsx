@@ -18,7 +18,8 @@ vi.mock('react', async (importOriginal) => ({
  *    and a flip sends anything but setEnabled with the other value;
  * 2. it does not say that each account signs in through Claude Code itself,
  *    that Tars never sees the sign-in, and that each account must be your own
- *    and its limits are Anthropic's (Audit B4, closed by JeanBrasse on that line);
+ *    and its limits are Anthropic's (Audit B4, closed by JeanBrasse on that line; gone with its sentences by the
+ *    owner's decision of 18 December, below);
  * 3. with the option off, the accounts or the thresholds show;
  * 4. with it on, an account is missing, out of the order main gives, or its
  *    row is told the wrong place, the wrong thresholds, or offers to remove
@@ -41,9 +42,9 @@ vi.mock('react', async (importOriginal) => ({
  *
  * Series 2 (the owner's of 18 December: one label per row, nothing under it; QA's port of 18/12): the count of
  * accounts ("3 of 5") and "Add an account" are the Accounts row's control, and nothing is said under a label; cases
- * 4 and 6 read them there. Case 2 is kept as it was and is red on series 2: the sentences it asks for (Audit B4,
- * closed by JeanBrasse on that line) are nowhere in src/ any more. Whether they go, or come back somewhere one label
- * per row allows, is the owner's to say; the test does not drop his decision on its own.
+ * 4 and 6 read them there. Case 2 is gone: its two sentences ("Each account signs in through Claude Code itself...",
+ * "Each account must be your own, and its limits are Anthropic's.", Audit B4) left the window by the owner's decision
+ * of 18 December (B: nothing under the switch), so its test proves nothing wanted any more.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -171,13 +172,6 @@ describe('the switch (1, 2, 3)', () => {
     const control = (ofType(page.result, mods.SettingsRow.SettingsRow) as unknown as El[])[0].props.control as El;
     expect(control.props.enabled).toBe(false);
     expect(control.props.disabled).toBe(true);
-  });
-
-  it('says how accounts sign in, that Tars never sees it, and that each account must be your own', async () => {
-    const s = await open(mkView(false, [MAIN]));
-    const text = textOf(s.row('Use several Claude subscriptions').props.description as never);
-    expect(text).toContain('Each account signs in through Claude Code itself, in a terminal Tars opens. Tars never sees the sign-in.');
-    expect(text).toContain("Each account must be your own, and its limits are Anthropic's.");
   });
 
   it('shows no account and no threshold while the option is off', async () => {
