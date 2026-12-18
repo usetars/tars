@@ -49,7 +49,7 @@ export interface LoadWindowDeps {
   /** Tars's projects: the Projects view lists them, and a pool's project must be one. */
   projects(): string[];
   grants(): LoadGrant[];
-  /** The projects opted into traces (traces.projects). */
+  /** The projects whose sessions are recorded: all of them while recording is on (traces.record), none otherwise. */
   tracedProjects(): string[];
   endpoints(): Array<{ id: string; name: string; baseUrl: string; approved?: boolean; approvedBaseUrl?: string; models?: string[] }>;
   /** The fleet's load agents (`load: true`). */
@@ -257,7 +257,7 @@ export function createLoadWindow(deps: LoadWindowDeps) {
       path: project, name, repo, visibility, traced, grant, allowed: state === 'allowed' || state === 'allowed_by_name', state, reason, agents, remotes,
     });
     if (!deps.projects().includes(project)) return decide('unknown_project', 'Refused: it is not one of your projects in Tars.');
-    if (!traced) return decide('traces_off', `Refused: traces are off for ${name}, and a load window runs only projects that are traced. Opt it in first.`);
+    if (!traced) return decide('traces_off', `Refused: traces are off, Tars does not record your agents' sessions, and a load window runs only projects that are recorded. Turn recording on first.`);
     if (!(await ok(deps.git(project, ['rev-parse', '--is-inside-work-tree'])))) {
       return decide('no_repo', `Refused: ${name} is not a git work tree, and a load window starts every task at a commit of its repository.`);
     }
