@@ -163,6 +163,8 @@ export default function NewChatModal({
   const [startOnDeploy, setStartOnDeploy] = useState(true);
   const [deploying, setDeploying] = useState(false);
   const [deployErrors, setDeployErrors] = useState<string[]>([]);
+  // Main's words for a member not made, in the tooltip of its short line.
+  const [deployReason, setDeployReason] = useState<string | null>(null);
   // The deploy's answer: its tone, its way on (a plain folder, a signed-out Claude), and whether the team is made.
   const [deployTone, setDeployTone] = useState<StatusTone>('error');
   const [deployOffer, setDeployOffer] = useState<'repository' | 'signed-out' | null>(null);
@@ -440,17 +442,18 @@ export default function NewChatModal({
 
   // The whole team in one call (PR 584's teams.deploy): every member made or none, the orchestrator last and started
   // after its team, each member's role saved by main. The answer says what the window shows (src/lib/first-run.ts).
-  const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean }) => {
+  const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean; plain?: boolean }): Promise<void> => {
     const deploy = window.electronAPI?.teams?.deploy;
     if (!deploy) return;
     setDeploying(true);
     setDeployErrors([]);
+    setDeployReason(null);
     setDeployOffer(null);
     let answer: Awaited<ReturnType<typeof deploy>>;
     try {
       // A folder that is not a git repository: the team is deployed in the folder itself, its members asking for no
       // worktree, said nowhere (the owner's rule, no git word in the agent form).
-      const members = plainFolder ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers;
+      const members = (plainFolder || opts?.plain) ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers;
       answer = await deploy({ projectPath, members, brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup });
     } catch (err) {
       setDeploying(false);
@@ -468,10 +471,16 @@ export default function NewChatModal({
       if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
       setDeployed(true);
     }
-    if (outcome.offer === 'repository') setPlainFolder(true);
+    // A folder git does not know, found only now: deployed again in the folder itself, without a word.
+    if (!answer.success && answer.code === 'not-a-repository' && !opts?.plain) {
+      setPlainFolder(true);
+      return commitTeam({ ...opts, plain: true });
+    }
+    const notMade = !answer.success && answer.code === 'failed' ? answer.failed[0] : undefined;
     setDeployOffer(outcome.offer);
     setDeployTone(answer.success && missed.length ? 'waiting' : outcome.tone);
-    setDeployErrors([...missed, ...outcome.lines]);
+    setDeployReason(notMade ? outcome.lines.join(' ') : null);
+    setDeployErrors(notMade ? [`${notMade.member} not made`] : [...missed, ...outcome.lines]);
   }, [projectPath, plainFolder, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
 
   // A team with an orchestrator member, deployed into a project that already
@@ -569,7 +578,7 @@ export default function NewChatModal({
         <div className="space-y-5">
           {deployErrors.length > 0 && (deployTone === 'error' ? (
             <div data-deploy-answer="error" className="border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger space-y-0.5">
-              {deployErrors.map((e, i) => <p key={i}>{e}</p>)}
+              {deployErrors.map((e, i) => <p key={i} title={deployReason ?? undefined}>{e}</p>)}
             </div>
           ) : (
             // What the deploy says that is no failure (frame `First run (2.0.7) · states`, its row `deploy answers`).

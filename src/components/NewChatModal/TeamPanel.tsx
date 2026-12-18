@@ -114,10 +114,6 @@ export function TeamPanel(props: {
           placeholder="What should this team ship? The orchestrator starts on it and splits the work."
           className="h-[72px]"
         />
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
-          Typed once when the orchestrator first starts, now or later, and never kept as its role. It splits the work among
-          its team; each member keeps its own role. A team with no orchestrator: every member gets it.
-        </p>
       </div>
 
       <OptionsRow open={props.optionsOpen} onToggle={props.onToggleOptions} summary={summary}>
