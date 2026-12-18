@@ -74,15 +74,15 @@ export const PAGES = [
 // groups, all in sight, each one stacking titled blocks that were the sub-pages of 2.1.0. Nothing folds any more, so
 // a page is one click on its name in the settings column (`settings-nav`), never a group and then a child.
 //
-// The nine pages. General is `settings-general` in PAGES: /settings opens on it. A page whose first block is a
-// sub-page of 2.1.0 under the same id keeps that sub-page's surface name (notifications, ai-providers, permissions,
-// git), so the inventory and the masks keep it; the others take their page's id: Session recording is new, and
-// Connected apps, Extensions and Memory open on what were Hermes, Skills & Plugins and Memory Backends.
+// The eight pages (the owner's series 2 of 18 December took Session recording into General). General is
+// `settings-general` in PAGES: /settings opens on it. A page whose first block is a sub-page of 2.1.0 under the same id
+// keeps that sub-page's surface name (notifications, ai-providers, permissions, git), so the inventory and the masks
+// keep it; the others take their page's id: Connected apps, Extensions and Memory open on what were Hermes, Skills &
+// Plugins and Memory Backends.
 const SETTINGS_PAGE_SURFACES = [
   ['notifications', 'Notifications'],
   ['ai-providers', 'AI providers'],
   ['permissions', 'Permissions'],
-  ['session-recording', 'Session recording'],
   ['connected-apps', 'Connected apps'],
   ['extensions', 'Extensions'],
   ['git', 'Git'],
@@ -96,14 +96,13 @@ const SETTINGS_PAGE_SURFACES = [
 const SETTINGS_BLOCK_SURFACES = [
   ['terminal', 'terminal', 'general'],
   ['system', 'system', 'general'],
-  // Chapter c5 (#955): General's rare settings, in a fold closed until its link opens it.
-  ['general-advanced', 'general-advanced', 'general'],
+  // Series 2: Session recording's two switches, a block of General since its page went (#956, #966).
+  ['session-recording', 'session-recording', 'general'],
   ['claude-accounts', 'claude-accounts', 'ai-providers'],
   ['inference-endpoints', 'inference-endpoints', 'ai-providers'],
   ['cli-paths', 'cli', 'ai-providers'],
   ['tasmania', 'tasmania', 'ai-providers'],
   ['hermes-gateways', 'hermes-gateways', 'connected-apps'],
-  ['telegram', 'telegram', 'connected-apps'],
   ['slack', 'slack', 'connected-apps'],
   ['discord', 'discord', 'connected-apps'],
   ['x-twitter', 'socialdata', 'connected-apps'],
@@ -274,12 +273,6 @@ export const VOLATILE = {
     selector: 'text=/^Tars \\d+\\.\\d+\\.\\d+$/',
     why: "Tars's own version, which changes at every release and is read from package.json",
   },
-  'electron-node-versions': {
-    surfaces: settingsPageSurfaces('general'),
-    // Advanced's Version details since chapter c5 (#955): `Electron <version> · Node <version> · <platform> · <arch>`.
-    selector: 'text=/^Electron \\d+\\.\\d+\\.\\d+ · Node /',
-    why: 'the Electron and Node versions of the machine recording, which move with every dependency bump',
-  },
   'disk-space': {
     surfaces: settingsPageSurfaces('general'),
     // The Disk row's hint and its 300px control column, boxes whose size the
@@ -320,8 +313,9 @@ export const VOLATILE = {
     surfaces: settingsPageSurfaces('connected-apps'),
     // A gateway's address on this machine carries the local API's port, which
     // each run's E2E_PORT_OFFSET moves (e2e/ports.mjs). The field alone is
-    // masked: its row's words stay compared.
-    selector: '[data-settings-row]:has([data-settings-label]:text-is("On this machine")) input',
+    // masked: its row's words stay compared. Series 2 (#957): the row is the
+    // gateway's « Address », in the Hermes connections block.
+    selector: '#settings-block-hermes-gateways [data-settings-row]:has([data-settings-label]:text-is("Address")) input',
     why: "the local API's port, which moves with the run's E2E_PORT_OFFSET",
   },
   'log-chunk-counts': {

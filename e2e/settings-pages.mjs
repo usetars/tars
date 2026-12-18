@@ -12,9 +12,9 @@ export const SETTINGS_BLOCK_PAGE = {
   general: 'general',
   startup: 'general',
   terminal: 'general',
+  'session-recording': 'general',
   privacy: 'general',
   system: 'general',
-  'general-advanced': 'general',
   notifications: 'notifications',
   'notification-events': 'notifications',
   'ai-providers': 'ai-providers',
@@ -23,9 +23,11 @@ export const SETTINGS_BLOCK_PAGE = {
   cli: 'ai-providers',
   tasmania: 'ai-providers',
   permissions: 'permissions',
+  'permissions-supervisor': 'permissions',
+  'permissions-allow': 'permissions',
+  'permissions-deny': 'permissions',
   hermes: 'connected-apps',
   'hermes-gateways': 'connected-apps',
-  telegram: 'connected-apps',
   slack: 'connected-apps',
   discord: 'connected-apps',
   socialdata: 'connected-apps',
@@ -37,14 +39,29 @@ export const SETTINGS_BLOCK_PAGE = {
 };
 
 /**
+ * The blocks AI providers draws inside a provider's own page (the redesign's series 2: one list, then a page per
+ * provider): Claude Code's accounts and Program location, Custom (OpenAI-compatible)'s model servers, Tasmania. The list
+ * does not draw them: their link opens the page they are on (PROVIDER_PAGE_OF in src/app/settings/page.tsx).
+ */
+export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania']);
+
+/**
  * Opens one block of Settings in a window already on /settings: a click on its page in the settings column, then
- * the block scrolled into sight. Returns the block, so that what a spec reads or types next is the block's and not a
- * row of the same words in another block of the page (a page draws all its blocks at once).
+ * the block scrolled into sight; a block drawn inside a provider's page, by its link, `/settings?section=<id>`.
+ * Returns the block, so that what a spec reads or types next is the block's and not a row of the same words in
+ * another block of the page (a page draws all its blocks at once).
  */
 export async function openSettingsBlock(page, block, { timeout = 30_000 } = {}) {
   const owner = SETTINGS_BLOCK_PAGE[block];
   if (!owner) throw new Error(`openSettingsBlock: no settings block "${block}" (e2e/settings-pages.mjs)`);
-  await page.getByTestId('settings-nav').locator(`[data-settings-page="${owner}"]`).click({ timeout });
+  if (SETTINGS_INLINE_BLOCKS.has(block)) {
+    const link = new URL(page.url());
+    link.pathname = '/settings';
+    link.search = `?section=${block}`;
+    await page.goto(link.toString(), { waitUntil: 'domcontentloaded', timeout });
+  } else {
+    await page.getByTestId('settings-nav').locator(`[data-settings-page="${owner}"]`).click({ timeout });
+  }
   const section = page.locator(`#settings-block-${block}`);
   await section.waitFor({ state: 'visible', timeout });
   await section.scrollIntoViewIfNeeded();
