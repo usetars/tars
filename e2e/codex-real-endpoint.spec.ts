@@ -285,7 +285,9 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
     const row = page.locator('[data-endpoint="endpoint-c"]');
     await expect(row).toBeVisible({ timeout: 30_000 });
-    const shown = (await row.innerText()).replace(/\s+/g, ' ');
+    // Series 2 (one label per row; QA's port of 18/12): the row says "0 models", and why is that count's title.
+    const why = row.locator('[title^="models not read"]');
+    const shown = `${(await row.innerText()).replace(/\s+/g, ' ')} | ${(await why.count()) ? await why.first().getAttribute('title') : ''}`;
     await stepShot(page, 'endpoint-without-models');
     keep({ models, views: views.map(v => ({ id: v.id, models: v.models, modelsError: v.modelsError })), withoutModels: { refresh: models.c, moved, shown } });
     expect.soft(views.find(v => v.id === 'ep-0a0871')?.models, 'endpoint-a\'s models').toEqual(['model-a']);
