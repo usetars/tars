@@ -242,7 +242,7 @@ describe('line 7: a lead answers its workers\' questions, by four rules', () => 
   it('Q1. a worker is told none of it, and is told where its own permission questions go', () => {
     const worker = identitySection('worker', folder).join('\n');
     expect(worker).not.toMatch(/worker_questions|answer_worker_question/);
-    expect(worker).toMatch(/When your CLI asks for a permission, Tars puts the question to your lead or to the user: an allow lets that one call run/);
+    expect(worker).toMatch(/When your CLI asks for a permission, Tars puts the question to your orchestrator or to the user: an allow lets that one call run/);
     expect(worker).toMatch(/a refusal says who refused it and why, so take another way and do not ask again for the same call/);
     expect(worker).toMatch(/a question nobody answers is refused after the owner's delay/);
     // On Codex (#926 at e101ce3503, Tars-Backend): a refusal is codex's own choice, which ends the turn without the
