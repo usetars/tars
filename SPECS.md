@@ -1220,7 +1220,7 @@ The two remote backends are *additionally* registered as HTTP MCP servers direct
 needsPromptInjection(providerConfigDir) === (resolve(configDir) !== resolve(~/.claude))
 ```
 
-Providers whose config dir is `~/.claude` inherit Claude Code's `SessionStart` hook, so the digest already reaches them. `codex`, `gemini`, `grok`, `opencode` and `pi` have no such hook; for them `spawnAgentSession` calls `assembleDigest`, which waits for Hermes no longer than every session start does (`HERMES_START_BUDGET_MS`, 1.5 s), and prepends the result, wrapped:
+Providers whose config dir is `~/.claude` inherit Claude Code's `SessionStart` hook, so the digest already reaches them. `codex`, `gemini`, `grok`, `opencode`, `pi`, `qwen-code` and `agy` have no such hook; for them `spawnAgentSession` and the window's launcher call `promptMemoryBlock`, which waits for Hermes no longer than every session start does (`HERMES_START_BUDGET_MS`, 1.5 s), and prepends the result, wrapped and bounded (Digest budget, below):
 
 ```
 <project-memory>
@@ -1247,6 +1247,8 @@ Both are concatenated and returned as `hookSpecificOutput.additionalContext`. Th
 ### Digest budget
 
 `MAX_SECTION_CHARS` 4000 per file, `MAX_OBSERVATIONS` 15, Hermes's two memory files read at once, each raced against `HERMES_START_BUDGET_MS`, 1.5 s, and kept if it came in time, for the hook's route and the prompt alike, and no caller may wait longer: under the hook's 3 s curl, so a Hermes that accepts the connection and never answers costs its own memory, never the project's. It was 4 s for the hook's route, and the hook gave up first: the agent started with no memory at all.
+
+The prompt's block has a total too, `PROMPT_MEMORY_MAX_CHARS`, 8000 characters with its wrapper, since 2.1.0: it travels in the CLI's command line. MEMORY.md comes first, whole up to its 4000; then the project's other files in their order while they fit; then one line that counts those left out and names their folder, and the `memory_search` tool; then the recent activity, Hermes's files and the backends' line. Past the budget the block is cut, and says so. Windows sets the number: CreateProcess takes 32766 characters for the whole line, which also holds the agent's header, its guide and its task (`multi-cli-guide.test.ts` T4). Without a total, 1077 files of one project's memory made 2.6 MB, past macOS's ARG_MAX, and every start of a codex agent with a task answered a bare 500 (B1 of 18/12). The hook's digest keeps every file. A command still too long for the system (a task of hundreds of KB) is refused before the spawn on macOS and Linux as on Windows (`toLaunch`, `platform/launch.ts`: Linux 131072 bytes in one argument, 1048576 for the arguments and the environment), and the API answers 400 with what to do: start the agent, then send it the task.
 
 ---
 
