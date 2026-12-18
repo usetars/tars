@@ -586,8 +586,9 @@ export interface AppSettings {
    * The shell a terminal runs on Windows: a path (Git Bash is
    * `C:\Program Files\Git\bin\bash.exe`; a bare `bash` finds WSL's first), or a
    * name on the PATH such as `pwsh`. Unset: pwsh.exe, else Windows PowerShell,
-   * else cmd.exe. Read on Windows only, where Settings > Terminal sets it (the
-   * Shell row: a shell it found, or a path typed in).
+   * else cmd.exe. Read on Windows only. Settings no longer shows its row (#966):
+   * cleared once at the first start of that build (traces-runtime.ts
+   * resetHiddenSettings); the window no longer writes it.
    */
   terminalShell?: string;
   /** Windows: the first close has explained that Tars keeps running in the tray. */
