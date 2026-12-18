@@ -1,0 +1,151 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { RefreshCw, RotateCcw } from 'lucide-react';
+import { Button } from '@/components/ui';
+import { SettingsRow } from './SettingsRow';
+
+interface UpdateInfo {
+  currentVersion: string;
+  latestVersion: string;
+  hasUpdate: boolean;
+  downloadUrl?: string;
+  releaseUrl?: string;
+}
+
+type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'update-available' | 'downloading' | 'downloaded' | 'error';
+
+const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/**
+ * The Tars version and its update, in one row of General › Updates (frames 5.02 and 5.05 to 5.08 of
+ * design/settings-1812/c5-general.pen). The row itself says where the update is, and never opens a window:
+ * out (Update to x.y.z), downloading in %, stopped with its reason (Retry), ready (Restart to update).
+ * The logic is System's update checker as it was, moved here with the row.
+ */
+export function UpdateRow() {
+  const [appVersion, setAppVersion] = useState<string | null>(null);
+  const [state, setState] = useState<UpdateState>('idle');
+  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [percent, setPercent] = useState(0);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+
+  useEffect(() => {
+    window.electronAPI?.app?.getVersion().then(r => setAppVersion(r?.version ?? null)).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const updates = window.electronAPI?.updates;
+    if (!updates) return;
+    const unsubs: (() => void)[] = [];
+    if (updates.onDownloadProgress) unsubs.push(updates.onDownloadProgress(p => setPercent(p.percent)));
+    if (updates.onUpdateDownloaded) unsubs.push(updates.onUpdateDownloaded(() => setState('downloaded')));
+    if (updates.onUpdateError) unsubs.push(updates.onUpdateError(err => { setState('error'); setError(err); }));
+    if (updates.onUpdateAvailable) {
+      unsubs.push(updates.onUpdateAvailable(available => {
+        if (!available.hasUpdate) return;
+        setInfo(available);
+        setState('update-available');
+        setCheckedAt(clock(new Date()));
+      }));
+    }
+    if (updates.onUpdateNotAvailable) {
+      unsubs.push(updates.onUpdateNotAvailable(available => {
+        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false });
+        setState('up-to-date');
+        setCheckedAt(clock(new Date()));
+      }));
+    }
+    return () => unsubs.forEach(fn => fn());
+  }, []);
+
+  const check = async () => {
+    if (!window.electronAPI?.updates) return;
+    setState('checking');
+    setError(null);
+    try {
+      const result = await window.electronAPI.updates.check();
+      // electron-updater cannot check an unpacked app: a development run says so in the row.
+      if (result?.devMode) {
+        setState('error');
+        setError('only a packaged Tars can update');
+      }
+    } catch (err) {
+      setState('error');
+      setError(err instanceof Error ? err.message : 'the check failed');
+    }
+  };
+
+  // An old release has no in-app download: its page opens instead (the fallback the checker reports).
+  const fallback = !!info?.downloadUrl;
+  const download = () => {
+    if (fallback && info?.downloadUrl) {
+      window.electronAPI?.updates?.openExternal(info.downloadUrl);
+      return;
+    }
+    if (!window.electronAPI?.updates?.download) return;
+    setState('downloading');
+    setPercent(0);
+    window.electronAPI.updates.download();
+  };
+  // A stopped download is retried as a download when the version was known, else as a new check.
+  const retry = () => (info?.hasUpdate ? download() : check());
+
+  const version = appVersion || info?.currentVersion || '...';
+  const latest = info?.latestVersion ?? '';
+  const releaseUrl = info?.releaseUrl;
+
+  let line: { text: string; tone: string } | null = null;
+  let control: ReactNode = null;
+  switch (state) {
+    case 'checking':
+      line = { text: 'checking', tone: 'text-text-muted' };
+      control = <Button size="sm" disabled><RefreshCw className="w-3 h-3" />Check now</Button>;
+      break;
+    case 'up-to-date':
+      line = { text: `up to date${checkedAt ? ` · checked ${checkedAt}` : ''}`, tone: 'text-text-muted' };
+      break;
+    case 'update-available':
+      line = { text: `${latest} is out`, tone: 'text-status-waiting' };
+      control = (
+        <div className="flex items-center gap-2">
+          {releaseUrl && (
+            <Button size="sm" onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>
+          )}
+          <Button size="sm" variant="primary" onClick={download}>Update to {latest}</Button>
+        </div>
+      );
+      break;
+    case 'downloading':
+      line = { text: `downloading ${latest} · ${percent.toFixed(0)}%`, tone: 'text-text-secondary' };
+      break;
+    case 'downloaded':
+      line = { text: `${latest} is ready`, tone: 'text-status-running' };
+      control = <Button size="sm" variant="primary" onClick={() => window.electronAPI?.updates?.quitAndInstall()}>Restart to update</Button>;
+      break;
+    case 'error':
+      line = { text: `stopped · ${error || 'the update failed'}`, tone: 'text-status-error' };
+      control = <Button size="sm" onClick={retry}><RotateCcw className="w-3 h-3" />Retry</Button>;
+      break;
+  }
+  if (!control) control = <Button size="sm" onClick={check}><RefreshCw className="w-3 h-3" />Check now</Button>;
+  if (state === 'downloading') control = null;
+
+  return (
+    <SettingsRow
+      label={`Tars ${version}`}
+      description={
+        line && (
+          <span data-update-line={state} className={`font-mono text-[10.5px] ${line.tone}`}>
+            {line.text}
+            {state === 'downloading' && (
+              <span className="mt-1 block h-[2px] w-[286px] max-w-full bg-border">
+                <span className="block h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+              </span>
+            )}
+          </span>
+        )
+      }
+      control={control}
+    />
+  );
+}
