@@ -58,7 +58,7 @@ export interface AgentUpdate {
   cliPath?: string | null;
   /** The inference endpoint its harness runs on, or null for none (services/inference-endpoints.ts). */
   endpointId?: string | null;
-  /** Its own trace switch (services/trace-gate.ts). */
+  /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
 }
 
@@ -236,7 +236,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     agent.character = params.character;
   }
   // The endpoint session (its token, its model, whether it is traced) is minted with the terminal
-  // (core/agent-pty.ts): a new endpoint, model or trace switch needs a new terminal, as a new provider does.
+  // (core/agent-pty.ts): a new endpoint or model needs a new terminal, as a new provider does.
   if (endpointTerminalChanges(agent, params) && agent.ptyId) {
     const stale = ptyProcesses.get(agent.ptyId);
     if (stale) {
@@ -356,11 +356,13 @@ function modelAfterMove(agent: AgentStatus, provider: AgentProvider, endpointId:
   return provider === 'antigravity' && agyModelRefusal(model) ? null : model;
 }
 
-/** Whether this update changes what an endpoint session was minted with: the endpoint, or its model or traces while on one. */
+/**
+ * Whether this update changes what an endpoint session was minted with: the endpoint, or its model while on one. An
+ * agent's own `traces` decides nothing since the two switches (trace-gate.ts, 18/12), so it ends no terminal.
+ */
 function endpointTerminalChanges(agent: AgentStatus, params: AgentUpdate): boolean {
   const after = params.endpointId === undefined ? agent.endpointId : params.endpointId ?? undefined;
   if (after !== agent.endpointId) return true;
   if (!after) return false;
-  return (params.model !== undefined && (params.model ?? undefined) !== agent.model)
-    || (params.traces !== undefined && params.traces !== (agent.traces === true));
+  return params.model !== undefined && (params.model ?? undefined) !== agent.model;
 }

@@ -18,7 +18,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  *
  * How it fails, written before the fix (25/11):
  * V1. A project opted out on settings that cannot be written: its sessions are still among those a pass would send.
- * V2. A pair removed: the same, whether or not the settings were written.
+ *     (Since the two switches of 18/12 no project decides: the revoke is recording turned off, on the same disk.)
+ * V2. A pair removed: the same, whether or not the settings were written. (Since 18/12 an empty list lets every pair
+ *     through: a pair removed while others stay narrows, here; the last one removed widens, traces-two-switches.test.ts.)
  * V3. Closed models left out: the same for a session on a closed model.
  * (V4, an endpoint's traces turned off, went with the endpoint's trace setting: since the owner's ruling of 01/12 his
  * approval turns an endpoint's traces on, and the share switch decides what leaves.)
@@ -83,7 +85,7 @@ let runtime: typeof import('../../../electron/services/traces-runtime');
 
 const settings = (): AppSettings => ({
   inferenceEndpoints: [{ id: EP, name: 'Local', baseUrl: BASE, allowTraces: true, approved: true, approvedBaseUrl: BASE, models: ['open-coder-1'] }],
-  traces: { projects: [P1, P2], pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com', uploadConsentAt: AT },
+  traces: { record: true, projects: [P1, P2], pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'codex', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com', uploadConsentAt: AT },
 }) as unknown as AppSettings;
 
 const record = (traceId: string, model = 'open-coder-1', projectPath = P1) => {
@@ -123,11 +125,11 @@ afterEach(() => {
 });
 
 describe('a revoke of sharing on settings that cannot be written applies at once', () => {
-  it('V1, V6. a project opted out: none of its sessions would be sent, and the answer is ok with the reason it is unsaved', () => {
+  it('V1, V6. recording turned off: none of its sessions would be sent, and the answer is ok with the reason it is unsaved', () => {
     record('s-one');
     expect(pending()).toBe(1);
     failWith = full();
-    const answer = call('traces:setSettings', { projects: [P2] }) as { ok: boolean; unsaved?: string; error?: string };
+    const answer = call('traces:setSettings', { record: false }) as { ok: boolean; unsaved?: string; error?: string };
     expect(pending()).toBe(0);
     expect(answer.ok, JSON.stringify(answer)).toBe(true);
     expect(answer.unsaved).toMatch(/ENOSPC/);
@@ -217,7 +219,7 @@ describe('a revoke of sharing on settings that cannot be written applies at once
     failWith = null;
     const answer = call('traces:setSettings', { projects: [P1, P2, path.join(DATA_DIR, '..', 'projects', 'three')] });
     expect(answer).toMatchObject({ ok: true });
-    expect(disk.traces).toMatchObject({ pairs: [] });
+    expect(disk.traces).toMatchObject({ pairs: [{ harness: 'codex', models: '*' }] });
     // Tars quits before the minute's retry, then starts again on what is on disk.
     runtime.stopTracesRuntime();
     memory = structuredClone(disk);

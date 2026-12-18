@@ -108,7 +108,7 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'], opencode: fakes.opencode },
     inferenceEndpoints: [{ id: EP, name: 'Remote host', baseUrl: standin.baseUrl, allowTraces: true, models: [MODEL_ID], approved: true, approvedBaseUrl: standin.baseUrl, holdMaxSeconds: 30, sendSessionHeaders: true }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'opencode', models: '*' }], uploadUrl: backOfficeUrl },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'opencode', models: '*' }], uploadUrl: backOfficeUrl },
   }, null, 2));
 
   const port = apiPort(31950);

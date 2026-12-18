@@ -75,7 +75,7 @@ beforeEach(async () => {
   base = `http://127.0.0.1:${(upstream.address() as AddressInfo).port}/v1`;
   settings = {
     inferenceEndpoints: [{ id: 'ep-0a0b0c', name: 'Local', baseUrl: base, approvedBaseUrl: base, approved: true, allowTraces: true, models: [], holdMaxSeconds: 120 }],
-    traces: { projects: ['/p/project-a'], capBytes: 1e9, retentionDays: 30, pairs: [], excludeClosedModels: true, uploadUrl: 'https://backoffice.example.com' },
+    traces: { record: true, projects: ['/p/project-a'], capBytes: 1e9, retentionDays: 30, pairs: [], excludeClosedModels: true, uploadUrl: 'https://backoffice.example.com' },
   } as unknown as AppSettings;
   configureTraces({ getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {}, getAgent: () => undefined, emit: () => {} });
 });

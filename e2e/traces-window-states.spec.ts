@@ -212,7 +212,7 @@ test('the upload view says what main could not do where it was asked: a consent 
   const office = await backOffice();
   const s = sandbox('traces-states-upload', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -291,7 +291,7 @@ test('a removal main refuses is said in each of the three dialogs that ask it, a
   test.setTimeout(5 * 60_000);
   const s = sandbox('traces-states-remove', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
   }));
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -426,7 +426,7 @@ test('after two deletions the upload says the latest one: nothing sent since', a
   const first = Date.now() - 26 * 3600_000;
   const s = sandbox('traces-states-two-deletions', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url, uploadDeletedAt: first, uploadDeletionBy: 'you' },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url, uploadDeletedAt: first, uploadDeletionBy: 'you' },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url, first };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -490,7 +490,7 @@ test('a deletion Tars took at a start is said as such after a restart and once g
   const office = await backOffice();
   const s = sandbox('traces-states-by-start', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -591,7 +591,7 @@ test('a revoke main holds but could not write is said beside the control that as
   const s = sandbox('traces-states-revokes', ({ a, b }) => ({
     inferenceEndpoints: [at('Alpha', true, 2), at('Beta', true, 3), at('Gamma', false, 4), at('Delta', true, 5)],
     traces: {
-      projects: [a, b], capBytes: GIB, retentionDays: 30, excludeClosedModels: false, uploadUrl: office.url,
+      record: true, projects: [a, b], capBytes: GIB, retentionDays: 30, excludeClosedModels: false, uploadUrl: office.url,
       pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'pi', models: '*' }, { harness: 'codex', models: '*' }],
     },
   }));
