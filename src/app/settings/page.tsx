@@ -70,6 +70,11 @@ function SettingsPageInner() {
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
+  // A block of the page already drawn (Hermes, Telegram and Hermes connections share Connected apps): the page does
+  // not change, so its animation does not end again to scroll; the block is scrolled to at once.
+  const goToBlock = (block: SettingsSection) => {
+    document.getElementById(`settings-block-${block}`)?.scrollIntoView({ block: 'start' });
+  };
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -130,7 +135,7 @@ function SettingsPageInner() {
         );
       case 'telegram':
         return (
-          <TelegramSection appSettings={appSettings} onOpenHermes={() => navigate('connected-apps', 'hermes')} />
+          <TelegramSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} onOpenHermes={() => goToBlock('hermes')} />
         );
       case 'slack':
         return (
@@ -199,7 +204,8 @@ function SettingsPageInner() {
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
-            onOpenGateways={() => navigate('connected-apps', 'hermes-gateways')}
+            onOpenGateways={() => goToBlock('hermes-gateways')}
+            onOpenTelegram={() => goToBlock('telegram')}
           />
         );
       case 'hermes-gateways':

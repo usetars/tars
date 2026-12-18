@@ -1,15 +1,14 @@
 'use client';
 
 import { useState } from 'react';
+import { RotateCw, Send } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
+import type { StatusTone } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
-import { Toggle } from './Toggle';
-import { SettingsCard } from './SettingsCard';
+import { Advanced, GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import type { AppSettings } from './types';
-
-const ACTION = 'font-mono lowercase';
 
 /**
  * A Slack member ID as the bot compares it: U, or W on Enterprise Grid, then
@@ -29,7 +28,8 @@ interface SlackSectionProps {
 
 export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }: SlackSectionProps) => {
   const [testingSlack, setTestingSlack] = useState(false);
-  const [slackTestResult, setSlackTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [slackTestResult, setSlackTestResult] = useState<{ success: boolean; message: string; send?: boolean } | null>(null);
+  const [botName, setBotName] = useState<string | null>(null);
   const [newMember, setNewMember] = useState('');
   const [memberError, setMemberError] = useState<string | null>(null);
 
@@ -59,12 +59,13 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
     try {
       const result = await window.electronAPI.slack.test();
       if (result.success) {
-        setSlackTestResult({ success: true, message: `Bot @${result.botName} is valid!` });
+        setBotName(result.botName ?? null);
+        setSlackTestResult(null);
       } else {
-        setSlackTestResult({ success: false, message: result.error || 'Invalid tokens' });
+        setSlackTestResult({ success: false, message: result.error || 'Slack did not accept them' });
       }
     } catch {
-      setSlackTestResult({ success: false, message: 'Failed to test connection' });
+      setSlackTestResult({ success: false, message: 'The check could not reach Slack' });
     } finally {
       setTestingSlack(false);
     }
@@ -77,77 +78,69 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
     try {
       const result = await window.electronAPI.slack.sendTest();
       if (result.success) {
-        setSlackTestResult({ success: true, message: 'Test message sent!' });
+        setSlackTestResult({ success: true, message: 'Test message sent.' });
       } else {
-        setSlackTestResult({ success: false, message: result.error || 'Failed to send' });
+        setSlackTestResult({ success: false, message: result.error || 'The test message was not sent', send: true });
       }
     } catch {
-      setSlackTestResult({ success: false, message: 'Failed to send test message' });
+      setSlackTestResult({ success: false, message: 'The test message was not sent', send: true });
     } finally {
       setTestingSlack(false);
     }
   };
 
-  // The nine-step "Setup Guide" card is gone: what a token is and where it comes
-  // from is one line each, on the row that asks for it.
+  const tokens = secretIsSet(appSettings, 'slackBotToken') && secretIsSet(appSettings, 'slackAppToken');
+  const on = appSettings.slackEnabled;
+  const channel = appSettings.slackChannelId;
+  const failed = slackTestResult && !slackTestResult.success ? slackTestResult.message : null;
+
+  let tone: StatusTone = 'idle';
+  let line = tokens ? 'off' : 'not connected';
+  if (failed) { tone = 'error'; line = 'not working'; }
+  else if (on && !tokens) { tone = 'waiting'; line = 'on · a token is missing'; }
+  else if (on) { tone = 'running'; line = ['on', botName && `as @${botName}`, channel ? `channel ${channel}` : 'no channel yet'].filter(Boolean).join(' · '); }
+
+  const connect = async () => {
+    onSaveAppSettings({ slackEnabled: true });
+    await handleTestTokens();
+  };
+
+  // Frames c4 4.04 to 4.06: the state on top, who may talk to the agents, the app's tokens, the channel in Advanced.
   return (
-    <SettingsCard>
+    <>
+      <SectionState
+        tone={tone}
+        actions={on ? (
+          <>
+            <Button size="sm" onClick={handleSendTest} disabled={!channel || testingSlack} title={channel ? undefined : 'Write to the bot in Slack first: its channel is found then.'}>
+              <Send className="w-3.5 h-3.5" />Send a test message
+            </Button>
+            <Button size="sm" onClick={() => onSaveAppSettings({ slackEnabled: false })}>Disconnect</Button>
+          </>
+        ) : (
+          <Button variant="primary" onClick={() => void connect()} disabled={!tokens || testingSlack} title={tokens ? undefined : 'Set both tokens of your Slack app first.'}>
+            Connect
+          </Button>
+        )}
+      >
+        {line}
+      </SectionState>
+
+      {failed && (
+        <StateBlock
+          tone="error"
+          title={slackTestResult?.send ? 'The test message was not sent' : 'Slack refused the tokens'}
+          actions={<Button size="sm" onClick={slackTestResult?.send ? handleSendTest : handleTestTokens} disabled={testingSlack}><RotateCw className="w-3.5 h-3.5" />Try again</Button>}
+        >
+          {slackTestResult?.send ? failed : `${failed}. Paste the current ones from your Slack app below.`}
+        </StateBlock>
+      )}
+      {slackTestResult?.success && <SettingsRow label="Test" description={<span className="text-status-running">{slackTestResult.message}</span>} />}
+
+      <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
-        label="Enable"
-        description="Receive notifications and drive agents from Slack."
-        control={
-          <Toggle
-            enabled={appSettings.slackEnabled}
-            onChange={() => onSaveAppSettings({ slackEnabled: !appSettings.slackEnabled })}
-          />
-        }
-      />
-
-      <SecretRow
-        field="slackBotToken"
-        label="Bot token"
-        noun="token"
-        set={secretIsSet(appSettings, 'slackBotToken')}
-        description="xoxb-… from OAuth & Permissions, once the app is installed to the workspace."
-        placeholder="xoxb-..."
-        clearWarning="Clear the bot token? The Slack bot stops now, and starts again once both tokens are set."
-        onChanged={onSecretChanged}
-      />
-
-      <SecretRow
-        field="slackAppToken"
-        label="App token"
-        noun="token"
-        set={secretIsSet(appSettings, 'slackAppToken')}
-        description="xapp-… Socket Mode token, scoped connections:write."
-        placeholder="xapp-..."
-        clearWarning="Clear the app token? The Slack bot stops now, and starts again once both tokens are set."
-        onChanged={onSecretChanged}
-      />
-
-      <SettingsRow
-        label="Channel"
-        description="Auto-detected when you mention the bot or DM it."
-        control={
-          <Input
-            mono
-            readOnly
-            width="control"
-            value={appSettings.slackChannelId || ''}
-            placeholder="not connected yet"
-          />
-        }
-      />
-
-      <SettingsRow
-        label="Allowed members"
-        description={
-          memberError ? (
-            <span className="text-status-error">{memberError}</span>
-          ) : (
-            'Slack member IDs, U… or W…. An empty list answers nobody; a refused sender is told their ID.'
-          )
-        }
+        label="Add someone"
+        description={memberError ? <span className="text-status-error">{memberError}</span> : 'Their Slack member ID, U… or W…. Someone refused is told theirs.'}
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -159,65 +152,52 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
               onKeyDown={(e) => { if (e.key === 'Enter') addMember(); }}
               placeholder="U0123ABCDE"
             />
-            <Button size="sm" className={ACTION} onClick={addMember} disabled={!newMember.trim()}>
-              add
-            </Button>
+            <Button size="sm" onClick={addMember} disabled={!newMember.trim()}>Add</Button>
           </div>
         }
       />
-
-      {/* One row per ID, as Discord lists its own: removing is the way back out. */}
+      {allowed.length === 0 && <SettingsRow label="Nobody yet" description="The bot answers nobody until someone is added." />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
           label={<span className="font-mono">{id}</span>}
-          description="Answered"
-          control={
-            <Button
-              size="sm"
-              className={ACTION}
-              onClick={() => onSaveAppSettings({ slackAllowedUserIds: allowed.filter(member => member !== id) })}
-            >
-              remove
-            </Button>
-          }
+          description="answered"
+          control={<Button size="sm" onClick={() => onSaveAppSettings({ slackAllowedUserIds: allowed.filter(member => member !== id) })}>Remove</Button>}
         />
       ))}
 
-      <SettingsRow
-        label="Test"
-        description={
-          slackTestResult ? (
-            <span className={slackTestResult.success ? 'text-status-running' : 'text-status-error'}>
-              {slackTestResult.message}
-            </span>
-          ) : (
-            'Checks the tokens, then posts a message to the detected channel.'
-          )
-        }
-        control={
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              className="font-mono"
-              onClick={handleTestTokens}
-              disabled={!secretIsSet(appSettings, 'slackBotToken') || !secretIsSet(appSettings, 'slackAppToken') || testingSlack}
-            >
-              test tokens
-            </Button>
-            <Button
-              size="sm"
-              variant="ghost"
-              className="font-mono"
-              onClick={handleSendTest}
-              disabled={!appSettings.slackChannelId || testingSlack}
-            >
-              send test
-            </Button>
-          </div>
-        }
+      <GroupCaption>Your Slack app</GroupCaption>
+      <SecretRow
+        field="slackBotToken"
+        label="Bot token"
+        noun="token"
+        set={secretIsSet(appSettings, 'slackBotToken')}
+        description="xoxb-… on your Slack app's OAuth & Permissions page."
+        placeholder="xoxb-..."
+        clearWarning="Clear the bot token? Slack stops now, and starts again once both tokens are set."
+        onChanged={onSecretChanged}
       />
-    </SettingsCard>
+      <SecretRow
+        field="slackAppToken"
+        label="App token"
+        noun="token"
+        set={secretIsSet(appSettings, 'slackAppToken')}
+        description="xapp-… with connections:write, under Socket Mode."
+        placeholder="xapp-..."
+        clearWarning="Clear the app token? Slack stops now, and starts again once both tokens are set."
+        onChanged={onSecretChanged}
+      />
+
+      <Advanced>
+        <SettingsRow
+          label="Channel"
+          description={<span className="font-mono">{channel ? `${channel} · found when you wrote to the bot` : 'found when you first write to the bot'}</span>}
+        />
+        <SettingsRow
+          label="Check the tokens"
+          control={<Button size="sm" onClick={handleTestTokens} disabled={!tokens || testingSlack}>Check</Button>}
+        />
+      </Advanced>
+    </>
   );
 };
