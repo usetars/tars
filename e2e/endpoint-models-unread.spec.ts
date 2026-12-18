@@ -26,7 +26,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  */
 
 const at = { createdAt: '2026-12-16T08:00:00.000Z', lastActivity: '2026-12-16T08:00:00.000Z' };
-const SETTINGS = 'Check it in Settings, Inference endpoints.';
+// Where the model servers are since chapter c2 (#961) and fix/custom-openai-not-offered (Tars-Backend-5): AI providers.
+const SETTINGS = 'Check it in Settings, AI providers.';
 const CASES = [
   { id: 'ep-0e0404', name: 'host-404', said: `The models of host-404 could not be read (HTTP 404). ${SETTINGS}` },
   { id: 'ep-0e0401', name: 'host-401', said: `The models of host-401 could not be read (HTTP 401). ${SETTINGS}` },

@@ -1,0 +1,179 @@
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
+import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { DEV_URL, apiPort } from './ports.mjs';
+
+/**
+ * One place for a model server of one's own (2.1.0, the owner's order of 2026-12-18): Settings > AI providers >
+ * Custom (OpenAI-compatible) is the list of model servers. The old Custom (OpenAI-compatible) provider (Claude Code
+ * through Tars's translator on one address, the customOpenAI* settings) takes no new agent, as Gemini CLI; an agent
+ * already on it keeps running on its settings, which nothing moves.
+ *
+ * The real app on a sandbox HOME, twice: a fresh home, and a home where the old setting was filled before 2.1.0
+ * with an agent on it. Lead, the project's orchestrator, calls create_agent through the real mcp-orchestrator.
+ * Asserted:
+ * 1. fresh home: the Custom row, open, shows the model servers ([data-model-servers]) and nothing of the old
+ *    provider: no [data-custom-openai-legacy], no "CLAUDE CODE ON ONE ADDRESS";
+ * 2. old setting filled: the old block ([data-custom-openai-legacy]) is there, with the address that was saved;
+ * 3. create_agent with provider custom-openai is refused, with the reason that names the model servers;
+ * 4. the agent already on custom-openai starts from the window, its CLI pointed at Tars's translator (/custom), as
+ *    before.
+ * Red on feat/settings-redesign at 84fa9889b2: 3 (the agent is created) and 1 and 2 (the row holds the old fields).
+ * 1 and 2 need #961's row (Tars-Frontend); 3 and 4 are fix/custom-openai-not-offered's.
+ * The artefact: values.json (create_agent's answer, the launch's argv and env, what each home's row shows) and the
+ * screenshots.
+ */
+
+const LEAD = 'dddd4444-0000-4000-8000-0000000000f4';
+const OLD = 'cccc3333-0000-4000-8000-0000000000f3';
+const ADDRESS = 'https://models.example.test/v1';
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+type Reply = { result?: { content?: Array<{ text?: string }>; isError?: boolean }; error?: unknown };
+type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown>; list(): Promise<Array<{ id: string; cliRunning?: boolean }>> } } };
+
+function seedHome(prefix: string, oldSetting: boolean) {
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), prefix)));
+  const project = path.join(home, 'projects', 'demo');
+  const dir = path.join(home, '.tars');
+  const bin = path.join(home, 'bin');
+  for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
+  const launches = path.join(home, 'claude-launches.jsonl');
+  const claude = path.join(bin, 'claude');
+  // A claude stand-in: it records its arguments and the address it was pointed at, then waits at rest.
+  fs.writeFileSync(claude, [
+    `#!${process.execPath}`,
+    `require('fs').appendFileSync(${JSON.stringify(launches)}, JSON.stringify({ argv: process.argv.slice(2), base: process.env.ANTHROPIC_BASE_URL ?? null, provider: process.env.CLAUDE_PROVIDER ?? null }) + '\\n');`,
+    "if (process.stdin.isTTY) process.stdin.setRawMode(true);",
+    "process.stdin.on('data', () => {});",
+    "process.stdout.write('claude stand-in ready\\n');",
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const at = '2026-12-18T08:00:00.000Z';
+  const agent = (id: string, name: string, role: string, extra: Record<string, unknown>) => ({
+    id, name, character: 'robot', status: 'idle', role, projectPath: project, skills: [], permissionMode: 'normal', createdAt: at, lastActivity: at, ...extra,
+  });
+  const agents = [agent(LEAD, 'Lead', 'orchestrator', { provider: 'claude' })];
+  if (oldSetting) agents.push(agent(OLD, 'Olde', 'worker', { provider: 'custom-openai', model: 'old-model', cliPath: claude }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(agents, null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude },
+    ...(oldSetting ? { customOpenAIEnabled: true, customOpenAIBaseUrl: ADDRESS, customOpenAIModel: 'old-model' } : {}),
+  }, null, 2));
+  return { home, project, launches };
+}
+
+/**
+ * The Custom row of Settings, AI providers, opened as a link to the model servers opens it. Soft: a branch without
+ * #961's row fails cases 1 and 2 here, and goes on to the cases that do not depend on it.
+ */
+async function openCustomRow(page: Page): Promise<boolean> {
+  await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
+  const servers = page.locator('[data-model-servers]');
+  await expect.soft(servers, 'the Custom row does not show the model servers').toBeVisible({ timeout: 30_000 });
+  return servers.isVisible();
+}
+
+/** Lead's create_agent, through the real mcp-orchestrator with Lead's own identity. */
+async function createAgentAsLead(app: ElectronApplication, home: string, project: string, port: string, args: Record<string, unknown>) {
+  const dist = path.resolve('electron', 'dist');
+  const identity = await app.evaluate((_e, { dist, lead }) => {
+    const tokens = process.mainModule!.require(`${dist}/core/agent-tokens.js`);
+    return { token: tokens.mintRunToken(lead).token as string, instance: tokens.tarsInstanceId() as string };
+  }, { dist, lead: LEAD });
+  const mcp: ChildProcessWithoutNullStreams = spawn(process.execPath, [path.resolve('mcp-orchestrator', 'dist', 'bundle.js')], {
+    env: { PATH: process.env.PATH ?? '', HOME: home, CLAUDE_MGR_API_URL: `http://127.0.0.1:${port}`, CLAUDE_MGR_API_TOKEN: identity.token, CLAUDE_AGENT_ID: LEAD, CLAUDE_PROJECT_PATH: project, TARS_INSTANCE_ID: identity.instance },
+  });
+  try {
+    const replies = new Map<number, (msg: Reply) => void>();
+    let buffered = '';
+    mcp.stdout.on('data', (chunk) => {
+      buffered += chunk;
+      for (let nl = buffered.indexOf('\n'); nl >= 0; nl = buffered.indexOf('\n')) {
+        const line = buffered.slice(0, nl); buffered = buffered.slice(nl + 1);
+        if (!line.trim()) continue;
+        const msg = JSON.parse(line);
+        if (typeof msg.id === 'number') replies.get(msg.id)?.(msg);
+      }
+    });
+    let nextId = 1;
+    const rpc = (method: string, params: unknown) => new Promise<Reply>((resolve) => { const id = nextId++; replies.set(id, resolve); mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); });
+    await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
+    mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`);
+    const reply = await Promise.race([rpc('tools/call', { name: 'create_agent', arguments: args }), sleep(60_000).then(() => ({ error: 'create_agent gave no answer in 60 s' }) as Reply)]);
+    return { text: reply.result?.content?.map(c => c.text ?? '').join('\n') ?? JSON.stringify(reply.error), isError: !!reply.result?.isError || !!reply.error };
+  } finally {
+    mcp.kill();
+  }
+}
+
+test('a fresh home: the Custom row is the model servers, and no new agent goes on the old provider', async () => {
+  test.setTimeout(3 * 60_000);
+  const { home, project } = seedHome('dorothy-e2e-custom-openai-fresh-', false);
+  const port = apiPort(31690);
+  const values: Record<string, unknown> = { home: 'fresh' };
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
+    const page = await app.firstWindow();
+
+    // 3. create_agent on custom-openai is refused, with the reason.
+    const created = await createAgentAsLead(app, home, project, port, { name: 'Newcomer', provider: 'custom-openai', projectPath: project });
+    keep({ createCustomOpenAI: created });
+    expect.soft(created.isError, `create_agent let a new agent on custom-openai: ${created.text}`).toBe(true);
+    expect.soft(created.text, 'the refusal does not name the model servers').toContain('Custom (OpenAI-compatible) is now your model servers, in Settings > AI providers.');
+
+    // 1. The row shows the model servers, and nothing of the old provider.
+    const rowShown = await openCustomRow(page);
+    const legacy = await page.locator('[data-custom-openai-legacy]').count();
+    const caption = await page.getByText('CLAUDE CODE ON ONE ADDRESS').count();
+    keep({ freshRowShown: rowShown, freshLegacyBlocks: legacy, freshOldCaption: caption });
+    await stepShot(page, 'custom-row-fresh');
+    expect.soft(legacy, 'the old provider\'s block shows on a fresh home').toBe(0);
+    expect.soft(caption, 'the old provider\'s caption shows on a fresh home').toBe(0);
+  } finally {
+    await app?.close();
+    await sleep(500);
+    await removeHome(home);
+  }
+});
+
+test('a home with the old setting filled: its block is there, and its agent still starts on it', async () => {
+  test.setTimeout(3 * 60_000);
+  const { home, launches } = seedHome('dorothy-e2e-custom-openai-old-', true);
+  const port = apiPort(31691);
+  const values: Record<string, unknown> = { home: 'old setting' };
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
+    const page = await app.firstWindow();
+
+    // 4. The agent already on custom-openai starts, its CLI pointed at Tars's translator.
+    await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), OLD);
+    await expect.poll(() => (fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8') : ''), { timeout: 30_000 }).toContain('argv').catch(() => {});
+    const launch = fs.existsSync(launches) ? fs.readFileSync(launches, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).pop() : null;
+    keep({ oldAgentLaunch: launch });
+    expect.soft(launch, 'the agent on custom-openai did not start').toBeTruthy();
+    expect.soft(launch?.provider, 'it did not start as custom-openai').toBe('custom-openai');
+    expect.soft(String(launch?.base ?? ''), 'its CLI is not pointed at the translator').toMatch(/^http:\/\/127\.0\.0\.1:\d+\/custom$/);
+
+    // 2. The old block is there, with the address that was saved.
+    const rowShown = await openCustomRow(page);
+    const legacy = page.locator('[data-custom-openai-legacy]');
+    const shown = (await legacy.count()) ? await legacy.first().innerText() : '';
+    const address = (await legacy.count()) ? await legacy.first().locator('input').evaluateAll(els => els.map(e => (e as HTMLInputElement).value)) : [];
+    keep({ oldRowShown: rowShown, oldBlockText: shown.slice(0, 400), oldBlockInputs: address });
+    await stepShot(page, 'custom-row-old-setting');
+    expect.soft(await legacy.count(), 'the old setting\'s block is gone for a user who filled it').toBe(1);
+    expect.soft(address, 'the saved address is not shown in it').toContain(ADDRESS);
+  } finally {
+    await app?.close();
+    await sleep(500);
+    await removeHome(home);
+  }
+});

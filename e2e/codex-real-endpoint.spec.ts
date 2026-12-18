@@ -303,7 +303,7 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     const inEdit = (await runsOn.innerText()).replace(/\s+/g, ' ');
     await stepShot(page, 'edit-agent-without-models');
     keep({ withoutModels: { refresh: models.c, moved, shown, inEdit } });
-    expect.soft(inEdit, '8: Edit agent says why no model can be chosen').toContain('The models of endpoint-c could not be read (HTTP 404). Check it in Settings, Inference endpoints.');
+    expect.soft(inEdit, '8: Edit agent says why no model can be chosen').toContain('The models of endpoint-c could not be read (HTTP 404). Check it in Settings, AI providers.');
     await page.keyboard.press('Escape');
 
     // 7. Dora, on the user's own provider: what every codex agent leaves in the shared config.
