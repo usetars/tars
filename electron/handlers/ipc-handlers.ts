@@ -61,7 +61,7 @@ import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
-import { assembleDigest, needsPromptInjection, wrapDigestForPrompt, searchMemory, memoryStatus } from '../services/memory-hub';
+import { promptMemoryBlock, needsPromptInjection, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
 import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
@@ -832,12 +832,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     let memory = '';
     if (needsPromptInjection(cliProvider.configDir)) {
       try {
-        const digest = await assembleDigest({
+        // Bounded (promptMemoryBlock): it goes in the command line.
+        memory = await promptMemoryBlock({
           projectPath: agent.projectPath,
           settings: appSettingsForCommand as never,
           hermes: usableHermesConnection(),
         });
-        memory = wrapDigestForPrompt(digest);
         // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
         if (memory) notePromptInjection(agent.id, 'memory', memory);
       } catch {
