@@ -1,17 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, DialogShell, Dropdown, SegmentedControl } from '@/components/ui';
 import type { DropdownOption, SegmentedOption } from '@/components/ui';
 import type { HarnessId, TraceFilter, TraceSessionSummary, TraceSettingsView } from '@/types/electron';
 import { bytes } from '@/components/Resources/format';
 import { Notice, Unread } from '@/components/Resources/bits';
 import { fmtTokens } from '@/lib/usage-format';
-import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, dayOf, marksOf, outcomeOf, projectNameOf, reasonOf, sizeOf } from '@/lib/traces-format';
+import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outcomeOf, projectNameOf, reasonOf, sizeOf } from '@/lib/traces-format';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { useElectronAgents } from '@/hooks/useElectron';
-import { Meter, Stat, StateLine } from './bits';
+import { StateLine } from './bits';
 import { tracesApi, useTraceSessions, useTraceStats } from './hooks';
 import { ExportDialog } from './ExportDialog';
 
@@ -33,11 +32,11 @@ const COLS = 'grid grid-cols-[92px_70px_112px_206px_44px_62px_58px_60px_minmax(0
 const rangeWords: Record<Range, string> = { '24h': 'the last 24 hours', '7d': 'the last 7 days', '30d': 'the last 30 days', all: 'all dates' };
 
 /**
- * Traces · sessions: the figures, the filters, and the sessions newest first, 50 at a time. Empty, it says which of
- * the switches are on; at the cap, it says new requests keep their timings but not their messages.
+ * Traces · sessions (frames c3 3.11 and 3.12): whether recording is on and shared, the filters, and the sessions newest
+ * first, 50 at a time. Empty, it says why in one line and leads to Settings, Session recording; at the cap, it says new
+ * requests keep their timings but not their messages.
  */
-export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) {
-  const router = useRouter();
+export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: () => void }) {
   const [project, setProject] = useState(ALL);
   const [harness, setHarness] = useState(ALL);
   const [model, setModel] = useState(ALL);
@@ -58,9 +57,17 @@ export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) 
   const { stats, error: statsError, read: readStats } = useTraceStats();
   const { sessions, total, hasMore, more, error, reload } = useTraceSessions(filter);
   const { endpoints } = useEndpoints();
-  // Which projects record traces: the owner's list (traces.settings), for the empty page's switches.
+  // Whether sessions are recorded and shared, for the line over the list and the empty page (Settings, Session recording).
   const [recording, setRecording] = useState<TraceSettingsView | null>(null);
-  useEffect(() => { void tracesApi()?.settings().then(setRecording).catch(() => undefined); }, []);
+  const [shared, setShared] = useState<boolean | null>(null);
+  useEffect(() => {
+    const read = () => {
+      void tracesApi()?.settings().then(setRecording).catch(() => undefined);
+      void tracesApi()?.uploadState().then(u => setShared(!!u.consentAt)).catch(() => undefined);
+    };
+    read();
+    return tracesApi()?.onChanged(read);
+  }, []);
   const { agents } = useElectronAgents();
   const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ traceIds?: string[]; label: string; body: string } | null>(null);
@@ -99,17 +106,19 @@ export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) 
   }
 
   if (stats && stats.sessions === 0) {
-    // The owner's approval of an endpoint turns its traces on (#711): an approved endpoint is one that records.
-    const endpointsAllowing = (endpoints ?? []).filter(e => e.approved);
-    const agentsRecording = agents.filter(a => (a as { traces?: boolean }).traces === true);
+    const onServers = agents.filter(a => !!a.endpointId).length;
+    const line = !recording ? 'reading'
+      : !recording.record ? 'recording off'
+        : onServers === 0 ? `recording on · 0 of ${agents.length} agents use your own model servers`
+          : 'recording on · nothing recorded yet';
     return (
-      <EmptyTraces
-        endpointNames={endpointsAllowing.map(e => e.name)}
-        projectCount={recording?.projects.length ?? 0}
-        agentCount={agentsRecording.length}
-        onProjects={() => router.push('/projects')}
-        onEndpoints={() => router.push('/settings?section=inference-endpoints')}
-      />
+      <section data-traces-empty className="border border-border bg-card px-[18px] py-[22px] space-y-1.5">
+        <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
+        <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
+        <div className="pt-2">
+          <Button variant="primary" onClick={onRecording}>Session recording</Button>
+        </div>
+      </section>
     );
   }
 
@@ -122,21 +131,14 @@ export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) 
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0">
-      <div className="grid grid-cols-4 gap-2.5 shrink-0">
-        <Stat caption="SESSIONS" value={stats ? stats.sessions.toLocaleString('en-US') : '-'} sub={total ? `${total.sessions} in these filters` : ' '} />
-        <Stat caption="REQUESTS" value={stats ? stats.requests.toLocaleString('en-US') : '-'} sub={stats && stats.sessions > 0 ? `${Math.round(stats.requests / stats.sessions)} a session on average` : ' '} />
-        <Stat
-          caption="STORAGE"
-          value={stats ? bytes(stats.bytes) : '-'}
-          sub={stats ? `of ${bytes(stats.capBytes)}` : ' '}
-          tone={stats?.bodiesDropped ? 'waiting' : undefined}
-          meter={stats ? <Meter share={stats.bytes / Math.max(1, stats.capBytes)} tone={stats.bodiesDropped ? 'waiting' : 'accent'} className="w-[240px] max-w-full" /> : undefined}
-        />
-        <Stat caption="KEPT" value={stats ? `${stats.retentionDays} days` : '-'} sub={stats?.oldest ? `the oldest from ${dayOf(stats.oldest)}` : ' '} />
-      </div>
+      {recording && (
+        <div data-traces-recording className="flex items-center gap-2 shrink-0">
+          <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? 'shared with Tars' : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />
+        </div>
+      )}
 
       {stats?.bodiesDropped && (
-        <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => router.push('/traces?view=storage')}>raise the cap</Button>}>
+        <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={onRecording}>raise the cap</Button>}>
           {`At the cap: ${bytes(stats.capBytes)}. The oldest sessions go at the next sweep. Until then, new requests keep their timings and tokens but not their messages.`}
         </Notice>
       )}
@@ -145,9 +147,9 @@ export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) 
 
       <div className="flex items-center gap-2 shrink-0">
         <Dropdown size="sm" mono="trigger" ariaLabel="Project" className="w-[136px]" value={project} options={option('All projects', projects, projectNameOf)} onChange={setProject} />
-        <Dropdown size="sm" mono="trigger" ariaLabel="Harness" className="w-[136px]" value={harness} options={option('All harnesses', HARNESSES)} onChange={setHarness} />
+        <Dropdown size="sm" mono="trigger" ariaLabel="Harness" className="w-[136px]" value={harness} options={option('All coding agents', HARNESSES)} onChange={setHarness} />
         <Dropdown size="sm" mono="trigger" ariaLabel="Model" className="w-[160px]" value={model} options={option('All models', models)} onChange={setModel} />
-        <Dropdown size="sm" mono="trigger" ariaLabel="Endpoint" className="w-[150px]" value={endpointId} options={[{ value: ALL, label: 'All endpoints' }, ...(endpoints ?? []).map(e => ({ value: e.id, label: e.name }))]} onChange={setEndpointId} />
+        <Dropdown size="sm" mono="trigger" ariaLabel="Endpoint" className="w-[150px]" value={endpointId} options={[{ value: ALL, label: 'All model servers' }, ...(endpoints ?? []).map(e => ({ value: e.id, label: e.name }))]} onChange={setEndpointId} />
         <SegmentedControl ariaLabel="Started" options={RANGES} value={range} onChange={chooseRange} />
         <span className="flex-1" />
         {total && <span className="font-mono text-[10.5px] text-muted-foreground">{`${total.sessions} session${total.sessions === 1 ? '' : 's'} · ${sizeOf(total.bytes)}`}</span>}
@@ -241,39 +243,5 @@ export function SessionsView({ onOpen }: { onOpen: (traceId: string) => void }) 
         />
       )}
     </div>
-  );
-}
-
-/** No session yet: which of the switches are on, the first one off getting the primary button. */
-function EmptyTraces({ endpointNames, projectCount, agentCount, onProjects, onEndpoints }: {
-  endpointNames: string[];
-  projectCount: number;
-  agentCount: number;
-  onProjects: () => void;
-  onEndpoints: () => void;
-}) {
-  const endpointOn = endpointNames.length > 0;
-  const projectOn = projectCount > 0;
-  const line = (on: boolean, count: string, text: string, firstOff: boolean) => (
-    <div className="flex items-center gap-2">
-      <span className="w-[70px] shrink-0"><StateLine word={count} tone={on ? 'running' : firstOff ? 'waiting' : 'idle'} /></span>
-      <span className="text-xs text-text-secondary">{text}</span>
-    </div>
-  );
-  return (
-    <section data-traces-empty className="border border-border bg-card px-6 py-5 space-y-3 max-w-[760px]">
-      <span className="block w-2.5 h-2.5 bg-primary" />
-      <h2 className="font-serif text-xl text-foreground">No traces yet</h2>
-      <p className="max-w-[600px] text-xs leading-relaxed text-text-secondary">
-        A session is recorded when its endpoint is approved, its project records traces, the agent records traces, and its harness and model are among your pairs.
-      </p>
-      {line(endpointOn, endpointOn ? `${endpointNames.length} on` : 'none', endpointOn ? `endpoint: ${endpointNames.join(', ')} approved` : 'endpoint: none approved yet', !endpointOn)}
-      {line(projectOn, projectOn ? `${projectCount} on` : 'none', projectOn ? `project: ${projectCount} project${projectCount === 1 ? '' : 's'} record${projectCount === 1 ? 's' : ''} traces` : 'project: no project records traces yet', endpointOn && !projectOn)}
-      {line(agentCount > 0, agentCount > 0 ? `${agentCount} on` : 'none', agentCount > 0 ? `agent: ${agentCount} agent${agentCount === 1 ? '' : 's'} record${agentCount === 1 ? 's' : ''} traces` : 'agent: no agent records traces yet', endpointOn && projectOn && agentCount === 0)}
-      <div className="flex items-center gap-2 pt-1">
-        <Button variant={endpointOn ? 'primary' : 'secondary'} onClick={onProjects}>open Projects</Button>
-        <Button variant={endpointOn ? 'secondary' : 'primary'} onClick={onEndpoints}>open Inference endpoints</Button>
-      </div>
-    </section>
   );
 }

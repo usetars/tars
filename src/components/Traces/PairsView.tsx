@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Button, DialogShell, Dropdown, Input, PanelCaption } from '@/components/ui';
 import type { TracePair } from '@/types/electron';
 import { Notice, Unread } from '@/components/Resources/bits';
@@ -15,16 +14,13 @@ const COLS = 'grid grid-cols-[150px_240px_minmax(0,1fr)_90px] gap-3 items-center
 const pairWords = (p: TracePair) => `${p.harness} · ${p.models}`;
 
 /**
- * Traces · who may be traced: the owner's list of harness and model pairs whose sessions may be recorded. The
- * window reads and writes it (traces.pairs, addPair, removePair, importPairs from a file the owner picks); an agent
- * does not. It starts empty. Above it, the closed models: not recorded while Settings keeps that default on, in
- * main's words when it is off (closedModelsWarning). Frames: `Traces · who may be traced` and its states.
+ * Settings, Session recording, Advanced, « Allowed models » (frame c3 3.05): the owner's list of coding agent and model
+ * pairs. Empty, as it ships, every model is recorded; with pairs, only theirs. The window reads and writes it
+ * (traces.pairs, addPair, removePair, importPairs from a file the owner picks); an agent does not. The commercial
+ * models switch is the Advanced block's own row.
  */
 export function PairsView() {
-  const router = useRouter();
   const [pairs, setPairs] = useState<TracePair[] | null>(null);
-  const [exclude, setExclude] = useState(true);
-  const [warning, setWarning] = useState('');
   const [imported, setImported] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -43,8 +39,6 @@ export function PairsView() {
     try {
       const view = await api.pairs();
       setPairs(view.pairs);
-      setExclude(view.excludeClosedModels);
-      setWarning(view.closedModelsWarning);
       setError(null);
     } catch (e) { setError(reasonOf(e)); }
   }, []);
@@ -121,48 +115,32 @@ export function PairsView() {
 
   return (
     <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-y-auto">
-      <div role="note" data-closed-models={exclude ? 'excluded' : 'allowed'} className={`px-3.5 py-3 bg-secondary border ${exclude ? 'border-border' : 'border-border-accent'} space-y-1.5`}>
-        <div className="flex items-center gap-3">
-          <StateLine word={exclude ? 'closed models are not recorded: a default you can change' : 'closed models may be recorded: Never record closed models is off'} tone={exclude ? 'idle' : 'waiting'} />
-          <span className="flex-1" />
-          <Button size="sm" variant="ghost" className="font-mono" onClick={() => router.push('/settings?section=inference-endpoints')}>open Settings</Button>
-        </div>
-        <p className="text-xs leading-relaxed text-foreground">
-          {exclude
-            ? 'A model whose id names Claude, GPT, an o-series model or Gemini is not recorded, whatever this list says, while Settings, Inference endpoints, keeps Never record closed models on.'
-            : `${warning || "Their providers' terms may forbid training on their outputs."} A pair on this list now records them too.`}
-        </p>
-      </div>
-
       {imported && <Notice tone="running" actions={<Button size="sm" variant="ghost" className="font-mono" onClick={() => setImported(null)}>close</Button>}>{imported}</Notice>}
 
       {removed && (
         <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => { void undo(); }}>undo</Button>}>
-          {`${pairWords(removed)} removed: its agents record nothing from their next session. Their recorded sessions stay in Traces.`}
+          {`${pairWords(removed)} removed. Its recorded sessions stay in Traces.`}
           {unsaved && <div data-pairs-unsaved className="mt-1.5"><StateLine wrap word={unsaved} tone="waiting" /></div>}
         </Notice>
       )}
 
-      <section role="region" aria-label="Who may be traced" className="border border-border bg-card">
+      <section role="region" aria-label="Allowed models" className="border border-border bg-card">
         <div className="flex items-start gap-3 px-3.5 pt-3 pb-2">
           <div className="min-w-0 flex-1 space-y-1">
-            <PanelCaption>WHO MAY BE TRACED</PanelCaption>
-            <p className="max-w-[760px] text-[11.5px] leading-relaxed text-text-secondary">
-              A session is recorded only for a harness and a model on this list, on an approved endpoint, in a project and for an agent that record them. The list starts empty: nothing is recorded until you add a pair.
-            </p>
+            <PanelCaption>ALLOWED MODELS</PanelCaption>
             <p className="font-mono text-[10.5px] text-muted-foreground">models is a glob: * is any model, qwen3-* every id that starts with qwen3-.</p>
           </div>
           <Button size="sm" onClick={() => { void importFile(); }}>Import from a file</Button>
         </div>
 
         <div className={`${COLS} h-[30px] border-y border-border font-mono text-[10px] text-muted-foreground`}>
-          <span>HARNESS</span><span>MODELS</span><span>NOTE</span><span />
+          <span>CODING AGENT</span><span>MODELS</span><span>NOTE</span><span />
         </div>
         {pairs === null ? (
           <p className="px-3 py-2.5 font-mono text-[10.5px] text-muted-foreground">reading the list</p>
         ) : pairs.length === 0 ? (
           <div className="px-3 py-3 border-b border-border">
-            <StateLine word="no pair yet: nothing is recorded. Add a harness and a model glob, or import a list from a file." tone="idle" />
+            <StateLine word="none: every model is recorded" tone="idle" />
           </div>
         ) : pairs.map((p, i) => (
           <div key={`${p.harness}-${p.models}-${i}`} data-trace-pair={pairWords(p)} className={`${COLS} h-9 border-b border-border`}>
@@ -174,7 +152,7 @@ export function PairsView() {
         ))}
 
         <div className="flex items-center gap-2 px-3 py-2.5">
-          <Dropdown size="sm" mono="trigger" ariaLabel="Harness" placeholder="harness" className="w-[150px]" value={harness}
+          <Dropdown size="sm" mono="trigger" ariaLabel="Harness" placeholder="coding agent" className="w-[150px]" value={harness}
             options={HARNESSES.map(h => ({ value: h, label: h }))} onChange={h => { setHarness(h); setRefusal(null); }} />
           <Input aria-label="Models" mono compact className="w-[240px]" width="full" placeholder="models: * or a glob, qwen3-*" value={models} error={!!refusal}
             onChange={e => { setModels(e.target.value); setRefusal(null); }} />

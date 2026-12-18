@@ -3451,7 +3451,7 @@ export interface ElectronAPI {
     /** A change that takes away from sharing (projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
      *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3607,6 +3607,9 @@ export type TraceOfferCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' 
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
 export interface TraceSettingsView {
+  /** « Record sessions » (Settings, Session recording): off as it ships. On, a session on an approved model server is
+   *  recorded when its model is allowed (pairs empty: every model) and not a commercial one while that is skipped. */
+  record: boolean;
   projects: string[];
   capBytes: number;
   retentionDays: number;
