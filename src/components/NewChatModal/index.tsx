@@ -535,8 +535,9 @@ export default function NewChatModal({
         title={isEditMode ? 'Edit agent' : mode === 'team' ? 'New team' : 'New agent'}
         subtitle={isEditMode
           ? 'Everything about this agent, on one screen.'
+          // No git word in the agent form (the owner, Q4): a team says nothing under its title.
           : mode === 'team'
-            ? 'Several agents on one project, working in git worktrees.'
+            ? undefined
             : 'A folder, a CLI, and what you want done.'}
         headerRight={!isEditMode && !teamOnly && (
           <SegmentedControl size="md" ariaLabel="Creation mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />

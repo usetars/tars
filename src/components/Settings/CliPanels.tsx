@@ -38,17 +38,20 @@ export default function CliDetail({ cli, version, configuredPath, onChoosePath, 
       {cli.keyId && <KeyRow cli={cli} state={keyState} onChanged={readKeys} />}
       {cli.id === 'claude' && claudeRows}
       {cli.id === 'qwen-code' && <QwenCodeRows />}
-      <SettingsRow
-        label="Program location"
-        control={
-          <div className="flex min-w-0 items-center justify-end gap-2">
-            <span data-cli-path={path ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">
-              {path ? tildePath(path) : version?.loading ? 'looking' : 'not found'}
-            </span>
-            <Button variant="secondary" size="sm" onClick={() => { void choose(); }}>Choose…</Button>
-          </div>
-        }
-      />
+      {/* Claude Code's Program location is where a search for it, or a link, scrolls to (#settings-block-cli). */}
+      <div id={cli.id === 'claude' ? 'settings-block-cli' : undefined} className="scroll-mt-4">
+        <SettingsRow
+          label="Program location"
+          control={
+            <div className="flex min-w-0 items-center justify-end gap-2">
+              <span data-cli-path={path ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">
+                {path ? tildePath(path) : version?.loading ? 'looking' : 'not found'}
+              </span>
+              <Button variant="secondary" size="sm" onClick={() => { void choose(); }}>Choose…</Button>
+            </div>
+          }
+        />
+      </div>
     </div>
   );
 }

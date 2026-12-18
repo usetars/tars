@@ -60,13 +60,12 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
 
   return (
     <div className="border border-border">
-      <div className="grid grid-cols-[16px_1fr_1fr_1fr_1fr_1.4fr_28px] gap-2 px-2.5 py-1.5 border-b border-border">
+      <div className="grid grid-cols-[16px_1fr_1fr_1fr_1fr_28px] gap-2 px-2.5 py-1.5 border-b border-border">
         <span />
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Provider</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Model</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Effort</span>
-        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Branch</span>
         <span />
       </div>
 
@@ -76,7 +75,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
           return (
             <div
               key={i}
-              className={`grid grid-cols-[16px_1fr_1fr_1fr_1fr_1.4fr_28px] gap-2 items-center px-2.5 py-1.5 ${isSelected ? '' : 'opacity-50'}`}
+              className={`grid grid-cols-[16px_1fr_1fr_1fr_1fr_28px] gap-2 items-center px-2.5 py-1.5 ${isSelected ? '' : 'opacity-50'}`}
             >
               <button
                 type="button"
@@ -123,13 +122,6 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
                 value={m.effort || ''}
                 options={EFFORT_DROPDOWN_OPTIONS}
                 onChange={(v) => onPatch(i, { effort: (v || undefined) as AgentEffort | undefined })}
-              />
-              <Input
-                mono
-                value={m.worktreeBranch || ''}
-                onChange={(e) => onPatch(i, { worktreeBranch: e.target.value.replace(/\s+/g, '-') || undefined })}
-                placeholder={m.role === 'orchestrator' ? 'main (no worktree)' : '(project root)'}
-                compact
               />
               <button
                 type="button"

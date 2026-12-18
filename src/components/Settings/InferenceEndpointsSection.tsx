@@ -220,7 +220,7 @@ export const InferenceEndpointsSection = () => {
               <div className="flex-1" />
               <div className="flex items-center gap-2 shrink-0">
                 <Button size="sm" className="font-mono lowercase" onClick={() => { void check(e.id); }} disabled={checking[e.id]}>check</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => askRemove(e)}>remove</Button>
+                <Button size="sm" onClick={() => askRemove(e)}>Remove</Button>
               </div>
             </div>
 
@@ -236,7 +236,7 @@ export const InferenceEndpointsSection = () => {
             {!e.approved && !baseUrlWaits && !headersWait && (
               <Notice answers={<>
                 <Button size="sm" variant="primary" className="font-mono lowercase" onClick={() => { void approve(e); }}>approve</Button>
-                <Button size="sm" className="font-mono lowercase" onClick={() => askRemove(e)}>remove</Button>
+                <Button size="sm" onClick={() => askRemove(e)}>Remove</Button>
               </>}>
                 <p>{`${e.changedBy?.agentName ?? 'An agent'} added it${e.changedBy ? ` at ${clockOf(e.changedBy.at)}` : ''}. No agent can use it until you approve it.`}</p>
                 {/* Approve approves its headers too: each with its value, before approve is offered (the Audit's L-c). */}
@@ -278,7 +278,7 @@ export const InferenceEndpointsSection = () => {
               </Notice>
             ) : (
               <Notice danger answers={<>
-                <Button size="sm" variant="danger" className="font-mono lowercase" onClick={() => { void remove(e.id); }}>remove</Button>
+                <Button size="sm" variant="danger" onClick={() => { void remove(e.id); }}>Remove</Button>
                 <Button size="sm" className="font-mono lowercase" onClick={() => setRemoving(null)}>keep it</Button>
               </>}>
                 {removing.error
@@ -584,7 +584,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
               </div>
               <Input aria-label="Header value" mono compact value={h.value} maxLength={1024} placeholder="value"
                 onChange={ev => { const v = ev.target.value; setHeaders(rows => rows.map((r, j) => (j === i ? { ...r, value: v } : r))); setHeadersError(null); }} />
-              <Button size="sm" className="font-mono lowercase" onClick={() => { setHeaders(rows => rows.filter((_, j) => j !== i)); setHeadersError(null); }}>remove</Button>
+              <Button size="sm" onClick={() => { setHeaders(rows => rows.filter((_, j) => j !== i)); setHeadersError(null); }}>Remove</Button>
             </div>
             {headersError?.row === i && <p data-extra-headers-refused className="font-mono text-[10.5px] text-status-error">{headersError.text}</p>}
           </div>
