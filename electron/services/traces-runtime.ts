@@ -546,8 +546,8 @@ export function holdRevoke(settings: AppSettings): string | undefined {
  * so nothing uploads from now, then off the disk, its file first, which needs no free space, then the settings.
  * `persisted` when a restart cannot bring it back: the file is gone or empty, or the settings say no consent.
  */
-export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number; by?: 'you' | 'start' }): { persisted: boolean } {
-  if (!deps) return { persisted: false };
+export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number; by?: 'you' | 'start' }): { persisted: boolean; dropped: boolean; written: boolean } {
+  if (!deps) return { persisted: false, dropped: false, written: false };
   const t = traceSettingsOf(deps.getSettings());
   const { uploadConsentAt: _gone, ...kept } = t;
   // A deletion's moment, owed mark and origin go in with the withdrawal, in the same write (the Audit's I-1 at
@@ -573,7 +573,7 @@ export function withdrawUploadConsent(deletion?: { owed: boolean; since?: number
   // Still to try again while the file holds the consent: a later write of the settings is what removes it then.
   if (!dropped && !written) console.error('[traces] the withdrawal of the consent is in memory only until a write holds; nothing uploads meanwhile');
   deps.emit('traces:changed');
-  return { persisted: dropped || written };
+  return { persisted: dropped || written, dropped, written };
 }
 
 /** Whether this install's file still names an install a DELETE could be asked with. */
@@ -657,17 +657,20 @@ export const TRACES_TWO_SWITCHES_ASKED_FILE = privatePath('traces-two-switches-a
  * Once, at the first start with the two switches. A consent to share was given under the old words ("the agents and
  * projects you opt in"), which covered less than "the sessions recorded on this computer": it is taken back, as the
  * switch turns it off (withdrawUploadConsent: training's no owed, nothing deleted), and the owner gives it again under
- * the new words. An install not sharing is untouched. The ask is recorded once the withdrawal holds (its file dropped
- * or the settings written): one written nowhere comes back at the next start, which must ask again (the Audit's I3 on
- * #959). A record that cannot be written leaves it to the next start too, which costs a question, never a leak.
+ * the new words. An install not sharing is untouched. The ask is recorded once the withdrawal holds in both places,
+ * its file dropped and the settings written: one written nowhere comes back at the next start, which must ask again
+ * (the Audit's I3 on #959), and settings that still say the consent beside a file gone are read at the next start
+ * without it (reconcileConsent), so the ask is not done either (its M1 on #964). A record that cannot be written
+ * leaves it to the next start too, which costs a question, never a leak.
  */
 export function askConsentAgainForTwoSwitches(): void {
   if (!deps || fs.existsSync(TRACES_TWO_SWITCHES_ASKED_FILE)) return;
   const turnOff = !!uploadConsentAt();
   if (turnOff) {
     console.error('[traces] sharing turned off, once: its consent was given before recording became one switch of its own, and the owner gives it again under the new words');
-    if (!withdrawUploadConsent().persisted) {
-      console.error('[traces] the withdrawal of the consent given before the two switches holds in memory only: the ask runs again at the next start');
+    const withdrawn = withdrawUploadConsent();
+    if (!withdrawn.dropped || !withdrawn.written) {
+      console.error(`[traces] the withdrawal of the consent given before the two switches is not written everywhere (its file ${withdrawn.dropped ? 'dropped' : 'kept'}, the settings ${withdrawn.written ? 'written' : 'not written'}): the ask runs again at the next start`);
       return;
     }
   }
@@ -676,6 +679,64 @@ export function askConsentAgainForTwoSwitches(): void {
     writeSecretFileSync(TRACES_TWO_SWITCHES_ASKED_FILE, `${JSON.stringify({ at: new Date().toISOString(), sharingTurnedOff: turnOff })}\n`);
   } catch (err) {
     console.error(`[traces] the ask about the consent given before the two switches could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+  }
+}
+
+/**
+ * The record that the trace settings the window no longer shows were put back to their defaults (the owner's decision,
+ * series 2, the Audit's B1 on #956): `{ at, readerTokenRevoked, settingsChanged, sharingTurnedOff }`, 0600 in the private
+ * folder. While it is there, the reset never runs again.
+ */
+export const TRACES_HIDDEN_RESET_FILE = privatePath('traces-hidden-settings-reset.json');
+
+/**
+ * Once, at the first start of the build whose window shows no advanced trace setting: what an earlier build let the
+ * owner change, and the window can no longer show, goes back to its default, so nothing stays in force unseen. The
+ * reader token is revoked (Tars is the only server it opens: refused at once, its file removed or emptied); closed
+ * models are left out; the address is Tars's (TRACES_UPLOAD_URL), without plain http; the list of pairs is empty. A
+ * consent given for an address of the owner's own does not follow the address to Tars's: it is taken back, as a change
+ * of address takes it back in the window. Recording, sharing for Tars's own address, the cap, the retention and every
+ * session recorded stay. The settings are written before they apply; it is recorded done only when the settings, the
+ * consent's withdrawal and the token's file all held, else the next start does it again.
+ */
+export function resetHiddenTraceSettings(): void {
+  if (!deps || fs.existsSync(TRACES_HIDDEN_RESET_FILE)) return;
+  const hadToken = !!readReaderToken();
+  const tokenKept = hadToken ? dropReaderToken() : null;
+  let sharingTurnedOff = false;
+  if (traceSettingsOf(deps.getSettings()).uploadUrl !== TRACES_UPLOAD_URL && uploadConsentAt()) {
+    const withdrawn = withdrawUploadConsent();
+    sharingTurnedOff = true;
+    if (!withdrawn.dropped || !withdrawn.written) {
+      console.error('[traces] the consent given for another address is not withdrawn everywhere: the hidden trace settings are put back at the next start');
+      return;
+    }
+  }
+  const settings = deps.getSettings();
+  const t = traceSettingsOf(settings);
+  const { uploadAllowPlainHttp: _http, ...kept } = t;
+  const next: TraceSettings = { ...kept, excludeClosedModels: true, uploadUrl: TRACES_UPLOAD_URL, pairs: [] };
+  const settingsChanged = JSON.stringify(next) !== JSON.stringify(t);
+  if (settingsChanged) {
+    const updated = { ...settings, traces: next };
+    try {
+      deps.writeSettings(updated);
+    } catch (err) {
+      console.error(`[traces] ${settingsNotWritten(err, 'the hidden trace settings are put back at the next start')}`);
+      return;
+    }
+    deps.setSettings(updated);
+    deps.emit('traces:changed');
+  }
+  if (tokenKept) {
+    console.error('[traces] the reader token is refused, but its file stays: it is removed at the next start');
+    return;
+  }
+  try {
+    fs.mkdirSync(path.dirname(TRACES_HIDDEN_RESET_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(TRACES_HIDDEN_RESET_FILE, `${JSON.stringify({ at: new Date().toISOString(), readerTokenRevoked: hadToken, settingsChanged, sharingTurnedOff })}\n`);
+  } catch (err) {
+    console.error(`[traces] the reset of the hidden trace settings could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
   }
 }
 
@@ -1000,6 +1061,8 @@ export function startTracesRuntime(d: TracesDeps): void {
   askEndpointNoAgain();
   // A consent given before the two switches, asked again once, before anything is sent (18/12).
   askConsentAgainForTwoSwitches();
+  // The trace settings the window no longer shows, put back once, before anything is sent (18/12).
+  resetHiddenTraceSettings();
   uploadPass();
 }
 
