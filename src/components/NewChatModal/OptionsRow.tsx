@@ -44,12 +44,12 @@ export function OptionsRow({ open, onToggle, summary, children }: {
  * One row inside the open Options panel: a label, a one-line explanation, and
  * the control - always in that order, always inside the same bordered list.
  */
-export function OptionRow({ label, hint, children }: { label: string; hint: string; children: ReactNode }) {
+export function OptionRow({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
     <div className={OPTION_ROW}>
       <div className="min-w-0 flex-1">
         <p className="text-[13px] text-foreground">{label}</p>
-        <p className="text-[11px] text-muted-foreground">{hint}</p>
+        {hint && <p className="text-[11px] text-muted-foreground">{hint}</p>}
       </div>
       <div className="shrink-0">{children}</div>
     </div>

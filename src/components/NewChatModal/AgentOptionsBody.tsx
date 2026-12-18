@@ -2,10 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import type { AgentEffort, AgentPermissionMode } from '@/types/agent';
-import { Dropdown, Input, SegmentedControl } from '@/components/ui';
+import { Dropdown, SegmentedControl } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
 import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
+import { WorkingFolderField } from './WorkingFolderField';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
 import { EFFORT_LEVELS } from './logic';
@@ -41,6 +41,9 @@ export function AgentOptionsBody(props: {
   useWorktree: boolean;
   onToggleWorktree: () => void;
   worktreeLocked?: boolean;
+  /** The folder an agent being edited already works in, when it has its own. */
+  worktreePath?: string;
+  projectPath: string;
   branchName: string;
   onBranchNameChange: (name: string) => void;
   isOrchestrator: boolean;
@@ -109,20 +112,15 @@ export function AgentOptionsBody(props: {
         />
       </OptionRow>
 
-      <OptionRow label="Its own worktree" hint="A separate checkout on its own branch, so two agents cannot overwrite each other.">
-        <Toggle enabled={props.useWorktree} onChange={props.onToggleWorktree} disabled={props.worktreeLocked} />
-      </OptionRow>
-
-      <OptionRow label="Branch" hint="Created from the current HEAD.">
-        <Input
-          mono
-          className={OPTION_CONTROL_WIDTH}
-          value={props.branchName}
-          onChange={(e) => props.onBranchNameChange(e.target.value.replace(/\s+/g, '-'))}
-          placeholder="feat/frontend"
-          disabled={!props.useWorktree || props.worktreeLocked}
-        />
-      </OptionRow>
+      <WorkingFolderField
+        projectPath={props.projectPath}
+        useWorktree={props.useWorktree}
+        onToggleWorktree={props.onToggleWorktree}
+        locked={props.worktreeLocked}
+        worktreePath={props.worktreePath}
+        branchName={props.branchName}
+        onBranchNameChange={props.onBranchNameChange}
+      />
 
       <OrchestratorModeToggle
         isOrchestrator={props.isOrchestrator}

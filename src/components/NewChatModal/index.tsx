@@ -16,7 +16,7 @@ import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
-import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, ownWorktreeOf, teamDeployFooter, worktreeCount, worktreeToSave } from './logic';
+import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, folderNameOf, ownWorktreeOf, teamDeployFooter, worktreeCount, worktreeToSave } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
 import type { PendingReplace } from './ReplaceOrchestratorDialog';
@@ -385,7 +385,7 @@ export default function NewChatModal({
 
       const finalPrompt = prompt.trim()
         || (selectedSkills.length > 0 ? `Use the following skills: ${selectedSkills.join(', ')}` : '');
-      const worktreeConfig = useWorktree ? { enabled: true, branchName: branchName.trim() } : undefined;
+      const worktreeConfig = useWorktree ? { enabled: true, branchName: folderNameOf(branchName) } : undefined;
 
       setSaveRefusal(null);
       const result = await onSubmit(projectPath, selectedSkills, finalPrompt, model, worktreeConfig, agentCharacter, finalName, undefined, permissionMode, provider, undefined, undefined, effort, isOrchestrator ? 'orchestrator' : 'worker', cliPath || undefined,
@@ -652,6 +652,7 @@ export default function NewChatModal({
               useWorktree={useWorktree}
               onToggleWorktree={() => setUseWorktree(v => !v)}
               worktreeLocked={isEditMode && ownWorktreeOf(editAgent ?? {}).locked}
+              worktreePath={isEditMode ? editAgent?.worktreePath : undefined}
               branchName={branchName}
               onBranchNameChange={setBranchName}
               isOrchestrator={isOrchestrator}

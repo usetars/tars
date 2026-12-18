@@ -53,6 +53,7 @@ export function AgentPanel(props: {
   useWorktree: boolean;
   onToggleWorktree: () => void;
   worktreeLocked?: boolean;
+  worktreePath?: string;
   branchName: string;
   onBranchNameChange: (b: string) => void;
   isOrchestrator: boolean;
@@ -198,6 +199,8 @@ export function AgentPanel(props: {
           useWorktree={props.useWorktree}
           onToggleWorktree={props.onToggleWorktree}
           worktreeLocked={props.worktreeLocked}
+          worktreePath={props.worktreePath}
+          projectPath={props.projectPath}
           branchName={props.branchName}
           onBranchNameChange={props.onBranchNameChange}
           isOrchestrator={props.isOrchestrator}
