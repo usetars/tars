@@ -6,6 +6,8 @@ export interface SettingsBlockDef {
   title: string;
   /** More words a search finds it by, in the lexicon's words. */
   keywords?: string[];
+  /** Drawn inside another block of its page, its anchor there (the model servers, in Custom's row). */
+  inline?: true;
 }
 
 export interface SettingsPageDef {
@@ -44,7 +46,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { id: 'ai-providers', label: 'AI providers', blocks: [
         { id: 'ai-providers', title: 'AI providers', keywords: ['coding agents', 'Claude Code', 'Codex', 'key', 'model', 'Ollama', 'with an API key', 'on this computer'] },
         { id: 'claude-accounts', title: 'Claude accounts', keywords: ['accounts', 'subscriptions', 'limits'] },
-        { id: 'inference-endpoints', title: 'Model servers', keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
+        { id: 'inference-endpoints', title: 'Model servers', inline: true, keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
         { id: 'cli', title: 'Program location', keywords: ['find installed apps', 'path'] },
         { id: 'tasmania', title: 'Tasmania', keywords: ['on this computer'] },
       ] },

@@ -21,7 +21,6 @@ import {
   GoogleWorkspaceSection,
   AIProvidersSection,
   ClaudeAccountsSection,
-  InferenceEndpointsSection,
   PermissionsSection,
   SkillsSection,
   McpSection,
@@ -183,12 +182,11 @@ function SettingsPageInner() {
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
             onOpenClaudeAccounts={() => navigate('ai-providers', 'claude-accounts')}
+            openRow={scrollTo === 'inference-endpoints' ? 'custom-openai' : undefined}
           />
         );
       case 'claude-accounts':
         return <ClaudeAccountsSection />;
-      case 'inference-endpoints':
-        return <InferenceEndpointsSection />;
       case 'permissions':
         return <PermissionsSection settings={settings} />;
       case 'skills':
@@ -257,7 +255,7 @@ function SettingsPageInner() {
   }
 
   const page = SETTINGS_PAGES.find(p => p.id === activePage) ?? SETTINGS_PAGES[0];
-  const blocks = page.blocks.filter(b => settingsSectionOffered(b.id));
+  const blocks = page.blocks.filter(b => !b.inline && settingsSectionOffered(b.id));
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">

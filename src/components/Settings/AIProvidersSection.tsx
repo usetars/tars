@@ -14,6 +14,8 @@ import { versionNumber } from '@/lib/cli-version';
 import { secretIsSet } from '@/lib/secret-settings';
 import { useCliDetection } from '@/hooks/useCliDetection';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
+import { useEndpoints } from '@/hooks/useEndpoints';
+import { InferenceEndpointsSection } from './InferenceEndpointsSection';
 import type { AppSettings } from './types';
 
 interface AIProvidersSectionProps {
@@ -24,6 +26,8 @@ interface AIProvidersSectionProps {
   onSecretChanged: (field: string, set: boolean) => void;
   /** Opens Settings, Claude accounts, from Claude Code's Sign-in row. */
   onOpenClaudeAccounts?: () => void;
+  /** A row to open when the page is reached for it (a link to the model servers opens Custom). */
+  openRow?: string;
 }
 
 
@@ -63,13 +67,18 @@ const ConfigureButton = ({ open, onClick }: { open: boolean; onClick: () => void
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
-export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, onOpenClaudeAccounts }: AIProvidersSectionProps) => {
+export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, onOpenClaudeAccounts, openRow }: AIProvidersSectionProps) => {
   // Not on a Windows build, which has no Claude accounts yet (lib/claude-accounts-offered.ts): read after hydration, as the bridge is.
   const [accountsOffered, setAccountsOffered] = useState(true);
   useEffect(() => setAccountsOffered(settingsSectionOffered('claude-accounts')), []);
   // One row at a time is open: the keys and model lists are reference material,
   // not a form you fill top to bottom.
-  const [expanded, setExpanded] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState<string | null>(openRow ?? null);
+  useEffect(() => { if (openRow) setExpanded(openRow); }, [openRow]);
+  // Custom (OpenAI-compatible) is where your own model servers are (the owner, 18 December): its line counts them.
+  const { endpoints } = useEndpoints();
+  const servers = endpoints ?? [];
+  const waiting = servers.filter(e => !e.approved).length;
   const [cliVersions, setCliVersions] = useState<CliVersions>(() =>
     Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
   );
@@ -126,7 +135,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       // vendors.
       id: 'custom-openai',
       name: 'Custom (OpenAI-compatible)',
-      detail: appSettings.customOpenAIBaseUrl || 'no base url set',
+      detail: servers.length === 0 ? 'no model server yet'
+        : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`,
       note: 'Leave blank if the endpoint needs none.',
       docsUrl: 'https://platform.openai.com/docs/api-reference/chat',
       placeholder: 'sk-... (optional)',
@@ -136,12 +146,17 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       models: [appSettings.customOpenAIModel || 'no model set'],
       extraRows: (
         <>
+          {/* Your model servers: each with its address, its key and its models (was Settings, Inference endpoints). */}
+          <div id="settings-block-inference-endpoints" data-model-servers className="scroll-mt-4">
+            <InferenceEndpointsSection />
+          </div>
+          <div className="px-4 pt-3 pb-1"><PanelCaption>CLAUDE CODE ON ONE ADDRESS</PanelCaption></div>
           <SettingsRow
-            label="Base URL"
+            label="Address"
             description={
               customUrlInvalid
                 ? <span className="text-danger">Must be a full http:// or https:// URL, and not a link-local address, e.g. https://api.example.com/v1</span>
-                : 'Any OpenAI-compatible /chat/completions endpoint: vLLM, LM Studio, a hosted vendor with no Anthropic support.'
+                : undefined
             }
             control={
               <Input
@@ -155,7 +170,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
           />
           <SettingsRow
             label="Model"
-            description="The exact model id this endpoint expects. There is no catalogue to pick from, so type it as the vendor documents it."
             control={
               <Input
                 width="control"
@@ -363,7 +377,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       />
 
       <div className="px-4 pt-4 pb-2">
-        <PanelCaption>LOCAL</PanelCaption>
+        <PanelCaption>ON THIS COMPUTER</PanelCaption>
       </div>
 
       <div>
@@ -415,7 +429,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
       </div>
 
       <div className="px-4 pt-4 pb-2">
-        <PanelCaption>API PROVIDERS</PanelCaption>
+        <PanelCaption>WITH AN API KEY</PanelCaption>
       </div>
 
       {apiProviders.map((p) => {
@@ -468,14 +482,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         );
       })}
 
-      {/* What used to be a four-paragraph card explaining routing. One line is
-          the whole rule; the per-provider detail lines say the rest. */}
-      <div className="px-4 py-3">
-        <p className="bg-bg-tertiary px-3 py-2 text-[11px] text-muted-foreground">
-          Every provider runs on the Claude CLI with its base URL pointed at that provider - its own
-          key when you set one, the OpenRouter key otherwise.
-        </p>
-      </div>
     </>
   );
 };
