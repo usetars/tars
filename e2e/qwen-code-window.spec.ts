@@ -61,6 +61,8 @@ for (const newInterface of [false, true]) {
       await expect(page.locator('[data-provider-page="qwen-code"]')).toBeVisible({ timeout: 15_000 });
       const models = page.getByLabel('Qwen Code models');
       await expect.soft(models, "Qwen Code's own models").toBeVisible({ timeout: 15_000 });
+      // The row says « reading » until the CLI has answered: read the list once it has (red once in two on 18/12).
+      await expect.soft(models, "Qwen Code's own models, read from the CLI").not.toHaveText('reading', { timeout: 30_000 });
       const listed = (await models.count()) ? await models.innerText() : '';
       keep({ listed });
       expect.soft(listed).toContain('DeepSeek V4 Pro');
