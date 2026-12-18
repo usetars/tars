@@ -16,8 +16,7 @@ import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
-import type { FolderVerdict } from './WorkingFolderField';
-import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, folderNameOf, ownWorktreeOf, teamDeployFooter, worktreeCount, worktreeToSave } from './logic';
+import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, teamDeployFooter, worktreeCount } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
 import type { PendingReplace } from './ReplaceOrchestratorDialog';
@@ -109,11 +108,6 @@ export default function NewChatModal({
   const [installedSkillsByProvider, setInstalledSkillsByProvider] = useState<Record<string, string[]>>({});
 
   const [prompt, setPrompt] = useState('');
-  const [useWorktree, setUseWorktree] = useState(false);
-  const [branchName, setBranchName] = useState('');
-  // What the working folder's preview said: Save waits for it, and a new copy is asked with create.
-  const [folderVerdict, setFolderVerdict] = useState<FolderVerdict>({ ready: true, refused: false, creates: false });
-  const folderOk = folderVerdict.ready && !folderVerdict.refused;
   // Why the main process refused the last save of an agent's settings, or its creation; the dialog stays open with what was chosen.
   const [saveRefusal, setSaveRefusal] = useState<string | null>(null);
   const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('auto');
@@ -248,10 +242,6 @@ export default function NewChatModal({
       setSelectedSkills(editAgent.skills || []);
       setPrompt(editAgent.savedPrompt || '');
       setModel(editAgent.model || 'default');
-      // Its own worktree, from worktreePath: branchName is the branch its folder is on.
-      const own = ownWorktreeOf(editAgent);
-      setUseWorktree(own.on);
-      setBranchName(own.branchName);
       setCharacter(editAgent.character || 'robot');
       setAgentName(editAgent.name || '');
       setPermissionMode(editAgent.permissionMode ?? (editAgent.skipPermissions ? 'auto' : 'normal'));
@@ -265,8 +255,6 @@ export default function NewChatModal({
       setProjectPath(initialProjectPath || '');
       setSelectedSkills([]);
       setPrompt('');
-      setUseWorktree(false);
-      setBranchName('');
       setPermissionMode('auto');
       setEffort('medium');
       setProvider('claude');
@@ -360,7 +348,6 @@ export default function NewChatModal({
     setIsSubmitting(true);
     try {
       if (isEditMode && editAgent && onUpdate) {
-        const worktreeConfig = worktreeToSave({ useWorktree, branchName, create: folderVerdict.creates }, editAgent);
         setSaveRefusal(null);
         const result = await onUpdate(editAgent.id, {
           projectPath,
@@ -372,7 +359,6 @@ export default function NewChatModal({
           model: (model && model !== 'default') ? model : null,
           provider,
           savedPrompt: prompt.trim() || null,
-          worktree: worktreeConfig,
           role: isOrchestrator ? 'orchestrator' : 'worker',
           cliPath: cliPath || null,
           endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null,
@@ -389,10 +375,9 @@ export default function NewChatModal({
 
       const finalPrompt = prompt.trim()
         || (selectedSkills.length > 0 ? `Use the following skills: ${selectedSkills.join(', ')}` : '');
-      const worktreeConfig = useWorktree ? { enabled: true, branchName: folderNameOf(branchName) } : undefined;
 
       setSaveRefusal(null);
-      const result = await onSubmit(projectPath, selectedSkills, finalPrompt, model, worktreeConfig, agentCharacter, finalName, undefined, permissionMode, provider, undefined, undefined, effort, isOrchestrator ? 'orchestrator' : 'worker', cliPath || undefined,
+      const result = await onSubmit(projectPath, selectedSkills, finalPrompt, model, undefined, agentCharacter, finalName, undefined, permissionMode, provider, undefined, undefined, effort, isOrchestrator ? 'orchestrator' : 'worker', cliPath || undefined,
         { endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null, traces: endpointChoice.traces });
       if (result === false) return;
       if (result && typeof result === 'object' && 'error' in result) {
@@ -403,8 +388,6 @@ export default function NewChatModal({
       setProjectPath('');
       setSelectedSkills([]);
       setPrompt('');
-      setUseWorktree(false);
-      setBranchName('');
       setCharacter('robot');
       setAgentName('');
       setPermissionMode('auto');
@@ -417,12 +400,12 @@ export default function NewChatModal({
     } finally {
       setIsSubmitting(false);
     }
-  }, [projectPath, prompt, selectedSkills, useWorktree, branchName, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator, endpointChoice, folderVerdict.creates]);
+  }, [projectPath, prompt, selectedSkills, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator, endpointChoice]);
 
   // Switching the toggle on, creating with it on and moving an orchestrator into
   // another project all end here: the project is the one the dialog now names.
   const handleSubmitAgent = useCallback(async () => {
-    if (!canSubmitAgent({ projectPath, useWorktree, branchName }) || endpointBlocked || !folderOk) return;
+    if (!canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) || endpointBlocked) return;
     if (isOrchestrator) {
       // Busy while it looks, as it is while it saves: a second click in
       // between would otherwise save twice.
@@ -444,7 +427,7 @@ export default function NewChatModal({
       }
     }
     await commitAgent();
-  }, [projectPath, useWorktree, branchName, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent, endpointBlocked, folderOk]);
+  }, [projectPath, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent, endpointBlocked]);
 
   /* ── submit: a team ──────────────────────────────────────────────── */
   const selectedMembers = useMemo(
@@ -535,7 +518,7 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  const canStartAgent = canSubmitAgent({ projectPath, useWorktree, branchName }) && !endpointBlocked && folderOk;
+  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked;
   const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed;
 
   if (!open) return null;
@@ -653,14 +636,6 @@ export default function NewChatModal({
               onEffortChange={setEffort}
               permissionMode={permissionMode}
               onPermissionModeChange={setPermissionMode}
-              useWorktree={useWorktree}
-              onToggleWorktree={() => setUseWorktree(v => !v)}
-              worktreeLocked={isEditMode && ownWorktreeOf(editAgent ?? {}).locked}
-              worktreePath={isEditMode ? editAgent?.worktreePath : undefined}
-              agentId={isEditMode ? editAgent?.id : undefined}
-              onFolderVerdict={setFolderVerdict}
-              branchName={branchName}
-              onBranchNameChange={setBranchName}
               isOrchestrator={isOrchestrator}
               onOrchestratorToggle={setIsOrchestrator}
               editing={isEditMode}

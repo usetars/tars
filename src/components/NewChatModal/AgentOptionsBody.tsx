@@ -5,8 +5,6 @@ import type { AgentEffort, AgentPermissionMode } from '@/types/agent';
 import { Dropdown, SegmentedControl } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
 import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
-import { WorkingFolderField } from './WorkingFolderField';
-import type { FolderVerdict } from './WorkingFolderField';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
 import { EFFORT_LEVELS } from './logic';
@@ -39,17 +37,6 @@ export function AgentOptionsBody(props: {
   onEffortChange: (effort: AgentEffort) => void;
   permissionMode: AgentPermissionMode;
   onPermissionModeChange: (mode: AgentPermissionMode) => void;
-  useWorktree: boolean;
-  onToggleWorktree: () => void;
-  worktreeLocked?: boolean;
-  /** The folder an agent being edited already works in, when it has its own. */
-  worktreePath?: string;
-  projectPath: string;
-  /** The agent being edited: main checks its folder for it. */
-  agentId?: string;
-  onFolderVerdict: (v: FolderVerdict) => void;
-  branchName: string;
-  onBranchNameChange: (name: string) => void;
   isOrchestrator: boolean;
   onOrchestratorToggle: (enabled: boolean) => void;
   /** Editing an agent that exists, which a save restarts to apply the role. */
@@ -115,18 +102,6 @@ export function AgentOptionsBody(props: {
           onChange={props.onPermissionModeChange}
         />
       </OptionRow>
-
-      <WorkingFolderField
-        projectPath={props.projectPath}
-        useWorktree={props.useWorktree}
-        onToggleWorktree={props.onToggleWorktree}
-        locked={props.worktreeLocked}
-        worktreePath={props.worktreePath}
-        branchName={props.branchName}
-        onBranchNameChange={props.onBranchNameChange}
-        agentId={props.agentId}
-        onVerdict={props.onFolderVerdict}
-      />
 
       <OrchestratorModeToggle
         isOrchestrator={props.isOrchestrator}

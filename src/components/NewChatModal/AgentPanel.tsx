@@ -11,7 +11,6 @@ import type { EndpointChoice } from './EndpointFields';
 import type { EndpointView, HarnessSupport } from '@/types/electron';
 import { OptionsRow } from './OptionsRow';
 import { AgentOptionsBody } from './AgentOptionsBody';
-import type { FolderVerdict } from './WorkingFolderField';
 import { agentOptionsSummary } from './logic';
 import type { Project } from './types';
 
@@ -51,14 +50,6 @@ export function AgentPanel(props: {
   onEffortChange: (e: AgentEffort) => void;
   permissionMode: AgentPermissionMode;
   onPermissionModeChange: (m: AgentPermissionMode) => void;
-  useWorktree: boolean;
-  onToggleWorktree: () => void;
-  worktreeLocked?: boolean;
-  worktreePath?: string;
-  agentId?: string;
-  onFolderVerdict: (v: FolderVerdict) => void;
-  branchName: string;
-  onBranchNameChange: (b: string) => void;
   isOrchestrator: boolean;
   onOrchestratorToggle: (v: boolean) => void;
   /** Editing an agent that exists, which a save restarts to apply the role. */
@@ -85,7 +76,7 @@ export function AgentPanel(props: {
   const summary = agentOptionsSummary({
     skillsCount: props.selectedSkills.length,
     effort: props.effort,
-    useWorktree: props.useWorktree,
+    useWorktree: false,
     permissionMode: props.permissionMode,
   });
 
@@ -158,16 +149,15 @@ export function AgentPanel(props: {
         model={props.model}
         onModelChange={props.onModelChange}
         installedProviders={props.installedProviders}
-        hideModel={!!props.endpointChoice.endpointId}
+        endpoints={props.endpoints}
+        endpointChoice={props.endpointChoice}
+        onEndpointChoiceChange={props.onEndpointChoiceChange}
       />
 
       <EndpointFields
         provider={props.provider}
         model={props.model}
-        onModelChange={props.onModelChange}
-        projectPath={props.projectPath}
         choice={props.endpointChoice}
-        onChoiceChange={props.onEndpointChoiceChange}
         onBlocked={props.onEndpointBlocked}
         endpoints={props.endpoints}
         harnesses={props.harnesses}
@@ -199,15 +189,6 @@ export function AgentPanel(props: {
           onEffortChange={props.onEffortChange}
           permissionMode={props.permissionMode}
           onPermissionModeChange={props.onPermissionModeChange}
-          useWorktree={props.useWorktree}
-          onToggleWorktree={props.onToggleWorktree}
-          worktreeLocked={props.worktreeLocked}
-          worktreePath={props.worktreePath}
-          projectPath={props.projectPath}
-          agentId={props.agentId}
-          onFolderVerdict={props.onFolderVerdict}
-          branchName={props.branchName}
-          onBranchNameChange={props.onBranchNameChange}
           isOrchestrator={props.isOrchestrator}
           onOrchestratorToggle={props.onOrchestratorToggle}
           editing={props.editing}
