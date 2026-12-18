@@ -8,6 +8,7 @@ import { secretIsSet } from '@/lib/secret-settings';
 import type { MemorySourceStatus } from '@/types/electron';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
+import { OverseerAutonomy } from './OverseerAutonomy';
 import type { AppSettings } from './types';
 
 interface MemorySectionProps {
@@ -163,6 +164,9 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
         </>
       )}
 
+      {/* The Chat overseer's two switches stay here until the owner says where they go (question Q1 of c7.html). */}
+      <OverseerAutonomy />
+
       <button
         type="button"
         data-memory-advanced
@@ -180,6 +184,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
           <TextField key={`h-${honchoUrl}`} value={honchoUrl} placeholder={HONCHO_DEFAULT_URL} label="Honcho address" onCommit={v => void save({ memoryHonchoMcpUrl: v || HONCHO_DEFAULT_URL })} />
         } />
       )}
+
     </>
   );
 };
@@ -241,9 +246,13 @@ function KeyRow({ field, label, set, source, onChanged }: {
     }
   };
 
+  // Where the secret goes is said in words, never only in a tooltip: it is what leaves this computer.
+  const goes = `sent only to ${source}`;
   const description = error
     ? <span className="font-mono text-danger">not saved: {error}</span>
-    : set && !replacing ? <span className="font-mono text-success">{`a ${noun} is saved`}</span> : undefined;
+    : set && !replacing
+      ? <span className="font-mono"><span className="text-success">{`a ${noun} is saved`}</span> · {goes}</span>
+      : <span className="font-mono">{goes}</span>;
 
   return (
     <>
