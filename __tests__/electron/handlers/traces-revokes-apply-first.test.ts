@@ -18,7 +18,9 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  *
  * How it fails, written before the fix (25/11):
  * V1. A project opted out on settings that cannot be written: its sessions are still among those a pass would send.
- * V2. A pair removed: the same, whether or not the settings were written.
+ *     (Since the two switches of 18/12 no project decides: the revoke is recording turned off, on the same disk.)
+ * V2. A pair removed: the same, whether or not the settings were written. (Since 18/12 no pair decides: removing one
+ *     revokes nothing, and the session stays among those a pass would send.)
  * V3. Closed models left out: the same for a session on a closed model.
  * (V4, an endpoint's traces turned off, went with the endpoint's trace setting: since the owner's ruling of 01/12 his
  * approval turns an endpoint's traces on, and the share switch decides what leaves.)
@@ -123,22 +125,22 @@ afterEach(() => {
 });
 
 describe('a revoke of sharing on settings that cannot be written applies at once', () => {
-  it('V1, V6. a project opted out: none of its sessions would be sent, and the answer is ok with the reason it is unsaved', () => {
+  it('V1, V6. recording turned off: none of its sessions would be sent, and the answer is ok with the reason it is unsaved', () => {
     record('s-one');
     expect(pending()).toBe(1);
     failWith = full();
-    const answer = call('traces:setSettings', { projects: [P2] }) as { ok: boolean; unsaved?: string; error?: string };
+    const answer = call('traces:setSettings', { record: false }) as { ok: boolean; unsaved?: string; error?: string };
     expect(pending()).toBe(0);
     expect(answer.ok, JSON.stringify(answer)).toBe(true);
     expect(answer.unsaved).toMatch(/ENOSPC/);
   });
 
-  it('V2. a pair removed: none of its sessions would be sent', () => {
+  it('V2. a pair removed decides nothing since the two switches: its session is still among those a pass would send', () => {
     record('s-pair');
     expect(pending()).toBe(1);
     failWith = full();
     const answer = call('traces:removePair', { harness: 'qwen-code', models: '*' });
-    expect(pending()).toBe(0);
+    expect(pending()).toBe(1);
     expect(answer).toMatchObject({ ok: true });
   });
 

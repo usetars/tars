@@ -14,7 +14,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * An agent runs an open harness on an OpenAI-compatible inference endpoint through Tars, and its session is traced
  * (native traces). The endpoint is e2e/stand-in-openai-endpoint.mjs on loopback, with a dummy key and no network.
  * Q is a qwen-code agent (the qwen stand-in of e2e/fake-clis.mjs, which talks to OPENAI_BASE_URL as Qwen Code 0.25.2
- * does with --auth-type openai); Off is another, with its traces off; Lead, the project's orchestrator, works through
+ * does with --auth-type openai); Off is another, never started here (it ran once with its own traces off, a switch that
+ * went with the two switches of 18/12: traces-two-switches.spec.ts proves recording off now); Lead, the project's orchestrator, works through
  * the real mcp-orchestrator with its own identity. Asserted:
  * 1. Lead sets the endpoint's key from a drop file (endpoint_set_key): the file is gone, the key is in no view.
  * 2. Lead's task to Q reaches the endpoint through the proxy: the endpoint sees the real key, never the terminal's
@@ -25,7 +26,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    told of the wait while it lasts.
  * 4. The stream is not buffered: Q's first chunk comes before the endpoint sends its last.
  * 5. The trace: one session for Q, one turn by Lead (an orchestrator on a closed model, so `mixed`), its requests with
- *    the held attempts and the endpoint's request ids, the tool call; nothing for Off.
+ *    the held attempts and the endpoint's request ids, the tool call.
  * 6. The read API: the reader token reads the session; the shared token gets 401.
  * 7. An endpoint Lead adds waits for the owner's approval, and an agent cannot be set on it until then.
  * 8. (The Audit's H1 on #596.) Lead moves the endpoint's base URL to an address of its own, then asks for its models
@@ -193,13 +194,6 @@ test('an open harness runs on an inference endpoint through Tars, held while the
     const lastSent = answered.filter(a => a.answered === 200).map(a => Number(a.lastChunkAt));
     const firstGot = modelCalls.map(c => Number(c.firstChunkAt));
     expect.soft(firstGot[0] < lastSent[0], `the first chunk came at ${firstGot[0]}, the last was sent at ${lastSent[0]}: buffered`).toBe(true);
-
-    // Off, traces off: it reaches the endpoint, and nothing is recorded.
-    await page.evaluate((id) => ((window as unknown as Api).electronAPI.agent.start as (p: unknown) => Promise<unknown>)({ id, prompt: '' }), OFF);
-    await expect.poll(async () => fakeEntries().some(e => e.launch && e.agent === OFF), { timeout: 30_000 }).toBe(true);
-    await lead('send_message', { id: OFF, message: 'Run the probe too.' });
-    const offDone = await lead('wait_for_agent', { id: OFF, timeoutSeconds: 90 });
-    keep({ offDone });
 
     // 5. The trace.
     await expect.poll(async () => (await api<{ sessions: Array<{ requestCount: number }> }>('traces', 'list', {})).sessions[0]?.requestCount ?? 0, { timeout: 15_000 }).toBeGreaterThanOrEqual(2);

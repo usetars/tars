@@ -10,7 +10,8 @@ import { closedModel, requestDecision, type TraceGateInput } from '../../electro
  * 1. A request asking for a closed model, on a session opened on an open one, is let through.
  * 2. A request served by a closed model (an endpoint that routes, `openrouter/auto`), asking for an open one, is let
  *    through.
- * 3. A request asking for a model off the owner's list of pairs is let through.
+ * 3. A request asking for a model off the owner's list of pairs is let through. (The list went with the two switches,
+ *    18/12: what refuses a request now is recording turned off since the session opened.)
  * 4. A request with no served model (an error, a stream cut) is refused for that alone.
  * 5. With the owner's switch for closed models off, a closed model on the list is still refused (the rule must be the
  *    session's, not a stricter one).
@@ -24,7 +25,7 @@ import { closedModel, requestDecision, type TraceGateInput } from '../../electro
 const session: TraceGateInput = {
   provider: 'codex', model: 'open-coder-1',
   endpoint: { approved: true },
-  projectOptedIn: true, agentOptedIn: true, pairs: [{ harness: 'codex', models: 'open-*' }], excludeClosedModels: true,
+  recording: true, excludeClosedModels: true,
 };
 
 describe('each request of a traced session', () => {
@@ -33,18 +34,18 @@ describe('each request of a traced session', () => {
   });
 
   it('1. a closed model asked for is refused', () => {
-    expect(requestDecision({ ...session, pairs: [{ harness: 'codex', models: '*' }] }, { asked: 'anthropic/claude-sonnet-5-5', served: 'open-coder-1' }))
+    expect(requestDecision(session, { asked: 'anthropic/claude-sonnet-5-5', served: 'open-coder-1' }))
       .toMatchObject({ traced: false, code: 'closed-model' });
   });
 
   it('2. a closed model served is refused', () => {
-    expect(requestDecision({ ...session, pairs: [{ harness: 'codex', models: '*' }] }, { asked: 'open-coder-1', served: 'gpt-5' }))
+    expect(requestDecision(session, { asked: 'open-coder-1', served: 'gpt-5' }))
       .toMatchObject({ traced: false, code: 'closed-model' });
   });
 
-  it('3. a model off the list, asked or served, is refused', () => {
-    expect(requestDecision(session, { asked: 'other-model-not-on-the-list', served: 'open-coder-1' })).toMatchObject({ traced: false, code: 'not-on-list' });
-    expect(requestDecision(session, { asked: 'open-coder-1', served: 'other-model-not-on-the-list' })).toMatchObject({ traced: false, code: 'not-on-list' });
+  it('3. recording turned off: every request is refused, whatever its models', () => {
+    expect(requestDecision({ ...session, recording: false }, { asked: 'open-coder-1', served: 'open-coder-1' })).toMatchObject({ traced: false, code: 'recording-off' });
+    expect(requestDecision({ ...session, recording: false }, {})).toMatchObject({ traced: false, code: 'recording-off' });
   });
 
   it('4. no served model is not a refusal by itself', () => {
@@ -52,8 +53,8 @@ describe('each request of a traced session', () => {
     expect(requestDecision(session, {}).traced).toBe(true);
   });
 
-  it('5. the session\'s own rule: the switch for closed models off lets a closed model on the list through', () => {
-    const open = { ...session, excludeClosedModels: false, pairs: [{ harness: 'codex', models: '*' }] };
+  it('5. the session\'s own rule: the switch for closed models off lets a closed model through', () => {
+    const open = { ...session, excludeClosedModels: false };
     expect(requestDecision(open, { asked: 'gpt-5', served: 'gpt-5' }).traced).toBe(true);
   });
 
