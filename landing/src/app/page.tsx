@@ -64,7 +64,7 @@ const FEATURES = [
   },
   {
     title: 'Your disk, in view',
-    body: 'Settings, General says how much your disk has free, and its Advanced lists the folders under your projects\u2019 .worktrees that git no longer knows and no agent owns, with their size. Tars removes them only once you confirm, keeps one a process works in, and starts no agent under 2 GB free.',
+    body: 'Settings, General says how much your disk has free, and lists the folders under your projects\u2019 .worktrees that git no longer knows and no agent owns, with their size. Tars removes them only once you confirm, keeps one a process works in, and starts no agent under 2 GB free.',
   },
 ];
 

@@ -308,7 +308,11 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
 - recording (1) is on. No project and no agent decides any more: their settings stay on disk, read by nothing. Settings
   an earlier 2.1.0 build wrote read as recording off, whatever they opted in, and a consent to share given before the
   two switches is taken back once, at the first start with them (`~/.tars-private/traces-two-switches-asked.json`):
-  its words covered the agents and projects opted in, less than every session recorded;
+  its words covered the agents and projects opted in, less than every session recorded. At the same first start the
+  settings the window no longer shows go back to their defaults once (`resetHiddenSettings`, recorded in
+  `~/.tars-private/hidden-settings-reset.json`): the reader token revoked, closed models left out, Tars's
+  address without plain http, no pair, a consent given for another address taken back, and the Windows shell chosen
+  in the Shell row that went (`terminalShell`) cleared;
 - the endpoint is approved: the owner's approval of its address turns its traces on, and it has no trace setting of its
   own (the owner's ruling of 01/12). At the first start under this rule, an install sharing while an approved endpoint
   still held an older Tars's `allowTraces: false` has sharing turned off once, as the switch does, recorded in

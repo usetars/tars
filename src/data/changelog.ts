@@ -11,6 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.0',
     date: '2026-12-17',
     updates: [
+      'On Windows, terminals start in the shell Tars finds on your computer again, and a shell chosen in an earlier version is no longer kept.',
       'Telegram through Hermes no longer has a switch: it runs as soon as Tars is connected to a Hermes with the tars-relay plugin, and to stop it, remove the connection or the plugin.',
       'Settings, AI providers is one list: your coding agents, what runs on this computer (Ollama, Tasmania) and what runs with an API key, each opening its own page. Claude Code\'s page holds its defaults, its accounts and where its program is. Your own model servers are in Custom (OpenAI-compatible): the Inference endpoints page is gone. The old Custom provider, Claude Code on one address, takes no new agent; if you had set it, it stays there as a previous setting you can turn off or change.',
       'New agent and Edit agent: what it runs is one list, and its model is one list, with your model servers\' models under their names. An agent works in its project\'s folder and makes its own folder for each task, so the form no longer asks for one.',
