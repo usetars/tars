@@ -9305,16 +9305,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "iCtn0",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -9397,16 +9387,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "CINev",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -13510,16 +13490,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "zwfXf",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -13602,16 +13572,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "aWGyC",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -17568,16 +17528,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "YS78V",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -17673,16 +17623,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "EGVFC",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -21689,16 +21629,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "Lc9cF",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -21783,16 +21713,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "T8Vjm",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -21801,7 +21721,7 @@
                                       "id": "MbyGy",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -21814,7 +21734,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -22004,7 +21924,7 @@
                               "id": "OCIxz",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -25832,16 +25752,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "sC1mc",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -25924,16 +25834,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "jq59S",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -25942,7 +25842,7 @@
                                       "id": "vn5Q4",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "every model",
+                                      "content": "all models",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -26222,16 +26122,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "F60n3",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     }
@@ -26354,13 +26244,14 @@
                               "id": "Q4rHq",
                               "name": "row Where shared recordings go",
                               "width": "fill_container",
+                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                10,
+                                0,
                                 16
                               ],
                               "alignItems": "center",
@@ -26392,19 +26283,6 @@
                                           "fontWeight": "normal"
                                         }
                                       ]
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "IEJja",
-                                      "name": "what goes there",
-                                      "fill": "$text-secondary",
-                                      "textGrowth": "fixed-width",
-                                      "width": 420,
-                                      "content": "While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.",
-                                      "lineHeight": 1.45,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 11,
-                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -30277,16 +30155,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "jKuYB",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -30370,16 +30238,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "ztDpz",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -30388,7 +30246,7 @@
                                       "id": "J2z7K",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -30401,7 +30259,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -30592,7 +30450,7 @@
                               "id": "xu9oU",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -34355,16 +34213,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "yVgDh",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -34449,16 +34297,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "W78zbK",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -34467,7 +34305,7 @@
                                       "id": "xdftj",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -34480,7 +34318,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -34670,7 +34508,7 @@
                               "id": "XmvUC",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -38433,16 +38271,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "ClLua",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -38527,16 +38355,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "XLwGH",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -38545,7 +38363,7 @@
                                       "id": "FEDw4",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -38558,7 +38376,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -38748,7 +38566,7 @@
                               "id": "pAMT0",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -38807,7 +38625,7 @@
                       "id": "HNiRo",
                       "name": "h",
                       "fill": "$text-primary",
-                      "content": "Share your recordings with Tars?",
+                      "content": "Share your recordings?",
                       "lineHeight": 1.2,
                       "fontFamily": "$font-display",
                       "fontSize": 20,
@@ -38825,233 +38643,6 @@
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "Zft16",
-                  "name": "rows",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "padding": [
-                    0,
-                    20,
-                    12,
-                    20
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "h37qDt",
-                      "name": "row Sent",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Te53b",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "ZVQol",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Sent",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "csMWo",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "GprVF",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "the 41 sessions recorded, then each new one",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "UbW01",
-                      "name": "row In a session",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "WZh1N",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "wOrrp",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "In a session",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "Mle44",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "vCYGi",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "requests · answers · code and files read",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "eUxtP",
-                      "name": "row Never sent",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "QQBhR",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "BVSmL",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Secrets",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "ZYuND",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "N6amM",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "masked first",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "dIVrj",
-                      "name": "row To",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "icXxB",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "S8u0b4",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "To",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "sHXge",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "bwS7Q",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "traces.tars.cloud",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
                     }
                   ]
                 },
@@ -42882,16 +42473,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "K9DHa",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -42976,16 +42557,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "EcI5B",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -43198,7 +42769,7 @@
                               "id": "eGuTf",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -46961,16 +46532,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "E9Fq0z",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -47055,16 +46616,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "AHykh",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -47316,7 +46867,7 @@
                               "id": "U6saS",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -55137,16 +54688,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "LyGgy",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -55231,16 +54772,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "TVvfw",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -55249,7 +54780,7 @@
                                       "id": "xWXTd",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -55262,7 +54793,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -56935,16 +56466,6 @@
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
-                                    },
-                                    {
-                                      "type": "icon",
-                                      "id": "eSRIY",
-                                      "name": "info",
-                                      "width": 12,
-                                      "height": 12,
-                                      "icon": "info",
-                                      "library": "lucide",
-                                      "fill": "$text-muted"
                                     }
                                   ]
                                 },
@@ -57025,16 +56546,6 @@
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
-                                    },
-                                    {
-                                      "type": "icon",
-                                      "id": "rVgH4",
-                                      "name": "info",
-                                      "width": 12,
-                                      "height": 12,
-                                      "icon": "info",
-                                      "library": "lucide",
-                                      "fill": "$text-muted"
                                     }
                                   ]
                                 },
@@ -57043,7 +56554,7 @@
                                   "id": "kyR2j",
                                   "name": "value",
                                   "fill": "$text-muted",
-                                  "content": "off · nothing sent to Tars",
+                                  "content": "off · nothing sent",
                                   "lineHeight": 1.35,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -57056,7 +56567,7 @@
                                   "fill": "$text-secondary",
                                   "textGrowth": "fixed-width",
                                   "width": 700,
-                                  "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                  "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 11,
@@ -57151,7 +56662,7 @@
                           "id": "H9ODEg",
                           "name": "value",
                           "fill": "$text-muted",
-                          "content": "commercial models skipped · every model · 5 GB, 30 days",
+                          "content": "commercial models skipped · all models · 5 GB, 30 days",
                           "lineHeight": 1.35,
                           "fontFamily": "$font-mono",
                           "fontSize": 10.5,
@@ -61608,16 +61119,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "DyJtK",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -61700,16 +61201,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "pIXH6",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -65813,16 +65304,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "EU6Pz",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -65905,16 +65386,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "z7PgC",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -69871,16 +69342,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "s1aXGI",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -69976,16 +69437,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "mFoKn",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -73992,16 +73443,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "VFL0a",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -74086,16 +73527,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "gwKhb",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -74104,7 +73535,7 @@
                                       "id": "GaiE4",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -74117,7 +73548,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -74307,7 +73738,7 @@
                               "id": "bvk7l",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -78135,16 +77566,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "KkXqs",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -78227,16 +77648,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "y66IG",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -78245,7 +77656,7 @@
                                       "id": "bUiYJ",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "every model",
+                                      "content": "all models",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -78525,16 +77936,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "HcR08",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     }
@@ -78657,13 +78058,14 @@
                               "id": "ROplR",
                               "name": "row Where shared recordings go",
                               "width": "fill_container",
+                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                10,
+                                0,
                                 16
                               ],
                               "alignItems": "center",
@@ -78695,19 +78097,6 @@
                                           "fontWeight": "normal"
                                         }
                                       ]
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "RFJ7K",
-                                      "name": "what goes there",
-                                      "fill": "$text-secondary",
-                                      "textGrowth": "fixed-width",
-                                      "width": 420,
-                                      "content": "While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.",
-                                      "lineHeight": 1.45,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 11,
-                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -82580,16 +81969,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "QHJgd",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -82673,16 +82052,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "T8o81P",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -82691,7 +82060,7 @@
                                       "id": "ytG24",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -82704,7 +82073,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -82895,7 +82264,7 @@
                               "id": "HDFEj",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -86658,16 +86027,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "Sw6hL",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -86752,16 +86111,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "aoF9j",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -86770,7 +86119,7 @@
                                       "id": "h5VYzk",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -86783,7 +86132,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -86973,7 +86322,7 @@
                               "id": "p3gJkA",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -90736,16 +90085,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "Maxlh",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -90830,16 +90169,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "Fzdwu",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -90848,7 +90177,7 @@
                                       "id": "DZaB9",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -90861,7 +90190,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -91051,7 +90380,7 @@
                               "id": "qWLzL",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -91110,7 +90439,7 @@
                       "id": "bkmK3",
                       "name": "h",
                       "fill": "$text-primary",
-                      "content": "Share your recordings with Tars?",
+                      "content": "Share your recordings?",
                       "lineHeight": 1.2,
                       "fontFamily": "$font-display",
                       "fontSize": 20,
@@ -91128,233 +90457,6 @@
                       "fontFamily": "$font-ui",
                       "fontSize": 11.5,
                       "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "FgQ4D",
-                  "name": "rows",
-                  "width": "fill_container",
-                  "layout": "vertical",
-                  "padding": [
-                    0,
-                    20,
-                    12,
-                    20
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "c5hn7A",
-                      "name": "row Sent",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "htokA",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "mDcDM",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Sent",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "uPuRl",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "CoUqC",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "the 41 sessions recorded, then each new one",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "lq9u9",
-                      "name": "row In a session",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Qb78V",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "S60uHb",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "In a session",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "VkhwO",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "YTbWU",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "requests · answers · code and files read",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "x3JIdK",
-                      "name": "row Never sent",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "v3j8PT",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "K4OauO",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Secrets",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "R45iQo",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "tTY3x",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "masked first",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "YscC9",
-                      "name": "row To",
-                      "width": "fill_container",
-                      "height": 40,
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "Q1dPeR",
-                          "name": "k",
-                          "width": 130,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "U92Ea",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "To",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "Ylf6J",
-                          "name": "v",
-                          "width": "fill_container",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "J46nt",
-                              "name": "value",
-                              "fill": "$text-secondary",
-                              "content": "traces.tars.cloud",
-                              "lineHeight": 1.35,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
                     }
                   ]
                 },
@@ -95185,16 +94287,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "oIwAk",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -95279,16 +94371,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "xu2iQ",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -95501,7 +94583,7 @@
                               "id": "J11Rab",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -99264,16 +98346,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "LdHk8",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -99358,16 +98430,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "WhMgX",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -99619,7 +98681,7 @@
                               "id": "pndlx",
                               "name": "value",
                               "fill": "$text-muted",
-                              "content": "commercial models skipped · every model · 5 GB, 30 days",
+                              "content": "commercial models skipped · all models · 5 GB, 30 days",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
@@ -107440,16 +106502,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "s0G9uh",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -107534,16 +106586,6 @@
                                           "fontFamily": "$font-ui",
                                           "fontSize": 12.5,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "iakUO",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
                                     },
@@ -107552,7 +106594,7 @@
                                       "id": "NAJHQ",
                                       "name": "value",
                                       "fill": "$text-muted",
-                                      "content": "off · nothing sent to Tars",
+                                      "content": "off · nothing sent",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
@@ -107565,7 +106607,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 700,
-                                      "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -109238,16 +108280,6 @@
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
-                                    },
-                                    {
-                                      "type": "icon",
-                                      "id": "fVPLd",
-                                      "name": "info",
-                                      "width": 12,
-                                      "height": 12,
-                                      "icon": "info",
-                                      "library": "lucide",
-                                      "fill": "$text-muted"
                                     }
                                   ]
                                 },
@@ -109328,16 +108360,6 @@
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
                                       "fontWeight": "normal"
-                                    },
-                                    {
-                                      "type": "icon",
-                                      "id": "F8iFL7",
-                                      "name": "info",
-                                      "width": 12,
-                                      "height": 12,
-                                      "icon": "info",
-                                      "library": "lucide",
-                                      "fill": "$text-muted"
                                     }
                                   ]
                                 },
@@ -109346,7 +108368,7 @@
                                   "id": "u06DTp",
                                   "name": "value",
                                   "fill": "$text-muted",
-                                  "content": "off · nothing sent to Tars",
+                                  "content": "off · nothing sent",
                                   "lineHeight": 1.35,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
@@ -109359,7 +108381,7 @@
                                   "fill": "$text-secondary",
                                   "textGrowth": "fixed-width",
                                   "width": 700,
-                                  "content": "Off: nothing leaves this computer. On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                  "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-ui",
                                   "fontSize": 11,
@@ -109454,7 +108476,7 @@
                           "id": "vMzrq",
                           "name": "value",
                           "fill": "$text-muted",
-                          "content": "commercial models skipped · every model · 5 GB, 30 days",
+                          "content": "commercial models skipped · all models · 5 GB, 30 days",
                           "lineHeight": 1.35,
                           "fontFamily": "$font-mono",
                           "fontSize": 10.5,
