@@ -10,7 +10,7 @@ import { SessionView } from './SessionView';
 import { ExportDialog } from './ExportDialog';
 import { useTraceStats } from './hooks';
 
-/** Settings, General, where the two switches of session recording are (the owner's Q5 and Q6 of 18 December). */
+/** Settings, General, its block « Session recording » (id session-recording, the owner's Q5 and Q6 of 18 December). */
 const RECORDING = '/settings?section=session-recording';
 
 /**

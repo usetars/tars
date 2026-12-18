@@ -5,6 +5,7 @@ import { Button, DialogShell } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
+import { runningWord } from '@/lib/upload-words';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { tracesApi } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
@@ -47,9 +48,11 @@ function useRecording() {
 }
 
 /**
- * The two switches of session recording, all or nothing (the owner's Q5 and Q6 of 18 December: no page of its own, no
- * Advanced), for Settings, General: « Record sessions » is traces.record; « Share recordings » is the upload consent,
- * turned on only after its confirmation. Everything else keeps Tars's defaults: the allowed models, the storage, the
+ * Session recording, all or nothing (the owner's Q5 and Q6 of 18 December: no page of its own, no Advanced), for
+ * Settings, General (frames c5 5.16 and 5.17): « Record sessions » is traces.record; « Share recordings » is the upload
+ * consent, turned on only after its confirmation; « Delete everything sent », the one line the share sentence names
+ * (« Delete everything sent, below, erases what the server holds »), asks the back-office to delete what this install
+ * sent, after the confirmation 2.1.0 asked. Everything else keeps Tars's defaults: the allowed models, the storage, the
  * address sessions are shared with.
  */
 export const SessionRecordingSection = () => {
@@ -62,6 +65,10 @@ export const SessionRecordingSection = () => {
   const [asking, setAsking] = useState(false);
   /** Training's note in main's answer to the consent: sharing is on, but training's yes could not be saved. */
   const [answerTrainingNote, setAnswerTrainingNote] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  /** Under « Delete everything sent », only when it did not end: refused, or still running at the back-office. */
+  const [deleteValue, setDeleteValue] = useState<{ text: string; tone: Tone } | null>(null);
 
   if (error && !settings) {
     return (
@@ -114,6 +121,21 @@ export const SessionRecordingSection = () => {
 
   // One label, and a line under it only when something is wrong: a change refused, or recording on with no agent on a
   // model server of the user's own, where it records nothing. The sessions themselves are counted on the Traces page.
+  const deleteAll = async () => {
+    const api = tracesApi();
+    if (!api) return;
+    setConfirmDelete(false);
+    setDeleteBusy(true);
+    setDeleteValue(null);
+    try {
+      const r = await api.deleteEverywhere();
+      // Still being deleted (PR 937): running, not a failure.
+      if (!r.ok && 'running' in r && r.running) setDeleteValue({ text: runningWord(r.nextTryAt, Date.now()), tone: 'waiting' });
+      else if (!r.ok) setDeleteValue({ text: `not deleted · ${reasonOf(r.error)}`, tone: 'error' });
+    } catch (e) { setDeleteValue({ text: `not deleted · ${reasonOf(e)}`, tone: 'error' }); }
+    finally { setDeleteBusy(false); void read(); }
+  };
+
   const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
     : recording && onServers === 0 ? { text: `on · 0 of ${agents.length} agents use your own model servers`, tone: 'waiting' }
       : null;
@@ -157,6 +179,25 @@ export const SessionRecordingSection = () => {
           </span>
         )}
       />
+      <SettingsRow
+        label="Delete everything sent"
+        description={deleteValue ? <Value data-delete-value="" text={deleteValue.text} tone={deleteValue.tone} /> : undefined}
+        control={<Button size="sm" variant="danger" disabled={!address || deleteBusy} onClick={() => setConfirmDelete(true)}>Delete</Button>}
+      />
+
+      {confirmDelete && (
+        <DialogShell
+          onClose={() => setConfirmDelete(false)}
+          width={560}
+          // 2.1.0's confirmation, word for word (Traces, Upload).
+          title="Delete everything this Tars sent?"
+          subtitle={`The back-office at ${address} deletes the ${upload?.sentSessions ?? 0} sessions this install sent, and sharing turns off. Traces on this computer stay.`}
+          footerRight={<>
+            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => { void deleteAll(); }}>Delete everything</Button>
+          </>}
+        />
+      )}
 
       {asking && (
         <DialogShell
