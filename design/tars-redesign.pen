@@ -1146669,7 +1146669,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "mNkNv",
+                          "id": "HFCuL",
                           "name": "caption",
                           "fill": "$text-muted",
                           "content": "EXTENSIONS",
@@ -1152258,17 +1152258,6 @@
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
                                   "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "o45GS",
-                                  "name": "value",
-                                  "fill": "$text-muted",
-                                  "content": "for a server on your own network",
-                                  "lineHeight": 1.35,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -1154730,7 +1154719,7 @@
                             },
                             {
                               "type": "frame",
-                              "id": "hq8j4",
+                              "id": "Hpo7S",
                               "name": "state working",
                               "gap": 6,
                               "alignItems": "center",
@@ -1172766,17 +1172755,6 @@
               ],
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "ALsIc",
-                  "name": "value",
-                  "fill": "$text-muted",
-                  "content": "It starts as soon as you create it.",
-                  "lineHeight": 1.35,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "x1OOc",
@@ -1222526,17 +1222504,6 @@
                                   "fontFamily": "$font-ui",
                                   "fontSize": 12.5,
                                   "fontWeight": "normal"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "ySvLT",
-                                  "name": "value",
-                                  "fill": "$text-muted",
-                                  "content": "for a server on your own network",
-                                  "lineHeight": 1.35,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
                                 }
                               ]
                             },
@@ -1243034,17 +1243001,6 @@
               ],
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "RwAeD",
-                  "name": "value",
-                  "fill": "$text-muted",
-                  "content": "It starts as soon as you create it.",
-                  "lineHeight": 1.35,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 11,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "h0di8K",
