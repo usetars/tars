@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type React from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Download, RotateCw } from 'lucide-react';
@@ -13,6 +13,18 @@ import { Toggle } from './Toggle';
 import { Advanced, GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import type { AppSettings, } from './types';
 import type { HermesConnection, HermesRelayStatus } from '@/types/electron';
+
+/** A whole address only: an http or https URL with a host, or an SSH host with no space; a local Hermes always. */
+function addressComplete(c: HermesConnection): boolean {
+  if (c.mode === 'ssh') return /^[^\s]+$/.test(c.ssh?.host?.trim() ?? '');
+  if (c.mode !== 'remote' && c.mode !== 'cloud') return true;
+  try {
+    const u = new URL(c.url?.trim() ?? '');
+    return (u.protocol === 'http:' || u.protocol === 'https:') && !!u.hostname;
+  } catch {
+    return false;
+  }
+}
 
 /** Where Hermes runs, in the map's words: SSH and an address are both "on another computer", the tunnel set in Advanced. */
 type Place = 'here' | 'other' | 'cloud';
@@ -160,25 +172,41 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
     }
   }
 
+  // The form as it stands, for a save that waited behind another one (below).
+  const connNow = useRef(conn);
+  useEffect(() => { connNow.current = conn; }, [conn]);
+  const saving = useRef(false);
+  const saveAgain = useRef(false);
+  const lastSaved = useRef(savedConn);
+  useEffect(() => { lastSaved.current = savedConn; }, [savedConn]);
+
   /**
-   * No Save for the block (the page type of 18 December, the Audit's BAS 2 on #957): a choice is saved as it is made,
-   * a field as it is left or on Enter. An address still empty is not saved: there is nothing to reach yet. Each save
-   * asks Hermes again and tells the page, so the Telegram block reads the connection again.
+   * No Save for the block (the page type of 18 December, PR 957's BAS 2): a choice is saved as it is made, a field as it
+   * is left or on Enter, the session token by its own Save. Only a whole address is saved (PR 957's BAS 8): an http or
+   * https URL with a host, or an SSH host with no space. One save at a time (BAS 9): one asked during another runs once
+   * it ends, on the form as it is then, and the answer replaces only what was not typed since. Each save asks Hermes
+   * again and tells the page, so the Telegram block reads the connection again.
    */
-  async function saveConn(target: HermesConnection = conn) {
-    if ((target.mode === 'remote' || target.mode === 'cloud') && !target.url?.trim()) return;
-    if (target.mode === 'ssh' && !target.ssh?.host?.trim()) return;
-    if (JSON.stringify(target) === savedConn) return;
-    const r = await window.electronAPI?.hermes?.saveConnection(target);
-    if (!r?.success) { setGatewayResult({ success: false, message: `Not saved: ${r?.error || 'Tars could not save it.'}` }); return; }
-    // Read back as main hands it: a token typed in comes back as the mask.
-    const saved = await window.electronAPI?.hermes?.getConnection();
-    const form = saved?.connection ?? target;
-    setConn(form);
-    setSavedConn(JSON.stringify(form));
-    setReplacingToken(false);
-    onSaved?.();
-    await probeGateway(form);
+  async function saveConn(target: HermesConnection = connNow.current) {
+    if (!addressComplete(target) || JSON.stringify(target) === lastSaved.current) return;
+    if (saving.current) { saveAgain.current = true; return; }
+    saving.current = true;
+    try {
+      const r = await window.electronAPI?.hermes?.saveConnection(target);
+      if (!r?.success) { setGatewayResult({ success: false, message: `Not saved: ${r?.error || 'Tars could not save it.'}` }); return; }
+      // Read back as main hands it: a token typed in comes back as the mask.
+      const saved = await window.electronAPI?.hermes?.getConnection();
+      const form = saved?.connection ?? target;
+      setConn(prev => (JSON.stringify(prev) === JSON.stringify(target) ? form : prev));
+      setSavedConn(JSON.stringify(form));
+      lastSaved.current = JSON.stringify(form);
+      if (target.token && target.token !== SECRET_MASK) setReplacingToken(false);
+      onSaved?.();
+      await probeGateway(form);
+    } finally {
+      saving.current = false;
+      if (saveAgain.current) { saveAgain.current = false; void saveConn(); }
+    }
   }
   /** A field: saved as it is left, or on Enter. */
   const fieldSaves = {
@@ -252,9 +280,12 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
   const relay = relayView(appSettings.hermesRelayEnabled === true ? relayStatus : null);
 
   const place = conn.mode === 'local' ? 'here' : conn.mode === 'cloud' ? 'cloud' : 'other';
+  // Moving between another computer and Hermes Cloud empties the address: the one of the other place is not this one's
+  // (PR 957's BAS 7), and nothing is saved until the new one is typed.
   const choosePlace = (p: Place) => {
     if (p === place) return;
-    choose({ mode: p === 'here' ? 'local' : p === 'cloud' ? 'cloud' : 'remote' });
+    const mode = p === 'here' ? 'local' : p === 'cloud' ? 'cloud' : 'remote';
+    choose(p === 'here' ? { mode } : { mode, url: '' });
   };
 
   const checkAgain = (
@@ -268,7 +299,6 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
   return (
     <>
       <SectionState
-        allows="Hermes, your assistant on Telegram and elsewhere, can give your agents work in the projects each Hermes connection allows."
         tone={notSetUp ? 'idle' : statusTone as StatusTone}
         actions={!notSetUp && checkAgain}
       >
@@ -283,18 +313,13 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
             {desktopAvailable && <Button variant="primary" onClick={handleImportDesktop}><Download className="w-3.5 h-3.5" />Use Hermes Desktop</Button>}
             <Button variant={desktopAvailable ? 'secondary' : 'primary'} onClick={() => void saveConn()}>Connect</Button>
           </>}
-        >
-          {desktopAvailable ? 'Hermes Desktop found on this computer.' : 'Say where your Hermes runs below, then connect.'}
-        </StateBlock>
+        />
       )}
       {unreachable && (
-        <StateBlock tone="error" title={`Hermes does not answer at ${address || 'this address'}`}>
-          {conn.mode === 'local' ? 'Open Hermes on this computer, then check again.' : 'Is that computer on, and Hermes running there? Then check again.'}
-          {' '}Telegram and your Hermes connections wait until it answers.
-        </StateBlock>
+        <StateBlock tone="error" title={`Hermes does not answer at ${address || 'this address'}`} />
       )}
       {tokenNotImported && (
-        <StateBlock tone="waiting" title="Token not imported">Hermes Desktop keeps it encrypted. Sign in, or paste it in Advanced.</StateBlock>
+        <StateBlock tone="waiting" title="Token not imported">Sign in, or paste it in Advanced.</StateBlock>
       )}
 
       {/* Cookie-gated gateways need a real sign-in; the session lives in the main process and is reused for every
@@ -302,7 +327,6 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
       {authChecked && needsSignIn && !signedIn && (
         <SettingsRow
           label="Sign in to Hermes"
-          description="Your password goes to Hermes only. Tars keeps the session, never the password."
           wide
           control={
             <div className="flex items-center gap-2 w-full">
@@ -372,7 +396,6 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
       />
       <SettingsRow
         label="Hermes connections"
-        description="each Hermes that may give work to your agents"
         control={<Button size="sm" onClick={onOpenGateways}>Open<ArrowRight className="w-3.5 h-3.5" /></Button>}
       />
       <SettingsRow
@@ -390,7 +413,6 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
         {(conn.mode === 'remote' || conn.mode === 'ssh') && (
           <SettingsRow
             label="Reach it through SSH"
-            description="a private tunnel to that computer"
             control={<Toggle enabled={conn.mode === 'ssh'} label="Reach it through SSH" onChange={() => choose({ mode: conn.mode === 'ssh' ? 'remote' : 'ssh' })} />}
           />
         )}
@@ -416,7 +438,6 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
             />
             <SettingsRow
               label="Private key"
-              description="empty: your SSH agent's"
               control={<Input mono width="control" aria-label="SSH private key" value={conn.ssh?.keyPath || ''} {...fieldSaves} onChange={e => patchSsh({ keyPath: e.target.value })} placeholder="~/.ssh/id_ed25519" />}
             />
           </>
@@ -446,9 +467,11 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram, onS
                       aria-label="Hermes session token"
                       autoComplete="off"
                       value={conn.token === SECRET_MASK ? '' : conn.token || ''}
-                      {...fieldSaves} onChange={e => patchConn({ token: e.target.value })}
+                      onChange={e => patchConn({ token: e.target.value })}
                       placeholder="Paste a token"
                     />
+                    {/* A secret has its own Save, never a save on leaving the field (PR 957's M3). */}
+                    <Button size="sm" onClick={() => void saveConn()} disabled={!conn.token || conn.token === SECRET_MASK}>Save</Button>
                     {replacingToken && (
                       <Button size="sm" onClick={() => { setReplacingToken(false); patchConn({ token: SECRET_MASK }); }}>Cancel</Button>
                     )}

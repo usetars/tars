@@ -148,7 +148,6 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     <>
       <SectionState
         tone={tone}
-        allows="The people listed below can give your agents work from Discord, and your agents post their answers there."
         actions={on ? (
           <>
             <Button size="sm" onClick={sendTest} disabled={!channel || testing} title={channel ? undefined : 'Write to the bot in Discord first: its channel is found then.'}>
@@ -174,19 +173,18 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
 
       <SettingsRow
         label="Add the bot to a server"
-        description={invite ? 'a link to open in your browser' : noBotId ? 'this token holds no bot id' : 'set the bot token first'}
+        description={invite ? undefined : noBotId ? 'no bot in this token' : 'token needed'}
         control={<Button size="sm" onClick={copyInvite} disabled={!invite}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
       />
       <SettingsRow
         label="Answer only when mentioned"
-        description="in server channels · private messages always"
         control={<Toggle enabled={requireMention} label="Answer only when mentioned" onChange={() => onSaveAppSettings({ discordRequireMention: !requireMention })} />}
       />
 
       <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
         label="Add someone"
-        description={memberError ? <span className="text-status-error">{memberError}</span> : 'Their Discord user ID, 17 to 20 digits. Someone refused is told theirs.'}
+        description={memberError ? <span className="text-status-error">{memberError}</span> : undefined}
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -202,7 +200,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
           </div>
         }
       />
-      {allowed.length === 0 && <SettingsRow label="Nobody yet" description="The bot answers nobody until someone is added." />}
+      {allowed.length === 0 && <SettingsRow label="Nobody yet" />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
@@ -218,7 +216,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
         label="Bot token"
         noun="token"
         set={tokenSet}
-        description="In the Developer Portal: your application, Bot, Reset Token. Turn on Message Content there too."
+        description="Needs Message Content on, in the Developer Portal."
         clearWarning="Clear the bot token? Discord stops now, and starts again once a token is set."
         onChanged={onSecretChanged}
       />
@@ -226,7 +224,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
       <Advanced>
         <SettingsRow
           label="Channel"
-          description={<span className="font-mono">{channel ? `${channel} · found when you wrote to the bot` : 'found when you first write to the bot'}</span>}
+          description={<span className="font-mono">{channel || 'not found yet'}</span>}
         />
         <SettingsRow
           label="Check the token"

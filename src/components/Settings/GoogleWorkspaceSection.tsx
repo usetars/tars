@@ -263,7 +263,7 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
   // Frames c4 4.09 and 4.10: numbered steps, each with its state, the scopes and the setup commands in Advanced.
   return (
     <>
-      <SectionState tone={tone} allows="Your agents can read your mail and send mail in your name, and read and change your Calendar, Drive, Sheets and Docs, as far as your Google sign-in allows.">{line}</SectionState>
+      <SectionState tone={tone} allows="Reads and sends mail in your name.">{line}</SectionState>
 
       <Step
         n={1}
@@ -312,7 +312,6 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
         />
         <SettingsRow
           label="Google sign-in setup"
-          description="Makes the Google Cloud project your sign-in needs, once."
           control={<Button size="sm" onClick={handleAuthSetup} disabled={!toolsReady}>Set up</Button>}
         />
         <SettingsRow

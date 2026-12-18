@@ -21,14 +21,14 @@ interface TelegramSectionProps {
 }
 
 const SWITCH = 'Your agents write to you on Telegram';
-const CONFIRM = 'Hermes becomes the only voice on your Telegram. It needs the tars-relay plugin.';
+const CONFIRM = 'Needs the tars-relay plugin on your Hermes.';
 
-/** What does not work, the line that says it and whether its step is Hermes settings rather than a new look. */
-const TROUBLE: Partial<Record<HermesRelayStatus['state'], { title: string; line: string; toHermes?: boolean }>> = {
-  'plugin-missing': { title: 'Hermes needs the Tars plugin', line: 'Install tars-relay on your Hermes. Tars looks again every few seconds.' },
-  'not-configured': { title: 'Hermes does not know your Telegram', line: "Set your Telegram user in the tars-relay plugin's settings on your Hermes." },
-  unreachable: { title: 'Hermes does not answer', line: 'Is Hermes running?' },
-  unauthorized: { title: 'Hermes refused Tars', line: 'Its sign-in has expired. Sign in again in Hermes settings.', toHermes: true },
+/** What does not work, at most one short line, and whether its step is Hermes settings rather than a new look. */
+const TROUBLE: Partial<Record<HermesRelayStatus['state'], { title: string; line?: string; toHermes?: boolean }>> = {
+  'plugin-missing': { title: 'Hermes needs the Tars plugin', line: 'Install tars-relay on your Hermes.' },
+  'not-configured': { title: 'Hermes does not know your Telegram', line: 'Set your Telegram user in tars-relay.' },
+  unreachable: { title: 'Hermes does not answer' },
+  unauthorized: { title: 'Hermes refused Tars', toHermes: true },
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -82,23 +82,21 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes, 
 
   return (
     <>
-      <SectionState tone={tone} allows="Your agents write to you on Telegram through your Hermes, and what you answer there reaches them and can give them work.">{line}</SectionState>
+      <SectionState tone={tone}>{line}</SectionState>
 
       {noHermes && (
         <StateBlock
           tone="idle"
           title="Connect Hermes first"
           actions={<Button variant="primary" onClick={onOpenHermes}>Connect Hermes</Button>}
-        >
-          Tars reaches Telegram through your Hermes.
-        </StateBlock>
+        />
       )}
-      {/* Without Hermes the switch still shows while it is on (the Audit's BAS 5 on #957): it can be turned off. */}
+      {/* Without Hermes the switch still shows while it is on, so it can be turned off (PR 957, the Audit's BAS 5). */}
       {(!noHermes || enabled) && (
         <>
           <SettingsRow
             label={SWITCH}
-            description={enabled ? 'on · your replies go back to them' : 'off'}
+            description={enabled ? 'on' : 'off'}
             control={<Toggle enabled={enabled} label={SWITCH} onChange={() => (enabled ? onSaveAppSettings({ hermesRelayEnabled: false }) : setAsking(true))} />}
           />
           {asking && !enabled && (
@@ -114,9 +112,7 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes, 
               title={trouble.title}
               actions={trouble.toHermes ? toHermes : <Button size="sm" onClick={look}><RotateCw className="w-3.5 h-3.5" />Check again</Button>}
             >
-              {[status.state === 'unreachable' && status.lastError ? status.lastError + '.' : null, trouble.line,
-                waiting > 0 ? (waiting === 1 ? '1 message waits and goes out once it works.' : `${waiting} messages wait and go out once it works.`) : null]
-                .filter(Boolean).join(' ')}
+              {trouble.line}
             </StateBlock>
           )}
         </>
@@ -134,7 +130,7 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes, 
       {appSettings.telegramBotRetired?.hadToken && (
         <SettingsRow
           label="The old Tars bot"
-          description="Erased from Tars. Revoke it with BotFather too: send /revoke to @BotFather and choose the bot."
+          description="Erased from Tars. Revoke it with @BotFather: /revoke."
           wrap
         />
       )}

@@ -81,7 +81,6 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
       <form onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <SettingsRow
           label="Name"
-          description="What you call this Hermes, in Tars only."
           wide
           control={
             <div className="flex w-full items-center gap-2">
@@ -106,12 +105,11 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
 }
 
 /** A copy of an address, which is no secret: the page puts it on the clipboard itself. */
-function AddressRow({ label, description, address, empty }: { label: string; description: string; address: string | null; empty: string }) {
+function AddressRow({ label, address, empty }: { label: string; address: string | null; empty: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <SettingsRow
       label={label}
-      description={description}
       wide
       control={
         <div className="flex w-full items-center gap-2">
@@ -237,12 +235,12 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
       )}
 
       <div className="divide-y divide-border">
-        <AddressRow label="Address" description="A Hermes on this computer gives work here." address={addresses.local} empty="reading…" />
-        <AddressRow label="From another computer" description={addresses.line} address={addresses.tailnet} empty={info ? 'none: Tailscale is off' : 'reading…'} />
+        <AddressRow label="Address" address={addresses.local} empty="reading…" />
+        <AddressRow label="From another computer" address={addresses.tailnet} empty={info ? 'none: Tailscale is off' : 'reading…'} />
 
         <SettingsRow
           label="Secret key"
-          description="Its Hermes sends it with each task. Never shown here."
+          description="saved"
           wide
           control={
             <div className="flex items-center gap-2">
@@ -263,7 +261,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
 
         {picked ? (
           <div>
-            <SettingsRow label="Projects it reaches" description="Tick the projects this Hermes may give work to." />
+            <SettingsRow label="Projects it reaches" />
             {picks.length === 0 && <p className="px-4 py-2 text-[11.5px] text-muted-foreground">Tars lists no project yet: add one on the Projects page.</p>}
             {picks.map((p) => {
               const on = picked.has(p.path);

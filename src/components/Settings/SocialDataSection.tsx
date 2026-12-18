@@ -69,7 +69,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   const canEnable = secretIsSet(appSettings, 'socialDataApiKey');
   const canEnableXPosting = (['xApiKey', 'xApiSecret', 'xAccessToken', 'xAccessTokenSecret'] as const)
     .every((field) => secretIsSet(appSettings, field));
-  const xKey = (field: 'xApiKey' | 'xApiSecret' | 'xAccessToken' | 'xAccessTokenSecret', label: string, noun: 'key' | 'secret' | 'token', description: string) => (
+  const xKey = (field: 'xApiKey' | 'xApiSecret' | 'xAccessToken' | 'xAccessTokenSecret', label: string, noun: 'key' | 'secret' | 'token', description?: string) => (
     <SecretRow
       field={field}
       label={label}
@@ -99,12 +99,12 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   // Frame c4 4.08: two parts that read on their own, search with its one key, post with its four keys in Advanced.
   return (
     <>
-      <SectionState tone={tone} allows="Search sends what your agents look for to SocialData. Posting lets your agents post, reply and delete on X in your name.">{line}</SectionState>
+      <SectionState tone={tone} allows="Posts, replies and deletes on X in your name.">{line}</SectionState>
 
       <GroupCaption>Search X</GroupCaption>
       <SettingsRow
         label="Search and read"
-        description={result(testResult) ?? (canEnable ? 'through SocialData · key saved' : 'needs a SocialData key, from socialdata.tools')}
+        description={result(testResult) ?? (canEnable ? 'SocialData' : 'key needed')}
         control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing}>Check</Button>}
         secondaryControl={
           <Toggle
@@ -119,7 +119,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
         field="socialDataApiKey"
         label="SocialData key"
         set={canEnable}
-        description="From socialdata.tools."
+        description="socialdata.tools"
         placeholder="sd_..."
         clearWarning="Clear SocialData's key? Your agents can no longer search X until a key is set."
         onChanged={onSecretChanged}
@@ -127,8 +127,8 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
 
       <GroupCaption>Post on X</GroupCaption>
       <SettingsRow
-        label="Post, reply and delete for you"
-        description={result(testXResult) ?? (canEnableXPosting ? 'your X developer keys are saved' : 'needs your four X developer keys, in Advanced')}
+        label="Post in your name"
+        description={result(testXResult) ?? (canEnableXPosting ? 'keys saved' : 'keys missing')}
         control={<Button size="sm" onClick={handleTestXConnection} disabled={!canEnableXPosting || testingX}>Check</Button>}
         secondaryControl={
           <Toggle
@@ -141,10 +141,10 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
       />
 
       <Advanced openWhen={!canEnableXPosting && posting}>
-        {xKey('xApiKey', 'Consumer key', 'key', "Your X app's API key.")}
-        {xKey('xApiSecret', 'Consumer secret', 'secret', "Your X app's API secret.")}
-        {xKey('xAccessToken', 'Access token', 'token', 'With Read and Write permissions, or posting fails.')}
-        {xKey('xAccessTokenSecret', 'Access token secret', 'secret', 'Comes with the access token.')}
+        {xKey('xApiKey', 'Consumer key', 'key')}
+        {xKey('xApiSecret', 'Consumer secret', 'secret')}
+        {xKey('xAccessToken', 'Access token', 'token', 'Read and Write')}
+        {xKey('xAccessTokenSecret', 'Access token secret', 'secret')}
       </Advanced>
     </>
   );

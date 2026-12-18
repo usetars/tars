@@ -110,7 +110,6 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
     <>
       <SectionState
         tone={tone}
-        allows="The people listed below can give your agents work from Slack, and your agents post their answers there."
         actions={on ? (
           <>
             <Button size="sm" onClick={handleSendTest} disabled={!channel || testingSlack} title={channel ? undefined : 'Write to the bot in Slack first: its channel is found then.'}>
@@ -133,7 +132,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
           title={slackTestResult?.send ? 'The test message was not sent' : 'Slack refused the tokens'}
           actions={<Button size="sm" onClick={slackTestResult?.send ? handleSendTest : handleTestTokens} disabled={testingSlack}><RotateCw className="w-3.5 h-3.5" />Try again</Button>}
         >
-          {slackTestResult?.send ? failed : `${failed}. Paste the current ones from your Slack app below.`}
+          {failed}
         </StateBlock>
       )}
       {slackTestResult?.success && <SettingsRow label="Test" description={<span className="text-status-running">{slackTestResult.message}</span>} />}
@@ -141,7 +140,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
       <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
         label="Add someone"
-        description={memberError ? <span className="text-status-error">{memberError}</span> : 'Their Slack member ID, U… or W…. Someone refused is told theirs.'}
+        description={memberError ? <span className="text-status-error">{memberError}</span> : undefined}
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -157,7 +156,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
           </div>
         }
       />
-      {allowed.length === 0 && <SettingsRow label="Nobody yet" description="The bot answers nobody until someone is added." />}
+      {allowed.length === 0 && <SettingsRow label="Nobody yet" />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
@@ -173,7 +172,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         label="Bot token"
         noun="token"
         set={secretIsSet(appSettings, 'slackBotToken')}
-        description="xoxb-… on your Slack app's OAuth & Permissions page."
+        description="xoxb-…"
         placeholder="xoxb-..."
         clearWarning="Clear the bot token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
@@ -183,7 +182,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         label="App token"
         noun="token"
         set={secretIsSet(appSettings, 'slackAppToken')}
-        description="xapp-… with connections:write, under Socket Mode."
+        description="xapp-…"
         placeholder="xapp-..."
         clearWarning="Clear the app token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
@@ -192,7 +191,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
       <Advanced>
         <SettingsRow
           label="Channel"
-          description={<span className="font-mono">{channel ? `${channel} · found when you wrote to the bot` : 'found when you first write to the bot'}</span>}
+          description={<span className="font-mono">{channel || 'not found yet'}</span>}
         />
         <SettingsRow
           label="Check the tokens"
