@@ -87970,7 +87970,7 @@
                       "id": "E5OLD",
                       "name": "s",
                       "fill": "$text-muted",
-                      "content": "2 skills · medium effort · own worktree · auto",
+                      "content": "2 skills · medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -326015,7 +326015,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not saved: Failed to create git worktree. Your changes are still here.",
+                  "content": "Not saved",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -326818,7 +326818,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not saved: Failed to create git worktree. Your changes are still here.",
+                  "content": "Not saved",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -327778,7 +327778,7 @@
                   "fill": "$status-error",
                   "textGrowth": "fixed-width",
                   "width": "fill_container",
-                  "content": "Not created: The worktree could not be made: 'main' is already checked out at '~/projects/tars'. Your choices are still here.",
+                  "content": "Not created",
                   "lineHeight": 1.45,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -867021,7 +867021,7 @@
                       "type": "text",
                       "id": "KuYlm",
                       "fill": "$text-muted",
-                      "content": "medium effort · own worktree · auto",
+                      "content": "medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -868068,7 +868068,7 @@
                       "type": "text",
                       "id": "FmhXP",
                       "fill": "$text-muted",
-                      "content": "medium effort · own worktree · auto",
+                      "content": "medium effort · auto",
                       "lineHeight": 1.4,
                       "fontFamily": "$font-mono",
                       "fontSize": 10.5,
@@ -868928,68 +868928,6 @@
                           ]
                         }
                       ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "LtcYj",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "xTucT",
-                          "name": "l",
-                          "width": 360,
-                          "layout": "vertical",
-                          "gap": 2,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "LHkHU",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "E1IHV",
-                          "name": "Toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "layout": "none",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "H3aOe",
-                              "x": 16,
-                              "y": 1,
-                              "name": "knob",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
-                            }
-                          ]
-                        }
-                      ]
                     }
                   ]
                 }
@@ -869841,68 +869779,6 @@
                               "fontFamily": "$font-mono",
                               "fontSize": 10.5,
                               "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "UbpPk",
-                      "name": "o Its own worktree",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 12,
-                      "padding": [
-                        10,
-                        12
-                      ],
-                      "justifyContent": "space_between",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "V1kp2I",
-                          "name": "l",
-                          "width": 360,
-                          "layout": "vertical",
-                          "gap": 2,
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "yI0y9",
-                              "fill": "$text-primary",
-                              "content": "Its own worktree",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 12.5,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "jTwnx",
-                          "name": "Toggle on",
-                          "width": 30,
-                          "height": 16,
-                          "fill": "$accent",
-                          "stroke": "$accent",
-                          "strokeWidth": 1,
-                          "layout": "none",
-                          "children": [
-                            {
-                              "type": "rectangle",
-                              "id": "lUcE0",
-                              "x": 16,
-                              "y": 1,
-                              "name": "knob",
-                              "fill": "$bg",
-                              "width": 12,
-                              "height": 12
                             }
                           ]
                         }
