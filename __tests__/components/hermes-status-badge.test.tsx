@@ -1,13 +1,16 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mount, settle, ofType, textOf, type Mount } from './hook-runtime';
 import { HermesSection, gatewayStatus } from '../../src/components/Settings/HermesSection';
-import { Button, StatusBadge, StatusSquare } from '../../src/components/ui';
+import { SectionState } from '../../src/components/Settings/IntegrationParts';
+import { Button } from '../../src/components/ui';
 import type { AppSettings } from '../../src/components/Settings/types';
 
 vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   ...(await import('./hook-runtime')).hooks,
 }));
+// The section's Open (Schedules) asks Next's router, which needs no app here (chapter c4, #957).
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 /**
  * Settings > Hermes, the Status badge, for a gateway that answers but wants a
@@ -28,6 +31,10 @@ vi.mock('react', async (importOriginal) => ({
  * 4. "checking" while a probe runs, and "unknown" before any probe or after an
  *    edit to the form, are lost;
  * 5. signing out leaves the badge on "connected".
+ *
+ * Since the settings redesign of 18 December (chapter c4, #957) the badge is the page's state line (SectionState):
+ * one tone for its square and its words, which say "answers · sign-in needed", "does not answer" or "connected",
+ * then "signed in" and the version when they are known. gatewayStatus still decides the word and the tone.
  */
 
 describe('the status the badge reads', () => {
@@ -80,12 +87,11 @@ async function section(test: Record<string, unknown>) {
   await settle();
   return {
     badge: () => {
-      const badge = (ofType(page!.result, StatusBadge) as unknown as El[]).find(b => b.props.tone !== undefined && ofType(b, StatusSquare).length > 0 && ['checking', 'connected', 'unreachable', 'unknown', 'signed out'].includes(textOf(b.props.children as never)))!;
-      const dot = ofType(badge, StatusSquare)[0] as unknown as El;
-      return { word: textOf(badge.props.children as never), tone: badge.props.tone, dot: dot.props.tone };
+      const state = (ofType(page!.result, SectionState) as unknown as El[])[0];
+      return { word: textOf(state.props.children as never), tone: state.props.tone };
     },
     signOut: async () => {
-      const button = (ofType(page!.result, Button) as unknown as El[]).find(b => textOf(b.props.children as never) === 'sign out')!;
+      const button = (ofType(page!.result, Button) as unknown as El[]).find(b => textOf(b.props.children as never).trim() === 'Sign out')!;
       await (button.props.onClick as () => Promise<void>)();
       page!.rerender();
     },
@@ -95,20 +101,20 @@ async function section(test: Record<string, unknown>) {
 const ANSWERS = { baseUrl: REMOTE.url, status: 200, version: '0.20.0', authRequired: true, authProviders: ['basic'] };
 
 describe('the badge on the page', () => {
-  it('reads signed out, word and dot in the waiting tone, when the gateway wants a sign-in (1)', async () => {
+  it('reads that it answers and needs a sign-in, in the waiting tone, when the gateway wants one (1)', async () => {
     const s = await section({ ...ANSWERS, success: false, signedIn: false, needsSignIn: true });
-    expect(s.badge()).toEqual({ word: 'signed out', tone: 'waiting', dot: 'waiting' });
+    expect(s.badge()).toEqual({ word: 'answers · sign-in needed · version 0.20.0', tone: 'waiting' });
   });
 
   it('reads unreachable in the error tone when the gateway does not answer (2)', async () => {
     const s = await section({ success: false, baseUrl: REMOTE.url, error: 'connect ECONNREFUSED' });
-    expect(s.badge()).toEqual({ word: 'unreachable', tone: 'error', dot: 'error' });
+    expect(s.badge()).toEqual({ word: 'does not answer', tone: 'error' });
   });
 
   it('reads connected when signed in, then signed out once the user signs out (3, 5)', async () => {
     const s = await section({ ...ANSWERS, success: true, signedIn: true, needsSignIn: false });
-    expect(s.badge()).toEqual({ word: 'connected', tone: 'running', dot: 'running' });
+    expect(s.badge()).toEqual({ word: 'connected · signed in · version 0.20.0', tone: 'running' });
     await s.signOut();
-    expect(s.badge()).toEqual({ word: 'signed out', tone: 'waiting', dot: 'waiting' });
+    expect(s.badge()).toEqual({ word: 'answers · sign-in needed · version 0.20.0', tone: 'waiting' });
   });
 });

@@ -9,6 +9,8 @@ vi.mock('react', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react')>()),
   ...(await import('./hook-runtime')).hooks,
 }));
+// The section's Open (Schedules) asks Next's router, which needs no app here (chapter c4, #957).
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 /**
  * Settings > Hermes, the notice under Gateway URL when an import left the token

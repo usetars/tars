@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createRequire } from 'module';
@@ -8,6 +8,9 @@ import { compile } from 'tailwindcss';
 import { Input, PasswordInput, Select, Textarea } from '../../src/components/ui/Field';
 import { HermesSection } from '../../src/components/Settings/HermesSection';
 import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
+
+// The Hermes section's Open (Schedules) asks Next's router, which needs no app here (chapter c4, #957).
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 /**
  * A read-only field reads as read-only. The frame is `Settings · Connection`
@@ -45,6 +48,10 @@ import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
  *    Tailwind drops without a word and the field keeps its old look;
  * 7. the Local Gateway URL hint is the old half sentence, or is cut: one
  *    `truncate`d line, which ends in an ellipsis at the settings' width.
+ *    Since the settings redesign of 18 December (chapter c4, #957) the Local address is no field at all: its row
+ *    shows the address derived from the port as its line, whole, with nothing to click or type in, and "Where
+ *    Hermes runs" offers "On another computer" to type one. What the three cases below keep: no read-only field
+ *    can read as an editable one there, the address is said whole, and the way to type a URL is in sight.
  *
  * The suite has no browser, so the look is resolved from the app's own
  * stylesheet: `src/app/globals.css` compiled by the Tailwind the app builds
@@ -263,46 +270,29 @@ describe('a read-only field reads as read-only', () => {
 
 // ─── Settings > Hermes, Local mode ──────────────────────────────────────────
 
-describe('the Local Gateway URL row says how to type a URL, whole', () => {
-  const SENTENCE = 'Derived from the port below. Switch to Remote to type a URL.';
-
+describe('the Local address row says the address whole, and how to type one', () => {
   /** Settings > Hermes as a fresh install first renders it: Local mode. */
-  function gatewayRow(): { hint: { classes: string[]; text: string }; readOnly: boolean; field: ReturnType<typeof look> } {
-    const markup = renderToStaticMarkup(
-      <HermesSection appSettings={DEFAULT_APP_SETTINGS} onSaveAppSettings={noop} onUpdateLocalSettings={noop} />,
-    );
+  function local(): { markup: string; row: string } {
+    const markup = renderToStaticMarkup(<HermesSection appSettings={DEFAULT_APP_SETTINGS} />);
     const rows = markup.split('<div data-settings-row').slice(1);
-    const row = rows.find(r => r.includes('>Gateway URL</p>'));
-    expect(row, 'a Gateway URL row').toBeDefined();
-    const hint = /<p data-settings-hint="[^"]*" class="([^"]*)">([^<]*)<\/p>/.exec(row!);
-    expect(hint, 'the row has a hint').not.toBeNull();
-    const input = /<input\b[^>]*>/.exec(row!)![0];
-    const readOnly = /\sreadonly=""/i.test(input);
-    return {
-      hint: { classes: hint![1].split(/\s+/), text: hint![2] },
-      readOnly,
-      field: look(<input className={/class="([^"]*)"/.exec(input)![1]} readOnly={readOnly} />),
-    };
+    const row = rows.find(r => r.includes('>Address</p>'));
+    expect(row, 'an Address row').toBeDefined();
+    return { markup, row: row! };
   }
 
-  it('the hint is the whole sentence (7)', () => {
-    expect(gatewayRow().hint.text).toBe(SENTENCE);
+  it('the line is the address derived from the port, whole (7)', () => {
+    // A row's line is one line (SettingsRow); what case 7 kept from being cut was a sentence, and the line is now an
+    // address of 21 characters, which that line holds whole at any width Settings is drawn at.
+    const hint = /<p data-settings-hint="[^"]*" class="[^"]*">([\s\S]*?)<\/p>/.exec(local().row);
+    expect(hint, 'the row has a line').not.toBeNull();
+    expect(hint![1].replace(/<[^>]+>/g, '')).toBe('http://127.0.0.1:9119');
   });
 
-  it('the hint wraps instead of being cut with an ellipsis (7)', () => {
-    const { classes } = gatewayRow().hint;
-    expect(classes).not.toContain('truncate');
-    const css = utilityRules(classes).flatMap(r => r.declarations);
-    expect(css.filter(([prop, value]) => (prop === 'text-overflow' && value === 'ellipsis')
-      || (prop === 'white-space' && value === 'nowrap')
-      || (prop === 'overflow' && value === 'hidden'))).toEqual([]);
+  it('holds no field, so nothing there can read as editable and not be (1, 2, 2b)', () => {
+    expect(local().row).not.toMatch(/<(input|textarea|select)\b/);
   });
 
-  it('the Local field itself is read-only and reads as such (1, 2, 2b)', () => {
-    const { readOnly, field: local } = gatewayRow();
-    expect(readOnly).toBe(true);
-    expect(local.rest).toMatchObject(READ_ONLY_LOOK);
-    expect(local.focused).toMatchObject(FOCUSED_READ_ONLY_LOOK);
-    expect(local.keyboard).toMatchObject(FOCUSED_READ_ONLY_LOOK);
+  it('offers where to type one: Hermes on another computer (7)', () => {
+    expect(local().markup).toContain('On another computer');
   });
 });
