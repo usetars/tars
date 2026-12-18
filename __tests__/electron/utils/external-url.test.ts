@@ -165,6 +165,7 @@ describe('hardenWindow: the window\'s two ways out', () => {
       webContents: {
         on: (event: string, fn: Nav) => { on.set(event, fn); },
         setWindowOpenHandler: (fn: typeof openHandler) => { openHandler = fn; },
+        session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() },
       },
     };
     hardenWindow(window as unknown as BrowserWindow);

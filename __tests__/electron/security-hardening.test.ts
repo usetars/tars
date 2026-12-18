@@ -219,6 +219,7 @@ describe('dev-mode gate', () => {
             handlers.set(event, fn);
           },
           setWindowOpenHandler: vi.fn(),
+          session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() },
         },
       };
       hardenWindow(window as unknown as BrowserWindow);
@@ -247,5 +248,28 @@ describe('dev-mode gate', () => {
       expect(navigates('http://127.0.0.1:8080/anything')).toBe(false);
       expect(navigates('https://attacker.example')).toBe(false);
     });
+  });
+
+  // The Audit's M2 on #965: with the microphone entitlement, a page of Tars must not get the microphone. Every window
+  // of Tars goes through hardenWindow (the main window, the tray panel): its session answers requests and checks.
+  it('hardenWindow refuses the microphone to the window\'s session, and keeps the clipboard\'s writing', () => {
+    let request: ((wc: unknown, p: string, cb: (granted: boolean) => void) => void) | undefined;
+    let check: ((wc: unknown, p: string) => boolean) | undefined;
+    const window = {
+      webContents: {
+        on: vi.fn(),
+        setWindowOpenHandler: vi.fn(),
+        session: {
+          setPermissionRequestHandler: (h: typeof request) => { request = h; },
+          setPermissionCheckHandler: (h: typeof check) => { check = h; },
+        },
+      },
+    };
+    hardenWindow(window as unknown as BrowserWindow);
+    const answers: boolean[] = [];
+    request!(null, 'media', g => answers.push(g));
+    request!(null, 'clipboard-sanitized-write', g => answers.push(g));
+    expect(answers).toEqual([false, true]);
+    expect(check!(null, 'media')).toBe(false);
   });
 });
