@@ -2102,6 +2102,7 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
+      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
