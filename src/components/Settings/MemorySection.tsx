@@ -247,8 +247,8 @@ function KeyRow({ field, label, set, source, onChanged }: {
     }
   };
 
-  // Where the secret goes is said in words, never only in a tooltip: it is what leaves this computer.
-  const goes = `sent only to ${source}`;
+  // Where the secret goes, in 2.1.0's own words (consents are kept word for word): never only in a tooltip.
+  const goes = field === 'memoryHonchoApiKey' ? 'Sent to Honcho\'s MCP server.' : 'Sent as a bearer token to gbrain\'s MCP server.';
   const description = error
     ? <span className="font-mono text-danger">not saved: {error}</span>
     : set && !replacing
