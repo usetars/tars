@@ -159,7 +159,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
             label="Workspace"
             description={honchoKey && !workspace ? <span className="font-mono text-danger">Honcho needs a workspace</span> : undefined}
             wide
-            control={<TextField key={`w-${workspace}`} value={workspace} placeholder="Copy it from your Honcho dashboard" label="Honcho workspace" error={honchoKey && !workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />}
+            control={<TextField key={`w-${workspace}`} value={workspace} placeholder="Workspace ID" label="Honcho workspace" error={honchoKey && !workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />}
           />
         </>
       )}
@@ -281,9 +281,7 @@ function KeyRow({ field, label, set, source, onChanged }: {
                 <Button onClick={() => setConfirming(false)}>Cancel</Button>
                 <Button variant="danger" disabled={busy} onClick={() => void write(null)}>Remove</Button>
               </>}
-            >
-              <p className="font-mono text-[11px] text-text-secondary">{source} is called without a {noun} from the next agent on</p>
-            </DialogShell>
+            />
           )}
     </>}
       />

@@ -49,8 +49,8 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
   const value = missing
     ? <span className="font-mono">Claude Code is not installed</span>
     : error
-      ? <span data-settings-error className="font-mono text-danger">not saved: {error}</span>
-      : <span className="font-mono">{on ? 'Co-Authored-By: Claude' : 'off'}</span>;
+      ? <span data-settings-error className="font-mono text-danger" title={error}>not saved</span>
+      : undefined;
 
   return (
     <>
@@ -60,7 +60,7 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
         control={
           <div className="flex items-center gap-3">
             {error && !missing && <Button size="sm" onClick={() => void save(on)} disabled={saving}>Retry</Button>}
-            <span title={missing ? 'Install Claude Code first: AI providers, Claude Code' : undefined}>
+            <span title={missing ? 'Install Claude Code first' : undefined}>
               <Toggle
                 enabled={on && !missing}
                 disabled={missing || saving}
@@ -72,7 +72,7 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
         }
       />
       <div className="px-4 pt-3 pb-4">
-        <p className="mb-2 text-[11.5px] text-muted-foreground">A commit by a Claude agent</p>
+        <p className="mb-2 text-[11.5px] text-muted-foreground">Preview</p>
         <div data-commit-preview className="flex flex-col gap-0.5 border border-border bg-term-bg px-4 py-3.5 font-mono text-[11.5px] text-text-secondary">
           <p className="flex gap-2.5 text-[11px]"><span className="text-primary">a41c9e2</span><span className="text-muted-foreground">Harbor-Claude · 14:02</span></p>
           <p className="mt-1.5 text-foreground">fix: the scroll lock holds while you read</p>
