@@ -283,7 +283,9 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     await expect(record).toBeVisible({ timeout: 60_000 });
     const beforeRead = { record: await record.isEnabled(), share: await share.isEnabled() };
     await expect(record, 'the record switch, once its settings are read').toBeEnabled({ timeout: 30_000 });
-    await expect(shareValue).toHaveText('Off. Set the back-office address first.', { timeout: 15_000 });
+    // No address: nothing for it to send to, and no field to set one (#976: « Not available », never a setting the
+    // window no longer has).
+    await expect(shareValue).toHaveText('Not available', { timeout: 15_000 });
     await expect.soft(share, 'the switch with no address').toBeDisabled();
     await app.evaluate(({ ipcMain }) => {
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, unknown> })._invokeHandlers;
@@ -461,6 +463,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     keep({ deleteFailed, giveUpFailed });
     expect.soft(giveUpFailed.state, 'main has it given up').toMatchObject({ deletionOwed: false });
     expect.soft(giveUpFailed.box, 'a give-up main holds, said not given up').not.toContain('not given up');
+    expect.soft(giveUpFailed.box, "said given up, in 2.1.0's words").toContain('given up, though Tars could not finish: no space left on device');
     expect.soft(`${refused.box}\n${deleteFailed.box}\n${giveUpFailed.box}`, "Electron's or the system's words, or a sentence ended twice")
       .not.toMatch(/Error invoking remote method|ENOSPC|\.\./);
     expect.soft(deleteFailed.readsAfter, 'main read again after the failed deletion').toBeGreaterThan(0);
