@@ -264,6 +264,7 @@ describe('Settings > AI providers, the Providers list, from what the detection f
   it('6. reads ready, with the version, when claude is there', () => {
     const row = claudeRow(page({ path: '/usr/local/bin/claude', version: '2.1.302' }));
     expect(row).toContain('>ready<');
-    expect(row).toContain('<span data-cli-version="">2.1.302</span>');
+    // The version alone in its own element (data-cli-version, whatever value the server render gives the flag).
+    expect(row).toMatch(/<span data-cli-version="[^"]*">2\.1\.302<\/span>/);
   });
 });
