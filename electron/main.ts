@@ -125,7 +125,7 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { flushAgents, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
 import {
   setupMcpOrchestrator,
   setupMemoryBackends,
@@ -1301,7 +1301,8 @@ app.on('before-quit', (event) => {
     // per row, so a turn that ends in a quit is the one that never gets there.
     runShutdownSteps([
       ['flushBus', flushBus],
-      ['saveAgents', saveAgents],
+      // Whatever the autosave had not written yet, the agents' output with it (BAC-929).
+      ['saveAgents', flushAgents],
       // Before the app exits, which neither the stop's timer nor a run left
       // reparented to launchd would wait for: at most a second, then SIGKILL.
       ['endAcpRunsOnQuit', endAcpRunsOnQuit],
