@@ -131,6 +131,9 @@
       "gatekeeperAssess": false,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Lets your agents use the microphone, for example Claude Code's voice mode."
+      },
       "target": [
         "dmg",
         "zip"
