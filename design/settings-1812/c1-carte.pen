@@ -4460,7 +4460,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "HmbO7",
+                              "id": "t9oIz",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -4471,7 +4471,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "S0lguC",
+                                  "id": "TImM4",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -4479,7 +4479,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "A2z54n",
+                                      "id": "Bf9yD",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -4490,12 +4490,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "J4RizK",
+                                      "id": "jgK9e",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -4503,7 +4503,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "wNNXv",
+                                      "id": "Lt78K",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -4516,7 +4516,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "WTN99",
+                                  "id": "Cv6XA",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -4532,7 +4532,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "HRQjg",
+                                      "id": "G1AT3",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -4542,7 +4542,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "pbyOB",
+                                      "id": "xBMry",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -4555,7 +4555,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "pvSKy",
+                                  "id": "tlwnr",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -4570,7 +4570,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "Syk0C",
+                                      "id": "mM6Dg",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -6710,7 +6710,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "BBvqh",
+                              "id": "ETVz5",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -6721,7 +6721,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "m4XnfN",
+                                  "id": "fwI6R",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -6729,7 +6729,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "WdNri",
+                                      "id": "yF7QR",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -6740,12 +6740,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "H5M35R",
+                                      "id": "ek5ki",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -6753,7 +6753,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "esRKg",
+                                      "id": "XKqzl",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -6766,7 +6766,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "tC85k",
+                                  "id": "Rd5Pl",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -6782,7 +6782,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "hTX16",
+                                      "id": "AJPXG",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -6792,7 +6792,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "w8tQl",
+                                      "id": "EVdjq",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -6805,7 +6805,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "r8FMaP",
+                                  "id": "P4pw2w",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -6820,7 +6820,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "Lm6ym",
+                                      "id": "NbqXE",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -11367,7 +11367,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "ZQfiK",
+                              "id": "CWvee",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -11378,7 +11378,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "Kc1Cp",
+                                  "id": "pwLuH",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -11386,7 +11386,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "FSDwK",
+                                      "id": "iuwY8",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -11397,12 +11397,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "gHBRv",
+                                      "id": "K39zkB",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -11410,7 +11410,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "yT53n",
+                                      "id": "H4OJlp",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -11423,7 +11423,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "eokZJ",
+                                  "id": "MBWM0",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -11439,7 +11439,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "b8z5X",
+                                      "id": "shZGE",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -11449,7 +11449,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "nhh7x",
+                                      "id": "v5Bq6p",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -11462,7 +11462,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "paNHD",
+                                  "id": "M45lH",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -11477,7 +11477,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "MFJRh",
+                                      "id": "CCb6g",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -13617,7 +13617,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "SYtAP",
+                              "id": "iJzMe",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -13628,7 +13628,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "DKEWP",
+                                  "id": "Vw30C",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -13636,7 +13636,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "YvUxd",
+                                      "id": "tznuK",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -13647,12 +13647,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "Z4rID",
+                                      "id": "bXfk2",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -13660,7 +13660,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "km0Kr",
+                                      "id": "Z6y6v0",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -13673,7 +13673,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "qln9J",
+                                  "id": "k9hbwG",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -13689,7 +13689,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "Wk73l",
+                                      "id": "KzCGO",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -13699,7 +13699,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "MfT6I",
+                                      "id": "Ud3iW",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -13712,7 +13712,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "ngA1u",
+                                  "id": "eJjiN",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -13727,7 +13727,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "eTZ68",
+                                      "id": "JeAPa",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -18081,7 +18081,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "T2hp7J",
+                              "id": "X1I2G",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -18092,7 +18092,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "w8kOUo",
+                                  "id": "V2qWaH",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -18100,7 +18100,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "bznPV",
+                                      "id": "wgdn9",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -18111,12 +18111,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "VPPPl",
+                                      "id": "Qy4ay",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -18124,7 +18124,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "RXaHf",
+                                      "id": "t1HGmH",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -18137,7 +18137,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "hJc2o",
+                                  "id": "hcshg",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -18153,7 +18153,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "ZGnph",
+                                      "id": "O2RWVg",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -18163,7 +18163,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "xnTBI",
+                                      "id": "d7E54",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -18176,7 +18176,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "onhh2",
+                                  "id": "HadOX",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -18191,7 +18191,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "f0SBKH",
+                                      "id": "jcXAX",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -22648,7 +22648,7 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "GsFcg",
+                              "id": "cWFGl",
                               "name": "row Send crash reports",
                               "width": "fill_container",
                               "gap": 12,
@@ -22659,7 +22659,7 @@
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "SN9qm",
+                                  "id": "E5UuDn",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
@@ -22667,7 +22667,7 @@
                                   "children": [
                                     {
                                       "type": "text",
-                                      "id": "NSWYr",
+                                      "id": "yOAO5",
                                       "name": "label",
                                       "fill": "$text-primary",
                                       "content": "Send crash reports",
@@ -22678,12 +22678,12 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "Y4vlXZ",
+                                      "id": "w0At4Y",
                                       "name": "consent",
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "content": "Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message. File paths keep their names, with your home folder shown as ~. Never your code, prompts, conversations or keys.",
                                       "lineHeight": 1.45,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -22691,7 +22691,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "H8dPtk",
+                                      "id": "PkSo3",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -22704,7 +22704,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "F6Qtnt",
+                                  "id": "xIum8",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -22720,7 +22720,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "nGcPP",
+                                      "id": "p4DZO",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -22730,7 +22730,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "HnAHV",
+                                      "id": "D6RCz6",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -22743,7 +22743,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "H3gY8",
+                                  "id": "nmcOS",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -22758,7 +22758,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "t7m7e",
+                                      "id": "Ta2S2",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
