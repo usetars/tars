@@ -258,7 +258,13 @@ export function UploadView() {
               )}
             </Row>
             <Row className="flex items-center gap-4 py-2.5">
-              <p className="flex-1 min-w-0 text-[12.5px] text-foreground">Where shared recordings go</p>
+              <div className="flex-1 min-w-0">
+                <p className="text-[12.5px] text-foreground">Where shared recordings go</p>
+                {/* Said in full, readable without hovering (the orchestrator's rule of 18/12): what goes there, and what never does. */}
+                <p data-share-where-what className="mt-0.5 text-[11px] leading-snug text-text-secondary">
+                  While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.
+                </p>
+              </div>
               <Input aria-label="Where shared recordings go" mono width="control" value={url} error={!!saveError}
                 disabled={!settings} placeholder={settings ? 'https://traces.example.com' : 'reading the settings'}
                 onChange={e => { edited.current = true; setUrl(e.target.value); setSaveError(null); }}

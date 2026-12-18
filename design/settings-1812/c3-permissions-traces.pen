@@ -21748,17 +21748,15 @@
                               "id": "A6oqeU",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -21807,6 +21805,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "G9wxG",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -26343,14 +26354,13 @@
                               "id": "Q4rHq",
                               "name": "row Where shared recordings go",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
                               "alignItems": "center",
@@ -26382,6 +26392,19 @@
                                           "fontWeight": "normal"
                                         }
                                       ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "IEJja",
+                                      "name": "what goes there",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 420,
+                                      "content": "While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -30312,17 +30335,15 @@
                               "id": "AIn7I",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -30371,6 +30392,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "I2NFcv",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -34380,17 +34414,15 @@
                               "id": "xWVde",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -34439,6 +34471,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "U1UgY",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -38447,17 +38492,15 @@
                               "id": "wE3nm",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -38506,6 +38549,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "KqgxV",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -38734,25 +38790,40 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "zrTXm",
+                  "id": "ueiy5",
                   "name": "head",
                   "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
                   "padding": [
                     20,
                     20,
-                    8,
+                    12,
                     20
                   ],
                   "children": [
                     {
                       "type": "text",
-                      "id": "revTb",
+                      "id": "HNiRo",
                       "name": "h",
                       "fill": "$text-primary",
                       "content": "Share your recordings with Tars?",
                       "lineHeight": 1.2,
                       "fontFamily": "$font-display",
                       "fontSize": 20,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "b0QgSh",
+                      "name": "what leaves",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 520,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "lineHeight": 1.45,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
                       "fontWeight": "normal"
                     }
                   ]
@@ -38866,7 +38937,7 @@
                               "id": "vCYGi",
                               "name": "value",
                               "fill": "$text-secondary",
-                              "content": "prompts · replies · tool calls and results",
+                              "content": "requests · answers · code and files read",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 11,
@@ -38900,7 +38971,7 @@
                               "id": "BVSmL",
                               "name": "t",
                               "fill": "$text-primary",
-                              "content": "Never sent",
+                              "content": "Secrets",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12.5,
@@ -38919,7 +38990,7 @@
                               "id": "N6amM",
                               "name": "value",
                               "fill": "$text-secondary",
-                              "content": "your keys",
+                              "content": "masked first",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 11,
@@ -42870,17 +42941,15 @@
                               "id": "GTL58",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -42929,6 +42998,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "r1jFXB",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -46938,17 +47020,15 @@
                               "id": "DO9iN",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -46997,6 +47077,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "IggWN",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -55103,17 +55196,15 @@
                               "id": "nQBxd",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -55162,6 +55253,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "g0TJcE",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -56890,13 +56994,11 @@
                           "id": "Y9iTh",
                           "name": "row Share recordings",
                           "width": "fill_container",
-                          "height": 52,
                           "gap": 12,
                           "padding": [
-                            0,
+                            10,
                             16
                           ],
-                          "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
@@ -56945,6 +57047,19 @@
                                   "lineHeight": 1.35,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "ZnD0L",
+                                  "name": "what leaves",
+                                  "fill": "$text-secondary",
+                                  "textGrowth": "fixed-width",
+                                  "width": 700,
+                                  "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 11,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -73936,17 +74051,15 @@
                               "id": "kl7mo",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -73995,6 +74108,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "NBkyY",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -78531,14 +78657,13 @@
                               "id": "ROplR",
                               "name": "row Where shared recordings go",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
                               "alignItems": "center",
@@ -78570,6 +78695,19 @@
                                           "fontWeight": "normal"
                                         }
                                       ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "RFJ7K",
+                                      "name": "what goes there",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 420,
+                                      "content": "While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
+                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -82500,17 +82638,15 @@
                               "id": "F9N9qr",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -82559,6 +82695,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "i31JAC",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -86568,17 +86717,15 @@
                               "id": "yoUSb",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -86627,6 +86774,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "w033t",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -90635,17 +90795,15 @@
                               "id": "t7Z4n",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -90694,6 +90852,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "EQc3f",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -90922,25 +91093,40 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "UbBWI",
+                  "id": "I3Auhb",
                   "name": "head",
                   "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
                   "padding": [
                     20,
                     20,
-                    8,
+                    12,
                     20
                   ],
                   "children": [
                     {
                       "type": "text",
-                      "id": "pkkt2",
+                      "id": "bkmK3",
                       "name": "h",
                       "fill": "$text-primary",
                       "content": "Share your recordings with Tars?",
                       "lineHeight": 1.2,
                       "fontFamily": "$font-display",
                       "fontSize": 20,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "kjQeI",
+                      "name": "what leaves",
+                      "fill": "$text-secondary",
+                      "textGrowth": "fixed-width",
+                      "width": 520,
+                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                      "lineHeight": 1.45,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 11.5,
                       "fontWeight": "normal"
                     }
                   ]
@@ -91054,7 +91240,7 @@
                               "id": "YTbWU",
                               "name": "value",
                               "fill": "$text-secondary",
-                              "content": "prompts · replies · tool calls and results",
+                              "content": "requests · answers · code and files read",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 11,
@@ -91088,7 +91274,7 @@
                               "id": "K4OauO",
                               "name": "t",
                               "fill": "$text-primary",
-                              "content": "Never sent",
+                              "content": "Secrets",
                               "lineHeight": 1.4,
                               "fontFamily": "$font-ui",
                               "fontSize": 12.5,
@@ -91107,7 +91293,7 @@
                               "id": "tTY3x",
                               "name": "value",
                               "fill": "$text-secondary",
-                              "content": "your keys",
+                              "content": "masked first",
                               "lineHeight": 1.35,
                               "fontFamily": "$font-mono",
                               "fontSize": 11,
@@ -95058,17 +95244,15 @@
                               "id": "xeQtx",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -95117,6 +95301,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Z1pg9",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -99126,17 +99323,15 @@
                               "id": "WctYa",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -99185,6 +99380,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "K3oJ7X",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -107291,17 +107499,15 @@
                               "id": "V6EHan",
                               "name": "row Share recordings",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
@@ -107350,6 +107556,19 @@
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-mono",
                                       "fontSize": 10.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "PckF5",
+                                      "name": "what leaves",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 700,
+                                      "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11,
                                       "fontWeight": "normal"
                                     }
                                   ]
@@ -109078,13 +109297,11 @@
                           "id": "HTmCi",
                           "name": "row Share recordings",
                           "width": "fill_container",
-                          "height": 52,
                           "gap": 12,
                           "padding": [
-                            0,
+                            10,
                             16
                           ],
-                          "alignItems": "center",
                           "children": [
                             {
                               "type": "frame",
@@ -109133,6 +109350,19 @@
                                   "lineHeight": 1.35,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 10.5,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "CguRY",
+                                  "name": "what leaves",
+                                  "fill": "$text-secondary",
+                                  "textGrowth": "fixed-width",
+                                  "width": 700,
+                                  "content": "Off: nothing leaves this computer. On. The full sessions of the agents and projects you opt in go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "$font-ui",
+                                  "fontSize": 11,
                                   "fontWeight": "normal"
                                 }
                               ]

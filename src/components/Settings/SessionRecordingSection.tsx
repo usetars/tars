@@ -6,6 +6,7 @@ import { ArrowUpRight, ChevronDown, ChevronRight, Info } from 'lucide-react';
 import { Button, DialogShell } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { reasonOf, sizeOf } from '@/lib/traces-format';
+import { shareOnLine } from '@/lib/share-traces-line';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { tracesApi, useTraceStats } from '@/components/Traces/hooks';
@@ -19,6 +20,8 @@ import { Toggle } from './Toggle';
 type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
 const GB = 1024 ** 3;
+/** The address as the user reads it: no scheme, no trailing slash. */
+const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
 function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
@@ -148,8 +151,19 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}
       />
       <SettingsRow
-        label={<Label text="Share recordings" tip="Tars sends the recorded sessions to the address under Advanced; Delete everything sent takes them back." />}
-        description={<Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
+        wrap
+        label="Share recordings"
+        // What leaves this computer is said in full, under the switch and before it is turned on, never in an
+        // infobulle alone (the Audit's blocking finding on #955, the orchestrator's rule of 18/12).
+        description={<>
+          <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />
+          <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">
+            {address
+              // The owner's own sentence of 17/12, word for word (lib/share-traces-line), said before it is turned on too.
+              ? (shared ? shareOnLine(address) : `Off: nothing leaves this computer. ${shareOnLine(address)}`)
+              : 'Off: nothing leaves this computer. Set where shared recordings go, under Advanced, to turn it on.'}
+          </span>
+        </>}
         control={(
           <span title={!shared ? whyNot : undefined} className="inline-flex">
             <Toggle
@@ -180,6 +194,7 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
           onClose={() => setAsking(false)}
           width={560}
           title="Share your recordings with Tars?"
+          subtitle={shareOnLine(address)}
           footerRight={<>
             <Button onClick={() => setAsking(false)}>Cancel</Button>
             <Button variant="primary" onClick={() => { void share(true); }}>Share</Button>
@@ -188,9 +203,9 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
           <dl data-share-confirm className="divide-y divide-border border-y border-border">
             {[
               ['Sent', sessions > 0 ? `the ${sessions} session${sessions === 1 ? '' : 's'} recorded, then each new one` : 'each session recorded from now'],
-              ['In a session', 'prompts · replies · tool calls and results'],
-              ['Never sent', 'your keys'],
-              ['To', address.replace(/^https?:\/\//, '')],
+              ['In a session', 'requests · answers · code and files read'],
+              ['Secrets', 'masked first'],
+              ['To', host(address)],
             ].map(([k, v]) => (
               <div key={k} className="h-10 flex items-center gap-3">
                 <dt className="w-[130px] shrink-0 text-[12.5px] text-foreground">{k}</dt>
