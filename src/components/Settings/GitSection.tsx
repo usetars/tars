@@ -21,7 +21,7 @@ const TRAILER = 'Co-Authored-By: Claude <noreply@anthropic.com>';
  * One switch, Claude Code's own `includeCoAuthoredBy`, written the moment it is
  * flipped (that key alone, never the page's snapshot), and a commit drawn under
  * it that gains or loses the line, so nobody has to read what it does. A save
- * that fails shows Retry, the reason in its tooltip, and is never tried again by itself.
+ * that fails says Not saved in its row, with Retry, and is never tried again by itself.
  */
 export const GitSection = ({ settings, info }: GitSectionProps) => {
   const [on, setOn] = useState(settings?.includeCoAuthoredBy ?? false);
@@ -62,7 +62,8 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
         label="Add Claude as co-author"
         control={
           <div className="flex items-center gap-3">
-            {error && !missing && <Button data-settings-error size="sm" title={`Not saved: ${error}`} onClick={() => void save(on)} disabled={saving}><RotateCw className="mr-1.5 h-3.5 w-3.5" />Retry</Button>}
+            {error && !missing && <span data-settings-error title={error} className="font-mono text-[11px] whitespace-nowrap text-danger">Not saved</span>}
+            {error && !missing && <Button size="sm" onClick={() => void save(on)} disabled={saving}><RotateCw className="mr-1.5 h-3.5 w-3.5" />Retry</Button>}
             <span title={missing ? 'Install Claude Code first' : undefined}>
               <Toggle
                 enabled={on && !missing}

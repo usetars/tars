@@ -22,6 +22,7 @@ type Tone = 'ok' | 'warn' | 'error';
 const HONCHO_DEFAULT_URL = 'https://mcp.honcho.dev';
 const REFUSED = /\b(401|403)\b|unauthori[sz]ed|forbidden/i;
 const MARK: Record<Tone, string> = { ok: 'bg-success', warn: 'bg-warning', error: 'bg-danger' };
+const WORD: Record<Tone, string> = { ok: 'text-success', warn: 'text-warning', error: 'text-danger' };
 
 /** Enter leaves the field, which is what writes it. */
 const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); };
@@ -34,8 +35,8 @@ const SubRow = (props: Parameters<typeof SettingsRow>[0]) => <SettingsRow {...pr
  *
  * The three sources an agent can be handed besides its files, in one card, all or nothing: each a head row with
  * one switch, its own rows shown while it is on. What the probe read (memoryHub.sources, the one the Brain page
- * runs) is a mark beside the name, its reason in a tooltip; nothing is written under a row but the consents of
- * 2.1.0. A field is written when it is left, or on Enter; a key by its own Save, through secrets.set.
+ * runs) is a mark beside the name; a step to take or a failure is also a short word at the right of the row, never
+ * in a tooltip alone. Nothing is written under a row but the consents of 2.1.0. A field is written when it is left, or on Enter; a key by its own Save, through secrets.set.
  */
 export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged }: MemorySectionProps) => {
   const [probes, setProbes] = useState<MemorySourceStatus[]>([]);
@@ -69,17 +70,24 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
 
   const save = async (updates: Partial<AppSettings>) => { await onSaveAppSettings(updates); void check(); };
 
-  /** The mark beside a source's name and the words of its tooltip; none while it is off, unread or being read. */
-  const markOf = (id: SourceId): [Tone, string] | null => {
-    if (!on[id] || checking) return null;
-    if (id === 'obsidian' && !folder) return null;
+  /**
+   * The mark beside a source's name, the short word at the right of its row when it asks for a step or failed (read
+   * without hovering), and the words of its tooltip. None while it is off, and the mark alone once it is connected.
+   */
+  const stateOf = (id: SourceId): { tone: Tone; word?: string; tip: string } | null => {
+    if (!on[id]) return null;
+    if (id === 'gbrain' && !gbrainUrl) return { tone: 'warn', word: 'No address', tip: 'gbrain needs an address' };
+    if (id === 'obsidian' && !folder) return { tone: 'warn', word: 'No folder', tip: 'Obsidian needs a folder' };
+    if (id === 'honcho' && !honchoKey) return { tone: 'warn', word: 'No key', tip: 'Honcho needs a key' };
+    if (id === 'honcho' && !workspace) return { tone: 'warn', word: 'No workspace', tip: 'Honcho needs a workspace' };
+    if (checking) return null;
     const p = probes.find(x => x.id === id);
     if (!p) return null;
     const name = id === 'gbrain' ? 'gbrain' : id === 'honcho' ? 'Honcho' : 'Obsidian';
-    if (id === 'obsidian') return p.reachable ? ['ok', p.detail] : ['warn', `No notes found in ${folder}`];
-    if (p.reachable) return ['ok', `${name} is connected`];
-    if (REFUSED.test(p.detail)) return ['error', `${name} refused the ${id === 'gbrain' ? 'token' : 'key'}`];
-    return ['error', `${name} cannot be reached: ${p.detail}`];
+    if (id === 'obsidian') return p.reachable ? { tone: 'ok', tip: p.detail } : { tone: 'warn', word: 'No notes', tip: `No notes found in ${folder}` };
+    if (p.reachable) return { tone: 'ok', tip: `${name} is connected` };
+    if (REFUSED.test(p.detail)) return { tone: 'error', word: id === 'gbrain' ? 'Token refused' : 'Key refused', tip: `${name} refused the ${id === 'gbrain' ? 'token' : 'key'}` };
+    return { tone: 'error', word: 'Not reached', tip: `${name} cannot be reached: ${p.detail}` };
   };
 
   const turn = (id: SourceId) => {
@@ -95,16 +103,21 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
   };
 
   const head = (id: SourceId, name: string) => {
-    const mark = markOf(id);
+    const state = stateOf(id);
     return (
       <SettingsRow
         label={
           <span data-memory-source={id} className="inline-flex items-center gap-2 text-[13px] font-semibold">
             {name}
-            {mark && <span data-memory-mark={mark[0]} title={mark[1]} aria-label={mark[1]} className={`h-[7px] w-[7px] shrink-0 ${MARK[mark[0]]}`} />}
+            {state && <span data-memory-mark={state.tone} title={state.tip} aria-label={state.tip} className={`h-[7px] w-[7px] shrink-0 ${MARK[state.tone]}`} />}
           </span>
         }
-        control={<Toggle enabled={on[id]} label={`${name} on`} onChange={() => turn(id)} />}
+        control={
+          <div className="flex items-center gap-3">
+            {state?.word && <span data-memory-state={id} title={state.tip} className={`font-mono text-[11px] whitespace-nowrap ${WORD[state.tone]}`}>{state.word}</span>}
+            <Toggle enabled={on[id]} label={`${name} on`} onChange={() => turn(id)} />
+          </div>
+        }
       />
     );
   };
@@ -218,15 +231,17 @@ function KeyRow({ field, label, set, source, onChanged }: {
         label={label}
         description={description}
         wide
-        control={<>{set && !replacing ? (
+        control={<div className="flex w-full items-center justify-end gap-2">
+        {error && <span data-settings-error title={error} className="shrink-0 font-mono text-[11px] whitespace-nowrap text-danger">Not saved</span>}
+        {set && !replacing ? (
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={() => setReplacing(true)}>Replace</Button>
             <Button size="sm" onClick={() => setConfirming(true)}>Remove</Button>
           </div>
         ) : (
-          <form className="flex w-full items-center gap-2" onSubmit={e => { e.preventDefault(); if (draft.trim() && !busy) void write(draft.trim()); }}>
+          <form className="flex min-w-0 flex-1 items-center gap-2" onSubmit={e => { e.preventDefault(); if (draft.trim() && !busy) void write(draft.trim()); }}>
             <PasswordInput className="min-w-0 flex-1" aria-label={`${source} ${noun}`} value={draft} autoComplete="off" onChange={e => setDraft(e.target.value)} placeholder={`Paste a ${noun}`} />
-            <Button type="submit" size="md" disabled={busy || !draft.trim()} title={error ? `Not saved: ${error}` : undefined} className={error ? 'border-danger text-danger' : undefined}>Save</Button>
+            <Button type="submit" size="md" disabled={busy || !draft.trim()}>Save</Button>
             {replacing && <Button type="button" size="md" onClick={() => { setReplacing(false); setDraft(''); setError(null); }}>Cancel</Button>}
           </form>
         )}
@@ -237,11 +252,11 @@ function KeyRow({ field, label, set, source, onChanged }: {
               title={`Remove the ${source} ${noun}?`}
               footerRight={<>
                 <Button onClick={() => setConfirming(false)}>Cancel</Button>
-                <Button variant="danger" disabled={busy} onClick={() => void write(null)} title={error ? `Not removed: ${error}` : undefined}>Remove</Button>
+                <Button variant="danger" disabled={busy} onClick={() => void write(null)}>Remove</Button>
               </>}
             >{error && <p className="font-mono text-[11px] text-danger">{`Not removed: ${error}`}</p>}</DialogShell>
           )}
-    </>}
+    </div>}
       />
     </>
   );
