@@ -626,8 +626,19 @@ export interface ImportPreview {
 
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /** On an update, make a new git worktree there when no folder is: never without it (BAC-927). */
+  create?: boolean;
 }
+
+/** Why a worktree value is refused (electron/core/agent-worktree.ts). */
+export type WorktreeRefusalCode = 'worktree_outside' | 'worktree_invalid' | 'worktree_not_checkout' | 'worktree_missing' | 'worktree_busy' | 'worktree_git';
+
+/** What an agent's worktree became on a save: a folder taken as it is, a new git worktree made, or none any more. */
+export type WorktreeOutcome =
+  | { outcome: 'existing' | 'created'; worktreePath: string; branchName: string }
+  | { outcome: 'removed' };
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking' | 'frog';
 
@@ -1889,7 +1900,16 @@ export interface ElectronAPI {
        *  session). */
       endpointId?: string | null;
       traces?: boolean;
-    }) => Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
+    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome }>;
+    /**
+     * What a save of this worktree value would do, before it: `existing` (the folder there, taken as it is, on the branch
+     * it is on), `missing` (none there: a save makes a new git worktree on that branch only with create), or why it is
+     * refused. Nothing is written.
+     */
+    checkWorktree: (id: string, value: string) => Promise<
+      | { outcome: 'existing' | 'missing'; worktreePath: string; branchName: string }
+      | { error: string; code: WorktreeRefusalCode | 'not_found' }
+    >;
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;

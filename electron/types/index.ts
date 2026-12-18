@@ -1,7 +1,13 @@
 import type { TaskRequest } from '../core/task-requests';
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /**
+   * Make a new git worktree there when no folder is: never without it on an agent's update (BAC-927), where a folder
+   * that exists is taken as it is (core/agent-worktree.ts). A new agent's (agent:create) is made as it always was.
+   */
+  create?: boolean;
 }
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking';

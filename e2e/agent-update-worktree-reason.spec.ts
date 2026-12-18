@@ -8,6 +8,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * A worktree set in an agent's settings that git cannot make says why, in git's own words, in the real app.
+ * Since 2.1.0 (BAC-927, e2e/agent-worktree-update.spec.ts) a save makes a new worktree only when it says create, and
+ * every save here says it: what is asked of git, and the reasons it gives, are the same.
  *
  * agent:update answered every failure with "Failed to create git worktree", which the Agents page shows after
  * "Not saved:" (#403): the user could not tell what to change. And a branch that exists but cannot be checked out
@@ -155,7 +157,7 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
     const update = (id: string, branchName: string) => page.evaluate(([id, branchName]) =>
-      (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({ id, worktree: { enabled: true, branchName } }), [id, branchName] as const);
+      (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({ id, worktree: { enabled: true, branchName, create: true } }), [id, branchName] as const);
     type Saved = { id: string; worktreePath?: string; branchName?: string };
     const saved = (): Saved[] => {
       // As seeded, a list; as Tars writes it, { version, savedAt, agents }.
@@ -176,7 +178,7 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.taken = { success: taken.success, error: taken.error };
     // 5, 6. A rename and a new CLI in a save git refuses.
     values.refusedWithChanges = await page.evaluate(([cli]) => (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({
-      id: 'r4', name: 'Renamed', cliPath: cli, worktree: { enabled: true, branchName: 'feat/.hidden' },
+      id: 'r4', name: 'Renamed', cliPath: cli, worktree: { enabled: true, branchName: 'feat/.hidden', create: true },
     }), [otherCli] as const);
     // 9. A rename, and a secondary path that does not exist.
     values.secondaryMissing = await page.evaluate(([nowhere]) => (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({

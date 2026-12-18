@@ -158,7 +158,7 @@ function keptForUsers(folder: string): string | undefined {
  */
 export const REMOVAL_WAIT_MS = 2_000;
 
-/** The worktrees git is deleting now, by pathKey: a new agent is never handed one (ipc-handlers.ts, makeAgentWorktree). */
+/** The worktrees git is deleting now, by pathKey: an agent is never handed one (core/agent-worktree.ts). */
 const removing = new Set<string>();
 
 export function worktreeBeingRemoved(folder: string): boolean {
