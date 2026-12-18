@@ -8840,42 +8840,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "N4f7y",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "ft6j7",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "msjcP",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "Gt1tO",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -13318,42 +13282,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "TcDug",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "U1Rm0",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "kDO4F",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "jzycw",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -17462,42 +17390,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "e6sgb",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "OABEZ",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "s3J45n",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -21836,42 +21728,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "m31v5c",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "TOjtk",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "yjwMe",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -26313,42 +26169,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "lXH3e",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "sJ175",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "xRN7E",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "YXGzT",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -27296,7 +27116,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Requests, the model server's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
+                                      "content": "Requests, the endpoint's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -30834,42 +30654,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "HyCQd",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "Ez1li",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "R9q98",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -34663,42 +34447,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Dmed9",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "edvRu",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "JKDEl",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -39001,42 +38749,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "TmKRQ",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "tWflB",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "iVtMI",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -43352,42 +43064,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "yWo86",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "ZrMop",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "FasMz",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "w7aLzn",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -47611,42 +47287,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "CJDKS",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "CpSaL",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "vayc7",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -52399,42 +52039,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "W3UpLj",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "DObIq",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "T1LQYZ",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -57245,42 +56849,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "n2wMU5",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "WsXdx",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "wKITb",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "HmTZb",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -61065,42 +60633,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "ecR9S",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "upXkk",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "cm9eE",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -65546,42 +65078,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "GGQwf",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "q2baT",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "P08tM",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "KkHqt",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -70009,42 +69505,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "qvkQS",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "DwOAN",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "fdSUN",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -74496,42 +73956,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "fBUHM",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "gOGO3",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "x4ATQ6",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "neCpr",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -78640,42 +78064,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Yg5v9",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "rlTum",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "XELAn",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -83014,42 +82402,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "D7MVpf",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "HdTuw",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "WzV2k",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -87491,42 +86843,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "rhGhf",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "koPPx",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "mcTEz",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "itSRy",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -88474,7 +87790,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 560,
-                                      "content": "Requests, the model server's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
+                                      "content": "Requests, the endpoint's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11.5,
@@ -92012,42 +91328,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "j5kQiF",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "mr97y",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "e6lluU",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -96350,42 +95630,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "bBXmf",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "KoXGv",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "OvWdy",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -100701,42 +99945,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "FBW3x",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "b4e5h2",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "zH7Jh",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "hXGP1",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -104960,42 +104168,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Mho9E",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "V4oo46",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "lOqnW",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -109748,42 +108920,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "N4sNEO",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "mLFqg",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "pAOEL",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,
@@ -115518,42 +114654,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "S4tQEe",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "sS5yM",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "T4opP",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "d8vX8R",
                       "name": "group CONNECTIONS",
                       "width": "fill_container",
@@ -120497,42 +119597,6 @@
                           "name": "label",
                           "fill": "$text-secondary",
                           "content": "Permissions",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12.5,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "mIDNb",
-                      "name": "item Session recording",
-                      "width": "fill_container",
-                      "height": 32,
-                      "gap": 10,
-                      "padding": [
-                        0,
-                        10
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "Ko8Nw",
-                          "name": "circle-dot",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "circle-dot",
-                          "library": "lucide",
-                          "fill": "$text-muted"
-                        },
-                        {
-                          "type": "text",
-                          "id": "gQTz4",
-                          "name": "label",
-                          "fill": "$text-secondary",
-                          "content": "Session recording",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-ui",
                           "fontSize": 12.5,

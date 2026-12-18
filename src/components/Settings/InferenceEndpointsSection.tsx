@@ -526,7 +526,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] text-foreground">Allow plain http to this address</p>
               <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-                Requests, the model server&apos;s key and your agents&apos; context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.
+                Requests, the endpoint&apos;s key and your agents&apos; context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.
               </p>
             </div>
             <Toggle label="Allow plain http to this address" enabled={plainHttp} onChange={() => setPlainHttp(v => !v)} />
