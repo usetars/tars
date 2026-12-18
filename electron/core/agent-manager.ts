@@ -534,7 +534,8 @@ function persistable(agent: AgentStatus): AgentStatus {
     permissionAsk: undefined,
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
-  } as AgentStatus;
+    // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
+  } as unknown as AgentStatus;
 }
 
 function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number } | null {
