@@ -342,7 +342,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         {expanded === 'ollama' && (
           <ConfigureArea>
             <SettingsRow
-              label="Base URL"
+              label="Address"
+              description="v0.14 or newer"
               control={
                 <Input
                   width="control"

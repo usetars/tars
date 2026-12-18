@@ -91,7 +91,7 @@ export default function CliPanels({ versions, configuredPaths, claudeRows }: { v
                 ? ', set in Program location.'
                 : ', found on this computer. Change it in Program location.'}
             </>
-          ) : `${cli.command} is not installed. Tars finds it on your PATH once it is, or in CLI Paths.`}
+          ) : `${cli.command} is not installed`}
         />
       </section>
     </div>

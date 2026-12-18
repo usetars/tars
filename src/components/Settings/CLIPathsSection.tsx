@@ -66,6 +66,8 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
       if (!updatedPaths[key] && paths[key]) updatedPaths[key] = paths[key];
     }
     setLocalPaths(updatedPaths);
+    // No Save on the page: what was found is kept at once.
+    onSaveAppSettings({ cliPaths: updatedPaths });
   };
 
   const handlePathChange = (key: BinaryKey, value: string) => {

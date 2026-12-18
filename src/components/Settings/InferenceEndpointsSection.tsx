@@ -489,7 +489,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
       <div className="flex gap-3">
         <label className="w-[280px] shrink-0 space-y-1.5">
           <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">Name</span>
-          <Input aria-label="Endpoint name" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="Remote inference host" />
+          <Input aria-label="Model server name" value={name} maxLength={60} onChange={e => setName(e.target.value)} placeholder="Remote inference host" />
         </label>
         <label className="flex-1 min-w-0 space-y-1.5">
           <span className="block font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">Address</span>
@@ -541,7 +541,7 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
             <div className="min-w-0 flex-1">
               <p className="text-[12.5px] text-foreground">Allow plain http to this address</p>
               <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-                Your key and your agents&apos; context go unencrypted.
+                Requests, the model server&apos;s key and your agents&apos; context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.
               </p>
             </div>
             <Toggle label="Allow plain http to this address" enabled={plainHttp} onChange={() => setPlainHttp(v => !v)} />
