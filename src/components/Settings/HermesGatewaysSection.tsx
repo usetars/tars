@@ -46,7 +46,7 @@ export function HermesGatewaysSection({ adding, onAddingChange }: { adding: bool
         />
       )}
       {gateways === null
-        ? <SettingsRow label="Work from Hermes" description="Reading…" />
+        ? <SettingsRow label="Hermes connections" description="Reading…" />
         : gateways.map((gateway) => (
           <GatewayBlock key={gateway.id} gateway={gateway} info={info} known={known} onChanged={read} />
         ))}
@@ -77,7 +77,7 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
   };
 
   return (
-    <section aria-label="New Hermes">
+    <section aria-label="New Hermes connection">
       <form onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <SettingsRow
           label="Name"
@@ -231,7 +231,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
       {asking === 'remove' && (
         <div role="alertdialog" aria-label={`Remove ${gateway.label}`} className={ASK}>
           <StatusSquare tone="error" />
-          <p className="flex-1 text-[12px] text-foreground">{`Remove ${gateway.label}? Its address stops answering now, and its secret is deleted.`}</p>
+          <p className="flex-1 text-[12px] text-foreground">{`Remove ${gateway.label}? Its address stops answering now, and its secret key is deleted.`}</p>
           <Button size="sm" onClick={() => setAsking(null)}>Cancel</Button>
           <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>Remove</Button>
         </div>
@@ -242,13 +242,13 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
         <AddressRow label="From another computer" description={addresses.line} address={addresses.tailnet} empty={info ? 'none: Tailscale is off' : 'reading…'} />
 
         <SettingsRow
-          label="Secret"
+          label="Secret key"
           description="Its Hermes sends it with each task. Never shown here."
           wide
           control={
             <div className="flex items-center gap-2">
               <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />a secret is set</span>
-              <Button size="sm" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy secret'}</Button>
+              <Button size="sm" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy secret key'}</Button>
               <Button size="sm" disabled={busy} onClick={() => setAsking('replace')}>Replace</Button>
             </div>
           }
@@ -256,7 +256,7 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
         {asking === 'replace' && (
           <div role="alertdialog" aria-label={`Replace the secret of ${gateway.label}`} className={ASK}>
             <StatusSquare tone="waiting" />
-            <p className="flex-1 text-[12px] text-foreground">Replace the secret of this Hermes? The one it holds stops working now, and Tars shows the new one once.</p>
+            <p className="flex-1 text-[12px] text-foreground">Replace the secret key of this Hermes connection? The one Hermes holds stops working now, and Tars shows the new one once.</p>
             <Button size="sm" onClick={() => setAsking(null)}>Cancel</Button>
             <Button size="sm" disabled={busy} onClick={() => void replace()}>Replace</Button>
           </div>

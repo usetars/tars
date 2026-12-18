@@ -76,7 +76,7 @@ export function TelegramSection({ appSettings, onSaveAppSettings, onOpenHermes }
 
   return (
     <>
-      <SectionState tone={tone}>{line}</SectionState>
+      <SectionState tone={tone} about="Talk to your agents from Telegram. Tars reaches it through your Hermes.">{line}</SectionState>
 
       {noHermes ? (
         <StateBlock

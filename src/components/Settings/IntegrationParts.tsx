@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, Info } from 'lucide-react';
 import { StatusBadge, StatusSquare } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 
@@ -12,14 +12,29 @@ import type { StatusTone } from '@/components/ui';
  * block that says what does not work and the one step that fixes it, and Advanced, closed until opened.
  */
 
-/** The page's state, a square and a few words in its tone (`on · last reply 14:02`), with the page's own actions. */
-export function SectionState({ tone, children, actions }: { tone: StatusTone; children: ReactNode; actions?: ReactNode }) {
+/** An explanation that must exist, out of the row: an "i" of 14 whose tooltip says it (the page type of 18 December). */
+export function InfoTip({ children }: { children: string }) {
+  return (
+    <span role="img" aria-label={children} title={children} className="inline-flex shrink-0 text-muted-foreground hover:text-foreground cursor-help">
+      <Info className="w-3.5 h-3.5" />
+    </span>
+  );
+}
+
+/**
+ * The block's state, a square and a few words in its tone (`on · last reply 14:02`), what the app is for in the "i"
+ * beside it, and the block's own actions.
+ */
+export function SectionState({ tone, children, about, actions }: { tone: StatusTone; children: ReactNode; about?: string; actions?: ReactNode }) {
   return (
     <div data-settings-state={tone} className="shrink-0 px-4 py-3 flex items-center gap-4">
-      <StatusBadge tone={tone} className="font-mono text-[11px] min-w-0 flex-1">
-        <StatusSquare tone={tone} />
-        <span className="truncate">{children}</span>
-      </StatusBadge>
+      <div className="min-w-0 flex-1 flex items-center gap-2">
+        <StatusBadge tone={tone} className="font-mono text-[11px] min-w-0">
+          <StatusSquare tone={tone} />
+          <span className="truncate">{children}</span>
+        </StatusBadge>
+        {about && <InfoTip>{about}</InfoTip>}
+      </div>
       {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
     </div>
   );

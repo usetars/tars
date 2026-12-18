@@ -13,11 +13,11 @@ import { Advanced, GroupCaption, SectionState, StateBlock } from './IntegrationP
 import type { AppSettings, } from './types';
 import type { HermesConnection, HermesRelayStatus } from '@/types/electron';
 
-/** Where Hermes runs, in plain words: SSH and an address are both "another computer", the tunnel set in Advanced. */
+/** Where Hermes runs, in the map's words: SSH and an address are both "on another computer", the tunnel set in Advanced. */
 type Place = 'here' | 'other' | 'cloud';
 const PLACES: { value: Place; label: string }[] = [
-  { value: 'here', label: 'This computer' },
-  { value: 'other', label: 'Another computer' },
+  { value: 'here', label: 'On this computer' },
+  { value: 'other', label: 'On another computer' },
   { value: 'cloud', label: 'Hermes Cloud' },
 ];
 
@@ -244,6 +244,7 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram }: H
   return (
     <>
       <SectionState
+        about="Your assistant on Telegram and elsewhere, working with your agents."
         tone={notSetUp ? 'idle' : statusTone as StatusTone}
         actions={<>{!notSetUp && checkAgain}{connDirty && <Button variant="primary" onClick={handleSaveConn}>Save</Button>}</>}
       >
@@ -262,7 +263,7 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram }: H
       {unreachable && (
         <StateBlock tone="error" title={`Hermes does not answer at ${address || 'this address'}`}>
           {conn.mode === 'local' ? 'Open Hermes on this computer, then check again.' : 'Is that computer on, and Hermes running there? Then check again.'}
-          {' '}Telegram and work from Hermes wait until it answers.
+          {' '}Telegram and your Hermes connections wait until it answers.
         </StateBlock>
       )}
       {tokenNotImported && (
@@ -343,7 +344,7 @@ export const HermesSection = ({ appSettings, onOpenGateways, onOpenTelegram }: H
         control={<Button size="sm" onClick={onOpenTelegram}>Open<ArrowRight className="w-3.5 h-3.5" /></Button>}
       />
       <SettingsRow
-        label="Work from Hermes"
+        label="Hermes connections"
         description="each Hermes that may give work to your agents"
         control={<Button size="sm" onClick={onOpenGateways}>Open<ArrowRight className="w-3.5 h-3.5" /></Button>}
       />

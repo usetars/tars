@@ -110,6 +110,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
     <>
       <SectionState
         tone={tone}
+        about="Talk to your agents from a Slack workspace."
         actions={on ? (
           <>
             <Button size="sm" onClick={handleSendTest} disabled={!channel || testingSlack} title={channel ? undefined : 'Write to the bot in Slack first: its channel is found then.'}>

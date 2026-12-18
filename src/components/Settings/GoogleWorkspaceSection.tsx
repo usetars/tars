@@ -263,7 +263,7 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
   // Frames c4 4.09 and 4.10: numbered steps, each with its state, the scopes and the setup commands in Advanced.
   return (
     <>
-      <SectionState tone={tone}>{line}</SectionState>
+      <SectionState tone={tone} about="Let your agents use your Gmail, Calendar, Drive, Sheets and Docs.">{line}</SectionState>
 
       <Step
         n={1}

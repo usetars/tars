@@ -99,7 +99,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   // Frame c4 4.08: two parts that read on their own, search with its one key, post with its four keys in Advanced.
   return (
     <>
-      <SectionState tone={tone}>{line}</SectionState>
+      <SectionState tone={tone} about="Let your agents search and post on X with your own keys.">{line}</SectionState>
 
       <GroupCaption>Search X</GroupCaption>
       <SettingsRow
