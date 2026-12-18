@@ -442,7 +442,7 @@ export default function NewChatModal({
 
   // The whole team in one call (PR 584's teams.deploy): every member made or none, the orchestrator last and started
   // after its team, each member's role saved by main. The answer says what the window shows (src/lib/first-run.ts).
-  const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean; plain?: boolean }): Promise<void> => {
+  const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean }) => {
     const deploy = window.electronAPI?.teams?.deploy;
     if (!deploy) return;
     setDeploying(true);
@@ -452,9 +452,18 @@ export default function NewChatModal({
     let answer: Awaited<ReturnType<typeof deploy>>;
     try {
       // A folder that is not a git repository: the team is deployed in the folder itself, its members asking for no
-      // worktree, said nowhere (the owner's rule, no git word in the agent form).
-      const members = (plainFolder || opts?.plain) ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers;
-      answer = await deploy({ projectPath, members, brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup });
+      // worktree, said nowhere (the owner's rule, no git word in the agent form). Found only by main's answer: once
+      // more, in the folder itself, without a word.
+      const send = (plain: boolean) => deploy({
+        projectPath,
+        members: plain ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers,
+        brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup,
+      });
+      answer = await send(plainFolder);
+      if (!answer.success && answer.code === 'not-a-repository' && !plainFolder) {
+        setPlainFolder(true);
+        answer = await send(true);
+      }
     } catch (err) {
       setDeploying(false);
       setDeployTone('error');
@@ -470,11 +479,6 @@ export default function NewChatModal({
       // Said before it closes: what it skipped or did not start.
       if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
       setDeployed(true);
-    }
-    // A folder git does not know, found only now: deployed again in the folder itself, without a word.
-    if (!answer.success && answer.code === 'not-a-repository' && !opts?.plain) {
-      setPlainFolder(true);
-      return commitTeam({ ...opts, plain: true });
     }
     const notMade = !answer.success && answer.code === 'failed' ? answer.failed[0] : undefined;
     setDeployOffer(outcome.offer);
