@@ -362,7 +362,8 @@ for (const newInterface of [false, true]) {
       await codex.click();
       const command = page.getByRole('region', { name: 'Codex settings' }).locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Command$/ }) });
       await expect(command.locator('[data-cli-path]')).toHaveText(s.codex);
-      await expect(command).toContainText('set in CLI Paths');
+      // Chapter c2 (#961): the paths block is Program location.
+      await expect(command).toContainText('set in Program location');
       await stepShot(page, '03-providers-codex');
 
       keep({ pageErrors: s.errors });

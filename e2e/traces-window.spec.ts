@@ -165,7 +165,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
 
     // 1, 3. An endpoint on loopback, plain http with no switch, its key typed once.
     await page.getByRole('button', { name: 'Add a model server', exact: true }).click();
-    await form.getByLabel('Endpoint name').fill(ENDPOINT);
+    await form.getByLabel('Model server name').fill(ENDPOINT);
     await form.getByLabel('Address').fill(standin.baseUrl);
     await form.getByLabel('Key').fill(key);
     // No traces switch: the owner's approval, which this save gives, turns the endpoint's traces on (01/12).
@@ -197,7 +197,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
 
     // 3. Plain http to a public address: refused without the owner's switch, taken with it.
     await page.getByRole('button', { name: 'Add a model server', exact: true }).click();
-    await form.getByLabel('Endpoint name').fill('Public plain');
+    await form.getByLabel('Model server name').fill('Public plain');
     await form.getByLabel('Address').fill('http://203.0.113.10/v1');
     await form.getByRole('button', { name: 'Add the model server', exact: true }).click();
     await expect(form.getByText(/A public address takes https/)).toBeVisible({ timeout: 15_000 });
