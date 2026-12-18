@@ -1,7 +1,7 @@
 import { flat } from '@/lib/stop-line';
 
 /**
- * The line Share recordings reads (Settings, Session recording): where the sessions go. With Tars's traces server, the
+ * The line Share recordings reads (Settings, General): where the sessions go. With Tars's traces server, the
  * sentence the owner approved, word for word (his words of 17/12, changed with his yes of 18/12 in two places only:
  * "recorded on this computer" for "of the agents and projects you opt in", now that recording is one switch, and
  * "Each model server" for "Each endpoint"); with any other address, the same sentence naming

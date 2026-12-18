@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { Settings } from 'lucide-react';
 import { Button, DialogShell, Dropdown, SegmentedControl } from '@/components/ui';
 import type { DropdownOption, SegmentedOption } from '@/components/ui';
 import type { HarnessId, TraceFilter, TraceSessionSummary, TraceSettingsView } from '@/types/electron';
@@ -33,10 +34,10 @@ const rangeWords: Record<Range, string> = { '24h': 'the last 24 hours', '7d': 't
 
 /**
  * Traces · sessions (frames c3 3.11 and 3.12): whether recording is on and shared, the filters, and the sessions newest
- * first, 50 at a time. Empty, it says why in one line and leads to Settings, Session recording; at the cap, it says new
+ * first, 50 at a time. Empty, it says why in one line and leads to Settings, General, where its switches are; at the cap, it says new
  * requests keep their timings but not their messages.
  */
-export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: (advanced?: boolean) => void }) {
+export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string) => void; onRecording: () => void }) {
   const [project, setProject] = useState(ALL);
   const [harness, setHarness] = useState(ALL);
   const [model, setModel] = useState(ALL);
@@ -57,7 +58,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
   const { stats, error: statsError, read: readStats } = useTraceStats();
   const { sessions, total, hasMore, more, error, reload } = useTraceSessions(filter);
   const { endpoints } = useEndpoints();
-  // Whether sessions are recorded and shared, for the line over the list and the empty page (Settings, Session recording).
+  // Whether sessions are recorded and shared, for the line over the list and the empty page (Settings, General).
   const [recording, setRecording] = useState<TraceSettingsView | null>(null);
   /** The address recordings are shared with, while sharing is on: named as it is set, never as Tars when it is not. */
   const [shared, setShared] = useState<string | null>(null);
@@ -119,7 +120,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
         <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
         <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
         <div className="pt-2">
-          <Button variant="primary" onClick={() => onRecording()}>Session recording</Button>
+          <Button variant="primary" onClick={onRecording}><Settings className="w-3.5 h-3.5" />General</Button>
         </div>
       </section>
     );
@@ -141,7 +142,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
       )}
 
       {stats?.bodiesDropped && (
-        <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => onRecording(true)}>raise the cap</Button>}>
+        <Notice tone="waiting">
           {`At the cap: ${bytes(stats.capBytes)}. The oldest sessions go at the next sweep. Until then, new requests keep their timings and tokens but not their messages.`}
         </Notice>
       )}

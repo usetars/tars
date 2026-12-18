@@ -25,7 +25,7 @@ function searchSettings(nav: SettingsNavGroup[], query: string): Hit[] {
       for (const block of page.blocks) {
         if (block.title === page.label) continue;
         const words = [block.title, ...(block.keywords ?? [])].map(w => w.toLowerCase());
-        if (words.some(w => w.includes(q))) hits.push({ page: page.id, pageLabel: page.label, block: block.id, label: block.title });
+        if (words.some(w => w.includes(q))) hits.push({ page: page.id, pageLabel: page.label, block: block.id, label: block.title || page.label });
       }
     }
   }

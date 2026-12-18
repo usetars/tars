@@ -6,8 +6,6 @@ export interface SettingsBlockDef {
   title: string;
   /** More words a search finds it by, in the lexicon's words. */
   keywords?: string[];
-  /** Drawn without a card of its own: a fold (Advanced) that holds its own titled blocks once open. */
-  bare?: boolean;
 }
 
 export interface SettingsPageDef {
@@ -51,14 +49,11 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         { id: 'tasmania', title: 'Tasmania', keywords: ['on this computer'] },
       ] },
       { id: 'permissions', label: 'Permissions', blocks: [
-        { id: 'permissions', title: 'When an agent asks', keywords: ['never ask', 'team lead', 'team member', 'Claude in Chrome'] },
+        { id: 'permissions', title: 'When an agent asks', keywords: ['never ask', 'orchestrator', 'Claude in Chrome'] },
+        // Untitled, as the frames draw it: the supervisor's two switches (from Memory, the owner's Q12 of 18 December).
+        { id: 'permissions-supervisor', title: '', keywords: ['supervisor', 'nudge', 'restart', 'errored'] },
         { id: 'permissions-allow', title: 'Always allowed in Claude Code', keywords: ['allow', 'rules'] },
         { id: 'permissions-deny', title: 'Never allowed in Claude Code', keywords: ['deny', 'rules'] },
-      ] },
-      { id: 'session-recording', label: 'Session recording', blocks: [
-        { id: 'session-recording', title: 'Recording', keywords: ['record sessions', 'share recordings', 'traces'] },
-        // Advanced is a fold under the page's card, not a card of its own; open, it holds its own titled blocks.
-        { id: 'session-recording-advanced', title: 'Advanced', bare: true, keywords: ['skip commercial models', 'allowed models', 'keep at most', 'reader key', 'delete everything sent'] },
       ] },
     ],
   },

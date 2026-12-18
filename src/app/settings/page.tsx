@@ -24,8 +24,7 @@ import {
   InferenceEndpointsSection,
   PermissionsSection,
   PermissionRules,
-  SessionRecordingSection,
-  SessionRecordingAdvanced,
+  SupervisorSwitches,
   SkillsSection,
   McpSection,
   MemorySection,
@@ -198,10 +197,8 @@ function SettingsPageInner() {
         return <PermissionRules kind="allow" settings={settings} />;
       case 'permissions-deny':
         return <PermissionRules kind="deny" settings={settings} />;
-      case 'session-recording':
-        return <SessionRecordingSection onOpenProviders={() => navigate('ai-providers', 'inference-endpoints')} />;
-      case 'session-recording-advanced':
-        return <SessionRecordingAdvanced />;
+      case 'permissions-supervisor':
+        return <SupervisorSwitches />;
       case 'skills':
         return <SkillsSection skills={skills} />;
       case 'hermes':
@@ -300,8 +297,7 @@ function SettingsPageInner() {
                 key={block.id}
                 id={block.id}
                 // A page of one block, or a first block named as its page, does not say its name twice.
-                title={block.title === page.label || block.bare ? undefined : block.title}
-                bare={block.bare}
+                title={block.title === page.label ? undefined : block.title}
                 action={block.id === 'hermes-gateways' ? (
                   <Button variant="secondary" size="sm" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
                     Add a Hermes connection
