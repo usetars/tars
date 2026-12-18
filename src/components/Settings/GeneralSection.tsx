@@ -10,7 +10,7 @@ import type { ClaudeInfo, AppSettings } from './types';
 import type { DiskSpace } from '@/types/electron';
 import { PRIVACY_POLICY_URL } from './constants';
 import { lastReportLine } from '@/lib/error-report-line';
-import { diskLine, diskSize } from '@/lib/orphan-folders';
+import { diskLine } from '@/lib/orphan-folders';
 
 /*
  * Settings › General, the page Settings opens on (frames 5.02 and 5.03 of design/settings-1812/c5-general.pen): what
@@ -145,27 +145,29 @@ export const GeneralPrivacy = ({ appSettings, onSaveAppSettings }: BlockProps) =
 
   return (
     <SettingsRow
-      label="Send error reports"
       wrap
+      label="Send error reports"
       description={
-        // A consent: everything that leaves is said here, in sight before the switch is turned on, never in a
-        // tooltip (the Audit's B1 on #955). The same list as the privacy policy's "Error reports, to Sentry".
+        // The consent of 2.1.0, word for word: everything that leaves is said here, in sight before the switch.
         <>
           <span className="block">{"Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message."}</span>
-          <span className="block">File paths keep their names, with your home folder shown as ~. Never your code, prompts, chats or keys.</span>
-          <span className="block mt-0.5 font-mono text-[10.5px] text-text-muted">
-            {lastReport ?? 'none sent yet'}
-            {' · '}
+          {/* True of what the main process sends (PR 221): a path under home as ~/..., one outside it whole. */}
+          <span className="block">File paths keep their names, with your home folder shown as ~.</span>
+          <span className="block">
+            Never your code, prompts, conversations or keys.{' '}
             <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy policy</a>
           </span>
         </>
       }
       control={
-        <Toggle
-          label="Send error reports"
-          enabled={appSettings.errorReportsEnabled === true}
-          onChange={() => onSaveAppSettings({ errorReportsEnabled: appSettings.errorReportsEnabled !== true })}
-        />
+        <div className="flex items-center gap-3">
+          {lastReport && <span className="text-[11.5px] text-muted-foreground whitespace-nowrap">{lastReport}</span>}
+          <Toggle
+            label="Send error reports"
+            enabled={appSettings.errorReportsEnabled === true}
+            onChange={() => onSaveAppSettings({ errorReportsEnabled: appSettings.errorReportsEnabled !== true })}
+          />
+        </div>
       }
     />
   );
@@ -179,7 +181,6 @@ export const GeneralComputer = () => {
   return (
     <SettingsRow
       label="Free disk space"
-      description={disk && <span className="font-mono text-[10.5px] text-text-muted">Tars warns below {diskSize(disk.floorBytes)}</span>}
       control={
         <span className={`font-mono text-[11.5px] ${row?.low ? 'text-status-waiting' : 'text-text-secondary'}`}>
           {row ? row.value : 'reading'}
@@ -206,7 +207,6 @@ export const GeneralAdvanced = ({ info, appSettings, onSaveAppSettings }: BlockP
     <>
       <SettingsRow
         label="New interface"
-        description={<span className="font-mono text-[10.5px] text-text-muted">preview</span>}
         control={
           <Toggle
             label="New interface"

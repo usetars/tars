@@ -87,7 +87,6 @@ export function TerminalShellRows({ appSettings, onSaveAppSettings }: ShellRowsP
     <>
       <SettingsRow
         label="Shell"
-        description="for new sessions"
         control={
           <Dropdown
             className="w-[300px]"
@@ -101,7 +100,6 @@ export function TerminalShellRows({ appSettings, onSaveAppSettings }: ShellRowsP
       {value === 'custom' && (
         <SettingsRow
           label="Shell path"
-          description="the program's full path, no arguments"
           control={
             <Input
               width="control"
