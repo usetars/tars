@@ -6,7 +6,6 @@ import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { reasonOf } from '@/lib/traces-format';
 import { shareOnLine } from '@/lib/share-traces-line';
 import { runningWord } from '@/lib/upload-words';
-import { useElectronAgents } from '@/hooks/useElectron';
 import { tracesApi } from '@/components/Traces/hooks';
 import { stateWord } from '@/components/Traces/UploadView';
 import { SettingsRow } from './SettingsRow';
@@ -57,7 +56,6 @@ function useRecording() {
  */
 export const SessionRecordingSection = () => {
   const { settings, setSettings, upload, setUpload, error, read } = useRecording();
-  const { agents } = useElectronAgents();
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordBusy, setRecordBusy] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
@@ -82,7 +80,6 @@ export const SessionRecordingSection = () => {
   }
 
   const recording = settings?.record === true;
-  const onServers = agents.filter(a => !!a.endpointId).length;
 
   const setRecord = async () => {
     const api = tracesApi();
@@ -120,8 +117,8 @@ export const SessionRecordingSection = () => {
     finally { setShareBusy(false); void read(); }
   };
 
-  // One label, and a line under it only when something is wrong: a change refused, or recording on with no agent on a
-  // model server of the user's own, where it records nothing. The sessions themselves are counted on the Traces page.
+  // One label a row, and a line under it only when something is wrong: a change refused (the owner's rule, a label a
+  // row and nothing under it). The sessions themselves are counted on the Traces page.
   const deleteAll = async () => {
     const api = tracesApi();
     if (!api) return;
@@ -146,15 +143,23 @@ export const SessionRecordingSection = () => {
       const r = await api.abandonDeletion();
       if (r.ok) { setUpload(r.state); setDeleteValue(null); }
       else setDeleteValue({ text: `not given up · ${reasonOf(r.error)}`, tone: 'error' });
-    } catch (e) { setDeleteValue({ text: `not given up · ${reasonOf(e)}`, tone: 'error' }); }
+    } catch (e) {
+      // Main forgets the install first, then resets what was sent: a failure after the first step leaves the deletion
+      // given up. What is true is read from main, never assumed, and said in 2.1.0's words (QA's 5d on #599).
+      const after = await api.uploadState().catch(() => null);
+      if (after && !after.deletionOwed) {
+        setUpload(after);
+        setDeleteValue({ text: `given up, though Tars could not finish: ${reasonOf(e)}`, tone: 'waiting' });
+      } else setDeleteValue({ text: `not given up · ${reasonOf(e)}`, tone: 'error' });
+    }
     finally { void read(); }
   };
+  /** The back-office still deleting: Tars asks it again by itself, so Delete is not offered, as in 2.1.0 (deletionLine). */
+  const deletionRunning = !!deleteValue?.running || (owed && upload?.deletion?.state === 'running');
   /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
   const deletionPending = owed || !!deleteValue?.running;
 
-  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
-    : recording && onServers === 0 ? { text: `on · 0 of ${agents.length} agents use your own model servers`, tone: 'waiting' }
-      : null;
+  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' } : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
   const shareValue: { text: string; tone: Tone; sentence?: true } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
@@ -204,7 +209,7 @@ export const SessionRecordingSection = () => {
             {deletionPending && !deleteBusy && <Button size="sm" variant="ghost" onClick={() => setConfirmGiveUp(true)}>Give up this deletion</Button>}
           </span>
         ) : undefined}
-        control={<Button size="sm" variant="danger" disabled={!address || deleteBusy} onClick={() => setConfirmDelete(true)}>Delete</Button>}
+        control={<Button size="sm" variant="danger" disabled={!address || deleteBusy || deletionRunning} onClick={() => setConfirmDelete(true)}>Delete</Button>}
       />
 
       {confirmDelete && (
