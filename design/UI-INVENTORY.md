@@ -68,7 +68,7 @@ not active, a failed download, not enough space, Hex not running, a cloud key ac
 microphone denied), and composer 9b in its fifteen (writing, empty, at work, the plus, the
 microphone, the model, the effort, the permission mode, the kind, @, /, a drop, listening,
 transcribing, the microphone denied). They replace the Kanban frames with Hermes's columns
-and the composer's strips. Dictation is a new section of Settings, Integrations: it goes into
+and the composer's strips. Dictation is a new section of Settings, Connected apps: it goes into
 `e2e/surfaces.mjs` with the code that builds it.
 
 Under them, from y 30100, the four animations JeanBrasse picked on 2026-12-08, each at one
@@ -89,7 +89,7 @@ agents), and you open several chats in it, each a conversation with the orchestr
 on one topic, all served by the same team, several at once. The current Chat stays as
 it is, as the super orchestrator's space, and the chats are added beside it.
 
-**Built, behind Settings, Preferences, "New interface"** (off unless turned on; plan
+**Built, behind Settings, General, "New interface"** (off unless turned on; plan
 2.0.0, frontend brief of 12/10). Since 2.0.0 that row shows to everyone, off by default:
 the preview. Before, it showed only once `"newInterface": true` in
 `~/.dorothy/app-settings.json` had turned the preview on, so that whoever did could turn
@@ -166,26 +166,21 @@ does not read this table.
 Each frame has its `· light` copy below it. Usage · activity · notes says what each
 part shows and what the Backend would provide.
 
-## Settings (6 groups, 21 sections)
+## Settings (4 groups, 8 pages)
 
-| Group | Sections |
+Frames: `design/settings-1812/`, one document per chapter (c2 AI providers, c3 Permissions and Session recording,
+c4 Connected apps, c5 General, c6 Extensions, c7 Workspace), each frame dark and light.
+
+| Group | Pages, and their blocks |
 |---|---|
-| General | Preferences (with the New interface switch last, off by default: Settings · Preferences, and with the row on Settings · Preferences · new interface on, each with its light copy; the last error report beside the Send error reports switch: Settings · Preferences · error reports, the last report, and its light copy), Terminal, Notifications, System (with the disk and the folders no agent owns: Settings · System · folders no agent owns, and its states, each with its light copy); Preferences' Keep this computer awake row since 2.0.5: Keep awake (2.0.5) · Settings, General, Preferences (its light copy, the narrowest window), · states (and its light copy) |
-| AI & Providers | Inference endpoints (OpenAI-compatible servers an open harness runs on: a key never shown back, an endpoint an agent added or changed waiting for approval, the hold while one is busy, session headers off by default, Never record closed models on by default: Settings · Inference endpoints and · states, each with its light copy; plain http, unencrypted, allowed by the owner, a key to set again after an agent moved the address, and a back-office that takes no new installs: Inference endpoints and upload · plain http, a moved address, a closed back-office, and its light copy), Providers (an API key set, replaced or cleared, never shown: Secrets · Settings, Providers, an API key, and its light copy), Claude accounts, CLI Paths (what Tars found as it opens, the detection Providers reads too: Secrets · CLIs, one detection, and its light copy), Permissions (since 2.1.0, the owner's two switches, set only from the window: Leads answer their workers' questions, on by default, and Claude in Chrome acts without asking, off by default: Settings · Permissions, and its light copy) |
-| Hermes | Connection (+ link out to Schedules): Settings · Connection, its Incoming webhooks row pointing to Gateways; its token set and replaced, never shown: Secrets · Settings, Hermes connection (and its light copy). Its Telegram through Hermes switch moves to Relay, drawn for 2.0.4 (listed at the end). Gateways, every Hermes that hands Tars work, its two addresses, its secret shown and copied by Tars only, added, replaced and removed asking once, and the projects it may reach: Gateways · Settings, Hermes (its light copy, the narrowest window), · states (and its light copy), · notes for the Backend |
-| Integrations | Telegram, Slack, Discord, X (Twitter), Google Workspace; Telegram since 2.0.5, Tars's own bot gone: Telegram goes through Hermes, its one action leading to Settings, Hermes, nothing to type, test or switch, and, when Tars found the old bot's token, the line saying to revoke it with BotFather: Settings · Telegram · Telegram through Hermes (and its light copy); every key and token of the other sections set, replaced or cleared, never shown: Secrets · states (Slack's bot token for the pattern, and its light copy), Secrets · notes for the Backend. The frames that drew the bot itself, Settings · Telegram and Secrets · Settings, Telegram (its light copy, the narrowest window), left the document with it in 2.0.5 |
-| Extensions | Skills & Plugins, Custom MCP, Tasmania |
-| Workspace | Git, Memory Backends |
+| (none) | General (Updates, Startup, Appearance with the New interface switch, Session recording with its two switches, Privacy, This computer), Notifications |
+| Agents | AI providers (one list, each provider opening its own page: Claude Code's with its accounts and Program location, Custom (OpenAI-compatible) with the model servers, Tasmania), Permissions (When an agent asks, with Orchestrators answer their agents' questions and Claude in Chrome acts without asking) |
+| Connections | Connected apps (Hermes, Hermes connections, Slack, Discord, X, Google; no Telegram, which goes through Hermes), Extensions (Skills & plugins, Tool servers) |
+| Workspace | Git, Memory |
 
-Inference endpoints lists the OpenAI-compatible servers an open harness (Codex,
-Pi, Qwen Code, opencode) can run on, through Tars, which keeps the key. New agent
-and Edit agent then offer RUNS ON its own account or an endpoint, the endpoint's
-model, and Record traces, offered only when the endpoint allows traces, the
-project records traces (its Projects panel) and the harness and model are among
-the owner's pairs; otherwise the line says why. Frames: Overlay · New agent · on
-an endpoint, Overlay · Edit agent · on an endpoint, Overlay · New agent · on an
-endpoint · states, Projects · a project · Record traces for this project (and
-their light copies).
+Custom (OpenAI-compatible) lists the model servers an open harness (Codex, Pi, Qwen Code, opencode) can run on,
+through Tars, which keeps the key. New agent and Edit agent then offer what the agent runs as one list and its
+model as one list, a model server's models under its name, with no Record traces switch and no working folder.
 
 Claude accounts is off until turned on. On, it lists up to five Claude
 subscriptions, each with its 5 h and weekly use, and the two thresholds that

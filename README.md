@@ -72,12 +72,12 @@ only the people you let in, and take the same commands: the fleet's status, an
 agent started on a task, and messages to the orchestrator, which answers there. A
 message goes to the orchestrator of the project it names, as in "@tars fix the
 build", or to your only orchestrator; with several and no name, the bot answers
-with the list of your projects. Telegram goes through your own Hermes: turn on
-Telegram through Hermes in Settings, Hermes, Connection, and Hermes is the only
-voice on your Telegram. Your orchestrators' questions and the event reports reach
+with the list of your projects. Telegram goes through your own Hermes: once Tars
+is connected to a Hermes with the tars-relay plugin, Hermes is the only voice on
+your Telegram. Your orchestrators' questions and the event reports reach
 you there, and your reply reaches the orchestrator it answers, or the project you
-name with @project. It needs the tars-relay plugin on your Hermes. Tars has no
-Telegram bot of its own since 2.0.5: with the relay off, nothing reaches your
+name with @project. Tars has no
+Telegram bot of its own since 2.0.5: without that connection, nothing reaches your
 Telegram.
 
 **A whole team in one click.** An orchestrator, frontend, backend, QA, audit and
@@ -94,7 +94,7 @@ the agent cloned into it or a submodule with commits or changes its remote does 
 have, is left where it is, and Tars says why. So is one another agent, a chat or a
 project of your list still works in, or in a folder inside it, even through a link.
 
-**Your disk, in view.** Settings, System says how much your disk has free, in the
+**Your disk, in view.** Settings, General says how much your disk has free, in the
 waiting ink below 30 GB, and lists the folders under your projects' .worktrees that
 git no longer knows and no agent owns, with why, their size and when they last
 changed. Tars never removes them on its own: remove asks first, then removes the
@@ -316,7 +316,7 @@ without leaving Tars. Without a gateway the rest of Tars works fine.
 ## A preview: projects and chats
 
 Tars 2.0.0 carries a new interface as a preview, off by default: Settings,
-Preferences, **New interface**. Until you turn it on, Tars looks and works
+General, **New interface**. Until you turn it on, Tars looks and works
 exactly as before, and turning it off brings that back at once.
 
 ![Settings, Preferences: the New interface row, on, in Settings as a card above the app](screenshots/new-interface-settings.png)
