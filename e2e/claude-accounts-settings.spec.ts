@@ -134,7 +134,8 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     await expect(row(page, 'default')).toContainText('one@example.com · max · 0 agents');
     await expect(row(page, 'default')).toContainText('~/.claude');
     await expect(row(page, 'default').getByRole('button', { name: 'remove' })).toHaveCount(0);
-    await expect(page.getByText('Agents go where the most room is left, and this order breaks ties. 1 of 5.')).toBeVisible();
+    // The count, in the Accounts row since series 2 (the sentence before it went, the owner's B of 18 December).
+    await expect(page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Accounts$/ }) })).toContainText('1 of 5');
     await stepShot(page, '02-on-one-account');
 
     // Add an account: named, then Claude Code's own sign-in in its terminal.
