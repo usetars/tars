@@ -88792,7 +88792,7 @@
                           "id": "zLAxX",
                           "name": "c",
                           "fill": "$text-muted",
-                          "content": "5 of 6 selected · 4 worktrees",
+                          "content": "5 of 6 selected",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 10,
@@ -91173,20 +91173,9 @@
                 14,
                 20
               ],
-              "justifyContent": "space_between",
+              "justifyContent": "end",
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "JSWtC",
-                  "name": "n",
-                  "fill": "$text-muted",
-                  "content": "4 worktrees are created under the project, one for each member with a branch. Nothing is pushed.",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 11.5,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "xw6Ez",
@@ -329902,7 +329891,7 @@
                           "id": "q0fslA",
                           "name": "c",
                           "fill": "$text-muted",
-                          "content": "5 of 6 selected · 4 worktrees",
+                          "content": "5 of 6 selected",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 10,
@@ -332283,20 +332272,9 @@
                 14,
                 20
               ],
-              "justifyContent": "space_between",
+              "justifyContent": "end",
               "alignItems": "center",
               "children": [
-                {
-                  "type": "text",
-                  "id": "R8lAl",
-                  "name": "n",
-                  "fill": "$text-muted",
-                  "content": "4 worktrees are created under the project, one for each member with a branch. Nothing is pushed.",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 11.5,
-                  "fontWeight": "normal"
-                },
                 {
                   "type": "frame",
                   "id": "zgSIW",
@@ -844024,185 +844002,6 @@
         },
         {
           "type": "frame",
-          "id": "CKj3F",
-          "name": "plain folder",
-          "width": "fill_container",
-          "gap": 24,
-          "children": [
-            {
-              "type": "frame",
-              "id": "u0A9yd",
-              "name": "panel",
-              "width": 660,
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "gXsPz",
-                  "fill": "$text-muted",
-                  "content": "New team on a folder that is not a git repository",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "frame",
-                  "id": "vEOFo",
-                  "name": "plain folder notice",
-                  "width": "fill_container",
-                  "fill": "$surface",
-                  "stroke": "$border",
-                  "strokeWidth": 1,
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "h7jJX",
-                      "name": "notice",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "o9GiKQ",
-                          "name": "square",
-                          "fill": "$status-waiting",
-                          "width": 6,
-                          "height": 6
-                        },
-                        {
-                          "type": "text",
-                          "id": "IyPYI",
-                          "fill": "$text-primary",
-                          "textGrowth": "fixed-width",
-                          "width": 560,
-                          "content": "harbor is not a git repository, so its members cannot each work in a worktree of their own.",
-                          "lineHeight": 1.45,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "gseT5",
-                      "name": "answers",
-                      "gap": 6,
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "taIG4",
-                          "name": "b make it a repository",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "Vcv31",
-                              "fill": "$text-primary",
-                              "content": "make it a repository",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "mJa9W",
-                          "name": "b deploy without worktrees",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "d5D2uL",
-                              "fill": "$text-primary",
-                              "content": "deploy without worktrees",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "r7R30J",
-              "name": "what it is",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "YGvIy",
-                  "fill": "$text-muted",
-                  "content": "the two ways on",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "Y5XkC1",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "make it a repository: git init and a first commit of what the folder holds, by Tars, then the members get their worktrees as usual. Shown only where Tars can do it.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "BRINa",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "deploy without worktrees: every member works in the folder itself. The deploy then makes every member, or none, and says which it could not make.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
           "id": "NRCFo",
           "name": "new agent",
           "width": "fill_container",
@@ -845351,28 +845150,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 20,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "j5pq5g",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "yGgee",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 600,
-                      "content": "No worktree is made now: your agents make one for each piece of work. Nothing is pushed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -845402,7 +845179,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task. The footer says what the deploy makes: a worktree for each member with a branch, or none when no member asks for one, the agents then making one for each piece of work.",
+                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848504,185 +848281,6 @@
         },
         {
           "type": "frame",
-          "id": "C5oEjB",
-          "name": "plain folder",
-          "width": "fill_container",
-          "gap": 24,
-          "children": [
-            {
-              "type": "frame",
-              "id": "eQXoZ",
-              "name": "panel",
-              "width": 660,
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "rrXdd",
-                  "fill": "$text-muted",
-                  "content": "New team on a folder that is not a git repository",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "frame",
-                  "id": "bonQl",
-                  "name": "plain folder notice",
-                  "width": "fill_container",
-                  "fill": "$surface",
-                  "stroke": "$border",
-                  "strokeWidth": 1,
-                  "layout": "vertical",
-                  "gap": 8,
-                  "padding": [
-                    12,
-                    14
-                  ],
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "mKhMN",
-                      "name": "notice",
-                      "width": "fill_container",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "rectangle",
-                          "id": "bpliZ",
-                          "name": "square",
-                          "fill": "$status-waiting",
-                          "width": 6,
-                          "height": 6
-                        },
-                        {
-                          "type": "text",
-                          "id": "tCFaJ",
-                          "fill": "$text-primary",
-                          "textGrowth": "fixed-width",
-                          "width": 560,
-                          "content": "harbor is not a git repository, so its members cannot each work in a worktree of their own.",
-                          "lineHeight": 1.45,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "dSlzO",
-                      "name": "answers",
-                      "gap": 6,
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "lIz13",
-                          "name": "b make it a repository",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "h6zxGh",
-                              "fill": "$text-primary",
-                              "content": "make it a repository",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        },
-                        {
-                          "type": "frame",
-                          "id": "F87ODD",
-                          "name": "b deploy without worktrees",
-                          "height": 26,
-                          "fill": "$surface-raised",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "padding": [
-                            0,
-                            13
-                          ],
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "text",
-                              "id": "tczN4",
-                              "fill": "$text-primary",
-                              "content": "deploy without worktrees",
-                              "lineHeight": 1.45,
-                              "fontFamily": "$font-mono",
-                              "fontSize": 11,
-                              "fontWeight": "normal"
-                            }
-                          ]
-                        }
-                      ]
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "ByAPu",
-              "name": "what it is",
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "text",
-                  "id": "U3pI3",
-                  "fill": "$text-muted",
-                  "content": "the two ways on",
-                  "lineHeight": 1.45,
-                  "fontFamily": "$font-mono",
-                  "fontSize": 10.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "ii4c0",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "make it a repository: git init and a first commit of what the folder holds, by Tars, then the members get their worktrees as usual. Shown only where Tars can do it.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "text",
-                  "id": "T2xWA",
-                  "fill": "$text-secondary",
-                  "textGrowth": "fixed-width",
-                  "width": 420,
-                  "content": "deploy without worktrees: every member works in the folder itself. The deploy then makes every member, or none, and says which it could not make.",
-                  "lineHeight": 1.5,
-                  "fontFamily": "$font-ui",
-                  "fontSize": 12,
-                  "fontWeight": "normal"
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "type": "frame",
           "id": "IF8hM",
           "name": "new agent",
           "width": "fill_container",
@@ -849831,28 +849429,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 20,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "nnHkr",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12,
-                      "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "NVpj6",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 600,
-                      "content": "No worktree is made now: your agents make one for each piece of work. Nothing is pushed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 }
@@ -849882,7 +849458,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task. The footer says what the deploy makes: a worktree for each member with a branch, or none when no member asks for one, the agents then making one for each piece of work.",
+                  "content": "The first run deploys a team: its switch to One agent is not shown there. A single agent is made from New agent, on the Agents page or the Dashboard, which starts it with its task.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
