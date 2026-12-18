@@ -247,7 +247,7 @@ export const SessionRecordingAdvanced = () => {
         type="button"
         aria-expanded={open}
         onClick={toggle}
-        className="w-full flex items-center gap-2 py-2.5 border-b border-border text-left cursor-pointer"
+        className="w-full h-8 flex items-center gap-2 border-b border-border text-left cursor-pointer"
       >
         {open ? <ChevronDown className="w-3 h-3 text-muted-foreground" /> : <ChevronRight className="w-3 h-3 text-muted-foreground" />}
         <span className="text-[12.5px] text-foreground">Advanced</span>

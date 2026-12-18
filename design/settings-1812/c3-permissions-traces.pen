@@ -21880,15 +21880,12 @@
                           "id": "RFtpS",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -25628,15 +25625,12 @@
                           "id": "QCf46",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -30406,15 +30400,12 @@
                           "id": "SllSo",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -34464,15 +34455,12 @@
                           "id": "YdBxm",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -38522,15 +38510,12 @@
                           "id": "hn7Of",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -42725,15 +42710,12 @@
                           "id": "gC3m4",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -46823,15 +46805,12 @@
                           "id": "c5Ggpf",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -56618,15 +56597,12 @@
                       "id": "HpNbY",
                       "name": "Advanced",
                       "width": "fill_container",
+                      "height": 32,
                       "stroke": "$border",
                       "strokeWidth": {
                         "bottom": 1
                       },
                       "gap": 8,
-                      "padding": [
-                        10,
-                        0
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -73694,15 +73670,12 @@
                           "id": "l9q9Y",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -77442,15 +77415,12 @@
                           "id": "sHMF5",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -82220,15 +82190,12 @@
                           "id": "fBzZ4",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -86278,15 +86245,12 @@
                           "id": "yN0Qn",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -90336,15 +90300,12 @@
                           "id": "j3sOs",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -94539,15 +94500,12 @@
                           "id": "wypyp",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -98637,15 +98595,12 @@
                           "id": "uiqYZ",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -108432,15 +108387,12 @@
                       "id": "dwzoN",
                       "name": "Advanced",
                       "width": "fill_container",
+                      "height": 32,
                       "stroke": "$border",
                       "strokeWidth": {
                         "bottom": 1
                       },
                       "gap": 8,
-                      "padding": [
-                        10,
-                        0
-                      ],
                       "alignItems": "center",
                       "children": [
                         {
@@ -112874,15 +112826,12 @@
                           "id": "nxBJ9",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -117417,15 +117366,12 @@
                           "id": "dlJd2",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
