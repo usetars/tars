@@ -173,7 +173,7 @@ describe("a worker's question or permission, told to its lead", () => {
     agentManager.agents.get('w')!.permissionAsk = { chef: { id: 'lead', name: 'Lead' } } as never;
     wait({ kind: 'permission', text: SAID });
     const text = received(terminal);
-    expect(text).toContain('which its lead "Lead" answers, or the person in Tars\'s window');
+    expect(text).toContain('which its orchestrator "Lead" answers, or the person in Tars\'s window');
     expect(text).not.toContain('answer_worker_question');
     expect(text).not.toContain('echo hi');
   });
@@ -194,7 +194,7 @@ describe("a worker's question or permission, told to its lead", () => {
     wait({ kind: 'permission', text: 'x' });
     const text = received(terminal);
     expect(text).toContain("only a person can, in Tars's window");
-    expect(text).toContain('only to a lead that runs in bypass');
+    expect(text).toContain('only to an orchestrator that runs in bypass');
   });
 
   it('6. a question the person took back is no longer the lead\'s', () => {
@@ -214,7 +214,7 @@ describe("a worker's question or permission, told to its lead", () => {
     wait({ kind: 'permission', text: 'x' });
     watch.tellLeadOfQuestion('lead', agentManager.agents.get('w')!);
     expect(received(leadTerminal)).toContain('which is yours to answer');
-    expect(received(asker)).toContain('which its lead "Lead" answers');
+    expect(received(asker)).toContain('which its orchestrator "Lead" answers');
     const before = received(asker);
     watch.tellLeadOfQuestion('orch', { ...agentManager.agents.get('w')!, requestedBy: { agentId: 'orch', ptyId: 'pty-w' } } as never);
     expect(received(asker)).toBe(before);

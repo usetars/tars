@@ -19,7 +19,7 @@ const LATE_WHO = 'Tars no longer holds this question:';
 const LATE_REST = 'if its terminal asks, answer there.';
 const TERMINAL_TITLE = 'Claude Code\'s own dialog, for what only it offers: allowing a command for the rest of the session, for instance';
 /** Take it back: the lead can no longer answer this question; the person's answer always wins anyway (BAC-906). */
-const TAKE_BACK_TITLE = 'Stop the lead from answering while you read it. Your own answer always wins.';
+const TAKE_BACK_TITLE = 'Stop the orchestrator from answering while you read it. Your own answer always wins.';
 
 type Decision = 'allow' | 'deny' | 'ask';
 /** answers: the three; reason: deny's field; sending and sent: off until the agent's next state; late: Tars held nothing. */
@@ -406,7 +406,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
             )}
             {lead && (
               <>
-                <dt className="font-mono text-text-muted">lead</dt>
+                <dt className="font-mono text-text-muted">orchestrator</dt>
                 <dd data-ask-lead className="text-muted-foreground break-words">{lead.kept ? `taken back from ${lead.name}` : `${lead.name} answers it`}</dd>
               </>
             )}

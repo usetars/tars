@@ -184,10 +184,10 @@ const orchestratorAgent = [
 
   { name: "send_telegram", tool: "send_telegram", args: { message: "Short" }, tars: [ok({ success: true })] },
   { name: "send_telegram, long", tool: "send_telegram", args: { message: long }, tars: [ok({ success: true })] },
-  // Tars has no Telegram bot of its own since 2.0.5: with the relay to Hermes off, Tars says how to turn it on.
+  // Tars has no Telegram bot of its own since 2.0.5: with Tars not connected to Hermes, Tars says to connect it.
   {
     name: "send_telegram, the relay to Hermes off", tool: "send_telegram", args: { message: "Hi" },
-    tars: [fail(409, { error: "telegram_through_hermes", reason: "Telegram goes through Hermes: turn on Telegram through Hermes in Settings, Hermes, Connection." })],
+    tars: [fail(409, { error: "telegram_through_hermes", reason: "Telegram goes through Hermes, and Tars is not connected to Hermes: connect it, with the tars-relay plugin installed on Hermes, and send again." })],
   },
   { name: "send_slack", tool: "send_slack", args: { message: long }, tars: [ok({ success: true })] },
   { name: "send_slack, error", tool: "send_slack", args: { message: "Hi" }, tars: [fail(503, { error: "Slack is not connected" })] },

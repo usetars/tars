@@ -398,7 +398,7 @@ export function holdPermissionAsk(
   const wait = waitOn(entry, pollMs);
   changed(agent);
   if (lead) {
-    try { notices.askedLead?.(agent, lead); } catch (err) { console.warn('[permission] the notice to the lead failed:', err); }
+    try { notices.askedLead?.(agent, lead); } catch (err) { console.warn('[permission] the notice to the orchestrator failed:', err); }
   }
   return wait;
 }
@@ -475,8 +475,8 @@ export function decidePermission(
 /** Why a lead's answer changed nothing (api-routes/lead-routes.ts), each with the status the route answers. */
 export type LeadRefusal = 'switch-off' | 'not-your-worker' | 'no-question' | 'another-question' | 'kept-by-person' | 'withheld' | 'not-a-decision';
 const LEAD_REFUSALS: Record<LeadRefusal, { status: number; error: string }> = {
-  'switch-off': { status: 403, error: "The owner turned off leads answering their workers' questions: only the person answers, in Tars's window" },
-  'not-your-worker': { status: 403, error: "Only this worker's lead answers its questions: its project's orchestrator, or the agent with an orchestrator's powers in that project that handed it its task" },
+  'switch-off': { status: 403, error: "The owner turned off orchestrators answering their workers' questions: only the person answers, in Tars's window" },
+  'not-your-worker': { status: 403, error: "Only this worker's orchestrator answers its questions: its project's orchestrator, or the agent with an orchestrator's powers in that project that handed it its task" },
   'no-question': { status: 409, error: 'Tars holds no question for this worker now: it was answered, it ended, or it was refused at the delay' },
   'another-question': { status: 409, error: 'This fingerprint is not the question held for this worker: read it again with worker_questions, and answer the one it shows' },
   'kept-by-person': { status: 409, error: 'The person took this question back in the window: it is theirs to answer' },
@@ -507,11 +507,11 @@ export function leadDecides(
   if (said === 'allow' && entry.withheld) return refuse('withheld');
   running(worker);
   const name = lead.name || lead.id;
-  const text = reasonFor(said, `Your lead "${name}"`, typeof reason === 'string' ? reason : undefined);
+  const text = reasonFor(said, `Your orchestrator "${name}"`, typeof reason === 'string' ? reason : undefined);
   // A no typed at codex's dialog is "No, and tell Codex what to do differently": the turn ends there, and the lead's
   // reason never reaches the worker. The lead is told, and what to do (the Audit's M4 on #926).
   const typedNo = said === 'deny' && entry.answerVia === 'typed';
-  close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the lead ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
+  close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the orchestrator ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
   return typedNo ? { ok: true, note: CODEX_NO_NOTE } : { ok: true };
 }
 

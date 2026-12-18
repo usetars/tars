@@ -1,7 +1,13 @@
 import type { TaskRequest } from '../core/task-requests';
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /**
+   * Make a new git worktree there when no folder is: never without it on an agent's update (BAC-927), where a folder
+   * that exists is taken as it is (core/agent-worktree.ts). A new agent's (agent:create) is made as it always was.
+   */
+  create?: boolean;
 }
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking';
@@ -154,6 +160,11 @@ export interface AgentStatus {
   secondaryProjectPath?: string;
   worktreePath?: string;
   branchName?: string;
+  /**
+   * Its worktree was a folder that existed, taken as it was (core/agent-worktree.ts, BAC-927): Tars did not make it,
+   * so it never removes it, nor saves its work on a wip/ branch, when the agent is deleted. Absent: Tars made it.
+   */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   output: string[];
@@ -492,9 +503,9 @@ export interface AppSettings {
   notifyOnStop: boolean;
   notifyOnError: boolean;
   /**
-   * The relay to the user's Telegram through their Hermes (services/hermes-relay.ts): off unless turned on in
-   * Settings, Hermes. The only way to their Telegram since 2.0.5, when Tars's own bot went: questions, reports, the
-   * Sentry go-ahead and the orchestrator's send_telegram go through it, and nothing does while it is off.
+   * The relay's switch until 2.1.0, read by nothing since (B2 of the Audit of #957): the relay to the user's Telegram
+   * through their Hermes (services/hermes-relay.ts) runs whenever a Hermes connection is saved. Kept in the settings
+   * file, without effect, for a way back.
    */
   hermesRelayEnabled?: boolean;
   /**

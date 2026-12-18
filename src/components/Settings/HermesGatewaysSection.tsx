@@ -3,15 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, PanelCaption, StatusSquare } from '@/components/ui';
 import type { HermesGatewayView } from '@/types/electron';
-import { tildePath } from '@/lib/display-path';
 import {
-  allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLine, projectPicks, projectsLine,
+  allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLine, projectPicks,
   type GatewayConnection, type KnownProject,
 } from '@/lib/hermes-gateways';
 import { SettingsRow } from './SettingsRow';
 
-/** Row actions are words, not glyphs: 26px bordered lowercase mono. */
-const ROW_ACTION = 'font-mono lowercase';
 const ASK = 'mx-4 my-2 flex items-center gap-3 px-3 py-2 bg-secondary border border-border';
 const ERROR = 'px-4 pb-2 text-[11.5px] text-danger';
 
@@ -48,7 +45,7 @@ export function HermesGatewaysSection({ adding, onAddingChange }: { adding: bool
         />
       )}
       {gateways === null
-        ? <SettingsRow label="Gateways" description="Reading the gateways…" />
+        ? <SettingsRow label="Hermes connections" control={<span className="font-mono text-[11px] text-muted-foreground">reading…</span>} />
         : gateways.map((gateway) => (
           <GatewayBlock key={gateway.id} gateway={gateway} info={info} known={known} onChanged={read} />
         ))}
@@ -79,11 +76,10 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
   };
 
   return (
-    <section aria-label="New gateway">
+    <section aria-label="New Hermes connection">
       <form onSubmit={(e) => { e.preventDefault(); void add(); }}>
         <SettingsRow
           label="Name"
-          description="What you call this Hermes, in Tars only."
           wide
           control={
             <div className="flex w-full items-center gap-2">
@@ -96,8 +92,8 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
                 onChange={(e) => setName(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Escape') onCancel(); }}
               />
-              <Button type="submit" size="sm" variant="primary" disabled={busy || !name.trim()}>add</Button>
-              <Button type="button" size="sm" className={ROW_ACTION} onClick={onCancel}>cancel</Button>
+              <Button type="submit" size="sm" variant="primary" disabled={busy || !name.trim()}>Add</Button>
+              <Button type="button" size="sm" onClick={onCancel}>Cancel</Button>
             </div>
           }
         />
@@ -108,12 +104,11 @@ function NewGateway({ onAdded, onCancel }: { onAdded: () => void; onCancel: () =
 }
 
 /** A copy of an address, which is no secret: the page puts it on the clipboard itself. */
-function AddressRow({ label, description, address, empty }: { label: string; description: string; address: string | null; empty: string }) {
+function AddressRow({ label, address, empty }: { label: string; address: string | null; empty: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <SettingsRow
       label={label}
-      description={description}
       wide
       control={
         <div className="flex w-full items-center gap-2">
@@ -128,7 +123,6 @@ function AddressRow({ label, description, address, empty }: { label: string; des
           {address && (
             <Button
               size="sm"
-              className={ROW_ACTION}
               onClick={() => {
                 void navigator.clipboard?.writeText(address).then(() => {
                   setCopied(true);
@@ -136,7 +130,7 @@ function AddressRow({ label, description, address, empty }: { label: string; des
                 });
               }}
             >
-              {copied ? 'copied' : 'copy'}
+              {copied ? 'Copied' : 'Copy'}
             </Button>
           )}
         </div>
@@ -161,7 +155,6 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
   const addresses = gatewayAddresses(info, gateway.path);
   const reached = allowedProjects(gateway.projects, known);
   const chips = chipsOf(reached.map((p) => p.name));
-  const line = projectsLine(reached.length);
   const picks = projectPicks(gateway.projects, known);
   const isDefault = gateway.id === 'default';
 
@@ -227,46 +220,44 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
           <span className="truncate font-mono text-[11px] text-muted-foreground">{caption.sub}</span>
         </div>
         {!isDefault && (
-          <Button size="sm" variant="danger" className={ROW_ACTION} onClick={() => setAsking('remove')} disabled={busy}>remove</Button>
+          <Button size="sm" variant="danger" onClick={() => setAsking('remove')} disabled={busy}>Remove</Button>
         )}
       </div>
       {asking === 'remove' && (
         <div role="alertdialog" aria-label={`Remove ${gateway.label}`} className={ASK}>
           <StatusSquare tone="error" />
-          <p className="flex-1 text-[12px] text-foreground">{`Remove ${gateway.label}? Its address stops answering now, and its secret is deleted.`}</p>
-          <Button size="sm" className={ROW_ACTION} onClick={() => setAsking(null)}>cancel</Button>
-          <Button size="sm" variant="danger" className={ROW_ACTION} disabled={busy} onClick={() => void remove()}>remove</Button>
+          <p className="flex-1 text-[12px] text-foreground">{`Remove ${gateway.label}? Its address stops answering now, and its secret key is deleted.`}</p>
+          <Button size="sm" onClick={() => setAsking(null)}>Cancel</Button>
+          <Button size="sm" variant="danger" disabled={busy} onClick={() => void remove()}>Remove</Button>
         </div>
       )}
 
       <div className="divide-y divide-border">
-        <AddressRow label="Address" description={addresses.line} address={addresses.tailnet} empty={info ? 'no tailnet address' : 'reading…'} />
-        <AddressRow label="On this machine" description="A Hermes on this machine posts here." address={addresses.local} empty="reading…" />
+        <AddressRow label="Address" address={addresses.local} empty="reading…" />
+        <AddressRow label="From another computer" address={addresses.tailnet} empty={info ? 'none: Tailscale is off' : 'reading…'} />
 
         <SettingsRow
-          label="Secret"
-          description="Its Hermes sends it as a bearer token. Tars never shows it here."
+          label="Secret key"
           wide
           control={
             <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />a secret is set</span>
-              <Button size="sm" className={ROW_ACTION} disabled={busy} onClick={() => void copySecret()}>{copied ? 'copied' : 'copy secret'}</Button>
-              <Button size="sm" className={ROW_ACTION} disabled={busy} onClick={() => setAsking('replace')}>replace</Button>
+              <Button size="sm" aria-label="Copy secret key" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy'}</Button>
+              <Button size="sm" disabled={busy} onClick={() => setAsking('replace')}>Replace</Button>
             </div>
           }
         />
         {asking === 'replace' && (
           <div role="alertdialog" aria-label={`Replace the secret of ${gateway.label}`} className={ASK}>
             <StatusSquare tone="waiting" />
-            <p className="flex-1 text-[12px] text-foreground">Replace this gateway&apos;s secret? The one its Hermes holds stops working now, and Tars shows the new one once.</p>
-            <Button size="sm" className={ROW_ACTION} onClick={() => setAsking(null)}>cancel</Button>
-            <Button size="sm" className={ROW_ACTION} disabled={busy} onClick={() => void replace()}>replace</Button>
+            <p className="flex-1 text-[12px] text-foreground">Replace the secret key of this Hermes connection? The one Hermes holds stops working now, and Tars shows the new one once.</p>
+            <Button size="sm" onClick={() => setAsking(null)}>Cancel</Button>
+            <Button size="sm" disabled={busy} onClick={() => void replace()}>Replace</Button>
           </div>
         )}
 
         {picked ? (
           <div>
-            <SettingsRow label="Projects" description="Tick the projects this gateway may reach." />
+            <SettingsRow label="Projects it reaches" />
             {picks.length === 0 && <p className="px-4 py-2 text-[11.5px] text-muted-foreground">Tars lists no project yet: add one on the Projects page.</p>}
             {picks.map((p) => {
               const on = picked.has(p.path);
@@ -282,19 +273,17 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
                 >
                   <span className={`w-3 h-3 shrink-0 border ${on ? 'bg-primary border-primary' : 'bg-card border-border-accent'}`} />
                   <span className="text-[12.5px] text-foreground">{p.name}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">{tildePath(p.path)}</span>
                 </button>
               );
             })}
             <div className="flex items-center gap-2 px-4 pt-2.5 pb-2.5">
-              <Button size="sm" variant="primary" disabled={busy} onClick={() => void saveProjects()}>save</Button>
-              <Button size="sm" className={ROW_ACTION} onClick={() => setPicked(null)}>cancel</Button>
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => void saveProjects()}>Save</Button>
+              <Button size="sm" onClick={() => setPicked(null)}>Cancel</Button>
             </div>
           </div>
         ) : (
           <SettingsRow
-            label="Projects"
-            description={line.waiting ? <span className="text-status-waiting">{line.hint}</span> : line.hint}
+            label="Projects it reaches"
             wide
             control={
               <div className="flex min-w-0 items-center gap-2">
@@ -310,11 +299,11 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
                 )}
                 <Button
                   size="sm"
-                  className={`${ROW_ACTION} shrink-0`}
+                  className="shrink-0"
                   disabled={busy}
                   onClick={() => { setError(null); setPicked(new Set(picks.filter((p) => p.ticked).map((p) => p.path))); }}
                 >
-                  {reached.length === 0 ? 'allow projects' : 'change'}
+                  {reached.length === 0 ? 'Allow projects' : 'Change'}
                 </Button>
               </div>
             }

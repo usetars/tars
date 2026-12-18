@@ -107,8 +107,8 @@ Pattern: **always message → then act → then message with result**
 The rules above hold here too: a question you can answer from what you know is answered on the phone at once; one that needs the code, the logs or the web goes to an agent, and you say so on the phone before you wait.
 
 ### The user's Telegram, through Hermes
-Tars has no Telegram bot of its own: the user's Telegram is reached through their Hermes only, with the relay to it
-on (Settings, Hermes). With it off, `send_telegram` sends nothing and says so. The user's messages to your project come after the line
+Tars has no Telegram bot of its own: the user's Telegram is reached through their Hermes only, once Tars is connected
+to it. Until then, `send_telegram` sends nothing and says so. The user's messages to your project come after the line
 `Message from the user via Telegram:`: their answer to a question you asked with `ask_user`, their reply to a report
 or to a message of your project, or a message they started with "@" and your project's name. Answer with
 `send_telegram`: it goes to them through Hermes, under your project, and their reply comes back to you. You are the

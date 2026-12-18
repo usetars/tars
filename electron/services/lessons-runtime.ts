@@ -134,7 +134,9 @@ export function refuseLesson(r: { agent: AgentStatus; code: string; rule?: strin
 
 /** What telling the owner needs (main.ts gives the real ones). */
 export interface LessonDeliveryDeps {
-  settings: () => Pick<AppSettings, 'lessonNoticeAtOnce' | 'hermesRelayEnabled' | 'lessonSummaryAt'>;
+  settings: () => Pick<AppSettings, 'lessonNoticeAtOnce' | 'lessonSummaryAt'>;
+  /** Whether the relay to the phone runs (services/hermes-relay.ts relayEnabled): Hermes connected, no switch. */
+  relayOn: () => boolean;
   /** To every window: lessons:notice, lessons:summary, lessons:changed. */
   broadcast: (channel: string, payload: unknown) => void;
   /** To the phone through the owner's Hermes (services/hermes-relay.ts tellUser). */
@@ -166,7 +168,7 @@ export async function deliverLessonNotice(n: LessonNotice, deps: LessonDeliveryD
   if (settings.lessonNoticeAtOnce === false) return;
   const s = lessonsStore();
   const at = new Date((deps.now ?? Date.now)()).toISOString();
-  const phone: PhoneSend | undefined = settings.hermesRelayEnabled === true
+  const phone: PhoneSend | undefined = deps.relayOn()
     ? { text: n.phoneText, leftOut: n.leftOut, state: 'sending', at }
     : undefined;
   s.noteRefusal(n.id, { notifiedAt: at, ...(phone ? { phone } : {}) });
@@ -220,7 +222,7 @@ async function summarise(deps: LessonDeliveryDeps): Promise<LessonSummary[]> {
   // Recorded before anything is sent: a slow relay never lets a second look make the same week again.
   s.setSummarisedTo(due);
   for (const summary of made) deps.broadcast('lessons:summary', summary);
-  if (deps.settings().hermesRelayEnabled === true) {
+  if (deps.relayOn()) {
     const sentAt = new Date(now).toISOString();
     await Promise.all(made.map(async (summary) => {
       const digest = digestOf(summary, names);

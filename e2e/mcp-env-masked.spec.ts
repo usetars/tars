@@ -14,6 +14,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. The page, or anything mcp:list answers, holds the key: in the field's value, behind "show", in the DOM.
  * 2. The server opened and saved untouched loses its key: the file then holds the mask, or nothing.
  * 3. Over-correction: the form shows nothing where a value is, so the user cannot tell the key is set.
+ * 4. (the Audit's P1 on #962) settings:get hands the window Claude Code's settings file whole, its env's key in clear.
  * Red on the settings branch before this fix (84fa9889b2): step 1, the field's value is the key.
  * The artefact: values.json (what the page and mcp:list held, the file before and after), end.png.
  */
@@ -31,6 +32,8 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
   const mcpFile = path.join(home, '.claude', 'mcp.json');
   fs.mkdirSync(path.dirname(mcpFile), { recursive: true });
   fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { docs: { command: 'node', args: ['docs.js'], env: { DOCS_API_KEY: KEY } } } }, null, 2));
+  const claudeSettings = path.join(home, '.claude', 'settings.json');
+  fs.writeFileSync(claudeSettings, JSON.stringify({ env: { ANTHROPIC_API_KEY: KEY } }, null, 2));
   const values: Record<string, unknown> = { home, fileBefore: JSON.parse(fs.readFileSync(mcpFile, 'utf8')) };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
 
@@ -47,6 +50,12 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
     keep({ listed });
     expect(JSON.stringify(listed)).not.toContain(KEY);
     expect(listed).toMatchObject({ servers: [{ name: 'docs', env: { DOCS_API_KEY: MASK } }] });
+
+    // 4. Claude Code's settings, as the Settings page reads them.
+    const claudeGot = await page.evaluate(() => (window as unknown as { electronAPI: { settings: { get(): Promise<unknown> } } }).electronAPI.settings.get());
+    keep({ claudeGot });
+    expect(JSON.stringify(claudeGot)).not.toContain(KEY);
+    expect(claudeGot).toMatchObject({ env: { ANTHROPIC_API_KEY: MASK } });
 
     // The form: Settings > Extensions, its Tool servers block (the redesign's name for Custom MCP), by the page's own
     // deep link, then the server opened.
@@ -74,6 +83,7 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
     keep({ fileAfter });
     expect(fileAfter.mcpServers.docs.env).toEqual({ DOCS_API_KEY: KEY });
     expect(JSON.stringify(fileAfter)).not.toContain(MASK);
+    expect(JSON.parse(fs.readFileSync(claudeSettings, 'utf8')).env).toEqual({ ANTHROPIC_API_KEY: KEY });
     await page.screenshot({ path: test.info().outputPath('end.png') });
   } finally {
     await app.close();

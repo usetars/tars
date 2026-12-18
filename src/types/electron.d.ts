@@ -626,8 +626,32 @@ export interface ImportPreview {
 
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /** On an update, make a new git worktree there when no folder is: never without it (BAC-927). */
+  create?: boolean;
 }
+
+/** Why a worktree value is refused (electron/core/agent-worktree.ts). */
+export type WorktreeRefusalCode = 'worktree_outside' | 'worktree_invalid' | 'worktree_not_checkout' | 'worktree_missing' | 'worktree_busy' | 'worktree_git';
+
+/** A folder of a project's .worktrees, as the worktree field offers it (electron/core/agent-worktree.ts). */
+export interface WorktreeFolder {
+  /** Its name under .worktrees: what agent.update's worktree.branchName takes. */
+  name: string;
+  worktreePath: string;
+  /** worktree: a git worktree of the project's repository; clone: a checkout with its own .git; folder: a plain folder (refused, worktree_not_checkout); link: refused (worktree_outside). */
+  kind: 'worktree' | 'clone' | 'folder' | 'link';
+  /** The branch it is on; absent when detached or unread. */
+  branch?: string;
+  /** The ids of the agents whose worktree it is. */
+  usedBy: string[];
+}
+
+/** What an agent's worktree became on a save: a folder taken as it is, a new git worktree made, or none any more. */
+export type WorktreeOutcome =
+  | { outcome: 'existing' | 'created'; worktreePath: string; branchName: string }
+  | { outcome: 'removed' };
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking' | 'frog';
 
@@ -847,6 +871,8 @@ export interface AgentStatus {
   secondaryProjectPath?: string; // Secondary project added via --add-dir
   worktreePath?: string;
   branchName?: string;
+  /** Its worktree was a folder that existed, taken as it was: Tars never removes it with the agent (BAC-927). */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   /** Empty from agent:list. From agent:get, what to write into a fresh terminal
@@ -1042,10 +1068,11 @@ export interface HermesSessionState {
 
 /**
  * The relay to the user's Telegram through their Hermes (electron/services/hermes-relay.ts), as Settings, Hermes shows
- * it. `state`: off (the switch, hermesRelayEnabled, is off); ready; unreachable (Hermes did not answer); not-configured
- * (the tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized
- * (the dashboard token was refused); no-connection (no Hermes connection saved). `waiting`: sends Hermes has not
- * taken yet, which go when it does.
+ * it. It has no switch: it runs whenever a Hermes connection is saved, and `enabled` says one is. `state`: off (the
+ * relay is not running: Tars starts or quits); ready; unreachable (Hermes did not answer); not-configured (the
+ * tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized (the
+ * dashboard token was refused); no-connection (no Hermes connection saved: the relay is off). `waiting`: sends Hermes
+ * has not taken yet, which go when it does.
  */
 export interface HermesRelayStatus {
   enabled: boolean;
@@ -1889,7 +1916,18 @@ export interface ElectronAPI {
        *  session). */
       endpointId?: string | null;
       traces?: boolean;
-    }) => Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
+    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome }>;
+    /**
+     * What a save of this worktree value would do, before it: `existing` (the folder there, taken as it is, on the branch
+     * it is on), `missing` (none there: a save makes a new git worktree on that branch only with create), or why it is
+     * refused. Nothing is written.
+     */
+    checkWorktree: (id: string, value: string) => Promise<
+      | { outcome: 'existing' | 'missing'; worktreePath: string; branchName: string }
+      | { error: string; code: WorktreeRefusalCode | 'not_found' }
+    >;
+    /** The folders of a project's .worktrees, each with its kind, branch and the agents in it; [] when it has none. Read only. */
+    worktreeFolders: (projectPath: string) => Promise<WorktreeFolder[]>;
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;
@@ -2102,6 +2140,7 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
+      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
@@ -2701,13 +2740,18 @@ export interface ElectronAPI {
       servers: Array<{ name: string; command: string; args: string[]; env: Record<string, string> }>;
       error?: string;
     }>;
-    /** An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved is refused. */
+    /**
+     * An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved, or a mask
+     * edited in part, is refused ("Not saved: type the value of X again"). renamedFrom: the server's name before the
+     * form renamed it, whose saved values the masks stand for.
+     */
     update: (params: {
       provider: string;
       name: string;
       command: string;
       args: string[];
       env: Record<string, string>;
+      renamedFrom?: string;
     }) => Promise<{ success: boolean; error?: string }>;
     delete: (params: { provider: string; name: string }) => Promise<{ success: boolean; error?: string }>;
   };
