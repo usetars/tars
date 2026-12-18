@@ -17,8 +17,8 @@ export function searchSettings(nav: SettingsNavGroup[], query: string): Settings
       for (const block of page.blocks) {
         const words = [block.title, ...(block.keywords ?? [])].map(w => w.toLowerCase());
         if (!words.some(w => w.includes(q))) continue;
-        // A block named as its page is found as the page itself.
-        if (block.title === page.label) pageHit = true;
+        // A block named as its page, or with no title of its own, is found as the page itself.
+        if (!block.title || block.title === page.label) pageHit = true;
         else blockHits.push({ page: page.id, pageLabel: page.label, block: block.id, label: block.title });
       }
       if (pageHit) hits.push({ page: page.id, pageLabel: page.label, label: page.label });

@@ -14,6 +14,7 @@ import {
   GeneralAppearance,
   GeneralPrivacy,
   GeneralComputer,
+  SessionRecordingSection,
   GitSection,
   NotificationsSection,
   NotificationEvents,
@@ -27,6 +28,8 @@ import {
   ClaudeAccountsSection,
   InferenceEndpointsSection,
   PermissionsSection,
+  PermissionRules,
+  SupervisorSwitches,
   SkillsSection,
   McpSection,
   MemorySection,
@@ -135,6 +138,8 @@ function SettingsPageInner() {
         return <GeneralStartup appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'terminal':
         return <GeneralAppearance appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'session-recording':
+        return <SessionRecordingSection />;
       case 'privacy':
         return <GeneralPrivacy appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'system':
@@ -212,7 +217,13 @@ function SettingsPageInner() {
       case 'inference-endpoints':
         return <InferenceEndpointsSection />;
       case 'permissions':
-        return <PermissionsSection settings={settings} />;
+        return <PermissionsSection />;
+      case 'permissions-allow':
+        return <PermissionRules kind="allow" settings={settings} />;
+      case 'permissions-deny':
+        return <PermissionRules kind="deny" settings={settings} />;
+      case 'permissions-supervisor':
+        return <SupervisorSwitches />;
       case 'skills':
         return <SkillsSection skills={skills} />;
       case 'hermes':

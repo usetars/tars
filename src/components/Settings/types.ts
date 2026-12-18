@@ -164,7 +164,7 @@ export interface AppSettings {
   secretsSet?: SecretsSet;
 }
 
-export type SettingsSection = 'general' | 'startup' | 'recording' | 'privacy' | 'notification-events' | 'terminal' | 'git' | 'notifications' | 'telegram' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
+export type SettingsSection = 'general' | 'startup' | 'session-recording' | 'privacy' | 'notification-events' | 'terminal' | 'git' | 'notifications' | 'telegram' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'permissions-allow' | 'permissions-deny' | 'permissions-supervisor' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
 
 /**
  * The nine pages of Settings (the map of 18 December, settings-1812/carte.md): each one stacks the blocks that were

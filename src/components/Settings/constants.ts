@@ -34,7 +34,7 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
         { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
         { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light', 'new interface'] },
-        { id: 'recording', title: 'Session recording', keywords: ['record sessions', 'share recordings', 'delete everything sent', 'traces'] },
+        { id: 'session-recording', title: 'Session recording', keywords: ['record sessions', 'share recordings', 'traces'] },
         { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
         { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk', 'leftover project copies'] },
       ] },
@@ -55,7 +55,11 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
         { id: 'tasmania', title: 'Tasmania', keywords: ['on this computer'] },
       ] },
       { id: 'permissions', label: 'Permissions', blocks: [
-        { id: 'permissions', title: 'Permissions', keywords: ['never ask', 'allow', 'deny'] },
+        { id: 'permissions', title: 'When an agent asks', keywords: ['never ask', 'orchestrator', 'Claude in Chrome'] },
+        // Untitled, as the frames draw it: the supervisor's two switches (from Memory, the owner's Q12 of 18 December).
+        { id: 'permissions-supervisor', title: '', keywords: ['supervisor', 'nudge', 'restart', 'errored'] },
+        { id: 'permissions-allow', title: 'Always allowed in Claude Code', keywords: ['allow', 'rules'] },
+        { id: 'permissions-deny', title: 'Never allowed in Claude Code', keywords: ['deny', 'rules'] },
       ] },
     ],
   },
