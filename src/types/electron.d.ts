@@ -2102,6 +2102,7 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
+      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
@@ -2701,13 +2702,18 @@ export interface ElectronAPI {
       servers: Array<{ name: string; command: string; args: string[]; env: Record<string, string> }>;
       error?: string;
     }>;
-    /** An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved is refused. */
+    /**
+     * An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved, or a mask
+     * edited in part, is refused ("Not saved: type the value of X again"). renamedFrom: the server's name before the
+     * form renamed it, whose saved values the masks stand for.
+     */
     update: (params: {
       provider: string;
       name: string;
       command: string;
       args: string[];
       env: Record<string, string>;
+      renamedFrom?: string;
     }) => Promise<{ success: boolean; error?: string }>;
     delete: (params: { provider: string; name: string }) => Promise<{ success: boolean; error?: string }>;
   };

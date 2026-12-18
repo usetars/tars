@@ -20,6 +20,7 @@ import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } 
 import { clearSessionStart, noteSessionStart } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
+import { maskEnv, unmaskEnv } from '../utils/masked-env';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
 import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
@@ -1794,7 +1795,10 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
           permissions: { allow: [], deny: [] },
         };
       }
-      return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
+      // Its env masked (utils/masked-env.ts): Claude Code's env is where a user puts an API key or a token, and no secret
+      // comes back to the window in clear (the Audit's P1 on #962). settings:save takes the masks back.
+      const settings = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as Record<string, unknown>;
+      return settings && typeof settings === 'object' && 'env' in settings ? { ...settings, env: maskEnv(settings.env) } : settings;
     } catch (err) {
       console.error('Failed to read settings:', err);
       return null;
@@ -1810,6 +1814,16 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
     permissions?: { allow: string[]; deny: string[] };
   }) => {
     try {
+      // The env came masked (settings:get): each mask is the value saved under its key. An edited mask, or one for a key
+      // with nothing saved, refuses the save before anything is written, and again inside the write, should the file
+      // have changed in between.
+      let refused: string | undefined;
+      if (settings?.env && typeof settings.env === 'object') {
+        let onDiskNow: Record<string, unknown> = {};
+        try { onDiskNow = fs.existsSync(SETTINGS_PATH) ? JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) : {}; } catch { onDiskNow = {}; }
+        const first = unmaskEnv(settings.env, onDiskNow?.env);
+        if ('error' in first) return { success: false, error: first.error };
+      }
       // Every claude binary reads this file, and Claude Code writes it too, so
       // it is changed through updateSharedJsonSync: never in place, with its
       // mode kept, and not written at all when the save changes nothing.
@@ -1831,6 +1845,14 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
         // settings, with a comment in handleSaveAppSettings explaining why.
         const existing = existingSettings ?? {};
         const newSettings: Record<string, unknown> = { ...existing, ...settings };
+        if (settings.env && typeof settings.env === 'object') {
+          const env = unmaskEnv(settings.env, existing.env);
+          if ('error' in env) {
+            refused = env.error;
+            return existing;
+          }
+          newSettings.env = env.env;
+        }
 
         // Nothing that reaches this handler edits these two. The Settings page
         // has no control for either: hooks are Tars's own and plugins are the
@@ -1859,6 +1881,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
         return newSettings;
       }, { createMode: 0o644 });
 
+      if (refused) return { success: false, error: refused };
       if (outcome === 'unreadable') return { success: false, error: `${SETTINGS_PATH} is not valid JSON: left untouched` };
       if (outcome === 'busy') return { success: false, error: `${SETTINGS_PATH} kept changing while saving: nothing written` };
       return { success: true };
