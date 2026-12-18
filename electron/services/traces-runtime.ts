@@ -657,15 +657,19 @@ export const TRACES_TWO_SWITCHES_ASKED_FILE = privatePath('traces-two-switches-a
  * Once, at the first start with the two switches. A consent to share was given under the old words ("the agents and
  * projects you opt in"), which covered less than "the sessions recorded on this computer": it is taken back, as the
  * switch turns it off (withdrawUploadConsent: training's no owed, nothing deleted), and the owner gives it again under
- * the new words. An install not sharing is untouched. The ask is recorded; a record that cannot be written leaves it
- * to the next start, which costs a question, never a leak.
+ * the new words. An install not sharing is untouched. The ask is recorded once the withdrawal holds (its file dropped
+ * or the settings written): one written nowhere comes back at the next start, which must ask again (the Audit's I3 on
+ * #959). A record that cannot be written leaves it to the next start too, which costs a question, never a leak.
  */
 export function askConsentAgainForTwoSwitches(): void {
   if (!deps || fs.existsSync(TRACES_TWO_SWITCHES_ASKED_FILE)) return;
   const turnOff = !!uploadConsentAt();
   if (turnOff) {
     console.error('[traces] sharing turned off, once: its consent was given before recording became one switch of its own, and the owner gives it again under the new words');
-    withdrawUploadConsent();
+    if (!withdrawUploadConsent().persisted) {
+      console.error('[traces] the withdrawal of the consent given before the two switches holds in memory only: the ask runs again at the next start');
+      return;
+    }
   }
   try {
     fs.mkdirSync(path.dirname(TRACES_TWO_SWITCHES_ASKED_FILE), { recursive: true, mode: 0o700 });
@@ -1052,7 +1056,9 @@ function liveGate(live: LiveSession): TraceGateInput | undefined {
  * Whether one exchange of a traced session is recorded (BAC-877): the model it asked for and the model that served it,
  * each by the session's own rules. One the gate refuses is never recorded. A side request (a title) is left out alone;
  * a main one stops the session's recording for good, and what was recorded of it is removed: its answer is in every
- * later request's history, and nothing of the session can then be told apart from it.
+ * later request's history, and nothing of the session can then be told apart from it. Recording turned off is not
+ * such a refusal (the Audit's I2 on #959): the session stops being recorded there, and what it recorded before stays,
+ * ended as at its terminal's close; deleting it is Delete's, apart.
  */
 function requestRecorded(rec: WireRecord): boolean {
   const live = [...sessions.values()].find(s => s.traceId === rec.traceId);
@@ -1066,6 +1072,12 @@ function requestRecorded(rec: WireRecord): boolean {
   const gate = liveGate(live);
   const decision = gate ? requestDecision(gate, models) : { traced: false, code: 'agent-off' as const, reason: 'the agent is gone' };
   if (decision.traced) return true;
+  if (decision.code === 'recording-off') {
+    endTracedSession(live, Date.now());
+    live.traced = false;
+    console.warn(`[traces] ${rec.traceId} is no longer recorded from now: recording was turned off; what it recorded stays`);
+    return false;
+  }
   if (traceStore().isSideRequest(rec)) return false;
   live.traced = false;
   traceStore().remove({ traceIds: [rec.traceId] });
@@ -1333,7 +1345,11 @@ export function closeEndpointSession(token: string | undefined): void {
   waits.delete(live.agentId);
   windowKeys.forget(live.agentId);
   if (!live.traced) return;
-  const endedAt = Date.now();
+  endTracedSession(live, Date.now());
+}
+
+/** A traced session ended in the store: at its terminal's close, or where recording was turned off (requestRecorded). */
+function endTracedSession(live: LiveSession, endedAt: number): void {
   // Its harness's log, if read here, is still read a while for what it writes as it exits.
   const followed = followedOf(live, endedAt);
   if (followed) endedFollowed.push(followed);
