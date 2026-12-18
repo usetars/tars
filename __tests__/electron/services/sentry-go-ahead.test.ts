@@ -74,7 +74,6 @@ let plugin: FakeRelay;
 let relay: Relay;
 let triage: Triage;
 let board: FakeHermes;
-let relayOn: boolean;
 let noteGoes: Delivery;
 let told: Array<{ project: string; message: string }>;
 let fleetListeners: Array<() => void>;
@@ -122,7 +121,7 @@ async function start(): Promise<void> {
   config.writeHermesConnection({ mode: 'local', localPort: plugin.port, authMode: 'token', token: plugin.token });
   relay = await import('../../../electron/services/hermes-relay');
   triage = await import('../../../electron/services/error-triage');
-  relay.startHermesRelay({ enabled: () => relayOn, pollMs: 0 });
+  relay.startHermesRelay({ pollMs: 0 });
   fleetListeners = [];
   triage.listenForGoAheads(deps());
 }
@@ -137,7 +136,6 @@ beforeEach(async () => {
   plugin.acks.length = 0;
   plugin.calls.length = 0;
   board = new FakeHermes();
-  relayOn = true;
   noteGoes = 'typed';
   told = [];
   now = T0;
@@ -180,7 +178,7 @@ describe('a new error', () => {
   });
 
   it('1. with the relay off, nothing is filed and nobody is asked, and the triage says why', async () => {
-    relayOn = false;
+    fs.rmSync(path.join(os.homedir(), '.tars-private', 'hermes-connection.json'), { force: true }); // Hermes not connected
 
     const result = await triage.triageOnce(deps());
 

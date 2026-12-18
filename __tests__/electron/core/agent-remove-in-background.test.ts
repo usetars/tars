@@ -248,7 +248,7 @@ describe('deleting an agent while git deletes its worktree', () => {
     fs.writeFileSync(path.join(wt, 'b-work.txt'), 'would be lost\n');
 
     await expect(handlers.get('agent:create')!({}, { projectPath: repo, skills: [], worktree: { enabled: true, branchName: 'feat/x' } }))
-      .rejects.toThrow(`The worktree at ${wt} is still being deleted: create the agent again once it is gone.`);
+      .rejects.toThrow(`The worktree at ${wt} is still being deleted: try again once it is gone.`);
     expect([...agents.values()].some(a => a.worktreePath === wt)).toBe(false);
 
     expect(await until(() => !fs.existsSync(wt), 8_000)).toBe(true);

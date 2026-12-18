@@ -61,11 +61,23 @@ type DispatchResult = {
   heldReason?: string;
   /** This start undid a stop: who had stopped the agent, when, and why. Tars notes the restart on the agent. */
   restartedAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string };
+  /** This start carried a task and began a new conversation (B2): the last one was begun on another Claude account. */
+  newConversation?: { why?: string; at?: string };
   agent: { id: string; name?: string; status: string };
 };
 
 /** What a caller is told when its start undid somebody's stop, or nothing. */
-function restartNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
+function restartNote(data: Pick<DispatchResult, "restartedAfterStop" | "newConversation">): string {
+  return stopNote(data) + newConversationNote(data);
+}
+
+/** What a caller is told when its task began a new conversation, the last one being on another Claude account (B2). */
+function newConversationNote(data: Pick<DispatchResult, "newConversation">): string {
+  if (!data.newConversation) return "";
+  return "\nIts last conversation was begun on another Claude account, which Claude Code would not continue without asking, so this task started a new conversation: the agent has none of what it knew from it. Send it a full brief if the task relies on that.";
+}
+
+function stopNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
   const stop = data.restartedAfterStop;
   if (!stop) return "";
   // Another agent's words, or the user's: quoted as data, as the other tool
@@ -331,6 +343,7 @@ type RunAnswer = {
   error?: string;
   /** A session started for this task undid a stop: who had stopped the agent, when, and why. */
   restartedAfterStop?: DispatchResult["restartedAfterStop"];
+  newConversation?: DispatchResult["newConversation"];
   /** A model asked for this task: taken (a session started for it) or not, and the agent's own. */
   model?: { asked: string; taken: boolean; own?: string; ranOn?: string };
 };
@@ -459,7 +472,7 @@ async function runTask(
       if (!waiting && found.task.id) taskId = found.task.id;
       if (found.task.outcome === "delivered") return deliveredResult(taskId, found.task.error);
       if (!waiting && found.task.outcome !== "running") {
-        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + restartNote(found.task.restartedAfterStop ? found.task : started));
+        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + stopNote(found.task.restartedAfterStop ? found.task : started) + newConversationNote(found.task.newConversation ? found.task : started));
       }
       // Not held open (an older Tars, or a wait answered at once): no hot loop.
       if (Date.now() - askedAt < segment * 500) await new Promise((r) => setTimeout(r, 1000));
@@ -510,7 +523,7 @@ export function keepCallerListening(
 const CROSS_PROJECT = "Only when the user, or the task you were given, names that project: true then lets you act on its agent. A worker never sets it: it asks its orchestrator. Without it, another project is refused.";
 
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 
@@ -717,7 +730,7 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "update_agent",
-    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character or secondary project path. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. The answer says when the change applies and whether the conversation is kept.",
+    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character, secondary project path or its own worktree. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. Its own worktree (worktree): a folder under your project's .worktrees that exists (a clone or a worktree, named by its folder's name there or its full path) is taken as it is, nothing written in it; a new git worktree is made only with create: true, and without it a name that matches no folder is refused (worktree_missing), nothing made; { enabled: false } takes it away, deleting nothing. Refused: a folder outside .worktrees (worktree_outside), one that is not a git checkout of its own (worktree_not_checkout), and any change of worktree while a CLI runs in the agent's terminal (cli_running): stop it first. Its next start then runs in that folder, on a new conversation. The answer says when the change applies and whether the conversation is kept.",
     schema: {
       id: z.string().describe("The agent ID"),
       name: z.string().min(1).optional().describe("Its new name"),
@@ -732,6 +745,14 @@ const AGENT_TOOLS: Tool[] = [
       skills: z.array(z.string()).optional().describe("Its skills: the whole list, which replaces the one it has"),
       character: z.enum(CHARACTERS).optional().describe("Visual character for the agent"),
       secondaryProjectPath: z.string().nullable().optional().describe("Secondary project path added as context (--add-dir); null to take it away"),
+      worktree: z
+        .object({
+          enabled: z.boolean().describe("false takes its worktree away (nothing is deleted); true sets one"),
+          branchName: z.string().optional().describe("With enabled true: the folder's name under your project's .worktrees (e.g. 'Tars-Backend-8-tars'), or its full path; for a new worktree, its branch"),
+          create: z.boolean().optional().describe("true makes a new git worktree there, on that branch, when no folder is there; without it nothing is made"),
+        })
+        .optional()
+        .describe("Its own worktree, in your project's .worktrees only"),
     },
     failure: "updating agent",
     async run({ id, ...fields }) {

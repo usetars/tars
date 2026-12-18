@@ -11,10 +11,13 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
-import { launchPrompt, noteTurnCut, ptyProcesses, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
+import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
+import { accountQuestionOnScreen } from '../../core/terminal-mirror';
+import { accountEnvFor } from '../../core/account-env';
+import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../../utils/claude-session-owner';
 import { stripAnsi } from '../../utils/ansi';
 import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
@@ -41,14 +44,14 @@ import { cliPathDirs } from '../../utils/cli-path-dirs';
 import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, AgentPermissionMode } from '../../types';
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
-import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
+import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
-import { consumeResumeSessionId, nextStartResumes } from '../../utils/resume-session';
+import { consumeResumeSessionId, nextStartResumes, resumeAsksAccount } from '../../utils/resume-session';
 import { spendFirstTask, withFirstTask } from '../../core/first-task';
 import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
@@ -72,7 +75,8 @@ import { noteWaitingOn } from '../agent-watch';
 import { lastInterruptAt, pendingBackgroundWork, withSessionTruth } from '../agent-truth';
 import { turnInterruptedAt } from '../task-watch';
 import { noteLaunch, launchSettings, restartForSettings, type RestartOutcome, type RestartWait } from '../../core/agent-restart';
-import { cliAtWork, updateAgent, type AgentUpdate } from '../../core/agent-update';
+import { cliAtWork, updateAgent, type AgentUpdate, type AgentUpdateResult } from '../../core/agent-update';
+import { listWorktreeFolders } from '../../core/agent-worktree';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/agent-role';
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
@@ -153,6 +157,14 @@ function restartedAfterStop(agent: AgentStatus, since: string): { restartedAfter
   const restart = agent.lastRestartAfterStop;
   if (!restart || restart.restartedAt < since) return {};
   return { restartedAfterStop: { stoppedBy: restart.stoppedBy, stoppedAt: restart.stoppedAt, stopReason: restart.stopReason } };
+}
+
+/** The new conversation a start with a task just began, and why (B2), for the one who sent it. Nothing otherwise. */
+type NewConversationNote = { why: NonNullable<AgentStatus['newConversation']>['why']; at: string };
+function newConversationOf(agent: AgentStatus, since: string): { newConversation?: NewConversationNote } {
+  const fresh = agent.newConversation;
+  if (!fresh || fresh.at < since) return {};
+  return { newConversation: { why: fresh.why, at: fresh.at } };
 }
 
 function announceAgent(agent: AgentStatus): void {
@@ -348,12 +360,12 @@ async function spawnAgentSessionInSlot(
   let memoryBlock = '';
   if (needsPromptInjection(cliProvider.configDir)) {
     try {
-      const digest = await assembleDigest({
+      // Bounded (promptMemoryBlock): it goes in the command line.
+      const wrapped = await promptMemoryBlock({
         projectPath: agent.projectPath,
         settings: appSettings as never,
         hermes: usableHermesConnection(),
       });
-      const wrapped = wrapDigestForPrompt(digest);
       if (wrapped) memoryBlock = `\n\n${wrapped}`;
       // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
       if (wrapped) notePromptInjection(agent.id, 'memory', wrapped);
@@ -375,7 +387,19 @@ async function spawnAgentSessionInSlot(
   // terminal (below): continued under its id, every post of it would be
   // refused, so it continues under a new one, as a restart does
   // (agent-restart.ts), and the ended CLI's late posts stay refused.
-  const resumeSessionId = consumeResumeSessionId(agent) ?? undefined;
+  let resumeSessionId = consumeResumeSessionId(agent) ?? undefined;
+  // The Claude account this launch runs on, chosen now (a move Tars asked for included) and handed to its terminal
+  // below: what it resumes is decided against that account's sign-in. A start with a task never resumes a conversation
+  // Claude Code would not continue without asking which account to continue it on, since it drops the task to ask
+  // (B2, utils/claude-session-owner.ts): it begins a new one, and says so. One with no task resumes it as before.
+  const account = accountEnvFor(agent.id, rawWorkingDir);
+  let newConversation: AgentStatus['newConversation'];
+  if (resumeSessionId && prompt.trim() && cliProvider.binaryName === 'claude'
+      && resumeAsksAccount(agent, resumeSessionId, account ? account.set.CLAUDE_CONFIG_DIR : process.env.CLAUDE_CONFIG_DIR)) {
+    newConversation = { why: 'begun-on-another-claude-account', previousSessionId: resumeSessionId, at: new Date().toISOString() };
+    console.log(`[resume] ${agent.name || agent.id}: session ${resumeSessionId} was begun on another Claude account than this launch's, so its task starts a new conversation`);
+    resumeSessionId = undefined;
+  }
   const forkSession = !!resumeSessionId && resumeSessionId === agent.currentSessionId;
 
   // The agent's first task, at whichever start comes first (core/first-task.ts, the Audit's L3 on #584): a session
@@ -384,7 +408,7 @@ async function spawnAgentSessionInSlot(
   const first = withFirstTask(agent, '', { resumes: !!resumeSessionId });
   const firstBlock = first.took ? `${launchPrompt(undefined, first.prompt)}\n\n` : '';
   // The message under its sender's line, its mark for a relay (the Audit's M3 on #569).
-  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
+  const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
   // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
@@ -520,6 +544,7 @@ async function spawnAgentSessionInSlot(
       rows: 40,
       cwd: rawWorkingDir,
       env: start.env,
+      account,
     });
   } catch (err) {
     launchAbandoned(agent.id, launch);
@@ -572,6 +597,9 @@ async function spawnAgentSessionInSlot(
   }
   agent.currentTask = prompt;
   agent.output = [];
+  // Said where its terminal's history is read, and on the agent for whoever sent the task (startNotes).
+  agent.newConversation = newConversation;
+  if (newConversation) appendAgentOutput(agent, `\r\n${NEW_CONVERSATION_LINE}\r\n`);
   agent.lastCleanOutput = undefined;  // Clear stale output from previous task
   agent.error = undefined;            // Clear previous error state
   agent.waitingReason = undefined;
@@ -1147,6 +1175,8 @@ const taskModels = new Map<string, { asked: string; taken: boolean; own?: string
 /** A session started for a task undid somebody's stop: who, when and why, by the task's id and the ledger's. */
 type RestartNote = { stoppedBy?: string; stoppedAt?: string; stopReason?: string };
 const taskRestarts = new Map<string, RestartNote>();
+/** A session started for a task began a new conversation (B2): why, by the task's id and the ledger's. */
+const taskNewConversations = new Map<string, NewConversationNote>();
 const keep = <T>(map: Map<string, T>, key: string, value: T) => {
   map.set(key, value);
   while (map.size > RUN_ENDS_KEPT) map.delete(map.keys().next().value as string);
@@ -1303,11 +1333,14 @@ async function runInTerminal(
     if (asked) taskModels.set(taskId, asked);
     const restart = taskRestarts.get(job.ref);
     if (restart) taskRestarts.set(taskId, restart);
+    const fresh = taskNewConversations.get(job.ref);
+    if (fresh) taskNewConversations.set(taskId, fresh);
   });
   try {
     let refused: { data: Record<string, unknown>; status: number } | undefined;
     let mode: unknown;
     let restart: RestartNote | undefined;
+    let fresh: NewConversationNote | undefined;
     let gaveUp = false;
     let withdrawn = false;
     const callerId = resolveCallerId(req);
@@ -1338,6 +1371,7 @@ async function runInTerminal(
       else {
         mode = (data as { mode?: unknown } | undefined)?.mode;
         restart = (data as { restartedAfterStop?: RestartNote } | undefined)?.restartedAfterStop;
+        fresh = (data as { newConversation?: NewConversationNote } | undefined)?.newConversation;
       }
     });
     if (refused) return never(String(refused.data.error ?? 'the terminal refused it'), refused.status, { code: refused.data.code });
@@ -1346,9 +1380,11 @@ async function runInTerminal(
       keep(taskModels, job.ref, { asked: job.model, taken: mode === 'start', ...(agent.model ? { own: agent.model } : {}) });
     }
     if (restart) keep(taskRestarts, job.ref, restart);
+    if (fresh) keep(taskNewConversations, job.ref, fresh);
     const handed = {
       ...(taskModels.get(job.ref) ? { model: taskModels.get(job.ref) } : {}),
       ...(restart ? { restartedAfterStop: restart } : {}),
+      ...(fresh ? { newConversation: fresh } : {}),
     };
     if (!turnsHeard(agent)) {
       oneTaskQueue.delivered(job.ref, mode === 'start' ? 'started' : 'typed', deliveredText(agent));
@@ -1372,6 +1408,15 @@ async function runInTerminal(
         undoRunning(agent, handedAt);
         const wrote = lastWordsOf(agent);
         return never(`its CLI exited as it started${wrote ? `; it wrote: ${wrote}` : ''}`);
+      }
+      // Its CLI asks which Claude account to continue its conversation on (B2): no turn begins until a person answers,
+      // and nothing Tars types goes into that question. Said now, with why, rather than after TURN_START_MAX_MS.
+      if (terminalNow && accountQuestionOnScreen(terminalNow)) {
+        // The task held behind that question is taken back first: once a person answers it, it would go in by itself
+        // and run while its sender, told it never started, sends it again (the Audit's I2 on #953).
+        if (withdrawWaiting(terminalNow, job.ref) > 0) dropped(agent, job.ref);
+        undoRunning(agent, handedAt);
+        return never('its CLI asks which Claude account to continue its conversation on (the conversation was begun on another account than the one Claude Code is signed in to), and Tars typed nothing into that question and took the task back. Answer it in the agent\'s terminal, or restart the agent, then send the task again', 409, { code: 'account_question' });
       }
       if (Date.now() > latest) {
         // Its CLI never said a turn began (a gemini older than its hooks, or
@@ -1432,6 +1477,7 @@ async function runInTerminal(
           ...(outcome === 'error' && agent.error ? { error: agent.error } : {}),
           ...(asked ? { model: asked } : {}),
           ...(taskRestarts.get(taskId) ? { restartedAfterStop: taskRestarts.get(taskId) } : {}),
+          ...(taskNewConversations.get(taskId) ? { newConversation: taskNewConversations.get(taskId) } : {}),
         },
       };
     } finally {
@@ -1783,7 +1829,7 @@ async function performDispatchLocked(
     dropped(agent, taskRef);
     return;
   }
-  sendJson({ success: true, mode: 'start', previousStatus, ...restartedAfterStop(agent, since), ...(taskRef ? { taskRef } : {}), agent: { id: agent.id, name: agent.name, status: agent.status } });
+  sendJson({ success: true, mode: 'start', previousStatus, ...restartedAfterStop(agent, since), ...newConversationOf(agent, since), ...(taskRef ? { taskRef } : {}), agent: { id: agent.id, name: agent.name, status: agent.status } });
 }
 
 /**
@@ -1983,7 +2029,7 @@ const MODEL_NAME = /^[a-zA-Z0-9._:\/\[\]-]+$/;
 /** What update_agent changes, as POST /api/agents/:id/update takes it. */
 const UPDATE_FIELDS = [
   'name', 'character', 'provider', 'model', 'localModel', 'effort', 'permissionMode', 'cliPath', 'skills', 'secondaryProjectPath',
-  'endpointId', 'traces',
+  'endpointId', 'traces', 'worktree',
 ] as const;
 const CHARACTERS: readonly AgentCharacter[] = ['robot', 'ninja', 'wizard', 'astronaut', 'knight', 'pirate', 'alien', 'viking'];
 const EFFORTS: readonly AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
@@ -2052,7 +2098,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
   }
   if (!UPDATE_FIELDS.some(field => asked[field] !== undefined)) return { status: 400, error: `Nothing to change: name a setting. ${takes}` };
 
-  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath, endpointId, traces } = asked;
+  const { name, character, provider, model, localModel, effort, permissionMode, cliPath, skills, secondaryProjectPath, endpointId, traces, worktree } = asked;
   const update: Omit<AgentUpdate, 'id'> = {};
   if (name !== undefined) {
     if (typeof name !== 'string' || !name.trim()) return { status: 400, error: 'An agent\'s name is a string with at least one character in it.' };
@@ -2125,6 +2171,17 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     if (typeof traces !== 'boolean') return { status: 400, error: 'traces is true or false.' };
     update.traces = traces;
   }
+  // Its own worktree (BAC-927), in its project's .worktrees only: the folder, and what is in it, are updateAgent's
+  // to check (core/agent-worktree.ts), for the window as for this route.
+  if (worktree !== undefined) {
+    const w = worktree as Record<string, unknown> | null;
+    const shape = 'worktree is { enabled: false } to take it away, or { enabled: true, branchName: "<folder under .worktrees, or a new branch>", create?: true }.';
+    if (!w || typeof w !== 'object' || Array.isArray(w) || typeof w.enabled !== 'boolean') return { status: 400, error: shape };
+    if (Object.keys(w).some(k => !['enabled', 'branchName', 'create'].includes(k))) return { status: 400, error: shape };
+    if (w.create !== undefined && typeof w.create !== 'boolean') return { status: 400, error: shape };
+    if (w.enabled && (typeof w.branchName !== 'string' || !w.branchName.trim())) return { status: 400, error: shape };
+    update.worktree = w.enabled ? { enabled: true, branchName: (w.branchName as string).trim(), ...(w.create ? { create: true } : {}) } : { enabled: false, branchName: '' };
+  }
   // A new provider: the CLI path named the old CLI. Its model, when none is given, is updateAgent's to decide, for the
   // window as for this route: kept where the new CLI runs it or it is the endpoint's, else dropped (modelAfterMove).
   if (update.provider !== undefined && update.provider !== agent.provider) {
@@ -2174,6 +2231,14 @@ const WAIT_TEXT: Record<RestartWait, string> = {
  * since Tars opened (utils/resume-session.ts), never after a move to another
  * binary.
  */
+/** What became of an agent's worktree, in words, for update_agent's answer. */
+function worktreeSaid(worktree: NonNullable<Extract<AgentUpdateResult, { success: true }>['worktree']>, agent: AgentStatus): string {
+  const after = `Its next start runs in ${agent.worktreePath ?? agent.projectPath}, on a new conversation.`;
+  if (worktree.outcome === 'removed') return `It has no worktree any more: it works in its project's folder. Nothing was deleted. ${after}`;
+  if (worktree.outcome === 'existing') return `Took the folder ${worktree.worktreePath}, which exists, as it is (on ${worktree.branchName}): nothing was made or written in it. ${after}`;
+  return `Made a new git worktree at ${worktree.worktreePath}, on the branch ${worktree.branchName}. ${after}`;
+}
+
 function whenItApplies(
   agent: AgentStatus,
   how: { cliWasUp: boolean; newCli: boolean; newBinary: boolean; changed: string[]; changedAtLaunch: string[]; restart?: RestartOutcome },
@@ -2723,19 +2788,41 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       const binaryBefore = getProvider(agent.provider).binaryName;
       const result = await updateAgent({ id: agent.id, ...asked.update }, { endsNoCli: true, settings: ctx.getAppSettings() });
       if (!result.success) {
-        sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' ? 409 : 400);
+        sendJson({ error: result.error, ...(result.code ? { code: result.code } : {}) }, result.code === 'cli_running' || result.code === 'worktree_busy' ? 409 : 400);
         return;
       }
       const newCli = result.changed.includes('provider') || result.changed.includes('cliPath');
       // A new conversation then, which updateAgent has seen to (newConversationOnNextStart).
       const newBinary = getProvider(result.agent.provider).binaryName !== binaryBefore;
       const { lastCleanOutput, ...updated } = projectAgent(result.agent);
+      const applies = whenItApplies(result.agent, { cliWasUp, newCli, newBinary, changed: result.changed, changedAtLaunch: result.changedAtLaunch, restart: result.restart });
       sendJson({
         agent: { ...updated, ...(readsAnswersOf(result.agent, req, result.agent.requestedBy?.agentId) && lastCleanOutput !== undefined ? { lastCleanOutput } : {}) },
         changed: result.changed,
-        ...whenItApplies(result.agent, { cliWasUp, newCli, newBinary, changed: result.changed, changedAtLaunch: result.changedAtLaunch, restart: result.restart }),
+        ...applies,
+        // A new folder: no CLI ran in its terminal (refused otherwise), so all of it applies at its next start, which
+        // runs there on a new conversation (updateAgent).
+        ...(result.worktree ? { worktree: result.worktree, applies: 'next-start', session: 'new', text: worktreeSaid(result.worktree, result.agent) } : {}),
       });
     });
+  });
+
+  // GET /api/agents/:id/worktree-folders: the folders of the agent's project's .worktrees, each with its kind
+  // (worktree, clone, folder, link), its branch and the agents in it, as the window's field lists them
+  // (core/agent-worktree.ts, agent:worktree-folders). Read only; its own project's agents only.
+  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, (req, sendJson) => {
+    const driver = resolveDriver(req, sendJson);
+    if (!driver) return;
+    const agent = agents.get(req.params.id);
+    if (!agent) {
+      refuseUnknown(req, sendJson);
+      return;
+    }
+    if (driver.kind === 'agent' && driver.agent.projectPath !== agent.projectPath) {
+      sendJson({ error: `${envelopeValue(agent.name || agent.id)} belongs to another project: an agent reads the worktrees of its own project only.`, code: 'other_project' }, 403);
+      return;
+    }
+    sendJson({ folders: listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
   });
 
   // POST /api/agents/:id/checkpoint, `{ line }`: the line an agent writes
@@ -2818,7 +2905,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    sendJson({ success: true, ...restartedAfterStop(agent, since), agent: { id: agent.id, status: agent.status } });
+    sendJson({ success: true, ...restartedAfterStop(agent, since), ...newConversationOf(agent, since), agent: { id: agent.id, status: agent.status } });
   });
 
   // POST /api/agents/:id/dispatch: atomic "send this task to the agent".
@@ -3146,6 +3233,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           ...(usage ? { usage } : {}),
           ...((model ?? taskModels.get(found.id)) ? { model: model ?? taskModels.get(found.id) } : {}),
           ...(taskRestarts.get(found.id) ? { restartedAfterStop: taskRestarts.get(found.id) } : {}),
+          ...(taskNewConversations.get(found.id) ? { newConversation: taskNewConversations.get(found.id) } : {}),
           ...(checkpoint ? { checkpoint } : {}),
         },
       });
@@ -3257,7 +3345,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           dropped(agent, taskRef);
           return;
         }
-        sendJson({ success: true, ...restartedAfterStop(agent, since) });
+        sendJson({ success: true, ...restartedAfterStop(agent, since), ...newConversationOf(agent, since) });
         return;
       }
 

@@ -164,11 +164,11 @@ export interface AppSettings {
   secretsSet?: SecretsSet;
 }
 
-export type SettingsSection = 'general' | 'terminal' | 'git' | 'notifications' | 'telegram' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
+export type SettingsSection = 'general' | 'startup' | 'session-recording' | 'privacy' | 'notification-events' | 'terminal' | 'git' | 'notifications' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'permissions-allow' | 'permissions-deny' | 'permissions-supervisor' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
 
 /**
  * The nine pages of Settings (the map of 18 December, settings-1812/carte.md): each one stacks the blocks that were
  * sub-pages until 2.1.0. A `SettingsSection` is now a block of a page, and stays the id old links and the e2e
  * manifest use.
  */
-export type SettingsPageId = 'general' | 'notifications' | 'ai-providers' | 'permissions' | 'session-recording' | 'connected-apps' | 'extensions' | 'git' | 'memory';
+export type SettingsPageId = 'general' | 'notifications' | 'ai-providers' | 'permissions' | 'connected-apps' | 'extensions' | 'git' | 'memory';

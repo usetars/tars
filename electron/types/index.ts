@@ -1,7 +1,13 @@
 import type { TaskRequest } from '../core/task-requests';
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /**
+   * Make a new git worktree there when no folder is: never without it on an agent's update (BAC-927), where a folder
+   * that exists is taken as it is (core/agent-worktree.ts). A new agent's (agent:create) is made as it always was.
+   */
+  create?: boolean;
 }
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking';
@@ -140,6 +146,12 @@ export interface AgentStatus {
   };
   /** The last start that undid a stop: the stop, and who started it again and when (core/agent-stop.ts). */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
+  /**
+   * Its last start carried a task and began a new conversation, since Claude Code would not have continued the last one
+   * without asking which account to continue it on (B2, utils/claude-session-owner.ts): when, why, and the session left.
+   * Told to whoever sent the task (`newConversation` in the answer); cleared by the next start.
+   */
+  newConversation?: { why: 'begun-on-another-claude-account'; previousSessionId: string; at: string };
   /** ISO: running, yet its transcript has had no write since then (30 minutes
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
@@ -154,6 +166,11 @@ export interface AgentStatus {
   secondaryProjectPath?: string;
   worktreePath?: string;
   branchName?: string;
+  /**
+   * Its worktree was a folder that existed, taken as it was (core/agent-worktree.ts, BAC-927): Tars did not make it,
+   * so it never removes it, nor saves its work on a wip/ branch, when the agent is deleted. Absent: Tars made it.
+   */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   output: string[];
@@ -385,7 +402,7 @@ export interface AgentStatus {
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
    *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
   endpointId?: string;
-  /** The agent's own trace switch (off by default); a session is traced only with its project's on too. */
+  /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
   /**
    * A load agent (trace feature C3): one of a project's fixed set of endpoint agents that run a load window's tasks,
@@ -492,9 +509,9 @@ export interface AppSettings {
   notifyOnStop: boolean;
   notifyOnError: boolean;
   /**
-   * The relay to the user's Telegram through their Hermes (services/hermes-relay.ts): off unless turned on in
-   * Settings, Hermes. The only way to their Telegram since 2.0.5, when Tars's own bot went: questions, reports, the
-   * Sentry go-ahead and the orchestrator's send_telegram go through it, and nothing does while it is off.
+   * The relay's switch until 2.1.0, read by nothing since (B2 of the Audit of #957): the relay to the user's Telegram
+   * through their Hermes (services/hermes-relay.ts) runs whenever a Hermes connection is saved. Kept in the settings
+   * file, without effect, for a way back.
    */
   hermesRelayEnabled?: boolean;
   /**
@@ -586,8 +603,9 @@ export interface AppSettings {
    * The shell a terminal runs on Windows: a path (Git Bash is
    * `C:\Program Files\Git\bin\bash.exe`; a bare `bash` finds WSL's first), or a
    * name on the PATH such as `pwsh`. Unset: pwsh.exe, else Windows PowerShell,
-   * else cmd.exe. Read on Windows only, where Settings > Terminal sets it (the
-   * Shell row: a shell it found, or a path typed in).
+   * else cmd.exe. Read on Windows only. Settings no longer shows its row (#966):
+   * cleared once at the first start of that build (traces-runtime.ts
+   * resetHiddenSettings); the window no longer writes it.
    */
   terminalShell?: string;
   /** Windows: the first close has explained that Tars keeps running in the tray. */
@@ -1081,10 +1099,16 @@ export interface InferenceEndpoint {
 }
 
 export interface TraceSettings {
+  /**
+   * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on, for settings an
+   * earlier 2.1.0 build wrote too, whatever projects they opted in (traces-runtime.ts traceSettingsOf).
+   */
+  record: boolean;
+  /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
   capBytes: number;
   retentionDays: number;
-  /** The harness and model pairs that may be traced: empty as it ships. */
+  /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;

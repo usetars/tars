@@ -66,8 +66,15 @@ function agent(id: string, output: string[]) {
 }
 const writeAgents = (file: string, version: number, agents: unknown[]) =>
   fs.writeFileSync(file, JSON.stringify({ version, savedAt: '2026-10-18T08:00:00.000Z', agents }, null, 2));
-const outputOf = (file: string, id: string) =>
-  (JSON.parse(fs.readFileSync(file, 'utf8')).agents as Array<{ id: string; output: string[] }>).find(a => a.id === id)!.output;
+/**
+ * An agent's kept output: in the backup as an older file left it, and since BAC-929 in its own file
+ * (~/.tars/agent-output/<id>.json) rather than in agents.json, which then holds none.
+ */
+const outputOf = (file: string, id: string) => {
+  if (file !== AGENTS) return (JSON.parse(fs.readFileSync(file, 'utf8')).agents as Array<{ id: string; output: string[] }>).find(a => a.id === id)!.output;
+  expect((JSON.parse(fs.readFileSync(AGENTS, 'utf8')).agents as Array<{ id: string; output?: unknown }>).find(a => a.id === id)!.output).toBeUndefined();
+  return JSON.parse(fs.readFileSync(path.join(DATA, 'agent-output', `${id}.json`), 'utf8')) as string[];
+};
 const config = (rejected: string[], approved: string[] = []) =>
   ({ numStartups: 7, theme: 'dark', projects: { '/p': { hasTrustDialogAccepted: true } }, customApiKeyResponses: { approved, rejected } });
 

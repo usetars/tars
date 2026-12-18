@@ -98,7 +98,7 @@ test('each traced turn records what it changed in the repository, and how much o
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: EP, name: 'Stand-in', baseUrl, allowTraces: true, approved: true, approvedBaseUrl: baseUrl, models: [MODEL] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
   }, null, 2));
 
   const port = apiPort(31968);

@@ -211,7 +211,7 @@ test('the upload view says what main could not do where it was asked: a consent 
   const office = await backOffice();
   const s = sandbox('traces-states-upload', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -290,7 +290,7 @@ test('a removal main refuses is said in each of the three dialogs that ask it, a
   test.setTimeout(5 * 60_000);
   const s = sandbox('traces-states-remove', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
   }));
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -425,7 +425,7 @@ test('after two deletions the upload says the latest one: nothing sent since', a
   const first = Date.now() - 26 * 3600_000;
   const s = sandbox('traces-states-two-deletions', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url, uploadDeletedAt: first, uploadDeletionBy: 'you' },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url, uploadDeletedAt: first, uploadDeletionBy: 'you' },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url, first };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -489,7 +489,7 @@ test('a deletion Tars took at a start is said as such after a restart and once g
   const office = await backOffice();
   const s = sandbox('traces-states-by-start', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
-    traces: { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
+    traces: { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office.url },
   }));
   const values: Record<string, unknown> = { uploadUrl: office.url };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -590,7 +590,7 @@ test('a revoke main holds but could not write is said beside the control that as
   const s = sandbox('traces-states-revokes', ({ a, b }) => ({
     inferenceEndpoints: [at('Alpha', true, 2), at('Beta', true, 3), at('Gamma', false, 4), at('Delta', true, 5)],
     traces: {
-      projects: [a, b], capBytes: GIB, retentionDays: 30, excludeClosedModels: false, uploadUrl: office.url,
+      record: true, projects: [a, b], capBytes: GIB, retentionDays: 30, excludeClosedModels: false, uploadUrl: office.url,
       pairs: [{ harness: 'qwen-code', models: '*' }, { harness: 'pi', models: '*' }, { harness: 'codex', models: '*' }],
     },
   }));
@@ -656,13 +656,13 @@ test('a revoke main holds but could not write is said beside the control that as
       await openEndpoints(page);
       const answer = await wrap(app!, 'endpoints:remove', { answerFor: ['ep-not-held'] }) as Answer;
       const gamma = endpointRow(page, 'Gamma');
-      await gamma.getByRole('button', { name: 'remove', exact: true }).first().click();
-      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'remove', exact: true }).click();
+      await gamma.getByRole('button', { name: 'Remove', exact: true }).first().click();
+      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'Remove', exact: true }).click();
       await expect(gamma.locator('[data-endpoint-remove-refused]')).toHaveText(`Not removed: ${clause(String(answer.error))}.`, { timeout: 15_000 });
       await expect(gamma.locator('[data-endpoint-notice] p'), 'the refusal alone, not the question').toHaveCount(1);
       await stepShot(page, 'f-remove-refused');
       await wrap(app!, 'endpoints:remove', 'put back');
-      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'keep it', exact: true }).click();
+      await gamma.locator('[data-endpoint-notice]').getByRole('button', { name: 'Keep it', exact: true }).click();
       keep({ f: { answer } });
       expect(answer.ok, JSON.stringify(answer)).toBe(false);
       await expect(gamma, 'still listed').toHaveCount(1);
@@ -716,8 +716,8 @@ test('a revoke main holds but could not write is said beside the control that as
 
         // n5. An endpoint removed: its row is gone, main's note goes above the list.
         const delta = endpointRow(page, 'Delta');
-        await delta.getByRole('button', { name: 'remove', exact: true }).first().click();
-        await delta.locator('[data-endpoint-notice]').getByRole('button', { name: 'remove', exact: true }).click();
+        await delta.getByRole('button', { name: 'Remove', exact: true }).first().click();
+        await delta.locator('[data-endpoint-notice]').getByRole('button', { name: 'Remove', exact: true }).click();
         await expect(delta, 'removed at once').toHaveCount(0, { timeout: 15_000 });
         state = await upload(page);
         await expect(page.locator('[data-endpoint-remove-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });

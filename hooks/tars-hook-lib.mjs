@@ -125,9 +125,17 @@ export function logPaths() {
   return { dir, hookLog: path.join(dir, 'hooks.log'), debugLog: path.join(dir, 'hooks-debug.log') };
 }
 
-/** `echo "..." >> "$LOG"`: appended with a newline, created 0600. A log that cannot be written stops nothing. */
+/** tars-hook.sh's TARS_HOOK_LOG_MAX: past it a log becomes <log>.1, over the one before (BAC-929). */
+export const HOOK_LOG_MAX = 1048576;
+
+/** `echo "..." >> "$LOG"`: appended with a newline, created 0600, moved aside past HOOK_LOG_MAX as tars_cap_log does. A log that cannot be written stops nothing. */
 export function appendLog(file, line) {
   try {
+    try {
+      if (fs.statSync(file).size > HOOK_LOG_MAX) fs.renameSync(file, `${file}.1`);
+    } catch {
+      // No log yet, or the move refused (Windows, a reader holding it): appended to as it is.
+    }
     fs.appendFileSync(file, `${line}\n`, { mode: 0o600 });
   } catch {
     // The .sh redirection fails the same way and the script goes on.

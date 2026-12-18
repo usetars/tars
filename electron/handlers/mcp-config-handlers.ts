@@ -6,6 +6,7 @@ import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
+import { maskEnv, unmaskEnv } from '../utils/masked-env';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -369,12 +370,25 @@ function deleteServer(provider: string, name: string): void {
   }
 }
 
+// ── A server's env, as the window sees it ───────────────────────────
+
+/**
+ * The env a save writes (utils/masked-env.ts): a value sent as the mask is the one saved under that key for this server,
+ * or, for a server renamed in the form (written under its new name, its old one deleted after), for the server it was
+ * (`renamedFrom`, the Audit's I2 on #962); an edited mask, or a mask for a key with nothing saved, is refused.
+ */
+function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?: string): { env: Record<string, string> } | { error: string } {
+  const hasMask = sent && typeof sent === 'object' && Object.values(sent as Record<string, unknown>).some(v => typeof v === 'string' && v.includes('\u2022\u2022'));
+  const stored = hasMask ? listServers(provider).find(s => s.name === (renamedFrom || name))?.env : undefined;
+  return unmaskEnv(sent, stored) as { env: Record<string, string> } | { error: string };
+}
+
 // ── IPC Registration ────────────────────────────────────────────────
 
 export function registerMcpConfigHandlers(): void {
   ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
-      const servers = listServers(params.provider);
+      const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
       return { servers };
     } catch (err) {
       console.error(`Failed to list MCP servers for ${params.provider}:`, err);
@@ -388,13 +402,17 @@ export function registerMcpConfigHandlers(): void {
     command: string;
     args: string[];
     env: Record<string, string>;
+    /** The server's name before the form renamed it: its masked values are that server's. */
+    renamedFrom?: string;
   }) => {
     try {
+      const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      if ('error' in env) return { success: false, error: env.error };
       updateServer(params.provider, {
         name: params.name,
         command: params.command,
         args: params.args,
-        env: params.env,
+        env: env.env,
       });
       return { success: true };
     } catch (err) {

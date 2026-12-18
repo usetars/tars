@@ -75,7 +75,8 @@ export function registerLoadHandlers(deps: LoadHandlerDeps): { window: LoadWindo
     poolsDir: dirs.pools, runsDir: dirs.runs, approvedFile: dirs.approved, setAsideFile: dirs.setAside,
     projects: deps.projects,
     grants: () => readGrants(dirs.grants),
-    tracedProjects: () => traceSettingsOf(deps.getAppSettings()).projects,
+    // Every project while recording is on (the owner's switch, 18/12), none while it is off.
+    tracedProjects: () => (traceSettingsOf(deps.getAppSettings()).record ? deps.projects() : []),
     endpoints: () => (deps.getAppSettings().inferenceEndpoints ?? []).map(e => ({
       id: e.id, name: e.name, baseUrl: e.baseUrl, approved: e.approved === true, models: e.models ?? [], ...(e.approvedBaseUrl ? { approvedBaseUrl: e.approvedBaseUrl } : {}),
     })),

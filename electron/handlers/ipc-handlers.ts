@@ -3,23 +3,23 @@ import { clearPreRegistered, preRegisterAgent } from '../services/traces-runtime
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
-import { safeGit, safeGitSync } from '../utils/safe-git';
+import { safeGit } from '../utils/safe-git';
 import { ipcMain, dialog, app } from 'electron';
 import { stopTask, taskBannerOf } from '../services/task-banner';
 import { typeLaunchTask } from '../core/typed-task';
 import { stopAgent } from '../core/agent-stop';
-import { removeAgent, worktreeBeingRemoved } from '../core/agent-remove';
-import { gitRefusal } from '../core/chat-slots';
+import { removeAgent } from '../core/agent-remove';
 import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
 import { janitorApprove, janitorScan, janitorState, setJanitorProjects } from '../services/disk-janitor';
-import { cloneDependencies, logDependencies } from '../services/worktree-deps';
+import { settleWorktree, lookAtWorktree, listWorktreeFolders } from '../core/agent-worktree';
 import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
 import { clearSessionStart, noteSessionStart } from '../core/session-start';
 import { publishedWaitingOn } from '../utils/waiting-on';
 import { defaultShell } from '../utils/default-shell';
+import { maskEnv, unmaskEnv } from '../utils/masked-env';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
 import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
@@ -46,7 +46,6 @@ import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectFolders } from '../services/project-index';
 import { marketplaceListing } from '../services/skills-marketplace';
 import { skillsProblem } from '../utils/skill-name';
-import { resolveWorktreePath } from '../utils/worktree-path';
 import { landsUnderSafeRoot } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
@@ -61,7 +60,7 @@ import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
-import { assembleDigest, needsPromptInjection, wrapDigestForPrompt, searchMemory, memoryStatus } from '../services/memory-hub';
+import { promptMemoryBlock, needsPromptInjection, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
 import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
@@ -72,7 +71,8 @@ import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
 import { tasksReport, usageWithTerminalTasks } from '../services/task-watch';
 import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
-import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, spendResume } from '../utils/resume-session';
+import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
+import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
 import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarting, type AgentLauncher } from '../core/agent-launch';
 import { noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
@@ -178,49 +178,6 @@ function writeCustomProjects(list: string[]): void {
   // the reader above silently returns [] for that - the user's project list
   // just disappears.
   writeAtomicSync(CUSTOM_PROJECTS_FILE, JSON.stringify(Array.from(new Set(list)), null, 2));
-}
-
-/**
- * An agent's own worktree, for a new agent (agent:create) or set in its
- * settings (agent:update): made, or why not, before anything else is. The
- * answer is what the window shows, after "Not saved:" on the Agents page and
- * beside a member New team could not make: git's own reason, without its
- * progress or "fatal: ".
- */
-async function makeAgentWorktree(projectPath: string, branchName: string): Promise<{ worktreePath: string; branchName: string } | { error: string }> {
-  // resolveWorktreePath refuses `..`: the old regex allowed both `.` and `/`,
-  // so `../../../etc` passed it, resolved outside the project, and an existing
-  // folder there was then reused as the agent's cwd.
-  const worktreePath = resolveWorktreePath(projectPath, branchName);
-  if (!worktreePath) return { error: 'Invalid branch name' };
-  // A folder git is deleting for an agent just removed would be reused below, and its files go with the removal (BAC-647).
-  if (worktreeBeingRemoved(worktreePath)) return { error: `The worktree at ${worktreePath} is still being deleted: create the agent again once it is gone.` };
-  try {
-    fs.mkdirSync(path.join(projectPath, '.worktrees'), { recursive: true });
-    if (!fs.existsSync(worktreePath)) {
-      // argv, not a shell string: worktreePath comes from the project path, so
-      // a quote or a space in it ("Bob's Projects") used to break the command,
-      // or run its own. In the C locale: gitRefusal reads git's "fatal:",
-      // which a translated git would not write.
-      const git = (args: string[]) => safeGitSync(projectPath, args, { env: { LC_ALL: 'C' } });
-      // An existing branch is checked out there, a new one is made: only the
-      // add that applies runs, so a refusal is git's reason for it. Any failure
-      // of the first used to be retried as a new branch, and the user read the
-      // retry's reason ("a branch named ... already exists").
-      let exists = true;
-      try { git(['rev-parse', '--verify', '--quiet', branchName]); } catch { exists = false; }
-      git(exists ? ['worktree', 'add', worktreePath, branchName] : ['worktree', 'add', '-b', branchName, worktreePath]);
-    }
-    // Its dependencies, cloned from the project's where they were installed
-    // for this lock (JeanBrasse's choice 17, 05/10): each agent ran its own npm ci
-    // into its worktree.
-    await logDependencies(worktreePath, await cloneDependencies(projectPath, worktreePath));
-    return { worktreePath, branchName };
-  } catch (err) {
-    console.error('Failed to create an agent worktree:', err);
-    const stderr = String((err as { stderr?: unknown }).stderr ?? '').trim();
-    return { error: `The worktree could not be made: ${stderr ? gitRefusal(stderr) : (err as Error).message}` };
-  }
 }
 
 export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
@@ -414,6 +371,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     }
 
     let worktreePath: string | undefined;
+    let worktreeTaken: true | undefined;
     let branchName: string | undefined;
 
     // Create git worktree if enabled. As a save makes one: git's own reason when
@@ -425,9 +383,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // workspace, with nothing on screen to say so.
     if (config.worktree?.enabled && config.worktree?.branchName) {
       console.log(`Creating git worktree for agent ${id} on branch ${config.worktree.branchName}`);
-      const made = await makeAgentWorktree(cwd, config.worktree.branchName);
-      if ('error' in made) throw new Error(made.error);
+      // A new agent's worktree is asked for by the form itself: made when no folder is there, a folder there taken as
+      // it is, and one that is no checkout of its own refused (core/agent-worktree.ts).
+      const made = await settleWorktree(cwd, config.worktree.branchName, { create: true });
+      if ('code' in made) throw new Error(made.error);
       ({ worktreePath, branchName } = made);
+      if (made.outcome === 'existing') worktreeTaken = true;
       cwd = worktreePath;
     }
 
@@ -507,6 +468,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       secondaryProjectPath,
       worktreePath,
       branchName,
+      ...(worktreeTaken ? { worktreeTaken } : {}),
       skills: config.skills,
       output: [],
       lastActivity: now,
@@ -831,12 +793,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     let memory = '';
     if (needsPromptInjection(cliProvider.configDir)) {
       try {
-        const digest = await assembleDigest({
+        // Bounded (promptMemoryBlock): it goes in the command line.
+        memory = await promptMemoryBlock({
           projectPath: agent.projectPath,
           settings: appSettingsForCommand as never,
           hermes: usableHermesConnection(),
         });
-        memory = wrapDigestForPrompt(digest);
         // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
         if (memory) notePromptInjection(agent.id, 'memory', memory);
       } catch {
@@ -851,7 +813,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // are owed to the first message Tars types into that session instead
     // (oweToFirstMessage, below).
     const preamble = [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
-    const promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
+    let promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
 
     // Which conversation to continue. Without a word from the caller, the usual
     // rule: the last session, once per app run. A restart names the session it
@@ -863,11 +825,23 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // transcript is a new file under a new id.
     const namedResume = options?.resumeSessionId;
     if (namedResume !== undefined) spendResume(agent.id);
-    const resumeSessionId = namedResume === undefined
+    let resumeSessionId = namedResume === undefined
       ? consumeResumeSessionId(agent)
       : namedResume === null
         ? null
         : resolveResumeSessionId({ ...agent, resumableSessionId: namedResume });
+    // A start with a task never resumes a conversation Claude Code would not continue without asking which account to
+    // continue it on, since it drops the task to ask (B2, utils/claude-session-owner.ts): it begins a new one, and says
+    // so to the agent and in its output. Decided against the account of the terminal the line is typed into. A start
+    // with no task (a person at the window, a wake) resumes it: the question is theirs, and Tars types nothing into it.
+    let fresh: AgentStatus['newConversation'];
+    if (resumeSessionId && prompt.trim() && cliProvider.binaryName === 'claude'
+        && resumeAsksAccount(agent, resumeSessionId, (agentPtyEnv(ptyProcess) ?? process.env).CLAUDE_CONFIG_DIR)) {
+      fresh = { why: 'begun-on-another-claude-account', previousSessionId: resumeSessionId, at: new Date().toISOString() };
+      console.log(`[resume] ${agent.name || agent.id}: session ${resumeSessionId} was begun on another Claude account than this launch's, so its task starts a new conversation`);
+      resumeSessionId = null;
+      promptWithMemory = `${NEW_CONVERSATION_NOTE}\n\n${promptWithMemory}`;
+    }
 
     const forkSession = !!resumeSessionId && namedResume !== undefined;
     // A fork writes no transcript before its first turn: until it does, the
@@ -928,6 +902,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // half an hour in front of an idle prompt, and agent-watch will not write
     // to an agent that is `running`, so a note owed to one of them waited on a
     // turn that was not coming.
+    agent.newConversation = fresh;
+    if (fresh) appendAgentOutput(agent, `\r\n${NEW_CONVERSATION_LINE}\r\n`);
     if (prompt.trim()) {
       agent.status = 'running';
       agent.currentTask = prompt.slice(0, 100);
@@ -1132,15 +1108,30 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // it: the user who saves sees what that cuts.
   ipcMain.handle('agent:update', async (_event, params: AgentUpdate) => {
     const before = agents.get(params?.id)?.name;
-    const result = await updateAgent(params, { makeWorktree: makeAgentWorktree, settings: deps.getAppSettings() });
-    if (!result.success) return { success: false, error: result.error };
+    const result = await updateAgent(params, { settings: deps.getAppSettings() });
+    if (!result.success) return { success: false, error: result.error, ...(result.code ? { code: result.code } : {}) };
     // A name the window changes to a reviewer's makes a corrector; an edit keeping an agent-given one does not
     // (services/default-correctors.ts). update_agent's route shares updateAgent and binds nothing.
     bindOnWindowName(result.agent, before);
     // An orchestrator's chats run on its configuration: each runner takes it,
     // and a live one restarts on what changed (services/chat-runners.ts).
     restartRunnersOf(result.agent.id, result.changedAtLaunch);
-    return { success: true, agent: result.agent };
+    return { success: true, agent: result.agent, ...(result.worktree ? { worktree: result.worktree } : {}) };
+  });
+
+  // What a save of this worktree value would do for the agent, before it, in the project it is in: the folder there
+  // taken as it is, none there, or why it is refused. Read only (core/agent-worktree.ts, BAC-927).
+  ipcMain.handle('agent:worktree-check', async (_event, id: unknown, value: unknown) => {
+    const agent = typeof id === 'string' ? agents.get(id) : undefined;
+    if (!agent) return { error: 'Agent not found', code: 'not_found' };
+    return lookAtWorktree(agent.projectPath, typeof value === 'string' ? value : '');
+  });
+
+  // The folders of a project's .worktrees, each with its kind and branch and the agents in it, for the worktree field
+  // to offer (core/agent-worktree.ts, which GET /api/agents/:id/worktree-folders shares). Read only.
+  ipcMain.handle('agent:worktree-folders', async (_event, projectPath: unknown) => {
+    if (typeof projectPath !== 'string' || !path.isAbsolute(projectPath)) return [];
+    return listWorktreeFolders(projectPath, Array.from(agents.values()).filter(a => a.projectPath === projectPath));
   });
 
   // Stop an agent, from the window: filed under "you" (core/agent-stop.ts).
@@ -1794,7 +1785,10 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
           permissions: { allow: [], deny: [] },
         };
       }
-      return JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8'));
+      // Its env masked (utils/masked-env.ts): Claude Code's env is where a user puts an API key or a token, and no secret
+      // comes back to the window in clear (the Audit's P1 on #962). settings:save takes the masks back.
+      const settings = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as Record<string, unknown>;
+      return settings && typeof settings === 'object' && 'env' in settings ? { ...settings, env: maskEnv(settings.env) } : settings;
     } catch (err) {
       console.error('Failed to read settings:', err);
       return null;
@@ -1810,6 +1804,16 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
     permissions?: { allow: string[]; deny: string[] };
   }) => {
     try {
+      // The env came masked (settings:get): each mask is the value saved under its key. An edited mask, or one for a key
+      // with nothing saved, refuses the save before anything is written, and again inside the write, should the file
+      // have changed in between.
+      let refused: string | undefined;
+      if (settings?.env && typeof settings.env === 'object') {
+        let onDiskNow: Record<string, unknown> = {};
+        try { onDiskNow = fs.existsSync(SETTINGS_PATH) ? JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) : {}; } catch { onDiskNow = {}; }
+        const first = unmaskEnv(settings.env, onDiskNow?.env);
+        if ('error' in first) return { success: false, error: first.error };
+      }
       // Every claude binary reads this file, and Claude Code writes it too, so
       // it is changed through updateSharedJsonSync: never in place, with its
       // mode kept, and not written at all when the save changes nothing.
@@ -1831,6 +1835,14 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
         // settings, with a comment in handleSaveAppSettings explaining why.
         const existing = existingSettings ?? {};
         const newSettings: Record<string, unknown> = { ...existing, ...settings };
+        if (settings.env && typeof settings.env === 'object') {
+          const env = unmaskEnv(settings.env, existing.env);
+          if ('error' in env) {
+            refused = env.error;
+            return existing;
+          }
+          newSettings.env = env.env;
+        }
 
         // Nothing that reaches this handler edits these two. The Settings page
         // has no control for either: hooks are Tars's own and plugins are the
@@ -1859,6 +1871,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
         return newSettings;
       }, { createMode: 0o644 });
 
+      if (refused) return { success: false, error: refused };
       if (outcome === 'unreadable') return { success: false, error: `${SETTINGS_PATH} is not valid JSON: left untouched` };
       if (outcome === 'busy') return { success: false, error: `${SETTINGS_PATH} kept changing while saving: nothing written` };
       return { success: true };

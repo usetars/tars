@@ -125,7 +125,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'] },
     // An address the user emptied (since 2.1.0, settings that never named one take the default trace address): the
     // view's empty-address state, then an address typed (5).
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: '' },
   }, null, 2));
 
   const port = apiPort(31942);
@@ -499,8 +499,8 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     // Chapter c2's one short line (#961): no agent uses it until approved, and its key is to set again first.
     expect.soft(waitingRow, 'the notice').toContain('No agent can use it until you approve it. Set its key again first.');
     expect.soft(waitingRow, 'both addresses').toEqual(expect.stringMatching(new RegExp(`approved\\s+${standin.baseUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}[\\s\\S]*new\\s+${moved.baseUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)));
-    await expect(row(ENDPOINT).getByRole('button', { name: 'set the key', exact: true })).toBeVisible();
-    await row(ENDPOINT).getByRole('button', { name: 'approve the new URL', exact: true }).click();
+    await expect(row(ENDPOINT).getByRole('button', { name: 'Set the key', exact: true })).toBeVisible();
+    await row(ENDPOINT).getByRole('button', { name: 'Approve the new URL', exact: true }).click();
     await expect(row(ENDPOINT)).not.toContainText('waiting for your approval', { timeout: 15_000 });
     const approved = (await views()).find(v => v.id === added.id);
     await row(ENDPOINT).getByRole('button', { name: ENDPOINT, exact: true }).click();

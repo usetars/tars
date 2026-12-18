@@ -9,7 +9,7 @@ import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tok
 import { API_PORT } from '../constants';
 import { rememberTerminalOwner, terminalExited } from './pty-manager';
 import { attachTerminalMirror, panelSizeOf } from './terminal-mirror';
-import { accountEnvFor, withAccountEnv } from './account-env';
+import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
 import { refuseOnFullDisk } from './disk-space';
@@ -130,6 +130,11 @@ export function spawnAgentPty(opts: {
   cols: number;
   rows: number;
   env: Record<string, string | undefined>;
+  /**
+   * The Claude account this launch runs on, when the caller chose it already (accountEnvFor) to decide what the
+   * launch resumes against it (spawnAgentSession, B2): chosen once, since a choice takes a move Tars asked for.
+   */
+  account?: AccountEnv | null;
 }): pty.IPty {
   // Once the quit has begun, a terminal spawned here would be in no map the
   // quit ends: every caller (the API, the IPC, the bots, main.ts) is refused,
@@ -152,7 +157,7 @@ export function spawnAgentPty(opts: {
   // The Claude account this agent starts on, when the option is on (see
   // core/account-env.ts): here for the reason this module exists, since an
   // account a caller forgot would be a CLI billed to the wrong subscription.
-  const env = { ...withAccountEnv(opts.env, accountEnvFor(agentId, opts.cwd)) };
+  const env = { ...withAccountEnv(opts.env, opts.account !== undefined ? opts.account : accountEnvFor(agentId, opts.cwd)) };
   // Its inference endpoint's session, when it runs on one (services/traces-runtime.ts): a token of this terminal's
   // for the endpoint proxy, in the variables its harness reads it from. Never the endpoint's key. Its trace's start
   // records what the CLI loads as it starts here (services/start-context.ts): its folder, its environment (the

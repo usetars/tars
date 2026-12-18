@@ -1,5 +1,6 @@
 import * as path from 'path';
 import { isUnsafePathSegment } from '../platform/windows-names';
+import { isUnder } from '../platform/path-compare';
 
 /**
  * Where an agent's git worktree is allowed to live.
@@ -52,4 +53,38 @@ export function resolveWorktreePath(projectPath: string, branch: string): string
 
   if (candidate !== root && !candidate.startsWith(root + path.sep)) return undefined;
   return candidate;
+}
+
+export type WorktreeValueRefusal = { code: 'worktree_outside' | 'worktree_invalid'; error: string };
+
+/**
+ * The folder an agent's worktree setting names (BAC-927): a branch name or a folder's name under the project's
+ * `.worktrees`, or an absolute path inside it, as the owner pastes the clone he made; trimmed. Or why not, before
+ * anything is read on disk: a value that leaves `.worktrees` (`..`, an absolute path elsewhere, `.worktrees` itself),
+ * or a name git or a shell would read otherwise. What is on disk there (a link pointing out, a folder that is no
+ * checkout) is core/agent-worktree.ts's to read.
+ */
+export function worktreeFolderOf(projectPath: string, value: string): { folder: string; name: string } | WorktreeValueRefusal {
+  const outside = (): WorktreeValueRefusal => ({
+    code: 'worktree_outside',
+    error: `An agent's worktree is a folder inside ${path.join(projectPath, '.worktrees')}, named by its name there or its full path: ${JSON.stringify(value.trim())} is not.`,
+  });
+  const v = value.trim();
+  const root = path.resolve(projectPath, '.worktrees');
+  let name = v;
+  if (path.isAbsolute(v)) {
+    const abs = path.resolve(v);
+    if (!isUnder(abs, root)) return outside();
+    name = path.relative(root, abs).split(path.sep).join('/');
+  } else if (v.split(/[\\/]/).includes('..')) {
+    return outside();
+  }
+  if (!isValidBranchName(name)) {
+    return {
+      code: 'worktree_invalid',
+      error: `${JSON.stringify(v)} is not a name a worktree can have: letters, digits, . _ - and /, starting with a letter or a digit, with no space, no .. and no / at its end.`,
+    };
+  }
+  const folder = resolveWorktreePath(projectPath, name);
+  return folder ? { folder, name } : outside();
 }

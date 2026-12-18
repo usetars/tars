@@ -1,6 +1,7 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import * as fs from 'fs';
+import * as path from 'path';
 import { agents, saveAgents, killStalePty } from './agent-manager';
 import { ptyProcesses } from './pty-manager';
 import { killPty } from './pty-kill';
@@ -16,6 +17,9 @@ import { skillsProblem } from '../utils/skill-name';
 import { getProvider } from '../providers';
 import { newConversationOnNextStart } from '../utils/resume-session';
 import { handedFolderProblem } from '../utils/handed-folder';
+import { settleWorktree, type SettledWorktree, type WorktreeRefusalCode } from './agent-worktree';
+import { samePath } from '../platform/path-compare';
+import { worktreeFolderOf } from '../utils/worktree-path';
 import type { AgentStatus, AppSettings, WorktreeConfig, AgentCharacter, AgentProvider, AgentPermissionMode, AgentEffort, AgentRole } from '../types';
 
 /**
@@ -30,10 +34,12 @@ import type { AgentStatus, AppSettings, WorktreeConfig, AgentCharacter, AgentPro
  * that cuts nothing (core/agent-restart.ts).
  *
  * The two callers differ in one thing. The window ends the terminal a change
- * of provider, CLI path, project or worktree needs, whatever runs in it: the
- * user who saves sees what that cuts. An orchestrator does not, so its calls
- * pass `endsNoCli`, and such a change is refused while a CLI runs or starts
- * in the agent's terminal.
+ * of provider, CLI path or project needs, whatever runs in it: the user who
+ * saves sees what that cuts. An orchestrator does not, so its calls pass
+ * `endsNoCli`, and such a change is refused while a CLI runs or starts in the
+ * agent's terminal. A worktree is refused under a working CLI for both
+ * (BAC-927): the window ended it, and the agent's work went on in a folder
+ * it no longer had.
  */
 
 export interface AgentUpdate {
@@ -50,6 +56,11 @@ export interface AgentUpdate {
   localModel?: string | null;
   savedPrompt?: string | null;
   obsidianVaultPaths?: string[];
+  /**
+   * Its own worktree (core/agent-worktree.ts): `enabled` false takes it away (nothing deleted); else `branchName` names
+   * a folder under the project's .worktrees, taken as it is when it is there, made as a new git worktree only with
+   * `create`.
+   */
   worktree?: WorktreeConfig;
   /** The Orchestrator toggle. See core/agent-role.ts. */
   role?: AgentRole;
@@ -58,13 +69,11 @@ export interface AgentUpdate {
   cliPath?: string | null;
   /** The inference endpoint its harness runs on, or null for none (services/inference-endpoints.ts). */
   endpointId?: string | null;
-  /** Its own trace switch (services/trace-gate.ts). */
+  /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
 }
 
 export interface AgentUpdateOptions {
-  /** The window's, which makes an agent's own worktree (agent:create shares it). Without it a worktree is refused. */
-  makeWorktree?: (projectPath: string, branchName: string) => Promise<{ worktreePath: string; branchName: string } | { error: string }>;
   /** Refuse a change that needs a new terminal while a CLI runs or starts in the agent's, rather than end it. */
   endsNoCli?: boolean;
   /** The settings an endpoint is checked against: the app's own, as the caller holds them (else read from disk). */
@@ -72,7 +81,7 @@ export interface AgentUpdateOptions {
 }
 
 export type AgentUpdateResult =
-  | { success: false; error: string; code?: 'cli_running' }
+  | { success: false; error: string; code?: 'cli_running' | WorktreeRefusalCode }
   | {
     success: true;
     agent: AgentStatus;
@@ -82,6 +91,8 @@ export type AgentUpdateResult =
     changedAtLaunch: string[];
     /** What became of the restart they asked for, when they asked for one. */
     restart?: RestartOutcome;
+    /** Its worktree, when this changed it: a folder taken as it is, a new one made, or none any more. */
+    worktree?: SettledWorktree | { outcome: 'removed' };
   };
 
 /**
@@ -167,35 +178,52 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (params.secondaryProjectPath && !fs.existsSync(params.secondaryProjectPath)) {
     return { success: false, error: 'Secondary project path does not exist' };
   }
-  const makesWorktree = !!(params.worktree?.enabled && params.worktree.branchName && (moving || !agent.worktreePath));
+  // Its worktree: set, changed or taken away (BAC-927). A move detaches the old one, so a worktree with a move is set
+  // in the new project, as it always was.
+  const wt = params.worktree;
+  const worktreeProject = moving ? params.projectPath! : agent.projectPath;
+  const wtValue = typeof wt?.branchName === 'string' ? wt.branchName.trim() : '';
+  const named = wt?.enabled && wtValue ? worktreeFolderOf(worktreeProject, wtValue) : undefined;
+  if (named && 'code' in named) return { success: false, error: named.error, code: named.code };
+  // The folder it has already: nothing to change.
+  const settingWorktree = !!named && (moving || !agent.worktreePath || !samePath(agent.worktreePath, named.folder));
+  const removingWorktree = !!(wt && !wt.enabled && agent.worktreePath && !moving);
   // Last of the checks, before the one that writes: what would end the terminal, while a CLI is at work in it.
-  if (opts.endsNoCli) {
-    const ending = [
-      ...(params.provider !== undefined && params.provider !== agent.provider ? ['provider'] : []),
-      ...(params.cliPath !== undefined && (params.cliPath ?? undefined) !== agent.cliPath ? ['CLI path'] : []),
-      ...(endpointTerminalChanges(agent, params) ? ['endpoint'] : []),
-      ...(moving ? ['project'] : []),
-      ...(makesWorktree ? ['worktree'] : []),
-    ];
-    if (ending.length > 0 && cliAtWork(agent)) {
-      return {
-        success: false,
-        code: 'cli_running',
-        error: `A CLI runs in the terminal of "${agent.name || agent.id}", and a new ${ending.join(' and ')} needs a new one: `
+  const ending = [
+    ...(opts.endsNoCli && params.provider !== undefined && params.provider !== agent.provider ? ['provider'] : []),
+    ...(opts.endsNoCli && params.cliPath !== undefined && (params.cliPath ?? undefined) !== agent.cliPath ? ['CLI path'] : []),
+    ...(opts.endsNoCli && endpointTerminalChanges(agent, params) ? ['endpoint'] : []),
+    ...(opts.endsNoCli && moving ? ['project'] : []),
+    // The window too: its save ended the CLI at work, which went on in a folder the agent no longer had.
+    ...((settingWorktree && !moving) || removingWorktree ? ['worktree'] : []),
+  ];
+  if (ending.length > 0 && cliAtWork(agent)) {
+    return {
+      success: false,
+      code: 'cli_running',
+      error: opts.endsNoCli
+        ? `A CLI runs in the terminal of "${agent.name || agent.id}", and a new ${ending.join(' and ')} needs a new one: `
           + 'ending it would cut what it is doing. Stop the agent with stop_agent once its work is done, then change it; '
-          + 'its next start runs the new CLI. Nothing was changed.',
-      };
-    }
+          + 'its next start runs the new CLI. Nothing was changed.'
+        : `"${agent.name || agent.id}" is at work, and a new worktree needs a new terminal, which would cut what it is doing. `
+          + 'Stop the agent once its work is done, then change its worktree.',
+    };
   }
-  // The worktree, the one check that writes: made before the record changes, in the project the agent will be in.
-  // Only for an agent with none (a move detaches the old one): changing it under a running agent could be
-  // destructive.
-  let worktree: { worktreePath: string; branchName: string } | undefined;
-  if (makesWorktree) {
-    if (!opts.makeWorktree) return { success: false, error: 'An agent\'s worktree is set in the Agents page of Tars.' };
-    const made = await opts.makeWorktree(moving ? params.projectPath! : agent.projectPath, params.worktree!.branchName);
-    if ('error' in made) return { success: false, error: made.error };
-    worktree = made;
+  // The worktree, the one check that writes: a folder there taken as it is, or a new one made when asked for, before
+  // the record changes, in the project the agent will be in.
+  let worktree: SettledWorktree | undefined;
+  if (settingWorktree) {
+    const settled = await settleWorktree(worktreeProject, wtValue, { create: wt!.create === true });
+    if ('code' in settled) {
+      // The window's form has no way yet to ask for a new worktree on an agent that exists: say what it can do.
+      const error = settled.code === 'worktree_missing' && !opts.endsNoCli
+        ? `There is no folder named "${wtValue}" in ${worktreeProject}${path.sep}.worktrees, so nothing was set and nothing was made. `
+          + 'Type the exact name of a clone or a worktree that is there. For a new worktree, create a new agent with its own worktree, '
+          + 'or ask your orchestrator to make one for this agent'
+        : settled.error;
+      return { success: false, error, code: settled.code };
+    }
+    worktree = settled;
   }
   // What the running CLI was started with, as far as this edit can change it.
   const launchBefore = launchSettings(agent);
@@ -211,6 +239,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     // via the worktree param).
     agent.worktreePath = undefined;
     agent.branchName = undefined;
+    agent.worktreeTaken = undefined;
     // BUG 4: any live PTY still has the old repo as cwd.
     killStalePty(agent);
     agent.status = 'idle';
@@ -236,7 +265,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     agent.character = params.character;
   }
   // The endpoint session (its token, its model, whether it is traced) is minted with the terminal
-  // (core/agent-pty.ts): a new endpoint, model or trace switch needs a new terminal, as a new provider does.
+  // (core/agent-pty.ts): a new endpoint or model needs a new terminal, as a new provider does.
   if (endpointTerminalChanges(agent, params) && agent.ptyId) {
     const stale = ptyProcesses.get(agent.ptyId);
     if (stale) {
@@ -296,15 +325,19 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     }
     agent.cliPath = newCliPath;
   }
-  if (worktree) {
-    agent.worktreePath = worktree.worktreePath;
-    agent.branchName = worktree.branchName;
-    // BUG 4: the running PTY (if any) was spawned with cwd=projectPath.
-    // It must be killed so the next agent:start respawns in the new
-    // worktree directory. Otherwise writes leak into the main workspace.
+  if (worktree || removingWorktree) {
+    agent.worktreePath = worktree?.worktreePath;
+    agent.branchName = worktree?.branchName;
+    // A folder it took is never removed with it (core/agent-remove.ts); one Tars made is, as always.
+    agent.worktreeTaken = worktree?.outcome === 'existing' ? true : undefined;
+    // BUG 4: the terminal (a bare shell: a CLI at work was refused above) was spawned in the old folder. It is ended
+    // so that the next start spawns in the new one; otherwise writes leak into the old folder.
     killStalePty(agent);
-    agent.status = 'idle';
+    if (agent.status !== 'stopped') agent.status = 'idle';
     agent.currentTask = undefined;
+    // A new folder, a new conversation, whatever the CLI: a conversation stays with the folder it was had in, and
+    // codex would resume its last one in the new folder.
+    newConversationOnNextStart(agent.id);
   }
 
   // Last, once the project is settled: an orchestrator, whether the toggle
@@ -331,7 +364,10 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   for (const other of demoted) restartForSettings(other.id, ['orchestrator']);
 
   const changed = FIELDS.filter((field, i) => JSON.stringify(agent[field]) !== before[i]);
-  return { success: true, agent, changed, changedAtLaunch, ...(restart ? { restart } : {}) };
+  return {
+    success: true, agent, changed, changedAtLaunch, ...(restart ? { restart } : {}),
+    ...(worktree ? { worktree } : removingWorktree ? { worktree: { outcome: 'removed' as const } } : {}),
+  };
 }
 
 /**
@@ -356,11 +392,13 @@ function modelAfterMove(agent: AgentStatus, provider: AgentProvider, endpointId:
   return provider === 'antigravity' && agyModelRefusal(model) ? null : model;
 }
 
-/** Whether this update changes what an endpoint session was minted with: the endpoint, or its model or traces while on one. */
+/**
+ * Whether this update changes what an endpoint session was minted with: the endpoint, or its model while on one. An
+ * agent's own `traces` decides nothing since the two switches (trace-gate.ts, 18/12), so it ends no terminal.
+ */
 function endpointTerminalChanges(agent: AgentStatus, params: AgentUpdate): boolean {
   const after = params.endpointId === undefined ? agent.endpointId : params.endpointId ?? undefined;
   if (after !== agent.endpointId) return true;
   if (!after) return false;
-  return (params.model !== undefined && (params.model ?? undefined) !== agent.model)
-    || (params.traces !== undefined && params.traces !== (agent.traces === true));
+  return params.model !== undefined && (params.model ?? undefined) !== agent.model;
 }

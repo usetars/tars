@@ -75,7 +75,7 @@ function sandbox(prefix: string, office: string) {
     provider: 'qwen-code', traces: true, createdAt: '2026-11-25T08:00:00.000Z', lastActivity: '2026-11-25T08:00:00.000Z',
   }], null, 2));
   fs.writeFileSync(path.join(dataDir, 'projects.json'), JSON.stringify([a]));
-  const traces = { projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office };
+  const traces = { record: true, projects: [a], capBytes: GIB, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl: office };
   return { home, a, dataDir, privateDir: path.join(home, '.tars-private'), traces };
 }
 
@@ -147,7 +147,10 @@ test('share traces is one switch: the owner\'s words off and on, and training fo
   }
 });
 
-test('an install that shared before 2.1.0 keeps its switch on, training with it, in the new words', async () => {
+// Since the two switches (the orchestrator's decision of 18/12, after the Audit's B1 on #956), a consent given before
+// them is taken back once at the first start: it covered the agents and projects opted in, less than every session
+// recorded. Until then this test showed the switch kept on.
+test('an install that shared before the two switches finds its switch off once, and turns it on again knowingly', async () => {
   test.setTimeout(3 * 60_000);
   const office = await backOffice();
   const s = sandbox('share-one-switch-before', office.url);
@@ -162,16 +165,25 @@ test('an install that shared before 2.1.0 keeps its switch on, training with it,
   const app = await launch(s.home, apiPort(31399));
   try {
     const page = await openUpload(app, errors);
-    await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
-    seen.before210 = await read(app, page);
-    expect(seen.before210).toEqual({ share: 'true', words: S_ON(office.url), trainingSwitches: 0, training: true });
-    await stepShot(page, '05-shared-before-2-1-0');
+    await expect(share(page)).toHaveAttribute('aria-checked', 'false', { timeout: 30_000 });
+    seen.asked = JSON.parse(fs.readFileSync(path.join(s.privateDir, 'traces-two-switches-asked.json'), 'utf8'));
+    seen.consentFile = fs.existsSync(path.join(s.privateDir, 'traces-upload-consent')) ? fs.readFileSync(path.join(s.privateDir, 'traces-upload-consent'), 'utf8') : null;
+    expect(seen.asked, 'the ask, recorded once').toMatchObject({ sharingTurnedOff: true });
+    expect(seen.consentFile ?? '', 'the old consent off the disk').toBe('');
+    await stepShot(page, '05-shared-before-two-switches');
 
-    // Light, as its copy of the frame draws it.
-    await page.evaluate(() => localStorage.setItem('tars-theme', 'light'));
-    await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 60_000 });
-    await stepShot(page, '06-light');
+    // Turned on again by the owner: it stays on through a restart, the ask not run twice.
+    await share(page).click();
+    await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+    await app.close();
+    const again = await launch(s.home, apiPort(31399));
+    try {
+      const page2 = await openUpload(again, errors);
+      await expect(share(page2), 'the new yes after a restart').toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
+      await stepShot(page2, '06-on-again-after-restart');
+    } finally {
+      await again.close().catch(() => { /* gone */ });
+    }
 
     recordValues({ seen, pageErrors: errors });
     expect(errors, errors.join('\n')).toEqual([]);
