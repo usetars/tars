@@ -21,6 +21,10 @@ import { useSettingsTarget } from './settings-target';
 type Tone = 'idle' | 'running' | 'waiting' | 'error';
 const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
 const GB = 1024 ** 3;
+/** Share's lines while it is off, word for word as 2.1.0 said them (Traces, Upload): consents stay as they were. */
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
+const SHARE_NO_ADDRESS = 'Off. Set the back-office address first.';
+const SHARE_OWED = 'Off until the back-office confirms the deletion, or you give it up.';
 /** The address as the user reads it: no scheme, no trailing slash. */
 const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/+$/, '');
 
@@ -132,14 +136,12 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
           : { text: `on · on this computer · ${sessions} session${sessions === 1 ? '' : 's'}, ${sizeOf(stats?.bytes ?? 0)}`, tone: 'idle' };
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
-  const shareValue: { text: string; tone: Tone } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
+  const shareValue: { text: string; tone: Tone; sentence?: true } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
     : !upload ? { text: 'reading', tone: 'idle' }
       : status ? { text: `on · ${status.word}`, tone: status.tone }
-        // Why the switch does not answer, said on the line, not in an infobulle alone (the Audit's M2 on #956).
-        : owed ? { text: 'off · a deletion waits for its confirmation', tone: 'waiting' }
-        : !address ? { text: 'off · no address set', tone: 'idle' }
-        : upload.sentSessions > 0 ? { text: `off · ${upload.sentSessions} sent before`, tone: 'idle' }
-          : { text: 'off · nothing sent', tone: 'idle' };
+        : !address ? { text: SHARE_NO_ADDRESS, tone: 'idle', sentence: true }
+        : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
+          : { text: SHARE_OFF, tone: 'idle', sentence: true };
 
   const servers = endpoints?.length ?? 0;
   return (
@@ -154,7 +156,9 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
         label="Share recordings"
         // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
         description={<>
-          <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />
+          {shareValue.sentence
+            ? <span data-share-value="" className={`block text-[11.5px] leading-tight ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
+            : <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
           {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
           {(upload?.trainingNote ?? answerTrainingNote) && (
             <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
