@@ -12,7 +12,7 @@ import { flat } from '@/lib/stop-line';
 /** The owner's switches a decision can name, in the words Settings gives them. */
 export const OWNER_SWITCH_NAMES: Record<string, string> = {
   chromeActsWithoutAsking: 'Claude in Chrome acts without asking',
-  leadsAnswerWorkers: 'Leads answer their workers\' questions',
+  leadsAnswerWorkers: 'Orchestrators answer their workers\' questions',
 };
 
 export interface DecisionLine {
@@ -41,8 +41,8 @@ function shortTime(iso: string, now: Date): string {
   return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`} ${time}`;
 }
 
-/** A lead's name as a row says it; an empty one is "its lead". */
-const leadName = (name: string | undefined) => flat(name) || 'its lead';
+/** A lead's name as a row says it; an empty one is "its orchestrator". */
+const leadName = (name: string | undefined) => flat(name) || 'its orchestrator';
 
 function who(e: PermissionDecisionEntry): string {
   const by = e.by;
@@ -100,7 +100,7 @@ export interface LeadNote {
   /** "Orchestrator answers" while the lead holds it, "taken back" once the person kept it. */
   label: string;
   kept: boolean;
-  /** The lead's name, flattened ("its lead" for none). */
+  /** The lead's name, flattened ("its orchestrator" for none). */
   name: string;
 }
 
