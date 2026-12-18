@@ -35,6 +35,13 @@ import { hasPosixModes } from '../../setup/platform-limits';
  *    gone from it is not told to the plugin at the next round, nor are the names again once the plugin has lost them;
  *    or they are posted at every round when nothing changed, in another case included.
  *
+ * Added on 2026-12-18, before the code (B2 of the Audit of #957: the owner's decision, no Telegram in the Settings, and
+ * the window loses the relay's switch, hermesRelayEnabled):
+ * 12. The relay still waits for a switch nobody can turn on: with a Hermes connection saved, nothing goes, nothing is
+ *    polled, and a new install never reaches the user's Telegram; or, with no connection, the relay is reported as
+ *    switched off rather than as not connected; or a word of the relay sends the user, or an agent, to a setting of
+ *    the Settings (installing the tars-relay plugin on Hermes is the consent, outside the app).
+ *
  * A real HTTP stand-in for the plugin's routes (fixtures/fake-tars-relay.ts), the real connection file under a
  * throwaway HOME, the real channel module, loaded again to play a restart.
  */
@@ -42,7 +49,6 @@ import { hasPosixModes } from '../../setup/platform-limits';
 type Relay = typeof import('../../../electron/services/hermes-relay');
 let relay: Relay;
 let fake: FakeRelay;
-let on = true;
 const T0 = Date.UTC(2026, 9, 1, 8, 0, 0);
 const PROJECT = '/Users/someone/projects/tars';
 
@@ -51,11 +57,13 @@ async function load(): Promise<Relay> {
   const config = await import('../../../electron/services/hermes-config');
   config.writeHermesConnection({ mode: 'local', localPort: fake.port, authMode: 'token', token: fake.token });
   relay = await import('../../../electron/services/hermes-relay');
-  relay.startHermesRelay({ enabled: () => on, pollMs: 0 });
+  relay.startHermesRelay({ pollMs: 0 });
   return relay;
 }
 
 const privateFile = (name: string) => path.join(os.homedir(), '.tars-private', name);
+/** No Hermes connection saved: the relay has nowhere to go. */
+const disconnect = () => fs.rmSync(privateFile('hermes-connection.json'), { force: true });
 
 beforeAll(async () => {
   fake = await startFakeRelay();
@@ -75,7 +83,6 @@ beforeEach(async () => {
   fake.acks.length = 0;
   fake.calls.length = 0;
   fake.ignoreAcks = false;
-  on = true;
   await load();
 });
 
@@ -105,15 +112,39 @@ describe('a send', () => {
     expect(fs.existsSync(path.join(os.homedir(), '.tars', 'relay-sent.json'))).toBe(false);
   });
 
-  it('3. with the relay off, nothing is sent, polled or acked, and the caller is told why', async () => {
-    on = false;
+  it('3, 12. with no Hermes connection, nothing is sent, polled or acked, and the caller is told to connect Hermes, no setting named', async () => {
+    disconnect();
     fake.reply({ messageId: '501', ref: 'question:q-1' }, 'Oui');
 
     const result = await relay.relaySend({ text: 'x', kind: 'question', ref: 'question:q-1', projectPath: PROJECT }, T0);
     await relay.relayTick(T0);
 
-    expect(result).toEqual({ state: 'refused', reason: expect.stringMatching(/relay.*off/i) });
+    expect(result).toEqual({ state: 'refused', reason: expect.stringMatching(/connect.*Hermes/i) });
+    expect((result as { reason: string }).reason).not.toMatch(/Settings|turn (it )?on|switch/i);
     expect(fake.calls).toEqual([]);
+  });
+
+  it('12. runs with no switch at all: a Hermes connection is enough, and a send goes', async () => {
+    await relay.relayTick(T0);
+
+    expect(relay.relayEnabled()).toBe(true);
+    expect(relay.relayStatus()).toMatchObject({ enabled: true, state: 'ready' });
+    expect(await relay.relaySend({ text: 'x', kind: 'report', ref: 'report:r-1', projectPath: PROJECT }, T0)).toEqual({ state: 'sent', messageId: '501' });
+  });
+
+  it('12. the connection saved while Tars runs starts it, and removed stops it, with nothing to switch', async () => {
+    disconnect();
+    await relay.relayTick(T0);
+    expect(relay.relayStatus()).toMatchObject({ enabled: false, state: 'no-connection' });
+
+    const config = await import('../../../electron/services/hermes-config');
+    config.writeHermesConnection({ mode: 'local', localPort: fake.port, authMode: 'token', token: fake.token });
+    await relay.relayTick(T0 + 5_000);
+    expect(relay.relayStatus()).toMatchObject({ enabled: true, state: 'ready' });
+
+    disconnect();
+    await relay.relayTick(T0 + 10_000);
+    expect(relay.relayStatus()).toMatchObject({ enabled: false, state: 'no-connection' });
   });
 });
 
@@ -231,18 +262,20 @@ describe('the user\'s replies', () => {
 });
 
 describe('the status', () => {
-  it('7. says which: ready, Hermes down, the plugin missing, not configured on the server, the token refused, off', async () => {
+  it('7, 12. says which: ready, Hermes down, the plugin missing, not configured on the server, the token refused, no connection', async () => {
     const states: Record<string, string> = {};
     for (const mode of ['ok', 'down', 'missing', 'unconfigured', 'unauthorized'] as const) {
       fake.mode = mode;
       await relay.relayTick(T0);
       states[mode] = relay.relayStatus().state;
     }
-    on = false;
+    disconnect();
     await relay.relayTick(T0);
-    states.off = relay.relayStatus().state;
+    states.none = relay.relayStatus().state;
 
-    expect(states).toEqual({ ok: 'ready', down: 'unreachable', missing: 'plugin-missing', unconfigured: 'not-configured', unauthorized: 'unauthorized', off: 'off' });
+    expect(states).toEqual({ ok: 'ready', down: 'unreachable', missing: 'plugin-missing', unconfigured: 'not-configured', unauthorized: 'unauthorized', none: 'no-connection' });
+    expect(relay.relayStatus().lastError).toMatch(/connect.*Hermes/i);
+    expect(relay.relayStatus().lastError).not.toMatch(/Settings/);
   });
 
   it('7. counts what waits for Hermes', async () => {
@@ -321,9 +354,9 @@ describe('the projects "@name" may address', () => {
     expect(posts()).toBe(4);
   });
 
-  it('10. are not registered while the relay is off', async () => {
+  it('10. are not registered while Hermes is not connected', async () => {
     relay.setRelayProjects(() => ['tars']);
-    on = false;
+    disconnect();
 
     await relay.relayTick(T0);
 
@@ -332,7 +365,7 @@ describe('the projects "@name" may address', () => {
 });
 
 describe('the event reports', () => {
-  it('9. go through the relay while it is on, as reports under their project, and stop when it is off', async () => {
+  it('9. go through the relay while Hermes is connected, as reports under their project, and stop when it is not', async () => {
     const reports = await import('../../../electron/services/event-reports');
     await relay.relayTick(T0);
     expect(reports.reportsOn()).toBe(true);
@@ -342,7 +375,7 @@ describe('the event reports', () => {
     const list = JSON.parse(fs.readFileSync(privateFile('relay-sent.json'), 'utf-8'));
     expect(list[0]).toMatchObject({ kind: 'report', projectPath: PROJECT });
 
-    on = false;
+    disconnect();
     await relay.relayTick(T0 + 5_000);
     expect(reports.reportsOn()).toBe(false);
   });

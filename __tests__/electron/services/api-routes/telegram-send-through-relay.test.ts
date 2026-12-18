@@ -23,6 +23,13 @@ import { startFakeRelay, type FakeRelay } from '../../../fixtures/fake-tars-rela
  * 7. With the relay off, a send goes out some other way (Tars's own bot, a fallback), or fails without saying that
  *    Telegram goes through Hermes and where to turn it on.
  * 8. A photo, a video or a document still has a route: the relay carries text, and nothing else sends a file.
+ *
+ * Added on 2026-12-18, before the code (B2 of the Audit of #957: the window no longer has the relay's switch,
+ * hermesRelayEnabled, the owner's decision of no Telegram in the Settings):
+ * 9. With a Hermes connection saved and hermesRelayEnabled false in the settings (every install that never turned it
+ *    on, now that nothing can), the send is refused: the relay must follow the connection, never the setting.
+ * 10. With no Hermes connection, the send goes out some other way, or its refusal sends the orchestrator to a setting
+ *    of the Settings, which no longer exists, rather than telling it, in plain words, to connect Hermes.
  */
 
 vi.mock('electron', () => ({
@@ -39,7 +46,8 @@ let relay: typeof import('../../../../electron/services/hermes-relay');
 let agents: Map<string, AgentStatus>;
 const TARS = '/Users/someone/projects/tars';
 const settings = { hermesRelayEnabled: true } as AppSettings;
-const relayOff = { hermesRelayEnabled: false } as AppSettings;
+/** What every install that never turned the old switch on still holds. */
+const switchOff = { hermesRelayEnabled: false } as AppSettings;
 let botSends = 0;
 
 function routeApp(): RouteApp {
@@ -103,7 +111,7 @@ beforeEach(async () => {
   const config = await import('../../../../electron/services/hermes-config');
   config.writeHermesConnection({ mode: 'local', localPort: fake.port, authMode: 'token', token: fake.token });
   relay = await import('../../../../electron/services/hermes-relay');
-  relay.startHermesRelay({ enabled: () => true, pollMs: 0 });
+  relay.startHermesRelay({ pollMs: 0 });
 });
 
 describe('send_telegram with the relay on', () => {
@@ -144,11 +152,29 @@ describe('send_telegram with the relay on', () => {
   });
 });
 
-describe('send_telegram with the relay off (2.0.5: no bot, no fallback)', () => {
-  it('7. goes nowhere, and says that Telegram goes through Hermes and where to turn it on', async () => {
-    const answer = (await post('/api/telegram/send', { message: 'hi', chat_id: '42' }, 'orch', relayOff))!;
-    expect(answer.status).toBe(409);
-    expect(answer.body).toEqual({ error: 'telegram_through_hermes', reason: 'Telegram goes through Hermes: turn on Telegram through Hermes in Settings, Hermes, Connection.' });
+describe('send_telegram with no switch (2026-12-18)', () => {
+  it('9. goes through the relay with Hermes connected, whatever the old switch says in the settings', async () => {
+    const answer = (await post('/api/telegram/send', { message: 'Done: #957 merged.' }, 'orch', switchOff))!;
+
+    expect(answer.status ?? 200).toBe(200);
+    expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', project: 'tars', text: expect.stringContaining('Done: #957 merged.') })]);
+    expect(botSends).toBe(0);
+  });
+});
+
+describe('send_telegram with no Hermes connection (2.0.5: no bot, no fallback)', () => {
+  it('7, 10. goes nowhere, and says that Telegram goes through Hermes and to connect it, naming no setting', async () => {
+    fs.rmSync(path.join(os.homedir(), '.tars-private', 'hermes-connection.json'), { force: true });
+
+    for (const over of [settings, switchOff]) {
+      const answer = (await post('/api/telegram/send', { message: 'hi', chat_id: '42' }, 'orch', over))!;
+      expect(answer.status).toBe(409);
+      expect(answer.body).toMatchObject({ error: 'telegram_through_hermes' });
+      const reason = String((answer.body as { reason?: unknown }).reason);
+      expect(reason).toMatch(/Telegram goes through Hermes/);
+      expect(reason).toMatch(/connect/i);
+      expect(reason).not.toMatch(/Settings|turn (it )?on|switch/i);
+    }
     expect(fake.sends).toEqual([]);
     expect(botSends).toBe(0);
   });
