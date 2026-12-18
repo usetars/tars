@@ -50,7 +50,8 @@ test('the hidden trace settings go back to their defaults once, at the first sta
   const errors: string[] = [];
   let app: ElectronApplication | undefined;
   const start = async (n: number) => {
-    const a = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
+    // The reset left to run: the fixture marks it done in every other sandbox.
+    const a = await launchSandboxed(electron, home, { hiddenSettingsReset: true, env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
     const log = test.info().outputPath(`app-${n}.log`);
     a.process().stdout?.on('data', (d) => fs.appendFileSync(log, d));
     a.process().stderr?.on('data', (d) => fs.appendFileSync(log, d));
