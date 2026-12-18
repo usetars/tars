@@ -15,7 +15,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * How it can fail, written before the window's field (26/11):
  * 1. The endpoint's editor has no extra headers: no way to add one, or one added is not saved, or saved but not sent:
  *    the stand-in's next request (the row's check) does not carry it.
- * 2. The field does not say never to put a credential there.
+ * 2. The field does not say never to put a credential there. (Since chapter c2's series 2, #961 and #974, a label a row
+ *    and nothing under it: the line went, and what stays is main refusing a credential's name, 3.)
  * 3. A name main refuses (Authorization) is saved, or refused without main's sentence under the field, or the
  *    editor closes as if saved.
  * 4. An agent's change over the API does not show as waiting: the row reads approved, no notice shows the approved
@@ -111,8 +112,6 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     const added = await view();
     const sentRoute = await checkedWith('X-Route');
     keep({ warning, added, addedRow: await row.innerText(), sentRoute });
-    // Chapter c2's one short line (#961): every agent can read them, so never a key.
-    expect.soft(warning, 'the field says never to put a credential there').toMatch(/Every agent can read them: never a key here\./);
     expect.soft(added, 'the header saved, approved').toMatchObject({ approved: true, extraHeaders: { 'X-Route': 'blue-pool' } });
     expect.soft(sentRoute, 'the next request carries it').toContain('blue-pool');
 

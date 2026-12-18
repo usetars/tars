@@ -118,12 +118,11 @@ test('claude accounts: the section, the sign-in terminal, and an agent pinned fr
     listenForErrors(page, errors);
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
 
-    // On the AI providers page, after the providers; off, with its three lines.
+    // On Claude Code's page in AI providers; off. Its two sentences went by the owner's decision of 18 December (B: a
+    // label a row and nothing under it), as claude-accounts-section.test.tsx's case 2 did.
     await openSettingsBlock(page, 'claude-accounts');
     const toggle = page.getByRole('switch', { name: 'Use several Claude subscriptions' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
-    await expect(page.getByText('Each account signs in through Claude Code itself, in a terminal Tars opens. Tars never sees the sign-in.')).toBeVisible();
-    await expect(page.getByText("Each account must be your own, and its limits are Anthropic's.")).toBeVisible();
     await expect(page.locator('[data-account-row]')).toHaveCount(0);
     await stepShot(page, '01-off');
 

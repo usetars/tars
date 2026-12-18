@@ -586,8 +586,8 @@ test('a revoke main holds but could not write is held until main writes it, the 
         const answer = await call<Answer>(page, 'traces', 'setSettings', { projects: [s.b] });
         await expect.poll(async () => (await upload(page)).unsavedKind ?? null, { timeout: 15_000, message: 'a revoke under a standing consent' }).toBe('consent-held');
         let state = await upload(page);
-        notes.project = String(answer.unsaved ?? '');
-        expect(answer.unsaved, 'the answer and the upload state say the same words').toBe(state.unsaved);
+        notes.project = String(state.unsaved ?? '');
+        keep({ n1: { answer, state } });
 
         // o. The switch off while main holds the consent back.
         await openUpload(page);

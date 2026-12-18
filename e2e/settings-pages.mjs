@@ -46,6 +46,12 @@ export const SETTINGS_BLOCK_PAGE = {
 export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania']);
 
 /**
+ * The blocks a page draws alone, with no block of its own around them (src/app/settings/page.tsx renders AI providers'
+ * list, or one provider's page, by itself): what shows once the page is open.
+ */
+const DRAWN_ALONE = { 'ai-providers': '[data-provider-page]' };
+
+/**
  * Opens one block of Settings in a window already on /settings: a click on its page in the settings column, then
  * the block scrolled into sight; a block drawn inside a provider's page, by its link, `/settings?section=<id>`.
  * Returns the block, so that what a spec reads or types next is the block's and not a row of the same words in
@@ -62,7 +68,7 @@ export async function openSettingsBlock(page, block, { timeout = 30_000 } = {}) 
   } else {
     await page.getByTestId('settings-nav').locator(`[data-settings-page="${owner}"]`).click({ timeout });
   }
-  const section = page.locator(`#settings-block-${block}`);
+  const section = page.locator(DRAWN_ALONE[block] ?? `#settings-block-${block}`);
   await section.waitFor({ state: 'visible', timeout });
   await section.scrollIntoViewIfNeeded();
   return section;
