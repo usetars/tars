@@ -88549,17 +88549,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 24,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "nt6n3",
-                      "name": "s",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -88836,7 +88825,7 @@
                           "name": "c1",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 104,
+                          "width": "fill_container",
                           "content": "role",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88849,7 +88838,7 @@
                           "name": "c2",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 108,
+                          "width": "fill_container",
                           "content": "provider",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88862,7 +88851,7 @@
                           "name": "c3",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 116,
+                          "width": "fill_container",
                           "content": "model",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -88875,19 +88864,8 @@
                           "name": "c4",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 84,
+                          "width": "fill_container",
                           "content": "effort",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 9.5,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "Z9MSG",
-                          "name": "c5",
-                          "fill": "$text-muted",
-                          "content": "branch",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 9.5,
@@ -88935,7 +88913,7 @@
                               "type": "frame",
                               "id": "lCSoT",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89136,7 +89114,7 @@
                               "type": "frame",
                               "id": "NlX4Y",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89177,7 +89155,7 @@
                               "type": "frame",
                               "id": "c1uPK",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89218,7 +89196,7 @@
                               "type": "frame",
                               "id": "fd6T5",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89251,34 +89229,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "KDqNE",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "limol",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "main  (no worktree)",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -89315,7 +89265,7 @@
                               "type": "frame",
                               "id": "S0E07",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89516,7 +89466,7 @@
                               "type": "frame",
                               "id": "Gxs7k",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89557,7 +89507,7 @@
                               "type": "frame",
                               "id": "PHW6y",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89598,7 +89548,7 @@
                               "type": "frame",
                               "id": "No0i9",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89631,34 +89581,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "AKtSY",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "CIKEj",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/frontend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -89695,7 +89617,7 @@
                               "type": "frame",
                               "id": "QtwqH",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -89896,7 +89818,7 @@
                               "type": "frame",
                               "id": "X80VJ",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89937,7 +89859,7 @@
                               "type": "frame",
                               "id": "nD9Vr",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -89978,7 +89900,7 @@
                               "type": "frame",
                               "id": "tu2FA",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90011,34 +89933,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "V0WKm",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "S92LHy",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/backend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -90075,7 +89969,7 @@
                               "type": "frame",
                               "id": "s51t9",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -90276,7 +90170,7 @@
                               "type": "frame",
                               "id": "X6bx4",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90317,7 +90211,7 @@
                               "type": "frame",
                               "id": "NjPZ6",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90358,7 +90252,7 @@
                               "type": "frame",
                               "id": "siAad",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90391,34 +90285,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "coxwC",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "ff9hI",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/qa",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -90455,7 +90321,7 @@
                               "type": "frame",
                               "id": "UpcDu",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -90656,7 +90522,7 @@
                               "type": "frame",
                               "id": "Ip8u0",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90697,7 +90563,7 @@
                               "type": "frame",
                               "id": "H0TmRB",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90738,7 +90604,7 @@
                               "type": "frame",
                               "id": "U46Azh",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -90774,34 +90640,6 @@
                                   "fontWeight": "normal"
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "rLSWO",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "E5PISY",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/audit",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                }
-                              ]
                             }
                           ]
                         },
@@ -90834,7 +90672,7 @@
                               "type": "frame",
                               "id": "gdzmE",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -91036,7 +90874,7 @@
                               "type": "frame",
                               "id": "o6dAZS",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91077,7 +90915,7 @@
                               "type": "frame",
                               "id": "QeS5o",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91118,7 +90956,7 @@
                               "type": "frame",
                               "id": "fFjVA",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -91151,34 +90989,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "GoLUV",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "u2ijo",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/database",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -329820,17 +329630,6 @@
                       "fontFamily": "$font-display",
                       "fontSize": 24,
                       "fontWeight": "normal"
-                    },
-                    {
-                      "type": "text",
-                      "id": "YrA56",
-                      "name": "s",
-                      "fill": "$text-secondary",
-                      "content": "Several agents on one project, working in git worktrees.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 12.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -330136,7 +329935,7 @@
                           "name": "c1",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 104,
+                          "width": "fill_container",
                           "content": "role",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330149,7 +329948,7 @@
                           "name": "c2",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 108,
+                          "width": "fill_container",
                           "content": "provider",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330162,7 +329961,7 @@
                           "name": "c3",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 116,
+                          "width": "fill_container",
                           "content": "model",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
@@ -330175,19 +329974,8 @@
                           "name": "c4",
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
-                          "width": 84,
+                          "width": "fill_container",
                           "content": "effort",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-mono",
-                          "fontSize": 9.5,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "hGTte",
-                          "name": "c5",
-                          "fill": "$text-muted",
-                          "content": "branch",
                           "lineHeight": 1.4,
                           "fontFamily": "$font-mono",
                           "fontSize": 9.5,
@@ -330235,7 +330023,7 @@
                               "type": "frame",
                               "id": "ug04N",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -330436,7 +330224,7 @@
                               "type": "frame",
                               "id": "QOWd2",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330477,7 +330265,7 @@
                               "type": "frame",
                               "id": "zpTAq",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330518,7 +330306,7 @@
                               "type": "frame",
                               "id": "NVvTV",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330551,34 +330339,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "u676v2",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "V98JEY",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "main  (no worktree)",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -330615,7 +330375,7 @@
                               "type": "frame",
                               "id": "snGQK",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -330816,7 +330576,7 @@
                               "type": "frame",
                               "id": "V1QCoN",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330857,7 +330617,7 @@
                               "type": "frame",
                               "id": "LfumL",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330898,7 +330658,7 @@
                               "type": "frame",
                               "id": "z4JI9w",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -330931,34 +330691,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "eeSpU",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "JS8py",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/frontend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -330995,7 +330727,7 @@
                               "type": "frame",
                               "id": "rI2tv",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331196,7 +330928,7 @@
                               "type": "frame",
                               "id": "E4mHJe",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331237,7 +330969,7 @@
                               "type": "frame",
                               "id": "C3zDE",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331278,7 +331010,7 @@
                               "type": "frame",
                               "id": "Z1Z5S",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331311,34 +331043,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "Ij8oR",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "S9dyS",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/backend",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -331375,7 +331079,7 @@
                               "type": "frame",
                               "id": "zEM3T",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331576,7 +331280,7 @@
                               "type": "frame",
                               "id": "d2M8RU",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331617,7 +331321,7 @@
                               "type": "frame",
                               "id": "TSi4H",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331658,7 +331362,7 @@
                               "type": "frame",
                               "id": "fJRlV",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331691,34 +331395,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "g2PT3g",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "GTX8J",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/qa",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
@@ -331755,7 +331431,7 @@
                               "type": "frame",
                               "id": "n4c0Ig",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -331956,7 +331632,7 @@
                               "type": "frame",
                               "id": "oJQJf",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -331997,7 +331673,7 @@
                               "type": "frame",
                               "id": "PMUaN",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332038,7 +331714,7 @@
                               "type": "frame",
                               "id": "E4BIJ7",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332074,34 +331750,6 @@
                                   "fontWeight": "normal"
                                 }
                               ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "V5jN1g",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "qaNAJ",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/audit",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
-                                  "fontWeight": "normal"
-                                }
-                              ]
                             }
                           ]
                         },
@@ -332134,7 +331782,7 @@
                               "type": "frame",
                               "id": "xbdND",
                               "name": "role",
-                              "width": 104,
+                              "width": "fill_container",
                               "gap": 8,
                               "alignItems": "center",
                               "children": [
@@ -332336,7 +331984,7 @@
                               "type": "frame",
                               "id": "CFx0l",
                               "name": "p",
-                              "width": 108,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332377,7 +332025,7 @@
                               "type": "frame",
                               "id": "WAyei",
                               "name": "p",
-                              "width": 116,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332418,7 +332066,7 @@
                               "type": "frame",
                               "id": "lnvbf",
                               "name": "p",
-                              "width": 84,
+                              "width": "fill_container",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -332451,34 +332099,6 @@
                                   "lineHeight": 1.4,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 9,
-                                  "fontWeight": "normal"
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "jWHLy",
-                              "name": "br",
-                              "width": "fill_container",
-                              "height": 26,
-                              "fill": "$bg",
-                              "stroke": "$border",
-                              "strokeWidth": 1,
-                              "padding": [
-                                0,
-                                8
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "text",
-                                  "id": "U2dOI",
-                                  "name": "v",
-                                  "fill": "$text-muted",
-                                  "content": "feat/database",
-                                  "lineHeight": 1.4,
-                                  "fontFamily": "$font-mono",
-                                  "fontSize": 10.5,
                                   "fontWeight": "normal"
                                 }
                               ]
