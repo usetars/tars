@@ -291,7 +291,7 @@ Error reports).
 `[error-reports] error reports on, tars@<version>` once, at start or when the switch is turned on, and
 `[error-reports] sent a <kind> report: HTTP <status>` for each report (`error`, `handled`, `agent-tool`,
 `abrupt-end`, `diagnostic`; HTTP 0 when no answer came). The last answer is kept in
-`~/.tars/error-reports.json` (`last`), which Settings, Preferences says beside the switch (`errorReports:last`). On and no `sent`
+`~/.tars/error-reports.json` (`last`). On and no `sent`
 line: nothing reportable happened, or the day's budget is spent (`sent` in that file: 20 in 24 hours, the
 agents' tool errors 10 of them, the same error once). A `[uncaught]` line is an uncaught exception in
 main, which Tars runs past and never shows Electron's error box for. If Tars quits at launch, run it from
@@ -1123,7 +1123,7 @@ for claude.
 | `claude failed ...: Error: Failed to install native update; ... ECONNREFUSED ...` | no network. Retried at the next pass |
 | `claude failed ...: Another Claude process ...` | a `claude update` of yours was running. Retried at the next pass |
 | `claude unchanged ...: Updates are disabled by your administrator...` | `DISABLE_UPDATES` in a managed settings file. Tars cannot see it beforehand; claude refuses and says so |
-| `claude skipped: ... is one fixed version` | Settings > CLI paths points at `~/.local/share/claude/versions/<v>`: point it at `~/.local/bin/claude` |
+| `claude skipped: ... is one fixed version` | Settings, AI providers, Claude Code, Program location points at `~/.local/share/claude/versions/<v>`: point it at `~/.local/bin/claude` |
 | `amp deferred ...: waiting for the process running it to end (pid N)` | an `amp` is running, in Tars or elsewhere. Updated at the first pass after it ends |
 | `... skipped ...: is outside <home>` | the install belongs to another home. Normal in a sandbox (`scripts/sandbox.sh`), whose `HOME` is `~/Tars-sandbox` |
 
@@ -1385,7 +1385,7 @@ curl -s -H "Authorization: Bearer $TOKEN" $API/api/memory/status | jq
 | GET | `/api/local-file` |
 | POST | `/api/kanban/generate` |
 | POST/GET | `/api/bus/post` · `/api/bus/read` (what `room_post` and `room_read` call; authenticated, and the caller is the agent its token names; a call on the shared token has no agent behind it and is refused `403`, before any room is looked at) |
-| POST | `/api/telegram/send` (through the Hermes relay only, from a project's orchestrator or a chat's runner, text only; `409 telegram_through_hermes` with the relay off; `send-photo`, `send-video` and `send-document` went with the bot in 2.0.5) · `/api/slack/send` · `/api/discord/send` (only to the channel Settings > Discord detected, or one an allowed member wrote from) |
+| POST | `/api/telegram/send` (through the Hermes relay only, from a project's orchestrator or a chat's runner, text only; `409 telegram_through_hermes` with no Hermes connection; `send-photo`, `send-video` and `send-document` went with the bot in 2.0.5) · `/api/slack/send` · `/api/discord/send` (only to the channel Settings > Discord detected, or one an allowed member wrote from) |
 | GET | `/api/chats/list` (`chat_list`: with `chatsReadEachOther` on, the other chats of the caller's project; `403 chats_read_off` off, `403 not_a_chat` for an agent that runs no chat) |
 | POST | `/api/webhooks/hermes` · `/api/webhooks/hermes/<gateway id>` |
 
@@ -1505,11 +1505,9 @@ the agents rather than raising the ceiling.
   row that went (`terminalShell`) is cleared, so terminals get the detected shell again. Recording, the cap, the retention and
   the sessions stay. Recorded in `~/.tars-private/hidden-settings-reset.json`; until every write holds, the
   next start does it again.
-- The list of CLI and model pairs, in Advanced, ships empty, which lets every pair through. Add pairs, or import a JSON
-  file of `{ harness, models }`, to record only those.
+- The list of CLI and model pairs ships empty, which lets every pair through; the window no longer shows it.
 - Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
-  request on the model asked for and the model that served it. The switch is in Settings, with the warning about their
-  terms.
+  request on the model asked for and the model that served it. The window no longer shows that switch.
 - An endpoint has no trace setting of its own: your approval of its address turns its traces on (the owner's ruling
   of 01/12), and the recording switch decides whether its sessions are recorded. Once, at the first start
   with this rule, a Tars sharing while an approved endpoint still held an older "traces off" turns sharing off, as the
@@ -1519,7 +1517,7 @@ the agents rather than raising the ceiling.
 - Your approval of each endpoint is kept in `~/.tars-private/endpoint-approvals.json`, and the settings file alone
   approves nothing: an endpoint shown "waiting for your approval" after a start was approved only in
   `~/.tars/app-settings.json` (by an older test build, or by an edit of that file). Look at its address and headers
-  in Settings, Inference endpoints, and approve it again if they are yours. Removing that file makes every endpoint
+  in Settings, AI providers, Custom (OpenAI-compatible), and approve it again if they are yours. Removing that file makes every endpoint
   wait for your approval again; the log says which ones at the start (`[endpoints] approved in the settings file,
   held by no approval of the owner's`).
 - Session headers (`X-Session-Id`, `X-Agent-Id`) follow the one share switch: they go while sharing is on, to every
@@ -1550,7 +1548,7 @@ the agents rather than raising the ceiling.
 - "Delete everything sent" calls the back-office's `DELETE /v1/installs/me`, then forgets the install. While the
   back-office is still deleting (`503`), or out of reach, the window says the deletion is running, and Tars asks again
   by itself at the time the back-office gives, a restart included, until it is done; nothing is sent meanwhile.
-- A session the back-office refuses (`422`) is named on Traces, Upload with its reason; the others go. It is asked
+- A session the back-office refuses (`422`) is named nowhere in the window; the others go. It is asked
   again once it changes, or once Tars is updated.
 - A session sent and then deleted here, by you or by retention, is deleted there too at the next pass
   (`DELETE /v1/sessions/<id>`), with sharing off as well; one the size cap removes stays there. A refused delete waits
@@ -2443,7 +2441,7 @@ tool's own input schema (`query`/`q`/`search`/`text`/`question`).
 
 ### Configure
 
-Settings → Workspace → Memory Backends writes into `~/.tars/app-settings.json`, its keys into
+Settings, Memory writes into `~/.tars/app-settings.json`, its keys into
 `~/.tars-private/settings-secrets.json`:
 `memoryGbrainEnabled` / `memoryGbrainMcpUrl` / `memoryGbrainAuthToken`, and
 `memoryHonchoEnabled` / `memoryHonchoMcpUrl` / `memoryHonchoApiKey`.
@@ -2732,13 +2730,13 @@ curl -s -H "X-Hermes-Session-Token: $TOK" http://127.0.0.1:9119/api/plugins/tars
 
 ### The relay (Tars's side)
 
-`services/hermes-relay.ts`, off unless `hermesRelayEnabled` is on (Settings, Hermes, or `app-settings.json`). It needs
-the tars-relay plugin on the Hermes server (`hermes-plugins/tars-relay`, its README says how to install it) and a saved
-Hermes connection. It is the only way to your Telegram since 2.0.5, when Tars's own bot went: off, nothing reaches
-Telegram, `send_telegram` answers `409` with "Telegram goes through Hermes: turn on Telegram through Hermes in
-Settings, Hermes, Connection." and sends nothing, and there is no fallback. On:
+`services/hermes-relay.ts`, on whenever a Hermes connection is saved, with no switch since 2.1.0. It needs
+the tars-relay plugin on the Hermes server (`hermes-plugins/tars-relay`, its README says how to install it), whose
+install is your consent. It is the only way to your Telegram since 2.0.5, when Tars's own bot went: with no connection, nothing reaches
+Telegram, `send_telegram` answers `409` with "Telegram goes through Hermes, and Tars is not connected to Hermes: connect
+it, with the tars-relay plugin installed on Hermes, and send again." and sends nothing, and there is no fallback. On:
 
-- Hermes is the only voice; mcp-telegram is out of every CLI, relay on or off. Turning the relay on erases nothing
+- Hermes is the only voice; mcp-telegram is out of every CLI, relay on or off. The relay erases nothing
   since 2.0.5: there is no bot token left to erase.
 - `ask_user` (a project's orchestrator only), the event reports and `send_telegram` (an orchestrator's) go through
   Hermes, as plain text. Your reply to one of them goes to that project's orchestrator (a question's, to the agent that
@@ -2950,11 +2948,11 @@ and shown as a notification; the folder stays where it was, with what git could 
 `detectCLIPaths()` runs `$SHELL -ilc 'echo $PATH'` (5 s timeout) to pick up `.zshrc`/`.bashrc`
 additions, then probes the common directories above for
 `claude, codex, gemini, grok, qwencode, opencode, pi, gws, gcloud, gh, node, minimax`.
-A path you set by hand in Settings → AI & Providers → CLI Paths wins, provided the file exists.
+A path you set by hand in Settings, AI providers, Program location wins, provided the file exists.
 Results are cached to `~/.tars/cli-paths.json` so MCP servers can read them too.
-Settings → CLI Paths shows this detection as it opens, and Settings → Providers says a CLI is ready
-where it found one and asks that very file its version (`src/hooks/useCliDetection.ts`, since 2.0.4):
-the two pages read the same answer, and `detect now` looks again for both.
+Settings, AI providers shows this detection as it opens, says a CLI is ready
+where it found one and asks that very file its version (`src/hooks/useCliDetection.ts`, since 2.0.4),
+and `Find installed apps` looks again.
 
 ```bash
 jq . ~/.tars/cli-paths.json

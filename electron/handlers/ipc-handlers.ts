@@ -60,7 +60,7 @@ import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
-import { assembleDigest, needsPromptInjection, wrapDigestForPrompt, searchMemory, memoryStatus } from '../services/memory-hub';
+import { promptMemoryBlock, needsPromptInjection, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
 import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
@@ -71,7 +71,8 @@ import { searchLogs, agentTail, fleetSummary } from '../services/log-search';
 import { tasksReport, usageWithTerminalTasks } from '../services/task-watch';
 import type { TaskQuery } from '../services/task-cost';
 import { oneReadingAtATime } from '../core/one-reading-at-a-time';
-import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, spendResume } from '../utils/resume-session';
+import { consumeResumeSessionId, launchResumes, resolveResumeSessionId, resumeAsksAccount, spendResume } from '../utils/resume-session';
+import { NEW_CONVERSATION_LINE, NEW_CONVERSATION_NOTE } from '../utils/claude-session-owner';
 import { registerAgentLauncher, launchAgent, launchBegins, launchAbandoned, sessionStarting, type AgentLauncher } from '../core/agent-launch';
 import { noTerminalAnswer } from '../core/no-terminal';
 import { orchestratorMoved } from '../core/chat-identity';
@@ -792,12 +793,12 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     let memory = '';
     if (needsPromptInjection(cliProvider.configDir)) {
       try {
-        const digest = await assembleDigest({
+        // Bounded (promptMemoryBlock): it goes in the command line.
+        memory = await promptMemoryBlock({
           projectPath: agent.projectPath,
           settings: appSettingsForCommand as never,
           hermes: usableHermesConnection(),
         });
-        memory = wrapDigestForPrompt(digest);
         // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
         if (memory) notePromptInjection(agent.id, 'memory', memory);
       } catch {
@@ -812,7 +813,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // are owed to the first message Tars types into that session instead
     // (oweToFirstMessage, below).
     const preamble = [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
-    const promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
+    let promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
 
     // Which conversation to continue. Without a word from the caller, the usual
     // rule: the last session, once per app run. A restart names the session it
@@ -824,11 +825,23 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // transcript is a new file under a new id.
     const namedResume = options?.resumeSessionId;
     if (namedResume !== undefined) spendResume(agent.id);
-    const resumeSessionId = namedResume === undefined
+    let resumeSessionId = namedResume === undefined
       ? consumeResumeSessionId(agent)
       : namedResume === null
         ? null
         : resolveResumeSessionId({ ...agent, resumableSessionId: namedResume });
+    // A start with a task never resumes a conversation Claude Code would not continue without asking which account to
+    // continue it on, since it drops the task to ask (B2, utils/claude-session-owner.ts): it begins a new one, and says
+    // so to the agent and in its output. Decided against the account of the terminal the line is typed into. A start
+    // with no task (a person at the window, a wake) resumes it: the question is theirs, and Tars types nothing into it.
+    let fresh: AgentStatus['newConversation'];
+    if (resumeSessionId && prompt.trim() && cliProvider.binaryName === 'claude'
+        && resumeAsksAccount(agent, resumeSessionId, (agentPtyEnv(ptyProcess) ?? process.env).CLAUDE_CONFIG_DIR)) {
+      fresh = { why: 'begun-on-another-claude-account', previousSessionId: resumeSessionId, at: new Date().toISOString() };
+      console.log(`[resume] ${agent.name || agent.id}: session ${resumeSessionId} was begun on another Claude account than this launch's, so its task starts a new conversation`);
+      resumeSessionId = null;
+      promptWithMemory = `${NEW_CONVERSATION_NOTE}\n\n${promptWithMemory}`;
+    }
 
     const forkSession = !!resumeSessionId && namedResume !== undefined;
     // A fork writes no transcript before its first turn: until it does, the
@@ -889,6 +902,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // half an hour in front of an idle prompt, and agent-watch will not write
     // to an agent that is `running`, so a note owed to one of them waited on a
     // turn that was not coming.
+    agent.newConversation = fresh;
+    if (fresh) appendAgentOutput(agent, `\r\n${NEW_CONVERSATION_LINE}\r\n`);
     if (prompt.trim()) {
       agent.status = 'running';
       agent.currentTask = prompt.slice(0, 100);

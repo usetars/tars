@@ -62,13 +62,12 @@ vi.mock('../../../../electron/utils/path-builder', () => ({
 
 // A real network/fs-bound async gap: the memory digest genuinely suspends
 // spawnAgentSession with a macrotask (setTimeout), exactly like the real
-// hermes fetch or fs work assembleDigest does, instead of the microtask-only
+// hermes fetch or fs work promptMemoryBlock does, instead of the microtask-only
 // delay a resolved-promise mock would give us (which the single-threaded
 // event loop would drain before ever touching the second request).
 vi.mock('../../../../electron/services/memory-hub', () => ({
   needsPromptInjection: () => true,
-  assembleDigest: () => new Promise(resolve => setTimeout(() => resolve('memory'), 5)),
-  wrapDigestForPrompt: (d: string) => d,
+  promptMemoryBlock: () => new Promise(resolve => setTimeout(() => resolve('memory'), 5)),
 }));
 
 import { registerAgentRoutes, performDispatch } from '../../../../electron/services/api-routes/agent-routes';
