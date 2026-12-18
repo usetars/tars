@@ -16,7 +16,7 @@ import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
-import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, teamDeployFooter, worktreeCount } from './logic';
+import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
 import type { PendingReplace } from './ReplaceOrchestratorDialog';
@@ -25,7 +25,7 @@ import { ipcReason } from '@/lib/ipc-error';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { runsOnEndpoints } from './EndpointFields';
 import type { EndpointChoice } from './EndpointFields';
-import { deployOutcome, gitInitLine, setupLines } from '@/lib/first-run';
+import { deployOutcome, setupLines } from '@/lib/first-run';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 
 const MODE_OPTIONS: SegmentedOption<CreationMode>[] = [
@@ -167,7 +167,6 @@ export default function NewChatModal({
   const [deployTone, setDeployTone] = useState<StatusTone>('error');
   const [deployOffer, setDeployOffer] = useState<'repository' | 'signed-out' | null>(null);
   const [deployed, setDeployed] = useState(false);
-  const [gitLine, setGitLine] = useState<{ tone: StatusTone; text: string } | null>(null);
   const [signingIn, setSigningIn] = useState(false);
 
   // Loading a preset replaces the working roster with a fresh copy of its
@@ -439,19 +438,6 @@ export default function NewChatModal({
     if (open && mode === 'team') onMembers?.(selectedMembers);
   }, [open, mode, selectedMembers, onMembers]);
 
-  // Make it a repository: main's git init and a first commit (PR 584), then the members keep their worktrees.
-  const makeRepository = useCallback(async () => {
-    const gitInit = window.electronAPI?.project?.gitInit;
-    if (!gitInit || !projectPath) return;
-    const answer = await gitInit(projectPath).catch((err: unknown) => ({ success: false as const, error: ipcReason(err, 'git init did not run'), code: 'failed' as const }));
-    setGitLine(gitInitLine(answer));
-    if (answer.success) {
-      setPlainFolder(false);
-      setDeployErrors([]);
-      setDeployOffer(null);
-    }
-  }, [projectPath]);
-
   // The whole team in one call (PR 584's teams.deploy): every member made or none, the orchestrator last and started
   // after its team, each member's role saved by main. The answer says what the window shows (src/lib/first-run.ts).
   const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean }) => {
@@ -462,7 +448,10 @@ export default function NewChatModal({
     setDeployOffer(null);
     let answer: Awaited<ReturnType<typeof deploy>>;
     try {
-      answer = await deploy({ projectPath, members: selectedMembers, brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup });
+      // A folder that is not a git repository: the team is deployed in the folder itself, its members asking for no
+      // worktree, said nowhere (the owner's rule, no git word in the agent form).
+      const members = plainFolder ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers;
+      answer = await deploy({ projectPath, members, brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup });
     } catch (err) {
       setDeploying(false);
       setDeployTone('error');
@@ -483,7 +472,7 @@ export default function NewChatModal({
     setDeployOffer(outcome.offer);
     setDeployTone(answer.success && missed.length ? 'waiting' : outcome.tone);
     setDeployErrors([...missed, ...outcome.lines]);
-  }, [projectPath, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
+  }, [projectPath, plainFolder, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
 
   // A team with an orchestrator member, deployed into a project that already
   // has one, takes the role from it. Not when that member is the orchestrator
@@ -551,7 +540,7 @@ export default function NewChatModal({
               </p>
             )
             : mode === 'team'
-              ? <span data-team-footer className="text-xs text-muted-foreground">{teamDeployFooter(worktreeCount(selectedMembers))}</span>
+              ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.
               // Frame: `Overlay · New agent · not created`.
               : saveRefusal
@@ -650,31 +639,6 @@ export default function NewChatModal({
             />
           ) : (
             <>
-            {/* A folder that is not a git repository, while members still ask for worktrees (frame `First run (2.0.7) · states`, its row `plain folder`). */}
-            {plainFolder && worktreeCount(selectedMembers) > 0 && (
-              <div data-plain-folder className="mb-4 flex flex-col gap-2 px-3.5 py-3 border border-border bg-card">
-                <p className="flex items-start gap-2 text-xs text-foreground">
-                  <span className="mt-[5px]"><StatusSquare tone="waiting" /></span>
-                  {`${lastPathPart(projectPath) || projectPath} is not a git repository, so its members cannot each work in a worktree of their own.`}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  {window.electronAPI?.project?.gitInit && (
-                    <Button size="sm" className="font-mono lowercase" disabled={deploying} onClick={() => { void makeRepository(); }}>
-                      make it a repository
-                    </Button>
-                  )}
-                  <Button size="sm" className="font-mono lowercase" onClick={() => setEditedMembers(ms => ms.map(m => ({ ...m, worktreeBranch: undefined })))}>
-                    deploy without worktrees
-                  </Button>
-                </div>
-              </div>
-            )}
-            {gitLine && (
-              <p data-git-init={gitLine.tone} className="mb-4 flex items-start gap-2 text-xs text-foreground">
-                <span className="mt-[5px]"><StatusSquare tone={gitLine.tone} /></span>
-                {gitLine.text}
-              </p>
-            )}
             <TeamPanel
               projects={projects}
               projectPath={projectPath}
