@@ -13,6 +13,9 @@ import { claudeStepState, deployOutcome, gitInitLine, readinessLines } from '../
  * 4. a first commit signed Tars does not say why nor how to set one's own name;
  * 5. a deploy refused for a plain folder, a signed-out Claude or a missing one does not offer its way on;
  * 6. a failed deploy does not name the member and its reason, or hides what it left;
+ * 6b. a failed deploy puts main's reason or what it left on the screen, where it carries git's words ("worktree",
+ *     "not a git repository"): the line is the member's name and "not made", the rest in its tooltip (the owner's
+ *     Q4 = A of 18/12, the form of #974);
  * 7. a success does not say what it skipped or did not start;
  * 8. a missing Claude Code reads as a failed check, or offers a sign in that cannot work;
  * 9. a brief deployed with a team whose orchestrator was already there (skipped) goes to nobody, since main gives it
@@ -86,9 +89,16 @@ describe('what the deploy answers', () => {
     expect(deployOutcome(refused('busy', 'Another deploy of this project is under way.')).lines).toEqual(['Another deploy of this project is under way.']);
   });
 
-  it('a failed deploy names the member, its reason, and what it left (6)', () => {
+  it('a failed deploy names the member on screen, its reason and what it left in the tooltip (6, 6b)', () => {
     const out = deployOutcome({ success: false, error: 'x', code: 'failed', failed: [{ member: 'Builder', reason: 'not a git repository' }], left: ['Planner\'s worktree at .worktrees/planner'] });
-    expect(out).toEqual({ done: false, tone: 'error', offer: null, lines: ['Builder could not be made: not a git repository. Nothing was kept.', 'Left: Planner\'s worktree at .worktrees/planner.'] });
+    expect(out).toEqual({
+      done: false, tone: 'error', offer: null, lines: ['Builder not made'],
+      reason: 'Builder could not be made: not a git repository. Nothing was kept. Left: Planner\'s worktree at .worktrees/planner.',
+    });
+    expect(out.lines.join(' ')).not.toMatch(/worktree|git|could not/);
+    const alone = deployOutcome({ success: false, error: 'x', code: 'failed', failed: [{ member: 'Builder', reason: 'The worktree could not be made: \'main\' is already checked out' }], left: [] });
+    expect(alone.lines).toEqual(['Builder not made']);
+    expect(alone.reason).toBe('Builder could not be made: The worktree could not be made: \'main\' is already checked out. Nothing was kept.');
   });
 
   it('a success says what it skipped or did not start, and nothing more when there is none (7)', () => {
