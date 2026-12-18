@@ -35,6 +35,8 @@ import {
 } from '@/components/Settings';
 import type { SettingsPageId, SettingsSection } from '@/components/Settings';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
+import { SettingsTargetContext } from '@/components/Settings/settings-target';
+import type { SettingsTarget } from '@/components/Settings/settings-target';
 import 'xterm/css/xterm.css';
 
 export default function SettingsPage() {
@@ -51,18 +53,22 @@ function SettingsPageInner() {
   const [activePage, setActivePage] = useState<SettingsPageId>('general');
   // The block a link or a search result named: scrolled to once its page is drawn, then forgotten.
   const [scrollTo, setScrollTo] = useState<SettingsSection | null>(null);
+  // The same block, kept (scrollTo is forgotten once scrolled), for the folds that hold it to open.
+  const [target, setTarget] = useState<SettingsTarget>({ block: null, seq: 0 });
 
   // Deep-link: `?section=` names a page or one of its blocks (every sub-page id of 2.1.0 still lands).
   useEffect(() => {
-    const target = settingsTarget(sectionParam);
-    if (!target || (target.block && !settingsSectionOffered(target.block))) return;
-    setActivePage(target.page);
-    setScrollTo(target.block);
+    const named = settingsTarget(sectionParam);
+    if (!named || (named.block && !settingsSectionOffered(named.block))) return;
+    setActivePage(named.page);
+    setScrollTo(named.block);
+    setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
   }, [sectionParam]);
   const navigate = (page: SettingsPageId, block?: SettingsSection) => {
     setAddingGateway(false);
     setActivePage(page);
     setScrollTo(block ?? null);
+    setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
@@ -95,6 +101,17 @@ function SettingsPageInner() {
     setSavePending(false);
     void handleSave();
   }, [savePending, hasChanges, handleSave]);
+
+  // A block a link or a search named: scrolled to once its page has drawn it (the page's entrance is 150 ms), on
+  // another page or on the one already open, then forgotten.
+  useEffect(() => {
+    if (!scrollTo) return;
+    const timer = setTimeout(() => {
+      document.getElementById(`settings-block-${scrollTo}`)?.scrollIntoView({ block: 'start' });
+      setScrollTo(null);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [scrollTo, activePage]);
 
   const renderBlock = (block: SettingsSection) => {
     switch (block) {
@@ -264,12 +281,8 @@ function SettingsPageInner() {
           transition={{ duration: 0.15 }}
           className="flex-1 min-w-0 min-h-0 overflow-y-auto"
           data-settings-page-body={activePage}
-          onAnimationComplete={() => {
-            if (!scrollTo) return;
-            document.getElementById(`settings-block-${scrollTo}`)?.scrollIntoView({ block: 'start' });
-            setScrollTo(null);
-          }}
         >
+          <SettingsTargetContext.Provider value={target}>
           <div className="flex flex-col gap-5 pb-4">
             {blocks.map(block => (
               <SettingsBlock
@@ -287,6 +300,7 @@ function SettingsPageInner() {
               </SettingsBlock>
             ))}
           </div>
+          </SettingsTargetContext.Provider>
         </motion.div>
       </div>
 

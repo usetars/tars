@@ -10,6 +10,8 @@ export { Toggle } from './Toggle';
 export { SettingsCard } from './SettingsCard';
 export { SettingsRow } from './SettingsRow';
 export { SettingsBlock } from './SettingsBlock';
+export { SettingsTargetContext, useSettingsTarget } from './settings-target';
+export type { SettingsTarget } from './settings-target';
 export { SettingsSidebar } from './SettingsSidebar';
 export { InstallTerminalModal } from './InstallTerminalModal';
 
