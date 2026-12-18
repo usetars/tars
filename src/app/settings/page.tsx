@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSettings } from '@/hooks/useSettings';
@@ -14,8 +14,6 @@ import {
   GeneralAppearance,
   GeneralPrivacy,
   GeneralComputer,
-  GeneralAdvanced,
-  AdvancedFold,
   GitSection,
   NotificationsSection,
   NotificationEvents,
@@ -35,9 +33,12 @@ import {
   HermesSection,
   HermesGatewaysSection,
   CLIPathsSection,
+  SETTINGS_NAV,
   SETTINGS_PAGES,
   settingsTarget,
 } from '@/components/Settings';
+import { SettingsSearchResults, searchSettings, searchTitle } from '@/components/Settings/SettingsSearch';
+import type { SettingsHit } from '@/components/Settings/SettingsSearch';
 import type { SettingsPageId, SettingsSection } from '@/components/Settings';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { SettingsTargetContext } from '@/components/Settings/settings-target';
@@ -69,12 +70,21 @@ function SettingsPageInner() {
     setScrollTo(named.block);
     setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
   }, [sectionParam]);
+  // "Search settings": its results take the page's place while something is typed (Q9 of the owner's answers).
+  const [query, setQuery] = useState('');
+  const hits = useMemo(() => searchSettings(SETTINGS_NAV.map(g => ({
+    ...g,
+    pages: g.pages.map(p => ({ ...p, blocks: p.blocks.filter(b => settingsSectionOffered(b.id)) })),
+  })), query), [query]);
+  const searching = query.trim() !== '';
   const navigate = (page: SettingsPageId, block?: SettingsSection) => {
+    setQuery('');
     setAddingGateway(false);
     setActivePage(page);
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
+  const pick = (hit: SettingsHit) => navigate(hit.page, hit.block);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -83,7 +93,6 @@ function SettingsPageInner() {
   const {
     settings,
     appSettings,
-    info,
     skills,
     loading,
     error,
@@ -130,8 +139,6 @@ function SettingsPageInner() {
         return <GeneralPrivacy appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'system':
         return <GeneralComputer />;
-      case 'general-advanced':
-        return <GeneralAdvanced info={info} appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'notification-events':
         return <NotificationEvents appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
@@ -269,7 +276,7 @@ function SettingsPageInner() {
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
       {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. */}
-      <PageHeader title={page.label} />
+      <PageHeader title={searching ? searchTitle(query, hits.length) : page.label} />
 
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mb-4 shrink-0">
@@ -278,7 +285,13 @@ function SettingsPageInner() {
       )}
 
       <div className="flex-1 flex gap-2.5 overflow-hidden min-h-0">
-        <SettingsSidebar activePage={activePage} onNavigate={navigate} />
+        <SettingsSidebar
+          activePage={activePage}
+          onNavigate={navigate}
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => { if (hits[0]) pick(hits[0]); }}
+        />
 
         {/* The page: its titled blocks, one card each, scrolling together */}
         <motion.div
@@ -290,11 +303,11 @@ function SettingsPageInner() {
           data-settings-page-body={activePage}
         >
           <SettingsTargetContext.Provider value={target}>
+          {searching ? (
+            <SettingsSearchResults hits={hits} onPick={pick} onClear={() => setQuery('')} />
+          ) : (
           <div className="flex flex-col gap-5 pb-4">
-            {blocks.map(block => block.id === 'general-advanced' ? (
-              // General's rare settings, closed until asked for (frame 5.03): a fold, not a titled card.
-              <AdvancedFold key={block.id} id={block.id}>{renderBlock(block.id)}</AdvancedFold>
-            ) : (
+            {blocks.map(block => (
               <SettingsBlock
                 key={block.id}
                 id={block.id}
@@ -310,6 +323,7 @@ function SettingsPageInner() {
               </SettingsBlock>
             ))}
           </div>
+          )}
           </SettingsTargetContext.Provider>
         </motion.div>
       </div>

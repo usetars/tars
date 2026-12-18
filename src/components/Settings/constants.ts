@@ -21,7 +21,7 @@ export interface SettingsNavGroup {
 }
 
 /**
- * Nine pages, all in sight, in four groups (the map of 18 December): nothing folds, and a page's blocks are what
+ * Eight pages, all in sight, in four groups (the map of 18 December): nothing folds, and a page's blocks are what
  * were its sub-pages. Each chapter rewrites its page's blocks; the order here is the order on screen.
  */
 export const SETTINGS_NAV: SettingsNavGroup[] = [
@@ -29,14 +29,14 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     label: null,
     pages: [
       { id: 'general', label: 'General', blocks: [
-        // Chapter 5 (design/settings-1812/c5-general.pen): Preferences, Terminal and System as five blocks and a
-        // closed Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
+        // Chapter 5 (design/settings-1812/c5-general.pen): Preferences, Terminal, System and the two recording switches
+        // as six blocks, no Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
         { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
         { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
-        { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light'] },
+        { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light', 'new interface'] },
+        { id: 'recording', title: 'Session recording', keywords: ['record sessions', 'share recordings', 'delete everything sent', 'traces'] },
         { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
-        { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk'] },
-        { id: 'general-advanced', title: 'Advanced', keywords: ['new interface', 'leftover project copies', 'version details'] },
+        { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk', 'leftover project copies'] },
       ] },
       { id: 'notifications', label: 'Notifications', blocks: [
         { id: 'notifications', title: 'Notifications', keywords: ['show notifications', 'alerts'] },
@@ -57,7 +57,6 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { id: 'permissions', label: 'Permissions', blocks: [
         { id: 'permissions', title: 'Permissions', keywords: ['never ask', 'allow', 'deny'] },
       ] },
-      { id: 'session-recording', label: 'Session recording', blocks: [] },
     ],
   },
   {

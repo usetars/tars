@@ -18,7 +18,7 @@ export { InstallTerminalModal } from './InstallTerminalModal';
 // Icons
 
 // Section Components
-export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer, GeneralAdvanced } from './GeneralSection';
+export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer } from './GeneralSection';
 export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
 export { NotificationsSection, NotificationEvents } from './NotificationsSection';
