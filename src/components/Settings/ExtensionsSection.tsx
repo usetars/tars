@@ -56,7 +56,7 @@ export function ExtensionsSection({
         </div>
       )}
       {tab === 'skills' ? (
-        <SkillsSection skills={skills} />
+        <SkillsSection />
       ) : (
         <McpSection editing={editing} onEditingChange={onEditingChange} onCountChange={onCountChange} />
       )}

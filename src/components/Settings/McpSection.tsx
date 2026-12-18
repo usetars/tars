@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { Info, Plug, Plus, RefreshCw } from 'lucide-react';
+import { Plug, Plus, RefreshCw } from 'lucide-react';
 import { BrandSpinner, Button, DialogShell, Input, PanelCaption, PasswordInput } from '@/components/ui';
 import { ExtensionsBlock, ExtensionsRow } from './ExtensionsBlock';
 
@@ -17,7 +17,7 @@ export type ToolServerEditing = { mode: 'add' } | { mode: 'edit'; name: string }
 
 /**
  * Claude Code's list. The IPC names its provider on every call (electron/handlers/mcp-config-handlers.ts), and the
- * frames write « for Claude Code » beside the list, so a user knows which agents get these servers.
+ * list's block is titled « Claude Code », so a user knows which agents get these servers.
  */
 const MCP_PROVIDER = 'claude';
 
@@ -27,8 +27,6 @@ const MCP_PROVIDER = 'claude';
  */
 const TARS_NAMES = new Set(['claude-mgr-orchestrator', 'claude-mgr-kanban', 'claude-mgr-vault', 'dorothy-socialdata', 'dorothy-x', 'google-workspace', 'tasmania']);
 
-const commandLine = (s: Pick<ToolServer, 'command' | 'args'>) => [s.command, ...s.args].join(' ').trim();
-const keysWord = (n: number) => (n === 0 ? 'no key' : n === 1 ? '1 key' : `${n} keys`);
 
 interface Draft {
   name: string;
@@ -126,22 +124,20 @@ export function McpSection({
     );
   }
 
-  const forClaude = <span className="font-mono text-[11px] text-muted-foreground">for Claude Code</span>;
-
   if (readError) {
     return (
-      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
+      <ExtensionsBlock id="mcp" title="Claude Code">
         <ExtensionsRow
           lead={<span className="w-2 h-2 bg-status-error" />}
           label="Could not read your tool servers"
-          right={<>
-            {/* The label only, the reason in the tooltip (the owner's rule of 18/12: no explaining text). */}
-            <span title={readError} aria-label={readError} className="inline-flex text-muted-foreground"><Info className="w-3.5 h-3.5" /></span>
+          /* The label only, the reason in its tooltip (the owner's rule of 18/12: no explaining text). */
+          labelTitle={readError}
+          right={
             <Button size="sm" onClick={loadServers} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Try again
             </Button>
-          </>}
+          }
         />
       </ExtensionsBlock>
     );
@@ -149,7 +145,7 @@ export function McpSection({
 
   if (loading && servers.length === 0) {
     return (
-      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
+      <ExtensionsBlock id="mcp" title="Claude Code">
         <ExtensionsRow label="Reading your tool servers" right={<BrandSpinner size={26} label="Reading your tool servers" />} />
       </ExtensionsBlock>
     );
@@ -157,7 +153,7 @@ export function McpSection({
 
   if (servers.length === 0) {
     return (
-      <ExtensionsBlock id="mcp" title="Your tool servers" right={forClaude}>
+      <ExtensionsBlock id="mcp" title="Claude Code">
         <div data-tool-servers-empty className="h-[320px] flex flex-col items-center justify-center gap-3">
           <Plug className="w-5 h-5 text-muted-foreground" />
           <p className="text-[13px] text-foreground">No tool servers yet</p>
@@ -167,20 +163,14 @@ export function McpSection({
   }
 
   return (
-    <ExtensionsBlock id="mcp" title="Your tool servers" count={servers.length} right={forClaude}>
+    <ExtensionsBlock id="mcp" title="Claude Code">
       {servers.map(s => (
         <ExtensionsRow
           key={s.name}
           strong
           lead={<Plug className="w-3.5 h-3.5 text-muted-foreground" />}
           label={s.name}
-          value={commandLine(s) || 'no program'}
-          right={
-            <>
-              <span className="font-mono text-[11px] text-text-secondary">{keysWord(Object.keys(s.env).length)}</span>
-              <Button size="sm" onClick={() => onEditingChange({ mode: 'edit', name: s.name })}>Edit</Button>
-            </>
-          }
+          right={<Button size="sm" onClick={() => onEditingChange({ mode: 'edit', name: s.name })}>Edit</Button>}
         />
       ))}
     </ExtensionsBlock>
@@ -280,7 +270,7 @@ function ToolServerForm({
 
       <div className="space-y-2">
         <div className="flex items-center">
-          <PanelCaption>Arguments · {draft.args.length}</PanelCaption>
+          <PanelCaption>Arguments</PanelCaption>
           <Button size="sm" className="ml-auto" onClick={() => set({ args: [...draft.args, ''] })}>
             <Plus className="w-3.5 h-3.5" />
             Add an argument
@@ -302,10 +292,10 @@ function ToolServerForm({
 
       <div className="space-y-2">
         <div className="flex items-center">
-          <PanelCaption>Keys and settings · {draft.env.length}</PanelCaption>
+          <PanelCaption>Keys</PanelCaption>
           <Button size="sm" className="ml-auto" onClick={() => set({ env: [...draft.env, { key: '', value: '' }] })}>
             <Plus className="w-3.5 h-3.5" />
-            Add one
+            Add a key
           </Button>
         </div>
         {/* Keyed by position: the key itself is editable, and the value's shown state must survive a rename. */}
@@ -332,10 +322,8 @@ function ToolServerForm({
       </div>
 
       <div className="flex items-center gap-2 pt-4 border-t border-border">
-        {editing.mode === 'edit' ? (
-          <Button variant="danger" onClick={() => setConfirmRemove(true)} disabled={saving || removing}>Remove this tool server</Button>
-        ) : (
-          <span className="font-mono text-[11px] text-muted-foreground">for Claude Code</span>
+        {editing.mode === 'edit' && (
+          <Button variant="danger" onClick={() => setConfirmRemove(true)} disabled={saving || removing}>Remove</Button>
         )}
         {error && <span data-tool-server-error className="min-w-0 truncate text-[11.5px] text-status-error" title={error}>{error}</span>}
         <div className="ml-auto flex items-center gap-2">
@@ -343,7 +331,7 @@ function ToolServerForm({
           {/* The reason a save waits is the button's tooltip, never a line on the page. */}
           <span title={problem ?? undefined}>
             <Button variant="primary" onClick={handleSave} disabled={!!problem || saving}>
-              {saving ? 'Saving' : editing.mode === 'add' ? 'Add the tool server' : 'Save changes'}
+              {saving ? 'Saving' : editing.mode === 'add' ? 'Add the tool server' : 'Save'}
             </Button>
           </span>
         </div>
@@ -353,7 +341,6 @@ function ToolServerForm({
         <DialogShell
           onClose={() => !removing && setConfirmRemove(false)}
           title={`Remove ${editing.name}?`}
-          subtitle={<span className="font-mono text-[11px]">{commandLine(server ?? draft)} · {keysWord(Object.keys(server?.env ?? {}).length)}</span>}
           footerRight={
             <>
               <Button onClick={() => setConfirmRemove(false)} disabled={removing}>Cancel</Button>
