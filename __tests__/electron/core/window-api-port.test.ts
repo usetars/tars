@@ -24,7 +24,7 @@ import * as os from 'node:os';
 const state = vi.hoisted(() => ({ options: [] as Array<Record<string, unknown>>, exposed: {} as Record<string, unknown> }));
 vi.mock('electron', () => {
   class FakeWindow {
-    webContents = { on: vi.fn(), setWindowOpenHandler: vi.fn(), openDevTools: vi.fn() };
+    webContents = { on: vi.fn(), setWindowOpenHandler: vi.fn(), openDevTools: vi.fn(), session: { setPermissionRequestHandler: vi.fn(), setPermissionCheckHandler: vi.fn() } };
     constructor(options: Record<string, unknown>) { state.options.push(options); }
     loadURL() { return Promise.resolve(); }
     on() { return this; }
