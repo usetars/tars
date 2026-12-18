@@ -125,6 +125,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }) => ipcRenderer.invoke('agent:update', params),
     /** What a save of this worktree value would do for the agent, read only: nothing is written (BAC-927). */
     checkWorktree: (id: string, value: string) => ipcRenderer.invoke('agent:worktree-check', id, value),
+    /** The folders of a project's .worktrees, with their kind, branch and the agents in each (BAC-927). */
+    worktreeFolders: (projectPath: string) => ipcRenderer.invoke('agent:worktree-folders', projectPath),
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: string; localModel?: string } }) =>
       ipcRenderer.invoke('agent:start', params),
     get: (id: string) =>

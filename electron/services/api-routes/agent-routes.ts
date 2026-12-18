@@ -73,6 +73,7 @@ import { lastInterruptAt, pendingBackgroundWork, withSessionTruth } from '../age
 import { turnInterruptedAt } from '../task-watch';
 import { noteLaunch, launchSettings, restartForSettings, type RestartOutcome, type RestartWait } from '../../core/agent-restart';
 import { cliAtWork, updateAgent, type AgentUpdate, type AgentUpdateResult } from '../../core/agent-update';
+import { listWorktreeFolders } from '../../core/agent-worktree';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/agent-role';
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
@@ -2759,6 +2760,24 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         ...(result.worktree ? { worktree: result.worktree, applies: 'next-start', session: 'new', text: worktreeSaid(result.worktree, result.agent) } : {}),
       });
     });
+  });
+
+  // GET /api/agents/:id/worktree-folders: the folders of the agent's project's .worktrees, each with its kind
+  // (worktree, clone, folder, link), its branch and the agents in it, as the window's field lists them
+  // (core/agent-worktree.ts, agent:worktree-folders). Read only; its own project's agents only.
+  app_.get(/^\/api\/agents\/([^/]+)\/worktree-folders$/, (req, sendJson) => {
+    const driver = resolveDriver(req, sendJson);
+    if (!driver) return;
+    const agent = agents.get(req.params.id);
+    if (!agent) {
+      refuseUnknown(req, sendJson);
+      return;
+    }
+    if (driver.kind === 'agent' && driver.agent.projectPath !== agent.projectPath) {
+      sendJson({ error: `${envelopeValue(agent.name || agent.id)} belongs to another project: an agent reads the worktrees of its own project only.`, code: 'other_project' }, 403);
+      return;
+    }
+    sendJson({ folders: listWorktreeFolders(agent.projectPath, Array.from(agents.values()).filter(a => a.projectPath === agent.projectPath)) });
   });
 
   // POST /api/agents/:id/checkpoint, `{ line }`: the line an agent writes

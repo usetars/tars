@@ -12,7 +12,7 @@ import { removeAgent } from '../core/agent-remove';
 import { restartRunnersOf } from '../services/chat-runners';
 import { diskSpace, listOrphanFolders, removeOrphanFolders } from '../services/orphan-folders';
 import { janitorApprove, janitorScan, janitorState, setJanitorProjects } from '../services/disk-janitor';
-import { settleWorktree, lookAtWorktree } from '../core/agent-worktree';
+import { settleWorktree, lookAtWorktree, listWorktreeFolders } from '../core/agent-worktree';
 import { decidePermission, keepPermission, permissionQuestionOf, type PermissionDecision } from '../services/permission-asks';
 import { decisionsOf, registerLeadsSwitchHandlers } from '../services/lead-answers';
 import { noteWaker, publishedWaking, screenWhileAsleep, wakeAgent, wakesOnKey } from '../core/agent-asleep';
@@ -1106,6 +1106,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     const agent = typeof id === 'string' ? agents.get(id) : undefined;
     if (!agent) return { error: 'Agent not found', code: 'not_found' };
     return lookAtWorktree(agent.projectPath, typeof value === 'string' ? value : '');
+  });
+
+  // The folders of a project's .worktrees, each with its kind and branch and the agents in it, for the worktree field
+  // to offer (core/agent-worktree.ts, which GET /api/agents/:id/worktree-folders shares). Read only.
+  ipcMain.handle('agent:worktree-folders', async (_event, projectPath: unknown) => {
+    if (typeof projectPath !== 'string' || !path.isAbsolute(projectPath)) return [];
+    return listWorktreeFolders(projectPath, Array.from(agents.values()).filter(a => a.projectPath === projectPath));
   });
 
   // Stop an agent, from the window: filed under "you" (core/agent-stop.ts).

@@ -3,7 +3,7 @@ import * as path from 'path';
 import { safeGitSync } from '../utils/safe-git';
 import { worktreeFolderOf } from '../utils/worktree-path';
 import { isUnder, samePath } from '../platform/path-compare';
-import { worktreeBeingRemoved } from './agent-remove';
+import { worktreeBeingRemoved } from './worktree-removing';
 import { gitRefusal } from './chat-slots';
 import { cloneDependencies, logDependencies } from '../services/worktree-deps';
 
@@ -120,4 +120,90 @@ export async function settleWorktree(projectPath: string, value: string, opts: {
     const stderr = String((err as { stderr?: unknown }).stderr ?? '').trim();
     return { code: 'worktree_git', error: `The worktree could not be made: ${stderr ? gitRefusal(stderr) : (err as Error).message}` };
   }
+}
+
+/** A folder of a project's .worktrees, as the window's worktree field offers it (agent:worktree-folders). */
+export interface WorktreeFolder {
+  /** Its name under .worktrees, which the field and update_agent take as it is. */
+  name: string;
+  worktreePath: string;
+  /**
+   * worktree: a git worktree of the project's own repository; clone: a checkout with a .git of its own; folder: a
+   * plain folder, no checkout of its own (refused as an agent's worktree, worktree_not_checkout); link: a link,
+   * refused (worktree_outside).
+   */
+  kind: 'worktree' | 'clone' | 'folder' | 'link';
+  /** The branch it is on (a worktree or a clone); absent when detached or unread. */
+  branch?: string;
+  /** The agents that have it as their worktree, by id. */
+  usedBy: string[];
+}
+
+/** How deep a name under .worktrees goes (feat/x is 2): beyond, nothing is listed. */
+const LIST_DEPTH = 3;
+
+/**
+ * The folders of a project's .worktrees, for the window to offer before a save, and for the route: each checkout's
+ * top (a worktree of the project's repository, or a clone) with its branch, each plain folder on the way to them, and
+ * each link. Never inside a checkout; names starting with a dot (Tars's own lock and log) are left out. Read only.
+ */
+export function listWorktreeFolders(projectPath: string, agentsInProject: Array<{ id: string; worktreePath?: string }> = []): WorktreeFolder[] {
+  const root = path.resolve(projectPath, '.worktrees');
+  if (!fs.existsSync(root)) return [];
+  // The project's own worktrees, with their branches, in one git call.
+  const ofProject = new Map<string, string | undefined>();
+  try {
+    let at: string | undefined;
+    for (const line of safeGitSync(projectPath, ['worktree', 'list', '--porcelain'], C_LOCALE).split('\n')) {
+      if (line.startsWith('worktree ')) {
+        at = realOf(line.slice('worktree '.length).trim());
+        if (at) ofProject.set(at, undefined);
+      } else if (line.startsWith('branch ') && at) {
+        ofProject.set(at, line.slice('branch '.length).trim().replace(/^refs\/heads\//, ''));
+      }
+    }
+  } catch {
+    // No repository there: every checkout is a clone or a folder.
+  }
+  const found: WorktreeFolder[] = [];
+  const usedBy = (folder: string) => agentsInProject.filter(a => a.worktreePath && samePath(a.worktreePath, folder)).map(a => a.id);
+  const walk = (dir: string, depth: number) => {
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries.sort((a, b) => a.name.localeCompare(b.name))) {
+      if (entry.name.startsWith('.')) continue;
+      const folder = path.join(dir, entry.name);
+      const name = path.relative(root, folder).split(path.sep).join('/');
+      if (entry.isSymbolicLink()) {
+        found.push({ name, worktreePath: folder, kind: 'link', usedBy: usedBy(folder) });
+        continue;
+      }
+      if (!entry.isDirectory()) continue;
+      const real = realOf(folder);
+      if (real && ofProject.has(real)) {
+        const branch = ofProject.get(real);
+        found.push({ name, worktreePath: folder, kind: 'worktree', ...(branch ? { branch } : {}), usedBy: usedBy(folder) });
+        continue;
+      }
+      // A checkout's top that is not one of the project's worktrees: a clone (its own .git folder), or a worktree of
+      // another repository (a .git file).
+      const look = lookAtWorktree(projectPath, folder);
+      if ('outcome' in look && look.outcome === 'existing') {
+        let branch = '';
+        try { branch = safeGitSync(folder, ['rev-parse', '--abbrev-ref', 'HEAD'], C_LOCALE).trim(); } catch { branch = ''; }
+        let ownGit = false;
+        try { ownGit = fs.lstatSync(path.join(folder, '.git')).isDirectory(); } catch { ownGit = false; }
+        found.push({ name, worktreePath: folder, kind: ownGit ? 'clone' : 'worktree', ...(branch && branch !== 'HEAD' ? { branch } : {}), usedBy: usedBy(folder) });
+        continue;
+      }
+      found.push({ name, worktreePath: folder, kind: 'folder', usedBy: usedBy(folder) });
+      if (depth < LIST_DEPTH) walk(folder, depth + 1);
+    }
+  };
+  walk(root, 1);
+  return found;
 }

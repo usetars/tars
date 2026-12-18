@@ -30,8 +30,11 @@ import { EventEmitter } from 'events';
  * What may change
  * 7. role or orchestratorMode makes or unmakes an orchestrator over the API.
  * 8. projectPath moves an agent into another project.
- * 9. A field the route does not take (a worktree, a typo) is dropped, and the
- *    answer says the agent was updated.
+ * 9. A field the route does not take (a typo) is dropped, and the
+ *    answer says the agent was updated. (A worktree was such a field until 2.1.0:
+ *    the route takes it since BAC-927, e2e/agent-worktree-update.spec.ts.)
+ * 9b. (BAC-927, before its code) A worktree named by a folder that is not there makes a new git worktree in the
+ *    project, without the call asking for one: refused (worktree_missing), nothing written.
  * 10. An update that names nothing answers that it updated the agent.
  * 11. A value create_agent refuses is taken here: an unknown provider, a
  *     permission mode, an effort, a model name, a CLI path that is no
@@ -385,7 +388,7 @@ describe('what may change', () => {
   });
 
   it('9. refuses a field it does not take, naming the fields it does', async () => {
-    for (const body of [{ worktree: { enabled: true, branchName: 'x' } }, { modle: 'opus' }, { savedPrompt: 'go' }]) {
+    for (const body of [{ modle: 'opus' }, { savedPrompt: 'go' }]) {
       const before = recordOf('w2');
       const { answer, status } = await update('w2', body);
       expect(status).toBe(400);
@@ -393,6 +396,15 @@ describe('what may change', () => {
       expect(String(answer.error)).toMatch(/effort/);
       expect(recordOf('w2')).toEqual(before);
     }
+  });
+
+  it('9b. refuses a worktree whose folder is not there, unless the call asks for a new one', async () => {
+    const before = recordOf('w2');
+    const { answer, status } = await update('w2', { worktree: { enabled: true, branchName: 'feat/never-asked' } });
+    expect(status).toBe(400);
+    expect(answer.code).toBe('worktree_missing');
+    expect(String(answer.error)).toMatch(/create/);
+    expect(recordOf('w2')).toEqual(before);
   });
 
   it('10. refuses an update that names nothing', async () => {

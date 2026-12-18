@@ -29,6 +29,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 9. A worktree, once set, cannot be taken away: enabled false detaches it, and deletes nothing.
  * 10. The window takes another path than update_agent: the window's agent:update and its preview (agent:worktree-check)
  *    give the same answers.
+ * 11. The window cannot tell a clone from an old plain folder before a save: agent:worktree-folders lists each folder
+ *    of .worktrees with its kind (worktree, clone, folder, link) and branch, and the agents in it.
  * The artefact: values.json (every answer, the records, every launch with its folder), launches.jsonl.
  * Red on 17e73c6ebc: step 1 makes `.worktrees/feat/backend-8` from the window, and update_agent refuses `worktree`.
  */
@@ -250,6 +252,20 @@ test('an agent\'s worktree is set safely: an existing folder taken as it is, a n
     expect(previewNew).toMatchObject({ outcome: 'missing' });
     expect(previewOld).toMatchObject({ code: 'worktree_not_checkout' });
 
+    // ── 11. The folders the field offers, each with its kind ──
+    const listFolders = () => page.evaluate((project) => {
+      const api = (window as unknown as { electronAPI: { agent: { worktreeFolders(p: string): Promise<Array<{ name: string; kind: string; branch?: string; usedBy: string[] }>> } } }).electronAPI;
+      return api.agent.worktreeFolders(project);
+    }, project);
+    const folders = await listFolders();
+    keep({ folders });
+    expect(folders.map((f) => ({ name: f.name, kind: f.kind, branch: f.branch ?? null })).sort((x, y) => (x.name < y.name ? -1 : 1))).toEqual([
+      { name: 'Helper-tars', kind: 'clone', branch: 'main' },
+      { name: 'escape', kind: 'link', branch: null },
+      { name: 'feat', kind: 'folder', branch: null },
+      { name: 'feat/backend', kind: 'folder', branch: null },
+    ]);
+
     // ── 2. The owner's clone, set by update_agent: taken as it is ──
     const taken = await lead('update_agent', { id: 'w9', worktree: { enabled: true, branchName: 'Helper-tars' } });
     keep({ taken, afterTaken: worktreeOf('w9') });
@@ -340,6 +356,9 @@ test('an agent\'s worktree is set safely: an existing folder taken as it is, a n
     expect(fs.existsSync(path.join(clone, 'KEEP.txt'))).toBe(true);
     expect(fs.existsSync(fresh)).toBe(true);
     expect(projectWorktrees()).toBe(2);
+    const foldersAfter = await listFolders();
+    keep({ foldersAfter });
+    expect(foldersAfter.find((f) => f.name === 'feat/helper-new')).toMatchObject({ kind: 'worktree', branch: 'feat/helper-new', usedBy: [] });
 
     // ── 10. The window, through the same function: the clone taken as it is, said so ──
     const byWindow = await windowUpdate({ id: 'w9', worktree: { enabled: true, branchName: 'Helper-tars' } });
