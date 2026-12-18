@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, ChevronDown, ChevronRight, Info } from 'lucide-react';
+import { ArrowUpRight, ChevronDown, ChevronRight } from 'lucide-react';
 import { Button, DialogShell } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { reasonOf, sizeOf } from '@/lib/traces-format';
@@ -26,15 +26,6 @@ const host = (url: string) => url.replace(/^https?:\/\//, '').replace(/\/+$/, ''
 
 function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
-}
-
-function Label({ text, tip }: { text: string; tip: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {text}
-      <span title={tip} aria-label={tip} className="inline-flex text-muted-foreground"><Info className="w-3 h-3" /></span>
-    </span>
-  );
 }
 
 /** The recording settings and the uploader's state, read again on every 'traces:changed'; `poll`: the uploader's state
@@ -113,7 +104,7 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
   const shared = !!upload?.consentAt;
   const address = settings?.uploadUrl ?? '';
   const owed = !!(settings?.uploadDeletionOwed || upload?.deletionOwed);
-  const whyNot = !address ? 'Set where shared recordings go, under Advanced.' : owed ? 'A deletion waits for its confirmation, under Advanced.' : undefined;
+  const whyNot = !address ? 'No address set' : owed ? 'A deletion waits for its confirmation' : undefined;
 
   const share = async (on: boolean) => {
     const api = tracesApi();
@@ -145,7 +136,8 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
     : !upload ? { text: 'reading', tone: 'idle' }
       : status ? { text: `on · ${status.word}`, tone: status.tone }
         // Why the switch does not answer, said on the line, not in an infobulle alone (the Audit's M2 on #956).
-        : owed ? { text: 'off · a deletion waits for its confirmation, under Advanced', tone: 'waiting' }
+        : owed ? { text: 'off · a deletion waits for its confirmation', tone: 'waiting' }
+        : !address ? { text: 'off · no address set', tone: 'idle' }
         : upload.sentSessions > 0 ? { text: `off · ${upload.sentSessions} sent before`, tone: 'idle' }
           : { text: 'off · nothing sent', tone: 'idle' };
 
@@ -153,23 +145,17 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
   return (
     <>
       <SettingsRow
-        label={<Label text="Record sessions" tip="Tars keeps, on this computer, the sessions of your agents that run on your own model servers." />}
+        label="Record sessions"
         description={<Value data-record-value="" text={recordValue.text} tone={recordValue.tone} />}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}
       />
       <SettingsRow
         wrap
         label="Share recordings"
-        // What leaves this computer is said in full, under the switch and before it is turned on, never in an
-        // infobulle alone (the Audit's blocking finding on #955, the orchestrator's rule of 18/12).
+        // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
         description={<>
           <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />
-          <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">
-            {address
-              // The owner's own sentence (lib/share-traces-line, his words of 17/12 and his yes of 18/12), said before it is turned on too.
-              ? (shared ? shareOnLine(address) : `Off: nothing leaves this computer. ${shareOnLine(address)}`)
-              : 'Off: nothing leaves this computer. Set where shared recordings go, under Advanced, to turn it on.'}
-          </span>
+          {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
           {(upload?.trainingNote ?? answerTrainingNote) && (
             <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
           )}
@@ -210,21 +196,7 @@ export const SessionRecordingSection = ({ onOpenProviders }: { onOpenProviders: 
             <Button onClick={() => setAsking(false)}>Cancel</Button>
             <Button variant="primary" onClick={() => { void share(true); }}>Share</Button>
           </>}
-        >
-          <dl data-share-confirm className="divide-y divide-border border-y border-border">
-            {[
-              ['Sent', sessions > 0 ? `the ${sessions} session${sessions === 1 ? '' : 's'} recorded, then each new one` : 'each session recorded from now'],
-              ['In a session', 'requests · answers · code and files read'],
-              ['Secrets', 'masked first'],
-              ['To', host(address)],
-            ].map(([k, v]) => (
-              <div key={k} className="h-10 flex items-center gap-3">
-                <dt className="w-[130px] shrink-0 text-[12.5px] text-foreground">{k}</dt>
-                <dd className="min-w-0 font-mono text-[11px] text-text-secondary truncate">{v}</dd>
-              </div>
-            ))}
-          </dl>
-        </DialogShell>
+        />
       )}
     </>
   );
@@ -252,7 +224,7 @@ export const SessionRecordingAdvanced = () => {
   const skip = settings?.excludeClosedModels !== false;
   const allowed = settings?.pairs.length ?? 0;
   const summary = settings
-    ? [skip ? 'commercial models skipped' : 'commercial models recorded', allowed ? `${allowed} allowed model${allowed === 1 ? '' : 's'}` : 'every model', `${Math.round(settings.capBytes / GB)} GB, ${settings.retentionDays} days`].join(' · ')
+    ? [skip ? 'commercial models skipped' : 'commercial models recorded', allowed ? `${allowed} allowed model${allowed === 1 ? '' : 's'}` : 'all models', `${Math.round(settings.capBytes / GB)} GB, ${settings.retentionDays} days`].join(' · ')
     : '';
 
   const setSkip = async () => {
@@ -282,7 +254,7 @@ export const SessionRecordingAdvanced = () => {
         <>
           <SettingsBlock id="session-recording-which" title="Which sessions">
             <SettingsRow
-              label={<Label text="Skip commercial models" tip="Claude, GPT, o-series, Gemini and Grok: their providers' terms may forbid training on their replies." />}
+              label="Skip commercial models"
               description={<Value text={error ? `not changed · ${error}` : 'Claude · GPT · o-series · Gemini · Grok'} tone={error ? 'error' : 'idle'} />}
               control={<Toggle label="Skip commercial models" enabled={skip} disabled={!settings} onChange={() => { void setSkip(); }} />}
             />

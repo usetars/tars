@@ -6,7 +6,7 @@ import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { Box, Row, Unread } from '@/components/Resources/bits';
 import { Toggle } from '@/components/Settings/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
-import { MASKING_TOO_OLD, REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
+import { MASKING_TOO_OLD, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
 import { flat } from '@/lib/stop-line';
 import { StateLine } from './bits';
 import { tracesApi, useUnsavedNote } from './hooks';
@@ -253,17 +253,12 @@ export function UploadView() {
                       </div>
                     );
                   })}
-                  <p className="text-[11px] leading-snug text-muted-foreground">{REFUSED_NOTE}</p>
                 </div>
               )}
             </Row>
             <Row className="flex items-center gap-4 py-2.5">
               <div className="flex-1 min-w-0">
                 <p className="text-[12.5px] text-foreground">Where shared recordings go</p>
-                {/* Said in full, readable without hovering (the orchestrator's rule of 18/12): what goes there, and what never does. */}
-                <p data-share-where-what className="mt-0.5 text-[11px] leading-snug text-text-secondary">
-                  While Share recordings is on: the full sessions recorded on this computer, every request and answer and the code and files the agents read, with secrets masked first.
-                </p>
               </div>
               <Input aria-label="Where shared recordings go" mono width="control" value={url} error={!!saveError}
                 disabled={!settings} placeholder={settings ? 'https://traces.example.com' : 'reading the settings'}
@@ -284,7 +279,6 @@ export function UploadView() {
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
                     <p className="text-[12.5px] text-foreground">Allow plain http to the back-office</p>
-                    <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Unencrypted: only on a network you trust. A private address needs no leave.</p>
                   </div>
                   <Toggle label="Allow plain http to the back-office" enabled={plainHttp} onChange={() => { const next = !plainHttp; edited.current = true; setPlainHttp(next); void saveUrl(next); }} />
                 </div>
@@ -301,7 +295,6 @@ export function UploadView() {
               <div className="px-4 pb-3 space-y-2" data-deletion-cleared>
                 {/* Said when Tars no longer holds the install a deletion waited on: the back-office never confirmed it. */}
                 <StateLine word="Tars forgot this install; the back-office never confirmed the deletion it waited for" tone="waiting" />
-                <p className="text-[11.5px] leading-relaxed text-text-secondary">What this install sent may still be on the back-office: ask whoever runs it to delete it.</p>
                 {ackError && <StateLine word={`not acknowledged: ${ackError}. OK tries again.`} tone="error" />}
                 <Button size="sm" onClick={() => { void ackCleared(); }}>OK</Button>
               </div>
@@ -309,9 +302,6 @@ export function UploadView() {
           )}
           <Box name="Delete everything sent" caption="DELETE EVERYTHING SENT">
             <div className="px-4 pb-3 space-y-2.5">
-              <p className="text-[11.5px] leading-relaxed text-text-secondary">
-                The back-office deletes every session this install sent, and sharing turns off. Traces on this computer stay.
-              </p>
               {inProgress && <StateLine word="stopping the upload under way, then asking the back-office to delete" tone="waiting" />}
               {deleted && !inProgress && !(deleted.running && deletion) && <StateLine word={deleted.word} tone={deleted.tone} />}
               {deletion && !inProgress && <div data-deletion-line><StateLine wrap word={deletion.word} tone={deletion.tone} /></div>}

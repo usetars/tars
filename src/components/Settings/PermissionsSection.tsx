@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Info, RotateCw } from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { ipcReason } from '@/lib/ipc-error';
 import { SettingsRow } from './SettingsRow';
@@ -44,16 +44,6 @@ function useOwnerSwitch(api: OwnerSwitchApi | undefined) {
   return { on, busy, error, flip, read };
 }
 
-/** A label with the « i » whose infobulle holds the sentence the row itself never shows (the page type of 18/12). */
-function Label({ text, tip }: { text: string; tip: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {text}
-      <span title={tip} aria-label={tip} className="inline-flex text-muted-foreground"><Info className="w-3 h-3" /></span>
-    </span>
-  );
-}
-
 /** The value under a label: one state, mono, in its tone. */
 function Value({ text, tone = 'idle' }: { text: string; tone?: 'idle' | 'error' }) {
   return <span className={`font-mono text-[10.5px] ${tone === 'error' ? 'text-status-error' : 'text-muted-foreground'}`}>{text}</span>;
@@ -62,14 +52,14 @@ function Value({ text, tone = 'idle' }: { text: string; tone?: 'idle' | 'error' 
 type SwitchState = ReturnType<typeof useOwnerSwitch>;
 
 /** A switch row: its value under the label, or why it could not be read or changed, with Try again when unread. */
-function SwitchRow({ label, tip, sw, onWords }: { label: string; tip: string; sw: SwitchState; onWords: string }) {
+function SwitchRow({ label, sw, onWords }: { label: string; sw: SwitchState; onWords: string }) {
   const unread = sw.on === null;
   const value = sw.error
     ? <Value tone="error" text={`${unread ? 'could not read it' : 'not changed'} · ${sw.error.replace(/[.\s]+$/, '')}`} />
     : sw.on === null ? <Value text="reading" /> : <Value text={sw.on ? `on · ${onWords}` : 'off'} />;
   return (
     <SettingsRow
-      label={<Label text={label} tip={tip} />}
+      label={label}
       description={value}
       control={unread
         ? (sw.error ? <Button size="sm" onClick={() => { sw.read(); }}><RotateCw className="w-3.5 h-3.5" />Try again</Button> : null)
@@ -90,14 +80,11 @@ export const PermissionsSection = () => {
     <>
       <SwitchRow
         label="Team leads answer their team members' questions"
-        // What main does (the Audit's M1 on #928): Claude Code, Qwen Code and Codex members, a lead in Never ask.
-        tip="When a team member asks to do something, the agent that gave it the task, or else the team lead, allows or refuses it, when that agent runs in Never ask. Your own answer always wins."
         sw={leads}
         onWords="Claude Code, Qwen Code, Codex"
       />
       <SwitchRow
         label="Claude in Chrome acts without asking"
-        tip="Claude in Chrome's actions in your browser run with no question, for every agent."
         sw={chrome}
         onWords="every agent"
       />

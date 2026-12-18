@@ -119,7 +119,7 @@ export function PairsView() {
 
       {removed && (
         <Notice tone="waiting" actions={<Button size="sm" className="font-mono" onClick={() => { void undo(); }}>undo</Button>}>
-          {`${pairWords(removed)} removed: ${pairs && pairs.length > 0 ? 'its agents record nothing from their next session' : 'the list is empty, so every model is recorded from the next session'}. Its recorded sessions stay in Traces.`}
+          {`${pairWords(removed)} removed`}
           {unsaved && <div data-pairs-unsaved className="mt-1.5"><StateLine wrap word={unsaved} tone="waiting" /></div>}
         </Notice>
       )}
@@ -128,7 +128,6 @@ export function PairsView() {
         <div className="flex items-start gap-3 px-3.5 pt-3 pb-2">
           <div className="min-w-0 flex-1 space-y-1">
             <PanelCaption>ALLOWED MODELS</PanelCaption>
-            <p className="font-mono text-[10.5px] text-muted-foreground">models is a glob: * is any model, qwen3-* every id that starts with qwen3-.</p>
           </div>
           <Button size="sm" onClick={() => { void importFile(); }}>Import from a file</Button>
         </div>
@@ -140,7 +139,7 @@ export function PairsView() {
           <p className="px-3 py-2.5 font-mono text-[10.5px] text-muted-foreground">reading the list</p>
         ) : pairs.length === 0 ? (
           <div className="px-3 py-3 border-b border-border">
-            <StateLine word="none: every model is recorded" tone="idle" />
+            <StateLine word="All models" tone="idle" />
           </div>
         ) : pairs.map((p, i) => (
           <div key={`${p.harness}-${p.models}-${i}`} data-trace-pair={pairWords(p)} className={`${COLS} h-9 border-b border-border`}>

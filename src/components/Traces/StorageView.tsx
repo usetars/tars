@@ -169,7 +169,6 @@ export function StorageView() {
           <Row className="flex items-center gap-4 py-2.5">
             <div className="flex-1 min-w-0">
               <p className="text-[12.5px] text-foreground">Cap</p>
-              <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">Past the cap, a sweep deletes the oldest sessions. Until it has, new requests keep their timings and tokens, not their messages.</p>
             </div>
             <div className="w-[80px] shrink-0 flex items-center gap-1.5">
               <Input aria-label="Cap, in GB" mono compact value={cap} error={!capOk}
@@ -181,7 +180,6 @@ export function StorageView() {
           <Row className="flex items-center gap-4 py-2.5">
             <div className="flex-1 min-w-0">
               <p className="text-[12.5px] text-foreground">Keep sessions for</p>
-              <p className="mt-0.5 text-[11px] leading-tight text-muted-foreground">A session that ended longer ago than this is deleted; one still open never is.</p>
             </div>
             <Dropdown size="sm" mono="trigger" ariaLabel="Keep sessions for" className="w-[120px]"
               value={settings ? String(settings.retentionDays) : ''}
@@ -210,9 +208,6 @@ export function StorageView() {
         <div className="flex flex-col gap-2.5 min-w-0">
           <Box name="Reader access" caption="READER ACCESS">
             <div className="px-4 pb-3 space-y-2.5">
-              <p className="text-[11.5px] leading-relaxed text-text-secondary">
-                The reader token opens /api/traces/ and nothing else, read only: sessions, their requests and messages, never a key nor anything else Tars holds. No agent&apos;s token opens it. It is shown once, when it is made.
-              </p>
               <div>
                 <PanelCaption>ROUTE</PanelCaption>
                 <p className="mt-0.5 font-mono text-[11.5px] text-foreground">{reader ? `GET ${reader.route} · 127.0.0.1, this computer only` : ''}</p>
@@ -237,14 +232,10 @@ export function StorageView() {
                 </>
               )}
             </Row>
-            <Row><p className="font-mono text-[10.5px] text-muted-foreground">Reaching it from another machine is a separate step, not in this version.</p></Row>
           </Box>
 
           <Box name="Export" caption="EXPORT">
             <div className="px-4 pb-3 space-y-2.5">
-              <p className="text-[11.5px] leading-relaxed text-text-secondary">
-                JSONL, one line per record: what the filters show, one session, or everything. Tars asks where to save it. An export holds the requests whole, the code your agents read and wrote included.
-              </p>
               <Button size="sm" className="font-mono" onClick={() => setExporting(true)}>Export everything</Button>
             </div>
           </Box>
@@ -297,7 +288,7 @@ export function StorageView() {
           </>}
         >
           <div className="space-y-2.5">
-            <p className="text-xs text-status-waiting">Copy it now: the window will not show it again. Give it to the external reader as the Bearer of its reads.</p>
+            <p className="text-xs text-status-waiting">Copy it now: it is not shown again.</p>
             <pre data-reader-token className="px-2.5 py-2 bg-term-bg border border-border font-mono text-[11.5px] text-foreground whitespace-pre-wrap break-all select-all">{shown}</pre>
             {copyError && <div data-token-copy-error><StateLine wrap word={`not copied: ${copyError}. Select the token above and copy it by hand.`} tone="error" /></div>}
             {reader?.createdAt && <p className="font-mono text-[10.5px] text-muted-foreground">{`created ${dayClockOf(Date.parse(reader.createdAt))}`}</p>}
