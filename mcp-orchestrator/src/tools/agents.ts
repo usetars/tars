@@ -61,11 +61,23 @@ type DispatchResult = {
   heldReason?: string;
   /** This start undid a stop: who had stopped the agent, when, and why. Tars notes the restart on the agent. */
   restartedAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string };
+  /** This start carried a task and began a new conversation (B2): the last one was begun on another Claude account. */
+  newConversation?: { why?: string; at?: string };
   agent: { id: string; name?: string; status: string };
 };
 
 /** What a caller is told when its start undid somebody's stop, or nothing. */
-function restartNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
+function restartNote(data: Pick<DispatchResult, "restartedAfterStop" | "newConversation">): string {
+  return stopNote(data) + newConversationNote(data);
+}
+
+/** What a caller is told when its task began a new conversation, the last one being on another Claude account (B2). */
+function newConversationNote(data: Pick<DispatchResult, "newConversation">): string {
+  if (!data.newConversation) return "";
+  return "\nIts last conversation was begun on another Claude account, which Claude Code would not continue without asking, so this task started a new conversation: the agent has none of what it knew from it. Send it a full brief if the task relies on that.";
+}
+
+function stopNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
   const stop = data.restartedAfterStop;
   if (!stop) return "";
   // Another agent's words, or the user's: quoted as data, as the other tool
@@ -331,6 +343,7 @@ type RunAnswer = {
   error?: string;
   /** A session started for this task undid a stop: who had stopped the agent, when, and why. */
   restartedAfterStop?: DispatchResult["restartedAfterStop"];
+  newConversation?: DispatchResult["newConversation"];
   /** A model asked for this task: taken (a session started for it) or not, and the agent's own. */
   model?: { asked: string; taken: boolean; own?: string; ranOn?: string };
 };
@@ -459,7 +472,7 @@ async function runTask(
       if (!waiting && found.task.id) taskId = found.task.id;
       if (found.task.outcome === "delivered") return deliveredResult(taskId, found.task.error);
       if (!waiting && found.task.outcome !== "running") {
-        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + restartNote(found.task.restartedAfterStop ? found.task : started));
+        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + stopNote(found.task.restartedAfterStop ? found.task : started) + newConversationNote(found.task.newConversation ? found.task : started));
       }
       // Not held open (an older Tars, or a wait answered at once): no hot loop.
       if (Date.now() - askedAt < segment * 500) await new Promise((r) => setTimeout(r, 1000));
