@@ -35656,14 +35656,13 @@
                               "id": "upQVN",
                               "name": "row Allow plain http",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
                               "alignItems": "center",
@@ -35688,23 +35687,26 @@
                                           "id": "vc7ln",
                                           "name": "t",
                                           "fill": "$text-primary",
-                                          "content": "Allow plain http",
+                                          "content": "Allow plain http to this address",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-ui",
                                           "fontSize": 13,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "PdkJz",
-                                          "name": "info",
-                                          "width": 14,
-                                          "height": 14,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "xToOj",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Requests, the model server's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -88718,14 +88720,13 @@
                               "id": "L8s7Z",
                               "name": "row Allow plain http",
                               "width": "fill_container",
-                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
                               },
                               "gap": 12,
                               "padding": [
-                                0,
+                                10,
                                 16
                               ],
                               "alignItems": "center",
@@ -88750,23 +88751,26 @@
                                           "id": "irla9",
                                           "name": "t",
                                           "fill": "$text-primary",
-                                          "content": "Allow plain http",
+                                          "content": "Allow plain http to this address",
                                           "lineHeight": 1.4,
                                           "fontFamily": "$font-ui",
                                           "fontSize": 13,
                                           "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "zHKRx",
-                                          "name": "info",
-                                          "width": 14,
-                                          "height": 14,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
                                         }
                                       ]
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "Qx1x6",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Requests, the model server's key and your agents' context cross the network unencrypted: anyone on the way can read them. Only for a network you trust. A private address needs no leave; a public one needs yours.",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
                                     }
                                   ]
                                 },
@@ -128200,7 +128204,7 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "EbGcU",
+                                      "id": "Dqq4u",
                                       "name": "button Edit",
                                       "height": 26,
                                       "fill": "$surface",
