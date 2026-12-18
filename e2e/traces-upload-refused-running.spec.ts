@@ -16,6 +16,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * loopback that refuses one session's batch (`422 invalid_batch`, with `details`), takes the other, and answers the
  * install's deletion `503 deleting` with `Retry-After: 5`, every time.
  *
+ * Since the owner's series 2 of 18 December (Q5 and Q6: session recording all or nothing, no Advanced) no view of the
+ * window lists the refused sessions: 1 is held in main's upload state, which the window used to read it from, and the
+ * deletion is Settings, General, Session recording's « Delete everything sent » (frames c5 5.16 and 5.17).
+ *
  * Written before the code. How it can fail (on #937's own head, the page reads none of it):
  * 1. the refused session is not named: its agent, CLI, start, status and code, and the field the back-office did not
  *    take; or the note asks the user to do something;
@@ -101,8 +105,10 @@ test('upload names a refused session with its answer, and says a deletion still 
     const page: Page = await app.firstWindow();
     listenForErrors(page, errors);
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/traces?view=upload`, { waitUntil: 'domcontentloaded' });
-    await expect(page.getByLabel('Back-office address'), 'the upload view has read its settings').toBeEnabled({ timeout: 60_000 });
+    // Series 2 of 18 December (#956, #966): no Upload view; Settings, General, Session recording says it, under Share
+    // recordings, on its line (`on · <the uploader's state>`).
+    await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByRole('switch', { name: 'Record sessions', exact: true }), 'the block has read its settings').toBeEnabled({ timeout: 60_000 });
     const call = <T>(name: string, arg?: unknown) => page.evaluate(([n, x]) => (window as unknown as { electronAPI: { traces: Record<string, (v?: unknown) => Promise<unknown>> } }).electronAPI.traces[n as string](x), [name, arg] as const) as Promise<T>;
     expect(await call<{ ok: boolean }>('giveUploadConsent'), 'the consent to upload').toMatchObject({ ok: true });
     const now = Date.now();
@@ -110,36 +116,36 @@ test('upload names a refused session with its answer, and says a deletion still 
     await record(app, 'refused-b', now - 4 * 60_000);
     values.pass = await pass(app);
 
-    // 1. The refused session, named with its answer; the note asks nothing.
-    const refused = page.locator('[data-refused]');
-    await expect(refused).toBeVisible({ timeout: 30_000 });
-    await expect(refused).toContainText('1 session refused by the back-office');
-    await expect(refused.locator('[data-refused-row]')).toHaveCount(1);
-    const row = refused.locator('[data-refused-row]').first();
-    values.refusedRow = (await row.innerText()).trim();
-    await expect(row).toContainText('T · qwen-code · ');
-    await expect(row).toContainText('· 422 invalid_batch');
-    await expect(row).toContainText('sessions[0].finalStatus: must be a known status');
-    await expect(refused).toContainText('The others were sent. Tars sends these again once they change, or once Tars is updated: nothing to do.');
-    await stepShot(page, '01-refused-named');
+    // 1. The refused session, named with its answer, in main's upload state (no view lists it since series 2).
+    type Refused = { harness: string; agentName?: string; status: number; code: string; details?: string[] };
+    const held = await call<{ refused?: Refused[] }>('uploadState');
+    values.refused = held.refused;
+    expect(held.refused, 'one session refused').toHaveLength(1);
+    expect(held.refused![0]).toMatchObject({ agentName: 'T', harness: 'qwen-code', status: 422, code: 'invalid_batch' });
+    expect(held.refused![0].details ?? []).toContain('sessions[0].finalStatus: must be a known status');
+    await stepShot(page, '01-session-recording');
 
-    // 2. Delete everything sent, answered 503: running, never failed, nothing to press.
-    await page.getByRole('button', { name: 'Delete everything this Tars sent', exact: true }).click();
+    // 2. Delete everything sent, answered 503: running, never failed, nothing to press but Give up this deletion.
+    const deleteRow = page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Delete everything sent$/ }) });
+    await deleteRow.getByRole('button', { name: 'Delete', exact: true }).click();
     await page.getByRole('dialog').filter({ hasText: 'Delete everything this Tars sent?' }).getByRole('button', { name: 'Delete everything', exact: true }).click({ timeout: 15_000 });
-    const box = page.getByRole('region', { name: 'Delete everything this Tars sent', exact: true });
-    await expect(box).toContainText('the deletion is running · Tars asks the back-office again ', { timeout: 30_000 });
-    values.deletionBox = (await box.innerText()).trim();
-    expect(values.deletionBox).not.toMatch(/not deleted|failed/i);
-    // No Delete again while it runs; Give up this deletion stays, for a back-office that is gone (the Audit's M1).
-    await expect(box.getByRole('button', { name: /^(Delete again|Delete everything this Tars sent)$/ })).toHaveCount(0);
-    await expect(box.getByRole('button', { name: 'Give up this deletion', exact: true })).toBeVisible();
+    const said = deleteRow.locator('[data-delete-value]');
+    await expect(said).toContainText('the deletion is running · Tars asks the back-office again ', { timeout: 30_000 });
+    values.deletionLine = (await said.innerText()).trim();
+    expect(values.deletionLine).not.toMatch(/not deleted|failed/i);
+    await expect(said).toHaveClass(/text-status-waiting/);
+    // Nothing to delete again while it runs, since Tars asks again by itself (upload-words.ts, deletionLine); Give up
+    // this deletion stays, for a back-office that is gone (the Audit's M1 on PR 942).
+    values.deleteOfferedWhileRunning = await deleteRow.getByRole('button', { name: 'Delete', exact: true }).isEnabled();
+    await expect(deleteRow.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled();
+    await expect(deleteRow.getByRole('button', { name: 'Give up this deletion', exact: true })).toBeVisible();
     values.state = await call('uploadState');
     await stepShot(page, '02-deletion-running');
 
-    // Light, as its copy of the frame draws it.
+    // Light, as its copy of the frame draws it: the deletion still owed, Give up this deletion offered.
     await page.evaluate(() => localStorage.setItem('tars-theme', 'light'));
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(page.locator('[data-refused]')).toBeVisible({ timeout: 60_000 });
+    await expect(deleteRow.getByRole('button', { name: 'Give up this deletion', exact: true })).toBeVisible({ timeout: 60_000 });
     await stepShot(page, '03-light');
 
     values.requests = requests;
