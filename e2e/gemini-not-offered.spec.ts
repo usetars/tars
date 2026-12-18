@@ -120,6 +120,8 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
       const runs = d.getByRole('button', { name: 'What it runs', exact: true });
       await expect(runs).toBeVisible({ timeout: 30_000 });
       await runs.click();
+      // The menu is drawn over the page (#967) a moment after the click: read once its first option shows (run qset5-1).
+      await expect(page.getByRole('option').first()).toBeVisible({ timeout: 10_000 });
       const others = await page.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('data-value')));
       await stepShot(page, shot);
       await runs.click();
@@ -137,6 +139,7 @@ test('Gemini CLI is offered to no new agent, and an agent already on it is kept'
     const team = dialog('New team');
     await expect(team).toBeVisible({ timeout: 30_000 });
     await team.getByRole('button', { name: 'Claude', exact: true }).first().click();
+    await expect(page.getByRole('option').first()).toBeVisible({ timeout: 10_000 });
     const teamProviders = await page.getByRole('option').evaluateAll((els) => els.map((e) => e.getAttribute('data-value')));
     await stepShot(page, '04-new-team');
     keep({ teamProviders });
