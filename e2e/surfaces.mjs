@@ -306,7 +306,10 @@ export const VOLATILE = {
     // 0b171098). Not the line alone: sandbox-paths masks the path's span too,
     // and the span's box stands about 1 px above its line, so a 1-px row at the
     // path's width was left above the line's box (the Audit on #498).
-    selector: '[data-settings-row]:has([data-cli-path]) > div:first-child',
+    // Since chapter c2's series 2 (#961) the path is Program location's value, in the row's control column, on the
+    // right (CliPanels.tsx): that column is the fixed box now, 300 px whatever the path (SettingsRow), its Choose…
+    // button with it. The left column it masked before held the label, and left the path in sight (M3, 19/12).
+    selector: '[data-settings-row]:has([data-cli-path]) > div:last-child',
     why: 'where the CLIs are installed on the machine recording, which moves with each install and each Node version',
   },
   'local-api-port': {
