@@ -10,6 +10,7 @@ import { installEditContextMenu } from './edit-context-menu';
 import { devToolsAllowed } from './devtools-policy';
 import { showLoadFailures } from './load-failure';
 import { inlineScriptHashes, windowCsp } from './window-csp';
+import { refuseUnusedPermissions } from './window-permissions';
 
 // Global reference to the main window
 let mainWindow: BrowserWindow | null = null;
@@ -298,6 +299,9 @@ export function hardenWindow(window: BrowserWindow): void {
   });
 
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+
+  // The browser's permissions: the clipboard's writing, nothing else, the microphone above all (window-permissions.ts).
+  refuseUnusedPermissions(window.webContents.session);
 
   // Windows: cut, copy, paste and select all on a right click in text (edit-context-menu.ts).
   installEditContextMenu(window.webContents);
