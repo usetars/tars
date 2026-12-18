@@ -24,7 +24,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const S_OFF = 'Off. Nothing about your sessions leaves this computer.';
 /** The On line names the address set; the back-office here is never Tars's traces server (the Audit's L1 on #931). */
-const S_ON = (url: string) => `On. The full sessions recorded on this computer go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
+const S_ON = (url: string) => `On. The full sessions of the agents and projects you opt in go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each endpoint is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
 const dist = path.resolve('electron', 'dist');
 
 const AGENT = 'eeee5555-0000-4000-8000-0000000000f7';
