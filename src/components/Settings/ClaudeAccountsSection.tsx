@@ -53,15 +53,7 @@ export const ClaudeAccountsSection = () => {
       {refusals.map(text => notice('error', text))}
 
       <SettingsRow
-        wrap
         label="Use several Claude subscriptions"
-        description={
-          <>
-            <span className="block">Runs your Claude agents on up to five subscriptions, and moves an agent to another account when its own runs short.</span>
-            <span className="block">Each account signs in through Claude Code itself, in a terminal Tars opens. Tars never sees the sign-in.</span>
-            <span className="block">{"Each account must be your own, and its limits are Anthropic's."}</span>
-          </>
-        }
         control={
           <Toggle
             label="Use several Claude subscriptions"
@@ -77,15 +69,14 @@ export const ClaudeAccountsSection = () => {
           {limit && notice('waiting', `Every account is at its limit. Agents resume at ${limit.at} when ${limit.label} resets.`)}
 
           <SettingsRow
-            wrap
             label="Accounts"
-            description={full
-              ? 'Five accounts, the most Tars runs at once.'
-              : `Agents go where the most room is left, and this order breaks ties. ${accounts.length} of 5.`}
             control={
-              <Button size="sm" className="font-mono lowercase" disabled={full} onClick={() => setLogin({})}>
-                add an account
-              </Button>
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10.5px] text-muted-foreground">{`${accounts.length} of 5`}</span>
+                <Button size="sm" variant="primary" disabled={full} onClick={() => setLogin({})}>
+                  Add an account
+                </Button>
+              </div>
             }
           />
 

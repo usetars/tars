@@ -6,7 +6,8 @@ export interface SettingsBlockDef {
   title: string;
   /** More words a search finds it by, in the lexicon's words. */
   keywords?: string[];
-  /** Drawn inside another block of its page, its anchor there (the model servers, in Custom's row). */
+  /** Drawn inside another block of its page, its anchor there (the model servers in Custom's page, Claude accounts
+   *  and Program location in Claude Code's, Tasmania in its own). */
   inline?: true;
 }
 
@@ -45,10 +46,10 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
     pages: [
       { id: 'ai-providers', label: 'AI providers', blocks: [
         { id: 'ai-providers', title: 'AI providers', keywords: ['coding agents', 'Claude Code', 'Codex', 'key', 'model', 'Ollama', 'with an API key', 'on this computer'] },
-        { id: 'claude-accounts', title: 'Claude accounts', keywords: ['accounts', 'subscriptions', 'limits'] },
+        { id: 'claude-accounts', title: 'Claude accounts', inline: true, keywords: ['accounts', 'subscriptions', 'limits'] },
         { id: 'inference-endpoints', title: 'Model servers', inline: true, keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
-        { id: 'cli', title: 'Program location', keywords: ['find installed apps', 'path'] },
-        { id: 'tasmania', title: 'Tasmania', keywords: ['on this computer'] },
+        { id: 'cli', title: 'Program location', inline: true, keywords: ['find installed apps', 'path'] },
+        { id: 'tasmania', title: 'Tasmania', inline: true, keywords: ['on this computer'] },
       ] },
       { id: 'permissions', label: 'Permissions', blocks: [
         { id: 'permissions', title: 'Permissions', keywords: ['never ask', 'allow', 'deny'] },

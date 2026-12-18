@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Button, FieldError, Input, PasswordInput, StatusSquare } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
@@ -33,11 +33,6 @@ const shownOf = (e: EndpointView) => ({ baseUrl: e.baseUrl, extraHeaders: { ...(
 
 /** main's refusal of a save or an approval of what an agent changed since it was shown. */
 const isStale = (error: string) => error.includes('changed since it was shown');
-
-const countOf = (m: Record<string, string>) => {
-  const n = Object.keys(m).length;
-  return n > 0 ? ` · ${n} extra header${n === 1 ? '' : 's'}` : '';
-};
 
 /**
  * A state word in its tone, with its square: the frames' `state` line. One line, cut at its end; `wrap` keeps every
@@ -180,8 +175,6 @@ export const InferenceEndpointsSection = () => {
         }
       />
 
-      <ClosedModelsRow />
-
       {removeUnsaved && (
         <div data-endpoint-remove-unsaved className="px-4 py-[11px]">
           <State wrap word={removeUnsaved} tone="waiting" />
@@ -209,29 +202,21 @@ export const InferenceEndpointsSection = () => {
         const by = changedBy[e.id];
         return (
           <div key={e.id} data-endpoint={e.name} className="px-4 py-[11px]">
+            {/* One line (frame 2.02, the owner's rule of 18 December): name, state and address, then its counts. */}
             <div className="flex items-center gap-4">
-              <div className="w-[330px] shrink-0 min-w-0 space-y-0.5">
-                <button type="button" className="text-[12.5px] text-foreground hover:underline cursor-pointer truncate max-w-full text-left" onClick={() => setForm({ id: e.id })}>
+              <div className="min-w-0 flex-1 flex items-center gap-3">
+                <button type="button" className="shrink-0 text-[12.5px] text-foreground hover:underline cursor-pointer text-left" onClick={() => setForm({ id: e.id })}>
                   {e.name}
                 </button>
-                <State word={state.word} tone={state.tone} />
-                <p className="font-mono text-[10.5px] text-muted-foreground truncate">{e.plainHttp ? `${e.baseUrl} · unencrypted` : e.baseUrl}</p>
-                <p className="font-mono text-[10.5px] text-muted-foreground">{`${e.keySet ? 'a key is set · never shown' : baseUrlWaits ? 'key to set again: it went with the old address' : 'no key'}${countOf(e.extraHeaders ?? {})}`}</p>
-                <p className="font-mono text-[10.5px] text-muted-foreground truncate">{usedByOf(e.agents)}</p>
+                <span className="shrink-0"><State word={state.word} tone={state.tone} /></span>
+                <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground" title={e.keySet ? 'a key is set' : 'no key'}>{e.plainHttp ? `${e.baseUrl} · unencrypted` : e.baseUrl}</span>
               </div>
-              <div className="w-[250px] shrink-0 min-w-0 space-y-0.5">
-                {e.modelsError ? (
-                  <>
-                    <p className="font-mono text-[10.5px] text-status-waiting">{`models not read: ${e.modelsError}`}</p>
-                    <p className="font-mono text-[10.5px] text-muted-foreground">{`the last list is kept: ${modelsLineOf(e.models)}`}</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="font-mono text-[10.5px] text-text-secondary">{`${e.models.length} model${e.models.length === 1 ? '' : 's'}${read}`}</p>
-                    <p className="font-mono text-[10.5px] text-muted-foreground">{modelsLineOf(e.models)}</p>
-                  </>
-                )}
-              </div>
+              <span className={`w-[150px] shrink-0 text-right font-mono text-[10.5px] ${e.modelsError ? 'text-status-waiting' : 'text-text-secondary'}`} title={e.modelsError ? `models not read: ${e.modelsError}` : `${modelsLineOf(e.models)}${read}`}>
+                {`${e.models.length} model${e.models.length === 1 ? '' : 's'}`}
+              </span>
+              <span className="w-[90px] shrink-0 text-right font-mono text-[10.5px] text-text-secondary" title={usedByOf(e.agents)}>
+                {`${e.agents.length} agent${e.agents.length === 1 ? '' : 's'}`}
+              </span>
               <div className="flex-1" />
               <div className="flex items-center gap-2 shrink-0">
                 <Button size="sm" className="font-mono lowercase" onClick={() => { void check(e.id); }} disabled={checking[e.id]}>check</Button>
@@ -587,9 +572,6 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-[12.5px] text-foreground">Extra headers</p>
-            <p className="mt-0.5 max-w-[620px] text-[11px] leading-tight text-muted-foreground">
-              Every agent can read them: never a key here.
-            </p>
           </div>
           <span className="font-mono text-[10.5px] text-muted-foreground">{`${headers.length} of ${MAX_EXTRA_HEADERS}`}</span>
         </div>
@@ -623,70 +605,6 @@ function EndpointForm({ endpoint, onDone }: { endpoint?: EndpointView; onDone: (
         <Button onClick={() => onDone()}>Cancel</Button>
         <Button variant="primary" disabled={!ready} onClick={() => { void submit(); }}>{endpoint ? 'Save' : 'Add the model server'}</Button>
       </div>
-    </div>
-  );
-}
-
-/**
- * Never record closed models: on by default (traces.settings excludeClosedModels), a default the owner may change.
- * Turned off, its warning (main's words, closedModelsWarning) is said in the waiting tone under it.
- */
-function ClosedModelsRow() {
-  const api = typeof window !== 'undefined' ? window.electronAPI?.traces : undefined;
-  const [exclude, setExclude] = useState<boolean | null>(null);
-  const [warning, setWarning] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  /** Closed models left out, held by main and not written yet: main's words under the switch until it is. */
-  const [unsaved, setUnsaved] = useUnsavedNote();
-
-  const read = useCallback(() => {
-    if (!api) return;
-    void api.pairs().then(v => { setExclude(v.excludeClosedModels); setWarning(v.closedModelsWarning); }).catch(e => setError(reasonOf(e)));
-  }, [api]);
-  useEffect(() => { read(); }, [read]);
-
-  if (!api) return null;
-  const toggle = async () => {
-    if (exclude === null) return;
-    let r: Awaited<ReturnType<typeof api.setSettings>>;
-    try {
-      r = await api.setSettings({ excludeClosedModels: !exclude });
-    } catch (e) {
-      setError(reasonOf(e));
-      return;
-    }
-    if (!r.ok) { setError(r.error); return; }
-    setExclude(r.settings.excludeClosedModels);
-    setError(null);
-    // Leaving closed models out applies at once; when main could not write it yet, its words say so, and the
-    // switch is read again from main.
-    setUnsaved(r.unsaved ?? null);
-    if (r.unsaved) read();
-  };
-
-  return (
-    <div data-closed-models={exclude ? 'excluded' : 'allowed'}>
-      <SettingsRow
-        wrap
-        label="Never record closed models"
-        description={
-          <>
-            <span className="block">On by default: a session on a model whose id names Claude, GPT, an o-series model or Gemini is not recorded, whatever the pairs say.</span>
-            <span className="block">{warning || "Their providers' terms may forbid training on their outputs: read them before you turn this off."}</span>
-          </>
-        }
-        control={<Toggle label="Never record closed models" enabled={exclude === true} disabled={exclude === null} onChange={() => { void toggle(); }} />}
-      />
-      {exclude === false && (
-        <div className="px-4 pb-[11px]">
-          <div className="px-3.5 py-3 bg-secondary border border-border-accent space-y-1">
-            <State word="closed models may now be recorded, where a pair and the switches allow it" tone="waiting" />
-            <p className="text-xs text-foreground">{warning || "Their providers' terms may forbid training on their outputs."} Tars records what you allow; what you do with it is yours to check.</p>
-          </div>
-        </div>
-      )}
-      {error && <p className="px-4 pb-2 font-mono text-[10.5px] text-status-error">{error}</p>}
-      {unsaved && <div data-closed-models-unsaved className="px-4 pb-[11px]"><State wrap word={unsaved} tone="waiting" /></div>}
     </div>
   );
 }

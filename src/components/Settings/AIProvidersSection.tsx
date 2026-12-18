@@ -2,21 +2,25 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import type { ReactNode } from 'react';
-import { Button, Input, MetaChip, PanelCaption, Select, StatusBadge, Dropdown } from '@/components/ui';
+import { ChevronDown, ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { Button, Input, MetaChip, PageHeader, StatusBadge, Dropdown } from '@/components/ui';
 import { isValidOpenAIBaseUrl } from '@/lib/validateUrl';
 import type { AnyTone } from '@/components/ui';
 import { Toggle } from './Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
-import CliPanels, { type CliVersions } from './CliPanels';
+import CliDetail, { type CliVersions } from './CliPanels';
+import { ClaudeAccountsSection } from './ClaudeAccountsSection';
+import { TasmaniaSection } from './TasmaniaSection';
 import { CLIS } from '@/lib/clis';
+import { useShownClis } from '@/hooks/useShownClis';
 import { versionNumber } from '@/lib/cli-version';
 import { secretIsSet } from '@/lib/secret-settings';
 import { useCliDetection } from '@/hooks/useCliDetection';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { InferenceEndpointsSection } from './InferenceEndpointsSection';
-import type { AppSettings } from './types';
+import type { AppSettings, CLIPaths } from './types';
 
 interface AIProvidersSectionProps {
   appSettings: AppSettings;
@@ -24,9 +28,8 @@ interface AIProvidersSectionProps {
   onUpdateLocalSettings: (updates: Partial<AppSettings>) => void;
   /** What secrets.set answered (useSettings' setSecretState). */
   onSecretChanged: (field: string, set: boolean) => void;
-  /** Opens Settings, Claude accounts, from Claude Code's Sign-in row. */
-  onOpenClaudeAccounts?: () => void;
-  /** A row to open when the page is reached for it (a link to the model servers opens Custom). */
+  /** A page to open when the page is reached for it: a link to the model servers opens Custom, one to Claude
+   *  accounts or to Program location opens Claude Code, one to Tasmania opens Tasmania. */
   openRow?: string;
 }
 
@@ -54,27 +57,50 @@ const ProviderLabel = ({ name, status, tone, on }: {
   </span>
 );
 
-/** Everything a row hides behind `configure`, on its own raised surface. */
-const ConfigureArea = ({ children }: { children: ReactNode }) => (
-  <div className="bg-secondary divide-y divide-border">{children}</div>
+/** A group of the page (frame 2.18): its title in the muted ink, then one card of rows. */
+const Group = ({ title, children }: { title?: string; children: ReactNode }) => (
+  <section className="space-y-1.5" data-provider-group={title}>
+    {title && <h2 className="text-[13px] leading-tight text-muted-foreground">{title}</h2>}
+    <div className="border border-border bg-card divide-y divide-border">{children}</div>
+  </section>
 );
 
-const ConfigureButton = ({ open, onClick }: { open: boolean; onClick: () => void }) => (
-  <Button size="sm" variant="ghost" aria-expanded={open} onClick={onClick}>
-    configure
-  </Button>
+/** A provider in the list: its mark, name and state on one line, a value at the right, and the way into its page. */
+const ListRow = ({ label, value, onOpen, open, chevron = 'right', id }: {
+  label: ReactNode;
+  value?: string;
+  onOpen: () => void;
+  open?: boolean;
+  chevron?: 'right' | 'down';
+  id?: string;
+}) => (
+  <button
+    type="button"
+    data-provider-row={id}
+    aria-expanded={chevron === 'down' ? !!open : undefined}
+    onClick={onOpen}
+    className="w-full h-[52px] px-4 flex items-center gap-3 text-left text-[12.5px] text-foreground hover:bg-secondary transition-colors"
+  >
+    <span className="min-w-0 flex items-center gap-2">{label}</span>
+    <span className="flex-1" />
+    {value && <span className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{value}</span>}
+    {chevron === 'right'
+      ? <ChevronRight className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      : <ChevronDown className={`w-3.5 h-3.5 shrink-0 text-muted-foreground transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden />}
+  </button>
 );
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
-export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, onOpenClaudeAccounts, openRow }: AIProvidersSectionProps) => {
+export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, openRow }: AIProvidersSectionProps) => {
   // Not on a Windows build, which has no Claude accounts yet (lib/claude-accounts-offered.ts): read after hydration, as the bridge is.
   const [accountsOffered, setAccountsOffered] = useState(true);
   useEffect(() => setAccountsOffered(settingsSectionOffered('claude-accounts')), []);
-  // One row at a time is open: the keys and model lists are reference material,
-  // not a form you fill top to bottom.
-  const [expanded, setExpanded] = useState<string | null>(openRow ?? null);
-  useEffect(() => { if (openRow) setExpanded(openRow); }, [openRow]);
+  // The list, or one provider's page (frames 2.18 and 2.19): null is the list.
+  const [page, setPage] = useState<string | null>(openRow ?? null);
+  useEffect(() => { if (openRow) setPage(openRow); }, [openRow]);
+  // The rows folded in the list: the coding agents not installed, the providers with no key.
+  const [unfolded, setUnfolded] = useState<{ notInstalled: boolean; noKey: boolean }>({ notInstalled: false, noKey: false });
   // Custom (OpenAI-compatible) is where your own model servers are (the owner, 18 December): its line counts them.
   const { endpoints } = useEndpoints();
   const servers = endpoints ?? [];
@@ -84,9 +110,25 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
   const [cliVersions, setCliVersions] = useState<CliVersions>(() =>
     Object.fromEntries(CLIS.filter((c) => !c.soon).map((c) => [c.id, { path: null, version: null, loading: true }])),
   );
-  // Ready is where the one detection found the CLI (CLI Paths shows the same
-  // path), and its version is asked of that very binary.
-  const { paths: detected } = useCliDetection();
+  const { clis } = useShownClis();
+  // Ready is where the one detection found the CLI, and its version is asked of that very binary.
+  const { paths: detected, detecting, detectAgain } = useCliDetection();
+
+  // Find installed apps: looks again, and keeps what it found where nothing was set.
+  const findInstalled = async () => {
+    const found = await detectAgain();
+    const current: CLIPaths = appSettings.cliPaths ?? ({ additionalPaths: [] } as unknown as CLIPaths);
+    const next = { ...current } as CLIPaths;
+    for (const [key, value] of Object.entries(found ?? {})) {
+      const k = key as keyof CLIPaths;
+      if (k !== 'additionalPaths' && value && !next[k]) (next as unknown as Record<string, string>)[k] = value as string;
+    }
+    onSaveAppSettings({ cliPaths: next });
+  };
+  const choosePath = (pathKey: string | null, path: string) => {
+    if (!pathKey) return;
+    onSaveAppSettings({ cliPaths: { ...(appSettings.cliPaths ?? ({ additionalPaths: [] } as unknown as CLIPaths)), [pathKey]: path } });
+  };
 
   // The one field here that isn't a key: reject and explain rather than
   // silently persisting something that will 404 the moment an agent starts.
@@ -126,16 +168,12 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     return () => { current = false; };
   }, [detected]);
 
-  const toggleExpanded = (id: string) => setExpanded((cur) => (cur === id ? null : id));
-
   // Same fields the provider cards carried, one entry per provider. The key
   // handlers are unchanged: type into local settings, persist on blur.
   const apiProviders = [
     {
       id: 'openrouter',
       name: 'OpenRouter',
-      detail: 'openrouter · one key, 300+ models',
-      note: 'The fallback every other provider uses when it has no key of its own.',
       docsUrl: 'https://openrouter.ai/keys',
       placeholder: 'sk-or-v1-...',
       enabled: !!appSettings.openRouterEnabled,
@@ -146,8 +184,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'deepseek',
       name: 'DeepSeek',
-      detail: 'deepseek · anthropic-compatible',
-      note: 'Direct via api.deepseek.com. Falls back to OpenRouter with no key.',
       docsUrl: 'https://platform.deepseek.com/api_keys',
       placeholder: 'sk-...',
       enabled: !!appSettings.deepSeekEnabled,
@@ -158,8 +194,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'moonshot',
       name: 'MoonshotAI (Kimi)',
-      detail: 'moonshot · anthropic-compatible',
-      note: 'Direct via api.moonshot.ai. Falls back to OpenRouter with no key.',
       docsUrl: 'https://platform.moonshot.cn/console/api-keys',
       placeholder: 'sk-...',
       enabled: !!appSettings.moonshotEnabled,
@@ -170,8 +204,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'mimo',
       name: 'MiMo (Xiaomi)',
-      detail: 'mimo · routes via openrouter',
-      note: 'No Anthropic-compatible endpoint: requests always use your OpenRouter key.',
       docsUrl: 'https://platform.xiaomimimo.com',
       placeholder: 'sk-...',
       enabled: !!appSettings.mimoEnabled,
@@ -182,8 +214,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'qwen',
       name: 'Qwen (Alibaba)',
-      detail: 'qwen · routes via openrouter',
-      note: 'No Anthropic-compatible endpoint: requests always use your OpenRouter key.',
       docsUrl: 'https://dashscope.console.aliyun.com/apiKey',
       placeholder: 'sk-...',
       enabled: !!appSettings.qwenEnabled,
@@ -194,8 +224,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'zhipu',
       name: 'Zai (GLM)',
-      detail: 'zhipu · anthropic-compatible',
-      note: 'Direct via open.bigmodel.cn. Falls back to OpenRouter with no key.',
       docsUrl: 'https://open.bigmodel.cn/usercenter/apikeys',
       placeholder: '...',
       enabled: !!appSettings.zhipuEnabled,
@@ -206,8 +234,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'minimax',
       name: 'MiniMax',
-      detail: 'minimax · anthropic-compatible',
-      note: 'Direct via api.minimax.io. Falls back to OpenRouter with no key.',
       docsUrl: 'https://www.minimax.chat/platform',
       placeholder: '...',
       enabled: !!appSettings.minimaxEnabled,
@@ -218,8 +244,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'venice',
       name: 'Venice AI',
-      detail: 'venice · openai-compatible only',
-      note: 'No Anthropic-compatible endpoint and not on OpenRouter: Tars translates locally, no fallback.',
       docsUrl: 'https://venice.ai/api',
       placeholder: 'vn_...',
       enabled: !!appSettings.veniceEnabled,
@@ -230,8 +254,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     {
       id: 'ollama-cloud',
       name: 'Ollama Cloud',
-      detail: 'ollama-cloud · anthropic-compatible, bearer auth',
-      note: 'Direct via ollama.com. Its endpoint wants a Bearer token rather than the usual key header - Tars sends it that way automatically.',
       docsUrl: 'https://ollama.com/settings/keys',
       placeholder: '...',
       enabled: !!appSettings.ollamaCloudEnabled,
@@ -241,109 +263,107 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     },
   ];
 
-  return (
-    <>
-      <CliPanels
-        versions={cliVersions}
-        configuredPaths={appSettings.cliPaths}
-        claudeRows={
-          <>
-                {/* The frame's Sign-in row. It replaces an API key row that kept a key nothing in the main
-                    process ever read, and put it back into its field. */}
-                <SettingsRow
-                  wrap
-                  label="Sign-in"
-                  description={accountsOffered
-                    ? "Your Claude account; several are in Claude accounts, below."
-                    : "Your Claude account."}
-                  control={accountsOffered && onOpenClaudeAccounts ? (
-                    <Button size="sm" className="font-mono" onClick={onOpenClaudeAccounts}>Claude accounts</Button>
-                  ) : undefined}
-                />
-                <SettingsRow
-                  label="Default model"
-                  control={
-                    <Dropdown
-                      className="w-[300px]"
-                      ariaLabel="Default Claude model"
-                      value={appSettings.defaultClaudeModel || 'sonnet'}
-                      onChange={(v) => onSaveAppSettings({ defaultClaudeModel: v })}
-                      options={[
-                        { value: 'sonnet', label: 'Sonnet', hint: 'daily coding' },
-                        { value: 'opus', label: 'Opus', hint: 'complex reasoning' },
-                        { value: 'haiku', label: 'Haiku', hint: 'fast and cheap' },
-                      ]}
-                    />
-                  }
-                />
-                <SettingsRow
-                  label="Detailed output"
-                  control={
-                    <Toggle
-                      enabled={!!appSettings.verboseModeEnabled}
-                      onChange={() => onSaveAppSettings({ verboseModeEnabled: !appSettings.verboseModeEnabled })}
-                    />
-                  }
-                />
-                <SettingsRow
-                  label="Chrome browser sharing"
-                  description={
-                    <>
-                      Shares your logged-in Chrome via --chrome. Needs Claude Code 2.0.73+ and the{' '}
-                      <a
-                        href="https://chromewebstore.google.com/detail/claude-in-chrome/ofnckddkabkmfmjkfgiofpofhpgjdlda"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline hover:text-foreground"
-                      >
-                        Claude in Chrome
-                      </a>{' '}
-                      extension.
-                    </>
-                  }
-                  control={
-                    <Toggle
-                      enabled={!!appSettings.chromeEnabled}
-                      onChange={() => onSaveAppSettings({ chromeEnabled: !appSettings.chromeEnabled })}
-                    />
-                  }
-                />
-                <SettingsRow
-                  label="Status line"
-                  control={
-                    <Toggle
-                      enabled={appSettings.statusLineEnabled === true}
-                      onChange={() => onSaveAppSettings({ statusLineEnabled: !appSettings.statusLineEnabled })}
-                    />
-                  }
-                />
-          </>
-        }
+  const driven = clis.filter((c) => !c.soon);
+  const installed = driven.filter((c) => cliVersions[c.id]?.loading || cliVersions[c.id]?.path || appSettings.cliPaths?.[c.pathKey as keyof CLIPaths]);
+  const notInstalled = driven.filter((c) => !installed.includes(c));
+  const withKey = apiProviders.filter((p) => secretIsSet(appSettings, p.keyField));
+  const noKey = apiProviders.filter((p) => !secretIsSet(appSettings, p.keyField));
+  const tasmaniaOn = !!appSettings.tasmaniaEnabled;
+
+  const cliRow = (c: (typeof driven)[number]) => {
+    const v = cliVersions[c.id];
+    const ready = !!(v?.path || appSettings.cliPaths?.[c.pathKey as keyof CLIPaths]);
+    return (
+      <ListRow
+        key={c.id}
+        id={c.id}
+        onOpen={() => setPage(c.id)}
+        value={v?.version ?? undefined}
+        label={<ProviderLabel name={c.name} on={ready} status={v?.loading ? 'checking' : ready ? 'ready' : 'not installed'} tone={v?.loading ? 'idle' : ready ? 'running' : 'idle'} />}
       />
+    );
+  };
+  const keyRow = (p: (typeof apiProviders)[number]) => {
+    const hasKey = secretIsSet(appSettings, p.keyField);
+    return (
+      <ListRow
+        key={p.id}
+        id={p.id}
+        onOpen={() => setPage(p.id)}
+        label={<ProviderLabel name={p.name} on={hasKey && p.enabled} status={!hasKey ? 'no key' : p.enabled ? 'on' : 'off'} tone={hasKey && p.enabled ? 'running' : 'idle'} />}
+      />
+    );
+  };
 
-      <div className="px-4 pt-4 pb-2">
-        <PanelCaption>ON THIS COMPUTER</PanelCaption>
-      </div>
+  // One provider's page: the way back, its name, its rows.
+  if (page) {
+    const cli = driven.find((c) => c.id === page);
+    const api = apiProviders.find((p) => p.id === page);
+    const title = cli?.name ?? api?.name ?? ({ ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
+    return (
+      <div data-provider-page={page} className="space-y-4">
+        <div>
+          <button type="button" onClick={() => setPage(null)} className="flex items-center gap-1 text-[11.5px] text-muted-foreground hover:text-foreground">
+            <ChevronLeft className="w-3 h-3" aria-hidden />
+            AI providers
+          </button>
+          <PageHeader title={title} />
+        </div>
 
-      <div>
-        <SettingsRow
-          label={
-            <ProviderLabel
-              name="Ollama"
-              status={ollamaStatus.checking ? 'checking' : ollamaStatus.reachable ? 'ready' : 'not running'}
-              tone={ollamaStatus.checking ? 'idle' : ollamaStatus.reachable ? 'running' : 'idle'}
-              on={ollamaStatus.reachable}
-            />
-          }
-          description={<span className="font-mono">{appSettings.ollamaBaseUrl || OLLAMA_DEFAULT_BASE_URL}</span>}
-          control={<ConfigureButton open={expanded === 'ollama'} onClick={() => toggleExpanded('ollama')} />}
-        />
+        {cli && (
+          <>
+            <Group title={cli.id === 'claude' ? 'Defaults' : undefined}>
+              <CliDetail
+                cli={cli}
+                version={cliVersions[cli.id]}
+                configuredPath={appSettings.cliPaths?.[cli.pathKey as keyof CLIPaths] as string | undefined}
+                onChoosePath={(path) => choosePath(cli.pathKey, path)}
+                claudeRows={cli.id === 'claude' ? (
+                  <>
+                    <SettingsRow
+                      label="Default model"
+                      control={
+                        <Dropdown
+                          className="w-[300px]"
+                          ariaLabel="Default Claude model"
+                          value={appSettings.defaultClaudeModel || 'sonnet'}
+                          onChange={(v) => onSaveAppSettings({ defaultClaudeModel: v })}
+                          options={[
+                            { value: 'sonnet', label: 'Sonnet' },
+                            { value: 'opus', label: 'Opus' },
+                            { value: 'haiku', label: 'Haiku' },
+                          ]}
+                        />
+                      }
+                    />
+                    <SettingsRow
+                      label="Detailed output"
+                      control={<Toggle label="Detailed output" enabled={!!appSettings.verboseModeEnabled} onChange={() => onSaveAppSettings({ verboseModeEnabled: !appSettings.verboseModeEnabled })} />}
+                    />
+                    <SettingsRow
+                      label="Status line"
+                      control={<Toggle label="Status line" enabled={appSettings.statusLineEnabled === true} onChange={() => onSaveAppSettings({ statusLineEnabled: !appSettings.statusLineEnabled })} />}
+                    />
+                    <SettingsRow
+                      label="Share your Chrome with its agents"
+                      control={<Toggle label="Share your Chrome with its agents" enabled={!!appSettings.chromeEnabled} onChange={() => onSaveAppSettings({ chromeEnabled: !appSettings.chromeEnabled })} />}
+                    />
+                  </>
+                ) : undefined}
+              />
+            </Group>
+            {cli.id === 'claude' && accountsOffered && (
+              <Group title="Accounts">
+                <div id="settings-block-claude-accounts" className="scroll-mt-4"><ClaudeAccountsSection /></div>
+              </Group>
+            )}
+          </>
+        )}
 
-        {expanded === 'ollama' && (
-          <ConfigureArea>
+        {page === 'ollama' && (
+          <Group>
             <SettingsRow
               label="Address"
-              description="v0.14 or newer"
               control={
                 <Input
                   width="control"
@@ -357,145 +377,182 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
             <SettingsRow
               label="Connection"
               control={
-                <Button size="sm" variant="ghost" onClick={checkOllama} disabled={ollamaStatus.checking}>
-                  {ollamaStatus.checking ? 'checking…' : 'test connection'}
-                </Button>
-              }
-            />
-            <div className="px-4 py-3 flex flex-wrap items-center gap-1.5">
-              {['llama3.3', 'qwen2.5-coder', 'deepseek-r1', 'gpt-oss'].map((m) => (
-                <MetaChip key={m}>{m}</MetaChip>
-              ))}
-              <span className="ml-auto font-mono text-[10.5px] text-muted-foreground">whatever you&apos;ve pulled works too</span>
-            </div>
-          </ConfigureArea>
-        )}
-      </div>
-
-      <div className="px-4 pt-4 pb-2">
-        <PanelCaption>WITH AN API KEY</PanelCaption>
-      </div>
-
-      {/* Custom (OpenAI-compatible): your own model servers, and nothing else (the owner, 18 December). */}
-      <div>
-        <SettingsRow
-          label={
-            <ProviderLabel
-              name="Custom (OpenAI-compatible)"
-              status={servers.length === 0 ? 'no model server yet'
-                : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`}
-              tone={waiting ? 'waiting' : servers.length ? 'running' : 'idle'}
-              on={servers.length > 0}
-            />
-          }
-          control={<ConfigureButton open={expanded === 'custom-openai'} onClick={() => toggleExpanded('custom-openai')} />}
-        />
-        {expanded === 'custom-openai' && (
-          <ConfigureArea>
-            <div id="settings-block-inference-endpoints" data-model-servers className="scroll-mt-4">
-              <InferenceEndpointsSection />
-            </div>
-          </ConfigureArea>
-        )}
-      </div>
-
-      {/* The retired custom-openai provider, only for whoever had filled it in: to turn it off or change it. */}
-      {previousSetting && (
-        <div data-previous-setting="custom-openai">
-          <div className="px-4 pt-3 pb-1"><PanelCaption>PREVIOUS SETTING: CLAUDE CODE ON ONE ADDRESS</PanelCaption></div>
-          <SettingsRow
-            label="Claude Code on one address"
-            control={<Toggle label="Claude Code on one address" enabled={!!appSettings.customOpenAIEnabled} onChange={() => onSaveAppSettings({ customOpenAIEnabled: !appSettings.customOpenAIEnabled })} />}
-          />
-          <SettingsRow
-            label="Address"
-            description={
-              customUrlInvalid
-                ? <span className="text-danger">Must be a full http:// or https:// URL, and not a link-local address, e.g. https://api.example.com/v1</span>
-                : undefined
-            }
-            control={
-              <Input
-                width="control"
-                value={appSettings.customOpenAIBaseUrl ?? ''}
-                onChange={(e) => { onUpdateLocalSettings({ customOpenAIBaseUrl: e.target.value }); setCustomUrlInvalid(false); }}
-                onBlur={handleCustomUrlBlur}
-                placeholder="https://api.example.com/v1"
-              />
-            }
-          />
-          <SettingsRow
-            label="Model"
-            control={
-              <Input
-                width="control"
-                value={appSettings.customOpenAIModel || ''}
-                onChange={(e) => onUpdateLocalSettings({ customOpenAIModel: e.target.value })}
-                onBlur={() => onSaveAppSettings({ customOpenAIModel: appSettings.customOpenAIModel })}
-                placeholder="llama-3.1-70b-instruct"
-              />
-            }
-          />
-          <SecretRow
-            field="customOpenAIApiKey"
-            label="Key"
-            set={secretIsSet(appSettings, 'customOpenAIApiKey')}
-            placeholder="sk-... (optional)"
-            clearWarning="Clear this key? Claude Code on this address goes without it from its next start."
-            onChanged={onSecretChanged}
-          />
-        </div>
-      )}
-
-      {apiProviders.map((p) => {
-        const hasKey = secretIsSet(appSettings, p.keyField);
-        const open = expanded === p.id;
-        return (
-          <div key={p.id}>
-            <SettingsRow
-              label={
-                <ProviderLabel
-                  name={p.name}
-                  status={hasKey ? 'key set' : 'no key'}
-                  tone={hasKey ? 'running' : 'idle'}
-                  on={hasKey}
-                />
-              }
-              description={<span className="font-mono">{p.detail}</span>}
-              control={<ConfigureButton open={open} onClick={() => toggleExpanded(p.id)} />}
-              secondaryControl={<Toggle enabled={p.enabled} onChange={p.onToggle} />}
-            />
-
-            {open && (
-              <ConfigureArea>
-                <SecretRow
-                  field={p.keyField}
-                  label="API key"
-                  description={p.note}
-                  set={hasKey}
-                  placeholder={p.placeholder}
-                  clearWarning={`Clear ${p.name}'s key? Its agents go without it from their next start.`}
-                  onChanged={onSecretChanged}
-                />
-                <div className="px-4 py-3 flex flex-wrap items-center gap-1.5">
-                  {p.models.map((m) => (
-                    <MetaChip key={m}>{m}</MetaChip>
-                  ))}
-                  <a
-                    href={p.docsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="ml-auto font-mono text-[10.5px] text-muted-foreground hover:text-foreground underline"
-                  >
-                    get a key
-                  </a>
+                <div className="flex items-center gap-2">
+                  <StatusBadge tone={ollamaStatus.checking ? 'idle' : ollamaStatus.reachable ? 'running' : 'idle'} className="font-mono">
+                    {ollamaStatus.checking ? 'checking' : ollamaStatus.reachable ? 'ready' : 'not running'}
+                  </StatusBadge>
+                  <Button variant="secondary" size="sm" onClick={checkOllama} disabled={ollamaStatus.checking}>Check</Button>
                 </div>
-              </ConfigureArea>
-            )}
-          </div>
-        );
-      })}
+              }
+            />
+          </Group>
+        )}
 
-    </>
+        {page === 'tasmania' && (
+          <Group>
+            <div id="settings-block-tasmania" className="scroll-mt-4 divide-y divide-border">
+              <TasmaniaSection appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} onUpdateLocalSettings={onUpdateLocalSettings} />
+            </div>
+          </Group>
+        )}
+
+        {page === 'custom-openai' && (
+          <div id="settings-block-inference-endpoints" data-model-servers className="scroll-mt-4">
+            <InferenceEndpointsSection />
+          </div>
+        )}
+
+        {page === 'previous-custom' && previousSetting && (
+          <Group>
+            <div data-previous-setting="custom-openai" className="divide-y divide-border">
+              <SettingsRow
+                label="Claude Code on one address"
+                control={<Toggle label="Claude Code on one address" enabled={!!appSettings.customOpenAIEnabled} onChange={() => onSaveAppSettings({ customOpenAIEnabled: !appSettings.customOpenAIEnabled })} />}
+              />
+              <SettingsRow
+                label="Address"
+                description={customUrlInvalid ? <span className="text-danger">Not a full http:// or https:// address</span> : undefined}
+                control={
+                  <Input
+                    width="control"
+                    value={appSettings.customOpenAIBaseUrl ?? ''}
+                    onChange={(e) => { onUpdateLocalSettings({ customOpenAIBaseUrl: e.target.value }); setCustomUrlInvalid(false); }}
+                    onBlur={handleCustomUrlBlur}
+                    placeholder="https://api.example.com/v1"
+                  />
+                }
+              />
+              <SettingsRow
+                label="Model"
+                control={
+                  <Input
+                    width="control"
+                    value={appSettings.customOpenAIModel || ''}
+                    onChange={(e) => onUpdateLocalSettings({ customOpenAIModel: e.target.value })}
+                    onBlur={() => onSaveAppSettings({ customOpenAIModel: appSettings.customOpenAIModel })}
+                    placeholder="llama-3.1-70b-instruct"
+                  />
+                }
+              />
+              <SecretRow
+                field="customOpenAIApiKey"
+                label="Key"
+                set={secretIsSet(appSettings, 'customOpenAIApiKey')}
+                placeholder="sk-... (optional)"
+                clearWarning="Clear this key? Claude Code on this address goes without it from its next start."
+                onChanged={onSecretChanged}
+              />
+            </div>
+          </Group>
+        )}
+
+        {api && (
+          <Group>
+            <SettingsRow
+              label={`Use ${api.name}`}
+              control={<Toggle label={`Use ${api.name}`} enabled={api.enabled} onChange={api.onToggle} />}
+            />
+            <SecretRow
+              field={api.keyField}
+              label="API key"
+              set={secretIsSet(appSettings, api.keyField)}
+              placeholder={api.placeholder}
+              clearWarning={`Clear ${api.name}'s key? Its agents go without it from their next start.`}
+              onChanged={onSecretChanged}
+            />
+            <div data-settings-row className="h-[52px] px-4 flex items-center gap-1.5 overflow-hidden">
+              {api.models.map((m) => <MetaChip key={m}>{m}</MetaChip>)}
+              <span className="flex-1" />
+              <a href={api.docsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 font-mono text-[10.5px] text-muted-foreground hover:text-foreground underline">get a key</a>
+            </div>
+          </Group>
+        )}
+      </div>
+    );
+  }
+
+  // The list (frame 2.18): coding agents, then on this computer, then with an API key.
+  return (
+    <div data-provider-page="list" className="space-y-4">
+      <PageHeader
+        title="AI providers"
+        actions={
+          <Button variant="secondary" onClick={() => { void findInstalled(); }} disabled={detecting}>
+            <Search className="w-3.5 h-3.5" aria-hidden />
+            {detecting ? 'Looking' : 'Find installed apps'}
+          </Button>
+        }
+      />
+
+      <Group title="Coding agents">
+        {installed.map(cliRow)}
+        {notInstalled.length > 0 && (
+          <>
+            <ListRow
+              id="not-installed"
+              chevron="down"
+              open={unfolded.notInstalled}
+              onOpen={() => setUnfolded((u) => ({ ...u, notInstalled: !u.notInstalled }))}
+              label={<span className="text-muted-foreground">{`${notInstalled.length} not installed`}</span>}
+              value={unfolded.notInstalled ? undefined : notInstalled.map((c) => c.name).join(' · ')}
+            />
+            {unfolded.notInstalled && notInstalled.map(cliRow)}
+          </>
+        )}
+      </Group>
+
+      <Group title="On this computer">
+        <ListRow
+          id="ollama"
+          onOpen={() => setPage('ollama')}
+          value={appSettings.ollamaBaseUrl || OLLAMA_DEFAULT_BASE_URL}
+          label={<ProviderLabel name="Ollama" on={ollamaStatus.reachable} status={ollamaStatus.checking ? 'checking' : ollamaStatus.reachable ? 'ready' : 'not running'} tone={ollamaStatus.reachable ? 'running' : 'idle'} />}
+        />
+        <ListRow
+          id="tasmania"
+          onOpen={() => setPage('tasmania')}
+          value={appSettings.tasmaniaServerPath ? undefined : 'no server set'}
+          label={<ProviderLabel name="Tasmania" on={tasmaniaOn} status={tasmaniaOn ? 'on' : 'off'} tone={tasmaniaOn ? 'running' : 'idle'} />}
+        />
+      </Group>
+
+      <Group title="With an API key">
+        {/* Custom (OpenAI-compatible): your own model servers, and nothing else (the owner, 18 December). */}
+        <ListRow
+          id="custom-openai"
+          onOpen={() => setPage('custom-openai')}
+          value={servers.length ? servers.map((e) => e.name).join(' · ') : undefined}
+          label={<ProviderLabel
+            name="Custom (OpenAI-compatible)"
+            on={servers.length > 0}
+            status={servers.length === 0 ? 'no model server yet'
+              : `${servers.length} model server${servers.length === 1 ? '' : 's'}${waiting ? ` · ${waiting} waits for your approval` : ''}`}
+            tone={waiting ? 'waiting' : servers.length ? 'running' : 'idle'}
+          />}
+        />
+        {/* The retired custom-openai provider, only for whoever had filled it in: to turn it off or change it. */}
+        {previousSetting && (
+          <ListRow
+            id="previous-custom"
+            onOpen={() => setPage('previous-custom')}
+            label={<ProviderLabel name="Claude Code on one address" on={!!appSettings.customOpenAIEnabled} status="previous setting" tone="idle" />}
+          />
+        )}
+        {withKey.map(keyRow)}
+        {noKey.length > 0 && (
+          <>
+            <ListRow
+              id="no-key"
+              chevron="down"
+              open={unfolded.noKey}
+              onOpen={() => setUnfolded((u) => ({ ...u, noKey: !u.noKey }))}
+              label={<span className="text-muted-foreground">{`${noKey.length} without a key`}</span>}
+              value={unfolded.noKey ? undefined : noKey.map((p) => p.name).join(' · ')}
+            />
+            {unfolded.noKey && noKey.map(keyRow)}
+          </>
+        )}
+      </Group>
+    </div>
   );
 };

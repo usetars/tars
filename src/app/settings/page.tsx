@@ -38,6 +38,14 @@ import { SettingsTargetContext } from '@/components/Settings/settings-target';
 import type { SettingsTarget } from '@/components/Settings/settings-target';
 import 'xterm/css/xterm.css';
 
+/** A search result or a link inside AI providers opens the provider's page that holds it. */
+const PROVIDER_PAGE_OF: Record<string, string | undefined> = {
+  'inference-endpoints': 'custom-openai',
+  'claude-accounts': 'claude',
+  cli: 'claude',
+  tasmania: 'tasmania',
+};
+
 export default function SettingsPage() {
   return (
     <Suspense>
@@ -181,8 +189,7 @@ function SettingsPageInner() {
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
-            onOpenClaudeAccounts={() => navigate('ai-providers', 'claude-accounts')}
-            openRow={scrollTo === 'inference-endpoints' ? 'custom-openai' : undefined}
+            openRow={scrollTo ? PROVIDER_PAGE_OF[scrollTo] : undefined}
           />
         );
       case 'claude-accounts':
@@ -259,8 +266,9 @@ function SettingsPageInner() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
-      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. */}
-      <PageHeader title={page.label} />
+      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. AI providers
+          draws its own head: the list's, or a provider's with the way back (frames 2.18, 2.19). */}
+      {page.id !== 'ai-providers' && <PageHeader title={page.label} />}
 
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mb-4 shrink-0">
@@ -282,7 +290,7 @@ function SettingsPageInner() {
         >
           <SettingsTargetContext.Provider value={target}>
           <div className="flex flex-col gap-5 pb-4">
-            {blocks.map(block => (
+            {page.id === 'ai-providers' ? renderBlock('ai-providers') : blocks.map(block => (
               <SettingsBlock
                 key={block.id}
                 id={block.id}
