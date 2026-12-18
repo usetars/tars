@@ -11,8 +11,7 @@
  *   owner can turn it off, warned that the providers' terms may forbid training on their outputs;
  * - the owner's list of harness and model pairs (`AppSettings.traces.pairs`, in Advanced) is empty, which lets every
  *   one through, or holds this one.
- * No project and no agent decides any more: their settings stay on disk, the projects read only to carry an earlier
- * setup over to the switch (traces-runtime.ts traceSettingsOf).
+ * No project and no agent decides any more: their settings stay on disk, read by nothing.
  */
 
 export interface TracePair {

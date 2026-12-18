@@ -1494,8 +1494,10 @@ the agents rather than raising the ceiling.
 **Traces.**
 - Two switches, for the whole install: record my agents' sessions on this computer (off by default), and share them
   with Tars. With recording on, every session of an agent on an approved endpoint is recorded, whatever its project
-  or agent, closed models aside; nothing leaves unless sharing is on too. An earlier 2.1.0 build's settings with a
-  project opted in read as recording on.
+  or agent, closed models aside; nothing leaves unless sharing is on too. An earlier 2.1.0 build's settings read as
+  recording off, whatever they opted in: turn it on. At the first start with the two switches, sharing given before
+  them is turned off once (recorded in `~/.tars-private/traces-two-switches-asked.json`): turn it on again under the new
+  words. Remove that file to have it asked once more.
 - The list of CLI and model pairs, in Advanced, ships empty, which lets every pair through. Add pairs, or import a JSON
   file of `{ harness, models }`, to record only those.
 - Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each

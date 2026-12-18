@@ -646,6 +646,35 @@ export function askEndpointNoAgain(): void {
   }
 }
 
+/**
+ * The record that a consent given before the two switches was taken back (the orchestrator's decision of 18/12, after
+ * the Audit's B1 on #956): `{ at, sharingTurnedOff }`, 0600 in the private folder, which no agent is handed. While it is
+ * there, the ask never runs again.
+ */
+export const TRACES_TWO_SWITCHES_ASKED_FILE = privatePath('traces-two-switches-asked.json');
+
+/**
+ * Once, at the first start with the two switches. A consent to share was given under the old words ("the agents and
+ * projects you opt in"), which covered less than "the sessions recorded on this computer": it is taken back, as the
+ * switch turns it off (withdrawUploadConsent: training's no owed, nothing deleted), and the owner gives it again under
+ * the new words. An install not sharing is untouched. The ask is recorded; a record that cannot be written leaves it
+ * to the next start, which costs a question, never a leak.
+ */
+export function askConsentAgainForTwoSwitches(): void {
+  if (!deps || fs.existsSync(TRACES_TWO_SWITCHES_ASKED_FILE)) return;
+  const turnOff = !!uploadConsentAt();
+  if (turnOff) {
+    console.error('[traces] sharing turned off, once: its consent was given before recording became one switch of its own, and the owner gives it again under the new words');
+    withdrawUploadConsent();
+  }
+  try {
+    fs.mkdirSync(path.dirname(TRACES_TWO_SWITCHES_ASKED_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(TRACES_TWO_SWITCHES_ASKED_FILE, `${JSON.stringify({ at: new Date().toISOString(), sharingTurnedOff: turnOff })}\n`);
+  } catch (err) {
+    console.error(`[traces] the ask about the consent given before the two switches could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+  }
+}
+
 /** An agent being created, whose terminal is spawned before its record is in the fleet (agent:create). */
 const preRegistered = new Map<string, AgentStatus>();
 export function preRegisterAgent(agent: Partial<AgentStatus> & { id: string }): void {
@@ -677,15 +706,17 @@ const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
  * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
  * owner turns recording on, and nothing leaves until the owner shares.
  *
- * `record` never written (settings an earlier 2.1.0 build wrote): on when a project was opted in, so whoever recorded
- * goes on recording (its pairs, kept, still narrow it); off otherwise. Written at the next save of the traces settings.
+ * `record` never written (settings an earlier 2.1.0 build wrote) is off, whatever projects were opted in (the
+ * orchestrator's decision of 18/12, after the Audit's B1 on #956): turning it on for them would widen what is recorded
+ * without the owner's act, the old rule having asked a project, an agent and a pair besides. Nothing is recorded until
+ * the owner turns it on.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
   const projects = Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [];
   const pairs = Array.isArray(t?.pairs) ? t!.pairs : [];
   return {
-    record: typeof t?.record === 'boolean' ? t.record : projects.length > 0,
+    record: t?.record === true,
     projects,
     capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
@@ -963,6 +994,8 @@ export function startTracesRuntime(d: TracesDeps): void {
   reconcileConsent();
   // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
   askEndpointNoAgain();
+  // A consent given before the two switches, asked again once, before anything is sent (18/12).
+  askConsentAgainForTwoSwitches();
   uploadPass();
 }
 

@@ -1082,11 +1082,11 @@ export interface InferenceEndpoint {
 
 export interface TraceSettings {
   /**
-   * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on; an earlier
-   * 2.1.0 setup with a project opted in reads on (traces-runtime.ts traceSettingsOf).
+   * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on, for settings an
+   * earlier 2.1.0 build wrote too, whatever projects they opted in (traces-runtime.ts traceSettingsOf).
    */
   record: boolean;
-  /** The projects an earlier 2.1.0 build traced: read only by the carry-over to `record`, kept, never lost. */
+  /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
   projects: string[];
   capBytes: number;
   retentionDays: number;
