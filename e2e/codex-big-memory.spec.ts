@@ -21,7 +21,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. the task reaches Cody and its turn ends: delegate_task answers with Cody's own answer, read from codex's log;
  * 2. the prompt codex was started with carries the memory block, MEMORY.md first, with the line that counts the files
  *    left out and says where they are, and it fits Windows's command line (32766 characters) with room.
- * Red on 17e73c6ebc: delegate_task answers "Internal server error", and codex never starts.
+ * Red on 17e73c6ebc, codex never starts: on macOS posix_spawn refuses the command and delegate_task answers "Internal
+ * server error" (Tars-QA-2's measurement); on Linux node-pty forks first, and the task "never started: its CLI exited
+ * as it started; it wrote: execvp(3) failed.: Argument list too long." (run b5-b1mem-2, pass W-big, 18/12).
  * The artefact: values.json (the answer, the prompt's length, its memory block's head and tail) and the screenshot.
  */
 
