@@ -30,7 +30,7 @@ export function searchSettings(nav: SettingsNavGroup[], query: string): Settings
 
 /** The title of the page while a search is typed (frames 5.13 and 5.14 of design/settings-1812/c5-general.pen). */
 export function searchTitle(query: string, count: number): string {
-  const q = `« ${query.trim()} »`;
+  const q = `“${query.trim()}”`;
   if (count === 0) return `No setting matches ${q}`;
   return `${count} ${count === 1 ? 'result' : 'results'} for ${q}`;
 }
