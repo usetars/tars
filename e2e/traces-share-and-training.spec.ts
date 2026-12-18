@@ -12,6 +12,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * the terms), in the real app, against a back-office stand-in on loopback. Frames: `Traces · upload`, its light copy,
  * and `Traces · upload · share traces off`.
  *
+ * Since the owner's series 2 of 18 December (#956, #966) the switch is « Share recordings », in Settings, General,
+ * Session recording (frames c5 5.16 and 5.17): its value says Off in 2.1.0's words, or `on · <the uploader's state>`;
+ * the line under it says what leaves, the On sentence, in sight whether on or off; turning it on asks first, the same
+ * sentence under the question, and Share gives the consent.
+ *
  * Written before the code. How it can fail:
  * 1. the words are not the owner's of 17/12, word for word, off and on;
  * 2. a second switch, for training, is drawn;
@@ -86,12 +91,23 @@ async function openUpload(app: ElectronApplication, errors: string[]): Promise<P
   const page = await app.firstWindow();
   listenForErrors(page, errors);
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto(`${DEV_URL}/traces?view=upload`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByLabel('Back-office address'), 'the upload view has read its settings').toBeEnabled({ timeout: 60_000 });
+  await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('switch', { name: 'Record sessions', exact: true }), 'the block has read its settings').toBeEnabled({ timeout: 60_000 });
+  await expect(page.locator('[data-share-value]'), 'the block has read the uploader').not.toHaveText('reading', { timeout: 60_000 });
   return page;
 }
-const share = (page: Page) => page.getByRole('switch', { name: 'Share traces', exact: true });
-const words = (page: Page) => page.locator('[data-share-words]');
+const share = (page: Page) => page.getByRole('switch', { name: 'Share recordings', exact: true });
+/** The switch's value: Off in 2.1.0's words, or `on · <state>`. */
+const words = (page: Page) => page.locator('[data-share-value]');
+/** What leaves, said under the switch whether it is on or off. */
+const what = (page: Page) => page.locator('[data-share-what]');
+/** On, after its question: the same sentence under it, then Share. */
+async function turnOn(page: Page, url: string) {
+  await share(page).click();
+  const ask = page.getByRole('dialog').filter({ hasText: 'Share your recordings?' });
+  await expect(ask).toContainText(S_ON(url), { timeout: 15_000 });
+  await ask.getByRole('button', { name: 'Share', exact: true }).click();
+}
 /** Training as main holds it: it follows the one consent. */
 const trainingOf = (app: ElectronApplication) => app.evaluate((_e, d) => process.mainModule!.require(`${d}/services/traces-runtime.js`).readTraining().value, dist) as Promise<boolean>;
 
@@ -100,6 +116,7 @@ async function read(app: ElectronApplication, page: Page) {
   return {
     share: await share(page).getAttribute('aria-checked'),
     words: (await words(page).innerText()).trim(),
+    what: (await what(page).innerText()).trim(),
     trainingSwitches: await page.getByRole('switch', { name: /train/i }).count(),
     training: await trainingOf(app),
   };
@@ -119,15 +136,16 @@ test('share traces is one switch: the owner\'s words off and on, and training fo
     // A new install: off, in the owner's words, one switch.
     await expect(share(page)).toHaveAttribute('aria-checked', 'false');
     seen.fresh = await read(app, page);
-    expect(seen.fresh).toMatchObject({ share: 'false', words: S_OFF, trainingSwitches: 0 });
+    expect(seen.fresh).toMatchObject({ share: 'false', words: S_OFF, what: S_ON(office.url), trainingSwitches: 0 });
     await stepShot(page, '01-off');
 
-    // On: its words, and training with it.
-    await share(page).click();
+    // On, after its question: its words, and training with it.
+    await turnOn(page, office.url);
     await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 15_000 });
-    await expect(words(page)).toHaveText(S_ON(office.url));
+    await expect(words(page)).toHaveText(/^on · /, { timeout: 15_000 });
+    await expect(what(page)).toHaveText(S_ON(office.url));
     seen.on = await read(app, page);
-    expect(seen.on).toEqual({ share: 'true', words: S_ON(office.url), trainingSwitches: 0, training: true });
+    expect(seen.on).toMatchObject({ share: 'true', what: S_ON(office.url), trainingSwitches: 0, training: true });
     await stepShot(page, '02-on');
 
     // Off: its words, and training withdrawn with it.
@@ -135,7 +153,7 @@ test('share traces is one switch: the owner\'s words off and on, and training fo
     await expect(share(page)).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
     await expect(words(page)).toHaveText(S_OFF);
     seen.off = await read(app, page);
-    expect(seen.off).toEqual({ share: 'false', words: S_OFF, trainingSwitches: 0, training: false });
+    expect(seen.off).toEqual({ share: 'false', words: S_OFF, what: S_ON(office.url), trainingSwitches: 0, training: false });
 
     seen.calls = office.calls;
     recordValues({ seen, pageErrors: errors });
@@ -173,7 +191,7 @@ test('an install that shared before the two switches finds its switch off once, 
     await stepShot(page, '05-shared-before-two-switches');
 
     // Turned on again by the owner: it stays on through a restart, the ask not run twice.
-    await share(page).click();
+    await turnOn(page, office.url);
     await expect(share(page)).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
     await app.close();
     const again = await launch(s.home, apiPort(31399));
