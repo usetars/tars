@@ -84,7 +84,8 @@ const ListRow = ({ label, value, onOpen, open, chevron = 'right', id, version = 
     onClick={onOpen}
     className="w-full h-[52px] px-4 flex items-center gap-3 text-left text-[12.5px] text-foreground hover:bg-secondary transition-colors"
   >
-    <span className="min-w-0 flex items-center gap-2">{label}</span>
+    {/* The label keeps its width: only the value is cut (a long list of names, 9 without a key). */}
+    <span className="shrink-0 flex items-center gap-2">{label}</span>
     <span className="flex-1" />
     {value && <span data-cli-version={version ? '' : undefined} className="min-w-0 truncate font-mono text-[10.5px] text-muted-foreground">{value}</span>}
     {chevron === 'right'
