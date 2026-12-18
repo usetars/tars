@@ -5,6 +5,7 @@ import {
 import { agents } from '../../../electron/core/agent-manager';
 import { getProvider } from '../../../electron/providers';
 import { buildWindowsCommandLine, WINDOWS_COMMAND_LINE_MAX } from '../../../electron/platform/windows-command-line';
+import { PROMPT_MEMORY_MAX_CHARS } from '../../../electron/services/memory-hub';
 import type { AgentStatus } from '../../../electron/types';
 
 /**
@@ -173,9 +174,10 @@ describe('line 5 on Windows: the team fits the command line', () => {
     const guide = guideForPrompt(worker, getProvider('codex').configDir, { identity: false });
     expect(guide.split('\n').filter(l => l.startsWith('- "')).length).toBe(30);
     expect(guide).not.toMatch(/, (skills|branch): /);
-    // The rest of what spawnAgentSession types in: its header, the project's memory digest, the task under its sender line.
+    // The rest of what spawnAgentSession types in: its header, the project's memory block at its largest
+    // (memory-hub.ts promptMemoryBlock, B9 of memory-prompt-budget.test.ts), the task under its sender line.
     const header = `[Tars: you are agent "${worker.name}" (id ${worker.id}), worker of project ${worker.projectPath}. ${'h'.repeat(400)}]`;
-    const prompt = `${header}\n\n${guide}\n\n${'m'.repeat(6000)}\n\n${'t'.repeat(8000)}`;
+    const prompt = `${header}\n\n${guide}\n\n${'m'.repeat(PROMPT_MEMORY_MAX_CHARS)}\n\n${'t'.repeat(8000)}`;
     const line = buildWindowsCommandLine(['C:\\Users\\Sam Lee\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js', '--model', 'gpt-5', '-c', 'x'.repeat(1500), prompt]);
     expect(line.length, `${line.length} characters, the guide ${guide.length}`).toBeLessThan(WINDOWS_COMMAND_LINE_MAX - 2000);
   });
