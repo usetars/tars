@@ -192,10 +192,12 @@ for (const newInterface of [false, true]) {
       await page.locator('#settings-block-hermes-gateways').getByRole('button', { name: 'Add a Hermes connection', exact: true }).click();
       const name = page.getByRole('textbox', { name: 'Gateway name', exact: true });
       await expect(name).toBeFocused();
-      await expect(page.getByRole('button', { name: 'add', exact: true })).toBeDisabled();
+      // The block's own add: the Connected apps page draws Slack's and Discord's member add too.
+      const addGateway = page.locator('#settings-block-hermes-gateways').getByRole('button', { name: 'add', exact: true });
+      await expect(addGateway).toBeDisabled();
       await name.fill('Hermes on the VPS');
       await stepShot(page, '04-adding-a-gateway');
-      await page.getByRole('button', { name: 'add', exact: true }).click();
+      await addGateway.click();
       const vps = gatewayOf(page, 'Hermes on the VPS');
       await expect(vps).toBeVisible({ timeout: 15_000 });
       await expect(name).toHaveCount(0);
