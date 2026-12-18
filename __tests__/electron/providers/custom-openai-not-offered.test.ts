@@ -26,6 +26,8 @@ describe('custom-openai takes no new agent', () => {
       expect(why, String(current)).toMatch(/Settings > AI providers/);
       expect(why!.length, String(current)).toBeLessThanOrEqual(100);
       expect(why, String(current)).not.toMatch(/[\u2013\u2014]/);
+      // Every caller ends it with its own period ("Not created: <reason>."): none of its own (seen "providers.." on the VM).
+      expect(why, String(current)).not.toMatch(/\.$/);
     }
   });
 
