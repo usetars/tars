@@ -183,7 +183,8 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     await stepShot(page, '2-adding-on-loopback');
     await form.getByRole('button', { name: 'Add the model server', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 60_000 });
-    await expect(row(ENDPOINT)).toContainText('a key is set · never shown', { timeout: 15_000 });
+    // The row is one line since chapter c2 (#961, frame 2.02): its key said in the address's title, never its value.
+    await expect(row(ENDPOINT).locator('[title="a key is set"]')).toHaveCount(1, { timeout: 15_000 });
     await expect(row(ENDPOINT)).toContainText('1 model');
     const added = (await views()).find(v => v.name === ENDPOINT)!;
     keep({ plainOnLoopback, added, addedRow: await row(ENDPOINT).innerText(), endpointSawOnAdd: lines(endpointLog).map(r => ({ method: r.method, url: r.url, keyed: r.headers?.authorization === `Bearer ${key}` })) });
@@ -504,7 +505,9 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     const waitingRow = await row(ENDPOINT).innerText();
     await stepShot(page, '7-moved-address');
     keep({ repointed, waitingRow, waitingView: (await views()).find(v => v.id === added.id) });
-    expect.soft(waitingRow, 'the key line').toContain('key to set again: it went with the old address');
+    // The key went with the old address: main's view says so, and the notice offers Set the key (#961: the line saying
+    // it is the form's).
+    expect.soft((await views()).find(v => v.id === added.id)?.keySet, 'the key gone with the old address').toBe(false);
     // What main does while the address waits: it takes no request (endpointTarget refuses it), the window says so.
     // Chapter c2's one short line (#961): no agent uses it until approved, and its key is to set again first.
     expect.soft(waitingRow, 'the notice').toContain('No agent can use it until you approve it. Set its key again first.');
@@ -517,7 +520,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     await form.getByLabel('Key').fill(keyAgain);
     await form.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 30_000 });
-    await expect(row(ENDPOINT)).toContainText('a key is set · never shown', { timeout: 15_000 });
+    await expect(row(ENDPOINT).locator('[title="a key is set"]')).toHaveCount(1, { timeout: 15_000 });
     const keyedAgain = (await views()).find(v => v.id === added.id);
     keep({ approved, keyedAgain, movedAddressSaw: lines(movedLog).map(r => ({ method: r.method, url: r.url, auth: r.headers?.authorization ? 'present' : 'none' })) });
     expect.soft(approved, 'approved in the window').toMatchObject({ approved: true, approvedBaseUrl: moved.baseUrl, keySet: false });
