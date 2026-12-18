@@ -24,12 +24,16 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  * R4. Recording turned off: the next session is recorded, or a session recorded before is still among those a pass
  *     would send (sharing on).
  * R5. A `record` that is not on or off is taken.
- * R6. Settings an earlier 2.1.0 build wrote (projects opted in, pairs named, no `record`): recording reads off, so
- *     its owner silently stops recording; or it reads on where that build could record nothing (no project, or no
- *     pair); or an explicit `record` is overridden by them. And once written, `record` is kept as it was read.
+ * R6. Settings an earlier 2.1.0 build wrote (a project opted in, no `record`): recording reads off, so its owner
+ *     silently stops recording; or it reads on with no project opted in; or an explicit `record` is overridden. And
+ *     once written, `record` is kept as it was read. (The contract of the window's c3, 18/12: projects alone decide.)
  * R7. The window's question for one harness, model and endpoint (`traces:offer`) still names a project or a pair, or
  *     says it is offered while recording is off.
  * R8. Sharing (2) is off: a pass sends a recorded session, or is not told it is off.
+ * R9. The list of pairs, in Advanced: an empty list refuses a pair (it lets every one through), or a list that is not
+ *     empty lets through a pair it does not hold. Removing the last pair widens to every pair: applied before it is
+ *     written, so a disk that refuses it leaves more recorded than the owner's settings say. A first pair on an empty
+ *     list narrows: written before it applies, so a disk that refuses it leaves it unapplied and the answer an error.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -143,19 +147,57 @@ describe('switch (1): record my agents\' sessions on this computer', () => {
 describe('an earlier 2.1.0 setup carried over', () => {
   const legacy = (traces: Record<string, unknown>) => ({ ...fresh(), traces: { uploadUrl: 'https://backoffice.example.com', ...traces } }) as unknown as AppSettings;
 
-  it('R6. a project opted in and a pair named: on; either missing: off; an explicit record wins; kept once written', () => {
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1], pairs: [{ harness: 'codex', models: '*' }] })).record).toBe(true);
+  it('R6. a project opted in: on; none: off; an explicit record wins; kept once written', () => {
+    expect(runtime.traceSettingsOf(legacy({ projects: [P1] })).record).toBe(true);
+    expect(runtime.traceSettingsOf(legacy({ projects: [P1], pairs: [] })).record).toBe(true);
     expect(runtime.traceSettingsOf(legacy({ projects: [], pairs: [{ harness: 'codex', models: '*' }] })).record).toBe(false);
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1], pairs: [] })).record).toBe(false);
-    expect(runtime.traceSettingsOf(legacy({ projects: [P1], pairs: [{ harness: 'codex', models: '*' }], record: false })).record).toBe(false);
+    expect(runtime.traceSettingsOf(legacy({ projects: [P1], record: false })).record).toBe(false);
     expect(runtime.traceSettingsOf(legacy({ record: true })).record).toBe(true);
-    // The owner of such a setup goes on recording, for every agent on an approved endpoint, its own pair or not.
-    memory = legacy({ projects: [P1], pairs: [{ harness: 'codex', models: 'other-*' }] });
+    // Its owner goes on recording, for every agent on an approved endpoint, whatever its project.
+    memory = legacy({ projects: [path.join(DATA_DIR, '..', 'projects', 'another')] });
     expect(recorded()).toBe(true);
-    // A later save writes `record` as it was read: removing the last pair then turns nothing off.
-    call('traces:removePair', { harness: 'codex', models: 'other-*' });
+    // A later save writes `record` as it was read: the projects emptied then turn nothing off.
+    call('traces:setSettings', { projects: [] });
     expect((memory.traces as { record?: boolean }).record).toBe(true);
     expect(recorded()).toBe(true);
+  });
+});
+
+describe('the list of pairs, in Advanced', () => {
+  let refuse: boolean;
+  beforeEach(async () => {
+    refuse = false;
+    const write = () => { if (refuse) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); };
+    const getAgent = (id: string) => (id === AGENT ? (agent as AgentStatus) : undefined);
+    runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: write, getAgent, emit: () => {} });
+    handlers.clear();
+    const { registerTracesHandlers } = await import('../../../electron/handlers/traces-handlers');
+    registerTracesHandlers({ getAppSettings: () => memory, setAppSettings: (s) => { memory = s; }, writeAppSettings: write });
+    call('traces:setSettings', { record: true });
+  });
+
+  it('R9. empty lets every pair through, a list only its pairs; the last pair removed waits for its write, a first pair does not', () => {
+    expect(recorded(), 'an empty list').toBe(true);
+    expect(call('traces:addPair', { harness: 'codex', models: '*' })).toMatchObject({ ok: true });
+    expect(recorded(), 'a list without qwen-code').toBe(false);
+    expect(call('traces:addPair', { harness: 'qwen-code', models: 'open-*' })).toMatchObject({ ok: true });
+    expect(recorded(), 'a list holding it').toBe(true);
+    call('traces:removePair', { harness: 'qwen-code', models: 'open-*' });
+    expect(recorded(), 'its pair removed, another stays').toBe(false);
+    // The last one removed widens: refused by the disk, nothing changes.
+    refuse = true;
+    expect(call('traces:removePair', { harness: 'codex', models: '*' })).toMatchObject({ ok: false });
+    expect(runtime.traceSettingsOf(memory).pairs).toEqual([{ harness: 'codex', models: '*' }]);
+    expect(recorded(), 'still narrowed').toBe(false);
+    refuse = false;
+    expect(call('traces:removePair', { harness: 'codex', models: '*' })).toMatchObject({ ok: true });
+    expect(recorded(), 'the list emptied').toBe(true);
+    // A first pair on an empty list narrows: it applies even on a disk that refuses it, and says it is not saved yet.
+    refuse = true;
+    const first = call('traces:addPair', { harness: 'codex', models: '*' }) as { ok: boolean; unsaved?: string };
+    expect(first.ok).toBe(true);
+    expect(first.unsaved).toMatch(/ENOSPC|space/);
+    expect(recorded(), 'narrowed at once').toBe(false);
   });
 });
 

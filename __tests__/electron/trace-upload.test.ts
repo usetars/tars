@@ -1241,7 +1241,7 @@ describe('the models of each request, and the masking the back-office needs (BAC
   }
   /** The runtime's rule at sending: the session's gate, and each request's models by it (traces-runtime.ts). */
   const gateOf = (s: { harness: string; model: string }) => ({
-    provider: s.harness, model: s.model, endpoint: { approved: true }, recording: true, excludeClosedModels: true,
+    provider: s.harness, model: s.model, endpoint: { approved: true }, recording: true, excludeClosedModels: true, pairs: [{ harness: 'qwen-code', models: '*' }],
   });
 
   it('53: each request carries the model it asked for and the model that served it, a home in it masked', async () => {
