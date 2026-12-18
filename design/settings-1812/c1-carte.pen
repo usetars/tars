@@ -4460,58 +4460,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "VzdBN",
+                              "id": "HmbO7",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "N9v01",
+                                  "id": "S0lguC",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "YeIgM",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "dlsb2",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "f9G4CG",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "A2z54n",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "Y3VMb",
+                                      "id": "J4RizK",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "wNNXv",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -4524,7 +4516,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "Pfm8W",
+                                  "id": "WTN99",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -4540,7 +4532,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "yyHcR",
+                                      "id": "HRQjg",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -4550,7 +4542,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "QsKI2",
+                                      "id": "pbyOB",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -4563,7 +4555,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "WEcWU",
+                                  "id": "pvSKy",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -4578,7 +4570,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "dJ6JR",
+                                      "id": "Syk0C",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -6718,58 +6710,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "vgkEB",
+                              "id": "BBvqh",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "XSAnI",
+                                  "id": "m4XnfN",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "Y9VJu",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "t8WqW8",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "C9ES1",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "WdNri",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "k1mE5",
+                                      "id": "H5M35R",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "esRKg",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -6782,7 +6766,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "K3osm",
+                                  "id": "tC85k",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -6798,7 +6782,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "VsTh8",
+                                      "id": "hTX16",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -6808,7 +6792,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "Rl6Et",
+                                      "id": "w8tQl",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -6821,7 +6805,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "jRLSs",
+                                  "id": "r8FMaP",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -6836,7 +6820,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "d0fze",
+                                      "id": "Lm6ym",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -11383,58 +11367,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "V2iRG",
+                              "id": "ZQfiK",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "tKNOR",
+                                  "id": "Kc1Cp",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "OnELn",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "TbK9C",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "cKz0d",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "FSDwK",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "ldsnn",
+                                      "id": "gHBRv",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "yT53n",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -11447,7 +11423,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "u64pt3",
+                                  "id": "eokZJ",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -11463,7 +11439,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "DM0lU",
+                                      "id": "b8z5X",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -11473,7 +11449,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "u4kAFy",
+                                      "id": "nhh7x",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -11486,7 +11462,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "v7yTv",
+                                  "id": "paNHD",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -11501,7 +11477,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "yAXET",
+                                      "id": "MFJRh",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -13641,58 +13617,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "o1p4Sl",
+                              "id": "SYtAP",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "bNnu0",
+                                  "id": "DKEWP",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "rF6CF",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "a01T0R",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "J1EDE",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "YvUxd",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "Xvdgg",
+                                      "id": "Z4rID",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "km0Kr",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -13705,7 +13673,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "RLhvO",
+                                  "id": "qln9J",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -13721,7 +13689,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "JmlJm",
+                                      "id": "Wk73l",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -13731,7 +13699,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "f2QfYh",
+                                      "id": "MfT6I",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -13744,7 +13712,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "eEtGD",
+                                  "id": "ngA1u",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -13759,7 +13727,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "On0HK",
+                                      "id": "eTZ68",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -13852,7 +13820,7 @@
       "id": "orE4q",
       "x": 3080,
       "y": 0,
-      "name": "Settings · 1.06 · General, Advanced open · dark",
+      "name": "Settings · 1.06 · General, scrolled down, Advanced open · dark",
       "theme": {
         "mode": "dark"
       },
@@ -17523,199 +17491,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "JPLKd",
-                      "name": "block Updates",
-                      "width": "fill_container",
-                      "layout": "vertical",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "P4vtNc",
-                          "name": "block title",
-                          "fill": "$text-secondary",
-                          "content": "Updates",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "frame",
-                          "id": "xm7oi",
-                          "name": "card",
-                          "width": "fill_container",
-                          "fill": "$bg",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "layout": "vertical",
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "ZhRlU",
-                              "name": "row Check for updates",
-                              "width": "fill_container",
-                              "height": 52,
-                              "stroke": "$border",
-                              "strokeWidth": {
-                                "bottom": 1
-                              },
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "tlHkH",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 3,
-                                  "children": [
-                                    {
-                                      "type": "frame",
-                                      "id": "WP7C2",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "C6e0Hc",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Check for updates",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "c5vRr",
-                                  "name": "toggle on",
-                                  "width": 30,
-                                  "height": 16,
-                                  "fill": "$accent",
-                                  "stroke": "$accent",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    0,
-                                    1
-                                  ],
-                                  "justifyContent": "end",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "VrjtQ",
-                                      "name": "knob",
-                                      "fill": "$bg",
-                                      "width": 12,
-                                      "height": 12
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "ze0zJ",
-                              "name": "row Tars 2.1.0",
-                              "width": "fill_container",
-                              "height": 52,
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "MOQVC",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 3,
-                                  "children": [
-                                    {
-                                      "type": "frame",
-                                      "id": "ySVDJ",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "w1eAR",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Tars 2.1.0",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "tg46R",
-                                      "name": "value",
-                                      "fill": "$status-running",
-                                      "content": "up to date · checked 14:02",
-                                      "lineHeight": 1.35,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "ZECpG",
-                                  "name": "button Check now",
-                                  "height": 26,
-                                  "fill": "$surface",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 6,
-                                  "padding": [
-                                    0,
-                                    10
-                                  ],
-                                  "justifyContent": "center",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "m5b9t",
-                                      "name": "label",
-                                      "fill": "$text-secondary",
-                                      "content": "Check now",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "BwvSw",
                       "name": "block Startup",
                       "width": "fill_container",
@@ -18306,58 +18081,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "h9SuEX",
+                              "id": "T2hp7J",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "krRrq",
+                                  "id": "w8kOUo",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "K41HjH",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "ZBa3N",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "v5iK4",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "bznPV",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "umeVb",
+                                      "id": "VPPPl",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "RXaHf",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -18370,7 +18137,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "UtZob",
+                                  "id": "hJc2o",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -18386,7 +18153,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "l5hFR",
+                                      "id": "ZGnph",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -18396,7 +18163,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "TfGkR",
+                                      "id": "xnTBI",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -18409,7 +18176,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "SZK1A",
+                                  "id": "onhh2",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -18424,7 +18191,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "pDqLI",
+                                      "id": "f0SBKH",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
@@ -18620,7 +18387,7 @@
       "id": "BL78Y",
       "x": 3080,
       "y": 1000,
-      "name": "Settings · 1.07 · General, Advanced open · light",
+      "name": "Settings · 1.07 · General, scrolled down, Advanced open · light",
       "theme": {
         "mode": "light"
       },
@@ -22291,199 +22058,6 @@
                     },
                     {
                       "type": "frame",
-                      "id": "n5M0NG",
-                      "name": "block Updates",
-                      "width": "fill_container",
-                      "layout": "vertical",
-                      "gap": 8,
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "nYYWc",
-                          "name": "block title",
-                          "fill": "$text-secondary",
-                          "content": "Updates",
-                          "lineHeight": 1.4,
-                          "fontFamily": "$font-ui",
-                          "fontSize": 13,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "frame",
-                          "id": "CTyx2",
-                          "name": "card",
-                          "width": "fill_container",
-                          "fill": "$bg",
-                          "stroke": "$border",
-                          "strokeWidth": 1,
-                          "layout": "vertical",
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "F7y7pB",
-                              "name": "row Check for updates",
-                              "width": "fill_container",
-                              "height": 52,
-                              "stroke": "$border",
-                              "strokeWidth": {
-                                "bottom": 1
-                              },
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "Fdcs4",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 3,
-                                  "children": [
-                                    {
-                                      "type": "frame",
-                                      "id": "xxYAL",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "s7pvK",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Check for updates",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "r3F1C7",
-                                  "name": "toggle on",
-                                  "width": 30,
-                                  "height": 16,
-                                  "fill": "$accent",
-                                  "stroke": "$accent",
-                                  "strokeWidth": 1,
-                                  "padding": [
-                                    0,
-                                    1
-                                  ],
-                                  "justifyContent": "end",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "zP5bx",
-                                      "name": "knob",
-                                      "fill": "$bg",
-                                      "width": 12,
-                                      "height": 12
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "frame",
-                              "id": "yeUKA",
-                              "name": "row Tars 2.1.0",
-                              "width": "fill_container",
-                              "height": 52,
-                              "gap": 12,
-                              "padding": [
-                                0,
-                                16
-                              ],
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "frame",
-                                  "id": "ZvgrM",
-                                  "name": "l",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 3,
-                                  "children": [
-                                    {
-                                      "type": "frame",
-                                      "id": "Bx5A9",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "WhXsq",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Tars 2.1.0",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "n0sJrE",
-                                      "name": "value",
-                                      "fill": "$status-running",
-                                      "content": "up to date · checked 14:02",
-                                      "lineHeight": 1.35,
-                                      "fontFamily": "$font-mono",
-                                      "fontSize": 10.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "UiNuJ",
-                                  "name": "button Check now",
-                                  "height": 26,
-                                  "fill": "$surface",
-                                  "stroke": "$border",
-                                  "strokeWidth": 1,
-                                  "gap": 6,
-                                  "padding": [
-                                    0,
-                                    10
-                                  ],
-                                  "justifyContent": "center",
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "text",
-                                      "id": "ioc1i",
-                                      "name": "label",
-                                      "fill": "$text-secondary",
-                                      "content": "Check now",
-                                      "lineHeight": 1.4,
-                                      "fontFamily": "$font-ui",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                }
-                              ]
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
                       "id": "s7yO9j",
                       "name": "block Startup",
                       "width": "fill_container",
@@ -23074,58 +22648,50 @@
                           "children": [
                             {
                               "type": "frame",
-                              "id": "zsEhe",
+                              "id": "GsFcg",
                               "name": "row Send crash reports",
                               "width": "fill_container",
-                              "height": 52,
                               "gap": 12,
                               "padding": [
-                                0,
+                                12,
                                 16
                               ],
-                              "alignItems": "center",
                               "children": [
                                 {
                                   "type": "frame",
-                                  "id": "jjyfi",
+                                  "id": "SN9qm",
                                   "name": "l",
                                   "width": "fill_container",
                                   "layout": "vertical",
-                                  "gap": 3,
+                                  "gap": 4,
                                   "children": [
                                     {
-                                      "type": "frame",
-                                      "id": "FWzFB",
-                                      "name": "l1",
-                                      "gap": 6,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "text",
-                                          "id": "VE7OT",
-                                          "name": "label",
-                                          "fill": "$text-primary",
-                                          "content": "Send crash reports",
-                                          "lineHeight": 1.4,
-                                          "fontFamily": "$font-ui",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        },
-                                        {
-                                          "type": "icon",
-                                          "id": "nmG6l",
-                                          "name": "info",
-                                          "width": 12,
-                                          "height": 12,
-                                          "icon": "info",
-                                          "library": "lucide",
-                                          "fill": "$text-muted"
-                                        }
-                                      ]
+                                      "type": "text",
+                                      "id": "NSWYr",
+                                      "name": "label",
+                                      "fill": "$text-primary",
+                                      "content": "Send crash reports",
+                                      "lineHeight": 1.4,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 12.5,
+                                      "fontWeight": "normal"
                                     },
                                     {
                                       "type": "text",
-                                      "id": "I9Nsu",
+                                      "id": "Y4vlXZ",
+                                      "name": "consent",
+                                      "fill": "$text-secondary",
+                                      "textGrowth": "fixed-width",
+                                      "width": 560,
+                                      "content": "Sends to Sentry: the errors Tars meets and where in its code they happened, the version, the system, a random install id, and your agents' tool errors, as a code. File paths keep their names, your home folder shown as ~. Never your code, prompts, conversations or keys.",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "$font-ui",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "H8dPtk",
                                       "name": "value",
                                       "fill": "$text-muted",
                                       "content": "none sent yet",
@@ -23138,7 +22704,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "Hymgb",
+                                  "id": "F6Qtnt",
                                   "name": "button Privacy policy",
                                   "height": 26,
                                   "fill": "$surface",
@@ -23154,7 +22720,7 @@
                                   "children": [
                                     {
                                       "type": "icon",
-                                      "id": "XDvtu",
+                                      "id": "nGcPP",
                                       "name": "arrow-up-right",
                                       "width": 14,
                                       "height": 14,
@@ -23164,7 +22730,7 @@
                                     },
                                     {
                                       "type": "text",
-                                      "id": "WnmQm",
+                                      "id": "HnAHV",
                                       "name": "label",
                                       "fill": "$text-secondary",
                                       "content": "Privacy policy",
@@ -23177,7 +22743,7 @@
                                 },
                                 {
                                   "type": "frame",
-                                  "id": "J0X8OX",
+                                  "id": "H3gY8",
                                   "name": "toggle off",
                                   "width": 30,
                                   "height": 16,
@@ -23192,7 +22758,7 @@
                                   "children": [
                                     {
                                       "type": "rectangle",
-                                      "id": "egBuZ",
+                                      "id": "t7m7e",
                                       "name": "knob",
                                       "fill": "$text-muted",
                                       "width": 12,
