@@ -27,7 +27,6 @@ import {
   GoogleWorkspaceSection,
   AIProvidersSection,
   ClaudeAccountsSection,
-  InferenceEndpointsSection,
   PermissionsSection,
   SkillsSection,
   McpSection,
@@ -43,6 +42,14 @@ import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { SettingsTargetContext } from '@/components/Settings/settings-target';
 import type { SettingsTarget } from '@/components/Settings/settings-target';
 import 'xterm/css/xterm.css';
+
+/** A search result or a link inside AI providers opens the provider's page that holds it. */
+const PROVIDER_PAGE_OF: Record<string, string | undefined> = {
+  'inference-endpoints': 'custom-openai',
+  'claude-accounts': 'claude',
+  cli: 'claude',
+  tasmania: 'tasmania',
+};
 
 export default function SettingsPage() {
   return (
@@ -197,13 +204,11 @@ function SettingsPageInner() {
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
-            onOpenClaudeAccounts={() => navigate('ai-providers', 'claude-accounts')}
+            openRow={scrollTo ? PROVIDER_PAGE_OF[scrollTo] : undefined}
           />
         );
       case 'claude-accounts':
         return <ClaudeAccountsSection />;
-      case 'inference-endpoints':
-        return <InferenceEndpointsSection />;
       case 'permissions':
         return <PermissionsSection settings={settings} />;
       case 'skills':
@@ -264,12 +269,13 @@ function SettingsPageInner() {
   }
 
   const page = SETTINGS_PAGES.find(p => p.id === activePage) ?? SETTINGS_PAGES[0];
-  const blocks = page.blocks.filter(b => settingsSectionOffered(b.id));
+  const blocks = page.blocks.filter(b => !b.inline && settingsSectionOffered(b.id));
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
-      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. */}
-      <PageHeader title={page.label} />
+      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. AI providers
+          draws its own head: the list's, or a provider's with the way back (frames 2.18, 2.19). */}
+      {page.id !== 'ai-providers' && <PageHeader title={page.label} />}
 
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mb-4 shrink-0">
@@ -291,7 +297,7 @@ function SettingsPageInner() {
         >
           <SettingsTargetContext.Provider value={target}>
           <div className="flex flex-col gap-5 pb-4">
-            {blocks.map(block => block.id === 'general-advanced' ? (
+            {page.id === 'ai-providers' ? renderBlock('ai-providers') : blocks.map(block => block.id === 'general-advanced' ? (
               // General's rare settings, closed until asked for (frame 5.03): a fold, not a titled card.
               <AdvancedFold key={block.id} id={block.id}>{renderBlock(block.id)}</AdvancedFold>
             ) : (

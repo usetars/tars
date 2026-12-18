@@ -6,7 +6,7 @@ import * as path from 'node:path';
 /**
  * The git that makes an agent's worktree runs in the C locale, on every host.
  *
- * makeAgentWorktree shows git's own refusal ("fatal: ...") as the reason a
+ * settleWorktree (core/agent-worktree.ts, makeAgentWorktree until 2.1.0) shows git's own refusal ("fatal: ...") as the reason a
  * worktree could not be made (#417, #420). A translated git writes that line
  * in its own language, so the calls carry LC_ALL=C.
  * e2e/agent-update-worktree-reason.spec.ts proves it with a French git on

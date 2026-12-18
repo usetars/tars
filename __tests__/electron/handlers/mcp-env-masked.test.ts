@@ -17,6 +17,11 @@ import * as path from 'node:path';
  *  E4. The mask sent for a key the file does not hold (a key renamed in the form, a new server) is written, or another
  *      key's value is put there: refused, nothing written, saying which key to type again.
  *  E5. An empty value is masked: the form would show a value where there is none. Keys are hidden.
+ * And from the Audit's gate of #962, written before their code:
+ *  E6. (I1) A mask the user edited in part (a dot deleted, a letter typed after it) is written as the key: refused.
+ *  E7. (I2) A server renamed in the form (written under its new name with its old one's masks, the old one deleted
+ *      after) is refused for want of values under the new name: with renamedFrom, its values are the old name's; without
+ *      it, refused as before.
  */
 
 type Answer = { success?: boolean; error?: string; servers?: Array<{ name: string; env: Record<string, string> }> };
@@ -65,6 +70,28 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s env, for %s', (p
     expect(text).toContain('sk-new');
     expect(text).not.toContain(KEY);
     expect(text).not.toContain('REGION');
+  });
+
+  it('E6. a mask edited in part is refused, nothing written', async () => {
+    const before = fileText(provider);
+    for (const edited of [SECRET_MASK.slice(1), `${SECRET_MASK}abc`]) {
+      const answer = await update(provider, { API_KEY: edited, REGION: SECRET_MASK });
+      expect(answer.success).toBe(false);
+      expect(answer.error).toMatch(/API_KEY/);
+    }
+    expect(fileText(provider)).toBe(before);
+  });
+
+  it('E7. a server renamed with renamedFrom takes its old name\'s values; without it, refused', async () => {
+    const renamed = (renamedFrom?: string) => handlers.get('mcp:update')!({}, {
+      provider, name: 'docs-2', command: 'node', args: ['docs.js'], env: { API_KEY: SECRET_MASK, REGION: SECRET_MASK }, ...(renamedFrom ? { renamedFrom } : {}),
+    });
+    expect((await renamed()).success).toBe(false);
+    expect((await renamed('docs')).success).toBe(true);
+    expect((await list(provider)).map(s => s.name)).toEqual(expect.arrayContaining(['docs', 'docs-2']));
+    const text = fileText(provider);
+    expect(text.split(KEY).length - 1).toBe(2);
+    expect(text).not.toContain(SECRET_MASK);
   });
 
   it('E4. the mask for a key the file does not hold is refused, nothing written', async () => {
