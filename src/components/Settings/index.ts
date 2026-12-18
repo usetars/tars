@@ -18,7 +18,7 @@ export { InstallTerminalModal } from './InstallTerminalModal';
 // Icons
 
 // Section Components
-export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer, GeneralAdvanced } from './GeneralSection';
+export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, GeneralComputer } from './GeneralSection';
 export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
 export { NotificationsSection, NotificationEvents } from './NotificationsSection';
@@ -31,7 +31,8 @@ export { GoogleWorkspaceSection } from './GoogleWorkspaceSection';
 export { AIProvidersSection } from './AIProvidersSection';
 export { ClaudeAccountsSection } from './ClaudeAccountsSection';
 export { InferenceEndpointsSection } from './InferenceEndpointsSection';
-export { PermissionsSection } from './PermissionsSection';
+export { PermissionsSection, PermissionRules, SupervisorSwitches } from './PermissionsSection';
+export { SessionRecordingSection } from './SessionRecordingSection';
 export { SkillsSection } from './SkillsSection';
 export { McpSection } from './McpSection';
 export { ExtensionsSection, ExtensionsHeaderAction, extensionsHeading } from './ExtensionsSection';

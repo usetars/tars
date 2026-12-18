@@ -171,7 +171,7 @@ test('a worker\'s question names its lead, is taken back from the window, every 
 
     // 3. The owner's switch, off from Settings, Permissions: the next question names no lead.
     await page.goto(`${DEV_URL}/settings?section=permissions`, { waitUntil: 'domcontentloaded' });
-    const toggle = page.getByRole('switch', { name: 'Leads answer their workers\' questions' });
+    const toggle = page.getByRole('switch', { name: 'Orchestrators answer their agents\' questions' });
     await expect(toggle).toHaveAttribute('aria-checked', 'true', { timeout: 30_000 });
     await expect(page.getByRole('switch', { name: 'Claude in Chrome acts without asking' })).toHaveAttribute('aria-checked', 'false');
     await stepShot(page, '06-settings-switches');

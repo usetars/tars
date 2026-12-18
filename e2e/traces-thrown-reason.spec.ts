@@ -60,9 +60,9 @@ test('a call main throws on is said in main\'s own sentence, in the endpoints, t
     // 1. Removing the endpoint.
     await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
     const row = page.locator('[data-endpoint="Bench"]');
-    await row.getByRole('button', { name: 'remove', exact: true }).first().click();
+    await row.getByRole('button', { name: 'Remove', exact: true }).first().click();
     await throwOn('endpoints:remove');
-    await row.getByRole('button', { name: 'remove', exact: true }).last().click();
+    await row.getByRole('button', { name: 'Remove', exact: true }).last().click();
     const removeLine = page.locator('[data-endpoint-remove-refused]');
     await expect.soft(removeLine, 'the removal refused').toBeVisible({ timeout: 10_000 });
     const removeShown = (await removeLine.textContent({ timeout: 1_000 }).catch(() => null)) ?? null;

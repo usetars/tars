@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { List } from 'lucide-react';
 import { Button, StatusSquare } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
 import type { OrphanListing, OrphanRemovalProgress, OrphanRemovalReport } from '@/types/electron';
@@ -31,6 +32,8 @@ export function OrphanFolders() {
   const [phase, setPhase] = useState<Phase>({ kind: 'reading' });
   // The folders gone while a removal runs: the list shrinks as they go.
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  // The list, closed until Review: the row alone says the folders' size (the owner's answers, series 2).
+  const [open, setOpen] = useState(false);
   const mounted = useRef(true);
 
   const read = useCallback(async () => {
@@ -73,18 +76,14 @@ export function OrphanFolders() {
     setPhase('error' in answer ? { kind: 'failed', message: answer.error } : { kind: 'done', report: answer });
   };
 
-  if (!listing) {
-    return (
-      <div data-orphan-folders>
-        <SettingsRow label="Leftover project copies" description="reading your projects…" wrap />
-      </div>
-    );
-  }
+  // Nothing to show until the folders are read, and nothing when there are none and none was just removed.
+  if (!listing) return null;
 
   const busy = phase.kind === 'removing';
   const kept = phase.kind === 'done' ? new Map(phase.report.kept.map(k => [k.path, k])) : null;
   const rows = listing.folders.filter(f => !gone.has(f.path));
   const unread = unreadLine(listing.unreadProjects);
+  if (listing.count === 0 && !unread && phase.kind !== 'done' && phase.kind !== 'failed') return null;
   const hint = (() => {
     switch (phase.kind) {
       case 'removing': return removingHint(phase.progress);
@@ -107,9 +106,24 @@ export function OrphanFolders() {
 
   return (
     <div data-orphan-folders>
-      <SettingsRow label="Leftover project copies" description={hint} control={button} wrap />
-      {(unread || phase.kind === 'asking' || rows.length > 0) && (
+      <SettingsRow
+        label="Leftover project copies"
+        control={
+          <div className="flex items-center gap-3">
+            {listing.count > 0 && <span className="font-mono text-[11.5px] text-text-secondary">{sizeLabel(listing.totalBytes)}</span>}
+            <Button size="sm" aria-expanded={open} onClick={() => setOpen(o => !o)}>
+              <List className="w-3 h-3" />
+              Review
+            </Button>
+          </div>
+        }
+      />
+      {open && (
         <div className="px-4 pb-[11px] flex flex-col gap-2.5">
+          <div className="flex items-center gap-2.5">
+            <p data-settings-hint className="min-w-0 flex-1 text-[11px] leading-[1.4] text-muted-foreground">{hint}</p>
+            {button}
+          </div>
           {/* A project git could not list: named, so the row never reads it as having none. */}
           {unread && (
             <div data-orphan-unread className="flex items-center gap-2">

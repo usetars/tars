@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSettings } from '@/hooks/useSettings';
@@ -14,8 +14,7 @@ import {
   GeneralAppearance,
   GeneralPrivacy,
   GeneralComputer,
-  GeneralAdvanced,
-  AdvancedFold,
+  SessionRecordingSection,
   GitSection,
   NotificationsSection,
   NotificationEvents,
@@ -27,6 +26,8 @@ import {
   AIProvidersSection,
   ClaudeAccountsSection,
   PermissionsSection,
+  PermissionRules,
+  SupervisorSwitches,
   ExtensionsSection,
   ExtensionsHeaderAction,
   extensionsHeading,
@@ -34,9 +35,12 @@ import {
   HermesSection,
   HermesGatewaysSection,
   CLIPathsSection,
+  SETTINGS_NAV,
   SETTINGS_PAGES,
   settingsTarget,
 } from '@/components/Settings';
+import { SettingsSearchResults, searchSettings, searchTitle } from '@/components/Settings/SettingsSearch';
+import type { SettingsHit } from '@/components/Settings/SettingsSearch';
 import type { ExtensionsTab, SettingsPageId, SettingsSection, ToolServerEditing } from '@/components/Settings';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { SettingsTargetContext } from '@/components/Settings/settings-target';
@@ -82,7 +86,15 @@ function SettingsPageInner() {
     setToolEditing(null);
     if (named.page === 'extensions') setExtensionsTab(named.block === 'mcp' ? 'tools' : 'skills');
   }, [sectionParam]);
+  // "Search settings": its results take the page's place while something is typed (Q9 of the owner's answers).
+  const [query, setQuery] = useState('');
+  const hits = useMemo(() => searchSettings(SETTINGS_NAV.map(g => ({
+    ...g,
+    pages: g.pages.map(p => ({ ...p, blocks: p.blocks.filter(b => settingsSectionOffered(b.id)) })),
+  })), query), [query]);
+  const searching = query.trim() !== '';
   const navigate = (page: SettingsPageId, block?: SettingsSection) => {
+    setQuery('');
     setAddingGateway(false);
     setToolEditing(null);
     setActivePage(page);
@@ -90,6 +102,7 @@ function SettingsPageInner() {
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
     if (page === 'extensions') setExtensionsTab(block === 'mcp' ? 'tools' : 'skills');
   };
+  const pick = (hit: SettingsHit) => navigate(hit.page, hit.block);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -97,29 +110,15 @@ function SettingsPageInner() {
 
   const {
     settings,
-    appSettings,
     info,
+    appSettings,
     loading,
     error,
-    hasChanges,
     fetchSettings,
-    handleSave,
     handleSaveAppSettings,
-    updateSettings,
     updateLocalAppSettings,
     setSecretState,
   } = useSettings();
-
-  // No Save for a page (the page type of 18 December): a change to Claude Code's own settings (Git's co-author
-  // line) is written as soon as it is made, as every other setting already is. Once per change: a save that fails
-  // says so in the page's error line and is not tried again on its own.
-  const [savePending, setSavePending] = useState(false);
-  const updateAndSave = (updates: Parameters<typeof updateSettings>[0]) => { updateSettings(updates); setSavePending(true); };
-  useEffect(() => {
-    if (!savePending || !hasChanges) return;
-    setSavePending(false);
-    void handleSave();
-  }, [savePending, hasChanges, handleSave]);
 
   // A block a link or a search named: scrolled to once its page has drawn it (the page's entrance is 150 ms), on
   // another page or on the one already open, then forgotten.
@@ -140,16 +139,17 @@ function SettingsPageInner() {
         return <GeneralStartup appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'terminal':
         return <GeneralAppearance appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'session-recording':
+        return <SessionRecordingSection />;
       case 'privacy':
         return <GeneralPrivacy appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'system':
         return <GeneralComputer />;
-      case 'general-advanced':
-        return <GeneralAdvanced info={info} appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'notification-events':
         return <NotificationEvents appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
-        return <GitSection settings={settings} onUpdateSettings={updateAndSave} />;
+        // Git writes its one switch itself, the moment it is flipped, and says in its row when that failed (frames 7.01 to 7.04).
+        return <GitSection settings={settings} info={info} />;
       case 'notifications':
         return (
           <NotificationsSection
@@ -213,7 +213,13 @@ function SettingsPageInner() {
       case 'claude-accounts':
         return <ClaudeAccountsSection />;
       case 'permissions':
-        return <PermissionsSection settings={settings} />;
+        return <PermissionsSection />;
+      case 'permissions-allow':
+        return <PermissionRules kind="allow" settings={settings} />;
+      case 'permissions-deny':
+        return <PermissionRules kind="deny" settings={settings} />;
+      case 'permissions-supervisor':
+        return <SupervisorSwitches />;
       case 'hermes':
         return <HermesSection />;
       case 'hermes-gateways':
@@ -223,7 +229,6 @@ function SettingsPageInner() {
           <MemorySection
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
           />
         );
@@ -266,9 +271,12 @@ function SettingsPageInner() {
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
-      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. AI providers
-          draws its own head: the list's, or a provider's with the way back (frames 2.18, 2.19). */}
-      {extensionsHead ? (
+      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. A search titles
+          the page with what it found; AI providers draws its own head: the list's, or a provider's with the way back
+          (frames 2.18, 2.19). */}
+      {searching ? (
+        <PageHeader title={searchTitle(query, hits.length)} />
+      ) : extensionsHead ? (
         <PageHeader
           title={extensionsHead.title}
           subtitle={extensionsHead.crumb && (
@@ -289,7 +297,13 @@ function SettingsPageInner() {
       )}
 
       <div className="flex-1 flex gap-2.5 overflow-hidden min-h-0">
-        <SettingsSidebar activePage={activePage} onNavigate={navigate} />
+        <SettingsSidebar
+          activePage={activePage}
+          onNavigate={navigate}
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => { if (hits[0]) pick(hits[0]); }}
+        />
 
         {/* The page: its titled blocks, one card each, scrolling together */}
         <motion.div
@@ -301,7 +315,9 @@ function SettingsPageInner() {
           data-settings-page-body={activePage}
         >
           <SettingsTargetContext.Provider value={target}>
-          {page.id === 'extensions' ? (
+          {searching ? (
+            <SettingsSearchResults hits={hits} onPick={pick} onClear={() => setQuery('')} />
+          ) : page.id === 'extensions' ? (
             <div className="pb-4">
               <ExtensionsSection
                 tab={extensionsTab}
@@ -312,10 +328,7 @@ function SettingsPageInner() {
             </div>
           ) : (
           <div className="flex flex-col gap-5 pb-4">
-            {page.id === 'ai-providers' ? renderBlock('ai-providers') : blocks.map(block => block.id === 'general-advanced' ? (
-              // General's rare settings, closed until asked for (frame 5.03): a fold, not a titled card.
-              <AdvancedFold key={block.id} id={block.id}>{renderBlock(block.id)}</AdvancedFold>
-            ) : (
+            {page.id === 'ai-providers' ? renderBlock('ai-providers') : blocks.map(block => (
               <SettingsBlock
                 key={block.id}
                 id={block.id}

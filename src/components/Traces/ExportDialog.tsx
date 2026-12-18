@@ -62,7 +62,7 @@ export function ExportDialog({ filter, oneSession, filteredCount, onClose }: {
       onClose={onClose}
       width={560}
       title="Export sessions"
-      subtitle="JSONL, one line per record. Tars asks where to save it. An export holds the requests whole, the code your agents read and wrote included."
+      subtitle="JSONL"
       footerRight={<>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" disabled={busy} onClick={() => { void run(); }}>Export</Button>

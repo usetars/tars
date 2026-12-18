@@ -78,7 +78,7 @@ export function Projects() {
         const controls = !NO_CONTROLS.includes(p.state);
         const harnesses = p.grant?.harnesses ?? [];
         const on = p.grant?.enabled ?? false;
-        const action = p.state === 'traces_off' ? { label: 'open its traces opt-in', run: () => requestMore('traces') }
+        const action = p.state === 'traces_off' ? { label: 'Turn recording on first', run: () => requestMore('traces') }
           : (p.state === 'private' || p.state === 'unknown') && !p.grant?.allowedByName ? { label: 'allow by name', run: () => { void send(p, { allowedByName: true, enabled: true }); } }
             : p.grant?.allowedByName && p.visibility !== 'public' ? { label: 'withdraw the name', run: () => { void send(p, { allowedByName: false }); } }
               : null;

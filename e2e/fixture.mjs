@@ -681,8 +681,23 @@ function writeSandboxGitIdentity(home) {
   if (!fs.existsSync(file)) fs.writeFileSync(file, '[user]\n\tname = Tars E2E\n\temail = e2e@tars.invalid\n');
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, ...options } = {}) {
+/**
+ * The one reset of the settings the window no longer shows (electron/services/traces-runtime.ts resetHiddenSettings,
+ * 18/12) marked done, as on an install that already ran it, unless the spec says `hiddenSettingsReset: true`: else a
+ * sandbox's first start would put back the trace address, the pairs and the closed models a spec seeds. Written only
+ * when absent, so a spec's own mark, or one a start wrote, stays.
+ */
+function markHiddenSettingsReset(home) {
+  const dir = path.join(home, '.tars-private');
+  const file = path.join(dir, 'hidden-settings-reset.json');
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
+}
+
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
+  if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
   const app = await electron.launch({
     ...options,

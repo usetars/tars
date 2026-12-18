@@ -1,0 +1,253 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { Button, DialogShell } from '@/components/ui';
+import type { TraceSettingsView, UploadState } from '@/types/electron';
+import { reasonOf } from '@/lib/traces-format';
+import { shareOnLine } from '@/lib/share-traces-line';
+import { runningWord } from '@/lib/upload-words';
+import { useElectronAgents } from '@/hooks/useElectron';
+import { tracesApi } from '@/components/Traces/hooks';
+import { stateWord } from '@/components/Traces/UploadView';
+import { SettingsRow } from './SettingsRow';
+import { Toggle } from './Toggle';
+
+type Tone = 'idle' | 'running' | 'waiting' | 'error';
+const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'text-status-running', waiting: 'text-status-waiting', error: 'text-status-error' };
+/** Share's lines while it is off, word for word as 2.1.0 said them (Traces, Upload): consents stay as they were. */
+const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
+const SHARE_NO_ADDRESS = 'Off. Set the back-office address first.';
+const SHARE_OWED = 'Off until the back-office confirms the deletion, or you give it up.';
+function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
+  return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
+}
+
+/** The recording settings and the uploader's state, read again on every 'traces:changed', and the uploader's state
+ *  every 10 s too. */
+function useRecording() {
+  const [settings, setSettings] = useState<TraceSettingsView | null>(null);
+  const [upload, setUpload] = useState<UploadState | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const read = useCallback(async () => {
+    const api = tracesApi();
+    if (!api) { setError('this window cannot ask Tars for it'); return; }
+    try {
+      setSettings(await api.settings());
+      setUpload(await api.uploadState());
+      setError(null);
+    } catch (e) { setError(reasonOf(e)); }
+  }, []);
+  useEffect(() => {
+    void read();
+    const off = tracesApi()?.onChanged(() => { void read(); });
+    // The uploader works on its own: its state is read again every 10 s while the page is open.
+    const tick = setInterval(() => { void tracesApi()?.uploadState().then(setUpload).catch(() => undefined); }, 10_000);
+    return () => { off?.(); clearInterval(tick); };
+  }, [read]);
+  return { settings, setSettings, upload, setUpload, error, read };
+}
+
+/**
+ * Session recording, all or nothing (the owner's Q5 and Q6 of 18 December: no page of its own, no Advanced), for
+ * Settings, General (frames c5 5.16 and 5.17): « Record sessions » is traces.record; « Share recordings » is the upload
+ * consent, turned on only after its confirmation; « Delete everything sent », the one line the share sentence names
+ * (« Delete everything sent, below, erases what the server holds »), asks the back-office to delete what this install
+ * sent, after the confirmation 2.1.0 asked. Everything else keeps Tars's defaults: the allowed models, the storage, the
+ * address sessions are shared with.
+ */
+export const SessionRecordingSection = () => {
+  const { settings, setSettings, upload, setUpload, error, read } = useRecording();
+  const { agents } = useElectronAgents();
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [recordBusy, setRecordBusy] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  /** Training's note in main's answer to the consent: sharing is on, but training's yes could not be saved. */
+  const [answerTrainingNote, setAnswerTrainingNote] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  /** Under « Delete everything sent », only when it did not end: refused, or still running at the back-office. */
+  const [deleteValue, setDeleteValue] = useState<{ text: string; tone: Tone; running?: true } | null>(null);
+  const [confirmGiveUp, setConfirmGiveUp] = useState(false);
+
+  if (error && !settings) {
+    return (
+      <SettingsRow
+        label="Record sessions"
+        description={<Value tone="error" text={`could not read it · ${error}`} />}
+        control={<Button size="sm" onClick={() => { void read(); }}>Try again</Button>}
+      />
+    );
+  }
+
+  const recording = settings?.record === true;
+  const onServers = agents.filter(a => !!a.endpointId).length;
+
+  const setRecord = async () => {
+    const api = tracesApi();
+    if (!api || !settings) return;
+    setRecordBusy(true);
+    setRecordError(null);
+    try {
+      const r = await api.setSettings({ record: !recording });
+      if (r.ok) setSettings(r.settings); else setRecordError(r.error);
+    } catch (e) { setRecordError(reasonOf(e)); }
+    finally { setRecordBusy(false); }
+  };
+
+  const shared = !!upload?.consentAt;
+  const address = settings?.uploadUrl ?? '';
+  const owed = !!(settings?.uploadDeletionOwed || upload?.deletionOwed);
+  const whyNot = !address ? 'No address set' : owed ? 'A deletion waits for its confirmation' : undefined;
+
+  const share = async (on: boolean) => {
+    const api = tracesApi();
+    if (!api) return;
+    setAsking(false);
+    setShareBusy(true);
+    setShareError(null);
+    try {
+      if (on) {
+        const r = await api.giveUploadConsent();
+        if (r.ok) setAnswerTrainingNote(r.trainingNote ?? null); else setShareError(r.error);
+      } else {
+        const r = await api.stopSharing();
+        setUpload(r.state);
+        setAnswerTrainingNote(null);
+      }
+    } catch (e) { setShareError(reasonOf(e)); }
+    finally { setShareBusy(false); void read(); }
+  };
+
+  // One label, and a line under it only when something is wrong: a change refused, or recording on with no agent on a
+  // model server of the user's own, where it records nothing. The sessions themselves are counted on the Traces page.
+  const deleteAll = async () => {
+    const api = tracesApi();
+    if (!api) return;
+    setConfirmDelete(false);
+    setDeleteBusy(true);
+    setDeleteValue(null);
+    try {
+      const r = await api.deleteEverywhere();
+      // Still being deleted (PR 937): running, not a failure.
+      if (!r.ok && 'running' in r && r.running) setDeleteValue({ text: runningWord(r.nextTryAt, Date.now()), tone: 'waiting', running: true });
+      else if (!r.ok) setDeleteValue({ text: `not deleted · ${reasonOf(r.error)}`, tone: 'error' });
+    } catch (e) { setDeleteValue({ text: `not deleted · ${reasonOf(e)}`, tone: 'error' }); }
+    finally { setDeleteBusy(false); void read(); }
+  };
+
+  // What SHARE_OWED promises (« or you give it up »), as 2.1.0 did it: Tars stops trying to delete.
+  const giveUp = async () => {
+    const api = tracesApi();
+    if (!api) return;
+    setConfirmGiveUp(false);
+    try {
+      const r = await api.abandonDeletion();
+      if (r.ok) { setUpload(r.state); setDeleteValue(null); }
+      else setDeleteValue({ text: `not given up · ${reasonOf(r.error)}`, tone: 'error' });
+    } catch (e) { setDeleteValue({ text: `not given up · ${reasonOf(e)}`, tone: 'error' }); }
+    finally { void read(); }
+  };
+  /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
+  const deletionPending = owed || !!deleteValue?.running;
+
+  const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' }
+    : recording && onServers === 0 ? { text: `on · 0 of ${agents.length} agents use your own model servers`, tone: 'waiting' }
+      : null;
+
+  const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
+  const shareValue: { text: string; tone: Tone; sentence?: true } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
+    : !upload ? { text: 'reading', tone: 'idle' }
+      : status ? { text: `on · ${status.word}`, tone: status.tone }
+        : !address ? { text: SHARE_NO_ADDRESS, tone: 'idle', sentence: true }
+        : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
+          : { text: SHARE_OFF, tone: 'idle', sentence: true };
+
+  return (
+    <>
+      <SettingsRow
+        label="Record sessions"
+        description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
+        control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}
+      />
+      <SettingsRow
+        wrap
+        label="Share recordings"
+        // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
+        description={<>
+          {shareValue.sentence
+            ? <span data-share-value="" className={`block text-[11.5px] leading-tight ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
+            : <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
+          {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
+          {(upload?.trainingNote ?? answerTrainingNote) && (
+            <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
+          )}
+        </>}
+        control={(
+          <span title={!shared ? whyNot : undefined} className="inline-flex">
+            <Toggle
+              label="Share recordings"
+              enabled={shared}
+              disabled={!upload || shareBusy || (!shared && !!whyNot)}
+              onChange={() => { if (shared) void share(false); else setAsking(true); }}
+            />
+          </span>
+        )}
+      />
+      <SettingsRow
+        wrap={deletionPending}
+        label="Delete everything sent"
+        description={deleteValue || deletionPending ? (
+          <span className="flex items-center gap-2">
+            {deleteValue && <Value data-delete-value="" text={deleteValue.text} tone={deleteValue.tone} />}
+            {deletionPending && !deleteBusy && <Button size="sm" variant="ghost" onClick={() => setConfirmGiveUp(true)}>Give up this deletion</Button>}
+          </span>
+        ) : undefined}
+        control={<Button size="sm" variant="danger" disabled={!address || deleteBusy} onClick={() => setConfirmDelete(true)}>Delete</Button>}
+      />
+
+      {confirmDelete && (
+        <DialogShell
+          onClose={() => setConfirmDelete(false)}
+          width={560}
+          // 2.1.0's confirmation, word for word (Traces, Upload).
+          title="Delete everything this Tars sent?"
+          subtitle={`The back-office at ${address} deletes the ${upload?.sentSessions ?? 0} sessions this install sent, and sharing turns off. Traces on this computer stay.`}
+          footerRight={<>
+            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
+            <Button variant="danger" onClick={() => { void deleteAll(); }}>Delete everything</Button>
+          </>}
+        />
+      )}
+
+      {confirmGiveUp && (
+        <DialogShell
+          onClose={() => setConfirmGiveUp(false)}
+          width={560}
+          // 2.1.0's confirmation, word for word (Traces, Upload).
+          title="Give up this deletion?"
+          subtitle="What you shared may still be there. Tars stops trying to delete it, and still never sends what was recorded before the deletion."
+          footerRight={<>
+            <Button onClick={() => setConfirmGiveUp(false)}>Keep trying</Button>
+            <Button variant="danger" onClick={() => { void giveUp(); }}>Give up the deletion</Button>
+          </>}
+        />
+      )}
+
+      {asking && (
+        <DialogShell
+          onClose={() => setAsking(false)}
+          width={560}
+          // No receiver in the title: the sentence under it names the address set (the Audit's I1 on #956).
+          title="Share your recordings?"
+          subtitle={shareOnLine(address)}
+          footerRight={<>
+            <Button onClick={() => setAsking(false)}>Cancel</Button>
+            <Button variant="primary" onClick={() => { void share(true); }}>Share</Button>
+          </>}
+        />
+      )}
+    </>
+  );
+};
