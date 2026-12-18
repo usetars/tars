@@ -15,6 +15,7 @@ import { launchPrompt, noteTurnCut, ptyProcesses, writeProgrammaticInput, type M
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
+import { accountQuestionOnScreen } from '../../core/terminal-mirror';
 import { stripAnsi } from '../../utils/ansi';
 import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
@@ -1372,6 +1373,12 @@ async function runInTerminal(
         undoRunning(agent, handedAt);
         const wrote = lastWordsOf(agent);
         return never(`its CLI exited as it started${wrote ? `; it wrote: ${wrote}` : ''}`);
+      }
+      // Its CLI asks which Claude account to continue its conversation on (B2): no turn begins until a person answers,
+      // and nothing Tars types goes into that question. Said now, with why, rather than after TURN_START_MAX_MS.
+      if (terminalNow && accountQuestionOnScreen(terminalNow)) {
+        undoRunning(agent, handedAt);
+        return never('its CLI asks which Claude account to continue its conversation on (the conversation was begun on another account than the one Claude Code is signed in to), and Tars typed nothing into that question. Answer it in the agent\'s terminal, or restart the agent, then send the task again', 409, { code: 'account_question' });
       }
       if (Date.now() > latest) {
         // Its CLI never said a turn began (a gemini older than its hooks, or
