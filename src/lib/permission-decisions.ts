@@ -12,7 +12,7 @@ import { flat } from '@/lib/stop-line';
 /** The owner's switches a decision can name, in the words Settings gives them. */
 export const OWNER_SWITCH_NAMES: Record<string, string> = {
   chromeActsWithoutAsking: 'Claude in Chrome acts without asking',
-  leadsAnswerWorkers: 'Orchestrators answer their workers\' questions',
+  leadsAnswerWorkers: 'Orchestrators answer their agents\' questions',
 };
 
 export interface DecisionLine {
