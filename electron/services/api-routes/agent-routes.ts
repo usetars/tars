@@ -41,7 +41,7 @@ import { cliPathDirs } from '../../utils/cli-path-dirs';
 import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, AgentPermissionMode } from '../../types';
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
-import { assembleDigest, needsPromptInjection, wrapDigestForPrompt } from '../memory-hub';
+import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
@@ -349,12 +349,12 @@ async function spawnAgentSessionInSlot(
   let memoryBlock = '';
   if (needsPromptInjection(cliProvider.configDir)) {
     try {
-      const digest = await assembleDigest({
+      // Bounded (promptMemoryBlock): it goes in the command line.
+      const wrapped = await promptMemoryBlock({
         projectPath: agent.projectPath,
         settings: appSettings as never,
         hermes: usableHermesConnection(),
       });
-      const wrapped = wrapDigestForPrompt(digest);
       if (wrapped) memoryBlock = `\n\n${wrapped}`;
       // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
       if (wrapped) notePromptInjection(agent.id, 'memory', wrapped);
