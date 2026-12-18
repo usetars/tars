@@ -12,12 +12,15 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Every picker (`aria-haspopup="listbox"`: the shared Dropdown and MenuPicker) on each page of Settings and in the
  * agent form (New agent with its options open, New team, Edit agent) is opened, one at a time, and:
  *
- * 1. no box that holds its trigger changes size: neither its height, width, scroll height nor scroll width, from the
- *    trigger's parent up to <html> (the window, the page, the card, the dialog). A panel absolutely placed inside its
- *    control's box grew the scroll height of the page or dialog that scrolls around it: that is the defect.
+ * 1. no box that holds its trigger changes size, from the trigger's parent up to <html> (the window, the page, the
+ *    card, the dialog): neither its height nor its width, nor, for a box that scrolls (and <html>), its scroll height
+ *    or scroll width. A panel absolutely placed inside its control's box grew the scroll height of the page or dialog
+ *    that scrolls around it: that is the defect. A box that does not scroll grows nothing on screen by its overflow.
  * 2. its list is wholly inside the window, and on top: the point under each of its four corners and its middle is the
  *    list itself (elementFromPoint), not a box that clips it or a layer drawn over it.
  * 3. the sweep opened pickers at all: at least one on Settings and one in each form (a loop over nothing passes).
+ * 4. in each form, Escape with a list open closes the list and leaves the dialog open; the list is drawn inside the
+ *    dialog (role="dialog"), so a modal dialog keeps it.
  *
  * Red on the base, where the panel is `absolute` in its control's box: the boxes that scroll around a picker near the
  * bottom of a page or a dialog grow, and the list is clipped by them. Green once the panel is portalled to the body at
@@ -30,7 +33,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /** Sub-pixel layout rounding is not a box that grew. */
 const SLACK = 1;
 
-type Box = { name: string; h: number; w: number; sh: number; sw: number };
+type Box = { name: string; scrolls: boolean; h: number; w: number; sh: number; sw: number };
 type Opened = { area: string; picker: string; moved: string[]; list: { x: number; y: number; w: number; h: number } | null; outside: boolean; covered: string[] };
 
 // One window for the three tests, and the last reads what the first two saw.
@@ -48,7 +51,9 @@ function boxesOf(trigger: Locator): Promise<Box[]> {
     for (let n = el.parentElement; n; n = n.parentElement) {
       const marks = ['data-settings-page-body', 'data-settings-block', 'data-settings-row', 'role', 'aria-label']
         .map(a => n.getAttribute(a) !== null ? `[${a}${n.getAttribute(a) ? `=${n.getAttribute(a)}` : ''}]` : '').join('');
-      out.push({ name: `${n.tagName.toLowerCase()}${marks}`, h: n.offsetHeight, w: n.offsetWidth, sh: n.scrollHeight, sw: n.scrollWidth });
+      const cs = getComputedStyle(n);
+      const scrolls = n === document.documentElement || /auto|scroll/.test(cs.overflowY) || /auto|scroll/.test(cs.overflowX);
+      out.push({ name: `${n.tagName.toLowerCase()}${marks}`, scrolls, h: n.offsetHeight, w: n.offsetWidth, sh: n.scrollHeight, sw: n.scrollWidth });
     }
     return out;
   });
@@ -96,7 +101,7 @@ async function sweep(area: string, scope: Locator): Promise<number> {
     const moved = before.flatMap((b, k) => {
       const a = after[k];
       if (!a) return [];
-      const d = (['h', 'w', 'sh', 'sw'] as const).filter(key => Math.abs(a[key] - b[key]) > SLACK).map(key => `${key} ${b[key]} -> ${a[key]}`);
+      const d = (b.scrolls ? ['h', 'w', 'sh', 'sw'] as const : ['h', 'w'] as const).filter(key => Math.abs(a[key] - b[key]) > SLACK).map(key => `${key} ${b[key]} -> ${a[key]}`);
       return d.length ? [`${b.name}: ${d.join(', ')}`] : [];
     });
     const seen = await listOf(page);
@@ -151,6 +156,17 @@ test('every picker of the agent form opens over the dialog and grows nothing beh
   const forms: Record<string, number> = {};
 
   const dialogTitled = (title: string) => page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const escapes: Record<string, { listClosed: boolean; dialogOpen: boolean; listInDialog: boolean }> = {};
+  // Escape with a list open: the list closes, the dialog stays; and the list is inside the dialog.
+  const escape = async (form: string, dialog: Locator) => {
+    const trigger = dialog.locator('[aria-haspopup="listbox"]:visible').first();
+    await trigger.click({ timeout: 3000 });
+    await page.waitForTimeout(200);
+    const listInDialog = await dialog.locator('[role="listbox"]:visible').count() > 0;
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    escapes[form] = { listClosed: await page.locator('[role="listbox"]:visible').count() === 0, dialogOpen: await dialog.isVisible(), listInDialog };
+  };
   const close = async (dialog: Locator) => {
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click().catch(async () => { await page.keyboard.press('Escape'); });
     await expect(dialog).toHaveCount(0, { timeout: 10_000 });
@@ -163,12 +179,14 @@ test('every picker of the agent form opens over the dialog and grows nothing beh
   await agent.getByRole('button', { name: 'Options' }).click().catch(() => {});
   await page.waitForTimeout(300);
   forms['new agent'] = await sweep('new-agent', agent);
+  await escape('new agent', agent);
   await close(agent);
 
   await page.getByRole('button', { name: '+ Team', exact: true }).click();
   const team = dialogTitled('New team');
   await expect(team).toBeVisible({ timeout: 30_000 });
   forms['new team'] = await sweep('new-team', team);
+  await escape('new team', team);
   await close(team);
 
   const edit = page.locator('[data-agent-card]').first().getByRole('button', { name: 'edit', exact: true });
@@ -179,10 +197,16 @@ test('every picker of the agent form opens over the dialog and grows nothing beh
   await editing.getByRole('button', { name: 'Options' }).click().catch(() => {});
   await page.waitForTimeout(300);
   forms['edit agent'] = await sweep('edit-agent', editing);
+  await escape('edit agent', editing);
   await close(editing);
 
-  recordValues({ formPickers: forms });
+  recordValues({ formPickers: forms, escapes });
   for (const [form, n] of Object.entries(forms)) expect(n, `pickers opened in ${form}`).toBeGreaterThan(0);
+  for (const [form, e] of Object.entries(escapes)) {
+    expect.soft(e.listInDialog, `${form}: the list is drawn inside the dialog`).toBe(true);
+    expect.soft(e.listClosed, `${form}: Escape closes the list`).toBe(true);
+    expect.soft(e.dialogOpen, `${form}: Escape with a list open leaves the dialog open`).toBe(true);
+  }
 });
 
 test('no picker grew a box behind it, and every list was whole and on top', () => {

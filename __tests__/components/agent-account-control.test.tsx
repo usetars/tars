@@ -204,7 +204,9 @@ describe('the panel (5)', () => {
     expect(String(trigger().props.className)).toContain('font-mono');
     const label = all.find(e => e.props.children === 'Automatic')!;
     expect(String(label.props.className)).not.toContain('font-mono');
-    const panel = all.find(e => (e.props.style as { minWidth?: number } | undefined)?.minWidth !== undefined)!;
-    expect((panel.props.style as { minWidth: number }).minWidth).toBe(280);
+    // The panel is a FloatingPanel since #967 (portalled at a fixed place): it is handed its least width as a prop,
+    // and its style exists only once it is drawn in a window.
+    const panel = all.find(e => e.props.minWidth !== undefined)!;
+    expect(panel.props.minWidth).toBe(280);
   });
 });
