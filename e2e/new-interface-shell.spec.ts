@@ -106,9 +106,12 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     await expect(page).toHaveURL(/\/chats\/?$/);
     const row = settings.locator('[data-settings-row]', { hasText: 'New interface' });
     const toggle = row.getByRole('switch', { name: 'New interface' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
-    seen.switchHint = (await row.locator('[data-settings-hint]').innerText()).replace(/\s+/g, ' ').trim();
+    // In General's Advanced fold since chapter c5 (#955), closed until opened.
+    await settings.locator('#settings-block-general-advanced').getByRole('button', { name: 'Advanced', exact: true }).click();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    // Recorded, never awaited: since #955's 93e594f05d the row has no line under its label.
+    seen.switchHint = (await row.locator('[data-settings-hint]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
     await stepShot(page, '03-settings-card');
     await page.keyboard.press('Escape');
@@ -145,6 +148,9 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // Off, from the card: the shell before comes back, and the file says so.
     await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More' }).click();
     await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Settings' }).click();
+    // The card opens on General again, its Advanced fold closed (chapter c5, #955).
+    await page.getByRole('dialog', { name: 'Settings' }).locator('#settings-block-general-advanced')
+      .getByRole('button', { name: 'Advanced', exact: true }).click();
     await page.getByRole('dialog', { name: 'Settings' })
       .locator('[data-settings-row]', { hasText: 'New interface' })
       .getByRole('switch', { name: 'New interface' })

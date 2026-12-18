@@ -67,7 +67,8 @@ test('an install that never chose it: Settings, Preferences offers New interface
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
     await expect(page.getByRole('link', { name: 'Agents', exact: true })).toBeVisible();
     seen.rows = (await rows.locator('[data-settings-label]').allInnerTexts()).map(s => s.trim());
-    seen.hint = (await row.locator('[data-settings-hint]').innerText()).replace(/\s+/g, ' ').trim();
+    // Recorded, never awaited: since #955's 93e594f05d the row has no line under its label.
+    seen.hint = (await row.locator('[data-settings-hint]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     seen.switchBefore = await toggle.getAttribute('aria-checked');
     seen.savedBefore = saved() ?? null;
     await stepShot(page, '01-row-off');
@@ -76,6 +77,9 @@ test('an install that never chose it: Settings, Preferences offers New interface
     await toggle.click();
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('link', { name: 'Tars, all projects', exact: true })).toBeVisible();
+    // The new shell may draw the page again, its Advanced fold closed (chapter c5, #955): open it if it is.
+    const fold = page.locator('#settings-block-general-advanced').getByRole('button', { name: 'Advanced', exact: true });
+    if (await fold.getAttribute('aria-expanded') === 'false') await fold.click();
     await expect(page.locator('[data-settings-row]', { hasText: 'New interface' }).getByRole('switch', { name: 'New interface' }))
       .toHaveAttribute('aria-checked', 'true');
     await expect.poll(saved, { timeout: 15_000 }).toBe(true);
