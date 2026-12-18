@@ -35,6 +35,8 @@ export { InferenceEndpointsSection } from './InferenceEndpointsSection';
 export { PermissionsSection } from './PermissionsSection';
 export { SkillsSection } from './SkillsSection';
 export { McpSection } from './McpSection';
+export { ExtensionsSection, ExtensionsHeaderAction, extensionsHeading } from './ExtensionsSection';
+export type { ExtensionsTab, ToolServerEditing } from './ExtensionsSection';
 export { MemorySection } from './MemorySection';
 export { HermesSection } from './HermesSection';
 export { HermesGatewaysSection } from './HermesGatewaysSection';
