@@ -60,7 +60,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     obsidian: !!folder,
     honcho: honchoKey || !!workspace || !!appSettings.memoryHonchoEnabled,
   };
-  const on = { gbrain: !!appSettings.memoryGbrainEnabled && !!gbrainUrl, honcho: !!appSettings.memoryHonchoEnabled };
+  const on = { gbrain: !!appSettings.memoryGbrainEnabled, honcho: !!appSettings.memoryHonchoEnabled };
 
   const check = useCallback(async () => {
     if (!window.electronAPI?.memoryHub) return;
@@ -84,6 +84,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     if (!setUp[id] && !opened[id]) return ['not set up', 'idle'];
     if (id !== 'obsidian' && !on[id]) return ['off', 'idle'];
     if (id === 'obsidian' && !folder) return ['no folder yet', 'idle'];
+    if (id === 'gbrain' && !gbrainUrl) return ['no address yet', 'warn'];
     const p = probe(id);
     if (checking || !p) return ['checking', 'idle'];
     if (id === 'obsidian') return p.reachable ? [p.detail, 'ok'] : [`no notes found in ${folder}`, 'warn'];

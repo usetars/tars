@@ -28,6 +28,15 @@ export const GitSection = ({ settings, info }: GitSectionProps) => {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setOn(settings?.includeCoAuthoredBy ?? false); }, [settings?.includeCoAuthoredBy]);
+  // The page's snapshot is read once, when Settings opens, and this switch writes past it: so the file is read again
+  // each time Git is opened, or a switch turned on, left for Memory and come back to would show off (audit of #960, B1).
+  useEffect(() => {
+    let live = true;
+    void window.electronAPI?.settings?.get().then(read => {
+      if (live && read && typeof read.includeCoAuthoredBy === 'boolean') setOn(read.includeCoAuthoredBy);
+    }).catch(() => { /* the snapshot stays: what the page was handed */ });
+    return () => { live = false; };
+  }, []);
 
   const missing = !!info && !info.claudeVersion;
 
