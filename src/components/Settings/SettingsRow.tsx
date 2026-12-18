@@ -26,7 +26,7 @@ interface SettingsRowProps {
 /**
  * One row inside a `<SettingsCard>`.
  *
- * Fixed 57px so a sub-page reads as an even stack whatever the copy does, 16px
+ * Fixed 52px (the page type of 18 December) so a sub-page reads as an even stack whatever the copy does, 16px
  * of padding on both inside edges, and a 300px control column ending 16px
  * inside the card's right border - the trailing edge every settings frame lines
  * its inputs up on. The description is a single muted line under the label; it
@@ -42,7 +42,7 @@ export const SettingsRow = ({
   className = '',
 }: SettingsRowProps) => (
   // The data hooks let a spec read a sub-page as rows, whatever its section.
-  <div data-settings-row className={`${wrap ? 'min-h-[57px] py-[11px]' : 'h-[57px]'} shrink-0 px-4 flex items-center gap-4 ${className}`}>
+  <div data-settings-row className={`${wrap ? 'min-h-[52px] py-[9px]' : 'h-[52px]'} shrink-0 px-4 flex items-center gap-4 ${className}`}>
     <div className="min-w-0 flex-1">
       <p data-settings-label className="text-[12.5px] leading-tight text-foreground truncate">{label}</p>
       {description && (
