@@ -161,7 +161,7 @@ test('a worker\'s question names its lead, is taken back from the window, every 
     await expect(rows.nth(0)).toContainText('allowed');
     await expect(rows.nth(0)).toContainText('Bash · npm test');
     // A lead's reason is for a deny only (#926, answer_worker_question): an allow is recorded in Tars's own words.
-    await expect(rows.nth(0)).toContainText(`by ${LEAD.name} · Your lead "${LEAD.name}" allowed it in Tars`);
+    await expect(rows.nth(0)).toContainText(`by ${LEAD.name} · Your orchestrator "${LEAD.name}" allowed it in Tars`);
     await expect(rows.nth(0)).toContainText('reached claude by its hook');
     await expect(rows.nth(1)).toContainText('Bash · echo one');
     await expect(rows.nth(1)).toContainText('by you');
