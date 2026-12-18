@@ -748,7 +748,7 @@
           },
           {
             "name": "send_telegram",
-            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
+            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -4886,7 +4886,7 @@
             "content": [
               {
                 "type": "text",
-                "text": "Not sent: Telegram goes through Hermes: turn on Telegram through Hermes in Settings, Hermes, Connection."
+                "text": "Not sent: Telegram goes through Hermes, and Tars is not connected to Hermes: connect it, with the tars-relay plugin installed on Hermes, and send again."
               }
             ]
           }
@@ -7143,7 +7143,7 @@
           },
           {
             "name": "send_telegram",
-            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
+            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -8638,7 +8638,7 @@
           },
           {
             "name": "send_telegram",
-            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
+            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
             "inputSchema": {
               "type": "object",
               "properties": {
@@ -10061,7 +10061,7 @@
           },
           {
             "name": "send_telegram",
-            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
+            "description": "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says so. A worker does not write to the user: it tells its orchestrator.",
             "inputSchema": {
               "type": "object",
               "properties": {

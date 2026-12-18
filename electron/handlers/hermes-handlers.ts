@@ -381,7 +381,7 @@ export function registerHermesHandlers(): void {
 
   // The relay to the user's Telegram through their Hermes, as Settings, Hermes
   // shows it (services/hermes-relay.ts). Its changes are pushed on the same
-  // channel name; the switch is hermesRelayEnabled, saved with app:saveSettings.
+  // channel name. It has no switch: it runs while a Hermes connection is saved.
   ipcMain.handle('hermes:relay:status', async () => relayStatus());
 
   // Tars's Hermes session as the watch knows it (services/hermes-session-watch.ts):

@@ -834,6 +834,7 @@ app.whenReady().then(async () => {
   // owner's day; on the phone only through the owner's own Hermes relay, never with a refused token or private name.
   const lessonDelivery: LessonDeliveryDeps = {
     settings: () => appSettings,
+    relayOn: relayEnabled,
     broadcast: broadcastToAllWindows,
     tellUser: (text, projectPath) => tellUser(text, projectPath),
     projects: () => [...agents.values()].map((a) => a.projectPath),
@@ -844,10 +845,11 @@ app.whenReady().then(async () => {
   startLessonSummaries(lessonDelivery);
 
 
-  // The relay to the user's Telegram through their Hermes, following its switch
-  // live (services/hermes-relay.ts): the only way to their Telegram since 2.0.5,
-  // when Tars's own bot went (services/telegram-retired.ts).
-  startHermesRelay({ enabled: () => appSettings.hermesRelayEnabled === true });
+  // The relay to the user's Telegram through their Hermes, running whenever a
+  // Hermes connection is saved, with no switch (services/hermes-relay.ts): the
+  // only way to their Telegram since 2.0.5, when Tars's own bot went
+  // (services/telegram-retired.ts). hermesRelayEnabled is read by nothing.
+  startHermesRelay();
   startRelayRouting({
     agents, ptyProcesses, settings: () => appSettings, saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(agent, getMainWindow(), handleStatusChangeNotificationWrapper, saveAgents),

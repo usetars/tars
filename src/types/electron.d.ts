@@ -1042,10 +1042,11 @@ export interface HermesSessionState {
 
 /**
  * The relay to the user's Telegram through their Hermes (electron/services/hermes-relay.ts), as Settings, Hermes shows
- * it. `state`: off (the switch, hermesRelayEnabled, is off); ready; unreachable (Hermes did not answer); not-configured
- * (the tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized
- * (the dashboard token was refused); no-connection (no Hermes connection saved). `waiting`: sends Hermes has not
- * taken yet, which go when it does.
+ * it. It has no switch: it runs whenever a Hermes connection is saved, and `enabled` says one is. `state`: off (the
+ * relay is not running: Tars starts or quits); ready; unreachable (Hermes did not answer); not-configured (the
+ * tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized (the
+ * dashboard token was refused); no-connection (no Hermes connection saved: the relay is off). `waiting`: sends Hermes
+ * has not taken yet, which go when it does.
  */
 export interface HermesRelayStatus {
   enabled: boolean;
