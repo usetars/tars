@@ -1083,14 +1083,14 @@ export interface InferenceEndpoint {
 export interface TraceSettings {
   /**
    * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on; an earlier
-   * 2.1.0 setup that could record (a project opted in and a pair named) reads on (traces-runtime.ts traceSettingsOf).
+   * 2.1.0 setup with a project opted in reads on (traces-runtime.ts traceSettingsOf).
    */
   record: boolean;
   /** The projects an earlier 2.1.0 build traced: read only by the carry-over to `record`, kept, never lost. */
   projects: string[];
   capBytes: number;
   retentionDays: number;
-  /** The harness and model pairs an earlier 2.1.0 build traced: kept on disk, decide nothing (trace-gate.ts). */
+  /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
   pairs: Array<{ harness: string; models: string; note?: string }>;
   /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
   excludeClosedModels: boolean;

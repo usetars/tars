@@ -8,10 +8,20 @@
  * - recording is on;
  * - the agent runs on an inference endpoint, which the owner approved;
  * - with `excludeClosedModels` on, its default, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok). The
- *   owner can turn it off, warned that the providers' terms may forbid training on their outputs.
- * No project, agent or harness and model pair decides any more: their settings stay on disk, read only to carry an
- * earlier setup over to the switch (traces-runtime.ts traceSettingsOf).
+ *   owner can turn it off, warned that the providers' terms may forbid training on their outputs;
+ * - the owner's list of harness and model pairs (`AppSettings.traces.pairs`, in Advanced) is empty, which lets every
+ *   one through, or holds this one.
+ * No project and no agent decides any more: their settings stay on disk, the projects read only to carry an earlier
+ * setup over to the switch (traces-runtime.ts traceSettingsOf).
  */
+
+export interface TracePair {
+  /** A provider id of Tars (`codex`, `qwen-code`...), or `*`. */
+  harness: string;
+  /** A glob over the model id: `*` any run of characters, `?` one; nothing else is special. */
+  models: string;
+  note?: string;
+}
 
 export interface TraceGateInput {
   provider: string | undefined;
@@ -25,10 +35,12 @@ export interface TraceGateInput {
   recording: boolean;
   /** Leave closed models out (the default). */
   excludeClosedModels: boolean;
+  /** The owner's list in Advanced: empty, every harness and model; else only the pairs it holds. */
+  pairs: TracePair[];
 }
 
 /** Why, as a stable code the window reads (its own words for each), beside the reason in English. */
-export type TraceCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'closed-model';
+export type TraceCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'closed-model' | 'not-on-list';
 export type TraceDecision = { traced: boolean; code: TraceCode; reason: string };
 
 /** Said beside the closed-model setting in the window. */
@@ -47,12 +59,28 @@ export function closedModel(model: string | undefined): boolean {
   return words.some(word => /^(claude|gpt|chatgpt|codex|gemini|grok|o\d)(?=$|\d)/.test(word));
 }
 
+function globToRegExp(glob: string): RegExp {
+  const body = glob.split('').map(c => (c === '*' ? '.*' : c === '?' ? '.' : c.replace(/[\\^$.|+()[\]{}]/g, '\\$&'))).join('');
+  return new RegExp(`^${body}$`, 'i');
+}
+
+/** Whether one entry of the list allows this harness on this model. */
+export function pairAllows(pair: TracePair, harness: string, model: string): boolean {
+  if (!pair || typeof pair.harness !== 'string' || typeof pair.models !== 'string') return false;
+  return (pair.harness === '*' || pair.harness === harness) && globToRegExp(pair.models).test(model);
+}
+
 /** Whether this session is traced, and the condition that decided it. */
 export function traceDecision(input: TraceGateInput): TraceDecision {
   if (input.recording !== true) return { traced: false, code: 'recording-off', reason: 'recording sessions is off (Settings)' };
   if (!input.endpoint) return { traced: false, code: 'no-endpoint', reason: 'not on an inference endpoint' };
   if (!input.endpoint.approved) return { traced: false, code: 'endpoint-not-approved', reason: 'the endpoint is not approved' };
-  if (input.excludeClosedModels !== false && closedModel(input.model ?? '')) return { traced: false, code: 'closed-model', reason: 'closed models are left out of traces (Settings)' };
+  const model = input.model ?? '';
+  if (input.excludeClosedModels !== false && closedModel(model)) return { traced: false, code: 'closed-model', reason: 'closed models are left out of traces (Settings)' };
+  const pairs = input.pairs ?? [];
+  if (pairs.length > 0 && !pairs.some(p => pairAllows(p, input.provider ?? '', model))) {
+    return { traced: false, code: 'not-on-list', reason: 'this harness and model pair is not on the list' };
+  }
   return { traced: true, code: 'traced', reason: 'traced' };
 }
 
@@ -61,7 +89,7 @@ export interface RequestModels { asked?: string; served?: string }
 
 /**
  * Whether one request of a traced session is recorded: each model it asked for and was served by, through the
- * session's own rules (traceDecision), the closed models included. A request with no served
+ * session's own rules (traceDecision), the owner's list and the closed models included. A request with no served
  * model (an error, a cut stream) is judged by what it asked for (BAC-877).
  */
 export function requestDecision(session: TraceGateInput, models: RequestModels): TraceDecision {

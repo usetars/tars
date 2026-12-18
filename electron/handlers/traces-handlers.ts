@@ -226,7 +226,8 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
       ...base,
       record: base.record && next.record,
       projects: base.projects.filter(x => next.projects.includes(x)),
-      pairs: base.pairs.filter(x => next.pairs.some(y => samePair(x, y))),
+      // An empty list lets every pair through: emptying it widens (written first), filling an empty one narrows.
+      pairs: next.pairs.length === 0 ? base.pairs : base.pairs.length === 0 ? next.pairs : base.pairs.filter(x => next.pairs.some(y => samePair(x, y))),
       excludeClosedModels: base.excludeClosedModels || next.excludeClosedModels,
     };
     const revoked = JSON.stringify(narrowed) !== JSON.stringify(base);
@@ -249,8 +250,18 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const t = traceSettingsOf(deps.getAppSettings());
     return { pairs: t.pairs, excludeClosedModels: t.excludeClosedModels, closedModelsWarning: CLOSED_MODELS_WARNING };
   };
+  // The list narrows what is recorded and sent, and an empty one lets every pair through (the two switches, 18/12):
+  // a change that only narrows it (a first pair on an empty list, a pair removed from several) applies first, then is
+  // written (holdRevoke); one that widens it (a pair added to others, the last one removed) is written first.
   const setPairs = (pairs: TraceSettings['pairs']) => {
-    const unsaved = apply({ ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs } });
+    const before = traceSettingsOf(deps.getAppSettings()).pairs;
+    const narrows = pairs.length > 0 && (before.length === 0 || pairs.every(p => before.some(b => samePair(b, p))));
+    const settings = { ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs } };
+    if (narrows) {
+      const held = holdRevoke(settings);
+      return { ok: true as const, ...pairsView(), ...(held ? { unsaved: held } : {}) };
+    }
+    const unsaved = apply(settings);
     if (unsaved) return { ok: false as const, error: unsaved };
     return { ok: true as const, ...pairsView() };
   };
@@ -271,9 +282,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   ipcMain.handle('traces:removePair', (_e, raw: unknown) => {
     const pair = pairOf(raw);
     if (!pair) return { ok: false, error: 'A pair is a harness and a model glob.' };
-    // A revoke of sharing: it applies first, then is written (holdRevoke).
-    const held = holdRevoke({ ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs: traceSettingsOf(deps.getAppSettings()).pairs.filter(p => !same(p, pair)) } });
-    return { ok: true as const, ...pairsView(), ...(held ? { unsaved: held } : {}) };
+    // A revoke while other pairs stay (it applies first, then is written); the last one removed widens to every pair,
+    // written first (setPairs).
+    return setPairs(traceSettingsOf(deps.getAppSettings()).pairs.filter(p => !same(p, pair)));
   });
   // A list of pairs from a JSON file the owner picks (an array of { harness, models, note? }), added to the list.
   ipcMain.handle('traces:importPairs', async () => {

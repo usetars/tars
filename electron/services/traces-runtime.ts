@@ -677,15 +677,15 @@ const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
  * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
  * owner turns recording on, and nothing leaves until the owner shares.
  *
- * `record` never written (settings an earlier 2.1.0 build wrote): on when that build could record something, a
- * project opted in and a pair named, so its owner goes on recording; off otherwise. Written once the owner turns it.
+ * `record` never written (settings an earlier 2.1.0 build wrote): on when a project was opted in, so whoever recorded
+ * goes on recording (its pairs, kept, still narrow it); off otherwise. Written at the next save of the traces settings.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
   const projects = Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [];
   const pairs = Array.isArray(t?.pairs) ? t!.pairs : [];
   return {
-    record: typeof t?.record === 'boolean' ? t.record : projects.length > 0 && pairs.length > 0,
+    record: typeof t?.record === 'boolean' ? t.record : projects.length > 0,
     projects,
     capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
@@ -703,7 +703,8 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
 
 /**
  * The trace gate's input for a session of this harness and model on this endpoint, as the settings stand: the owner's
- * recording switch, the endpoint's approval of its address, the closed models. The one place it is built, for the
+ * recording switch, the endpoint's approval of its address, the closed models, the list of pairs (empty: all). The one
+ * place it is built, for the
  * terminal's start, each request, each upload and the window's question (traces:offer).
  */
 export function gateInputOf(settings: AppSettings | undefined, q: { harness: string | undefined; model: string | undefined; endpointId: string | undefined }): TraceGateInput {
@@ -712,7 +713,7 @@ export function gateInputOf(settings: AppSettings | undefined, q: { harness: str
   return {
     provider: q.harness, model: q.model,
     endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-    recording: t.record, excludeClosedModels: t.excludeClosedModels,
+    recording: t.record, excludeClosedModels: t.excludeClosedModels, pairs: t.pairs,
   };
 }
 

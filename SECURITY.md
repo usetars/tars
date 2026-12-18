@@ -2049,7 +2049,7 @@ owner's decision of 01/12 the view shows no notice and no previewed session befo
   their survival. Never a path or a line of the files.
 - The install's token and that secret are in `~/.tars-private/traces-install.json` (0600).
 - Only sessions the trace gate lets through at the moment of sending go: recording still on, the endpoint still
-  approved, no closed model asked for or served.
+  approved, no closed model asked for or served, every pair on the owner's list when it is not empty.
 - One action in the window asks the back-office to delete everything the install sent, then forgets the install and
   takes the consent back. Without that, the next pass would register again and send everything back, undoing the
   deletion. Sharing starts again only when the user consents again.
