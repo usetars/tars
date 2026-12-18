@@ -65,8 +65,8 @@ describe('decisionLine', () => {
     expect(decisionLine({ ...base, subject: '  ' }, now).what).toBe('Bash');
   });
 
-  it('says its lead when the lead has no name (3)', () => {
-    expect(decisionLine({ ...base, by: { kind: 'chef', id: 'o1', name: '  ' } }, now).who).toBe('by its lead');
+  it('says its orchestrator when the orchestrator has no name (3)', () => {
+    expect(decisionLine({ ...base, by: { kind: 'chef', id: 'o1', name: '  ' } }, now).who).toBe('by its orchestrator');
   });
 
   it('shows the lead\'s reason, never the person\'s or the delay\'s (13)', () => {
@@ -151,9 +151,9 @@ describe('leadNote', () => {
     expect(leadNote(undefined)).toBeNull();
   });
 
-  it('flattens the lead\'s name, and says its lead for an empty one (1, 3)', () => {
+  it('flattens the orchestrator\'s name, and says its orchestrator for an empty one (1, 3)', () => {
     expect(leadNote(ask({ chef: { id: 'o1', name: 'Or\u202Ech' } }))?.label).not.toMatch(/\u202E/);
-    expect(leadNote(ask({ chef: { id: 'o1', name: '' } }))?.label).toBe('its lead answers');
+    expect(leadNote(ask({ chef: { id: 'o1', name: '' } }))?.label).toBe('its orchestrator answers');
   });
 });
 
