@@ -187,8 +187,9 @@ for (const newInterface of [false, true]) {
       expect((await handoffs(s.app)).copied).toEqual([webhook]);
       expect(await held(page, [webhook]), 'the webhook secret is held nowhere').toEqual([]);
 
-      // 4. add gateway: a name only; Tars shows the new secret in its own dialog, the page lists the gateway.
-      await page.getByRole('button', { name: 'add gateway', exact: true }).click();
+      // 4. add gateway: a name only; Tars shows the new secret in its own dialog, the page lists the gateway. The page
+      // header's action is the block's own since the redesign of 18 December, beside its title.
+      await page.locator('#settings-block-hermes-gateways').getByRole('button', { name: 'Add a Hermes connection', exact: true }).click();
       const name = page.getByRole('textbox', { name: 'Gateway name', exact: true });
       await expect(name).toBeFocused();
       await expect(page.getByRole('button', { name: 'add', exact: true })).toBeDisabled();
