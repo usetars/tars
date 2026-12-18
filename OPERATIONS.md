@@ -1145,7 +1145,8 @@ work.
 | Path | Written by | Contents |
 |---|---|---|
 | `~/.tars/agents.json` | `electron/core/agent-manager.ts` | the fleet: schema `version: 2`, `savedAt`, `agents[]` |
-| `~/.tars/agents.backup.json` | same | last good copy, taken from content just parsed successfully |
+| `~/.tars/agents.backup.json` | same | last good copy, taken from content just parsed successfully, and only when what a restart reads back changes (an agent added, removed, set, stopped), never for a status beat (BAC-929) |
+| `~/.tars/agent-output/<id>.json` | same | an agent's last 100 terminal chunks, which a restart gives back; written every 2 minutes for the agents whose terminal printed, and at quit. In `agents.json` until 2.1.0, moved out at the first load |
 | `~/.tars/app-settings.json` | `electron/main.ts` (`saveAppSettingsToFile`) | every setting but the secrets: Slack/X/Jira switches, CLI paths, memory backends' addresses. At each launch, before it is read, `electron/services/telegram-retired.ts` takes out the six fields of Tars's own Telegram bot (gone since 2.0.5) and, if the bot had been set up, writes `telegramBotRetired: { at, hadToken }` once |
 | `~/.tars-private/settings-secrets.json` | `electron/services/settings-secrets.ts` (`saveSettingsSplit`) | every secret of the settings: the bots' tokens, provider and CLI keys, SocialData's, X's, Jira's, Hermes's gateway token, gbrain's and Honcho's, mode `0600` (in `app-settings.json` until 2.0.4, moved at the first start with every copy of it erased) |
 | `~/.tars-private/api-token` | `electron/services/api-server.ts` | 32 random bytes hex, mode `0600` (in `~/.dorothy` until 2.0.4) |
@@ -2365,6 +2366,8 @@ in `ps`. A CLI Tars did not start has none, and its hooks read nothing from Tars
 ```bash
 tail -f ~/.tars/logs/hooks.log          # session-start, prompts, stops
 tail -f ~/.tars/logs/hooks-debug.log    # on-stop, verbose
+# Each is capped at 1 MiB: past it a hook moves it to <log>.1, over the one before
+# (BAC-929; they grew to 32.5 MB and 13 MB). The lines before are in hooks.log.1.
 # Until 2026-09-23 these were /tmp/dorothy-hooks.log and -debug.log, readable by
 # every user and shared by every Tars on the machine, a sandbox's included. Tars
 # removes those two at startup, when HOME is the user's own (never from a sandbox).

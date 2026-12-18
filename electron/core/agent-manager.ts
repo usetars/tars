@@ -424,7 +424,9 @@ export function appendAgentOutput(agent: AgentStatus, chunk: string): void {
     const carried = carriedByTrim(agent.output.splice(0, agent.output.length - OUTPUT_RETAIN));
     if (carried) agent.output.unshift(carried);
   }
-  markAgentsDirty();
+  // Kept in its own file, written by the autosave (agentOutputFile), never in agents.json: a chunk is no reason to
+  // write the fleet (BAC-929).
+  outputDirty.add(agent.id);
 }
 
 // A launch that dropped a model agy's account does not run says so in the agent's output, which its panel and Logs
@@ -510,13 +512,17 @@ function backupPreviousGeneration(): void {
   }
 }
 
-/** Runtime-only fields, stripped before writing. */
+/**
+ * Runtime-only fields, stripped before writing. The output is not one of the agent's records: it goes to its own file
+ * (agentOutputFile). It was 87% of agents.json, which every status change rewrote whole, with its backup: 4.2 MB
+ * twice, 0.31 GB a minute on the owner's Mac on 18/12 (BAC-929).
+ */
 function persistable(agent: AgentStatus): AgentStatus {
   return {
     ...agent,
     ptyId: undefined,
     pathMissing: undefined,
-    output: agent.output.slice(-100),
+    output: undefined,
     // The status as it is: a working agent written `idle`, with its running's
     // statusSince, read as resting to every reader of the file (15 of 19 working
     // agents on 28/10, the DB brief). A launch reads every agent at rest anyway
@@ -545,6 +551,44 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
 }
 
 /**
+ * What a restart reads back of an agent, as text: its record without what loadAgents throws away (the session it
+ * owned, the wait, the terminal's folder, the timers) or sets again (a status other than stopped or asleep is read
+ * `idle`), and without what only says the moment of a turn: its times (lastActivity, statusSince, the turn's, the idle
+ * prompt's, the dialog's, the session's registration and terminal, which die with the session a load forgets), what
+ * the terminal last showed (statusLine, programStatus, the status's last reconciliation) and the last answer's tail
+ * the hooks keep (lastCleanOutput, whose whole is the CLI's transcript). Two lists that give the same text differ only
+ * in what a crash may lose for an autosave period, as it always could (markAgentsDirty).
+ */
+function durableText(list: AgentStatus[]): string {
+  return JSON.stringify(list.map(a => ({
+    ...a,
+    status: a.status === 'stopped' || a.status === 'asleep' ? a.status : 'idle',
+    statusSince: undefined,
+    lastActivity: undefined,
+    statusLine: undefined,
+    programStatus: undefined,
+    statusReconciled: undefined,
+    lastCleanOutput: undefined,
+    lastTurnStartedAt: undefined,
+    idlePromptAt: undefined,
+    dialogSince: undefined,
+    sessionRegisteredAt: undefined,
+    sessionPtyId: undefined,
+    currentSessionId: undefined,
+    lastKilledSessionId: undefined,
+    waitingReason: undefined,
+    ptyCwd: undefined,
+    pendingDelivery: undefined,
+    stalledSince: undefined,
+    restPending: undefined,
+  })));
+}
+
+/** The list last written, as compared (no savedAt), and its durable text: what tells a save with nothing new. */
+let lastWrittenBody: string | undefined;
+let lastWrittenDurable: string | undefined;
+
+/**
  * Writes the agent list.
  *
  * Atomic: a temp file renamed into place, so a crash mid-write leaves the
@@ -552,8 +596,25 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
  * the previous generation, and only ever content known to be readable, so a
  * corrupt current file cannot overwrite the last good copy: see
  * backupPreviousGeneration, which is also where the cost of taking it went.
+ *
+ * Written only when something changed (BAC-929): sixty-three places call it, the hooks' at every turn. A change of
+ * what a restart reads back (durableText: an agent added, removed or set, its task, its conversation, a stop) is on
+ * disk before the call returns, with the previous generation as the backup. A change of the moment only (a status
+ * beat, the activity's time) is left to the autosave, at most FLUSH_INTERVAL_MS later, as the status setter already
+ * did: one write for every beat of the period, and no backup for it. A file somebody else wrote is always written
+ * over, its content backed up as before.
  */
 export function saveAgents() {
+  writeAgents('on-change');
+}
+
+/** The quit's save: whatever is newer than the file goes, the agents' output included. */
+export function flushAgents(): void {
+  writeAgents('now');
+  flushAgentOutputs();
+}
+
+function writeAgents(when: 'on-change' | 'now'): void {
   try {
     if (!agentsLoaded) {
       console.log('Skipping save - agents not loaded yet');
@@ -561,13 +622,26 @@ export function saveAgents() {
     }
 
     ensureDataDir();
+    const list = Array.from(agents.values()).map(persistable);
+    const body = JSON.stringify(list);
+    const ours = lastWrittenStamp !== undefined && fileStamp(AGENTS_FILE) === lastWrittenStamp;
+    if (ours && body === lastWrittenBody) {
+      agentsDirty = false;
+      return;
+    }
+    const durable = durableText(list);
+    const durableChanged = !ours || durable !== lastWrittenDurable;
+    if (!durableChanged && when === 'on-change') {
+      agentsDirty = true;
+      return;
+    }
     const payload: AgentsFile = {
       version: AGENTS_SCHEMA_VERSION,
       savedAt: new Date().toISOString(),
-      agents: Array.from(agents.values()).map(persistable),
+      agents: list,
     };
 
-    backupPreviousGeneration();
+    if (durableChanged) backupPreviousGeneration();
 
     const json = JSON.stringify(payload, null, 2);
     const tmp = `${AGENTS_FILE}.tmp`;
@@ -578,9 +652,79 @@ export function saveAgents() {
     const remember = payload.agents.length > 0;
     lastWrittenJson = remember ? json : undefined;
     lastWrittenStamp = remember ? fileStamp(AGENTS_FILE) : undefined;
+    lastWrittenBody = body;
+    lastWrittenDurable = durable;
     agentsDirty = false;
+    if (durableChanged) dropOutputsOfGoneAgents();
   } catch (err) {
     console.error('Failed to save agents:', err);
+  }
+}
+
+/* ── An agent's kept output ────────────────────────────────
+ * The last OUTPUT_KEPT chunks of each agent's terminal, which a restart gives back to its panel, the Logs page,
+ * get_agent_output and the overseer (loadAgents). One file per agent, ~/.tars/agent-output/<id>.json, where agents.json
+ * kept them until 2.1.0: written every OUTPUT_FLUSH_MS by the autosave for the agents whose terminal printed since,
+ * and at quit, never on a chunk or a status change. A crash loses at most that much scrollback; no agent, status or
+ * message is in it.
+ */
+const OUTPUT_KEPT = 100;
+const OUTPUT_FLUSH_MS = 120_000;
+let lastOutputFlush = 0;
+const outputDirty = new Set<string>();
+const OUTPUT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function agentOutputDir(): string {
+  return path.join(DATA_DIR, 'agent-output');
+}
+
+/** The file of an agent's output, or undefined for an id that could not be a file name (agents.json is any agent's to write). */
+export function agentOutputFile(id: string): string | undefined {
+  return OUTPUT_ID.test(id) ? path.join(agentOutputDir(), `${id}.json`) : undefined;
+}
+
+function readAgentOutput(id: string): string[] | undefined {
+  const file = agentOutputFile(id);
+  if (!file) return undefined;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the output of each agent whose terminal printed since its last write. */
+export function flushAgentOutputs(): void {
+  lastOutputFlush = Date.now();
+  if (!outputDirty.size) return;
+  const ids = [...outputDirty];
+  outputDirty.clear();
+  for (const id of ids) {
+    const agent = agents.get(id);
+    const file = agentOutputFile(id);
+    if (!agent || !file || !Array.isArray(agent.output)) continue;
+    try {
+      fs.mkdirSync(agentOutputDir(), { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(agent.output.slice(-OUTPUT_KEPT)));
+      renameReplacingSync(tmp, file);
+    } catch (err) {
+      console.warn(`[agents] the output of ${id} was not kept:`, (err as Error).message);
+    }
+  }
+}
+
+/** An agent removed takes its output file with it, at the save that removed it. */
+function dropOutputsOfGoneAgents(): void {
+  // An empty fleet may be a file that did not parse, set aside for its user: its agents' output stays for them.
+  if (agents.size === 0) return;
+  let names: string[];
+  try { names = fs.readdirSync(agentOutputDir()); } catch { return; }
+  for (const name of names) {
+    const id = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+    if (!id || agents.has(id)) continue;
+    try { fs.rmSync(path.join(agentOutputDir(), name), { force: true }); } catch { /* the next save tries again */ }
   }
 }
 
@@ -600,7 +744,8 @@ export function markAgentsDirty(): void {
 export function startAgentAutosave(intervalMs = FLUSH_INTERVAL_MS): void {
   if (flushTimer) return;
   flushTimer = setInterval(() => {
-    if (agentsDirty) saveAgents();
+    if (agentsDirty) writeAgents('now');
+    if (Date.now() - lastOutputFlush >= OUTPUT_FLUSH_MS) flushAgentOutputs();
   }, intervalMs);
   flushTimer.unref?.();
 }
@@ -678,7 +823,12 @@ export function loadAgents() {
       // Consumers that trusted the type crashed - fleetSummary did
       // `agent.output.length`, which took down the whole Logs page for anyone
       // who had agents and restarted the app.
-      agent.output = Array.isArray(agent.output) ? agent.output : [];
+      // Its own file since BAC-929 (agentOutputFile); a file written before keeps it in the record, moved out at the
+      // end of this load, before any save drops it.
+      const keptOutput = readAgentOutput(agent.id);
+      if (keptOutput) agent.output = keptOutput;
+      else if (Array.isArray(agent.output)) { if (agent.output.length) outputDirty.add(agent.id); }
+      else agent.output = [];
       // `skills` has the same shape of problem and was left out of that fix.
       // It IS written to agents.json, but only by versions that had the field,
       // so a file from an older build, a hand edit, or a restored backup
@@ -722,6 +872,8 @@ export function loadAgents() {
     console.log(`Loaded ${agents.size} agents from disk`);
     agentsLoaded = true;
     if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
+    // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
+    flushAgentOutputs();
   } catch (err) {
     console.error('Failed to load agents:', err);
     agentsLoaded = true;
@@ -746,8 +898,11 @@ function cleanKeyFragments(): void {
     if (result.masked) {
       agent.output = result.chunks;
       masked += result.masked;
+      outputDirty.add(agent.id);
     }
   }
+  // The output first: the save leaves it out of agents.json.
+  flushAgentOutputs();
   saveAgents();
   // The backup this save has just filled with the generation before it.
   let inBackup = 0;

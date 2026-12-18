@@ -1508,7 +1508,9 @@ window. Nothing else: the shared token names nobody, Tars's own pass and a
 Hermes gateway are no agent, a delegated run's token is not the terminal's, and
 another agent, a chat's lead and its runner included, reads its own inbox only.
 A refusal reads the same whatever id it names. The file is
-`~/.tars-private/agent-inbox.json` (0600, closed on Windows): the messages
+`~/.tars-private/agent-inbox.json`, with its journal `agent-inbox.journal.jsonl`
+beside it, each change appended as it happens and folded into the file (0600,
+closed on Windows): the messages
 carry the owner's words and the other agents' work, and agents are not handed
 that folder. 200 messages per agent, 14 days, 64 KB of each message's text.
 
