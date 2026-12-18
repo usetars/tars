@@ -4,7 +4,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
-import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Settings > Providers, one panel per CLI (2.0.4, the maintainer's request of 18/10; frame `Providers · one panel per
@@ -12,18 +11,24 @@ import { openSettingsBlock } from './settings-pages.mjs';
  *
  * The real app on a sandbox HOME. Asserted, once with the classic shell and once with the new interface:
  * 1. the page lists the CLIs from the one list every page reads: those a new agent may run, Grok CLI among them (it was
- *    missing from Providers), Qwen Code under its command `qwen` (it showed `qwen-code`), and the three to come; never
- *    Gemini CLI, which takes no new agent since 2.1.0 (gemini-not-offered.spec.ts);
- * 2. Codex's panel has an API key row: with no key it says so; a key pasted and set is saved for Codex (cliKeys.list
- *    says it is set) and never shown back, in the page or its fields;
+ *    missing from Providers); never Gemini CLI, which takes no new agent since 2.1.0 (gemini-not-offered.spec.ts), and
+ *    never the id `qwen-code` for Qwen Code;
+ * 2. Codex's panel has an API key row: with no key it asks for one; a key pasted and set is saved for Codex
+ *    (cliKeys.list says it is set) and never shown back, in the page or its fields;
  * 3. clear asks once, then the key is gone (cliKeys.list says so);
- * 4. Settings > CLI Paths lists the same CLIs under the same names;
- * 5. Claude Code's panel has the frame's Sign-in row and no key field: an Anthropic key an earlier version saved in
- *    app-settings.json (nothing in the main process reads it) is never shown back, in the page or its fields, and the
- *    row's Claude accounts button opens Settings, Claude accounts.
+ * 4. each CLI's panel says where its program is (Program location), Grok CLI's and Antigravity CLI's included;
+ * 5. Claude Code's panel has no key field: an Anthropic key an earlier version saved in app-settings.json (nothing in
+ *    the main process reads it) is never shown back, in the page or its fields.
  * Red on 24469620 (PR 459's head): Providers has a row per CLI and a panel for Claude Code only, no key for Codex.
  * Point 5 red on b775aed2 (#460 with main merged): Claude Code's API key row puts the saved key in its field.
- * The artefact: values.json (the lists as read, cliKeys.list before and after), the screenshots.
+ *
+ * Series 2 (#961, frames 2.18 to 2.24; QA's port of 18/12): AI providers is a list in three groups, "Coding agents"
+ * first, each row opening its provider's page ([data-provider-page]), a CLI not found folded under "N not installed".
+ * Gone with it, and so out of this spec: the three CLIs "to come" and each CLI's command under its name (the list
+ * shows the name and the version), the Sign-in row of Claude Code and its "Claude accounts" button (its Accounts are
+ * a group of the same page), the "No key set" words (a key field with nothing in it says it), and Settings > CLI
+ * Paths as a page (each CLI's page has its Program location).
+ * The artefact: values.json (the list as read, cliKeys.list before and after), the screenshots.
  */
 
 const KEY = 'sk-e2e-CODEX-SECRET-7f3a';
@@ -48,31 +53,38 @@ for (const newInterface of [false, true]) {
       page.on('pageerror', (e) => pageErrors.push(e.message));
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
-      // Providers and CLI Paths are two blocks of the AI providers page since the redesign of 18 December
-      // (e2e/settings-pages.mjs): the page, then the block scrolled to.
-      const open = async (block: 'ai-providers' | 'cli') => openSettingsBlock(page, block);
       const keys = () => page.evaluate(() => (window as unknown as Api).electronAPI.cliKeys.list());
-      await open('ai-providers');
+      const list = page.locator('[data-provider-page="list"]');
+      /** The AI providers list, with the CLIs not found unfolded. */
+      const openList = async () => {
+        await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
+        await expect(list).toBeVisible({ timeout: 30_000 });
+        const fold = page.locator('[data-provider-row="not-installed"]');
+        if (await fold.count() && (await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
+      };
+      /** A CLI's page, from the list. */
+      const openCli = async (id: string) => {
+        await openList();
+        await page.locator(`[data-provider-row="${id}"]`).click({ timeout: 20_000 });
+        const panel = page.locator(`[data-provider-page="${id}"]`);
+        await expect(panel).toBeVisible({ timeout: 10_000 });
+        return panel;
+      };
 
       // 1. One list.
-      const clis = page.getByRole('list', { name: 'Command-line agents' });
-      await expect.soft(clis, 'the CLIs, in one list').toBeVisible({ timeout: 20_000 });
-      const listed = (await clis.count()) ? await clis.innerText() : '';
-      const soon = page.getByRole('list', { name: 'To come' });
-      const toCome = (await soon.count()) ? await soon.innerText() : '';
-      keep({ listed, toCome, before: await keys() });
+      await openList();
+      const agents = page.locator('[data-provider-group="Coding agents"]');
+      await expect.soft(agents, 'the CLIs, in one group').toBeVisible({ timeout: 20_000 });
+      const listed = (await agents.count()) ? await agents.innerText() : '';
+      keep({ listed, before: await keys() });
       for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
       expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
-      expect.soft(listed, 'Qwen Code under its command').toMatch(/Qwen Code[\s\S]*\bqwen\b/);
       expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
-      for (const name of ['oh-my-pi', 'Cline CLI', 'Kilo CLI']) expect.soft(toCome, `${name} is to come`).toContain(name);
-      await stepShot(page, '01-providers-claude');
+      await stepShot(page, '01-providers-list');
 
-      // 5. Claude Code: the Sign-in row, and the key saved by an earlier version never shown back.
-      if (await clis.count()) await clis.getByRole('button', { name: /^Claude Code/ }).click();
-      const claude = page.getByRole('region', { name: 'Claude Code settings' });
-      await expect.soft(claude, "Claude Code's panel").toBeVisible({ timeout: 10_000 });
-      await expect.soft(claude.getByText(/Claude Code signs in with your Claude account/), 'the Sign-in row').toBeVisible({ timeout: 10_000 });
+      // 5. Claude Code: no key field, and the key saved by an earlier version never shown back.
+      const claude = await openCli('claude');
+      await expect.soft(claude.getByLabel('Claude Code API key'), 'Claude Code has no key field').toHaveCount(0);
       const claudeShown = await page.evaluate((key) => {
         const inText = document.body.innerText.includes(key);
         const inFields = Array.from(document.querySelectorAll('input')).some((i) => (i as HTMLInputElement).value.includes(key));
@@ -82,12 +94,10 @@ for (const newInterface of [false, true]) {
       expect.soft(claudeShown, "Claude Code's saved key is never shown back").toEqual({ inText: false, inFields: false });
 
       // 2. Codex's key: none, then set, never shown back.
-      if (await clis.count()) await clis.getByRole('button', { name: /^Codex/ }).click();
-      const codex = page.getByRole('region', { name: 'Codex settings' });
-      await expect.soft(codex, "Codex's panel").toBeVisible({ timeout: 10_000 });
-      await expect.soft(codex.getByText(/No key set/), 'no key yet').toBeVisible({ timeout: 10_000 });
-      await stepShot(page, '02-codex-no-key');
+      const codex = await openCli('codex');
       const field = codex.getByLabel('Codex API key');
+      await expect.soft(field, 'no key yet: the field asks for one').toBeVisible({ timeout: 10_000 });
+      await stepShot(page, '02-codex-no-key');
       if (await field.count()) {
         await field.fill(KEY);
         await codex.getByRole('button', { name: 'set', exact: true }).click();
@@ -109,25 +119,16 @@ for (const newInterface of [false, true]) {
       await expect.soft(ask, 'clear asks once').toBeVisible({ timeout: 10_000 });
       if (await ask.count()) await ask.getByRole('button', { name: 'clear', exact: true }).click();
       await expect.poll(async () => (await keys()).find((k) => k.id === 'codex')?.hasKey ?? true, { timeout: 10_000 }).toBe(false);
-      await expect.soft(codex.getByText(/No key set/), 'no key again').toBeVisible({ timeout: 10_000 });
+      await expect.soft(codex.getByLabel('Codex API key'), 'no key again: the field asks for one').toBeVisible({ timeout: 10_000 });
       keep({ afterClear: await keys() });
       await stepShot(page, '04-codex-cleared');
 
-      // 4. CLI Paths names the same CLIs.
-      const paths = await open('cli');
-      await expect.soft(paths.getByText('Grok CLI', { exact: true }).first(), 'CLI Paths: Grok CLI').toBeVisible({ timeout: 10_000 });
-      await expect.soft(paths.getByText('Antigravity CLI', { exact: true }).first(), 'CLI Paths: Antigravity CLI').toBeVisible();
-      await expect.soft(paths.getByText('Gemini CLI', { exact: true }), 'CLI Paths: no Gemini CLI').toHaveCount(0);
-
-      // 5, end. Claude Code's Claude accounts button opens that section.
-      await open('ai-providers');
-      if (await clis.count()) await clis.getByRole('button', { name: /^Claude Code/ }).click();
-      const accounts = page.getByRole('region', { name: 'Claude Code settings' }).getByRole('button', { name: 'Claude accounts' });
-      if (await accounts.count()) await accounts.click();
-      // On the same page since the redesign of 18 December: the block is drawn already, so the button is proven by
-      // bringing it into sight, not by its being there.
-      await expect.soft(page.locator('[data-settings-block="claude-accounts"]'), 'the button opens Claude accounts').toBeInViewport({ timeout: 10_000 });
-      await stepShot(page, '05-claude-accounts');
+      // 4. Each CLI's panel says where its program is.
+      for (const id of ['grok', 'antigravity']) {
+        const panel = await openCli(id);
+        await expect.soft(panel.locator(`[data-cli-detail="${id}"]`).getByText('Program location', { exact: true }), `${id}: Program location`).toBeVisible({ timeout: 10_000 });
+      }
+      await stepShot(page, '05-cli-program-location');
       keep({ pageErrors });
       expect.soft(pageErrors, 'no page error').toEqual([]);
     } finally {

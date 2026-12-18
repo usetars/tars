@@ -107,8 +107,10 @@ for (const newInterface of [true, false]) {
         await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
         await page.getByRole('button', { name: '+ Agent' }).click();
         const modal = page.getByRole('dialog');
-        await expect(modal.locator('[data-provider-state="claude"]')).toHaveText(/signed out/, { timeout: 30_000 });
-        seen.newAgentProvider = await modal.locator('[data-provider-state="claude"]').innerText();
+        // Series 2 (#974; QA's port of 18/12): no provider tiles any more; Claude Code signed out is said under "What it
+        // runs", with its sign in.
+        await expect(modal.locator('[data-claude-signed-out]')).toContainText('Claude Code is signed out', { timeout: 30_000 });
+        seen.newAgentProvider = await modal.locator('[data-claude-signed-out]').innerText();
         await expect(modal.getByText(/· auto/).first()).toBeVisible();
         seen.newAgentOptions = (await modal.getByText(/· auto/).first().innerText()).trim();
         await stepShot(page, `${tag}0-new-agent-signed-out`);
