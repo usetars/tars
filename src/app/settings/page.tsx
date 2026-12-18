@@ -19,7 +19,6 @@ import {
   GitSection,
   NotificationsSection,
   NotificationEvents,
-  TelegramSection,
   SlackSection,
   DiscordSection,
   SocialDataSection,
@@ -158,10 +157,6 @@ function SettingsPageInner() {
             onSaveAppSettings={handleSaveAppSettings}
           />
         );
-      case 'telegram':
-        return (
-          <TelegramSection appSettings={appSettings} onOpenHermes={() => navigate('connected-apps', 'hermes')} />
-        );
       case 'slack':
         return (
           <SlackSection
@@ -220,14 +215,7 @@ function SettingsPageInner() {
       case 'permissions':
         return <PermissionsSection settings={settings} />;
       case 'hermes':
-        return (
-          <HermesSection
-            appSettings={appSettings}
-            onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
-            onOpenGateways={() => navigate('connected-apps', 'hermes-gateways')}
-          />
-        );
+        return <HermesSection />;
       case 'hermes-gateways':
         return <HermesGatewaysSection adding={addingGateway} onAddingChange={setAddingGateway} />;
       case 'memory':

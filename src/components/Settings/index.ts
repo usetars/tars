@@ -22,7 +22,6 @@ export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, Gene
 export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
 export { NotificationsSection, NotificationEvents } from './NotificationsSection';
-export { TelegramSection } from './TelegramSection';
 export { SlackSection } from './SlackSection';
 export { DiscordSection } from './DiscordSection';
 export { SocialDataSection } from './SocialDataSection';

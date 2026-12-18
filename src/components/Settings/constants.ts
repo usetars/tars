@@ -69,7 +69,6 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { id: 'connected-apps', label: 'Connected apps', blocks: [
         { id: 'hermes', title: 'Hermes', keywords: ['connection'] },
         { id: 'hermes-gateways', title: 'Hermes connections', keywords: ['secret key', 'projects'] },
-        { id: 'telegram', title: 'Telegram' },
         { id: 'slack', title: 'Slack' },
         { id: 'discord', title: 'Discord' },
         { id: 'socialdata', title: 'X', keywords: ['twitter'] },
