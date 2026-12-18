@@ -105,7 +105,9 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await stepShot(page, '1-a-header-added');
     await form.getByRole('button', { name: 'Save', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 30_000 });
-    await expect(row).toContainText('1 extra header', { timeout: 15_000 });
+    // The row is one line since chapter c2 (#961, frame 2.02: name, state, address, models, agents): no count of
+    // headers; the header saved is main's, read below.
+    await expect.poll(async () => (await view()).extraHeaders, { timeout: 15_000 }).toEqual({ 'X-Route': 'blue-pool' });
     const added = await view();
     const sentRoute = await checkedWith('X-Route');
     keep({ warning, added, addedRow: await row.innerText(), sentRoute });
