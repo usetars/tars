@@ -1,112 +1,142 @@
 'use client';
 
 import { useState } from 'react';
-import Link from 'next/link';
-import { Button } from '@/components/ui';
+import { RefreshCw } from 'lucide-react';
+import { BrandSpinner, Button } from '@/components/ui';
 import { useElectronSkills } from '@/hooks/useElectron';
 import { usePluginsDatabase } from '@/lib/plugins-database';
-import { SettingsRow } from './SettingsRow';
+import { getProviderDef } from '@/lib/providers';
+import { ExtensionsBlock, ExtensionsRow } from './ExtensionsBlock';
 import type { Skill } from './types';
 
 interface SkillsSectionProps {
   skills: Skill[];
 }
 
+/** Sources shown before the « and N more » row. */
+const SOURCES_SHOWN = 6;
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
 /**
- * A summary, not an inventory.
+ * Settings > Extensions > Skills & plugins (frames 6.02 and 6.10 of design/settings-1812/c6-extensions.pen).
  *
- * This used to enumerate every user / plugin / project skill in three stacked
- * cards, which turned a settings sub-page into a directory listing. The rows
- * below state the facts and hand the browsing back to the Extensions page.
- *
- * Four controls here were disabled behind the tooltip "Not wired yet.", which
- * told a user nothing they could act on. Two of them were not unimplemented,
- * only disconnected: the refresh is the same one Extensions calls, and the
- * marketplace list is real data the plugin catalogue already holds. The other
- * two need a channel that does not exist, so they say what they would do and
- * point at the page that can do it today, rather than sitting greyed out with
- * no explanation.
+ * A summary, not an inventory: how many skills, which coding agents have them, and the sources they come from. The
+ * app's Extensions page lists, searches and installs them; the page header's « Browse and install » goes there.
+ * Values only: no sentence explains the page.
  */
 export const SkillsSection = ({ skills }: SkillsSectionProps) => {
-  const { refresh, isElectron: hasElectron } = useElectronSkills();
-  const { marketplaces, loading: marketplacesLoading, error: marketplacesError } = usePluginsDatabase();
-  const [refreshing, setRefreshing] = useState(false);
-  const [refreshedAt, setRefreshedAt] = useState<string | null>(null);
+  const { refresh, installedSkillsByProvider, isElectron: hasElectron } = useElectronSkills();
+  const { marketplaces, loading: sourcesLoading, error: sourcesError, refresh: refreshSources } = usePluginsDatabase();
+  const [checking, setChecking] = useState(false);
+  const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  const [sourcesTriedAt, setSourcesTriedAt] = useState<string | null>(null);
 
-  const userSkills = skills.filter(s => s.source === 'user');
-  const pluginSkills = skills.filter(s => s.source === 'plugin');
-  const projectSkills = skills.filter(s => s.source === 'project');
+  const personal = skills.filter(s => s.source === 'user').length;
+  const fromPlugins = skills.filter(s => s.source === 'plugin').length;
+  const fromProjects = skills.filter(s => s.source === 'project').length;
 
-  const handleRefresh = async () => {
-    setRefreshing(true);
+  const handleCheck = async () => {
+    setChecking(true);
     try {
       await refresh();
-      setRefreshedAt(new Date().toLocaleTimeString());
+      setCheckedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
     } finally {
-      setRefreshing(false);
+      setChecking(false);
     }
   };
 
-  const marketplaceDetail = marketplacesError
-    ? 'Could not reach them just now.'
-    : marketplacesLoading
-      ? 'Reading them.'
-      : marketplaces.length === 0
-        ? 'None reachable.'
-        : marketplaces.map(m => m.name).join(', ');
+  const handleRetrySources = async () => {
+    await refreshSources();
+    setSourcesTriedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  };
+
+  const agents = Object.entries(installedSkillsByProvider)
+    .map(([id, list]) => ({ id, label: getProviderDef(id)?.label ?? id, count: list.length }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+
+  const shownSources = marketplaces.slice(0, SOURCES_SHOWN);
+  const moreSources = marketplaces.length - shownSources.length;
 
   return (
-    <>
-      <SettingsRow
-        label="Installed skills"
-        description={`${userSkills.length} user · ${pluginSkills.length} plugin · ${projectSkills.length} project. Available to every CLI provider.`}
-        control={
-          <span className="font-mono text-[12.5px] text-foreground">{skills.length}</span>
-        }
-      />
+    <div className="flex flex-col gap-[18px]">
+      <ExtensionsBlock title="Installed">
+        <ExtensionsRow
+          label="Skills"
+          value={skills.length === 0
+            ? 'none yet'
+            : `${personal} personal · ${fromPlugins} from plugins · ${fromProjects} from projects`}
+          right={<span className="font-mono text-[12.5px] text-foreground">{skills.length}</span>}
+        />
+        <ExtensionsRow
+          label="Check for new skills"
+          value={checkedAt ? `last checked ${checkedAt}` : undefined}
+          right={
+            <Button
+              size="sm"
+              onClick={handleCheck}
+              disabled={!hasElectron || checking}
+              title={hasElectron ? undefined : 'Only in the desktop app.'}
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${checking ? 'animate-spin' : ''}`} />
+              {checking ? 'Checking' : 'Check now'}
+            </Button>
+          }
+        />
+      </ExtensionsBlock>
 
-      <SettingsRow
-        label="Per-provider directories"
-        description="Each CLI reads skills from its own folder. Linking one install to another provider is done on the Extensions page, per skill, where you can see which providers already have it."
-        control={
-          <Link
-            href="/skills"
-            className="inline-flex h-[26px] items-center border border-border px-2.5 font-mono text-[11px] text-text-secondary transition-colors hover:text-foreground"
-          >
-            open extensions
-          </Link>
-        }
-      />
+      {agents.length > 0 && (
+        <ExtensionsBlock title="Your coding agents">
+          {agents.map(a => (
+            <ExtensionsRow
+              key={a.id}
+              label={a.label}
+              right={
+                <span className={`font-mono text-[11.5px] ${a.count ? 'text-text-secondary' : 'text-muted-foreground'}`}>
+                  {a.count ? plural(a.count, 'skill') : 'none'}
+                </span>
+              }
+            />
+          ))}
+        </ExtensionsBlock>
+      )}
 
-      <SettingsRow
-        label="Marketplaces"
-        description={`Sources Tars pulls skills and plugins from. ${marketplaceDetail}`}
-        control={
-          <span className="font-mono text-[12.5px] text-muted-foreground">
-            {marketplacesLoading ? '…' : marketplaces.length}
-          </span>
-        }
-      />
-
-      <SettingsRow
-        label="Refresh catalogue"
-        description={
-          refreshedAt
-            ? `Re-reads every skill directory on disk. Last read at ${refreshedAt}.`
-            : 'Re-reads every skill directory on disk.'
-        }
-        control={
-          <Button
-            size="sm"
-            className="font-mono"
-            onClick={handleRefresh}
-            disabled={!hasElectron || refreshing}
-            title={hasElectron ? undefined : 'Only in the desktop app.'}
-          >
-            {refreshing ? 'reading' : 'refresh now'}
-          </Button>
-        }
-      />
-    </>
+      <ExtensionsBlock
+        title="Sources"
+        count={sourcesError || sourcesLoading ? undefined : marketplaces.length}
+        error={!!sourcesError}
+      >
+        {sourcesError ? (
+          <ExtensionsRow
+            lead={<span className="w-2 h-2 bg-status-error" />}
+            label="Could not reach the sources"
+            value={<span className="text-status-error" title={sourcesError}>
+              {sourcesTriedAt ? `no connection · tried ${sourcesTriedAt}` : 'no connection'}
+            </span>}
+            right={
+              <Button size="sm" onClick={handleRetrySources} disabled={sourcesLoading}>
+                <RefreshCw className={`w-3.5 h-3.5 ${sourcesLoading ? 'animate-spin' : ''}`} />
+                Try again
+              </Button>
+            }
+          />
+        ) : sourcesLoading && marketplaces.length === 0 ? (
+          <ExtensionsRow label="Reading the sources" right={<BrandSpinner size={26} label="Reading the sources" />} />
+        ) : marketplaces.length === 0 ? (
+          <ExtensionsRow label="No source" />
+        ) : (
+          <>
+            {shownSources.map(m => (
+              <ExtensionsRow
+                key={m.id}
+                label={m.name}
+                right={<span className="font-mono text-[11.5px] text-text-secondary">{m.description}</span>}
+              />
+            ))}
+            {moreSources > 0 && <ExtensionsRow label={`and ${moreSources} more`} />}
+          </>
+        )}
+      </ExtensionsBlock>
+    </div>
   );
 };

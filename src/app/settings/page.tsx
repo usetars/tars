@@ -23,8 +23,9 @@ import {
   ClaudeAccountsSection,
   InferenceEndpointsSection,
   PermissionsSection,
-  SkillsSection,
-  McpSection,
+  ExtensionsSection,
+  ExtensionsHeaderAction,
+  extensionsHeading,
   MemorySection,
   HermesSection,
   HermesGatewaysSection,
@@ -33,7 +34,7 @@ import {
   SETTINGS_PAGES,
   settingsTarget,
 } from '@/components/Settings';
-import type { SettingsPageId, SettingsSection } from '@/components/Settings';
+import type { ExtensionsTab, SettingsPageId, SettingsSection, ToolServerEditing } from '@/components/Settings';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
 import { SettingsTargetContext } from '@/components/Settings/settings-target';
 import type { SettingsTarget } from '@/components/Settings/settings-target';
@@ -55,6 +56,10 @@ function SettingsPageInner() {
   const [scrollTo, setScrollTo] = useState<SettingsSection | null>(null);
   // The same block, kept (scrollTo is forgotten once scrolled), for the folds that hold it to open.
   const [target, setTarget] = useState<SettingsTarget>({ block: null, seq: 0 });
+  // Extensions is one page of two tabs (design/settings-1812/c6-extensions.pen), not a stack of blocks: a link to
+  // its `mcp` block opens the Tool servers tab. `toolEditing` is the tool server form open, if any.
+  const [extensionsTab, setExtensionsTab] = useState<ExtensionsTab>('skills');
+  const [toolEditing, setToolEditing] = useState<ToolServerEditing | null>(null);
 
   // Deep-link: `?section=` names a page or one of its blocks (every sub-page id of 2.1.0 still lands).
   useEffect(() => {
@@ -63,12 +68,16 @@ function SettingsPageInner() {
     setActivePage(named.page);
     setScrollTo(named.block);
     setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
+    setToolEditing(null);
+    if (named.page === 'extensions') setExtensionsTab(named.block === 'mcp' ? 'tools' : 'skills');
   }, [sectionParam]);
   const navigate = (page: SettingsPageId, block?: SettingsSection) => {
     setAddingGateway(false);
+    setToolEditing(null);
     setActivePage(page);
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
+    if (page === 'extensions') setExtensionsTab(block === 'mcp' ? 'tools' : 'skills');
   };
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
@@ -191,8 +200,6 @@ function SettingsPageInner() {
         return <InferenceEndpointsSection />;
       case 'permissions':
         return <PermissionsSection settings={settings} />;
-      case 'skills':
-        return <SkillsSection skills={skills} />;
       case 'hermes':
         return (
           <HermesSection
@@ -213,8 +220,6 @@ function SettingsPageInner() {
             onSecretChanged={setSecretState}
           />
         );
-      case 'mcp':
-        return <McpSection />;
       case 'cli':
         return (
           <CLIPathsSection
@@ -258,11 +263,24 @@ function SettingsPageInner() {
 
   const page = SETTINGS_PAGES.find(p => p.id === activePage) ?? SETTINGS_PAGES[0];
   const blocks = page.blocks.filter(b => settingsSectionOffered(b.id));
+  const extensionsHead = page.id === 'extensions' ? extensionsHeading(extensionsTab, toolEditing) : null;
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
       {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. */}
-      <PageHeader title={page.label} />
+      {extensionsHead ? (
+        <PageHeader
+          title={extensionsHead.title}
+          subtitle={extensionsHead.crumb && (
+            <button type="button" onClick={() => setToolEditing(null)} className="hover:text-foreground transition-colors">
+              {extensionsHead.crumb}
+            </button>
+          )}
+          actions={<ExtensionsHeaderAction tab={extensionsTab} editing={toolEditing} onAdd={() => setToolEditing({ mode: 'add' })} />}
+        />
+      ) : (
+        <PageHeader title={page.label} />
+      )}
 
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mb-4 shrink-0">
@@ -283,6 +301,17 @@ function SettingsPageInner() {
           data-settings-page-body={activePage}
         >
           <SettingsTargetContext.Provider value={target}>
+          {page.id === 'extensions' ? (
+            <div className="pb-4">
+              <ExtensionsSection
+                skills={skills}
+                tab={extensionsTab}
+                onTabChange={(tab) => { setToolEditing(null); setExtensionsTab(tab); }}
+                editing={toolEditing}
+                onEditingChange={setToolEditing}
+              />
+            </div>
+          ) : (
           <div className="flex flex-col gap-5 pb-4">
             {blocks.map(block => (
               <SettingsBlock
@@ -300,6 +329,7 @@ function SettingsPageInner() {
               </SettingsBlock>
             ))}
           </div>
+          )}
           </SettingsTargetContext.Provider>
         </motion.div>
       </div>
