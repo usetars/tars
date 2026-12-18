@@ -7,10 +7,15 @@ import { getAllProviders } from './index';
  * Gemini CLI (2.1.0, the owner's order of 2026-12-16): Google said on 2026-05-19 that it stops serving free, AI Pro and
  * AI Ultra accounts on 2026-06-18, and points to the Antigravity CLI. A paid Gemini key or a company licence still
  * works. The window's own lists leave it out by the same id (src/lib/providers.ts and src/lib/clis.ts, `retired`).
+ *
+ * The old Custom (OpenAI-compatible) (2.1.0, the owner's order of 2026-12-18: one place for a model server of one's
+ * own): Claude Code through Tars's translator on one address (customOpenAI*). Its name is now the model servers', in
+ * Settings > AI providers. Its settings stay as they are, and its agents keep running on them; nothing is moved.
  */
 const NOT_OFFERED: Readonly<Record<string, string>> = {
   gemini: 'Gemini CLI takes no new agent in Tars: since 18 June 2026 Google no longer serves it to free, AI Pro and AI Ultra accounts. '
     + 'Use the Antigravity CLI, which Google points to instead (provider antigravity)',
+  'custom-openai': 'Custom (OpenAI-compatible) is now your model servers, in Settings > AI providers.',
 };
 
 /** Why an agent may not be put on this provider, or null. `current` is the provider it is on: it may keep that one. */
