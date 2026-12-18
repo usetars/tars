@@ -60,10 +60,11 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
     // The form: Settings > Extensions, its Tool servers block (the redesign's name for Custom MCP), by the page's own
     // deep link, then the server opened.
     await page.goto(`${DEV_URL}/settings?section=mcp`, { waitUntil: 'domcontentloaded' });
-    const edit = page.getByRole('button', { name: 'edit', exact: true }).first();
+    // Chapter c6's form (#958): Edit, each key's value named « Key N value », Save, and the form closes once saved.
+    const edit = page.getByRole('button', { name: 'Edit', exact: true }).first();
     await edit.waitFor({ state: 'visible', timeout: 30_000 });
     await edit.click();
-    const valueField = page.getByPlaceholder('value').first();
+    const valueField = page.getByLabel('Key 1 value', { exact: true });
     await expect(valueField).toBeVisible({ timeout: 15_000 });
     // 3. A value is shown as set; 1. never as the key, behind "show" either.
     const shownValue = await valueField.inputValue();
@@ -77,8 +78,10 @@ test('an mcp server\'s key is masked in the window, and a save of the untouched 
     expect(html).not.toContain(KEY);
 
     // 2. Saved untouched: the key stays in the file, and no mask goes there.
-    await page.getByRole('button', { name: 'save', exact: true }).first().click();
-    await expect(page.getByRole('button', { name: 'saved', exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Save', exact: true }).first().click();
+    // Saved: the form closes and the list is back (a save that fails keeps the form open, Not saved in its row).
+    await expect(valueField).toHaveCount(0, { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Edit', exact: true }).first()).toBeVisible({ timeout: 15_000 });
     const fileAfter = JSON.parse(fs.readFileSync(mcpFile, 'utf8'));
     keep({ fileAfter });
     expect(fileAfter.mcpServers.docs.env).toEqual({ DOCS_API_KEY: KEY });
