@@ -16,6 +16,9 @@ interface SkillsSectionProps {
 /** Sources shown before the « and N more » row. */
 const SOURCES_SHOWN = 6;
 
+/** The program's own name where the registry's label is the company's (the Settings lexicon of 18/12). */
+const AGENT_NAMES: Record<string, string> = { claude: 'Claude Code' };
+
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /**
@@ -51,8 +54,13 @@ export const SkillsSection = ({ skills }: SkillsSectionProps) => {
     setSourcesTriedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
   };
 
+  // The coding agents only (a program of their own: requiresCli), never the API providers, which run Claude Code's
+  // program and so read its folders, nor Ollama, a model server. One without a skill is left out, but Claude Code,
+  // whose folders every other one links from (skill:link-to-provider): the block never lists twenty rows of « none ».
   const agents = Object.entries(installedSkillsByProvider)
-    .map(([id, list]) => ({ id, label: getProviderDef(id)?.label ?? id, count: list.length }))
+    .map(([id, list]) => ({ id, def: getProviderDef(id), count: list.length }))
+    .filter(a => a.def?.requiresCli && !a.def.retired && a.id !== 'ollama' && (a.count > 0 || a.id === 'claude'))
+    .map(a => ({ id: a.id, label: AGENT_NAMES[a.id] ?? a.def?.label ?? a.id, count: a.count }))
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 
   const shownSources = marketplaces.slice(0, SOURCES_SHOWN);
