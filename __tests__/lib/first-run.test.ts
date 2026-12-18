@@ -13,6 +13,13 @@ import { claudeStepState, deployOutcome, gitInitLine, readinessLines } from '../
  * 4. a first commit signed Tars does not say why nor how to set one's own name;
  * 5. a deploy refused for a plain folder, a signed-out Claude or a missing one does not offer its way on;
  * 6. a failed deploy does not name the member and its reason, or hides what it left;
+ * 6b. a failed deploy puts main's reason or what it left on the screen, where it carries git's words ("worktree",
+ *     "not a git repository"): the line is the member's name and "not made", the rest in its tooltip (the owner's
+ *     Q4 = A of 18/12, the form of #974);
+ * 6c. a team main refuses whole before making anything (`invalid`: a branch name a worktree cannot take, two members
+ *     on one branch, as a team saved before #974 can hold) puts main's sentence on the screen, git's words with it,
+ *     where 6b's form is due: the first member it names and "not made", main's sentence in the tooltip; a refusal
+ *     that names no member (no member at all, two orchestrators) keeps main's sentence, which names nothing of git;
  * 7. a success does not say what it skipped or did not start;
  * 8. a missing Claude Code reads as a failed check, or offers a sign in that cannot work;
  * 9. a brief deployed with a team whose orchestrator was already there (skipped) goes to nobody, since main gives it
@@ -86,9 +93,29 @@ describe('what the deploy answers', () => {
     expect(deployOutcome(refused('busy', 'Another deploy of this project is under way.')).lines).toEqual(['Another deploy of this project is under way.']);
   });
 
-  it('a failed deploy names the member, its reason, and what it left (6)', () => {
+  it('a failed deploy names the member on screen, its reason and what it left in the tooltip (6, 6b)', () => {
     const out = deployOutcome({ success: false, error: 'x', code: 'failed', failed: [{ member: 'Builder', reason: 'not a git repository' }], left: ['Planner\'s worktree at .worktrees/planner'] });
-    expect(out).toEqual({ done: false, tone: 'error', offer: null, lines: ['Builder could not be made: not a git repository. Nothing was kept.', 'Left: Planner\'s worktree at .worktrees/planner.'] });
+    expect(out).toEqual({
+      done: false, tone: 'error', offer: null, lines: ['Builder not made'],
+      reason: 'Builder could not be made: not a git repository. Nothing was kept. Left: Planner\'s worktree at .worktrees/planner.',
+    });
+    expect(out.lines.join(' ')).not.toMatch(/worktree|git|could not/);
+    const alone = deployOutcome({ success: false, error: 'x', code: 'failed', failed: [{ member: 'Builder', reason: 'The worktree could not be made: \'main\' is already checked out' }], left: [] });
+    expect(alone.lines).toEqual(['Builder not made']);
+    expect(alone.reason).toBe('Builder could not be made: The worktree could not be made: \'main\' is already checked out. Nothing was kept.');
+  });
+
+  it('a team refused whole names its first member not made on screen, main\'s sentence in the tooltip (6c)', () => {
+    const error = 'Nothing was made: d: two members work on the branch feat/d';
+    const out = deployOutcome({ success: false, error, code: 'invalid', failed: [{ member: 'd', reason: 'two members work on the branch feat/d' }], left: [] });
+    expect(out).toEqual({ done: false, tone: 'error', offer: null, lines: ['d not made'], reason: error });
+    expect(out.lines.join(' ')).not.toMatch(/branch|git|worktree/);
+    const unnamedFirst = deployOutcome({ success: false, error: 'Nothing was made: a team has one orchestrator at most; Builder: "x y" is not a branch name a worktree can take', code: 'invalid',
+      failed: [{ member: '', reason: 'a team has one orchestrator at most' }, { member: 'Builder', reason: '"x y" is not a branch name a worktree can take' }], left: [] });
+    expect(unnamedFirst.lines).toEqual(['Builder not made']);
+    const nobody = deployOutcome({ success: false, error: 'Nothing was made: a team has one orchestrator at most', code: 'invalid', failed: [{ member: '', reason: 'a team has one orchestrator at most' }], left: [] });
+    expect(nobody).toEqual({ done: false, tone: 'error', offer: null, lines: ['Nothing was made: a team has one orchestrator at most'] });
+    expect(deployOutcome({ success: false, error: 'The team has no member', code: 'invalid', failed: [], left: [] }).lines).toEqual(['The team has no member']);
   });
 
   it('a success says what it skipped or did not start, and nothing more when there is none (7)', () => {

@@ -48,7 +48,7 @@ export function gitInitLine(a: GitInitAnswer): { tone: StatusTone; text: string 
  * so a skipped one, already on the project, does not get it.
  */
 export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: string } = {}):
-  { done: boolean; tone: StatusTone; offer: 'repository' | 'signed-out' | null; lines: string[] } {
+  { done: boolean; tone: StatusTone; offer: 'repository' | 'signed-out' | null; lines: string[]; reason?: string } {
   if (a.success) {
     const lost = !!opts.brief?.trim() && !!opts.lead && a.skipped.some(s => s.member === opts.lead);
     return {
@@ -65,15 +65,22 @@ export function deployOutcome(a: DeployAnswer, opts: { brief?: string; lead?: st
     return { done: false, tone: 'waiting', offer: 'signed-out', lines: ['Claude Code is signed out: the team\'s agents cannot work until it is signed in.'] };
   }
   if (a.code === 'cli-missing') return { done: false, tone: 'waiting', offer: null, lines: ['Claude Code is not installed on this computer: install it, then deploy.'] };
+  // A member not made: its name and two words on screen, main's reason (often git's) and what it left in the tooltip
+  // (the owner's Q4 = A of 18/12: no word of git in the agent or team form).
   if (a.code === 'failed' && a.failed.length > 0) {
     return {
       done: false, tone: 'error', offer: null,
-      lines: [
+      lines: [`${a.failed[0].member} not made`],
+      reason: [
         `${a.failed[0].member} could not be made: ${a.failed[0].reason}. Nothing was kept.`,
         ...(a.left.length ? [`Left: ${a.left.join('; ')}.`] : []),
-      ],
+      ].join(' '),
     };
   }
+  // A team main refuses whole before making anything (a saved team with a branch a worktree cannot take, or two
+  // members on one): the same two words for the first member it names, its sentence in the tooltip.
+  const named = a.code === 'invalid' ? a.failed.find(f => f.member.trim()) : undefined;
+  if (named) return { done: false, tone: 'error', offer: null, lines: [`${named.member} not made`], reason: a.error };
   return { done: false, tone: 'error', offer: null, lines: [a.error] };
 }
 
