@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron } from '@playwright/test';
+import { test, expect, _electron as electron, type Locator } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -42,6 +42,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
+
+/** Opens the row's Review (series 2, #966: the list closed until then), once the row is drawn. */
+async function openReview(block: Locator) {
+  const review = block.getByRole('button', { name: 'Review', exact: true });
+  await review.waitFor({ state: 'visible', timeout: 90_000 });
+  if (await review.getAttribute('aria-expanded') !== 'true') await review.click();
+}
 test('the folders no agent owns are listed, asked about first, kept on cancel, and removed but the one in use and one no confirm named, which the list keeps; a project git could not list is named, never read as having none', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-orphans-ui-'));
@@ -104,6 +111,10 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     // space", the block its link opens.
     const block = page.locator('[data-orphan-folders]');
     await expect(block).toContainText('Leftover project copies', { timeout: 90_000 });
+    seen.rowClosed = (await block.innerText()).replace(/\s+/g, ' ');
+    // Series 2 (#966): the row says the folders' size alone; its list, line and remove are under Review, closed until
+    // opened.
+    await openReview(block);
     await expect(block).toContainText('3 folders no agent uses · ', { timeout: 60_000 });
     const rows = block.locator('[data-orphan-row]');
     await expect(rows).toHaveCount(3);
@@ -201,6 +212,7 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     await expect(block).toContainText('Removed 2 folders:', { timeout: 60_000 });
     await expect(rows).toHaveCount(0);
     await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    await openReview(block);
     // The list's one short line since chapter c5 (93e594f05d): none, never that every folder is known.
     await expect(block.locator('[data-settings-hint]').first()).toHaveText('none', { timeout: 90_000 });
     await expect(block).not.toContainText('belongs to a worktree git knows');
@@ -257,6 +269,7 @@ test('a folder that could not be removed says why in its title, never with its p
     await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
     const block = page.locator('[data-orphan-folders]');
     const rows = block.locator('[data-orphan-row]');
+    await openReview(block);
     await expect(rows).toHaveCount(2, { timeout: 90_000 });
     fs.rmSync(meanwhile, { recursive: true, force: true });
     await block.getByRole('button', { name: 'remove 2 folders', exact: true }).click();
