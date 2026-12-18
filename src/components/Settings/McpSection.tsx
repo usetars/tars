@@ -127,18 +127,14 @@ export function McpSection({
         <ExtensionsRow
           lead={<span className="w-2 h-2 bg-status-error" />}
           label="Could not read your tool servers"
-          value={
-            <span className="inline-flex items-center gap-1.5 text-status-error">
-              Claude Code&apos;s list has an error
-              <span title={readError} className="inline-flex text-muted-foreground"><Info className="w-3 h-3" /></span>
-            </span>
-          }
-          right={
+          right={<>
+            {/* The label only, the reason in the tooltip (the owner's rule of 18/12: no explaining text). */}
+            <span title={readError} aria-label={readError} className="inline-flex text-muted-foreground"><Info className="w-3.5 h-3.5" /></span>
             <Button size="sm" onClick={loadServers} disabled={loading}>
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               Try again
             </Button>
-          }
+          </>}
         />
       </ExtensionsBlock>
     );
