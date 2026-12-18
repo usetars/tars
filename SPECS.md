@@ -321,7 +321,8 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
   outputs.
 - and these rules are applied to each request as well (`requestDecision`, 2.1.0): the model it asks for and the
   model that serves it. A request refused is not recorded; a main one stops the session's recording and removes what
-  was kept, and at sending every request of a session is checked again.
+  was kept, and at sending every request of a session is checked again. Recording turned off is no such refusal: the
+  session stops being recorded at its next request and what it recorded stays, ended there.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
