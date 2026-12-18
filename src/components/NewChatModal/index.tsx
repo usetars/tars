@@ -480,11 +480,10 @@ export default function NewChatModal({
       if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
       setDeployed(true);
     }
-    const notMade = !answer.success && answer.code === 'failed' ? answer.failed[0] : undefined;
     setDeployOffer(outcome.offer);
     setDeployTone(answer.success && missed.length ? 'waiting' : outcome.tone);
-    setDeployReason(notMade ? outcome.lines.join(' ') : null);
-    setDeployErrors(notMade ? [`${notMade.member} not made`] : [...missed, ...outcome.lines]);
+    setDeployReason(outcome.reason ?? null);
+    setDeployErrors(outcome.reason ? outcome.lines : [...missed, ...outcome.lines]);
   }, [projectPath, plainFolder, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
 
   // A team with an orchestrator member, deployed into a project that already

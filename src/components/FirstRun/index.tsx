@@ -24,7 +24,8 @@ import { useFirstRunHold } from './hold';
 type Api = NonNullable<typeof window.electronAPI>;
 type Readiness = Extract<Awaited<ReturnType<NonNullable<Api['project']>['readiness']>>, { success: true }>;
 type Offer = Extract<Awaited<ReturnType<NonNullable<Api['projectSetup']>['offer']>>, { success: true }>;
-type Said = { tone: StatusTone; text: string; step?: SetupStep };
+// `title`: main's words behind a short line (a member not made), in its tooltip.
+type Said = { tone: StatusTone; text: string; step?: SetupStep; title?: string };
 
 /** The list's facts, from main's readiness and offers. */
 function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts {
@@ -156,7 +157,7 @@ export default function FirstRun() {
       const outcome = deployOutcome(answer, { brief: words, lead: team.members.find(m => m.role === 'orchestrator')?.name });
       const out: Said[] = setupLines(answer.setup);
       if (answer.success) out.push({ tone: 'running', text: `Deployed ${answer.agentIds.length} agent${answer.agentIds.length === 1 ? '' : 's'}.` });
-      out.push(...outcome.lines.map(text => ({ tone: outcome.tone, text })));
+      out.push(...outcome.lines.map(text => ({ tone: outcome.tone, text, title: outcome.reason })));
       setSaid({ lines: out, deployed: answer.success && answer.agentIds.length > 0, signedOut: outcome.offer === 'signed-out' });
       if (!answer.success) hold(false);
     } catch (err) {
@@ -323,7 +324,7 @@ function Line({ line, data, children }: { line: Said; data?: string; children?: 
   return (
     <div data-setup={data} className="flex items-center gap-2 text-xs">
       <StatusSquare tone={line.tone} />
-      <span className={`min-w-0 flex-1 break-words ${line.tone === 'idle' ? 'text-text-muted' : 'text-foreground'}`}>{line.text}</span>
+      <span title={line.title} className={`min-w-0 flex-1 break-words ${line.tone === 'idle' ? 'text-text-muted' : 'text-foreground'}`}>{line.text}</span>
       {children && <span className="flex shrink-0 items-center gap-1.5">{children}</span>}
     </div>
   );

@@ -330698,7 +330698,7 @@
               "fill": "$text-secondary",
               "textGrowth": "fixed-width",
               "width": 920,
-              "content": "A member git cannot make a worktree for is listed above the form with git's own reason, after its name, as an agent's settings say it: no longer behind the words Electron puts before every error that crosses from the main process. The members made are made; this one is not.",
+              "content": "A member that cannot be made is listed above the form in two words, its name and not made, with no word of git, in New team and in the first run alike. Main's reason is in the line's tooltip. Every member made is taken back.",
               "lineHeight": 1.45,
               "fontFamily": "$font-ui",
               "fontSize": 12.5,
@@ -842996,25 +842996,13 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 420,
-                          "content": "Builder could not be made: not a git repository (or any of the parent directories): .git. Nothing was kept.",
+                          "content": "Builder not made",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "EiNGO",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 560,
-                      "content": "Left: Planner's worktree at .worktrees/planner, which could not be removed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -843145,7 +843133,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "failed: the member that could not be made and why; every member made is taken back, and what could not be is listed.",
+                  "content": "failed: the member not made, in two words, and no word of git. Main's reason, and anything it could not take back, is in the line's tooltip. Every member made is taken back.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -847263,25 +847251,13 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 420,
-                          "content": "Builder could not be made: not a git repository (or any of the parent directories): .git. Nothing was kept.",
+                          "content": "Builder not made",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
                           "fontWeight": "normal"
                         }
                       ]
-                    },
-                    {
-                      "type": "text",
-                      "id": "Ehds0",
-                      "fill": "$text-muted",
-                      "textGrowth": "fixed-width",
-                      "width": 560,
-                      "content": "Left: Planner's worktree at .worktrees/planner, which could not be removed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "$font-ui",
-                      "fontSize": 11.5,
-                      "fontWeight": "normal"
                     }
                   ]
                 },
@@ -847412,7 +847388,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "failed: the member that could not be made and why; every member made is taken back, and what could not be is listed.",
+                  "content": "failed: the member not made, in two words, and no word of git. Main's reason, and anything it could not take back, is in the line's tooltip. Every member made is taken back.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
