@@ -871,6 +871,8 @@ export interface AgentStatus {
   secondaryProjectPath?: string; // Secondary project added via --add-dir
   worktreePath?: string;
   branchName?: string;
+  /** Its worktree was a folder that existed, taken as it was: Tars never removes it with the agent (BAC-927). */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   /** Empty from agent:list. From agent:get, what to write into a fresh terminal

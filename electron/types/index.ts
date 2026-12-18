@@ -160,6 +160,11 @@ export interface AgentStatus {
   secondaryProjectPath?: string;
   worktreePath?: string;
   branchName?: string;
+  /**
+   * Its worktree was a folder that existed, taken as it was (core/agent-worktree.ts, BAC-927): Tars did not make it,
+   * so it never removes it, nor saves its work on a wip/ branch, when the agent is deleted. Absent: Tars made it.
+   */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   output: string[];

@@ -84,8 +84,11 @@ export function lookAtWorktree(projectPath: string, value: string): WorktreeLook
   } catch {
     branch = '';
   }
+  // As the disk spells it: on a Mac's disk, which ignores case, a name typed in another case is the same folder, and
+  // the record, which samePath compares by case there, must say it the one way (the Audit's Low 1 on #952).
+  const spelled = path.join(path.resolve(projectPath, '.worktrees'), path.relative(root, real));
   // Detached, or a checkout with no commit yet: the folder's name stands for it, as the record's note.
-  return { outcome: 'existing', worktreePath: folder, branchName: branch && branch !== 'HEAD' ? branch : name };
+  return { outcome: 'existing', worktreePath: spelled, branchName: branch && branch !== 'HEAD' ? branch : name };
 }
 
 /**
@@ -137,6 +140,15 @@ export interface WorktreeFolder {
   branch?: string;
   /** The agents that have it as their worktree, by id. */
   usedBy: string[];
+}
+
+/** Whether a folder holds folders and nothing else (names starting with a dot aside). */
+function holdsFoldersOnly(folder: string): boolean {
+  try {
+    return fs.readdirSync(folder, { withFileTypes: true }).every(e => e.name.startsWith('.') || e.isDirectory());
+  } catch {
+    return false;
+  }
 }
 
 /** How deep a name under .worktrees goes (feat/x is 2): beyond, nothing is listed. */
@@ -201,7 +213,9 @@ export function listWorktreeFolders(projectPath: string, agentsInProject: Array<
         continue;
       }
       found.push({ name, worktreePath: folder, kind: 'folder', usedBy: usedBy(folder) });
-      if (depth < LIST_DEPTH) walk(folder, depth + 1);
+      // Down only through a folder that holds folders alone (feat/ holding feat/x): one with files of its own is an old
+      // copy, whose every subfolder would be read and listed (the Audit's Low 3 on #952).
+      if (depth < LIST_DEPTH && holdsFoldersOnly(folder)) walk(folder, depth + 1);
     }
   };
   walk(root, 1);

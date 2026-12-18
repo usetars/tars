@@ -31,6 +31,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    give the same answers.
  * 11. The window cannot tell a clone from an old plain folder before a save: agent:worktree-folders lists each folder
  *    of .worktrees with its kind (worktree, clone, folder, link) and branch, and the agents in it.
+ * 12. (the Audit's M2 on #952) The window's refusal of a name with no folder asks for what the window cannot do
+ *    (create): it must say what the user can do there.
+ * 13. (the Audit's Low 2 on #952) Deleting the agent deletes the folder it took as it was (git worktree remove), as if
+ *    Tars had made it: it must be kept, and said kept.
  * The artefact: values.json (every answer, the records, every launch with its folder), launches.jsonl.
  * Red on 17e73c6ebc: step 1 makes `.worktrees/feat/backend-8` from the window, and update_agent refuses `worktree`.
  */
@@ -229,6 +233,8 @@ test('an agent\'s worktree is set safely: an existing folder taken as it is, a n
     keep({ incident, afterIncident: worktreeOf('w9') });
     expect(incident.success).toBe(false);
     expect(incident.code).toBe('worktree_missing');
+    expect(incident.error).toMatch(/create a new agent with its own worktree/);
+    expect(incident.error).not.toMatch(/ask again with create/);
     expect(fs.existsSync(path.join(worktrees, 'feat', 'backend-8'))).toBe(false);
     expect(projectWorktrees()).toBe(1);
     expect(branches()).toEqual(['main']);
@@ -367,6 +373,19 @@ test('an agent\'s worktree is set safely: an existing folder taken as it is, a n
     expect(real(String(worktreeOf('w9').worktreePath))).toBe(real(clone));
     expect(git(clone, ['rev-parse', 'HEAD'])).toBe(cloneHead);
     expect(projectWorktrees()).toBe(2);
+
+    // ── 13. Deleted, the agent leaves the folder it took ──
+    const removed = await page.evaluate(() => {
+      const api = (window as unknown as { electronAPI: { agent: { remove(id: string): Promise<unknown> } } }).electronAPI;
+      return api.agent.remove('w9');
+    }) as { success: boolean; worktreeKept?: string; savedTo?: string };
+    keep({ removed });
+    expect(removed.success).toBe(true);
+    expect(removed.worktreeKept).toMatch(/Tars did not make it/);
+    expect(removed.savedTo).toBeUndefined();
+    expect(fs.readFileSync(path.join(clone, 'KEEP.txt'), 'utf8')).toBe('the owner\'s own file\n');
+    expect(git(clone, ['rev-parse', 'HEAD'])).toBe(cloneHead);
+    expect(branches()).toEqual(['feat/helper-new', 'main']);
   } finally {
     for (const server of servers) server.kill();
     await app.close();

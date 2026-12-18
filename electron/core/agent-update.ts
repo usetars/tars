@@ -1,6 +1,7 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import * as fs from 'fs';
+import * as path from 'path';
 import { agents, saveAgents, killStalePty } from './agent-manager';
 import { ptyProcesses } from './pty-manager';
 import { killPty } from './pty-kill';
@@ -213,7 +214,15 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   let worktree: SettledWorktree | undefined;
   if (settingWorktree) {
     const settled = await settleWorktree(worktreeProject, wtValue, { create: wt!.create === true });
-    if ('code' in settled) return { success: false, error: settled.error, code: settled.code };
+    if ('code' in settled) {
+      // The window's form has no way yet to ask for a new worktree on an agent that exists: say what it can do.
+      const error = settled.code === 'worktree_missing' && !opts.endsNoCli
+        ? `There is no folder named "${wtValue}" in ${worktreeProject}${path.sep}.worktrees, so nothing was set and nothing was made. `
+          + 'Type the exact name of a clone or a worktree that is there. For a new worktree, create a new agent with its own worktree, '
+          + 'or ask your orchestrator to make one for this agent'
+        : settled.error;
+      return { success: false, error, code: settled.code };
+    }
     worktree = settled;
   }
   // What the running CLI was started with, as far as this edit can change it.
@@ -230,6 +239,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     // via the worktree param).
     agent.worktreePath = undefined;
     agent.branchName = undefined;
+    agent.worktreeTaken = undefined;
     // BUG 4: any live PTY still has the old repo as cwd.
     killStalePty(agent);
     agent.status = 'idle';
@@ -318,6 +328,8 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (worktree || removingWorktree) {
     agent.worktreePath = worktree?.worktreePath;
     agent.branchName = worktree?.branchName;
+    // A folder it took is never removed with it (core/agent-remove.ts); one Tars made is, as always.
+    agent.worktreeTaken = worktree?.outcome === 'existing' ? true : undefined;
     // BUG 4: the terminal (a bare shell: a CLI at work was refused above) was spawned in the old folder. It is ended
     // so that the next start spawns in the new one; otherwise writes leak into the old folder.
     killStalePty(agent);

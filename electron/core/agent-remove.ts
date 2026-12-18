@@ -76,7 +76,10 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
   const processes = agent ? await endBornOf(agent) : undefined;
 
   let savedTo: string | undefined;
-  let worktreeKept = agent?.worktreePath ? keptForUsers(agent.worktreePath) : undefined;
+  // A folder the agent took as it was (a clone, another task's worktree) is not Tars's to delete (BAC-927).
+  let worktreeKept = agent?.worktreePath
+    ? (agent.worktreeTaken ? `Tars did not make it (it was taken as it was), so its worktree was kept at ${agent.worktreePath}` : keptForUsers(agent.worktreePath))
+    : undefined;
   if (!worktreeKept && agent?.worktreePath && agent?.branchName && fs.existsSync(agent.worktreePath)) {
     try {
       const saved = await saveUncommittedWork(agent.worktreePath, agent.name || agent.id);

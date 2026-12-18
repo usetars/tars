@@ -369,6 +369,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     }
 
     let worktreePath: string | undefined;
+    let worktreeTaken: true | undefined;
     let branchName: string | undefined;
 
     // Create git worktree if enabled. As a save makes one: git's own reason when
@@ -385,6 +386,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       const made = await settleWorktree(cwd, config.worktree.branchName, { create: true });
       if ('code' in made) throw new Error(made.error);
       ({ worktreePath, branchName } = made);
+      if (made.outcome === 'existing') worktreeTaken = true;
       cwd = worktreePath;
     }
 
@@ -464,6 +466,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       secondaryProjectPath,
       worktreePath,
       branchName,
+      ...(worktreeTaken ? { worktreeTaken } : {}),
       skills: config.skills,
       output: [],
       lastActivity: now,
