@@ -74,7 +74,8 @@ test('saving the Git toggle carries that key and nothing else', async () => {
   // Toggle Co-authored-by: since the redesign of 18 December a change to Claude Code's own file is written at once,
   // with no Save on the page.
   await git.getByRole('switch').first().click();
-  await page.waitForTimeout(1800);
+  // Read again until the toggle has landed, not after a fixed wait (the Audit's NIT 3 on #954).
+  await expect.poll(() => JSON.parse(fs.readFileSync(settings, 'utf-8')).includeCoAuthoredBy, { timeout: 15_000 }).toBe(true);
 
   const after = JSON.parse(fs.readFileSync(settings, 'utf-8'));
   console.log('PARTIAL model     :', JSON.stringify(after.model), '(sonnet means the save left it alone)');

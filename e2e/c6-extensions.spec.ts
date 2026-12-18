@@ -136,7 +136,8 @@ test('settings extensions: two tabs, and a tool server added, renamed and remove
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       const failed = page.locator('[data-tool-server-error]');
       await expect(failed).toHaveText('Not saved', { timeout: 30_000 });
-      expect(await failed.getAttribute('title'), 'the reason, in the tooltip').toBeTruthy();
+      // The reason in the tooltip is main's, the system's refusal to write Claude Code's file (the Audit's NIT 2 on #954).
+      expect(await failed.getAttribute('title'), 'the reason, in the tooltip').toMatch(/permission denied/i);
       keep({ notSaved: { word: await failed.innerText(), reason: await failed.getAttribute('title') } });
       await stepShot(page, '04b-not-saved');
     } finally {
