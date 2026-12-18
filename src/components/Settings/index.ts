@@ -22,7 +22,6 @@ export { GeneralUpdates, GeneralStartup, GeneralAppearance, GeneralPrivacy, Gene
 export { AdvancedFold } from './AdvancedFold';
 export { GitSection } from './GitSection';
 export { NotificationsSection, NotificationEvents } from './NotificationsSection';
-export { TelegramSection } from './TelegramSection';
 export { SlackSection } from './SlackSection';
 export { DiscordSection } from './DiscordSection';
 export { SocialDataSection } from './SocialDataSection';
@@ -36,6 +35,8 @@ export { PermissionsSection, PermissionRules, SupervisorSwitches } from './Permi
 export { SessionRecordingSection } from './SessionRecordingSection';
 export { SkillsSection } from './SkillsSection';
 export { McpSection } from './McpSection';
+export { ExtensionsSection, ExtensionsHeaderAction, extensionsHeading } from './ExtensionsSection';
+export type { ExtensionsTab, ToolServerEditing } from './ExtensionsSection';
 export { MemorySection } from './MemorySection';
 export { HermesSection } from './HermesSection';
 export { HermesGatewaysSection } from './HermesGatewaysSection';

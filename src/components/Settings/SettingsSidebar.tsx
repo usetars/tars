@@ -67,7 +67,7 @@ export const SettingsSidebar = ({ activePage, onNavigate, query, onQueryChange, 
                       aria-current={page.id === current ? 'page' : undefined}
                       onClick={() => onNavigate(page.id)}
                       className={`w-full flex items-center px-2 h-8 text-left text-[12.5px] border transition-colors ${page.id === current
-                        ? 'text-foreground bg-accent-dim border-primary'
+                        ? 'text-foreground bg-accent-dim border-transparent'
                         : 'text-muted-foreground border-transparent hover:text-foreground'
                         }`}
                     >

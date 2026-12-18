@@ -1,337 +1,359 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import { BrandSpinner, Button, Input, PanelCaption, PasswordInput, StatusBadge } from '@/components/ui';
-import { SettingsRow } from './SettingsRow';
+import { Plug, Plus, RefreshCw } from 'lucide-react';
+import { BrandSpinner, Button, DialogShell, Input, PanelCaption, PasswordInput } from '@/components/ui';
+import { ExtensionsBlock, ExtensionsRow } from './ExtensionsBlock';
 
-interface McpServer {
+export interface ToolServer {
   name: string;
   command: string;
   args: string[];
   env: Record<string, string>;
 }
 
-interface EditState {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-}
+/** What the Tool servers tab shows instead of its list: the add form, or one server opened. */
+export type ToolServerEditing = { mode: 'add' } | { mode: 'edit'; name: string };
 
 /**
- * The page is one flat list now, so the provider tab strip is gone. Every call
- * still names its provider, so the IPC contract is unchanged and a provider
- * control can come back later without touching a single handler.
+ * Claude Code's list. The IPC names its provider on every call (electron/handlers/mcp-config-handlers.ts), and the
+ * list's block is titled « Claude Code », so a user knows which agents get these servers.
  */
 const MCP_PROVIDER = 'claude';
 
-/** `stdio · npx pencil-mcp` - the whole transport on the row's second line. */
-const transportLine = (server: McpServer) =>
-  `stdio · ${[server.command, ...server.args].join(' ')}`.trim();
+/**
+ * The names of the servers Tars writes into the same file and the list hides (DOROTHY_MANAGED_MCPS in
+ * electron/handlers/mcp-config-handlers.ts): a server added under one would replace Tars's and vanish from the list.
+ */
+const TARS_NAMES = new Set(['claude-mgr-orchestrator', 'claude-mgr-kanban', 'claude-mgr-vault', 'dorothy-socialdata', 'dorothy-x', 'google-workspace', 'tasmania']);
 
-export function McpSection() {
-  const [servers, setServers] = useState<McpServer[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [expandedServer, setExpandedServer] = useState<string | null>(null);
-  const [editStates, setEditStates] = useState<Record<string, EditState>>({});
-  const [savingServer, setSavingServer] = useState<string | null>(null);
-  const [savedServer, setSavedServer] = useState<string | null>(null);
-  const [deletingServer, setDeletingServer] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+
+interface Draft {
+  name: string;
+  command: string;
+  args: string[];
+  /** Pairs, not a record: a key being typed may be empty or repeat another for a moment. */
+  env: { key: string; value: string }[];
+}
+
+const draftOf = (s?: ToolServer): Draft => ({
+  name: s?.name ?? '',
+  command: s?.command ?? '',
+  args: s ? [...s.args] : [],
+  env: s ? Object.entries(s.env).map(([key, value]) => ({ key, value })) : [],
+});
+
+/** Why the form cannot be saved yet, or null: the primary button's tooltip, never a sentence on the page. */
+function draftProblem(d: Draft, servers: ToolServer[], editing: ToolServerEditing): string | null {
+  const name = d.name.trim();
+  if (!name) return 'Give it a name.';
+  if (TARS_NAMES.has(name)) return `${name} is a name Tars uses.`;
+  if (!d.command.trim()) return 'Say which program to run.';
+  const taken = servers.some(s => s.name === name && !(editing.mode === 'edit' && editing.name === name));
+  if (taken) return `A tool server named ${name} already exists.`;
+  const keys = d.env.map(e => e.key.trim()).filter(Boolean);
+  if (new Set(keys).size !== keys.length) return 'Two keys have the same name.';
+  if (d.env.some(e => !e.key.trim() && e.value)) return 'A value has no key name.';
+  return null;
+}
+
+/**
+ * Settings > Extensions > Tool servers (frames 6.04 to 6.09 of design/settings-1812/c6-extensions.pen).
+ *
+ * The servers a user added to Claude Code themselves; the ones Tars installs stay hidden (the IPC filters them).
+ * `editing` comes from the page, whose header carries « Add a tool server » and, while a form is open, its title.
+ */
+export function McpSection({
+  editing,
+  onEditingChange,
+  onCountChange,
+}: {
+  editing: ToolServerEditing | null;
+  onEditingChange: (editing: ToolServerEditing | null) => void;
+  /** The tab's count, once the list is read; null while it cannot be. */
+  onCountChange?: (count: number | null) => void;
+}) {
+  const [servers, setServers] = useState<ToolServer[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [readError, setReadError] = useState<string | null>(null);
 
   const loadServers = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setReadError(null);
     try {
       const result = await window.electronAPI?.mcp?.list({ provider: MCP_PROVIDER });
       if (result?.error) {
-        setError(result.error);
+        setReadError(result.error);
         setServers([]);
+        onCountChange?.(null);
       } else {
-        setServers(result?.servers || []);
-        // Initialize edit states
-        const states: Record<string, EditState> = {};
-        for (const s of result?.servers || []) {
-          states[s.name] = { command: s.command, args: [...s.args], env: { ...s.env } };
-        }
-        setEditStates(states);
+        const list = result?.servers || [];
+        setServers(list);
+        onCountChange?.(list.length);
       }
     } catch (err) {
-      setError(String(err));
+      setReadError(String(err));
       setServers([]);
+      onCountChange?.(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [onCountChange]);
 
   useEffect(() => {
     loadServers();
-    setExpandedServer(null);
   }, [loadServers]);
 
-  const getEditState = (name: string): EditState => {
-    return editStates[name] || { command: '', args: [], env: {} };
-  };
+  if (editing) {
+    const server = editing.mode === 'edit' ? servers.find(s => s.name === editing.name) : undefined;
+    if (editing.mode === 'edit' && !server && loading) {
+      return <ExtensionsRow label="Reading your tool servers" right={<BrandSpinner size={26} label="Reading your tool servers" />} />;
+    }
+    return (
+      <ToolServerForm
+        key={editing.mode === 'edit' ? editing.name : 'add'}
+        editing={editing}
+        server={server}
+        servers={servers}
+        onDone={async () => {
+          onEditingChange(null);
+          await loadServers();
+        }}
+        onCancel={() => onEditingChange(null)}
+      />
+    );
+  }
 
-  const updateEditState = (name: string, updates: Partial<EditState>) => {
-    setEditStates(prev => ({
-      ...prev,
-      [name]: { ...getEditState(name), ...updates },
-    }));
-  };
+  if (readError) {
+    return (
+      <ExtensionsBlock id="mcp" title="Claude Code">
+        <ExtensionsRow
+          lead={<span className="w-2 h-2 bg-status-error" />}
+          label="Could not read your tool servers"
+          /* The label only, the reason in its tooltip (the owner's rule of 18/12: no explaining text). */
+          labelTitle={readError}
+          right={
+            <Button size="sm" onClick={loadServers} disabled={loading}>
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              Try again
+            </Button>
+          }
+        />
+      </ExtensionsBlock>
+    );
+  }
 
-  const handleSave = async (name: string) => {
-    const state = getEditState(name);
-    setSavingServer(name);
+  if (loading && servers.length === 0) {
+    return (
+      <ExtensionsBlock id="mcp" title="Claude Code">
+        <ExtensionsRow label="Reading your tool servers" right={<BrandSpinner size={26} label="Reading your tool servers" />} />
+      </ExtensionsBlock>
+    );
+  }
+
+  if (servers.length === 0) {
+    return (
+      <ExtensionsBlock id="mcp" title="Claude Code">
+        <div data-tool-servers-empty className="h-[320px] flex flex-col items-center justify-center gap-3">
+          <Plug className="w-5 h-5 text-muted-foreground" />
+          <p className="text-[13px] text-foreground">No tool servers yet</p>
+        </div>
+      </ExtensionsBlock>
+    );
+  }
+
+  return (
+    <ExtensionsBlock id="mcp" title="Claude Code">
+      {servers.map(s => (
+        <ExtensionsRow
+          key={s.name}
+          strong
+          lead={<Plug className="w-3.5 h-3.5 text-muted-foreground" />}
+          label={s.name}
+          right={<Button size="sm" onClick={() => onEditingChange({ mode: 'edit', name: s.name })}>Edit</Button>}
+        />
+      ))}
+    </ExtensionsBlock>
+  );
+}
+
+function ToolServerForm({
+  editing,
+  server,
+  servers,
+  onDone,
+  onCancel,
+}: {
+  editing: ToolServerEditing;
+  server?: ToolServer;
+  servers: ToolServer[];
+  onDone: () => Promise<void> | void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState<Draft>(() => draftOf(server));
+  const [saving, setSaving] = useState(false);
+  /** A failed save or removal: one short word in the footer, its reason the word's tooltip (frame 6.13). */
+  const [error, setError] = useState<{ word: 'Not saved' | 'Not removed'; reason: string } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState(false);
+  const [removing, setRemoving] = useState(false);
+
+  const problem = draftProblem(draft, servers, editing);
+  const set = (patch: Partial<Draft>) => setDraft(d => ({ ...d, ...patch }));
+
+  const handleSave = async () => {
+    if (problem) return;
+    setSaving(true);
+    setError(null);
+    const name = draft.name.trim();
     try {
+      const env: Record<string, string> = {};
+      for (const e of draft.env) if (e.key.trim()) env[e.key.trim()] = e.value;
       const result = await window.electronAPI?.mcp?.update({
         provider: MCP_PROVIDER,
         name,
-        command: state.command,
-        args: state.args,
-        env: state.env,
+        command: draft.command.trim(),
+        args: draft.args.filter(a => a !== ''),
+        env,
+        // The name the masked values were saved under, when the form renamed the server (#970).
+        ...(editing.mode === 'edit' && editing.name !== name ? { renamedFrom: editing.name } : {}),
       });
-      if (result?.success) {
-        setSavedServer(name);
-        setTimeout(() => setSavedServer(null), 2000);
-      } else {
-        setError(result?.error || 'Failed to save');
+      if (!result?.success) {
+        setError({ word: 'Not saved', reason: result?.error || 'Could not save it.' });
+        return;
       }
+      // A rename is a new entry under the new name, then the old one removed: the file is keyed by name, and
+      // mcp:update reads renamedFrom only for the saved values its masks stand for.
+      if (editing.mode === 'edit' && editing.name !== name) {
+        const removed = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name: editing.name });
+        if (!removed?.success) {
+          setError({ word: 'Not removed', reason: removed?.error || `Saved as ${name}, but ${editing.name} could not be removed.` });
+          return;
+        }
+      }
+      await onDone();
     } catch (err) {
-      setError(String(err));
+      setError({ word: 'Not saved', reason: String(err) });
     } finally {
-      setSavingServer(null);
+      setSaving(false);
     }
   };
 
-  const handleDelete = async (name: string) => {
-    setDeletingServer(name);
+  const handleRemove = async () => {
+    if (editing.mode !== 'edit') return;
+    setRemoving(true);
+    setError(null);
     try {
-      const result = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name });
-      if (result?.success) {
-        setServers(prev => prev.filter(s => s.name !== name));
-        const newStates = { ...editStates };
-        delete newStates[name];
-        setEditStates(newStates);
-        if (expandedServer === name) setExpandedServer(null);
-      } else {
-        setError(result?.error || 'Failed to delete');
+      const result = await window.electronAPI?.mcp?.delete({ provider: MCP_PROVIDER, name: editing.name });
+      if (!result?.success) {
+        setError({ word: 'Not removed', reason: result?.error || 'Could not remove it.' });
+        setConfirmRemove(false);
+        return;
       }
+      setConfirmRemove(false);
+      await onDone();
     } catch (err) {
-      setError(String(err));
+      setError({ word: 'Not removed', reason: String(err) });
+      setConfirmRemove(false);
     } finally {
-      setDeletingServer(null);
+      setRemoving(false);
     }
-  };
-
-  // ── Arg helpers ──
-
-  const addArg = (name: string) => {
-    const state = getEditState(name);
-    updateEditState(name, { args: [...state.args, ''] });
-  };
-
-  const updateArg = (name: string, idx: number, value: string) => {
-    const state = getEditState(name);
-    const newArgs = [...state.args];
-    newArgs[idx] = value;
-    updateEditState(name, { args: newArgs });
-  };
-
-  const removeArg = (name: string, idx: number) => {
-    const state = getEditState(name);
-    updateEditState(name, { args: state.args.filter((_, i) => i !== idx) });
-  };
-
-  // ── Env helpers ──
-
-  const addEnvVar = (name: string) => {
-    const state = getEditState(name);
-    updateEditState(name, { env: { ...state.env, '': '' } });
-  };
-
-  const updateEnvKey = (serverName: string, oldKey: string, newKey: string) => {
-    const state = getEditState(serverName);
-    const entries = Object.entries(state.env);
-    const newEnv: Record<string, string> = {};
-    for (const [k, v] of entries) {
-      newEnv[k === oldKey ? newKey : k] = v;
-    }
-    updateEditState(serverName, { env: newEnv });
-  };
-
-  const updateEnvValue = (serverName: string, key: string, value: string) => {
-    const state = getEditState(serverName);
-    updateEditState(serverName, { env: { ...state.env, [key]: value } });
-  };
-
-  const removeEnvVar = (serverName: string, key: string) => {
-    const state = getEditState(serverName);
-    const newEnv = { ...state.env };
-    delete newEnv[key];
-    updateEditState(serverName, { env: newEnv });
   };
 
   return (
-    <>
-      {error && (
-        <div className="px-4 py-3 flex items-center gap-3 text-xs text-danger">
-          <span className="min-w-0 flex-1 truncate">{error}</span>
-          <Button size="sm" variant="ghost" className="font-mono shrink-0" onClick={() => setError(null)}>
-            dismiss
+    <div data-tool-server-form={editing.mode} className="flex flex-col gap-[22px] border border-border bg-card p-5">
+      <div className="flex gap-5">
+        <div className="shrink-0 space-y-1">
+          <PanelCaption>Name</PanelCaption>
+          <Input width="control" value={draft.name} onChange={e => set({ name: e.target.value })} placeholder="calendar" aria-label="Name" />
+        </div>
+        <div className="min-w-0 flex-1 space-y-1">
+          <PanelCaption>Program</PanelCaption>
+          <Input mono value={draft.command} onChange={e => set({ command: e.target.value })} placeholder="npx" aria-label="Program" />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center">
+          <PanelCaption>Arguments</PanelCaption>
+          <Button size="sm" className="ml-auto" onClick={() => set({ args: [...draft.args, ''] })}>
+            <Plus className="w-3.5 h-3.5" />
+            Add an argument
           </Button>
         </div>
-      )}
+        {draft.args.map((arg, i) => (
+          <div key={i} className="flex items-center gap-2.5">
+            <Input
+              mono
+              className="min-w-0 flex-1"
+              value={arg}
+              aria-label={`Argument ${i + 1}`}
+              onChange={e => set({ args: draft.args.map((a, j) => (j === i ? e.target.value : a)) })}
+            />
+            <Button onClick={() => set({ args: draft.args.filter((_, j) => j !== i) })}>Remove</Button>
+          </div>
+        ))}
+      </div>
 
-      {/* A wait inside a row: the mark at row size, where a control would sit. */}
-      {loading && servers.length === 0 && (
-        <SettingsRow label="Reading your MCP servers" control={<BrandSpinner size={26} label="Reading your MCP servers" />} />
-      )}
+      <div className="space-y-2">
+        <div className="flex items-center">
+          <PanelCaption>Keys</PanelCaption>
+          <Button size="sm" className="ml-auto" onClick={() => set({ env: [...draft.env, { key: '', value: '' }] })}>
+            <Plus className="w-3.5 h-3.5" />
+            Add a key
+          </Button>
+        </div>
+        {/* Keyed by position: the key itself is editable, and the value's shown state must survive a rename. */}
+        {draft.env.map((e, i) => (
+          <div key={i} className="flex items-center gap-2.5">
+            <Input
+              mono
+              width="control"
+              className="shrink-0"
+              value={e.key}
+              placeholder="NAME"
+              aria-label={`Key ${i + 1} name`}
+              onChange={ev => set({ env: draft.env.map((x, j) => (j === i ? { ...x, key: ev.target.value } : x)) })}
+            />
+            <PasswordInput
+              className="min-w-0 flex-1"
+              value={e.value}
+              aria-label={`Key ${i + 1} value`}
+              onChange={ev => set({ env: draft.env.map((x, j) => (j === i ? { ...x, value: ev.target.value } : x)) })}
+            />
+            <Button onClick={() => set({ env: draft.env.filter((_, j) => j !== i) })}>Remove</Button>
+          </div>
+        ))}
+      </div>
 
-      {!loading && servers.length === 0 && (
-        <SettingsRow
-          label="No custom MCP servers"
-          description="Servers you registered yourself show up here. The ones Tars installs stay hidden."
+      <div className="flex items-center gap-2 pt-4 border-t border-border">
+        {editing.mode === 'edit' && (
+          <Button variant="danger" onClick={() => setConfirmRemove(true)} disabled={saving || removing}>Remove</Button>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          {/* The word alone, the reason its tooltip; the primary button tries again (frame 6.13). */}
+          {error && <span data-tool-server-error className="text-[12px] text-status-error" title={error.reason}>{error.word}</span>}
+          <Button onClick={onCancel} disabled={saving}>Cancel</Button>
+          {/* The reason a save waits is the button's tooltip, never a line on the page. */}
+          <span title={problem ?? undefined}>
+            <Button variant="primary" onClick={handleSave} disabled={!!problem || saving}>
+              {saving ? 'Saving' : editing.mode === 'add' ? 'Add the tool server' : 'Save'}
+            </Button>
+          </span>
+        </div>
+      </div>
+
+      {confirmRemove && editing.mode === 'edit' && (
+        <DialogShell
+          onClose={() => !removing && setConfirmRemove(false)}
+          title={`Remove ${editing.name}?`}
+          footerRight={
+            <>
+              <Button onClick={() => setConfirmRemove(false)} disabled={removing}>Cancel</Button>
+              <Button variant="danger" onClick={handleRemove} disabled={removing}>{removing ? 'Removing' : 'Remove'}</Button>
+            </>
+          }
         />
       )}
-
-      {servers.map(server => {
-        const isExpanded = expandedServer === server.name;
-        const state = getEditState(server.name);
-        const isSaving = savingServer === server.name;
-        const isSaved = savedServer === server.name;
-        const isDeleting = deletingServer === server.name;
-
-        return (
-          <div key={server.name}>
-            {/* The server itself: a row like every other row on this page. */}
-            <SettingsRow
-              label={server.name}
-              description={<span className="font-mono">{transportLine(server)}</span>}
-              control={
-                <div className="flex items-center gap-2">
-                  <StatusBadge tone="running" className="font-mono">registered</StatusBadge>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="font-mono"
-                    active={isExpanded}
-                    onClick={() => setExpandedServer(isExpanded ? null : server.name)}
-                  >
-                    edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="font-mono"
-                    disabled={isDeleting}
-                    onClick={() => handleDelete(server.name)}
-                  >
-                    {isDeleting ? 'removing' : 'remove'}
-                  </Button>
-                </div>
-              }
-            />
-
-            {/* The editor opens under its own row, on the row's inset. */}
-            {isExpanded && (
-              <div className="px-4 pb-4 space-y-4 border-t border-border pt-4">
-                <div className="space-y-2">
-                  <PanelCaption>Command</PanelCaption>
-                  <Input
-                    mono
-                    value={state.command}
-                    onChange={e => updateEditState(server.name, { command: e.target.value })}
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <PanelCaption>Arguments</PanelCaption>
-                    <Button size="sm" variant="ghost" className="font-mono" onClick={() => addArg(server.name)}>
-                      add
-                    </Button>
-                  </div>
-                  {state.args.length === 0 && (
-                    <p className="text-[11px] text-muted-foreground">No arguments.</p>
-                  )}
-                  {state.args.map((arg, idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <div className="min-w-0 flex-1">
-                        <Input
-                          mono
-                          value={arg}
-                          onChange={e => updateArg(server.name, idx, e.target.value)}
-                          placeholder={`arg ${idx}`}
-                        />
-                      </div>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="font-mono shrink-0"
-                        onClick={() => removeArg(server.name, idx)}
-                      >
-                        remove
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <PanelCaption>Environment</PanelCaption>
-                    <Button size="sm" variant="ghost" className="font-mono" onClick={() => addEnvVar(server.name)}>
-                      add
-                    </Button>
-                  </div>
-                  {Object.keys(state.env).length === 0 && (
-                    <p className="text-[11px] text-muted-foreground">No environment variables.</p>
-                  )}
-                  {/* Keyed by position, not by name: the key itself is editable, and
-                      the value is a secret whose reveal state must survive a rename. */}
-                  {Object.entries(state.env).map(([key, value], idx) => (
-                    <div key={idx} className="flex items-center gap-2">
-                      <div className="w-[40%] shrink-0">
-                        <Input
-                          mono
-                          value={key}
-                          onChange={e => updateEnvKey(server.name, key, e.target.value)}
-                          placeholder="KEY"
-                        />
-                      </div>
-                      <PasswordInput
-                        className="min-w-0 flex-1"
-                        value={value}
-                        onChange={e => updateEnvValue(server.name, key, e.target.value)}
-                        placeholder="value"
-                      />
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="font-mono shrink-0"
-                        onClick={() => removeEnvVar(server.name, key)}
-                      >
-                        remove
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="flex items-center justify-end">
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    className="font-mono"
-                    disabled={isSaving}
-                    onClick={() => handleSave(server.name)}
-                  >
-                    {isSaving ? 'saving' : isSaved ? 'saved' : 'save'}
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })}
-    </>
+    </div>
   );
 }

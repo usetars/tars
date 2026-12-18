@@ -2,9 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import type { AgentEffort, AgentPermissionMode } from '@/types/agent';
-import { Dropdown, Input, SegmentedControl } from '@/components/ui';
+import { Dropdown, SegmentedControl } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
 import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
@@ -38,11 +37,6 @@ export function AgentOptionsBody(props: {
   onEffortChange: (effort: AgentEffort) => void;
   permissionMode: AgentPermissionMode;
   onPermissionModeChange: (mode: AgentPermissionMode) => void;
-  useWorktree: boolean;
-  onToggleWorktree: () => void;
-  worktreeLocked?: boolean;
-  branchName: string;
-  onBranchNameChange: (name: string) => void;
   isOrchestrator: boolean;
   onOrchestratorToggle: (enabled: boolean) => void;
   /** Editing an agent that exists, which a save restarts to apply the role. */
@@ -87,7 +81,7 @@ export function AgentOptionsBody(props: {
         onToggle={props.onToggleSkill}
       />
 
-      <OptionRow label="Effort" hint="How hard it thinks before it acts. Costs more at the top.">
+      <OptionRow label="Effort">
         <SegmentedControl
           className="font-mono"
           ariaLabel="Effort"
@@ -97,7 +91,7 @@ export function AgentOptionsBody(props: {
         />
       </OptionRow>
 
-      <OptionRow label="Permissions" hint="Plan reads and plans, and edits nothing. Manual asks before each tool. Bypass skips every check.">
+      <OptionRow label="Permissions">
         <SegmentedControl
           className="font-mono"
           ariaLabel="Permission mode"
@@ -109,21 +103,6 @@ export function AgentOptionsBody(props: {
         />
       </OptionRow>
 
-      <OptionRow label="Its own worktree" hint="A separate checkout on its own branch, so two agents cannot overwrite each other.">
-        <Toggle enabled={props.useWorktree} onChange={props.onToggleWorktree} disabled={props.worktreeLocked} />
-      </OptionRow>
-
-      <OptionRow label="Branch" hint="Created from the current HEAD.">
-        <Input
-          mono
-          className={OPTION_CONTROL_WIDTH}
-          value={props.branchName}
-          onChange={(e) => props.onBranchNameChange(e.target.value.replace(/\s+/g, '-'))}
-          placeholder="feat/frontend"
-          disabled={!props.useWorktree || props.worktreeLocked}
-        />
-      </OptionRow>
-
       <OrchestratorModeToggle
         isOrchestrator={props.isOrchestrator}
         onToggle={props.onOrchestratorToggle}
@@ -132,7 +111,7 @@ export function AgentOptionsBody(props: {
       />
 
       {detectedClis.length > 0 && (
-        <OptionRow label="CLI binary" hint="Which binary runs it. The provider's own by default.">
+        <OptionRow label="Program">
           <Dropdown
             mono
             className={OPTION_CONTROL_WIDTH}

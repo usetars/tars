@@ -64,9 +64,9 @@ export default function OrchestratorModeToggle({
   // an OptionRow only because its hint changes with the provider.
   return (
     <div className={OPTION_ROW}>
+      {/* One label and nothing under it (the owner, 18 December): what the role does is its tooltip. */}
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] text-foreground">Orchestrator</p>
-        <p className={`text-[11px] ${enforced ? 'text-muted-foreground' : 'text-warning'}`}>{hint}</p>
+        <p className="text-[13px] text-foreground" title={hint}>Orchestrator</p>
       </div>
       <div className="shrink-0">
         <Toggle enabled={isOrchestrator} onChange={() => onToggle(!isOrchestrator)} />

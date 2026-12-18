@@ -159,8 +159,8 @@ export function registerMessagingTools(server: McpServer): void {
       name: "send_telegram",
       description: "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your "
         + "project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. "
-        + "Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the "
-        + "answer says so. A worker does not write to the user: it tells its orchestrator.",
+        + "Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says "
+        + "so. A worker does not write to the user: it tells its orchestrator.",
       schema: {
         message: z.string().describe("The message, as the user should read it"),
       },
