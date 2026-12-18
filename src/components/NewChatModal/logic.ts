@@ -50,9 +50,12 @@ export function folderNameOf(typed: string): string {
 }
 
 /** What a save of an agent's settings sends for its worktree: one turned on for an agent with none, with a branch. */
-export function worktreeToSave(state: { useWorktree: boolean; branchName: string; create?: boolean }, agent: { worktreePath?: string }): { enabled: true; branchName: string; create?: true } | undefined {
+export function worktreeToSave(state: { useWorktree: boolean; branchName: string; create?: boolean; mode?: 'keep' | 'change' | 'remove' }, agent: { worktreePath?: string }): { enabled: boolean; branchName: string; create?: true } | undefined {
   const branchName = folderNameOf(state.branchName);
-  if (!state.useWorktree || agent.worktreePath || !branchName) return undefined;
+  // An agent already in its own copy: kept, taken back to the project folder (nothing deleted), or moved (#952).
+  if (agent.worktreePath && state.mode === 'remove') return { enabled: false, branchName: '' };
+  if (agent.worktreePath && state.mode !== 'change') return undefined;
+  if (!state.useWorktree || !branchName) return undefined;
   // A new copy only when the preview said so (#952: never made on an update without create).
   return state.create ? { enabled: true, branchName, create: true } : { enabled: true, branchName };
 }

@@ -22,6 +22,9 @@ export type FolderPreview =
   | { kind: 'creates'; path: string; name: string }
   | { kind: 'refused'; text: string };
 
+/** An agent already in its own copy: kept, moved to another (Change), or taken back to the project folder. */
+export type WorktreeMode = 'keep' | 'change' | 'remove';
+
 /** Whether Save may go, and whether it must ask main to make the copy (`create`). */
 export interface FolderVerdict { ready: boolean; refused: boolean; creates: boolean }
 
@@ -36,7 +39,7 @@ const KIND_WORD: Record<WorktreeFolder['kind'], string> = {
  * take a copy as it is, make a new one (sent with create), or refuse a plain folder, a link or a copy another agent
  * works in (audit of #961, B1 and I3).
  */
-export function WorkingFolderField({ projectPath, agentId, useWorktree, onToggleWorktree, locked, worktreePath, branchName, onBranchNameChange, onVerdict }: {
+export function WorkingFolderField({ projectPath, agentId, useWorktree, onToggleWorktree, locked: hasOwn, worktreePath, branchName, onBranchNameChange, onVerdict, mode = 'keep', onModeChange }: {
   projectPath: string;
   /** The agent being edited, whose check main answers for (agent.checkWorktree); none in New agent. */
   agentId?: string;
@@ -48,7 +51,11 @@ export function WorkingFolderField({ projectPath, agentId, useWorktree, onToggle
   branchName: string;
   onBranchNameChange: (name: string) => void;
   onVerdict: (v: FolderVerdict) => void;
+  mode?: WorktreeMode;
+  onModeChange?: (m: WorktreeMode) => void;
 }) {
+  // Its own copy is changed here only after Change: until then it is shown, with the way out.
+  const locked = !!hasOwn && mode !== 'change';
   const name = folderNameOf(branchName);
   const root = projectPath ? joinPath(projectPath, '.worktrees') : '';
   const [folders, setFolders] = useState<WorktreeFolder[] | null>(null);
@@ -103,28 +110,48 @@ export function WorkingFolderField({ projectPath, agentId, useWorktree, onToggle
     onBranchNameChange(toSlashes(picked).slice(base.length));
   };
 
-  if (locked && worktreePath) {
+  if (hasOwn && worktreePath && mode !== 'change') {
     return (
-      <OptionRow label="Works in" hint="its own separate copy">
-        <span className="flex items-center gap-2 font-mono text-[11.5px] text-foreground truncate">
-          <Folder className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate">{tildePath(worktreePath)}{branchName ? ` · branch ${branchName}` : ''}</span>
-        </span>
-      </OptionRow>
+      <div data-own-copy={mode} className="px-4 py-3 space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[12.5px] text-foreground">Works in</span>
+          <span className="ml-2 flex items-center gap-2 min-w-0 font-mono text-[11.5px] text-foreground">
+            <Folder className="w-3.5 h-3.5 shrink-0 text-muted-foreground" aria-hidden />
+            <span className="truncate">{tildePath(worktreePath)}{branchName ? ` · branch ${branchName}` : ''}</span>
+          </span>
+          <span className="flex-1" />
+          {mode === 'keep' ? (
+            <>
+              <Button variant="secondary" size="md" onClick={() => { onBranchNameChange(''); onModeChange?.('change'); }}>Change</Button>
+              <Button variant="secondary" size="md" onClick={() => onModeChange?.('remove')}>Back to the project folder</Button>
+            </>
+          ) : (
+            <Button variant="secondary" size="md" onClick={() => onModeChange?.('keep')}>Keep it</Button>
+          )}
+        </div>
+        {mode === 'remove' && (
+          <p data-working-folder-preview="removes" className="flex items-start gap-2 px-2.5 py-2 border border-border bg-secondary text-[12px] leading-snug text-muted-foreground">
+            <Folder className="w-3.5 h-3.5 mt-px shrink-0" aria-hidden />
+            <span>{`Works in the project folder. ${tildePath(worktreePath)} stays on disk.`}</span>
+          </p>
+        )}
+      </div>
     );
   }
 
   return (
     <>
-      <OptionRow label="Works in">
-        <SegmentedControl
-          className="font-mono"
-          ariaLabel="Works in"
-          options={WORKS_IN}
-          value={useWorktree ? 'own' : 'project'}
-          onChange={v => { if ((v === 'own') !== useWorktree) onToggleWorktree(); }}
-        />
-      </OptionRow>
+      {!hasOwn && (
+        <OptionRow label="Works in">
+          <SegmentedControl
+            className="font-mono"
+            ariaLabel="Works in"
+            options={WORKS_IN}
+            value={useWorktree ? 'own' : 'project'}
+            onChange={v => { if ((v === 'own') !== useWorktree) onToggleWorktree(); }}
+          />
+        </OptionRow>
+      )}
 
       {useWorktree && (
         <div data-working-folder className="px-4 py-3 space-y-2">
@@ -141,6 +168,7 @@ export function WorkingFolderField({ projectPath, agentId, useWorktree, onToggle
               <FolderOpen className="w-3.5 h-3.5" aria-hidden />
               Choose a folder
             </Button>
+            {hasOwn && <Button variant="secondary" size="md" onClick={() => onModeChange?.('keep')}>Keep it</Button>}
           </div>
           {chooseError && <p className="text-[11.5px] text-status-error">{chooseError}</p>}
           {name && name !== branchName.trim() && <p className="font-mono text-[10.5px] text-muted-foreground">folder {name}</p>}

@@ -11,7 +11,7 @@ import type { EndpointChoice } from './EndpointFields';
 import type { EndpointView, HarnessSupport } from '@/types/electron';
 import { OptionsRow } from './OptionsRow';
 import { AgentOptionsBody } from './AgentOptionsBody';
-import type { FolderVerdict } from './WorkingFolderField';
+import type { FolderVerdict, WorktreeMode } from './WorkingFolderField';
 import { agentOptionsSummary } from './logic';
 import type { Project } from './types';
 
@@ -57,6 +57,8 @@ export function AgentPanel(props: {
   worktreePath?: string;
   agentId?: string;
   onFolderVerdict: (v: FolderVerdict) => void;
+  worktreeMode: WorktreeMode;
+  onWorktreeModeChange: (m: WorktreeMode) => void;
   branchName: string;
   onBranchNameChange: (b: string) => void;
   isOrchestrator: boolean;
@@ -206,6 +208,8 @@ export function AgentPanel(props: {
           projectPath={props.projectPath}
           agentId={props.agentId}
           onFolderVerdict={props.onFolderVerdict}
+          worktreeMode={props.worktreeMode}
+          onWorktreeModeChange={props.onWorktreeModeChange}
           branchName={props.branchName}
           onBranchNameChange={props.onBranchNameChange}
           isOrchestrator={props.isOrchestrator}

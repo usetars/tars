@@ -6,7 +6,7 @@ import { Dropdown, SegmentedControl } from '@/components/ui';
 import type { SegmentedOption } from '@/components/ui';
 import { OptionRow, OPTION_CONTROL_WIDTH } from './OptionsRow';
 import { WorkingFolderField } from './WorkingFolderField';
-import type { FolderVerdict } from './WorkingFolderField';
+import type { FolderVerdict, WorktreeMode } from './WorkingFolderField';
 import { SkillsField } from './SkillsField';
 import OrchestratorModeToggle from './OrchestratorModeToggle';
 import { EFFORT_LEVELS } from './logic';
@@ -48,6 +48,8 @@ export function AgentOptionsBody(props: {
   /** The agent being edited: main checks its folder for it. */
   agentId?: string;
   onFolderVerdict: (v: FolderVerdict) => void;
+  worktreeMode: WorktreeMode;
+  onWorktreeModeChange: (m: WorktreeMode) => void;
   branchName: string;
   onBranchNameChange: (name: string) => void;
   isOrchestrator: boolean;
@@ -126,6 +128,8 @@ export function AgentOptionsBody(props: {
         onBranchNameChange={props.onBranchNameChange}
         agentId={props.agentId}
         onVerdict={props.onFolderVerdict}
+        mode={props.worktreeMode}
+        onModeChange={props.onWorktreeModeChange}
       />
 
       <OrchestratorModeToggle
