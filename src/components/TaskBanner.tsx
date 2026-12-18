@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { ArrowUpToLine, GripVertical, List, Pause, Play, X } from 'lucide-react';
-import { Button, StatusSquare } from '@/components/ui';
+import { Button, FloatingPanel, StatusSquare } from '@/components/ui';
 import type { AgentStatus } from '@/types/electron';
 import { useTaskBanner } from '@/hooks/useTaskBanner';
 import { useAgentQueue } from '@/hooks/useAgentQueue';
@@ -53,6 +53,9 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
   const paused = q.queue?.paused ?? null;
   const [now, setNow] = useState(() => Date.now());
   const [open, setOpen] = useState(false);
+  // Where the list hangs from: 12px in from the banner's right edge, at its foot. The list floats over the chat from
+  // there (FloatingPanel) and never makes the pane taller.
+  const listAnchor = useRef<HTMLSpanElement>(null);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The item whose cancel asks, or 'all' for drop them. */
@@ -105,10 +108,13 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
   );
 
   const list = open && waiting.length > 0 && (
-    <div data-queue-list className="absolute right-3 top-full z-20 mt-1 w-[360px] max-w-[calc(100%-24px)] bg-bg-elevated border border-border-accent">
+    <>
+    <span ref={listAnchor} aria-hidden className="absolute right-3 bottom-0 w-0 h-0" />
+    <FloatingPanel anchor={listAnchor} align="right" gap={4} fitAnchor={false} onLeave={() => setOpen(false)} className="@container w-[360px] max-w-[calc(100vw-16px)] overflow-y-auto bg-bg-elevated border border-border-accent">
+    <div data-queue-list>
       <div className="flex items-center gap-2 pl-3 pr-2 py-1.5 text-[10px] text-muted-foreground">
         <span className="uppercase tracking-[0.08em]">Waiting · {waiting.length}</span>
-        <span className="hidden @min-[400px]:inline font-mono">in the order they run</span>
+        <span className="hidden @min-[340px]:inline font-mono">in the order they run</span>
         <span className="flex-1" />
         {q.has && (paused
           ? <Button size="sm" className="font-mono" onClick={() => void q.resume()}><Play className="w-3 h-3" />resume</Button>
@@ -167,6 +173,8 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
           : `the first starts when this task ends${q.has ? ' · drag one to move it before another' : ''}`}
       </p>
     </div>
+    </FloatingPanel>
+    </>
   );
 
   // Nothing in hand, the queue kept paused: the strip, in the banner's place.

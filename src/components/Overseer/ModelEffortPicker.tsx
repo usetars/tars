@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Check, Search } from 'lucide-react';
-import { pickerTriggerClass } from '@/components/ui';
+import { FloatingPanel, pickerTriggerClass } from '@/components/ui';
 import type { OverseerModelProvider } from '@/types/electron';
 
 /**
@@ -50,11 +50,14 @@ export function ModelEffortPicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null);
+  // The panel floats up from the trigger (FloatingPanel), outside root: a press in it is not elsewhere.
+  const panel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!root.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
@@ -97,7 +100,7 @@ export function ModelEffortPicker({
       </button>
 
       {open && !off && (
-        <div className="absolute z-[90] bottom-full mb-1 left-0 w-[248px] bg-card border border-border">
+        <FloatingPanel anchor={root} panelRef={panel} drop="up" gap={4} fitAnchor={false} onLeave={() => setOpen(false)} className="w-[248px] bg-card border border-border overflow-y-auto">
           {providers.length > 1 && (
             <div className="border-b border-border">
               <p className="px-2.5 pt-2 pb-1 font-mono text-[9.5px] uppercase tracking-[0.06em] text-text-muted">
@@ -177,7 +180,7 @@ export function ModelEffortPicker({
               </div>
             </div>
           )}
-        </div>
+        </FloatingPanel>
       )}
     </div>
   );
