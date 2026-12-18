@@ -23,6 +23,22 @@ function addressComplete(c: HermesConnection): boolean {
 }
 
 /** Where Hermes runs, three simple choices (the owner's Q8, 18 December): another computer is reached through SSH. */
+/**
+ * The ports of an SSH connection that are not the defaults, as a value beside its address: `:2222` for the SSH port,
+ * `hermes 9200` for Hermes's port there, `9200 → 9300` when the port here differs. No field for them (no Advanced, the
+ * owner's series 2), but a saved one still counts, so it shows (the Audit's MOYEN 3 on #957).
+ */
+export function sshPorts(ssh?: HermesConnection['ssh']): string | null {
+  if (!ssh) return null;
+  const remote = ssh.remotePort || 9119;
+  const local = ssh.localPort || remote;
+  const parts: string[] = [];
+  if (ssh.port && ssh.port !== 22) parts.push(`:${ssh.port}`);
+  if (local !== remote) parts.push(`hermes ${remote} → ${local}`);
+  else if (remote !== 9119) parts.push(`hermes ${remote}`);
+  return parts.length ? parts.join(' · ') : null;
+}
+
 type Place = 'here' | 'other' | 'cloud';
 const PLACES: { value: Place; label: string }[] = [
   { value: 'here', label: 'This computer' },
@@ -264,10 +280,16 @@ export const HermesSection = () => {
     </Button>
   );
 
-  const sshField = (field: 'host' | 'user' | 'keyPath', label: string, placeholder: string) => (
+  const sshField = (field: 'host' | 'user' | 'keyPath', label: string, placeholder: string, value?: string | null) => (
     <SettingsRow
       label={label}
-      control={<Input mono width="control" aria-label={`SSH ${label.toLowerCase()}`} value={conn.ssh?.[field] || ''} {...fieldSaves} onChange={e => patchSsh({ [field]: e.target.value })} placeholder={placeholder} />}
+      wide={!!value}
+      control={
+        <div className="flex w-full items-center justify-end gap-2">
+          <Input mono width="control" aria-label={`SSH ${label.toLowerCase()}`} value={conn.ssh?.[field] || ''} {...fieldSaves} onChange={e => patchSsh({ [field]: e.target.value })} placeholder={placeholder} />
+          {value && <span data-hermes-ports className="shrink-0 font-mono text-[11px] text-muted-foreground">{value}</span>}
+        </div>
+      }
     />
   );
 
@@ -334,7 +356,7 @@ export const HermesSection = () => {
       )}
       {conn.mode === 'ssh' && (
         <>
-          {sshField('host', 'Address', 'vps.example.com')}
+          {sshField('host', 'Address', 'vps.example.com', sshPorts(conn.ssh))}
           {sshField('user', 'User', 'root')}
           {sshField('keyPath', 'Private key', '~/.ssh/id_ed25519')}
         </>
