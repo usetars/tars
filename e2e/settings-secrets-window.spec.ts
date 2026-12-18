@@ -132,7 +132,7 @@ const BLOCK_OF: Record<string, string> = {
   'Integrations / Slack': 'slack',
   'Integrations / Discord': 'discord',
   'Integrations / X (Twitter)': 'socialdata',
-  'Workspace / Memory Backends': 'memory',
+  'Workspace / Memory': 'memory',
   'AI & Providers / Providers': 'ai-providers',
   'AI & Providers / CLI Paths': 'cli',
   'Hermes / Connection': 'hermes',
@@ -217,7 +217,7 @@ for (const newInterface of [false, true]) {
         ['Integrations', 'Slack', [['App token', IS_SET]]],
         ['Integrations', 'Discord', [['Bot token', IS_SET]]],
         ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret'].map(l => [l, IS_SET] as const)],
-        ['Workspace', 'Memory Backends', [['Token', 'a token is saved · sent only to gbrain'], ['Key', 'a key is saved · sent only to Honcho']]],
+        ['Workspace', 'Memory', [['Token', 'a token is saved · sent only to gbrain'], ['Key', 'a key is saved · sent only to Honcho']]],
       ] as const) {
         await section(page, group, child);
         for (const [label, said] of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(said, { timeout: 30_000 });
