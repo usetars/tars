@@ -128750,7 +128750,7 @@
       "id": "oWYf9",
       "x": 0,
       "y": 33800,
-      "name": "c2 · 2.22 · Edit agent · no folder choice, Advanced open: work directly in the project folder",
+      "name": "c2 · 2.22 · Edit agent · no folder choice, one row: work directly in the project folder",
       "theme": {
         "mode": "dark"
       },
@@ -129111,54 +129111,6 @@
                               "fill": "$text-muted",
                               "width": 12,
                               "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "Kr4RD",
-                      "name": "o Advanced",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 16,
-                      "padding": [
-                        12,
-                        16
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "lX9XB",
-                          "name": "l1",
-                          "gap": 8,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "CbszJ",
-                              "name": "chevron-down",
-                              "width": 12,
-                              "height": 12,
-                              "icon": "chevron-down",
-                              "library": "lucide",
-                              "fill": "$text-muted"
-                            },
-                            {
-                              "type": "text",
-                              "id": "XCXRS",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Advanced",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 13,
-                              "fontWeight": "normal"
                             }
                           ]
                         }
@@ -129784,7 +129736,7 @@
       "id": "EYDYa",
       "x": 0,
       "y": 34900,
-      "name": "c2 · 2.22 · Edit agent · no folder choice, Advanced open: work directly in the project folder · light",
+      "name": "c2 · 2.22 · Edit agent · no folder choice, one row: work directly in the project folder · light",
       "theme": {
         "mode": "light"
       },
@@ -130145,54 +130097,6 @@
                               "fill": "$text-muted",
                               "width": 12,
                               "height": 12
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "ERDvS",
-                      "name": "o Advanced",
-                      "width": "fill_container",
-                      "stroke": "$border",
-                      "strokeWidth": {
-                        "bottom": 1
-                      },
-                      "gap": 16,
-                      "padding": [
-                        12,
-                        16
-                      ],
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "frame",
-                          "id": "pOSrz",
-                          "name": "l1",
-                          "gap": 8,
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "SH7DC",
-                              "name": "chevron-down",
-                              "width": 12,
-                              "height": 12,
-                              "icon": "chevron-down",
-                              "library": "lucide",
-                              "fill": "$text-muted"
-                            },
-                            {
-                              "type": "text",
-                              "id": "lEdvR",
-                              "name": "t",
-                              "fill": "$text-primary",
-                              "content": "Advanced",
-                              "lineHeight": 1.4,
-                              "fontFamily": "$font-ui",
-                              "fontSize": 13,
-                              "fontWeight": "normal"
                             }
                           ]
                         }
