@@ -306,8 +306,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                   wrap
                   label="Sign-in"
                   description={accountsOffered
-                    ? "Claude Code signs in with your Claude account; several accounts are in Settings, Claude accounts. An API provider's key goes on its own row, under API providers."
-                    : "Claude Code signs in with your Claude account. An API provider's key goes on its own row, under API providers."}
+                    ? "Your Claude account; several are in Claude accounts, below."
+                    : "Your Claude account."}
                   control={accountsOffered && onOpenClaudeAccounts ? (
                     <Button size="sm" className="font-mono" onClick={onOpenClaudeAccounts}>Claude accounts</Button>
                   ) : undefined}
@@ -330,7 +330,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                   }
                 />
                 <SettingsRow
-                  label="Verbose mode"
+                  label="Detailed output"
                   description="Starts agents with --verbose for detailed output."
                   control={
                     <Toggle
@@ -398,7 +398,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
           <ConfigureArea>
             <SettingsRow
               label="Base URL"
-              description="No API key: Ollama is a local server, not a hosted vendor. Needs v0.14+ for its native Anthropic-compatible endpoint."
+              description="Needs Ollama 0.14 or later."
               control={
                 <Input
                   width="control"

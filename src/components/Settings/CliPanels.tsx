@@ -88,8 +88,8 @@ export default function CliPanels({ versions, configuredPaths, claudeRows }: { v
             <>
               <span data-cli-path className="font-mono">{tildePath(v.path)}</span>
               {configuredPaths?.[cli.pathKey as keyof CLIPaths] === v.path
-                ? ', set in CLI Paths.'
-                : ', found on your PATH. Change it in CLI Paths.'}
+                ? ', set in Program location.'
+                : ', found on this computer. Change it in Program location.'}
             </>
           ) : `${cli.command} is not installed. Tars finds it on your PATH once it is, or in CLI Paths.`}
         />
