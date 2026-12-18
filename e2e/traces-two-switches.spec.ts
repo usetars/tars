@@ -22,6 +22,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. (1) off, as a new install has it: A's task reaches the endpoint, and no session is recorded.
  * 2. (1) turned on through the window's own call, and nothing else: B's task, started after, is recorded, one session,
  *    B's, with its request.
+ * 2b. (The Audit's I2 on #959, added before its code.) (1) turned off while B's session runs: B's next task is not
+ *    recorded, and what was recorded of B's session stays, its requests as they were (deleting is Delete, apart).
+ *    Red at cd07b91f94, where the session is removed at its next request. (1) is turned on again for what follows.
  * 3. (2) off: a pass of the uploader sends nothing, and no request reaches the back-office address.
  * 4. The witness of 3: (2) turned on, the same pass reaches the back-office address.
  * Written before the code; red on 17e73c6ebc, where step 2 records nothing (no pair, no project, no agent switch).
@@ -120,6 +123,21 @@ test('recording follows one switch of the owner\'s, sharing another, and nothing
     await task(B);
     await expect.poll(async () => (await sessions()).map(s => [s.agentId, s.requestCount > 0]), { timeout: 30_000, message: 'B\'s session recorded' }).toEqual([[B, true]]);
     keep({ sessionsWithRecordingOn: await sessions() });
+
+    // 2b. (1) off while B's session runs: its next task is not recorded, and what was recorded stays.
+    const kept = (await sessions())[0];
+    const answered = () => lines(fakeLog).filter(e => e.model && e.agent === B && e.status === 200).length;
+    const answeredBefore = answered();
+    expect(await api<{ ok: boolean }>('traces', 'setSettings', { record: false }), 'recording turned off').toMatchObject({ ok: true });
+    await api('agent', 'sendInput', { id: B, input: 'Run the probe once more.' });
+    await new Promise(r => setTimeout(r, 300));
+    await api('agent', 'sendInput', { id: B, input: '\r' });
+    await expect.poll(answered, { timeout: 60_000, message: 'B\'s next model call' }).toBeGreaterThan(answeredBefore);
+    await new Promise(r => setTimeout(r, 1500));
+    const afterOff = await sessions();
+    keep({ sessionKeptBeforeOff: kept, sessionsAfterRecordingOff: afterOff });
+    expect(afterOff.map(s => [s.agentId, s.requestCount]), 'B\'s session kept as it was').toEqual([[B, kept.requestCount]]);
+    expect(await api<{ ok: boolean }>('traces', 'setSettings', { record: true }), 'recording on again').toMatchObject({ ok: true });
 
     // 3. (2) off: nothing is sent. (What would go once it is on is still counted: that is what the window shows.)
     const fromOff = office.length;

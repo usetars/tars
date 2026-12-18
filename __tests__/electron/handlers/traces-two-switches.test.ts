@@ -39,6 +39,9 @@ import { hasPosixModes } from '../../setup/platform-limits';
  *     in): it still stands after the first start with them; or the ask runs again, so a consent the owner gives under
  *     the new words is taken back at the next start; or an install not sharing has anything changed (training's no owed
  *     for nothing); or a record of the ask that cannot be written leaves the old consent standing.
+ * R11. (The Audit's I3 on #959, added before its code.) The withdrawal could be written nowhere (the consent's file
+ *     neither removed nor emptied, the settings refused): the ask is recorded all the same, so the next start, which
+ *     reads the old consent back, never asks again and shares under the old words.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -191,6 +194,21 @@ describe('a consent given before the two switches', () => {
     expect(memory).toEqual(before);
     expect(runtime.readTraining().owed).toBe(false);
     expect(JSON.parse(fs.readFileSync(ASKED(), 'utf8'))).toMatchObject({ sharingTurnedOff: false });
+  });
+
+  it('R11. a withdrawal written nowhere: the ask is not recorded, and runs again at the next start', () => {
+    consentGiven();
+    const consentFile = runtime.TRACES_CONSENT_FILE;
+    const refused = (file: unknown) => { if (file === consentFile) throw Object.assign(new Error('permission denied'), { code: 'EACCES' }); };
+    const unlink = fs.unlinkSync;
+    const truncate = fs.truncateSync;
+    vi.spyOn(fs, 'unlinkSync').mockImplementation((file) => { refused(file); unlink(file); });
+    vi.spyOn(fs, 'truncateSync').mockImplementation((file, len) => { refused(file); truncate(file, len); });
+    const getAgent = (id: string) => (id === AGENT ? (agent as AgentStatus) : undefined);
+    runtime.configureTraces({ getSettings: () => memory, setSettings: (s) => { memory = s; }, writeSettings: () => { throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' }); }, getAgent, emit: () => {} });
+    runtime.askConsentAgainForTwoSwitches();
+    expect(runtime.uploadConsentAt(), 'withdrawn in memory').toBeUndefined();
+    expect(fs.existsSync(ASKED()), 'the ask, not recorded').toBe(false);
   });
 
   it.skipIf(!hasPosixModes())('R10. a record that cannot be written: the old consent goes all the same', () => {
