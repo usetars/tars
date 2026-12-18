@@ -104,7 +104,7 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     // block above it, "Free disk space".
     const block = page.locator('[data-orphan-folders]');
     await expect(block).toContainText('Leftover project copies', { timeout: 90_000 });
-    await expect(block).toContainText('3 folders,', { timeout: 60_000 });
+    await expect(block).toContainText('3 folders no agent uses · ', { timeout: 60_000 });
     const rows = block.locator('[data-orphan-row]');
     await expect(rows).toHaveCount(3);
     seen.list = (await rows.allInnerTexts()).map(t => t.replace(/\s+/g, ' '));
@@ -124,7 +124,6 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     await expect(block).not.toContainText('not a git repository');
     seen.unread = await unreadLine.innerText();
     const disk = page.locator('[data-settings-row]', { hasText: 'Free disk space' });
-    await expect(disk).toContainText('Tars warns below 30 GB');
     await expect(disk).toContainText(/\d+ GB free/);
     seen.disk = (await disk.innerText()).replace(/\s+/g, ' ');
     seen.listHint = (await block.locator('[data-settings-hint]').first().innerText()).replace(/\s+/g, ' ');
@@ -202,7 +201,8 @@ test('the folders no agent owns are listed, asked about first, kept on cancel, a
     await expect(block).toContainText('Removed 2 folders:', { timeout: 60_000 });
     await expect(rows).toHaveCount(0);
     await page.goto(`${DEV_URL}/settings?section=general-advanced`, { waitUntil: 'domcontentloaded' });
-    await expect(block.locator('[data-settings-hint]').first()).toHaveText('None in the projects git could read.', { timeout: 90_000 });
+    // The list's one short line since chapter c5 (93e594f05d): none, never that every folder is known.
+    await expect(block.locator('[data-settings-hint]').first()).toHaveText('none', { timeout: 90_000 });
     await expect(block).not.toContainText('belongs to a worktree git knows');
     await expect(unreadLine).toHaveText(UNREAD);
     await expect(block.getByRole('button', { name: /^remove/ })).toHaveCount(0);

@@ -41,6 +41,8 @@ import type { OrphanFolder } from '../../src/types/electron';
  *    worktree again) has no row once the list is read again, and the end
  *    says its row says why, or counts it among the folders kept for a
  *    reason the rows give;
+ * Since the settings redesign of 18 December (chapter c5, #955 at 93e594f05d, the owner's rule: no explaining text in
+ * Settings) the list's line is one short line, how many and how big, "none" when there is none: 1, 2 and 9 read it.
  * 11. a folder main could not remove says why in its title with Node's code
  *    alone (ENOTEMPTY, EACCES), which tells a person nothing: since #334's
  *    9db11f16 main sends the code and a path inside the folder. The words
@@ -113,9 +115,9 @@ describe('the row\'s sentences', () => {
   const listing = { folders: [folder()], count: 59, totalBytes: 11 * GB, unreadProjects: [] };
 
   it('the list, and the button, one folder as one (1, 2)', () => {
-    expect(listingHint(listing)).toBe('59 folders, 11.0 GB, in your projects\' .worktrees that git no longer knows, so nothing says whether they hold work. Tars never removes them on its own.');
-    expect(listingHint({ folders: [folder()], count: 1, totalBytes: 412 * MB, unreadProjects: [] })).toBe('1 folder, 412 MB, in your projects\' .worktrees that git no longer knows, so nothing says whether it holds work. Tars never removes it on its own.');
-    expect(listingHint({ folders: [], count: 0, totalBytes: 0, unreadProjects: [] })).toBe('None: every folder in your projects\' .worktrees belongs to a worktree git knows.');
+    expect(listingHint(listing)).toBe('59 folders no agent uses · 11.0 GB');
+    expect(listingHint({ folders: [folder()], count: 1, totalBytes: 412 * MB, unreadProjects: [] })).toBe('1 folder no agent uses · 412 MB');
+    expect(listingHint({ folders: [], count: 0, totalBytes: 0, unreadProjects: [] })).toBe('none');
     expect(removeLabel(59)).toBe('remove 59 folders');
     expect(removeLabel(1)).toBe('remove 1 folder');
   });
@@ -177,9 +179,11 @@ describe('a project git could not list (9)', () => {
   });
 
   it('keeps the row from saying every folder is known, and leaves the list as it reads beside it', () => {
-    expect(listingHint({ count: 0, totalBytes: 0, unreadProjects: [api] })).toBe('None in the projects git could read.');
-    expect(listingHint({ count: 0, totalBytes: 0, unreadProjects: [] })).toBe('None: every folder in your projects\' .worktrees belongs to a worktree git knows.');
-    expect(listingHint({ count: 59, totalBytes: 11 * GB, unreadProjects: [api] })).toBe('59 folders, 11.0 GB, in your projects\' .worktrees that git no longer knows, so nothing says whether they hold work. Tars never removes them on its own.');
+    // Never that every folder is known while a project went unread: unreadLine names that project beside it.
+    expect(listingHint({ count: 0, totalBytes: 0, unreadProjects: [api] })).toBe('none');
+    expect(listingHint({ count: 0, totalBytes: 0, unreadProjects: [api] })).not.toMatch(/every folder|belongs/i);
+    expect(listingHint({ count: 0, totalBytes: 0, unreadProjects: [] })).toBe('none');
+    expect(listingHint({ count: 59, totalBytes: 11 * GB, unreadProjects: [api] })).toBe('59 folders no agent uses · 11.0 GB');
   });
 });
 

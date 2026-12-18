@@ -37,7 +37,7 @@ vi.mock('react', async (importOriginal) => ({
  * description says what a report carries now: the errors Tars meets, caught or not, and the agents'
  * tool errors as a code, a caught error without its message.
  * Since the settings redesign of 18 December (chapter c5, #955) the row is General's Privacy block, GeneralPrivacy,
- * and its list says "chats" where it said "conversations" (the Audit's B1 on #955, one word).
+ * its consent the words of 2.1.0.
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
@@ -111,7 +111,7 @@ describe('what the row tells (4, 5)', () => {
     }
     expect(said).toContain('An error Tars caught goes without its message.');
     expect(said).toContain('File paths keep their names, with your home folder shown as ~.');
-    expect(said).toContain('Never your code, prompts, chats or keys.');
+    expect(said).toContain('Never your code, prompts, conversations or keys.');
     expect(said).not.toMatch(/never[^.]*\b(files?|paths?)\b/i);
   });
 
