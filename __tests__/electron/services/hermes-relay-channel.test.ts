@@ -129,7 +129,9 @@ describe('a send', () => {
 
     expect(relay.relayEnabled()).toBe(true);
     expect(relay.relayStatus()).toMatchObject({ enabled: true, state: 'ready' });
-    expect(await relay.relaySend({ text: 'x', kind: 'report', ref: 'report:r-1', projectPath: PROJECT }, T0)).toEqual({ state: 'sent', messageId: '501' });
+    // The stand-in numbers its messages across tests: any id it handed back.
+    expect(await relay.relaySend({ text: 'x', kind: 'report', ref: 'report:r-1', projectPath: PROJECT }, T0)).toEqual({ state: 'sent', messageId: expect.any(String) });
+    expect(fake.sends).toEqual([expect.objectContaining({ kind: 'report', ref: 'report:r-1', project: 'tars' })]);
   });
 
   it('12. the connection saved while Tars runs starts it, and removed stops it, with nothing to switch', async () => {
