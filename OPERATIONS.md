@@ -1492,14 +1492,15 @@ one carries the new session.
 the agents rather than raising the ceiling.
 
 **Traces.**
-- Off by default. Turn a project on in the back-office, then an agent in its panel. Both are needed.
-- Only for a pair on the list in Settings. The list ships empty; add pairs, or import a JSON file of
-  `{ harness, models }`.
+- Two switches, for the whole install: record my agents' sessions on this computer (off by default), and share them
+  with Tars. With recording on, every session of an agent on an approved endpoint is recorded, whatever its project,
+  agent, CLI or model, closed models aside; nothing leaves unless sharing is on too. No project, agent or pair
+  decides any more: an earlier 2.1.0 build's settings with a project opted in and a pair named read as recording on.
 - Closed models (Claude, GPT, o-series, Gemini, Grok, and a router's own choice) are left out by default, judged at each
   request on the model asked for and the model that served it. The switch is in Settings, with the warning about their
   terms.
 - An endpoint has no trace setting of its own: your approval of its address turns its traces on (the owner's ruling
-  of 01/12), and the project's and the agent's switches still choose the sessions recorded. Once, at the first start
+  of 01/12), and the recording switch decides whether its sessions are recorded. Once, at the first start
   with this rule, a Tars sharing while an approved endpoint still held an older "traces off" turns sharing off, as the
   switch does, and records it in `~/.tars-private/traces-endpoint-no-asked.json`: turn sharing on again when you
   mean it. Remove that file to have it asked once more. An old "traces off" no longer stops the recording on this
