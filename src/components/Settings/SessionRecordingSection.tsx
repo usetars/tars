@@ -16,8 +16,10 @@ const INK: Record<Tone, string> = { idle: 'text-muted-foreground', running: 'tex
 /** Share's lines while it is off, word for word as 2.1.0 said them (Traces, Upload): consents stay as they were. */
 const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
 /** Main holds no address at all (its reset to Tars's own, traces-runtime.ts resetHiddenSettings, could not be written):
- *  no window field sets one any more, so the line sends nowhere (the Audit on #975). */
+ *  no window field sets one any more, so the row says so in its control column and sends nowhere (frame c5 5.19). */
 const SHARE_NO_ADDRESS = 'Not available';
+/** 2.1.0's words for a deletion Tars stopped waiting for once it forgot this install (UploadState.deletionCleared). */
+const CLEARED = 'Tars forgot this install; the back-office never confirmed the deletion it waited for';
 const SHARE_OWED = 'Off until the back-office confirms the deletion, or you give it up.';
 function Value({ text, tone = 'idle', ...data }: { text: string; tone?: Tone } & Record<`data-${string}`, string>) {
   return <span {...data} className={`font-mono text-[10.5px] ${INK[tone]}`}>{text}</span>;
@@ -70,6 +72,8 @@ export const SessionRecordingSection = () => {
   /** Under « Delete everything sent », only when it did not end: refused, or still running at the back-office. */
   const [deleteValue, setDeleteValue] = useState<{ text: string; tone: Tone; running?: true } | null>(null);
   const [confirmGiveUp, setConfirmGiveUp] = useState(false);
+  /** The acknowledgment of a cleared deletion main could not write: its reason, said on hovering; OK tries again. */
+  const [ackError, setAckError] = useState<string | null>(null);
 
   if (error && !settings) {
     return (
@@ -98,7 +102,8 @@ export const SessionRecordingSection = () => {
   const shared = !!upload?.consentAt;
   const address = settings?.uploadUrl ?? '';
   const owed = !!(settings?.uploadDeletionOwed || upload?.deletionOwed);
-  const whyNot = !address ? 'No address set' : owed ? 'A deletion waits for its confirmation' : undefined;
+  /** Why the switch cannot be turned on: no address (said in the row, frame 5.19), or a deletion owed (on hovering). */
+  const whyNot = owed ? 'A deletion waits for its confirmation' : undefined;
 
   const share = async (on: boolean) => {
     const api = tracesApi();
@@ -133,7 +138,17 @@ export const SessionRecordingSection = () => {
       if (!r.ok && 'running' in r && r.running) setDeleteValue({ text: runningWord(r.nextTryAt, Date.now()), tone: 'waiting', running: true });
       else if (!r.ok) setDeleteValue({ text: `not deleted · ${reasonOf(r.error)}`, tone: 'error' });
     } catch (e) { setDeleteValue({ text: `not deleted · ${reasonOf(e)}`, tone: 'error' }); }
-    finally { setDeleteBusy(false); void read(); }
+    // Busy until main's state is read again: Delete follows main's deletion, never a stale state in between.
+    finally { await read(); setDeleteBusy(false); }
+  };
+
+  // 2.1.0's OK under its Deletion cleared notice: main stops reporting it.
+  const ackCleared = async () => {
+    try {
+      await tracesApi()?.ackDeletionCleared();
+      setAckError(null);
+    } catch (e) { setAckError(reasonOf(e)); }
+    void read();
   };
 
   // What SHARE_OWED promises (« or you give it up »), as 2.1.0 did it: Tars stops trying to delete.
@@ -156,20 +171,33 @@ export const SessionRecordingSection = () => {
     }
     finally { void read(); }
   };
-  /** The back-office still deleting: Tars asks it again by itself, so Delete is not offered, as in 2.1.0 (deletionLine). */
-  const deletionRunning = !!deleteValue?.running || (owed && upload?.deletion?.state === 'running');
+  /** The back-office still deleting, as main has it: Tars asks it again by itself, so Delete is not offered, as in 2.1.0
+   *  (deletionLine). Main's state alone, so Delete comes back once Tars has finished. */
+  const deletionRunning = upload?.deletion?.state === 'running';
+  const cleared = upload?.deletionCleared === true;
   /** A deletion owed or still running at the back-office: the one state « Give up this deletion » shows in. */
   const deletionPending = owed || !!deleteValue?.running;
 
   const recordValue: { text: string; tone: Tone } | null = recordError ? { text: `not changed · ${recordError}`, tone: 'error' } : null;
 
   const status = upload && shared ? stateWord(upload, settings?.uploadDeletedAt) : null;
-  const shareValue: { text: string; tone: Tone; sentence?: true } = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
+  // No address and nothing else to say: one label, and Not available in the control column (frame 5.19).
+  const shareValue: { text: string; tone: Tone; sentence?: true } | null = shareError ? { text: `not changed · ${shareError}`, tone: 'error' }
     : !upload ? { text: 'reading', tone: 'idle' }
       : status ? { text: `on · ${status.word}`, tone: status.tone }
-        : !address ? { text: SHARE_NO_ADDRESS, tone: 'idle', sentence: true }
+        : !address ? null
         : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
           : { text: SHARE_OFF, tone: 'idle', sentence: true };
+  const shareToggle = (
+    <span title={!shared ? whyNot : undefined} className="inline-flex">
+      <Toggle
+        label="Share recordings"
+        enabled={shared}
+        disabled={!upload || shareBusy || (!shared && (!address || !!whyNot))}
+        onChange={() => { if (shared) void share(false); else setAsking(true); }}
+      />
+    </span>
+  );
 
   return (
     <>
@@ -178,30 +206,28 @@ export const SessionRecordingSection = () => {
         description={recordValue ? <Value data-record-value="" text={recordValue.text} tone={recordValue.tone} /> : undefined}
         control={<Toggle label="Record sessions" enabled={recording} disabled={!settings || recordBusy} onChange={() => { void setRecord(); }} />}
       />
-      <SettingsRow
-        wrap
-        label="Share recordings"
-        // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
-        description={<>
-          {shareValue.sentence
-            ? <span data-share-value="" className={`block text-[11.5px] leading-tight ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
-            : <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
-          {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
-          {(upload?.trainingNote ?? answerTrainingNote) && (
-            <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
-          )}
-        </>}
-        control={(
-          <span title={!shared ? whyNot : undefined} className="inline-flex">
-            <Toggle
-              label="Share recordings"
-              enabled={shared}
-              disabled={!upload || shareBusy || (!shared && !!whyNot)}
-              onChange={() => { if (shared) void share(false); else setAsking(true); }}
-            />
-          </span>
-        )}
-      />
+      {shareValue ? (
+        <SettingsRow
+          wrap
+          label="Share recordings"
+          // What leaves this computer: the owner's sentence alone, as he approved it, readable without hovering.
+          description={<>
+            {shareValue.sentence
+              ? <span data-share-value="" className={`block text-[11.5px] leading-tight ${shareValue.tone === 'waiting' ? 'text-status-waiting' : 'text-text-secondary'}`}>{shareValue.text}</span>
+              : <Value data-share-value="" text={shareValue.text} tone={shareValue.tone} />}
+            {address && <span data-share-what className="block mt-1 text-[11px] leading-snug text-text-secondary">{shareOnLine(address)}</span>}
+            {(upload?.trainingNote ?? answerTrainingNote) && (
+              <span data-training-note className="block mt-1 font-mono text-[10.5px] text-status-waiting">{upload?.trainingNote ?? answerTrainingNote}</span>
+            )}
+          </>}
+          control={shareToggle}
+        />
+      ) : (
+        <SettingsRow
+          label="Share recordings"
+          control={<span className="flex items-center gap-3"><Value data-share-value="" text={SHARE_NO_ADDRESS} />{shareToggle}</span>}
+        />
+      )}
       <SettingsRow
         wrap={deletionPending}
         label="Delete everything sent"
@@ -211,7 +237,18 @@ export const SessionRecordingSection = () => {
             {deletionPending && !deleteBusy && <Button size="sm" variant="ghost" onClick={() => setConfirmGiveUp(true)}>Give up this deletion</Button>}
           </span>
         ) : undefined}
-        control={<Button size="sm" variant="danger" disabled={!address || deleteBusy || deletionRunning} onClick={() => setConfirmDelete(true)}>Delete</Button>}
+        control={(
+          <span className="flex items-center gap-3">
+            {/* A deletion Tars stopped waiting for (frame 5.20): a short state, 2.1.0's sentence on hovering, OK clears it. */}
+            {cleared && (
+              <span data-deletion-cleared className="flex items-center gap-3" title={ackError ? `not acknowledged: ${ackError}. OK tries again.` : CLEARED}>
+                <Value text="Not confirmed" tone={ackError ? 'error' : 'waiting'} />
+                <Button size="sm" onClick={() => { void ackCleared(); }}>OK</Button>
+              </span>
+            )}
+            <Button size="sm" variant="danger" disabled={!address || deleteBusy || deletionRunning} onClick={() => setConfirmDelete(true)}>Delete</Button>
+          </span>
+        )}
       />
 
       {confirmDelete && (
