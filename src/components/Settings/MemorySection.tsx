@@ -49,6 +49,10 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
   const honchoKey = secretIsSet(appSettings, 'memoryHonchoApiKey');
   const gbrainToken = secretIsSet(appSettings, 'memoryGbrainAuthToken');
   const workspace = appSettings.memoryHonchoWorkspaceId?.trim() || '';
+  // An address of the user's own (a Honcho of their own, set before its field went): its host shows in Honcho's row,
+  // since the key and the memory go there.
+  const honchoUrl = appSettings.memoryHonchoMcpUrl?.trim() || HONCHO_DEFAULT_URL;
+  const honchoHost = honchoUrl === HONCHO_DEFAULT_URL ? null : (() => { try { return new URL(honchoUrl).host; } catch { return honchoUrl; } })();
 
   const on: Record<SourceId, boolean> = {
     gbrain: !!appSettings.memoryGbrainEnabled,
@@ -95,7 +99,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     // Honcho is used only with an address, and there is no field for it: the one stored, else Honcho's own.
     if (id === 'honcho') void save(on.honcho
       ? { memoryHonchoEnabled: false }
-      : { memoryHonchoEnabled: true, memoryHonchoMcpUrl: appSettings.memoryHonchoMcpUrl?.trim() || HONCHO_DEFAULT_URL });
+      : { memoryHonchoEnabled: true, memoryHonchoMcpUrl: honchoUrl });
     if (id === 'obsidian') {
       if (on.obsidian) { setObsidianOpened(false); if (folder) void save({ obsidianVaultPaths: [] }); }
       else setObsidianOpened(true);
@@ -114,6 +118,7 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
         }
         control={
           <div className="flex items-center gap-3">
+            {id === 'honcho' && on.honcho && honchoHost && <span data-memory-host className="font-mono text-[11px] whitespace-nowrap text-muted-foreground" title={honchoUrl}>{honchoHost}</span>}
             {state?.word && <span data-memory-state={id} title={state.tip} className={`font-mono text-[11px] whitespace-nowrap ${WORD[state.tone]}`}>{state.word}</span>}
             <Toggle enabled={on[id]} label={`${name} on`} onChange={() => turn(id)} />
           </div>
