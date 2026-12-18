@@ -468,7 +468,6 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
 
             {open && (
               <ConfigureArea>
-                {'extraRows' in p && p.extraRows}
                 <SecretRow
                   field={p.keyField}
                   label="API key"
