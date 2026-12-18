@@ -46,6 +46,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    reads off while the consent's file still holds it ('revoke-comes-back'), or is not on again once main has written
  *    the revoke.
  * And an uncaught error, or a console error, in the page.
+ * Since the owner's series 2 of 18 December (#956, #960, #966: session recording all or nothing; the Audit of #956,
+ * section 5) the upload is Settings, General, Session recording, and Storage, Who may be traced, a project's trace
+ * switch, the address field, the reader token and every unsaved note but the model servers' are off the screen. What
+ * the window still says is asserted there: d on Share recordings' line (`not changed · <main's refusal>`); c and h on
+ * the same line (`on · nothing sent since the deletion of ...`); f; k in the two dialogs left (the sessions list, one
+ * session); i and j, o and n as main holds them (deletionBy, unsavedKind, the switch following the consent), with the
+ * model servers' note (n5) beside its list. k3 (Storage), l (the reader token, revoked once by #969) and m (no address
+ * field) went with their controls; the window no longer says a deletion was taken at a start.
  * The artefact: values.json (each step's values as asserted, main's words as read), a screenshot per step, the
  * back-office stand-in's request log. Reproduce: `npx playwright test e2e/traces-window-states.spec.ts --retries=0`.
  */
@@ -64,10 +72,6 @@ const GIB = 1024 ** 3;
 /** The reason the window gives for the ENOSPC the spec makes a handler throw ("ENOSPC: no space left on device, write"). */
 const FULL = 'no space left on device';
 const ENDPOINT = { id: 'ep-000001', name: 'E', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', models: ['open-coder-1'] };
-
-/** The window's own fixed words, read from its source rather than typed again here. */
-const uploadViewSource = fs.readFileSync(path.resolve('src', 'components', 'Traces', 'UploadView.tsx'), 'utf8');
-const TAKEN_AT_START = /const TAKEN_AT_START = '([^']+)';/.exec(uploadViewSource)?.[1] ?? '';
 
 /** The window's day and minute (src/lib/traces-format.ts dayClockOf): dd/mm hh:mm, in this machine's time zone. */
 const dayClock = (ms: number) => {
@@ -182,9 +186,11 @@ async function windowOf(app: ElectronApplication, errors: string[]): Promise<Pag
   await page.waitForLoadState('domcontentloaded');
   return page;
 }
+/** Settings, General, Session recording (series 2), once it has read its settings and the uploader's state. */
 async function openUpload(page: Page) {
-  await page.goto(`${DEV_URL}/traces?view=upload`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByLabel('Back-office address'), 'the upload view has read its settings').toBeEnabled({ timeout: 60_000 });
+  await page.goto(`${DEV_URL}/settings?section=session-recording`, { waitUntil: 'domcontentloaded' });
+  await expect(page.getByRole('switch', { name: 'Record sessions', exact: true }), 'the block has read its settings').toBeEnabled({ timeout: 60_000 });
+  await expect(page.locator('[data-share-value]'), 'the block has read the uploader').not.toHaveText('reading', { timeout: 60_000 });
 }
 async function openEndpoints(page: Page) {
   // The model servers by their link (e2e/settings-pages.mjs): a block of AI providers on the shell, inside its Custom row from chapter c2 on, which only the link opens.
@@ -192,21 +198,24 @@ async function openEndpoints(page: Page) {
   await expect(page.getByRole('button', { name: 'Add a model server', exact: true })).toBeVisible({ timeout: 30_000 });
 }
 /** The one share switch (the owner's decision of 01/12): checked while the consent the uploader acts on stands (uploadState.consentAt). */
-const shareSwitch = (page: Page) => page.getByRole('switch', { name: 'Share traces', exact: true });
-const deletionBox = (page: Page) => page.getByRole('region', { name: 'Delete everything this Tars sent', exact: true });
+const shareSwitch = (page: Page) => page.getByRole('switch', { name: 'Share recordings', exact: true });
+/** Share recordings' line: Off in 2.1.0's words, `on · <the uploader's state>`, or `not changed · <main's refusal>`. */
+const shareValue = (page: Page) => page.locator('[data-share-value]');
+/** Sharing on, after its question. */
+async function turnOn(page: Page) {
+  await shareSwitch(page).click();
+  await page.getByRole('dialog').filter({ hasText: 'Share your recordings?' }).getByRole('button', { name: 'Share', exact: true }).click({ timeout: 15_000 });
+}
+/** « Delete everything sent », its line and, while a deletion is owed, Give up this deletion. */
+const deletionBox = (page: Page) => page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: /^Delete everything sent$/ }) });
 const endpointRow = (page: Page, name: string) => page.locator(`[data-endpoint="${name}"]`);
-/** "Delete everything this Tars sent" (or "Delete again" while one is owed), confirmed in its dialog. */
+/** « Delete everything sent »'s Delete, confirmed in its dialog. */
 async function deleteInView(page: Page) {
-  await deletionBox(page).getByRole('button', { name: /^(Delete everything this Tars sent|Delete again)$/ }).click();
+  await deletionBox(page).getByRole('button', { name: 'Delete', exact: true }).click();
   await page.getByRole('dialog').filter({ hasText: 'Delete everything this Tars sent?' }).getByRole('button', { name: 'Delete everything', exact: true }).click({ timeout: 15_000 });
 }
 
-test.beforeAll(() => {
-  // The window's fixed words this spec reads from its source: a source that no longer holds them fails here, not later.
-  expect(TAKEN_AT_START, 'TAKEN_AT_START read from UploadView.tsx').not.toBe('');
-});
-
-test('the upload view says what main could not do where it was asked: a consent and an address not saved', async () => {
+test('session recording says a consent main could not save on its switch\'s line', async () => {
   test.setTimeout(5 * 60_000);
   const office = await backOffice();
   const s = sandbox('traces-states-upload', ({ a }) => ({
@@ -225,7 +234,7 @@ test('the upload view says what main could not do where it was asked: a consent 
 
     // a and b (a preview not built, a notice not read) went with the preview and the notice (one switch, 01/12).
 
-    await test.step('d. a consent main could not write is refused, said under the switch in main\'s words, and nothing is given', async () => {
+    await test.step('d. a consent main could not write is refused, said on the switch\'s line in main\'s words, and nothing is given', async () => {
       if (posixOnly('d')) return;
       expect(fs.existsSync(s.privateDir), 'the sandbox has its private folder').toBe(true);
       const share = shareSwitch(page);
@@ -233,47 +242,24 @@ test('the upload view says what main could not do where it was asked: a consent 
       fs.chmodSync(s.privateDir, 0o500);
       let again: Answer;
       try {
-        await share.click();
-        await expect(page.locator('[data-share-error]')).toBeVisible({ timeout: 15_000 });
+        await turnOn(page);
+        await expect(shareValue(page)).toContainText('not changed · ', { timeout: 15_000 });
         // The same refusal, asked again on the same folder: a refusal changes nothing, so main answers it the same.
         again = await call<Answer>(page, 'traces', 'giveUploadConsent');
       } finally {
         fs.chmodSync(s.privateDir, 0o700);
       }
-      const said = await page.locator('[data-share-error]').innerText();
+      const said = await shareValue(page).innerText();
       const after = await settings(page);
       await stepShot(page, 'd-consent-unwritable');
       keep({ d: { mainSays: again, said, consentAfter: after.uploadConsentAt ?? null } });
       expect(again.ok, JSON.stringify(again)).toBe(false);
-      await expect(page.locator('[data-share-error]'), "main's refusal, word for word").toHaveText(String(again.error));
+      await expect(shareValue(page), "main's refusal, word for word").toHaveText(`not changed · ${String(again.error)}`);
       expect(after.uploadConsentAt, 'a consent kept').toBeUndefined();
       await expect(share, 'the switch').not.toBeChecked();
     });
 
-    await test.step('m. a back-office address main refuses, and a save whose call fails, are said on the address\'s line', async () => {
-      const address = page.getByLabel('Back-office address');
-      const publicHttp = 'http://203.0.113.10/traces';
-      await address.fill(publicHttp);
-      await address.press('Enter');
-      // Main's refusal, asked again: it refuses before it changes anything.
-      const refusal = await call<Answer>(page, 'traces', 'setSettings', { uploadUrl: publicHttp, uploadAllowPlainHttp: false });
-      expect(refusal.ok, JSON.stringify(refusal)).toBe(false);
-      await expect(page.locator('[data-backoffice-error]'), "main's refusal, word for word").toHaveText(String(refusal.error), { timeout: 15_000 });
-      await stepShot(page, 'm1-address-refused');
-      await address.press('Escape');
-      await expect(page.locator('[data-backoffice-error]'), 'Escape takes the address back').toHaveCount(0);
-
-      await wrap(app!, 'traces:setSettings', 'throw');
-      await address.fill('http://127.0.0.1:9/elsewhere');
-      await address.press('Enter');
-      await expect(page.locator('[data-backoffice-error]')).toHaveText(`not saved: ${FULL}. Enter tries again, Escape goes back.`, { timeout: 15_000 });
-      const kept = await settings(page);
-      await stepShot(page, 'm2-save-call-failed');
-      await wrap(app!, 'traces:setSettings', 'put back');
-      await address.press('Escape');
-      keep({ m: { refusal, addressKept: kept.uploadUrl } });
-      expect(kept.uploadUrl, 'the address saved by a call that failed').toBe(office.url);
-    });
+    // m (an address refused or not saved, said on its line) went with the address field (series 2, #956).
 
     keep({ errors, backOffice: office.requests });
     expect(errors).toEqual([]);
@@ -286,7 +272,7 @@ test('the upload view says what main could not do where it was asked: a consent 
   }
 });
 
-test('a removal main refuses is said in each of the three dialogs that ask it, and a reader token main could not make or revoke in its own', async () => {
+test('a removal main refuses is said in each of the two dialogs that ask it', async () => {
   test.setTimeout(5 * 60_000);
   const s = sandbox('traces-states-remove', ({ a }) => ({
     inferenceEndpoints: [ENDPOINT],
@@ -341,73 +327,8 @@ test('a removal main refuses is said in each of the three dialogs that ask it, a
       expect(left, 'the session deleted once main takes it').toBe(2);
     });
 
-    await test.step('k3. the storage: delete every session', async () => {
-      await page.goto(`${DEV_URL}/traces?view=storage`, { waitUntil: 'domcontentloaded' });
-      await wrap(app!, 'traces:remove', 'throw');
-      await page.getByRole('button', { name: 'delete every session', exact: true }).click({ timeout: 30_000 });
-      const seen = await refusedIn(page.getByRole('dialog').filter({ hasText: /Delete \d+ sessions\?/ }), 'k3-storage-refused');
-      keep({ k3: seen });
-      expect(seen.sessions, 'nothing removed').toBe(2);
-      await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-      await wrap(app!, 'traces:remove', 'put back');
-    });
-
-    await test.step('l. a reader token main could not make or revoke, said in its dialog: main\'s sentence, or the call that failed', async () => {
-      if (posixOnly('l')) return;
-      const reader = page.getByRole('region', { name: 'Reader access', exact: true });
-      const tokenFile = path.join(s.privateDir, 'traces-reader-token');
-
-      // Made on a folder that may not be written: main answers why.
-      await reader.getByRole('button', { name: 'Create a reader token', exact: true }).click({ timeout: 30_000 });
-      const create = page.getByRole('dialog').filter({ hasText: 'Create a reader token?' });
-      fs.chmodSync(s.privateDir, 0o500);
-      let made: Answer;
-      try {
-        await create.getByRole('button', { name: 'Create', exact: true }).click();
-        await expect(create.locator('[data-token-refused="answered"]')).toBeVisible({ timeout: 15_000 });
-        made = await call<Answer>(page, 'traces', 'rotateReaderToken');
-      } finally {
-        fs.chmodSync(s.privateDir, 0o700);
-      }
-      expect(made, JSON.stringify(made)).toMatchObject({ ok: false });
-      await expect(create.locator('[data-token-refused]'), "main's sentence, once").toHaveText(`${clause(String(made.error))}. Create tries again.`);
-      await stepShot(page, 'l1-create-refused');
-      await create.getByRole('button', { name: 'Create', exact: true }).click();
-      await expect(page.locator('[data-reader-token]'), 'Create, tried again, makes it').toBeVisible({ timeout: 15_000 });
-      await page.getByRole('dialog').filter({ has: page.locator('[data-reader-token]') }).getByRole('button', { name: 'Done', exact: true }).click();
-
-      // Revoked with a file that can be neither removed nor emptied: main applies it, and says it could not save it.
-      await reader.getByRole('button', { name: 'revoke', exact: true }).click({ timeout: 15_000 });
-      const revoke = page.getByRole('dialog').filter({ hasText: 'Revoke the reader token?' });
-      fs.chmodSync(tokenFile, 0o400);
-      fs.chmodSync(s.privateDir, 0o500);
-      let revoked: Answer;
-      try {
-        await revoke.getByRole('button', { name: 'Revoke', exact: true }).click();
-        await expect(revoke.locator('[data-token-refused="answered"]')).toBeVisible({ timeout: 15_000 });
-        revoked = await call<Answer>(page, 'traces', 'revokeReaderToken');
-      } finally {
-        fs.chmodSync(s.privateDir, 0o700);
-        fs.chmodSync(tokenFile, 0o600);
-      }
-      expect(revoked, JSON.stringify(revoked)).toMatchObject({ ok: false });
-      await expect(revoke.locator('[data-token-refused]'), "main's sentence").toContainText(clause(String(revoked.error)));
-      await expect(revoke.locator('[data-token-refused]')).toContainText('Revoke tries again.');
-      const status = await call<{ exists: boolean }>(page, 'traces', 'readerToken');
-      await stepShot(page, 'l2-revoke-refused');
-      await revoke.getByRole('button', { name: 'Keep it', exact: true }).click();
-
-      // A call that fails on the way to main: said as such, nothing claimed of the token.
-      await wrap(app!, 'traces:rotateReaderToken', 'throw');
-      await reader.getByRole('button', { name: 'Create a reader token', exact: true }).click({ timeout: 15_000 });
-      await create.getByRole('button', { name: 'Create', exact: true }).click();
-      await expect(create.locator('[data-token-refused="call"]')).toHaveText(`the call failed: ${FULL}. Create tries again.`, { timeout: 15_000 });
-      await stepShot(page, 'l3-create-call-failed');
-      await wrap(app!, 'traces:rotateReaderToken', 'put back');
-      await create.getByRole('button', { name: 'Cancel', exact: true }).click();
-      keep({ l: { made, revoked, tokenAfterRevoke: status } });
-      expect(status.exists, 'the revoked token, refused at once').toBe(false);
-    });
+    // k3 (Storage's delete every session) and l (the reader token) went with Storage (series 2, #956); #969 revokes
+    // a reader token once.
 
     keep({ errors });
     expect(errors).toEqual([]);
@@ -437,10 +358,10 @@ test('after two deletions the upload says the latest one: nothing sent since', a
     await openUpload(page);
 
     // c (the notice's moment after a deletion) went with the notice (one switch, 01/12): the upload's status line says it.
-    const status = page.locator('[data-upload-status]');
+    const status = shareValue(page);
 
     await test.step('c1. sharing on after the first deletion: the status says nothing sent since it, at its moment', async () => {
-      await shareSwitch(page).click();
+      await turnOn(page);
       await expect(shareSwitch(page)).toBeChecked({ timeout: 15_000 });
       await expect(status).toContainText(`nothing sent since the deletion of ${dayClock(first)}`, { timeout: 15_000 });
       keep({ c1: { said: await status.innerText() } });
@@ -464,7 +385,7 @@ test('after two deletions the upload says the latest one: nothing sent since', a
       await expect.poll(async () => (await settings(page)).uploadDeletedAt, { timeout: 30_000, message: 'the second deletion recorded' }).not.toBe(first);
       const second = Number((await settings(page)).uploadDeletedAt);
       await expect(shareSwitch(page), 'the deletion turned sharing off').not.toBeChecked({ timeout: 15_000 });
-      await shareSwitch(page).click();
+      await turnOn(page);
       await expect(shareSwitch(page)).toBeChecked({ timeout: 15_000 });
       await expect(status).toContainText(`nothing sent since the deletion of ${dayClock(second)}`, { timeout: 15_000 });
       await expect(status, "the first deletion's moment").not.toContainText(dayClock(first));
@@ -483,7 +404,7 @@ test('after two deletions the upload says the latest one: nothing sent since', a
   }
 });
 
-test('a deletion Tars took at a start is said as such after a restart and once given up; one asked in the view never is', async () => {
+test('a deletion Tars took at a start is held as such after a restart and once given up; one asked in the window never is', async () => {
   test.skip(onWindows, POSIX);
   test.setTimeout(6 * 60_000);
   const office = await backOffice();
@@ -510,9 +431,6 @@ test('a deletion Tars took at a start is said as such after a restart and once g
         await deleteInView(page);
         await expect(deletionBox(page).getByRole('button', { name: 'Give up this deletion', exact: true }), 'owed').toBeVisible({ timeout: 30_000 });
         const state = await upload(page);
-        await expect(page.locator('[data-deletion-owed-why]'), 'a deletion asked in the view, said as taken at a start').toHaveCount(0);
-        // e, as the owner meets it here: main holds the withdrawal and says it could not write it.
-        await expect(page.locator('[data-upload-unsaved]').first()).toHaveText(String(state.unsaved));
         keep({ iMinus: { state } });
         expect(state, 'owed, asked by you').toMatchObject({ deletionOwed: true, deletionBy: 'you' });
         await stepShot(page, 'i0-owed-asked-in-view');
@@ -530,8 +448,6 @@ test('a deletion Tars took at a start is said as such after a restart and once g
 
     await test.step('i. after the restart the owed deletion is said as taken by Tars at its start', async () => {
       await expect(deletionBox(page).getByRole('button', { name: 'Give up this deletion', exact: true }), 'owed again').toBeVisible({ timeout: 30_000 });
-      await expect(page.locator('[data-deletion-owed-why]')).toHaveText(TAKEN_AT_START);
-      await expect(page.locator('[data-deletion-by-start]'), 'the upload line while it is owed').toHaveCount(0);
       const state = await upload(page);
       keep({ i: { state } });
       expect(state, 'owed, taken at the start').toMatchObject({ deletionOwed: true, deletionBy: 'start' });
@@ -541,12 +457,11 @@ test('a deletion Tars took at a start is said as such after a restart and once g
     await test.step('j. given up, the deletion taken at the start is said under the upload line', async () => {
       await deletionBox(page).getByRole('button', { name: 'Give up this deletion', exact: true }).click();
       await page.getByRole('dialog').filter({ hasText: 'Give up this deletion?' }).getByRole('button', { name: 'Give up the deletion', exact: true }).click({ timeout: 15_000 });
-      await expect(page.locator('[data-deletion-owed-why]'), 'owed no more').toHaveCount(0, { timeout: 15_000 });
-      // The upload line shows while sharing is on (one switch, 01/12): turned on, it says the deletion and who took it.
-      await shareSwitch(page).click();
+      await expect(deletionBox(page).getByRole('button', { name: 'Give up this deletion', exact: true }), 'owed no more').toHaveCount(0, { timeout: 15_000 });
+      // Turned on again, the line says the deletion.
+      await turnOn(page);
       await expect(shareSwitch(page)).toBeChecked({ timeout: 15_000 });
-      await expect(page.locator('[data-deletion-by-start]')).toHaveText(TAKEN_AT_START, { timeout: 15_000 });
-      await expect(page.locator('[data-upload-status]')).toContainText('nothing sent since the deletion');
+      await expect(shareValue(page)).toContainText('nothing sent since the deletion', { timeout: 15_000 });
       const state = await upload(page);
       keep({ j: { state } });
       expect(state).toMatchObject({ deletionOwed: false, deletionBy: 'start' });
@@ -563,10 +478,9 @@ test('a deletion Tars took at a start is said as such after a restart and once g
       await deleteInView(page);
       await expect.poll(async () => (await upload(page)).deletionBy, { timeout: 30_000, message: 'the deletion asked in the view' }).toBe('you');
       await expect(shareSwitch(page), 'the deletion turned sharing off').not.toBeChecked({ timeout: 15_000 });
-      await shareSwitch(page).click();
+      await turnOn(page);
       await expect(shareSwitch(page)).toBeChecked({ timeout: 15_000 });
-      await expect(page.locator('[data-upload-status]')).toContainText('nothing sent since the deletion', { timeout: 15_000 });
-      await expect(page.locator('[data-deletion-by-start]'), 'a deletion asked in the view, said as taken at a start').toHaveCount(0);
+      await expect(shareValue(page)).toContainText('nothing sent since the deletion', { timeout: 15_000 });
       keep({ jMinus: { sent, state: await upload(page) } });
       await stepShot(page, 'j2-asked-in-view');
     });
@@ -582,7 +496,7 @@ test('a deletion Tars took at a start is said as such after a restart and once g
   }
 });
 
-test('a revoke main holds but could not write is said beside the control that asked it until main writes it, and under the share switch', async () => {
+test('a revoke main holds but could not write is held until main writes it, the share switch following the consent, and the model servers say theirs', async () => {
   test.skip(onWindows, POSIX);
   test.setTimeout(10 * 60_000);
   const office = await backOffice();
@@ -613,8 +527,6 @@ test('a revoke main holds but could not write is said beside the control that as
       try {
         answer = await call<Answer>(page, 'traces', 'setSettings', { projects: [s.a] });
         state = await upload(page);
-        await expect(page.locator('[data-upload-unsaved]').first()).toHaveText(String(state.unsaved), { timeout: 15_000 });
-        await expect(page.locator('[data-upload-unsaved]'), 'said once, under the switch').toHaveCount(1);
         await expect(shareSwitch(page), "the switch, for 'owed' with no consent").not.toBeChecked();
         await stepShot(page, 'o1-owed');
       } finally {
@@ -625,12 +537,11 @@ test('a revoke main holds but could not write is said beside the control that as
       expect(state.unsavedKind).toBe('owed');
       expect(answer.unsaved, 'the answer and the upload state say the same words').toBe(state.unsaved);
       await written(page);
-      await expect(page.locator('[data-upload-unsaved]'), 'the line once main wrote it').toHaveCount(0, { timeout: 15_000 });
       await stepShot(page, 'e-written');
     });
 
-    await test.step('o revoke-comes-back. a consent whose file stays: the note is said, and the switch still says the consent', async () => {
-      await shareSwitch(page).click();
+    await test.step('o revoke-comes-back. a consent whose file stays: the switch still says the consent', async () => {
+      await turnOn(page);
       await expect(shareSwitch(page)).toBeChecked({ timeout: 15_000 });
       fs.chmodSync(consentFile, 0o400);
       fs.chmodSync(s.privateDir, 0o500);
@@ -638,7 +549,6 @@ test('a revoke main holds but could not write is said beside the control that as
       try {
         await call<Answer>(page, 'traces', 'removePair', { harness: 'pi', models: '*' });
         state = await upload(page);
-        await expect(page.locator('[data-upload-unsaved]').first()).toHaveText(String(state.unsaved), { timeout: 15_000 });
         await expect(shareSwitch(page), 'the consent the file still holds').toBeChecked();
         await stepShot(page, 'o2-revoke-comes-back');
       } finally {
@@ -649,7 +559,6 @@ test('a revoke main holds but could not write is said beside the control that as
       keep({ revokeComesBack: { state } });
       expect(state.unsavedKind).toBe('revoke-comes-back');
       await written(page);
-      await expect(page.locator('[data-upload-unsaved]')).toHaveCount(0, { timeout: 15_000 });
     });
 
     await test.step('f. an endpoint main refuses to remove for a reason of its own: its words in the notice, never the question again', async () => {
@@ -668,51 +577,26 @@ test('a revoke main holds but could not write is said beside the control that as
       await expect(gamma, 'still listed').toHaveCount(1);
     });
 
-    await test.step('n, o consent-held, g. a consent standing: each revoke says main\'s note beside its control, the consent line says it, a grant is refused under its row', async () => {
+    await test.step('n, o consent-held. a consent standing: a revoke held back, the switch off meanwhile, the model servers\' note beside their list', async () => {
       expect((await upload(page)).consentAt, 'a consent stands').toBeTruthy();
       const notes: Record<string, string> = {};
       fs.chmodSync(s.privateDir, 0o500);
       try {
-        // n1. A project's switch, in its Projects panel.
-        await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-        await page.getByRole('heading', { name: 'project-a', exact: true }).first()
-          .locator('xpath=ancestor::div[.//button][1]').getByRole('button', { name: 'open', exact: true }).click({ timeout: 30_000 });
-        const panel = page.locator('[data-project-traces]');
-        await panel.getByRole('switch', { name: 'Record traces for this project', exact: true }).click({ timeout: 30_000 });
-        // The click returns before main has answered it: wait for main's note, then read it.
+        // n1. A project opted out (its switch went with the Projects panel's traces, series 2: main's own call).
+        const answer = await call<Answer>(page, 'traces', 'setSettings', { projects: [s.b] });
         await expect.poll(async () => (await upload(page)).unsavedKind ?? null, { timeout: 15_000, message: 'a revoke under a standing consent' }).toBe('consent-held');
         let state = await upload(page);
-        await expect(page.locator('[data-project-traces-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });
-        await expect(panel.getByRole('switch', { name: 'Record traces for this project', exact: true }), 'the switch as main holds it').toHaveAttribute('aria-checked', 'false');
-        notes.project = await page.locator('[data-project-traces-unsaved]').innerText();
-        await stepShot(page, 'n1-project-switch');
+        notes.project = String(answer.unsaved ?? '');
+        expect(answer.unsaved, 'the answer and the upload state say the same words').toBe(state.unsaved);
 
-        // o. Under the share switch, main's note, once, and the switch off while the consent is held back.
+        // o. The switch off while main holds the consent back.
         await openUpload(page);
-        await expect(page.locator('[data-upload-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });
-        await expect(shareSwitch(page), 'the switch on, while main holds the consent back').not.toBeChecked();
-        await expect(page.locator('[data-upload-unsaved]'), 'said once, under the switch').toHaveCount(1);
+        await expect(shareSwitch(page), 'the switch on, while main holds the consent back').not.toBeChecked({ timeout: 15_000 });
         await stepShot(page, 'o3-consent-held');
         kinds.consentHeld = state.unsaved;
 
-        // n2. A pair removed.
-        await page.goto(`${DEV_URL}/traces?view=pairs`, { waitUntil: 'domcontentloaded' });
-        await page.locator('[data-trace-pair]').filter({ hasText: 'qwen-code' }).getByRole('button', { name: 'remove', exact: true }).click({ timeout: 30_000 });
-        state = await upload(page);
-        await expect(page.locator('[data-pairs-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });
-        notes.pair = await page.locator('[data-pairs-unsaved]').innerText();
-        await stepShot(page, 'n2-pair-removed');
-
-        // n3 and n5 in Settings: closed models left out, an endpoint removed. (Traces turned off for two endpoints, n4,
-        // and turned on for one, g, went with the endpoint's trace setting: the owner's ruling of 01/12.)
+        // n2 (a pair removed) and n3 (closed models left out) went with Who may be traced and the switch (series 2).
         await openEndpoints(page);
-        const closed = page.getByRole('switch', { name: 'Never record closed models', exact: true });
-        await expect(closed).toHaveAttribute('aria-checked', 'false', { timeout: 15_000 });
-        await closed.click();
-        state = await upload(page);
-        await expect(page.locator('[data-closed-models-unsaved]')).toHaveText(String(state.unsaved), { timeout: 15_000 });
-        await expect(closed, 'the switch as main holds it').toHaveAttribute('aria-checked', 'true');
-        notes.closed = await page.locator('[data-closed-models-unsaved]').innerText();
 
         // n5. An endpoint removed: its row is gone, main's note goes above the list.
         const delta = endpointRow(page, 'Delta');
@@ -729,12 +613,11 @@ test('a revoke main holds but could not write is said beside the control that as
 
       // Written on main's next try: every note goes, and the consent is given again.
       await written(page);
-      for (const note of ['[data-closed-models-unsaved]', '[data-endpoint-unsaved]', '[data-endpoint-remove-unsaved]']) {
+      for (const note of ['[data-endpoint-unsaved]', '[data-endpoint-remove-unsaved]']) {
         await expect(page.locator(note), `${note} once main wrote it`).toHaveCount(0, { timeout: 15_000 });
       }
       await stepShot(page, 'n4-settings-written');
       await openUpload(page);
-      await expect(page.locator('[data-upload-unsaved]'), 'the held note once main wrote it').toHaveCount(0, { timeout: 15_000 });
       await expect(shareSwitch(page), 'the consent given again').toBeChecked({ timeout: 15_000 });
       const after = await upload(page);
       await stepShot(page, 'o4-consent-given-again');
