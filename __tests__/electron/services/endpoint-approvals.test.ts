@@ -70,7 +70,7 @@ const writeFile = (e: Record<string, unknown> = {}) => {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   fs.writeFileSync(APP_SETTINGS_FILE, JSON.stringify({
     inferenceEndpoints: [{ id: EP, name: 'Local', baseUrl: A, models: ['open-coder-1'], approved: true, approvedBaseUrl: A, extraHeaders: {}, approvedExtraHeaders: {}, ...e }],
-    traces: { projects: [P1], pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com' },
+    traces: { record: true, projects: [P1], pairs: [{ harness: 'qwen-code', models: '*' }], excludeClosedModels: false, uploadUrl: 'https://backoffice.example.com' },
   }));
 };
 /** An agent's edit of the file as it stands: the endpoint changed by `e`. */

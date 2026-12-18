@@ -148,7 +148,7 @@ beforeEach(() => {
   fleet = new Map();
   settings = {
     inferenceEndpoints: [{ id: EP, name: 'Remote', baseUrl: 'http://127.0.0.1:9/v1', approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, models: ['open-model-1'] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: '*', models: '*' }], excludeClosedModels: true, uploadUrl: '' },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: '*', models: '*' }], excludeClosedModels: true, uploadUrl: '' },
   } as unknown as AppSettings;
   configureTraces({
     getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {},

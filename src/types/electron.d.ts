@@ -3448,10 +3448,12 @@ export interface ElectronAPI {
     settings: () => Promise<TraceSettingsView>;
     /** `uploadUrl`: the back-office address any user may point at their own server, '' for none. A new address
      *  clears the consent: the notice is shown again. */
-    /** A change that takes away from sharing (projects opted out, closed models left out) applies at once: ok, with
+    /** `record`: the owner's switch (1), record my agents' sessions on this computer (off until turned on). Sharing
+     *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
+     *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
      *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
      *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
-    setSettings: (s: { projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
     /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
      *  warning to show beside its switch. */
     pairs: () => Promise<TracePairsView>;
@@ -3490,9 +3492,8 @@ export interface ElectronAPI {
     abandonDeletion: () => Promise<{ ok: true; state: UploadState } | { ok: false; error: string }>;
     /** The window has shown UploadState.deletionCleared: it stops being reported. */
     ackDeletionCleared: () => Promise<{ ok: true }>;
-    /** Whether "Record traces" is offered for this harness, model and endpoint, and why not (the rule stays in main).
-     *  `offered` counts the agent's own switch as on; `projectOptedIn` says the project's apart, and `reason` says it
-     *  when it is the one missing. */
+    /** Whether a session of this harness and model on this endpoint is recorded, and why not (the rule stays in
+     *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
     offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
     stats: () => Promise<TraceStats>;
     list: (f: TraceFilter) => Promise<TraceList>;
@@ -3600,13 +3601,16 @@ export interface EndpointWait {
   giveUpAt: number;
 }
 
-/** Why "Record traces" is or is not offered: stable codes the window words itself. `no-endpoint`: the agent runs on
- *  its CLI's own account. `agent-off` never comes from offer (it counts the agent's switch as on). */
-export type TraceOfferCode = 'traced' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+/** Why a session is or is not recorded: stable codes the window words itself. `recording-off`: the owner's switch (1)
+ *  is off. `no-endpoint`: the agent runs on its CLI's own account. `project-off`, `agent-off` and `not-on-list` never
+ *  come since the two switches (18/12); kept for a window that still words them. */
+export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
 
 export interface TracePair { harness: string; models: string; note?: string }
 export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
 export interface TraceSettingsView {
+  /** The owner's switch (1): record my agents' sessions on this computer. */
+  record: boolean;
   projects: string[];
   capBytes: number;
   retentionDays: number;
