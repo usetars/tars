@@ -6,6 +6,7 @@ import * as path from 'path';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 import { DATA_DIR, PRIVATE_DIR, TRACES_UPLOAD_URL } from '../../../electron/constants';
 import { assertThrowaway } from '../../setup/throwaway-dirs';
+import { resolveShell } from '../../../electron/platform/shell';
 
 /**
  * The trace settings the window no longer shows, put back once (the owner's decision, series 2: all or nothing, no
@@ -29,6 +30,10 @@ import { assertThrowaway } from '../../setup/throwaway-dirs';
  * H6. The reader token's file can be neither removed nor emptied: it is marked done all the same, and the token opens
  *     the routes again after a restart.
  * H7. An install whose settings are the defaults already has anything written but the mark.
+ * Added before its code (the Audit's B1 on #966, which takes the Windows shell row out of Settings, General):
+ * H8. The shell a Windows user chose (`terminalShell`) is still set after the first start, so every terminal keeps a
+ *     shell nobody sees, and none starts once that shell is gone; or it goes while the settings are not written, or
+ *     the reset is marked done though they were not.
  */
 
 assertThrowaway({ DATA_DIR, PRIVATE_DIR });
@@ -87,7 +92,7 @@ const recordSession = (traceId: string) => {
   const startedAt = Date.now();
   runtime.traceStore().openTrace({ traceId, projectPath: P1, agentId: 'a1', agentName: 'A', harness: 'codex', endpointId: EP, endpointName: 'Local', endpointBaseUrl: BASE, model: 'open-coder-1', startedAt });
 };
-const MARK = () => runtime.TRACES_HIDDEN_RESET_FILE;
+const MARK = () => runtime.HIDDEN_SETTINGS_RESET_FILE;
 
 beforeEach(async () => {
   handlers.clear();
@@ -115,7 +120,7 @@ describe('the hidden trace settings, put back once', () => {
     const token = seedReaderToken();
     expect(runtime.isReaderToken(token)).toBe(true);
     recordSession('kept-1');
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     for (const [where, s] of [['memory', memory], ['disk', disk]] as const) {
       const t = runtime.traceSettingsOf(s);
       expect(t, where).toMatchObject({ excludeClosedModels: true, uploadUrl: TRACES_UPLOAD_URL, pairs: [], record: true, capBytes: 2 * 1024 ** 3, retentionDays: 9, projects: [P1] });
@@ -131,40 +136,40 @@ describe('the hidden trace settings, put back once', () => {
   it('H3. a consent given for the owner\'s own address goes with it; one given for Tars\'s address stays', () => {
     runtime.recordConsent(AT);
     memory = changed({ uploadConsentAt: AT });
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(runtime.uploadConsentAt(), 'a consent for another address').toBeUndefined();
     expect(runtime.traceSettingsOf(disk).uploadConsentAt).toBeUndefined();
 
     fs.rmSync(MARK(), { force: true });
     runtime.recordConsent(AT);
     memory = changed({ uploadConsentAt: AT, uploadUrl: TRACES_UPLOAD_URL, uploadAllowPlainHttp: false });
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(runtime.uploadConsentAt(), "a consent for Tars's address").toBe(AT);
   });
 
   it('H1. an emptied address is Tars\'s again, so the share switch can be turned on', () => {
     memory = changed({ uploadUrl: '', uploadAllowPlainHttp: false });
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(runtime.traceSettingsOf(memory).uploadUrl).toBe(TRACES_UPLOAD_URL);
     expect(call('traces:giveUploadConsent')).toMatchObject({ ok: true });
   });
 
   it('H4. once: a setting changed after it is kept at the next start', () => {
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(call('traces:setSettings', { excludeClosedModels: false })).toMatchObject({ ok: true });
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(runtime.traceSettingsOf(memory).excludeClosedModels).toBe(false);
   });
 
   it('H5. settings that cannot be written: nothing marked, nothing changed, and the next start puts them back', () => {
     const before = structuredClone(memory);
     refuseWrite = true;
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(fs.existsSync(MARK()), 'marked').toBe(false);
     expect(memory, 'in memory').toEqual(before);
     expect(disk, 'on disk').toEqual(before);
     refuseWrite = false;
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(runtime.traceSettingsOf(disk)).toMatchObject({ excludeClosedModels: true, uploadUrl: TRACES_UPLOAD_URL, pairs: [] });
     expect(fs.existsSync(MARK())).toBe(true);
   });
@@ -173,14 +178,32 @@ describe('the hidden trace settings, put back once', () => {
     const token = seedReaderToken();
     refusal.file = runtime.TRACES_READER_TOKEN_FILE;
     try {
-      runtime.resetHiddenTraceSettings();
+      runtime.resetHiddenSettings();
     } finally {
       refusal.file = null;
     }
     expect(runtime.isReaderToken(token), 'refused in this run').toBe(false);
     expect(fs.existsSync(MARK()), 'marked').toBe(false);
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(fs.existsSync(runtime.TRACES_READER_TOKEN_FILE) ? fs.readFileSync(runtime.TRACES_READER_TOKEN_FILE, 'utf8') : '').toBe('');
+    expect(fs.existsSync(MARK())).toBe(true);
+  });
+
+  it('H8. the Windows shell chosen in the row that went is cleared: a terminal gets the detected shell again', () => {
+    const gone = 'C:\\Program Files\\Git\\bin\\bash.exe';
+    const pwsh = 'C:\\Program Files\\PowerShell\\7\\pwsh.exe';
+    const machine = { env: { PATH: 'C:\\Program Files\\PowerShell\\7', SystemRoot: 'C:\\Windows' }, platform: 'win32' as const, fs: { isFile: (p: string) => p === pwsh, readFile: () => { throw new Error('none'); } } };
+    memory = { ...changed(), terminalShell: gone } as AppSettings;
+    disk = structuredClone(memory);
+    expect(resolveShell({ ...machine, setting: memory.terminalShell }), 'before: the shell that is gone').toBe(gone);
+    refuseWrite = true;
+    runtime.resetHiddenSettings();
+    expect(memory.terminalShell, 'kept while the settings are not written').toBe(gone);
+    expect(fs.existsSync(MARK())).toBe(false);
+    refuseWrite = false;
+    runtime.resetHiddenSettings();
+    for (const [where, s] of [['memory', memory], ['disk', disk]] as const) expect((s as AppSettings).terminalShell, where).toBeUndefined();
+    expect(resolveShell({ ...machine, setting: memory.terminalShell }), 'after: the detected one').toBe(pwsh);
     expect(fs.existsSync(MARK())).toBe(true);
   });
 
@@ -188,7 +211,7 @@ describe('the hidden trace settings, put back once', () => {
     memory = { traces: { record: false } } as unknown as AppSettings;
     disk = structuredClone(memory);
     const before = structuredClone(memory);
-    runtime.resetHiddenTraceSettings();
+    runtime.resetHiddenSettings();
     expect(disk).toEqual(before);
     expect(memory).toEqual(before);
     expect(fs.existsSync(MARK())).toBe(true);

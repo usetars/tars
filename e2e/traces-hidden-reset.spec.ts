@@ -15,7 +15,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    every hidden setting (closed models in, an address of the owner's own over plain http, a pair), make a reader
  *    token, which reads the sessions, and one session is recorded. Recording is on.
  * 2. The mark removed, the next start: closed models out, Tars's address, no plain http, no pair, the reader token
- *    refused (401) and gone; the session, recording, the cap and the retention as they were; the mark written.
+ *    refused (401) and gone; the Windows shell chosen in a row that went (terminalShell) cleared from the settings
+ *    file; the session, recording, the cap and the retention as they were; the mark written.
  * 3. Closed models let in again through the window's call, then a third start: still in (it ran once).
  * Written before the code; red on #964's e739d30dec, where step 2 finds every hidden setting as step 1 left it.
  * The artefact: values.json (each start's settings, the reader's answers, the sessions), the app's logs.
@@ -35,11 +36,11 @@ test('the hidden trace settings go back to their defaults once, at the first sta
   fs.writeFileSync(path.join(dir, 'agents.json'), '[]');
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', terminalShell: 'C:\\Program Files\\Git\\bin\\bash.exe',
     traces: { record: true, capBytes: 2 * 1024 ** 3, retentionDays: 9 },
   }, null, 2));
   // As an earlier build left it: the reset marked done, so the first start runs nothing.
-  const mark = path.join(privateDir, 'traces-hidden-settings-reset.json');
+  const mark = path.join(privateDir, 'hidden-settings-reset.json');
   fs.writeFileSync(mark, `${JSON.stringify({ at: '2026-12-18T00:00:00.000Z' })}\n`, { mode: 0o600 });
 
   const port = apiPort(31998);
@@ -91,6 +92,7 @@ test('the hidden trace settings go back to their defaults once, at the first sta
       readerToken: await api<{ exists: boolean }>('traces', 'readerToken'),
       sessions: (await api<{ sessions: Array<{ traceId: string }> }>('traces', 'list', {})).sessions.map(x => x.traceId),
       marked: fs.existsSync(mark),
+      terminalShell: JSON.parse(fs.readFileSync(path.join(dir, 'app-settings.json'), 'utf8')).terminalShell ?? null,
     };
     keep({ after });
     expect.soft(after.settings, 'the hidden settings').toMatchObject({ excludeClosedModels: true, uploadUrl: 'https://traces.tars.cloud', pairs: [] });
@@ -99,6 +101,7 @@ test('the hidden trace settings go back to their defaults once, at the first sta
     expect.soft(after.readerToken.exists, 'a reader token').toBe(false);
     expect.soft(after.settings, 'what stays').toMatchObject({ record: true, capBytes: 2 * 1024 ** 3, retentionDays: 9 });
     expect.soft(after.sessions, 'the sessions recorded').toEqual(['kept-1']);
+    expect.soft(after.terminalShell, 'the hidden Windows shell').toBeNull();
     expect(after.marked, 'the reset marked done').toBe(true);
 
     // 3. Changed again by the owner's call, kept at the next start.
