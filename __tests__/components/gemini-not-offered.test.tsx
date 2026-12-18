@@ -204,7 +204,9 @@ describe('what stays', () => {
   });
 
   it('9. every other provider and CLI, and Google\'s models on them', () => {
-    expect(offeredProviders().map(p => p.id)).toEqual(PROVIDER_REGISTRY.map(p => p.id).filter(id => id !== 'gemini'));
+    // custom-openai is retired like Gemini since chapter c2 (#961, the orchestrator's decision of 18/12): Custom
+    // (OpenAI-compatible) holds only your model servers, so no new agent is offered either; every other one is.
+    expect(offeredProviders().map(p => p.id)).toEqual(PROVIDER_REGISTRY.map(p => p.id).filter(id => id !== 'gemini' && id !== 'custom-openai'));
     const without = CLIS.map(c => c.id).filter(id => id !== 'gemini');
     for (const unread of [null, []]) expect(shownClis(unread, unread).map(c => c.id)).toEqual(without);
     expect(offeredProviders().find(p => p.id === 'antigravity')!.models.some(m => m.id.startsWith('gemini-'))).toBe(true);
