@@ -120,7 +120,7 @@ export default function NewChatModal({
   // the same project holds it is asked first (ReplaceOrchestratorDialog), and
   // the answer goes ahead with the save it interrupted.
   const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
-  // The inference endpoint an open harness runs on, and its Record traces switch; why a save would be refused.
+  // The model server an open harness runs on (its traces flag kept as loaded: no switch here); why a save would be refused.
   const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>({ endpointId: null, traces: false });
   const [endpointBlocked, setEndpointBlocked] = useState<string | null>(null);
   const { endpoints, harnesses } = useEndpoints();
