@@ -77,7 +77,7 @@ beforeEach(() => {
   held.reads = 0;
   held.resolve = undefined;
   settings = {
-    inferenceEndpoints: [ENDPOINT], traces: { projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
+    inferenceEndpoints: [ENDPOINT], traces: { record: true, projects: [project], pairs: [{ harness: 'qwen-code', models: '*' }] },
   } as unknown as AppSettings;
   startTracesRuntime({
     getSettings: () => settings, setSettings: (s) => { settings = s; }, writeSettings: () => {},

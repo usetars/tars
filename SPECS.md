@@ -302,15 +302,20 @@ New agent, Edit agent and main's refusal say why in one sentence (`modelsUnreadO
 its code, a redirect, no list, an empty one), never the endpoint's own words, which can hold its address. The last list
 read is kept, and its models can still be chosen.
 
-**Traces.** A session is traced only when all of these hold (`trace-gate.ts`):
-- the project's switch and the agent's are both on (both off by default);
+**Traces.** Two switches, both the owner's, both for the whole install (the owner's order of 18/12): (1) record my
+agents' sessions on this computer (`traces.record`, off by default), (2) share them with Tars (the share switch,
+below). A session is traced only when all of these hold (`trace-gate.ts`):
+- recording (1) is on. No project and no agent decides any more: their settings stay on disk, read by nothing. Settings
+  an earlier 2.1.0 build wrote read as recording off, whatever they opted in, and a consent to share given before the
+  two switches is taken back once, at the first start with them (`~/.tars-private/traces-two-switches-asked.json`):
+  its words covered the agents and projects opted in, less than every session recorded;
 - the endpoint is approved: the owner's approval of its address turns its traces on, and it has no trace setting of its
   own (the owner's ruling of 01/12). At the first start under this rule, an install sharing while an approved endpoint
   still held an older Tars's `allowTraces: false` has sharing turned off once, as the switch does, recorded in
   `~/.tars-private/traces-endpoint-no-asked.json`, so the owner turns it on again knowingly. An old "no" no longer
   stops the recording on this Mac: such an endpoint's sessions are recorded as any approved endpoint's, sharing on or
   off, and only the share switch decides what leaves;
-- the harness and model pair is on the owner's list (empty as Tars ships, or imported from a file);
+- the owner's list of harness and model pairs, in Advanced, is empty (as Tars ships: every pair) or holds this one;
 - with the default on, the model is not a closed one (Claude, GPT, o-series, Gemini, Grok, or a router's own choice
   such as `openrouter/auto`). The owner can turn it off, warned that the providers' terms may forbid training on their
   outputs.
@@ -659,7 +664,7 @@ window_min 60, max_concurrent 3, initial_sessions 0, and a weighted pick without
 
 A project runs only when every one of these holds, checked in this order:
 - it is one of Tars's projects;
-- it is opted into traces;
+- its sessions are recorded (recording is on);
 - it is a git work tree;
 - the owner chose its endpoint, an approved one, a model it serves, and one harness or more;
 - its repository is public, as gh says, unless the owner allowed it by name;

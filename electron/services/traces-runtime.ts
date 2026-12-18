@@ -21,7 +21,7 @@ import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, sta
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
-import { closedModel, defaultTracePairs, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
+import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
@@ -646,6 +646,35 @@ export function askEndpointNoAgain(): void {
   }
 }
 
+/**
+ * The record that a consent given before the two switches was taken back (the orchestrator's decision of 18/12, after
+ * the Audit's B1 on #956): `{ at, sharingTurnedOff }`, 0600 in the private folder, which no agent is handed. While it is
+ * there, the ask never runs again.
+ */
+export const TRACES_TWO_SWITCHES_ASKED_FILE = privatePath('traces-two-switches-asked.json');
+
+/**
+ * Once, at the first start with the two switches. A consent to share was given under the old words ("the agents and
+ * projects you opt in"), which covered less than "the sessions recorded on this computer": it is taken back, as the
+ * switch turns it off (withdrawUploadConsent: training's no owed, nothing deleted), and the owner gives it again under
+ * the new words. An install not sharing is untouched. The ask is recorded; a record that cannot be written leaves it
+ * to the next start, which costs a question, never a leak.
+ */
+export function askConsentAgainForTwoSwitches(): void {
+  if (!deps || fs.existsSync(TRACES_TWO_SWITCHES_ASKED_FILE)) return;
+  const turnOff = !!uploadConsentAt();
+  if (turnOff) {
+    console.error('[traces] sharing turned off, once: its consent was given before recording became one switch of its own, and the owner gives it again under the new words');
+    withdrawUploadConsent();
+  }
+  try {
+    fs.mkdirSync(path.dirname(TRACES_TWO_SWITCHES_ASKED_FILE), { recursive: true, mode: 0o700 });
+    writeSecretFileSync(TRACES_TWO_SWITCHES_ASKED_FILE, `${JSON.stringify({ at: new Date().toISOString(), sharingTurnedOff: turnOff })}\n`);
+  } catch (err) {
+    console.error(`[traces] the ask about the consent given before the two switches could not be recorded (${describeSecretFileError(err)}): it runs again at the next start`);
+  }
+}
+
 /** An agent being created, whose terminal is spawned before its record is in the fleet (agent:create). */
 const preRegistered = new Map<string, AgentStatus>();
 export function preRegisterAgent(agent: Partial<AgentStatus> & { id: string }): void {
@@ -673,17 +702,25 @@ const sessions = new Map<string, LiveSession>();
 const waits = new Map<string, Extract<HoldEvent, { since: number }>>();
 
 /**
- * The trace settings with their defaults: no project opted in, 5 GiB, 30 days, no pair (the owner names them), closed
- * models left out, the default upload address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no
- * consent: nothing leaves until the user shares.
+ * The trace settings with their defaults: recording off, 5 GiB, 30 days, closed models left out, the default upload
+ * address (TRACES_UPLOAD_URL) unless the user named one or emptied it, and no consent: nothing is recorded until the
+ * owner turns recording on, and nothing leaves until the owner shares.
+ *
+ * `record` never written (settings an earlier 2.1.0 build wrote) is off, whatever projects were opted in (the
+ * orchestrator's decision of 18/12, after the Audit's B1 on #956): turning it on for them would widen what is recorded
+ * without the owner's act, the old rule having asked a project, an agent and a pair besides. Nothing is recorded until
+ * the owner turns it on.
  */
 export function traceSettingsOf(settings: Partial<AppSettings> | undefined): TraceSettings {
   const t = settings?.traces;
+  const projects = Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [];
+  const pairs = Array.isArray(t?.pairs) ? t!.pairs : [];
   return {
-    projects: Array.isArray(t?.projects) ? t!.projects.filter(p => typeof p === 'string' && path.isAbsolute(p)) : [],
+    record: t?.record === true,
+    projects,
     capBytes: typeof t?.capBytes === 'number' && t.capBytes > 0 ? t.capBytes : 5 * GIB,
     retentionDays: typeof t?.retentionDays === 'number' && t.retentionDays > 0 ? t.retentionDays : 30,
-    pairs: Array.isArray(t?.pairs) ? t!.pairs : defaultTracePairs(),
+    pairs,
     excludeClosedModels: t?.excludeClosedModels !== false,
     // Never named: the default address (constants TRACES_UPLOAD_URL). Emptied by the user: none.
     uploadUrl: typeof t?.uploadUrl === 'string' ? t.uploadUrl : TRACES_UPLOAD_URL,
@@ -692,6 +729,22 @@ export function traceSettingsOf(settings: Partial<AppSettings> | undefined): Tra
     ...(typeof t?.uploadDeletedAt === 'number' ? { uploadDeletedAt: t.uploadDeletedAt } : {}),
     ...(t?.uploadDeletionOwed === true ? { uploadDeletionOwed: true } : {}),
     ...(t?.uploadDeletionBy === 'you' || t?.uploadDeletionBy === 'start' ? { uploadDeletionBy: t.uploadDeletionBy } : {}),
+  };
+}
+
+/**
+ * The trace gate's input for a session of this harness and model on this endpoint, as the settings stand: the owner's
+ * recording switch, the endpoint's approval of its address, the closed models, the list of pairs (empty: all). The one
+ * place it is built, for the
+ * terminal's start, each request, each upload and the window's question (traces:offer).
+ */
+export function gateInputOf(settings: AppSettings | undefined, q: { harness: string | undefined; model: string | undefined; endpointId: string | undefined }): TraceGateInput {
+  const t = traceSettingsOf(settings);
+  const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
+  return {
+    provider: q.harness, model: q.model,
+    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
+    recording: t.record, excludeClosedModels: t.excludeClosedModels, pairs: t.pairs,
   };
 }
 
@@ -809,20 +862,10 @@ export function traceUploader(): TraceUploader {
         persistSettings();
         deps.emit('traces:changed');
       },
-      // Opted in now, not only when the session was recorded: a project or an agent switched off since is not sent.
-      // The trace gate as it is now, so a revoke made since the session was recorded holds it back too.
-      // And each of its requests by the same rule, the model it asked for and the one that served it (BAC-877).
-      eligible: (q) => {
-        const settings = deps?.getSettings();
-        const t = traceSettingsOf(settings);
-        const endpoint = (settings?.inferenceEndpoints ?? []).find(e => e.id === q.endpointId);
-        return sessionRequestsTraced({
-          provider: q.harness, model: q.model,
-          endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-          projectOptedIn: t.projects.includes(q.projectPath), agentOptedIn: agentOf(q.agentId)?.traces === true, pairs: t.pairs,
-          excludeClosedModels: t.excludeClosedModels,
-        }, q.requests ?? []);
-      },
+      // The trace gate as it is now, not only when the session was recorded: recording turned off, or an approval
+      // taken back, since holds it back too. And each of its requests by the same rule, the model it asked for and
+      // the one that served it (BAC-877).
+      eligible: (q) => sessionRequestsTraced(gateInputOf(deps?.getSettings(), { harness: q.harness, model: q.model, endpointId: q.endpointId }), q.requests ?? []),
       scrubContext: (projectPath) => scrubContextFor(projectPath),
       prepareScrub: (projectPath) => preparePersonNames(projectPath),
       client: { name: 'tars', version: deps?.clientVersion ?? 'unknown', platform: process.platform },
@@ -951,6 +994,8 @@ export function startTracesRuntime(d: TracesDeps): void {
   reconcileConsent();
   // An endpoint's earlier "no", asked again once, before anything is sent (the owner's ruling of 01/12).
   askEndpointNoAgain();
+  // A consent given before the two switches, asked again once, before anything is sent (18/12).
+  askConsentAgainForTwoSwitches();
   uploadPass();
 }
 
@@ -1000,15 +1045,7 @@ function liveGate(live: LiveSession): TraceGateInput | undefined {
   const d = deps;
   const agent = agentOf(live.agentId);
   if (!d || !agent) return undefined;
-  const settings = d.getSettings();
-  const t = traceSettingsOf(settings);
-  const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === live.endpointId);
-  return {
-    provider: live.harness, model: live.model,
-    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
-    excludeClosedModels: t.excludeClosedModels,
-  };
+  return gateInputOf(d.getSettings(), { harness: live.harness, model: live.model, endpointId: live.endpointId });
 }
 
 /**
@@ -1156,13 +1193,7 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   ensureProxy();
   const settings = deps.getSettings();
   const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === agent.endpointId);
-  const t = traceSettingsOf(settings);
-  const decision = traceDecision({
-    provider: harness, model: agent.model,
-    endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-    projectOptedIn: t.projects.includes(agent.projectPath), agentOptedIn: agent.traces === true, pairs: t.pairs,
-    excludeClosedModels: t.excludeClosedModels,
-  });
+  const decision = traceDecision(gateInputOf(settings, { harness, model: agent.model, endpointId: agent.endpointId }));
   const token = `tep_${randomBytes(24).toString('hex')}`;
   const traceId = `tr_${Date.now().toString(36)}${randomBytes(8).toString('hex')}`;
   const live: LiveSession = {

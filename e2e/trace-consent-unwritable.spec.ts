@@ -256,7 +256,7 @@ test('a deletion whose bookkeeping cannot be written survives a quit: owed again
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: 'ep-000001', name: 'E', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', models: ['open-coder-1'] }],
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
   }, null, 2));
 
   const values: Record<string, unknown> = { uploadUrl };
@@ -417,7 +417,7 @@ test('a reader token revoked and an address emptied on a folder that cannot be w
   }
 });
 
-test('a project opted out on a folder that cannot be written: nothing of it is sent, before or after a restart', async () => {
+test('recording turned off on a folder that cannot be written: nothing recorded is sent, before or after a restart', async () => {
   test.skip(process.platform === 'win32', 'the private folder is made unwritable with POSIX permissions');
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-trace-optout-'));
@@ -453,7 +453,7 @@ test('a project opted out on a folder that cannot be written: nothing of it is s
   fs.writeFileSync(path.join(dataDir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false,
     inferenceEndpoints: [{ id: 'ep-000001', name: 'E', baseUrl: 'http://127.0.0.1:9/v1', allowTraces: true, approved: true, approvedBaseUrl: 'http://127.0.0.1:9/v1', models: ['open-coder-1'] }],
-    traces: { projects: [projectA, projectB], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
+    traces: { record: true, projects: [projectA, projectB], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }], uploadUrl },
   }, null, 2));
 
   const values: Record<string, unknown> = { uploadUrl };
@@ -483,11 +483,12 @@ test('a project opted out on a folder that cannot be written: nothing of it is s
     expect(await w.call<{ ok: boolean }>('giveUploadConsent')).toMatchObject({ ok: true });
     await record(app, 'a-1', projectA);
 
-    // Project A opted out on a private folder that may not be written, then a pass, then a quit before a write holds.
+    // Recording turned off (it was a project opted out until the two switches of 18/12: no project decides now) on a
+    // private folder that may not be written, then a pass, then a quit before a write holds.
     fs.chmodSync(privateDir, 0o500);
     const from = requests.length;
     try {
-      const optedOut = await w.call<{ ok: boolean; unsaved?: string; error?: string }>('setSettings', { projects: [projectB] });
+      const optedOut = await w.call<{ ok: boolean; unsaved?: string; error?: string }>('setSettings', { record: false });
       const passed = await pass(app);
       keep({ optedOut, passWhileUnsaved: passed, requestsWhileUnsaved: requests.slice(from) });
       await stepShot(w.page, '01-opted-out-unsaved');
