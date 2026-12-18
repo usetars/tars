@@ -75,7 +75,6 @@ function SettingsPageInner() {
     info,
     skills,
     loading,
-    saving,
     error,
     hasChanges,
     fetchSettings,
@@ -87,10 +86,15 @@ function SettingsPageInner() {
   } = useSettings();
 
   // No Save for a page (the page type of 18 December): a change to Claude Code's own settings (Git's co-author
-  // line) is written as soon as it is made, as every other setting already is.
+  // line) is written as soon as it is made, as every other setting already is. Once per change: a save that fails
+  // says so in the page's error line and is not tried again on its own.
+  const [savePending, setSavePending] = useState(false);
+  const updateAndSave = (updates: Parameters<typeof updateSettings>[0]) => { updateSettings(updates); setSavePending(true); };
   useEffect(() => {
-    if (hasChanges && !saving) void handleSave();
-  }, [hasChanges, saving, handleSave]);
+    if (!savePending || !hasChanges) return;
+    setSavePending(false);
+    void handleSave();
+  }, [savePending, hasChanges, handleSave]);
 
   const renderBlock = (block: SettingsSection) => {
     switch (block) {
@@ -99,7 +103,7 @@ function SettingsPageInner() {
       case 'terminal':
         return <TerminalSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
-        return <GitSection settings={settings} onUpdateSettings={updateSettings} />;
+        return <GitSection settings={settings} onUpdateSettings={updateAndSave} />;
       case 'notifications':
         return (
           <NotificationsSection
