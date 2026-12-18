@@ -49,9 +49,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     it behind Electron's own "Error invoking remote method 'agent:create': Error: ".
  * The answers are git's lines without the "fatal: " and without its progress, as gitRefusal (#399) gives them, in
  * the C locale. The artefact: values.json with each answer.
- * Series 2 (#974 and the owner's Q4 = A of 18 December; QA's port of 18/12): the window asks git for no worktree any
- * more, New agent having no worktree switch and New team no member's branch. 7 is read in main's answer to
- * agent:create alone, and 10, a dialog that had a refusal of git's to show, has none left to show: both window steps go.
+ * Series 2 (#974 and the owner's Q4 = A of 18 December; QA's port of 18/12): New agent has no worktree switch, so 10,
+ * a dialog that had a refusal of git's to show, has none left to show. New team still sends a saved team's branches
+ * (the Audit's B1 on #954), so 7 stays in the window, in #977's words: the member's name and two words on screen,
+ * « Builder not made », and main's reason, git's own, in its tooltip: « Builder could not be made: The worktree could
+ * not be made: ... Nothing was kept. » (no word of git in the team form, the owner's Q4 = A).
  */
 
 type Answer = { success: boolean; error?: string };
@@ -208,10 +210,25 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.createNotGit = await create({ projectPath: plain, name: 'n-plain', skills: [], worktree: { enabled: true, branchName: 'feat/y' } });
     values.createdByRefusals = (await list()).length - fleet;
     values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], worktree: { enabled: true, branchName: 'feat/new' } });
-    // 7 and 10 in the window: gone with series 2 (#974, the owner's of 18 December; QA's port of 18/12). New team
-    // sends no member's branch any more (no word of git, no Branch column) and New agent has no worktree switch, so
-    // neither can ask git for a worktree, and neither has a refusal of git's to show. What stays of 7 is main's own
-    // answer to agent:create above, the one way left to ask for an agent's worktree on creation.
+    // 7. New team lists the member it could not make: a saved team whose member is on a branch checked out in the
+    // project. Since #977, « Builder not made » on screen, git's reason in its tooltip.
+    await page.getByRole('button', { name: '+ Team', exact: true }).click();
+    const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
+    await modal.getByRole('button', { name: 'Start from', exact: true }).click();
+    await page.getByRole('option').filter({ hasText: 'Checked out' }).first().click();
+    await modal.getByRole('button', { name: 'Project', exact: true }).click();
+    await page.getByRole('option').filter({ hasText: 'projects/repo' }).first().click();
+    await modal.getByRole('button', { name: 'Deploy 1 agent', exact: true }).click();
+    // Since 2.0.7 (#584) the deploy asks Claude Code first, here the spec's own, signed out (signedOutClaude): deploy
+    // anyway, as a user who signs in later would, and the worktree git cannot make is what answers.
+    await modal.getByRole('button', { name: 'deploy anyway', exact: true }).click({ timeout: 30_000 });
+    const listed = modal.locator('[data-deploy-answer="error"] p').filter({ hasText: /^Builder not made$/ });
+    await expect(listed).toBeVisible({ timeout: 30_000 });
+    values.teamLine = await listed.innerText();
+    values.teamReason = await listed.getAttribute('title');
+    await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(modal).toHaveCount(0);
+    // 10 in the window: gone with series 2 (New agent has no worktree switch, so no refusal of git's to show).
     values.saved = saved().map((a) => ({ id: a.id, worktreePath: a.worktreePath ?? null, branchName: a.branchName ?? null }));
     recordValues(values);
 
@@ -240,6 +257,9 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     expect.soft(values.createCheckedOut, '7. checked out in the project').toEqual({ error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
     expect.soft(values.createNotGit, '7, 8. not a git repository').toEqual({ error: expect.stringMatching(/The worktree could not be made: not a git repository/) });
     for (const made of [values.createCheckedOut, values.createNotGit] as Made[]) expect.soft(made.error ?? '').not.toMatch(notGitsReason);
+    expect.soft(values.teamLine, '7. New team names the member it could not make, in two words').toBe('Builder not made');
+    expect.soft(values.teamReason ?? '', "7. git's reason in the tooltip, right after the member's name").toMatch(new RegExp(`^Builder could not be made: The worktree could not be made: ${CHECKED_OUT} .+ Nothing was kept\\.`));
+    expect.soft(values.teamReason ?? '').not.toMatch(notGitsReason);
     expect.soft(values.createdByRefusals, '7. a refused create made an agent').toBe(0);
     expect(values.createTaken, '7. a branch git takes').toMatchObject({ worktreePath: path.join(repo, '.worktrees', 'feat', 'new') });
     expect(fs.existsSync(path.join(repo, '.worktrees', 'feat', 'new', 'README.md'))).toBe(true);
