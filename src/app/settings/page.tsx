@@ -9,10 +9,16 @@ import {
   SettingsSidebar,
   SettingsBlock,
   InstallTerminalModal,
-  GeneralSection,
-  TerminalSection,
+  GeneralUpdates,
+  GeneralStartup,
+  GeneralAppearance,
+  GeneralPrivacy,
+  GeneralComputer,
+  GeneralAdvanced,
+  AdvancedFold,
   GitSection,
   NotificationsSection,
+  NotificationEvents,
   TelegramSection,
   SlackSection,
   DiscordSection,
@@ -31,7 +37,6 @@ import {
   HermesSection,
   HermesGatewaysSection,
   CLIPathsSection,
-  SystemSection,
   SETTINGS_PAGES,
   settingsTarget,
 } from '@/components/Settings';
@@ -118,9 +123,19 @@ function SettingsPageInner() {
   const renderBlock = (block: SettingsSection) => {
     switch (block) {
       case 'general':
-        return <GeneralSection info={info} appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+        return <GeneralUpdates appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'startup':
+        return <GeneralStartup appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'terminal':
-        return <TerminalSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+        return <GeneralAppearance appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'privacy':
+        return <GeneralPrivacy appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'system':
+        return <GeneralComputer />;
+      case 'general-advanced':
+        return <GeneralAdvanced info={info} appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'notification-events':
+        return <NotificationEvents appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
         return <GitSection settings={settings} onUpdateSettings={updateAndSave} />;
       case 'notifications':
@@ -231,14 +246,6 @@ function SettingsPageInner() {
             onUpdateLocalSettings={updateLocalAppSettings}
           />
         );
-      case 'system':
-        return (
-          <SystemSection
-            info={info}
-            appSettings={appSettings}
-            onSaveAppSettings={handleSaveAppSettings}
-          />
-        );
       default:
         return null;
     }
@@ -292,7 +299,10 @@ function SettingsPageInner() {
         >
           <SettingsTargetContext.Provider value={target}>
           <div className="flex flex-col gap-5 pb-4">
-            {blocks.map(block => (
+            {blocks.map(block => block.id === 'general-advanced' ? (
+              // General's rare settings, closed until asked for (frame 5.03): a fold, not a titled card.
+              <AdvancedFold key={block.id} id={block.id}>{renderBlock(block.id)}</AdvancedFold>
+            ) : (
               <SettingsBlock
                 key={block.id}
                 id={block.id}

@@ -1,4 +1,5 @@
 import { rendererPlatform } from '@/lib/display-path';
+import { errorReportsOffered } from '@/lib/error-reports';
 import type { SettingsGroup } from '@/components/Settings/constants';
 
 /**
@@ -18,5 +19,7 @@ export function offeredSettingsGroups(groups: SettingsGroup[], platform: string 
 
 /** Whether a link may open this Settings section in this window. */
 export function settingsSectionOffered(id: string, platform: string = rendererPlatform()): boolean {
+  // General's Privacy block holds the crash reports alone, which a Windows build does not offer (lib/error-reports.ts).
+  if (id === 'privacy') return errorReportsOffered(platform);
   return id !== 'claude-accounts' || claudeAccountsOffered(platform);
 }
