@@ -33,6 +33,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
  *    detection found and the version that binary gave (AIProvidersSection). Case 6 reads that list: no claude found
  *    reads not installed, never ready, with no version; a claude found reads ready with its version. Cases 1 to 5
  *    and 7 still hold settings:getInfo itself.
+ *    Since the owner's series 2 of 18 December (#961), AI providers is a list whose providers open their own page;
+ *    Claude Code's page (CliDetail) says where its program is, Program location: case 6 reads that row. No claude
+ *    found reads "not found", never a path nor "ready"; a claude found reads its path.
  *
  * The process boundary is simulated, not the handler: `child_process` is
  * replaced by a model of an OS lookup: a bare `claude` is searched for on the
@@ -148,7 +151,8 @@ type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
-import CliPanels, { type CliVersions } from '../../../src/components/Settings/CliPanels';
+import CliDetail from '../../../src/components/Settings/CliPanels';
+import { CLIS } from '../../../src/lib/clis';
 import type { ClaudeInfo } from '../../../src/components/Settings/types';
 
 function deps(): IpcHandlerDependencies {
@@ -181,16 +185,16 @@ async function getInfo(): Promise<ClaudeInfo> {
   return (await handler({})) as ClaudeInfo;
 }
 
-/** The Providers list as AIProvidersSection hands it what the detection found for claude: its path and version. */
+/** Claude Code's page in AI providers as AIProvidersSection hands it what the detection found: its path and version. */
 function page(claude: { path: string | null; version: string | null }): string {
-  const versions: CliVersions = { claude: { ...claude, loading: false } };
-  return renderToStaticMarkup(<CliPanels versions={versions} claudeRows={null} />);
+  const cli = CLIS.find(c => c.id === 'claude')!;
+  return renderToStaticMarkup(<CliDetail cli={cli} version={{ ...claude, loading: false }} onChoosePath={() => {}} />);
 }
 
-/** The Claude Code entry of the list, its own <li>. */
+/** The page's Program location row. */
 function claudeRow(html: string): string {
-  const row = html.split('<li').find(item => item.includes('>Claude Code<'));
-  expect(row, 'the list has no Claude Code entry').toBeDefined();
+  const row = html.split('<div data-settings-row').find(item => item.includes('>Program location<'));
+  expect(row, 'the page has no Program location row').toBeDefined();
   return row!;
 }
 
@@ -252,19 +256,18 @@ describe('settings:getInfo', () => {
   });
 });
 
-describe('Settings > AI providers, the Providers list, from what the detection found', () => {
-  it('6. reads not installed, and not ready, with no claude on the machine', () => {
-    const row = claudeRow(page({ path: null, version: null }));
-    expect(row).toContain('>not installed<');
-    expect(row).not.toContain('>ready<');
-    // No version line for a claude that is not there.
-    expect(row).not.toContain('data-cli-version');
+describe('Settings > AI providers, Claude Code\'s page, from what the detection found', () => {
+  it('6. reads not found, never a path nor ready, with no claude on the machine', () => {
+    const html = page({ path: null, version: null });
+    const row = claudeRow(html);
+    expect(row).toContain('>not found<');
+    expect(row).not.toContain('data-cli-path');
+    expect(html).not.toContain('>ready<');
   });
 
-  it('6. reads ready, with the version, when claude is there', () => {
+  it('6. reads where claude is, when it is there', () => {
     const row = claudeRow(page({ path: '/usr/local/bin/claude', version: '2.1.302' }));
-    expect(row).toContain('>ready<');
-    // The version alone in its own element (data-cli-version, whatever value the server render gives the flag).
-    expect(row).toMatch(/<span data-cli-version="[^"]*">2\.1\.302<\/span>/);
+    expect(row).toMatch(/<span data-cli-path="[^"]*"[^>]*>\/usr\/local\/bin\/claude<\/span>/);
+    expect(row).not.toContain('>not found<');
   });
 });

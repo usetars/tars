@@ -8,8 +8,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /**
  * The keep awake row of Settings, General, Preferences (2.0.5, on #511's setting and its keepAwake:state). Frames:
  * `Keep awake (2.0.5) · Settings, General, Preferences` and `· states`. Since the settings redesign of 18 December
- * (chapter c5, #955) the row is in General's Startup block, its choices While agents work, Always and Never, and its
- * line says "sleeps as usual · no agent working", "sleeps as usual" and "the system would not stay awake".
+ * (chapter c5, #955) the row is in General's Startup block, its choices While agents work, Always and Never. Since the
+ * owner's series 2 (#966: nothing under a label), the row says nothing of what main does but a refusal by the system,
+ * "· refused by the system" beside its label: the other steps prove main's state through keepAwake.state() alone.
  *
  * In the shell as it was and in the new interface: the row offers while working, always and never, while working
  * chosen when nothing was saved; always, picked, is saved in app-settings.json, main keeps the computer awake at once
@@ -49,8 +50,8 @@ for (const newInterface of [false, true]) {
       // Nothing saved: while working is chosen, and with no agent working the computer sleeps as usual.
       await expect(group).toBeVisible({ timeout: 60_000 });
       await expect(radio('While agents work')).toHaveAttribute('aria-checked', 'true');
-      await expect(line).toHaveText('sleeps as usual · no agent working');
-      seen.default = { line: await line.innerText(), state: await state() };
+      await expect(line).toHaveCount(0);
+      seen.default = { state: await state() };
       await stepShot(page, `${tag}-01-while-working`);
 
       // Always: saved, and main keeps it awake at once.
@@ -58,8 +59,8 @@ for (const newInterface of [false, true]) {
       await expect.poll(saved).toBe('always');
       await expect.poll(async () => (await state()).active).toBe(true);
       await expect(radio('Always')).toHaveAttribute('aria-checked', 'true');
-      await expect(line).toHaveText('awake while Tars is open', { timeout: 15_000 });
-      seen.always = { line: await line.innerText(), state: await state(), saved: saved() };
+      await expect(line).toHaveCount(0);
+      seen.always = { state: await state(), saved: saved() };
       await stepShot(page, `${tag}-02-always`);
 
       // Two agents running, while working: awake, and the row counts them.
@@ -74,16 +75,16 @@ for (const newInterface of [false, true]) {
       await radio('While agents work').click();
       await expect.poll(saved).toBe('while-working');
       await expect.poll(async () => (await state()).active).toBe(true);
-      await expect(line).toHaveText('awake now · 2 agents working', { timeout: 15_000 });
-      seen.working = { line: await line.innerText(), state: await state() };
+      await expect(line).toHaveCount(0);
+      seen.working = { state: await state() };
       await stepShot(page, `${tag}-02b-working`);
 
       // Never: saved, and main lets it sleep.
       await radio('Never').click();
       await expect.poll(saved).toBe('never');
       await expect.poll(async () => (await state()).active).toBe(false);
-      await expect(line).toHaveText('sleeps as usual', { timeout: 15_000 });
-      seen.never = { line: await line.innerText(), state: await state(), saved: saved() };
+      await expect(line).toHaveCount(0);
+      seen.never = { state: await state(), saved: saved() };
       await stepShot(page, `${tag}-03-never`);
 
       // Refused by the system: always is kept, and the row says the computer may sleep.
@@ -92,7 +93,8 @@ for (const newInterface of [false, true]) {
       });
       await radio('Always').click();
       await expect.poll(async () => (await state()).refused).toBe(true);
-      await expect(line).toHaveText('the system would not stay awake', { timeout: 15_000 });
+      // Read again every five seconds by the block (GeneralStartup).
+      await expect(line).toHaveText('· refused by the system', { timeout: 15_000 });
       seen.refused = { line: await line.innerText(), state: await state(), saved: saved() };
       await stepShot(page, `${tag}-04-refused`);
       recordValues(seen);

@@ -107,8 +107,6 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     const row = settings.locator('[data-settings-row]', { hasText: 'New interface' });
     const toggle = row.getByRole('switch', { name: 'New interface' });
     await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
-    // In General's Advanced fold since chapter c5 (#955), closed until opened.
-    await settings.locator('#settings-block-general-advanced').getByRole('button', { name: 'Advanced', exact: true }).click();
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
     // Recorded, never awaited: since #955's 93e594f05d the row has no line under its label.
     seen.switchHint = (await row.locator('[data-settings-hint]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
@@ -148,9 +146,6 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // Off, from the card: the shell before comes back, and the file says so.
     await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More' }).click();
     await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Settings' }).click();
-    // The card opens on General again, its Advanced fold closed (chapter c5, #955).
-    await page.getByRole('dialog', { name: 'Settings' }).locator('#settings-block-general-advanced')
-      .getByRole('button', { name: 'Advanced', exact: true }).click();
     await page.getByRole('dialog', { name: 'Settings' })
       .locator('[data-settings-row]', { hasText: 'New interface' })
       .getByRole('switch', { name: 'New interface' })
@@ -168,15 +163,14 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // the preview is offered to everyone, off by default (Settings · Preferences).
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
-    // Since the settings redesign of 18 December (chapter c5, #955): the first row of General's Advanced fold, closed
-    // until opened, where it was the last row of Preferences.
+    // Since the owner's series 2 of 18 December (#966): the last row of General's Appearance block, where it was the
+    // last row of Preferences.
     const rowsOff = page.locator('[data-settings-row]');
     await expect(rowsOff.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
-    const advancedOff = page.locator('#settings-block-general-advanced');
-    await advancedOff.getByRole('button', { name: 'Advanced', exact: true }).click();
+    const appearanceOff = page.locator('#settings-block-terminal');
     const rowOff = rowsOff.filter({ hasText: 'New interface' });
     await expect(rowOff).toHaveCount(1);
-    await expect(advancedOff.locator('[data-settings-row]').first()).toContainText('New interface');
+    await expect(appearanceOff.locator('[data-settings-row]').last()).toContainText('New interface');
     await expect(rowOff.getByRole('switch', { name: 'New interface' })).toHaveAttribute('aria-checked', 'false');
     seen.rowWhenOff = await rowOff.count();
     seen.switchWhenOff = await rowOff.getByRole('switch', { name: 'New interface' }).getAttribute('aria-checked');

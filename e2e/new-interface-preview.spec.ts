@@ -17,8 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. the row is not there for someone who never turned the preview on, as
  *    until 2.0.0;
  * 2. it is there but on, or reads on while today's interface is shown;
- * 3. it is not the last row of Preferences, as the frame draws it (since chapter c5, #955: the first row of
- *    General's Advanced fold, frame 5.03 of design/settings-1812/c5-general.pen);
+ * 3. it is not the last row of Preferences, as the frame draws it (since the owner's series 2 of 18 December, #966:
+ *    the last row of General's Appearance block, no Advanced fold any more);
  * 4. today's interface is not the one shown before the switch is touched;
  * 5. turned on, the new shell does not come at once, the row does not read
  *    on, or the choice is not saved.
@@ -53,15 +53,14 @@ test('an install that never chose it: Settings, Preferences offers New interface
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
 
-    // 1 to 4: the row, off, under today's interface. Since the settings redesign of 18 December (chapter c5, #955)
-    // it is the first row of General's Advanced fold, closed until opened, where it was the last row of Preferences.
+    // 1 to 4: the row, off, under today's interface. Since the owner's series 2 of 18 December (#966) it is the last
+    // row of General's Appearance block, in sight with the page; it was the last row of Preferences.
     const rows = page.locator('[data-settings-row]');
     await expect(rows.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 90_000 });
-    const advanced = page.locator('#settings-block-general-advanced');
-    await advanced.getByRole('button', { name: 'Advanced', exact: true }).click();
+    const appearance = page.locator('#settings-block-terminal');
     const row = rows.filter({ hasText: 'New interface' });
     await expect(row).toHaveCount(1);
-    await expect(advanced.locator('[data-settings-row]').first()).toContainText('New interface');
+    await expect(appearance.locator('[data-settings-row]').last()).toContainText('New interface');
     const toggle = row.getByRole('switch', { name: 'New interface' });
     await expect(toggle).toHaveAttribute('aria-checked', 'false');
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toHaveCount(0);
@@ -77,9 +76,6 @@ test('an install that never chose it: Settings, Preferences offers New interface
     await toggle.click();
     await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole('link', { name: 'Tars, all projects', exact: true })).toBeVisible();
-    // The new shell may draw the page again, its Advanced fold closed (chapter c5, #955): open it if it is.
-    const fold = page.locator('#settings-block-general-advanced').getByRole('button', { name: 'Advanced', exact: true });
-    if (await fold.getAttribute('aria-expanded') === 'false') await fold.click();
     await expect(page.locator('[data-settings-row]', { hasText: 'New interface' }).getByRole('switch', { name: 'New interface' }))
       .toHaveAttribute('aria-checked', 'true');
     await expect.poll(saved, { timeout: 15_000 }).toBe(true);
