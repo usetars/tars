@@ -160,12 +160,14 @@ describe('update_agent', () => {
     expect(said).toContain(ANSWER.text);
   });
 
-  it('names every provider of the registry by its id, as create_agent does, but Gemini CLI, offered to no new agent', async () => {
+  it('names every provider of the registry by its id, as create_agent does, but those offered to no new agent', async () => {
     const server = await load();
     const description = server.shapes.get('update_agent')!.provider?.description ?? '';
     const { getAllProviders } = await import('../../electron/providers');
+    // Gemini CLI, and the old Custom (OpenAI-compatible) since 18/12 (custom-openai-not-offered.test.ts): a move to
+    // either is refused, so neither is named.
     for (const p of getAllProviders()) {
-      if (p.id === 'gemini') expect(description).not.toContain(p.id);
+      if (p.id === 'gemini' || p.id === 'custom-openai') expect(description).not.toMatch(new RegExp(`\\b${p.id}\\b`));
       else expect(description).toContain(p.id);
     }
   });

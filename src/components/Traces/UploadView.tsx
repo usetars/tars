@@ -6,11 +6,10 @@ import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { Box, Row, Unread } from '@/components/Resources/bits';
 import { Toggle } from '@/components/Settings/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
-import { MASKING_TOO_OLD, REFUSED_NOTE, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
+import { MASKING_TOO_OLD, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
 import { flat } from '@/lib/stop-line';
 import { StateLine } from './bits';
 import { tracesApi, useUnsavedNote } from './hooks';
-import { shareOnLine } from '@/lib/share-traces-line';
 
 /**
  * A failure thrown on the way to main, said on its line in main's own words (reasonOf), and logged whole for whoever
@@ -27,7 +26,6 @@ function said(what: string, e: unknown): string {
  * line after it, and under an owed deletion's line in the delete card.
  */
 /** The switch's words, the owner's of 17/12, word for word. */
-const SHARE_OFF = 'Off. Nothing about your sessions leaves this computer.';
 
 const TAKEN_AT_START = 'Taken by Tars when it started: it found your consent still in its settings but not in the file that confirms it, and took that for a withdrawal it could not finish saving, so for a deletion, to be safe.';
 
@@ -40,7 +38,7 @@ function nothingSentSince(s: UploadState, deletedAt?: number): deletedAt is numb
 }
 
 /** The upload's state in words: queued, sent, failed with the back-office's reason, offline, after a deletion. */
-function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'running' | 'waiting' | 'error' | 'idle' } {
+export function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'running' | 'waiting' | 'error' | 'idle' } {
   const next = s.nextTryAt ? ` · next try ${clockOf(s.nextTryAt)}` : '';
   // Said plainly, not as an error: the back-office's own choice. Main looks again in 6 hours.
   if (s.notice === 'registration_closed') return { word: 'this back-office does not take new installs · looked at again in 6 hours', tone: 'idle' };
@@ -65,10 +63,9 @@ function stateWord(s: UploadState, deletedAt?: number): { word: string; tone: 'r
 }
 
 /**
- * Traces · upload: one switch, Share traces (the owner's decision of 01/12), on with giveUploadConsent and off with
- * stopSharing, read from the consent the uploader acts on (uploadState.consentAt); training follows it in main. Under
- * it, the back-office's address, which sharing needs, and deleting everything this Tars sent. Frames: `Shell · Traces
- * card · off`, `Shell · Traces card · on`, and their light copies.
+ * Settings, Session recording, Advanced, « Sharing » (frame c3 3.05): the upload's state, the sessions the back-office
+ * refused, where shared recordings go, and deleting everything this Tars sent. The switch itself, « Share recordings »,
+ * is the Recording block's (SessionRecordingSection), turned on after its confirmation; training follows it in main.
  */
 export function UploadView() {
   const [settings, setSettings] = useState<TraceSettingsView | null>(null);
@@ -85,10 +82,6 @@ export function UploadView() {
   const isHttp = /^http:\/\//i.test(url.trim());
   const [error, setError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  /** The switch while main answers, main's refusal of it, and the training note its answer carried. */
-  const [switchBusy, setSwitchBusy] = useState(false);
-  const [switchError, setSwitchError] = useState<string | null>(null);
-  const [answerTrainingNote, setAnswerTrainingNote] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   /** The deletion under way: main stops the running upload pass first, then asks the back-office to delete. */
   const [inProgress, setInProgress] = useState(false);
@@ -152,32 +145,6 @@ export function UploadView() {
     // A change that takes from sharing applies at once and may answer ok with `unsaved` (the Audit's I-5 on PR 599).
     setAnswerUnsaved(r.unsaved ?? null);
     void read();
-  };
-
-  /** The switch: on gives the consent (training with it, in main), off takes it back at once. */
-  const toggleShare = async () => {
-    const api = tracesApi();
-    if (!api) return;
-    const wasOn = !!state?.consentAt;
-    setSwitchBusy(true);
-    setSwitchError(null);
-    try {
-      if (wasOn) {
-        const r = await api.stopSharing();
-        setState(r.state);
-        setAnswerTrainingNote(null);
-      } else {
-        const r = await api.giveUploadConsent();
-        if (r.ok) setAnswerTrainingNote(r.trainingNote ?? null); else setSwitchError(r.error);
-      }
-    } catch (e) {
-      // Main can throw before the consent is saved (a full disk): said under the switch, never an unhandled rejection
-      // (the Audit's L1 on #599). Nothing is sent without a saved consent.
-      setSwitchError(said(wasOn ? 'stopping the sharing' : 'turning sharing on', e));
-    } finally {
-      setSwitchBusy(false);
-      void read();
-    }
   };
 
   const deleteAll = async () => {
@@ -248,15 +215,7 @@ export function UploadView() {
   /** Main's note while a change it holds is not written yet (its answer's, or the upload state's). */
   const unsavedWord = state?.unsaved ?? answerUnsaved;
   /** Training's own note: the switch is on, but its yes, or its no, could not be saved (main's words). */
-  const trainingNote = state?.trainingNote ?? answerTrainingNote;
-  /** The switch can be turned on only where main would take it: an address, and no deletion owed. */
-  const canTurnOn = !!address && !owed;
-  // The switch says all it does, in the owner's words of 17/12, word for word; training follows it in main, and the
-  // terms say that shared traces also train models (his decision of 17/12: one switch).
-  const line = on ? shareOnLine(address)
-    : !address ? 'Off. Set the back-office address first.'
-      : owed ? 'Off until the back-office confirms the deletion, or you give it up.'
-        : SHARE_OFF;
+  const trainingNote = state?.trainingNote;
   const status = state && address && (on || state.sentSessions > 0 || state.deletionOwed) ? stateWord(state, settings?.uploadDeletedAt) : null;
   /** An owed deletion's line, and whether its buttons show: never while the back-office is still deleting. */
   const deletion = state ? deletionLine(state, now) : null;
@@ -274,16 +233,8 @@ export function UploadView() {
     <div className="flex flex-col gap-2.5 flex-1 min-h-0 overflow-y-auto">
       <div className="grid grid-cols-2 gap-2.5 items-start">
         <div className="flex flex-col gap-2.5 min-w-0">
-          <Box name="Share traces" caption="SHARE TRACES">
+          <Box name="Sharing" caption="SHARING">
             <Row className="space-y-1.5 py-2.5" data-share>
-              <div className="flex items-center gap-4">
-                <div className="min-w-0 flex-1">
-                  <p className="text-[12.5px] text-foreground">Share traces</p>
-                  <p data-share-words className="mt-0.5 text-[11.5px] leading-tight text-text-secondary">{line}</p>
-                </div>
-                <Toggle label="Share traces" enabled={on} disabled={!settings || !state || switchBusy || (!on && !canTurnOn)} onChange={() => { void toggleShare(); }} />
-              </div>
-              {switchError && <div data-share-error><StateLine wrap word={switchError} tone="error" /></div>}
               {trainingNote && <div data-training-note><StateLine wrap word={trainingNote} tone="waiting" /></div>}
               {unsaved}
               {status && <div data-upload-status><StateLine word={status.word} tone={status.tone} /></div>}
@@ -302,13 +253,14 @@ export function UploadView() {
                       </div>
                     );
                   })}
-                  <p className="text-[11px] leading-snug text-muted-foreground">{REFUSED_NOTE}</p>
                 </div>
               )}
             </Row>
             <Row className="flex items-center gap-4 py-2.5">
-              <p className="flex-1 min-w-0 text-[12.5px] text-foreground">Back-office address</p>
-              <Input aria-label="Back-office address" mono width="control" value={url} error={!!saveError}
+              <div className="flex-1 min-w-0">
+                <p className="text-[12.5px] text-foreground">Where shared recordings go</p>
+              </div>
+              <Input aria-label="Where shared recordings go" mono width="control" value={url} error={!!saveError}
                 disabled={!settings} placeholder={settings ? 'https://traces.example.com' : 'reading the settings'}
                 onChange={e => { edited.current = true; setUrl(e.target.value); setSaveError(null); }}
                 onBlur={() => { void saveUrl(); }}
@@ -344,17 +296,13 @@ export function UploadView() {
               <div className="px-4 pb-3 space-y-2" data-deletion-cleared>
                 {/* Said when Tars no longer holds the install a deletion waited on: the back-office never confirmed it. */}
                 <StateLine word="Tars forgot this install; the back-office never confirmed the deletion it waited for" tone="waiting" />
-                <p className="text-[11.5px] leading-relaxed text-text-secondary">What this install sent may still be on the back-office: ask whoever runs it to delete it.</p>
                 {ackError && <StateLine word={`not acknowledged: ${ackError}. OK tries again.`} tone="error" />}
                 <Button size="sm" onClick={() => { void ackCleared(); }}>OK</Button>
               </div>
             </Box>
           )}
-          <Box name="Delete everything this Tars sent" caption="DELETE EVERYTHING THIS TARS SENT">
+          <Box name="Delete everything sent" caption="DELETE EVERYTHING SENT">
             <div className="px-4 pb-3 space-y-2.5">
-              <p className="text-[11.5px] leading-relaxed text-text-secondary">
-                The back-office deletes every session this install sent, and sharing turns off. Traces on this computer stay.
-              </p>
               {inProgress && <StateLine word="stopping the upload under way, then asking the back-office to delete" tone="waiting" />}
               {deleted && !inProgress && !(deleted.running && deletion) && <StateLine word={deleted.word} tone={deleted.tone} />}
               {deletion && !inProgress && <div data-deletion-line><StateLine wrap word={deletion.word} tone={deletion.tone} /></div>}
@@ -366,7 +314,7 @@ export function UploadView() {
               {giveUpError && <StateLine word={`not given up: ${giveUpError}`} tone="error" />}
               {giveUpUnfinished && <StateLine word={`given up, though Tars could not finish: ${giveUpUnfinished}`} tone="waiting" />}
               <div className="flex items-center gap-2">
-                {(!deletion || deletion.again) && !deleted?.running && <Button size="sm" variant="danger" disabled={!address || inProgress} onClick={() => setDeleting(true)}>{inProgress ? 'deleting' : owed ? 'Delete again' : 'Delete everything this Tars sent'}</Button>}
+                {(!deletion || deletion.again) && !deleted?.running && <Button size="sm" variant="danger" disabled={!address || inProgress} onClick={() => setDeleting(true)}>{inProgress ? 'deleting' : owed ? 'Delete again' : 'Delete everything sent'}</Button>}
                 {(owed || deleted?.running) && !inProgress && <Button size="sm" variant="ghost" onClick={() => { setGiveUpError(null); setGiveUpUnfinished(null); setGivingUp(true); }}>Give up this deletion</Button>}
               </div>
             </div>

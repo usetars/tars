@@ -144,7 +144,7 @@ test('claude code runs on an inference endpoint through Tars, and its session is
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: CLAUDE },
     inferenceEndpoints: [{ id: EP, name: 'Local model', baseUrl: endpoint.baseUrl, models: [MODEL], approved: true, approvedBaseUrl: endpoint.baseUrl, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
     // No upload address of the user's: the default one, and no consent, so nothing leaves (5).
-    traces: { projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'claude', models: '*' }] },
+    traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'claude', models: '*' }] },
   }, null, 2));
 
   const port = apiPort(31961);

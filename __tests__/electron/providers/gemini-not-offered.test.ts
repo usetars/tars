@@ -31,7 +31,8 @@ describe('gemini takes no new agent', () => {
   });
 
   it('4. no other provider is refused, nor no provider', () => {
-    for (const p of getAllProviders()) if (p.id !== 'gemini') expect(notOfferedRefusal(p.id), p.id).toBeNull();
+    // custom-openai is retired too (custom-openai-not-offered.test.ts), for its own reason.
+    for (const p of getAllProviders()) if (p.id !== 'gemini' && p.id !== 'custom-openai') expect(notOfferedRefusal(p.id), p.id).toBeNull();
     expect(notOfferedRefusal(undefined)).toBeNull();
     expect(notOfferedRefusal(null)).toBeNull();
     expect(notOfferedRefusal('local')).toBeNull();
@@ -43,6 +44,6 @@ describe('gemini takes no new agent', () => {
   });
 
   it('6. the ids on offer are the registry\'s but gemini', () => {
-    expect(offeredProviderIds()).toEqual(getAllProviders().map(p => p.id).filter(id => id !== 'gemini'));
+    expect(offeredProviderIds()).toEqual(getAllProviders().map(p => p.id).filter(id => id !== 'gemini' && id !== 'custom-openai'));
   });
 });

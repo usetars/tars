@@ -7,7 +7,7 @@ import {
   transportOf, type EndpointView, type ToolCallSupport,
 } from '../services/inference-endpoints';
 import {
-  endpointWaits, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
+  endpointWaits, gateInputOf, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
   withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
@@ -167,6 +167,11 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<TraceSettings>;
     const current = traceSettingsOf(deps.getAppSettings());
     const next: TraceSettings = { ...current };
+    // The owner's switch (1): record my agents' sessions on this computer.
+    if (p.record !== undefined) {
+      if (typeof p.record !== 'boolean') return { ok: false, error: 'Recording is on or off.' };
+      next.record = p.record;
+    }
     if (p.projects !== undefined) {
       if (!Array.isArray(p.projects) || !p.projects.every(x => typeof x === 'string')) return { ok: false, error: 'Projects are named by their paths.' };
       next.projects = [...new Set(p.projects)];
@@ -213,13 +218,16 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     // `persisted` false: neither the consent's file nor the settings hold the withdrawal, so a restart before a write
     // holds would share again with the old address (the Audit's L1 at c447c1ceb). Said, not hidden.
     const withdrawn = dropsConsent ? withdrawUploadConsent() : undefined;
-    // What the patch takes away from sharing (projects opted out, pairs removed, closed models left out) applies
-    // first, then is written (holdRevoke); what it grants, or anything else it changes, is written first.
+    // What the patch takes away from recording and sharing (recording turned off, projects opted out, pairs removed,
+    // closed models left out) applies first, then is written (holdRevoke); what it grants, or anything else it
+    // changes, is written first.
     const base = traceSettingsOf(deps.getAppSettings());
     const narrowed: TraceSettings = {
       ...base,
+      record: base.record && next.record,
       projects: base.projects.filter(x => next.projects.includes(x)),
-      pairs: base.pairs.filter(x => next.pairs.some(y => samePair(x, y))),
+      // An empty list lets every pair through: emptying it widens (written first), filling an empty one narrows.
+      pairs: next.pairs.length === 0 ? base.pairs : base.pairs.length === 0 ? next.pairs : base.pairs.filter(x => next.pairs.some(y => samePair(x, y))),
       excludeClosedModels: base.excludeClosedModels || next.excludeClosedModels,
     };
     const revoked = JSON.stringify(narrowed) !== JSON.stringify(base);
@@ -242,8 +250,18 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     const t = traceSettingsOf(deps.getAppSettings());
     return { pairs: t.pairs, excludeClosedModels: t.excludeClosedModels, closedModelsWarning: CLOSED_MODELS_WARNING };
   };
+  // The list narrows what is recorded and sent, and an empty one lets every pair through (the two switches, 18/12):
+  // a change that only narrows it (a first pair on an empty list, a pair removed from several) applies first, then is
+  // written (holdRevoke); one that widens it (a pair added to others, the last one removed) is written first.
   const setPairs = (pairs: TraceSettings['pairs']) => {
-    const unsaved = apply({ ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs } });
+    const before = traceSettingsOf(deps.getAppSettings()).pairs;
+    const narrows = pairs.length > 0 && (before.length === 0 || pairs.every(p => before.some(b => samePair(b, p))));
+    const settings = { ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs } };
+    if (narrows) {
+      const held = holdRevoke(settings);
+      return { ok: true as const, ...pairsView(), ...(held ? { unsaved: held } : {}) };
+    }
+    const unsaved = apply(settings);
     if (unsaved) return { ok: false as const, error: unsaved };
     return { ok: true as const, ...pairsView() };
   };
@@ -264,9 +282,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   ipcMain.handle('traces:removePair', (_e, raw: unknown) => {
     const pair = pairOf(raw);
     if (!pair) return { ok: false, error: 'A pair is a harness and a model glob.' };
-    // A revoke of sharing: it applies first, then is written (holdRevoke).
-    const held = holdRevoke({ ...deps.getAppSettings(), traces: { ...traceSettingsOf(deps.getAppSettings()), pairs: traceSettingsOf(deps.getAppSettings()).pairs.filter(p => !same(p, pair)) } });
-    return { ok: true as const, ...pairsView(), ...(held ? { unsaved: held } : {}) };
+    // A revoke while other pairs stay (it applies first, then is written); the last one removed widens to every pair,
+    // written first (setPairs).
+    return setPairs(traceSettingsOf(deps.getAppSettings()).pairs.filter(p => !same(p, pair)));
   });
   // A list of pairs from a JSON file the owner picks (an array of { harness, models, note? }), added to the list.
   ipcMain.handle('traces:importPairs', async () => {
@@ -347,25 +365,16 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ok: true, state: uploadState() };
   });
 
-  // Whether "Record traces" can be offered for this harness, model, endpoint and project, and why not: the window
-  // asks rather than copy the rule (trace-gate.ts). The agent's own switch is what is offered, so it counts as on;
-  // the project's is said apart.
+  // Whether a session of this harness and model on this endpoint is recorded, and why not: the window asks rather
+  // than copy the rule (trace-gate.ts). No project and no agent decides it since the two switches (18/12):
+  // `projectOptedIn` says true for a window that still reads it.
   ipcMain.handle('traces:offer', (_e, raw: unknown) => {
     const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-    const settings = deps.getAppSettings();
-    const t = traceSettingsOf(settings);
-    const endpoint = (settings.inferenceEndpoints ?? []).find(e => e.id === o.endpointId);
-    const projectOptedIn = typeof o.projectPath === 'string' && t.projects.includes(o.projectPath);
-    const d = traceDecision({
-      provider: typeof o.provider === 'string' ? o.provider : undefined, model: typeof o.model === 'string' ? o.model : undefined,
-      endpoint: endpoint ? { approved: endpoint.approved === true && endpoint.approvedBaseUrl === endpoint.baseUrl } : undefined,
-      projectOptedIn: true, agentOptedIn: true, pairs: t.pairs, excludeClosedModels: t.excludeClosedModels,
-    });
-    const projectMissing = d.traced && !projectOptedIn;
-    return {
-      offered: d.traced, code: projectMissing ? 'project-off' as const : d.code,
-      reason: projectMissing ? 'the project is not opted in' : d.reason, projectOptedIn,
-    };
+    const d = traceDecision(gateInputOf(deps.getAppSettings(), {
+      harness: typeof o.provider === 'string' ? o.provider : undefined, model: typeof o.model === 'string' ? o.model : undefined,
+      endpointId: typeof o.endpointId === 'string' ? o.endpointId : undefined,
+    }));
+    return { offered: d.traced, code: d.code, reason: d.reason, projectOptedIn: true };
   });
 
   ipcMain.handle('traces:stats', () => {
