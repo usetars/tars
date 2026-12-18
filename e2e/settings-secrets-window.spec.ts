@@ -209,16 +209,18 @@ for (const newInterface of [false, true]) {
       await expect(rowOf(page, 'Bot token').locator('input')).toHaveValue('');
       keep({ slack: { secretsAfter: Object.keys(s.secrets()) } });
 
-      // Slack, Discord, X and SocialData, Memory backends: each set, held nowhere.
+      // Slack, Discord, X and SocialData, Memory backends: each set, held nowhere. Memory since chapter c7 (#960): its
+      // gbrain Token and Honcho Key, each "a token is saved" or "a key is saved", and to which source alone it goes.
       const readsSet: Record<string, string[]> = {};
+      const IS_SET = /a (key|token|secret) is set/;
       for (const [group, child, rows] of [
-        ['Integrations', 'Slack', ['App token']],
-        ['Integrations', 'Discord', ['Bot token']],
-        ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret']],
-        ['Workspace', 'Memory Backends', ['Auth token', 'API key']],
+        ['Integrations', 'Slack', [['App token', IS_SET]]],
+        ['Integrations', 'Discord', [['Bot token', IS_SET]]],
+        ['Integrations', 'X (Twitter)', ['SocialData key', 'Consumer key', 'Consumer secret', 'Access token', 'Access token secret'].map(l => [l, IS_SET] as const)],
+        ['Workspace', 'Memory Backends', [['Token', 'a token is saved · sent only to gbrain'], ['Key', 'a key is saved · sent only to Honcho']]],
       ] as const) {
         await section(page, group, child);
-        for (const label of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(/a (key|token|secret) is set/, { timeout: 30_000 });
+        for (const [label, said] of rows) await expect(rowOf(page, label), `${child}, ${label}`).toContainText(said, { timeout: 30_000 });
         readsSet[child] = await rowsOf(page).locator('[data-settings-label]').allTextContents();
         expect(await held(page, needles), `${child} holds no secret`).toEqual([]);
         await stepShot(page, `05-${child.replace(/\W+/g, '-').toLowerCase()}`);
