@@ -109,7 +109,8 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     const added = await view();
     const sentRoute = await checkedWith('X-Route');
     keep({ warning, added, addedRow: await row.innerText(), sentRoute });
-    expect.soft(warning, 'the field says never to put a credential there').toMatch(/Never put a key, a token or a password here/);
+    // Chapter c2's one short line (#961): every agent can read them, so never a key.
+    expect.soft(warning, 'the field says never to put a credential there').toMatch(/Every agent can read them: never a key here\./);
     expect.soft(added, 'the header saved, approved').toMatchObject({ approved: true, extraHeaders: { 'X-Route': 'blue-pool' } });
     expect.soft(sentRoute, 'the next request carries it').toContain('blue-pool');
 
@@ -230,7 +231,7 @@ test('an endpoint\'s extra headers: added by the owner and sent, a credential\'s
     await row.getByRole('button', { name: ENDPOINT, exact: true }).click();
     await expect(form).toBeVisible();
     const moved = await leadPosts({ baseUrl: 'http://127.0.0.1:9/v1' });
-    await expect(row).toContainText('new base URL waiting for your approval', { timeout: 15_000 });
+    await expect(row).toContainText('new address waiting for your approval', { timeout: 15_000 });
     const sentBeforeSave = lines(endpointLog).length;
     await form.getByLabel('Hold, in seconds').fill('20');
     await form.getByRole('button', { name: 'Save', exact: true }).click();

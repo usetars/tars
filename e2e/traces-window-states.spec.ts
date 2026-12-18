@@ -189,7 +189,7 @@ async function openUpload(page: Page) {
 async function openEndpoints(page: Page) {
   // The model servers by their link (e2e/settings-pages.mjs): a block of AI providers on the shell, inside its Custom row from chapter c2 on, which only the link opens.
   await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
-  await expect(page.getByRole('button', { name: 'add an endpoint', exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole('button', { name: 'Add a model server', exact: true })).toBeVisible({ timeout: 30_000 });
 }
 /** The one share switch (the owner's decision of 01/12): checked while the consent the uploader acts on stands (uploadState.consentAt). */
 const shareSwitch = (page: Page) => page.getByRole('switch', { name: 'Share traces', exact: true });

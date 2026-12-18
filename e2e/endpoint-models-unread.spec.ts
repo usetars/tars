@@ -107,7 +107,7 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
      * still holds for an instant what its last opening showed (the agent before, its endpoint and its line with it).
      */
     const lineOf = async (dialog: Locator, endpoint: string) => {
-      await expect(dialog.getByRole('button', { name: 'Endpoint', exact: true })).toHaveText(endpoint, { timeout: 30_000 });
+      await expect(dialog.getByRole('button', { name: 'Model server', exact: true })).toHaveText(endpoint, { timeout: 30_000 });
       const line = dialog.locator('[data-runs-on="endpoint"] > p');
       await expect(line).toBeVisible({ timeout: 30_000 });
       return (await line.innerText()).trim();
@@ -128,7 +128,7 @@ test('an endpoint whose models are not known says why, in Edit agent, in New age
     await page.getByRole('button', { name: '+ Agent', exact: true }).click();
     const fresh = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
     await fresh.getByRole('button').filter({ hasText: 'Codex' }).first().click({ timeout: 30_000 });
-    await fresh.getByRole('radio', { name: 'an endpoint', exact: true }).or(fresh.getByRole('button', { name: 'an endpoint', exact: true })).first().click();
+    await fresh.getByRole('radio', { name: 'a model server', exact: true }).or(fresh.getByRole('button', { name: 'a model server', exact: true })).first().click();
     const inNew = await lineOf(fresh, CASES[0].name);
     await stepShot(page, 'new-host-404');
     const refusedCreate = await api('agent', 'create', { projectPath: project, skills: [], name: 'Nina', provider: 'codex', model: 'old-model', endpointId: CASES[0].id })

@@ -150,7 +150,7 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     const openEndpoints = async () => {
       // The model servers by their link (e2e/settings-pages.mjs): a block of AI providers on the shell, inside its Custom row from chapter c2 on, which only the link opens.
       await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
-      await expect(page.getByRole('button', { name: 'add an endpoint', exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByRole('button', { name: 'Add a model server', exact: true })).toBeVisible({ timeout: 30_000 });
     };
     const form = page.locator('[data-endpoint-form]');
     const row = (name: string) => page.locator(`[data-endpoint="${name}"]`);
@@ -164,15 +164,15 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     await stepShot(page, '1-closed-models-on');
 
     // 1, 3. An endpoint on loopback, plain http with no switch, its key typed once.
-    await page.getByRole('button', { name: 'add an endpoint', exact: true }).click();
+    await page.getByRole('button', { name: 'Add a model server', exact: true }).click();
     await form.getByLabel('Endpoint name').fill(ENDPOINT);
-    await form.getByLabel('Base URL').fill(standin.baseUrl);
+    await form.getByLabel('Address').fill(standin.baseUrl);
     await form.getByLabel('Key').fill(key);
     // No traces switch: the owner's approval, which this save gives, turns the endpoint's traces on (01/12).
     await expect.soft(form.getByRole('switch', { name: 'Allows traces', exact: true }), 'an endpoint trace switch').toHaveCount(0);
     const plainOnLoopback = await form.getByRole('switch', { name: 'Allow plain http to this address', exact: true }).getAttribute('aria-checked');
     await stepShot(page, '2-adding-on-loopback');
-    await form.getByRole('button', { name: 'Add the endpoint', exact: true }).click();
+    await form.getByRole('button', { name: 'Add the model server', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 60_000 });
     await expect(row(ENDPOINT)).toContainText('a key is set · never shown', { timeout: 15_000 });
     await expect(row(ENDPOINT)).toContainText('1 model');
@@ -196,17 +196,17 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     await form.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     // 3. Plain http to a public address: refused without the owner's switch, taken with it.
-    await page.getByRole('button', { name: 'add an endpoint', exact: true }).click();
+    await page.getByRole('button', { name: 'Add a model server', exact: true }).click();
     await form.getByLabel('Endpoint name').fill('Public plain');
-    await form.getByLabel('Base URL').fill('http://203.0.113.10/v1');
-    await form.getByRole('button', { name: 'Add the endpoint', exact: true }).click();
+    await form.getByLabel('Address').fill('http://203.0.113.10/v1');
+    await form.getByRole('button', { name: 'Add the model server', exact: true }).click();
     await expect(form.getByText(/A public address takes https/)).toBeVisible({ timeout: 15_000 });
     const refusedWithout = (await views()).some(v => v.name === 'Public plain');
     await form.getByRole('switch', { name: 'Allow plain http to this address', exact: true }).click();
     await expect(form.getByText('allowed by you: unencrypted', { exact: true })).toBeVisible();
     await stepShot(page, '4-public-plain-allowed');
     // The window then reads its models and checks it: an address that answers nothing, 15 s each at most.
-    await form.getByRole('button', { name: 'Add the endpoint', exact: true }).click();
+    await form.getByRole('button', { name: 'Add the model server', exact: true }).click();
     await expect(form).toHaveCount(0, { timeout: 90_000 });
     const publicPlain = (await views()).find(v => v.name === 'Public plain');
     keep({ refusedWithout, publicPlain, publicRow: await row('Public plain').innerText() });
@@ -490,13 +490,14 @@ test('the traces window: an endpoint added with its key never shown back, plain 
     // 4. Lead moves the endpoint's address: the key goes, the owner approves the new one in the window, sets a key again.
     const repointed = await lead('endpoint_update', { id: added.id, base_url: moved.baseUrl });
     await openEndpoints();
-    await expect(row(ENDPOINT)).toContainText('new base URL waiting for your approval', { timeout: 15_000 });
+    await expect(row(ENDPOINT)).toContainText('new address waiting for your approval', { timeout: 15_000 });
     const waitingRow = await row(ENDPOINT).innerText();
     await stepShot(page, '7-moved-address');
     keep({ repointed, waitingRow, waitingView: (await views()).find(v => v.id === added.id) });
     expect.soft(waitingRow, 'the key line').toContain('key to set again: it went with the old address');
     // What main does while the address waits: it takes no request (endpointTarget refuses it), the window says so.
-    expect.soft(waitingRow, 'the notice').toContain('No agent can use this endpoint until you approve the new one, or put back the approved one. Its key went with the old address: set it again before you approve.');
+    // Chapter c2's one short line (#961): no agent uses it until approved, and its key is to set again first.
+    expect.soft(waitingRow, 'the notice').toContain('No agent can use it until you approve it. Set its key again first.');
     expect.soft(waitingRow, 'both addresses').toEqual(expect.stringMatching(new RegExp(`approved\\s+${standin.baseUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}[\\s\\S]*new\\s+${moved.baseUrl.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}`)));
     await expect(row(ENDPOINT).getByRole('button', { name: 'set the key', exact: true })).toBeVisible();
     await row(ENDPOINT).getByRole('button', { name: 'approve the new URL', exact: true }).click();

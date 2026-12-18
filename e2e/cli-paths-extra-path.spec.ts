@@ -7,8 +7,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
- * Settings > AI providers > Program location > Additional PATH keeps each folder the user types,
- * through Save and a reload.
+ * Settings > AI providers > Program location > More folders to look in keeps each folder the user types,
+ * through its save (as the field is left, since chapter c2) and a reload.
  *
  * The row is one PATH string. It was split and joined on `:`, which is inside
  * every Windows drive: `C:\tools` was saved as `C` and `\tools`, and read back
@@ -24,10 +24,11 @@ const EXPECTED = onWindows ? ['C:\\tools', 'D:\\a b (x)'] : ['/opt/tools', '/usr
 async function openCliPaths(page: import('@playwright/test').Page) {
   await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
   await page.waitForTimeout(1500);
-  // The Program location block of the AI providers page (e2e/settings-pages.mjs), its own Save in it.
+  // The Program location block of the AI providers page (e2e/settings-pages.mjs). Since chapter c2 (#961) it has
+  // no Save: a path is saved as its field is left.
   const block = await openSettingsBlock(page, 'cli');
   await page.waitForTimeout(1200);
-  return { field: block.getByPlaceholder('/path/to/directory'), save: block.getByRole('button', { name: 'Save', exact: true }) };
+  return { field: block.getByPlaceholder('/path/to/directory') };
 }
 
 test('the extra PATH list keeps a drive path through save and reload', async () => {
@@ -43,9 +44,9 @@ test('the extra PATH list keeps a drive path through save and reload', async () 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.waitForLoadState('domcontentloaded');
 
-    const { field, save } = await openCliPaths(page);
+    const { field } = await openCliPaths(page);
     await field.fill(TYPED);
-    await save.click();
+    await field.blur();
     await page.waitForTimeout(1500);
     await stepShot(page, 'saved');
 

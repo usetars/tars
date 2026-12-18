@@ -299,7 +299,7 @@ test('the real codex works on its own address and key: tasks, a resume, a stop, 
     const dialog = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Edit agent', exact: true }) });
     const runsOn = dialog.locator('[data-runs-on="endpoint"]');
     // Once the form holds the endpoints it asked main for: its line says another thing before that.
-    await expect(runsOn.getByRole('button', { name: 'Endpoint', exact: true })).toHaveText('endpoint-c', { timeout: 30_000 });
+    await expect(runsOn.getByRole('button', { name: 'Model server', exact: true })).toHaveText('endpoint-c', { timeout: 30_000 });
     const inEdit = (await runsOn.innerText()).replace(/\s+/g, ' ');
     await stepShot(page, 'edit-agent-without-models');
     keep({ withoutModels: { refresh: models.c, moved, shown, inEdit } });
