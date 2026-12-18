@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { Button, Dropdown, MetaChip, PanelCaption, PasswordInput, StatusSquare } from '@/components/ui';
 import type { CliKeyState } from '@/types/electron';
 import type { CliDef } from '@/lib/clis';
-import { useShownClis } from '@/hooks/useShownClis';
+import { CLI_KEYS_CHANGED, useShownClis } from '@/hooks/useShownClis';
 import { tildePath } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
 import type { CLIPaths } from './types';
@@ -117,6 +117,7 @@ function KeyRow({ cli, state, onChanged }: { cli: CliDef; state: CliKeyState | n
     try {
       const result = await window.electronAPI?.cliKeys?.set(cli.keyId, patch);
       if (!result?.success) { setError(`Not saved: ${result?.error || 'Tars could not save it.'}`); return; }
+      window.dispatchEvent(new Event(CLI_KEYS_CHANGED));
       setDraft('');
       setReplacing(false);
       setConfirming(false);
