@@ -75,6 +75,16 @@ function SettingsPageInner() {
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
+  // The block a link or a search result named, scrolled to once its page has drawn: on another page after the page's
+  // 150 ms entrance, and on the page already open too, where nothing remounts (the Audit's I1 on #955).
+  useEffect(() => {
+    if (!scrollTo) return;
+    const go = setTimeout(() => {
+      document.getElementById(`settings-block-${scrollTo}`)?.scrollIntoView({ block: 'start' });
+      setScrollTo(null);
+    }, 200);
+    return () => clearTimeout(go);
+  }, [scrollTo, activePage]);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);

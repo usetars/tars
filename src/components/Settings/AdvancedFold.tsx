@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { InBlock } from './SettingsCard';
 
@@ -9,6 +9,8 @@ import { InBlock } from './SettingsCard';
  */
 export const AdvancedFold = ({ id, defaultOpen = false, children }: { id: string; defaultOpen?: boolean; children: ReactNode }) => {
   const [open, setOpen] = useState(defaultOpen);
+  // Named by a link or a search result while the page is already open: it opens then too, not only when mounted.
+  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section id={`settings-block-${id}`} data-settings-block={id} className="scroll-mt-4 border-t border-border">

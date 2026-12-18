@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
+import { RELEASE_TAG_URL } from './constants';
 
 interface UpdateInfo {
   currentVersion: string;
@@ -92,7 +93,8 @@ export function UpdateRow() {
 
   const version = appVersion || info?.currentVersion || '...';
   const latest = info?.latestVersion ?? '';
-  const releaseUrl = info?.releaseUrl;
+  // electron-updater's event names no release page (update-checker.ts): its tag's page, v<version>, is the same one.
+  const releaseUrl = info?.releaseUrl || (latest ? `${RELEASE_TAG_URL}${latest}` : '');
 
   let line: { text: string; tone: string } | null = null;
   let control: ReactNode = null;
@@ -111,7 +113,7 @@ export function UpdateRow() {
           {releaseUrl && (
             <Button size="sm" onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>
           )}
-          <Button size="sm" variant="primary" onClick={download}>Update to {latest}</Button>
+          <Button size="sm" variant="primary" onClick={download}>{fallback ? 'Open the download page' : `Update to ${latest}`}</Button>
         </div>
       );
       break;

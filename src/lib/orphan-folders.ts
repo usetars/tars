@@ -23,7 +23,7 @@ export function sizeLabel(bytes: number): string {
 }
 
 /** The disk in whole GB, as its row reads. */
-const diskSize = (bytes: number) => `${Math.round(bytes / GB)} GB`;
+export const diskSize = (bytes: number) => `${Math.round(bytes / GB)} GB`;
 
 /** A project by its folder's name: its path holds the home. A Windows path's too (pathName reads `\`). */
 const projectName = (project: string) => pathName(project) || project;

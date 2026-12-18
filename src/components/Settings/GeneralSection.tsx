@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Copy, Info } from 'lucide-react';
+import { Copy } from 'lucide-react';
 import { Button, Dropdown, SegmentedControl } from '@/components/ui';
 import { Toggle } from './Toggle';
 import { SettingsRow } from './SettingsRow';
@@ -10,7 +10,7 @@ import type { ClaudeInfo, AppSettings } from './types';
 import type { DiskSpace } from '@/types/electron';
 import { PRIVACY_POLICY_URL } from './constants';
 import { lastReportLine } from '@/lib/error-report-line';
-import { diskLine } from '@/lib/orphan-folders';
+import { diskLine, diskSize } from '@/lib/orphan-folders';
 
 /*
  * Settings › General, the page Settings opens on (frames 5.02 and 5.03 of design/settings-1812/c5-general.pen): what
@@ -128,13 +128,8 @@ export const GeneralAppearance = ({ appSettings, onSaveAppSettings }: BlockProps
   </>
 );
 
-/** What the crash reports send, said in the (i) beside the switch rather than under it. */
-const CRASH_REPORTS_TIP =
-  "Sends Tars's errors with where they happened in its code, the version, the system and a random install id. " +
-  'File paths keep their names, with your home folder shown as ~. Never your code, prompts, chats or keys.';
-
 /**
- * Privacy: the crash reports, off unless turned on, including in a settings file older than the key (main sends
+ * Privacy: the error reports, off unless turned on, including in a settings file older than the key (main sends
  * nothing while it reads anything but true). Not on a Windows build: settingsSectionOffered drops the block there.
  */
 export const GeneralPrivacy = ({ appSettings, onSaveAppSettings }: BlockProps) => {
@@ -150,24 +145,24 @@ export const GeneralPrivacy = ({ appSettings, onSaveAppSettings }: BlockProps) =
 
   return (
     <SettingsRow
-      label={
-        <span className="inline-flex items-center gap-1.5">
-          Send crash reports
-          <span title={CRASH_REPORTS_TIP} aria-label={CRASH_REPORTS_TIP} className="inline-flex text-text-muted">
-            <Info className="w-3.5 h-3.5" />
-          </span>
-        </span>
-      }
+      label="Send error reports"
+      wrap
       description={
-        <span className="font-mono text-[10.5px] text-text-muted">
-          {lastReport ?? 'none sent yet'}
-          {' · '}
-          <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy policy</a>
-        </span>
+        // A consent: everything that leaves is said here, in sight before the switch is turned on, never in a
+        // tooltip (the Audit's B1 on #955). The same list as the privacy policy's "Error reports, to Sentry".
+        <>
+          <span className="block">{"Sends Sentry the errors Tars meets, where they happened in Tars's code, the version, the system and a random install id, and your agents' tool errors, as a code. An error Tars caught goes without its message."}</span>
+          <span className="block">File paths keep their names, with your home folder shown as ~. Never your code, prompts, chats or keys.</span>
+          <span className="block mt-0.5 font-mono text-[10.5px] text-text-muted">
+            {lastReport ?? 'none sent yet'}
+            {' · '}
+            <a href={PRIVACY_POLICY_URL} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Privacy policy</a>
+          </span>
+        </>
       }
       control={
         <Toggle
-          label="Send crash reports"
+          label="Send error reports"
           enabled={appSettings.errorReportsEnabled === true}
           onChange={() => onSaveAppSettings({ errorReportsEnabled: appSettings.errorReportsEnabled !== true })}
         />
@@ -184,6 +179,7 @@ export const GeneralComputer = () => {
   return (
     <SettingsRow
       label="Free disk space"
+      description={disk && <span className="font-mono text-[10.5px] text-text-muted">Tars warns below {diskSize(disk.floorBytes)}</span>}
       control={
         <span className={`font-mono text-[11.5px] ${row?.low ? 'text-status-waiting' : 'text-text-secondary'}`}>
           {row ? row.value : 'reading'}
@@ -197,6 +193,11 @@ export const GeneralComputer = () => {
 export const GeneralAdvanced = ({ info, appSettings, onSaveAppSettings }: BlockProps & { info: ClaudeInfo | null }) => {
   const versions = info ? `Electron ${info.electronVersion} · Node ${info.nodeVersion} · ${info.platform} · ${info.arch}` : null;
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const back = setTimeout(() => setCopied(false), 2_000);
+    return () => clearTimeout(back);
+  }, [copied]);
   const copyVersions = () => {
     if (!versions) return;
     navigator.clipboard?.writeText(versions).then(() => setCopied(true)).catch(() => {});

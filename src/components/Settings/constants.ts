@@ -31,12 +31,12 @@ export const SETTINGS_NAV: SettingsNavGroup[] = [
       { id: 'general', label: 'General', blocks: [
         // Chapter 5 (design/settings-1812/c5-general.pen): Preferences, Terminal and System as five blocks and a
         // closed Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
-        { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically'] },
+        { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
         { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
         { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light'] },
-        { id: 'privacy', title: 'Privacy', keywords: ['send crash reports', 'errors', 'privacy policy'] },
+        { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
         { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk'] },
-        { id: 'general-advanced', title: 'Advanced', keywords: ['new interface', 'shell', 'leftover project copies', 'version details'] },
+        { id: 'general-advanced', title: 'Advanced', keywords: ['new interface', 'leftover project copies', 'version details'] },
       ] },
       { id: 'notifications', label: 'Notifications', blocks: [
         { id: 'notifications', title: 'Notifications', keywords: ['show notifications', 'alerts'] },
@@ -115,6 +115,9 @@ export function settingsTarget(id: string | null | undefined): { page: SettingsP
 }
 
 /** The privacy policy Cooper Labs publishes, as the repository holds it. */
+/** A release's page on GitHub, its tag v<version> appended: where What's new opens. */
+export const RELEASE_TAG_URL = 'https://github.com/usetars/tars/releases/tag/v';
+
 export const PRIVACY_POLICY_URL = 'https://github.com/usetars/tars/blob/main/landing/src/content/privacy.md';
 
 export const DEFAULT_APP_SETTINGS = {
