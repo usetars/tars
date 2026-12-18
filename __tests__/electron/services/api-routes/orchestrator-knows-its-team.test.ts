@@ -64,8 +64,7 @@ vi.mock('../../../../electron/core/agent-pty', async (original) => ({
 vi.mock('../../../../electron/services/memory-hub', () => ({
   // The real rule: every CLI but Claude Code, whose hook gives it the bootstrap.
   needsPromptInjection: (configDir: string) => path.basename(configDir) !== '.claude',
-  assembleDigest: async () => '',
-  wrapDigestForPrompt: (d: string) => d,
+  promptMemoryBlock: async () => '',
 }));
 
 import { registerAgentRoutes } from '../../../../electron/services/api-routes/agent-routes';

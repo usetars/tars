@@ -146,6 +146,12 @@ export interface AgentStatus {
   };
   /** The last start that undid a stop: the stop, and who started it again and when (core/agent-stop.ts). */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
+  /**
+   * Its last start carried a task and began a new conversation, since Claude Code would not have continued the last one
+   * without asking which account to continue it on (B2, utils/claude-session-owner.ts): when, why, and the session left.
+   * Told to whoever sent the task (`newConversation` in the answer); cleared by the next start.
+   */
+  newConversation?: { why: 'begun-on-another-claude-account'; previousSessionId: string; at: string };
   /** ISO: running, yet its transcript has had no write since then (30 minutes
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
