@@ -76,14 +76,10 @@ export const removeLabel = (count: number) => `remove ${count} ${plural(count, '
 
 /** The row's sentence over its list, or that there is none: never that every folder is known when git could not list a project. */
 export function listingHint(listing: Pick<OrphanListing, 'count' | 'totalBytes' | 'unreadProjects'>): string {
+  // One short line, the owner's rule of 18/12 for Settings: how many and how big, no paragraph.
   const { count, totalBytes } = listing;
-  if (count === 0) {
-    return listing.unreadProjects.length > 0
-      ? 'None in the projects git could read.'
-      : 'None: every folder in your projects\' .worktrees belongs to a worktree git knows.';
-  }
-  const one = count === 1;
-  return `${count} ${plural(count, 'folder')}, ${sizeLabel(totalBytes)}, in your projects' .worktrees that git no longer knows, so nothing says whether ${one ? 'it holds' : 'they hold'} work. Tars never removes ${one ? 'it' : 'them'} on its own.`;
+  if (count === 0) return 'none';
+  return `${count} ${plural(count, 'folder')} no agent uses · ${sizeLabel(totalBytes)}`;
 }
 
 /** What remove asks before anything goes. */

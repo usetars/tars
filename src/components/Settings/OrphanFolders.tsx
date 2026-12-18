@@ -76,7 +76,7 @@ export function OrphanFolders() {
   if (!listing) {
     return (
       <div data-orphan-folders>
-        <SettingsRow label="Folders no agent owns" description="Reading your projects' .worktrees…" wrap />
+        <SettingsRow label="Leftover project copies" description="reading your projects…" wrap />
       </div>
     );
   }
@@ -107,7 +107,7 @@ export function OrphanFolders() {
 
   return (
     <div data-orphan-folders>
-      <SettingsRow label="Folders no agent owns" description={hint} control={button} wrap />
+      <SettingsRow label="Leftover project copies" description={hint} control={button} wrap />
       {(unread || phase.kind === 'asking' || rows.length > 0) && (
         <div className="px-4 pb-[11px] flex flex-col gap-2.5">
           {/* A project git could not list: named, so the row never reads it as having none. */}
