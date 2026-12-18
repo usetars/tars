@@ -29,7 +29,9 @@ test('claude data store: a skill added since the last read shows when Settings i
   const app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}/settings`, DOROTHY_API_PORT: apiPort(31484), DOROTHY_E2E: '1' } });
   try {
     const page = await app.firstWindow();
-    const count = () => page.locator('[data-settings-row]', { hasText: 'Installed skills' });
+    // Extensions' Installed block since chapter c6 (#958): its Skills row, the count at its end.
+    const count = () => page.locator('#settings-block-skills [data-settings-row]')
+      .filter({ has: page.locator('[data-settings-label]', { hasText: /^Skills$/ }) });
     // Client-side navigation only, as a person moves through the app: a page
     // load would build the store again from nothing and hide what it keeps.
     const toSkills = async () => {
