@@ -13,7 +13,6 @@ import {
   TerminalSection,
   GitSection,
   NotificationsSection,
-  TelegramSection,
   SlackSection,
   DiscordSection,
   SocialDataSection,
@@ -70,9 +69,6 @@ function SettingsPageInner() {
     setScrollTo(block ?? null);
     setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
   };
-  // Moves on each save of the Hermes connection, so the Telegram block on the same page reads it again (the Audit's B1
-  // on #957: it said « Connect Hermes first » after Hermes was connected, until the page was left).
-  const [hermesSaves, setHermesSaves] = useState(0);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -130,10 +126,6 @@ function SettingsPageInner() {
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
           />
-        );
-      case 'telegram':
-        return (
-          <TelegramSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} hermesSaves={hermesSaves} onOpenHermes={() => navigate('connected-apps', 'hermes')} />
         );
       case 'slack':
         return (
@@ -197,16 +189,7 @@ function SettingsPageInner() {
       case 'skills':
         return <SkillsSection skills={skills} />;
       case 'hermes':
-        return (
-          <HermesSection
-            appSettings={appSettings}
-            onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
-            onOpenGateways={() => navigate('connected-apps', 'hermes-gateways')}
-            onOpenTelegram={() => navigate('connected-apps', 'telegram')}
-            onSaved={() => setHermesSaves(n => n + 1)}
-          />
-        );
+        return <HermesSection />;
       case 'hermes-gateways':
         return <HermesGatewaysSection adding={addingGateway} onAddingChange={setAddingGateway} />;
       case 'memory':

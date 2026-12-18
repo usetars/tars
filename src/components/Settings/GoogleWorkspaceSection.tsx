@@ -4,9 +4,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
 import { Download } from 'lucide-react';
-import { Button, StatusBadge, StatusSquare } from '@/components/ui';
+import { Button } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
-import { Advanced, SectionState } from './IntegrationParts';
+import { SectionState } from './IntegrationParts';
 import TerminalDialog from '@/components/TerminalDialog';
 import type { AppSettings } from './types';
 
@@ -27,45 +27,13 @@ interface AuthStatus {
   services: Record<string, ServiceAccess>;
 }
 
-// Names only. The per-service Google brand colours and lucide glyphs are gone:
-// the scopes row is one mono line, not a grid of coloured tiles.
-const SERVICE_LABELS: Record<string, string> = {
-  gmail: 'gmail',
-  drive: 'drive',
-  sheets: 'sheets',
-  calendar: 'calendar',
-  docs: 'docs',
-  slides: 'slides',
-  tasks: 'tasks',
-  chat: 'chat',
-  people: 'people',
-  forms: 'forms',
-  keep: 'keep',
-};
-
-const SERVICE_COUNT = Object.keys(SERVICE_LABELS).length;
-
-/** One numbered step: its number, its name, its state in its tone, and what to do. */
-function Step({ n, label, tone, state, control }: { n: number; label: string; tone: StatusTone; state: string; control?: React.ReactNode }) {
-  return (
-    <div data-settings-row className="min-h-[57px] py-[11px] shrink-0 px-4 flex items-center gap-4">
-      <span className="w-4 shrink-0 font-mono text-[11px] text-muted-foreground">{n}</span>
-      <div className="min-w-0 flex-1">
-        <p data-settings-label className="text-[12.5px] leading-tight text-foreground">{label}</p>
-        <StatusBadge tone={tone} className="mt-1 font-mono text-[11px]"><StatusSquare tone={tone} />{state}</StatusBadge>
-      </div>
-      {control && <div className="flex items-center gap-2 shrink-0">{control}</div>}
-    </div>
-  );
-}
-
 export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: GoogleWorkspaceSectionProps) => {
   const [gwsPath, setGwsPath] = useState<string>('');
   const [gcloudPath, setGcloudPath] = useState<string>('');
   const [detecting, setDetecting] = useState(true);
   const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(false);
-  const [mcpConfigured, setMcpConfigured] = useState(false);
+  const [, setCheckingAuth] = useState(false);
+  const [, setMcpConfigured] = useState(false);
   const [settingUpMcp, setSettingUpMcp] = useState(false);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   const [installCommand, setInstallCommand] = useState('');
@@ -163,10 +131,10 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
     return parts.join(' && ');
   };
 
-  const handleAuthSetup = () => {
-    setInstallType('auth-setup');
-    setInstallTitle('Google Workspace Auth Setup');
-    setInstallCommand(gwsCommandWithPath('auth setup'));
+  const handleAuthSetupAndLogin = () => {
+    setInstallType('auth-login');
+    setInstallTitle('Google Workspace Auth Login');
+    setInstallCommand(`${gwsCommandWithPath('auth setup')} && ${gwsCommandWithPath('auth login')}`);
     setShowInstallTerminal(true);
   };
 
@@ -238,87 +206,58 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
 
   const authenticated = authStatus?.authenticated ?? false;
 
-  // Every granted scope on one line: `gmail write · drive read`. What used to be
-  // an eleven-tile grid with R/W badges is the Scopes row's description now.
-  const grantedScopes = authStatus
-    ? Object.entries(authStatus.services)
-        .filter(([, access]) => access !== 'none')
-        .map(([key, access]) => `${SERVICE_LABELS[key] ?? key} ${access}`)
-    : [];
-
   const toolsReady = !!gwsPath && !!gcloudPath;
   // The first step not done is the one with the orange button: one main action at a time.
   const next = detecting ? null : !toolsReady ? 1 : !authenticated ? 2 : !appSettings.gwsEnabled ? 3 : null;
-  const services = grantedScopes.length > 0
-    ? grantedScopes.map(g => g.split(' ')[0]).join(' · ')
-    : 'nothing granted yet';
 
   const tone: StatusTone = appSettings.gwsEnabled && authenticated ? 'running' : authenticated && authStatus && !authStatus.tokenValid ? 'error' : 'idle';
   const line = detecting
     ? 'looking for the Google tools'
-    : appSettings.gwsEnabled && authenticated
+    : authenticated && authStatus && !authStatus.tokenValid
+      ? `sign-in expired · ${authStatus.user || 'your account'}`
+      : appSettings.gwsEnabled && authenticated
       ? `on · ${authStatus?.user || 'your account'}`
       : authenticated ? `off · ${authStatus?.user || 'your account'}` : 'not connected';
 
-  // Frames c4 4.09 and 4.10: numbered steps, each with its state, the scopes and the setup commands in Advanced.
+  // Frames c4 4.09 and 4.10: the state on top, then a row for each thing to do, one label each and nothing under it. The
+  // tools' row shows until they are installed; the first sign-in sets up Google's side first (gws auth setup).
+  const signIn = authenticated ? handleAuthLogin : handleAuthSetupAndLogin;
   return (
     <>
-      <SectionState tone={tone} allows="Reads and sends mail in your name.">{line}</SectionState>
+      <SectionState tone={tone}>{line}</SectionState>
 
-      <Step
-        n={1}
-        label="Google tools on this computer"
-        tone={detecting ? 'idle' : toolsReady ? 'running' : 'idle'}
-        state={detecting ? 'looking' : toolsReady ? 'installed' : !gwsPath ? 'not installed' : 'Google Cloud tools missing'}
-        control={!detecting && !toolsReady && (
-          <Button variant={next === 1 ? 'primary' : 'secondary'} onClick={!gwsPath ? handleInstallCli : handleInstallGcloud}>
-            <Download className="w-3.5 h-3.5" />Install
+      {!detecting && !toolsReady && (
+        <SettingsRow
+          label="Google tools"
+          control={
+            <Button size="sm" variant={next === 1 ? 'primary' : 'secondary'} onClick={!gwsPath ? handleInstallCli : handleInstallGcloud}>
+              <Download className="w-3.5 h-3.5" />Install
+            </Button>
+          }
+        />
+      )}
+      <SettingsRow
+        label="Google account"
+        control={
+          <Button
+            size="sm"
+            variant={next === 2 ? 'primary' : 'secondary'}
+            onClick={signIn}
+            disabled={!toolsReady}
+            title={toolsReady ? undefined : 'Install the Google tools first.'}
+          >
+            {authenticated ? 'Switch account' : 'Sign in with Google'}
           </Button>
-        )}
+        }
       />
-      <Step
-        n={2}
-        label="Your Google account"
-        tone={authenticated ? (authStatus?.tokenValid ? 'running' : 'error') : 'idle'}
-        state={!toolsReady ? 'after step 1' : checkingAuth ? 'checking' : authenticated
-          ? `signed in · ${authStatus?.user || 'unknown account'}${authStatus?.tokenValid ? '' : ' · sign-in expired'}`
-          : 'not signed in'}
-        control={toolsReady && (authenticated ? (
-          <Button size="sm" onClick={handleAuthLogin}>Switch account</Button>
-        ) : (
-          <Button variant={next === 2 ? 'primary' : 'secondary'} onClick={handleAuthLogin}>Sign in with Google</Button>
-        ))}
-      />
-      <Step
-        n={3}
+      <SettingsRow
         label="Agents can use it"
-        tone={appSettings.gwsEnabled && mcpConfigured ? 'running' : 'idle'}
-        state={settingUpMcp ? 'turning on' : !authenticated ? 'after step 2' : services}
-        control={<Toggle enabled={appSettings.gwsEnabled} label="Agents can use Google Workspace" onChange={handleToggleEnabled} disabled={!authenticated && !appSettings.gwsEnabled} />}
+        control={<Toggle enabled={appSettings.gwsEnabled} label="Agents can use Google Workspace" onChange={handleToggleEnabled} disabled={settingUpMcp || (!authenticated && !appSettings.gwsEnabled)} />}
       />
-      <Step
-        n={4}
+      <SettingsRow
         label="Tars skills for Google"
-        tone={gwsSkills.length > 0 ? 'running' : 'idle'}
-        state={gwsSkills.length > 0 ? `${gwsSkills.length} installed` : 'not installed'}
         control={<Button size="sm" onClick={handleInstallSkills}><Download className="w-3.5 h-3.5" />{gwsSkills.length > 0 ? 'Install more' : 'Install'}</Button>}
       />
-
-      <Advanced>
-        <SettingsRow
-          label="What agents may use"
-          description={grantedScopes.length > 0 ? grantedScopes.join(' · ') : 'nothing granted yet'}
-          control={<span className="font-mono text-[11px] text-muted-foreground">{grantedScopes.length} of {SERVICE_COUNT}</span>}
-        />
-        <SettingsRow
-          label="Google sign-in setup"
-          control={<Button size="sm" onClick={handleAuthSetup} disabled={!toolsReady}>Set up</Button>}
-        />
-        <SettingsRow
-          label="Check the account again"
-          control={<Button size="sm" onClick={checkAuthStatus} disabled={checkingAuth || !gwsPath}>{checkingAuth ? 'Checking' : 'Check'}</Button>}
-        />
-      </Advanced>
 
       {/* Install Dialog - reuses TerminalDialog in command mode */}
       <TerminalDialog

@@ -6,7 +6,7 @@ import { Button, Input } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 import { SECRET_MASK, secretIsSet } from '@/lib/secret-settings';
 import { Toggle } from './Toggle';
-import { Advanced, GroupCaption, SectionState, StateBlock } from './IntegrationParts';
+import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import type { AppSettings } from './types';
@@ -142,8 +142,8 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
     await testToken();
   };
 
-  // Frame c4 4.07: the state on top, the invite and the mention switch, who may talk to the agents, the token, the
-  // channel in Advanced.
+  // Frame c4 4.07: the state on top, the invite and the mention switch, who may talk to the agents, the token; one label
+  // per row, nothing under it.
   return (
     <>
       <SectionState
@@ -165,16 +165,13 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
       </SectionState>
 
       {failed && (
-        <StateBlock tone="error" title={sentFailed ? 'The test message was not sent' : 'Discord refused the bot token'} actions={<Button size="sm" onClick={sentFailed ? sendTest : testToken} disabled={testing}><RotateCw className="w-3.5 h-3.5" />Try again</Button>}>
-          {failed}
-        </StateBlock>
+        <StateBlock tone="error" title={sentFailed ? 'The test message was not sent' : 'Discord refused the bot token'} actions={<Button size="sm" onClick={sentFailed ? sendTest : testToken} disabled={testing}><RotateCw className="w-3.5 h-3.5" />Try again</Button>} />
       )}
-      {result?.success && sent && <SettingsRow label="Test" description={<span className="text-status-running">{result.message}</span>} />}
+      {result?.success && sent && <StateBlock tone="running" title={result.message} />}
 
       <SettingsRow
         label="Add the bot to a server"
-        description={invite ? undefined : noBotId ? 'no bot in this token' : 'token needed'}
-        control={<Button size="sm" onClick={copyInvite} disabled={!invite}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
+        control={<Button size="sm" onClick={copyInvite} disabled={!invite} title={invite ? undefined : noBotId ? 'No bot in this token.' : 'Set the bot token first.'}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
       />
       <SettingsRow
         label="Answer only when mentioned"
@@ -184,7 +181,6 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
       <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
         label="Add someone"
-        description={memberError ? <span className="text-status-error">{memberError}</span> : undefined}
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -200,12 +196,12 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
           </div>
         }
       />
+      {memberError && <StateBlock tone="error" title={memberError} />}
       {allowed.length === 0 && <SettingsRow label="Nobody yet" />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
           label={<span className="font-mono">{id}</span>}
-          description="answered"
           control={<Button size="sm" onClick={() => onSaveAppSettings({ discordAllowedUserIds: allowed.filter(member => member !== id) })}>Remove</Button>}
         />
       ))}
@@ -216,21 +212,9 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
         label="Bot token"
         noun="token"
         set={tokenSet}
-        description="Needs Message Content on, in the Developer Portal."
         clearWarning="Clear the bot token? Discord stops now, and starts again once a token is set."
         onChanged={onSecretChanged}
       />
-
-      <Advanced>
-        <SettingsRow
-          label="Channel"
-          description={<span className="font-mono">{channel || 'not found yet'}</span>}
-        />
-        <SettingsRow
-          label="Check the token"
-          control={<Button size="sm" onClick={testToken} disabled={!tokenSet || testing}>Check</Button>}
-        />
-      </Advanced>
     </>
   );
 };

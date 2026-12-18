@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Input, PanelCaption, StatusSquare } from '@/components/ui';
 import type { HermesGatewayView } from '@/types/electron';
-import { tildePath } from '@/lib/display-path';
 import {
   allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLine, projectPicks,
   type GatewayConnection, type KnownProject,
@@ -46,7 +45,7 @@ export function HermesGatewaysSection({ adding, onAddingChange }: { adding: bool
         />
       )}
       {gateways === null
-        ? <SettingsRow label="Hermes connections" description="Reading…" />
+        ? <SettingsRow label="Hermes connections" control={<span className="font-mono text-[11px] text-muted-foreground">reading…</span>} />
         : gateways.map((gateway) => (
           <GatewayBlock key={gateway.id} gateway={gateway} info={info} known={known} onChanged={read} />
         ))}
@@ -239,11 +238,10 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
 
         <SettingsRow
           label="Secret key"
-          description="saved"
           wide
           control={
             <div className="flex items-center gap-2">
-              <Button size="sm" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy secret key'}</Button>
+              <Button size="sm" aria-label="Copy secret key" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy'}</Button>
               <Button size="sm" disabled={busy} onClick={() => setAsking('replace')}>Replace</Button>
             </div>
           }
@@ -275,7 +273,6 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
                 >
                   <span className={`w-3 h-3 shrink-0 border ${on ? 'bg-primary border-primary' : 'bg-card border-border-accent'}`} />
                   <span className="text-[12.5px] text-foreground">{p.name}</span>
-                  <span className="truncate font-mono text-[11px] text-muted-foreground">{tildePath(p.path)}</span>
                 </button>
               );
             })}

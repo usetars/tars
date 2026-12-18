@@ -5,7 +5,7 @@ import { RotateCw, Send } from 'lucide-react';
 import { Button, Input } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
-import { Advanced, GroupCaption, SectionState, StateBlock } from './IntegrationParts';
+import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import type { AppSettings } from './types';
@@ -105,7 +105,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
     await handleTestTokens();
   };
 
-  // Frames c4 4.04 to 4.06: the state on top, who may talk to the agents, the app's tokens, the channel in Advanced.
+  // Frames c4 4.04 to 4.06: the state on top, who may talk to the agents, the app's tokens; one label per row, nothing under it.
   return (
     <>
       <SectionState
@@ -131,16 +131,13 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
           tone="error"
           title={slackTestResult?.send ? 'The test message was not sent' : 'Slack refused the tokens'}
           actions={<Button size="sm" onClick={slackTestResult?.send ? handleSendTest : handleTestTokens} disabled={testingSlack}><RotateCw className="w-3.5 h-3.5" />Try again</Button>}
-        >
-          {failed}
-        </StateBlock>
+        />
       )}
-      {slackTestResult?.success && <SettingsRow label="Test" description={<span className="text-status-running">{slackTestResult.message}</span>} />}
+      {slackTestResult?.success && <StateBlock tone="running" title={slackTestResult.message} />}
 
       <GroupCaption>{`Who may talk to your agents · ${allowed.length}`}</GroupCaption>
       <SettingsRow
         label="Add someone"
-        description={memberError ? <span className="text-status-error">{memberError}</span> : undefined}
         control={
           <div className="flex items-center gap-2">
             <Input
@@ -156,12 +153,12 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
           </div>
         }
       />
+      {memberError && <StateBlock tone="error" title={memberError} />}
       {allowed.length === 0 && <SettingsRow label="Nobody yet" />}
       {allowed.map(id => (
         <SettingsRow
           key={id}
           label={<span className="font-mono">{id}</span>}
-          description="answered"
           control={<Button size="sm" onClick={() => onSaveAppSettings({ slackAllowedUserIds: allowed.filter(member => member !== id) })}>Remove</Button>}
         />
       ))}
@@ -172,7 +169,6 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         label="Bot token"
         noun="token"
         set={secretIsSet(appSettings, 'slackBotToken')}
-        description="xoxb-…"
         placeholder="xoxb-..."
         clearWarning="Clear the bot token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
@@ -182,22 +178,10 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
         label="App token"
         noun="token"
         set={secretIsSet(appSettings, 'slackAppToken')}
-        description="xapp-…"
         placeholder="xapp-..."
         clearWarning="Clear the app token? Slack stops now, and starts again once both tokens are set."
         onChanged={onSecretChanged}
       />
-
-      <Advanced>
-        <SettingsRow
-          label="Channel"
-          description={<span className="font-mono">{channel || 'not found yet'}</span>}
-        />
-        <SettingsRow
-          label="Check the tokens"
-          control={<Button size="sm" onClick={handleTestTokens} disabled={!tokens || testingSlack}>Check</Button>}
-        />
-      </Advanced>
     </>
   );
 };

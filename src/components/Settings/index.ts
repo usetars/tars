@@ -22,7 +22,6 @@ export { GeneralSection } from './GeneralSection';
 export { TerminalSection } from './TerminalSection';
 export { GitSection } from './GitSection';
 export { NotificationsSection } from './NotificationsSection';
-export { TelegramSection } from './TelegramSection';
 export { SlackSection } from './SlackSection';
 export { DiscordSection } from './DiscordSection';
 export { SocialDataSection } from './SocialDataSection';
