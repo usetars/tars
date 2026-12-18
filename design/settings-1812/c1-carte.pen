@@ -4482,7 +4482,7 @@
                                       "id": "Bf9yD",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -4596,15 +4596,12 @@
                           "id": "n68hB",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -6732,7 +6729,7 @@
                                       "id": "yF7QR",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -6846,15 +6843,12 @@
                           "id": "TpSxA",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -11389,7 +11383,7 @@
                                       "id": "iuwY8",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -11503,15 +11497,12 @@
                           "id": "l9dkh5",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -13639,7 +13630,7 @@
                                       "id": "tznuK",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -13753,15 +13744,12 @@
                           "id": "hvDgm",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -18103,7 +18091,7 @@
                                       "id": "wgdn9",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -18217,15 +18205,12 @@
                           "id": "r7cbcz",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
@@ -22670,7 +22655,7 @@
                                       "id": "yOAO5",
                                       "name": "label",
                                       "fill": "$text-primary",
-                                      "content": "Send crash reports",
+                                      "content": "Send error reports",
                                       "lineHeight": 1.4,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12.5,
@@ -22784,15 +22769,12 @@
                           "id": "LfV13",
                           "name": "Advanced",
                           "width": "fill_container",
+                          "height": 32,
                           "stroke": "$border",
                           "strokeWidth": {
                             "bottom": 1
                           },
                           "gap": 8,
-                          "padding": [
-                            10,
-                            0
-                          ],
                           "alignItems": "center",
                           "children": [
                             {
