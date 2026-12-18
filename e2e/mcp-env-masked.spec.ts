@@ -1,0 +1,84 @@
+import { test, expect, _electron as electron } from '@playwright/test';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { DEV_URL, apiPort } from './ports.mjs';
+
+/**
+ * Settings > Extensions > Custom MCP: a server's env never reaches the window in clear (the Audit's M1 on #958, the
+ * evening's rule of 18/12: no secret comes back to the window in clear). mcp:list answered each env value as the CLI's
+ * file holds it, and the form put it in a PasswordInput with a "show" button.
+ *
+ * The ways it can fail, written before the code, each asserted below in the real app:
+ * 1. The page, or anything mcp:list answers, holds the key: in the field's value, behind "show", in the DOM.
+ * 2. The server opened and saved untouched loses its key: the file then holds the mask, or nothing.
+ * 3. Over-correction: the form shows nothing where a value is, so the user cannot tell the key is set.
+ * Red on the settings branch before this fix (84fa9889b2): step 1, the field's value is the key.
+ * The artefact: values.json (what the page and mcp:list held, the file before and after), end.png.
+ */
+
+const KEY = 'sk-live-e2e-0123456789abcdef';
+const MASK = '\u2022'.repeat(8);
+
+test('an mcp server\'s key is masked in the window, and a save of the untouched form keeps it', async () => {
+  test.setTimeout(180_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-mcp-env-'));
+  const dir = path.join(home, '.tars');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), '[]');
+  const mcpFile = path.join(home, '.claude', 'mcp.json');
+  fs.mkdirSync(path.dirname(mcpFile), { recursive: true });
+  fs.writeFileSync(mcpFile, JSON.stringify({ mcpServers: { docs: { command: 'node', args: ['docs.js'], env: { DOCS_API_KEY: KEY } } } }, null, 2));
+  const values: Record<string, unknown> = { home, fileBefore: JSON.parse(fs.readFileSync(mcpFile, 'utf8')) };
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31454), DOROTHY_E2E: '1' },
+  });
+  try {
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
+
+    // What mcp:list hands the window.
+    const listed = await page.evaluate(() => (window as unknown as { electronAPI: { mcp: { list(p: unknown): Promise<unknown> } } }).electronAPI.mcp.list({ provider: 'claude' }));
+    keep({ listed });
+    expect(JSON.stringify(listed)).not.toContain(KEY);
+    expect(listed).toMatchObject({ servers: [{ name: 'docs', env: { DOCS_API_KEY: MASK } }] });
+
+    // The form: Extensions > Custom MCP, the server opened.
+    const nav = page.getByTestId('settings-nav');
+    for (const label of ['Extensions', 'Custom MCP']) {
+      const item = nav.getByText(label, { exact: true }).first();
+      await item.waitFor({ state: 'visible', timeout: 30_000 });
+      await item.click();
+    }
+    await page.getByRole('button', { name: 'edit', exact: true }).first().click();
+    const valueField = page.getByPlaceholder('value').first();
+    await expect(valueField).toBeVisible({ timeout: 15_000 });
+    // 3. A value is shown as set; 1. never as the key, behind "show" either.
+    const shownValue = await valueField.inputValue();
+    const show = page.getByRole('button', { name: /show/i }).first();
+    if (await show.count()) await show.click();
+    const shownAfterShow = await valueField.inputValue();
+    const html = await page.content();
+    keep({ shownValue, shownAfterShow, pageHoldsKey: html.includes(KEY) });
+    expect(shownValue).toBe(MASK);
+    expect(shownAfterShow).not.toContain(KEY);
+    expect(html).not.toContain(KEY);
+
+    // 2. Saved untouched: the key stays in the file, and no mask goes there.
+    await page.getByRole('button', { name: 'save', exact: true }).first().click();
+    await expect(page.getByRole('button', { name: 'saved', exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    const fileAfter = JSON.parse(fs.readFileSync(mcpFile, 'utf8'));
+    keep({ fileAfter });
+    expect(fileAfter.mcpServers.docs.env).toEqual({ DOCS_API_KEY: KEY });
+    expect(JSON.stringify(fileAfter)).not.toContain(MASK);
+    await page.screenshot({ path: test.info().outputPath('end.png') });
+  } finally {
+    await app.close();
+    await removeHome(home);
+  }
+});
