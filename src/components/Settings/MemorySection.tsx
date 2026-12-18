@@ -1,14 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { KeyboardEvent, ReactNode } from 'react';
-import { Activity, ChevronDown, ChevronRight, FolderOpen, RefreshCw } from 'lucide-react';
-import { Button, DialogShell, Input, MetaChip, PasswordInput } from '@/components/ui';
+import type { KeyboardEvent } from 'react';
+import { FolderOpen } from 'lucide-react';
+import { Button, DialogShell, Input, PasswordInput } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
 import type { MemorySourceStatus } from '@/types/electron';
 import { SettingsRow } from './SettingsRow';
 import { Toggle } from './Toggle';
-import { OverseerAutonomy } from './OverseerAutonomy';
 import type { AppSettings } from './types';
 
 interface MemorySectionProps {
@@ -19,12 +18,10 @@ interface MemorySectionProps {
 }
 
 type SourceId = 'gbrain' | 'obsidian' | 'honcho';
-type Tone = 'ok' | 'warn' | 'error' | 'idle';
+type Tone = 'ok' | 'warn' | 'error';
 const HONCHO_DEFAULT_URL = 'https://mcp.honcho.dev';
 const REFUSED = /\b(401|403)\b|unauthori[sz]ed|forbidden/i;
-const TONE: Record<Tone, string> = { ok: 'text-success', warn: 'text-warning', error: 'text-danger', idle: 'text-muted-foreground' };
-
-const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const MARK: Record<Tone, string> = { ok: 'bg-success', warn: 'bg-warning', error: 'bg-danger' };
 
 /** Enter leaves the field, which is what writes it. */
 const blurOnEnter = (e: KeyboardEvent<HTMLInputElement>) => { if (e.key === 'Enter') e.currentTarget.blur(); };
@@ -35,32 +32,28 @@ const SubRow = (props: Parameters<typeof SettingsRow>[0]) => <SettingsRow {...pr
 /**
  * Settings, Memory (frames 7.05 to 7.11 of design/settings-1812/c7-workspace.pen).
  *
- * The three sources an agent can be handed besides its files, in one card: each
- * a head row with its state read for real (memoryHub.sources, the probe the
- * Brain page runs), Check and its switch, then its own rows. A source not set up
- * is its head row alone, with Set up. A field is written when it is left, or on
- * Enter; a key by its own Save, through secrets.set; nothing waits for a page Save.
+ * The three sources an agent can be handed besides its files, in one card, all or nothing: each a head row with
+ * one switch, its own rows shown while it is on. What the probe read (memoryHub.sources, the one the Brain page
+ * runs) is a mark beside the name, its reason in a tooltip; nothing is written under a row but the consents of
+ * 2.1.0. A field is written when it is left, or on Enter; a key by its own Save, through secrets.set.
  */
 export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged }: MemorySectionProps) => {
   const [probes, setProbes] = useState<MemorySourceStatus[]>([]);
   const [checking, setChecking] = useState(false);
-  const [checkedAt, setCheckedAt] = useState<Date | null>(null);
-  const [opened, setOpened] = useState<Partial<Record<SourceId, boolean>>>({});
-  const [advanced, setAdvanced] = useState(false);
+  // Obsidian has no switch of its own in the settings: on is a folder, or the switch just turned on to choose one.
+  const [obsidianOpened, setObsidianOpened] = useState(false);
 
   const gbrainUrl = appSettings.memoryGbrainMcpUrl?.trim() || '';
   const folder = appSettings.obsidianVaultPaths?.[0] ?? '';
   const honchoKey = secretIsSet(appSettings, 'memoryHonchoApiKey');
   const gbrainToken = secretIsSet(appSettings, 'memoryGbrainAuthToken');
   const workspace = appSettings.memoryHonchoWorkspaceId?.trim() || '';
-  const honchoUrl = appSettings.memoryHonchoMcpUrl?.trim() || HONCHO_DEFAULT_URL;
 
-  const setUp: Record<SourceId, boolean> = {
-    gbrain: !!gbrainUrl || gbrainToken || !!appSettings.memoryGbrainEnabled,
-    obsidian: !!folder,
-    honcho: honchoKey || !!workspace || !!appSettings.memoryHonchoEnabled,
+  const on: Record<SourceId, boolean> = {
+    gbrain: !!appSettings.memoryGbrainEnabled,
+    obsidian: !!folder || obsidianOpened,
+    honcho: !!appSettings.memoryHonchoEnabled,
   };
-  const on = { gbrain: !!appSettings.memoryGbrainEnabled, honcho: !!appSettings.memoryHonchoEnabled };
 
   const check = useCallback(async () => {
     if (!window.electronAPI?.memoryHub) return;
@@ -68,7 +61,6 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
     try {
       const res = await window.electronAPI.memoryHub.sources();
       setProbes(res?.sources ?? []);
-      setCheckedAt(new Date());
     } finally {
       setChecking(false);
     }
@@ -76,63 +68,56 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
   useEffect(() => { void check(); }, [check]);
 
   const save = async (updates: Partial<AppSettings>) => { await onSaveAppSettings(updates); void check(); };
-  const probe = (id: SourceId) => probes.find(p => p.id === id);
-  const at = checkedAt ? ` · checked ${hhmm(checkedAt)}` : '';
 
-  /** The words under a source's name, and their colour. */
-  const stateOf = (id: SourceId): [string, Tone] => {
-    if (!setUp[id] && !opened[id]) return ['not set up', 'idle'];
-    if (id !== 'obsidian' && !on[id]) return ['off', 'idle'];
-    if (id === 'obsidian' && !folder) return ['no folder yet', 'idle'];
-    if (id === 'gbrain' && !gbrainUrl) return ['no address yet', 'warn'];
-    const p = probe(id);
-    if (checking || !p) return ['checking', 'idle'];
-    if (id === 'obsidian') return p.reachable ? [p.detail, 'ok'] : [`no notes found in ${folder}`, 'warn'];
-    if (p.reachable) { const n = p.tools?.length ?? 0; return [`connected · ${n} tool${n === 1 ? '' : 's'}${at}`, 'ok']; }
-    if (REFUSED.test(p.detail)) return [`${id === 'gbrain' ? 'token' : 'key'} refused${at}`, 'error'];
-    return [`cannot be reached: ${p.detail}${at}`, 'error'];
+  /** The mark beside a source's name and the words of its tooltip; none while it is off, unread or being read. */
+  const markOf = (id: SourceId): [Tone, string] | null => {
+    if (!on[id] || checking) return null;
+    if (id === 'obsidian' && !folder) return null;
+    const p = probes.find(x => x.id === id);
+    if (!p) return null;
+    const name = id === 'gbrain' ? 'gbrain' : id === 'honcho' ? 'Honcho' : 'Obsidian';
+    if (id === 'obsidian') return p.reachable ? ['ok', p.detail] : ['warn', `No notes found in ${folder}`];
+    if (p.reachable) return ['ok', `${name} is connected`];
+    if (REFUSED.test(p.detail)) return ['error', `${name} refused the ${id === 'gbrain' ? 'token' : 'key'}`];
+    return ['error', `${name} cannot be reached: ${p.detail}`];
   };
 
-  const head = (id: SourceId, name: string, controls: ReactNode, tag?: string) => {
-    const [text, tone] = stateOf(id);
+  const turn = (id: SourceId) => {
+    if (id === 'gbrain') void save({ memoryGbrainEnabled: !on.gbrain });
+    // Honcho is used only with an address, and there is no field for it: the one stored, else Honcho's own.
+    if (id === 'honcho') void save(on.honcho
+      ? { memoryHonchoEnabled: false }
+      : { memoryHonchoEnabled: true, memoryHonchoMcpUrl: appSettings.memoryHonchoMcpUrl?.trim() || HONCHO_DEFAULT_URL });
+    if (id === 'obsidian') {
+      if (on.obsidian) { setObsidianOpened(false); if (folder) void save({ obsidianVaultPaths: [] }); }
+      else setObsidianOpened(true);
+    }
+  };
+
+  const head = (id: SourceId, name: string) => {
+    const mark = markOf(id);
     return (
       <SettingsRow
-        label={<span data-memory-source={id} className="inline-flex items-center gap-1.5 text-[13px] font-semibold">{name}{tag && <MetaChip>{tag}</MetaChip>}</span>}
-        description={<span data-memory-state={id} className={`font-mono ${TONE[tone]}`} title={text}>{text}</span>}
-        control={!setUp[id] && !opened[id]
-          ? <Button size="sm" onClick={() => setOpened(o => ({ ...o, [id]: true }))}>Set up</Button>
-          : <div className="flex items-center gap-3">{controls}</div>}
+        label={
+          <span data-memory-source={id} className="inline-flex items-center gap-2 text-[13px] font-semibold">
+            {name}
+            {mark && <span data-memory-mark={mark[0]} title={mark[1]} aria-label={mark[1]} className={`h-[7px] w-[7px] shrink-0 ${MARK[mark[0]]}`} />}
+          </span>
+        }
+        control={<Toggle enabled={on[id]} label={`${name} on`} onChange={() => turn(id)} />}
       />
     );
   };
-
-  const checkButton = (enabled: boolean) => (
-    <Button size="sm" onClick={() => void check()} disabled={checking || !enabled}><Activity className="mr-1.5 h-3.5 w-3.5" />Check</Button>
-  );
-  const switchFor = (id: 'gbrain' | 'honcho', ready: boolean, why: string) => (
-    <span title={ready ? undefined : why}>
-      <Toggle
-        enabled={on[id]}
-        disabled={!ready && !on[id]}
-        label={`${id === 'gbrain' ? 'gbrain' : 'Honcho'} on`}
-        onChange={() => void save(id === 'gbrain' ? { memoryGbrainEnabled: !on.gbrain } : { memoryHonchoEnabled: !on.honcho })}
-      />
-    </span>
-  );
 
   const chooseFolder = async () => {
     const picked = await window.electronAPI?.dialog?.openFolder();
     if (picked) void save({ obsidianVaultPaths: [picked] });
   };
 
-  const showGbrain = setUp.gbrain || !!opened.gbrain;
-  const showObsidian = setUp.obsidian || !!opened.obsidian;
-  const showHoncho = setUp.honcho || !!opened.honcho;
-
   return (
     <>
-      {head('gbrain', 'gbrain', <>{checkButton(on.gbrain)}{switchFor('gbrain', !!gbrainUrl, 'Fill in the address first')}</>)}
-      {showGbrain && (
+      {head('gbrain', 'gbrain')}
+      {on.gbrain && (
         <>
           <SubRow label="Address" wide control={
             <TextField key={`g-${gbrainUrl}`} value={gbrainUrl} placeholder="https://brain.example.com/mcp" label="gbrain address" onCommit={v => void save({ memoryGbrainMcpUrl: v })} />
@@ -141,51 +126,27 @@ export const MemorySection = ({ appSettings, onSaveAppSettings, onSecretChanged 
         </>
       )}
 
-      {head('obsidian', 'Obsidian', folder ? <Button size="sm" onClick={() => void check()} disabled={checking}><RefreshCw className="mr-1.5 h-3.5 w-3.5" />Read again</Button> : null, 'read only')}
-      {showObsidian && (
+      {head('obsidian', 'Obsidian')}
+      {on.obsidian && (
         <SubRow label="Folder" wide control={
           <div className="flex w-full items-center gap-2">
             <TextField key={`o-${folder}`} value={folder} placeholder="~/Notes" label="Obsidian folder" onCommit={v => void save({ obsidianVaultPaths: v ? [v] : [] })} />
             <Button size="sm" onClick={() => void chooseFolder()}><FolderOpen className="mr-1.5 h-3.5 w-3.5" />Browse</Button>
-            {folder && <Button size="sm" onClick={() => void save({ obsidianVaultPaths: [] })}>Remove</Button>}
           </div>
         } />
       )}
 
-      {head('honcho', 'Honcho', <>{checkButton(on.honcho)}{switchFor('honcho', honchoKey && !!workspace, honchoKey ? 'Fill in the workspace first' : 'Save a key first')}</>)}
-      {showHoncho && (
+      {head('honcho', 'Honcho')}
+      {on.honcho && (
         <>
           <KeyRow field="memoryHonchoApiKey" label="Key" set={honchoKey} source="Honcho" onChanged={(f, s) => { onSecretChanged(f, s); void check(); }} />
           <SubRow
             label="Workspace"
-            description={honchoKey && !workspace ? <span className="font-mono text-danger">Honcho needs a workspace</span> : undefined}
             wide
-            control={<TextField key={`w-${workspace}`} value={workspace} placeholder="Workspace ID" label="Honcho workspace" error={honchoKey && !workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />}
+            control={<TextField key={`w-${workspace}`} value={workspace} placeholder="Workspace ID" label="Honcho workspace" error={!workspace} onCommit={v => void save({ memoryHonchoWorkspaceId: v })} />}
           />
         </>
       )}
-
-      {/* The Chat overseer's two switches stay here until the owner says where they go (question Q1 of c7.html). */}
-      <OverseerAutonomy />
-
-      <button
-        type="button"
-        data-memory-advanced
-        aria-expanded={advanced}
-        onClick={() => setAdvanced(a => !a)}
-        className="flex h-11 w-full items-center gap-2 px-4 text-[12.5px] text-foreground cursor-pointer"
-      >
-        {advanced ? <ChevronDown className="h-3 w-3 text-muted-foreground" /> : <ChevronRight className="h-3 w-3 text-muted-foreground" />}
-        Advanced
-        <span className="flex-1" />
-        {!advanced && <span className="font-mono text-[10.5px] text-muted-foreground">Honcho address</span>}
-      </button>
-      {advanced && (
-        <SubRow label="Honcho address" wide control={
-          <TextField key={`h-${honchoUrl}`} value={honchoUrl} placeholder={HONCHO_DEFAULT_URL} label="Honcho address" onCommit={v => void save({ memoryHonchoMcpUrl: v || HONCHO_DEFAULT_URL })} />
-        } />
-      )}
-
     </>
   );
 };
@@ -247,13 +208,9 @@ function KeyRow({ field, label, set, source, onChanged }: {
     }
   };
 
-  // Where the secret goes, in 2.1.0's own words (consents are kept word for word): never only in a tooltip.
+  // Where the secret goes, in 2.1.0's own words (consents are kept word for word): the one line under a row.
   const goes = field === 'memoryHonchoApiKey' ? 'Sent to Honcho\'s MCP server.' : 'Sent as a bearer token to gbrain\'s MCP server.';
-  const description = error
-    ? <span className="font-mono text-danger">not saved: {error}</span>
-    : set && !replacing
-      ? <span className="font-mono"><span className="text-success">{`a ${noun} is saved`}</span> · {goes}</span>
-      : <span className="font-mono">{goes}</span>;
+  const description = <span className="font-mono">{goes}</span>;
 
   return (
     <>
@@ -269,7 +226,7 @@ function KeyRow({ field, label, set, source, onChanged }: {
         ) : (
           <form className="flex w-full items-center gap-2" onSubmit={e => { e.preventDefault(); if (draft.trim() && !busy) void write(draft.trim()); }}>
             <PasswordInput className="min-w-0 flex-1" aria-label={`${source} ${noun}`} value={draft} autoComplete="off" onChange={e => setDraft(e.target.value)} placeholder={`Paste a ${noun}`} />
-            <Button type="submit" size="md" disabled={busy || !draft.trim()}>Save</Button>
+            <Button type="submit" size="md" disabled={busy || !draft.trim()} title={error ? `Not saved: ${error}` : undefined} className={error ? 'border-danger text-danger' : undefined}>Save</Button>
             {replacing && <Button type="button" size="md" onClick={() => { setReplacing(false); setDraft(''); setError(null); }}>Cancel</Button>}
           </form>
         )}
@@ -280,9 +237,9 @@ function KeyRow({ field, label, set, source, onChanged }: {
               title={`Remove the ${source} ${noun}?`}
               footerRight={<>
                 <Button onClick={() => setConfirming(false)}>Cancel</Button>
-                <Button variant="danger" disabled={busy} onClick={() => void write(null)}>Remove</Button>
+                <Button variant="danger" disabled={busy} onClick={() => void write(null)} title={error ? `Not removed: ${error}` : undefined}>Remove</Button>
               </>}
-            />
+            >{error && <p className="font-mono text-[11px] text-danger">{`Not removed: ${error}`}</p>}</DialogShell>
           )}
     </>}
       />
