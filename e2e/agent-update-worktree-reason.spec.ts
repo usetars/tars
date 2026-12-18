@@ -244,9 +244,9 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.saved = saved().map((a) => ({ id: a.id, worktreePath: a.worktreePath ?? null, branchName: a.branchName ?? null }));
     recordValues(values);
 
-    expect.soft(values.notGit, '1. not a git repository').toEqual({ success: false, error: expect.stringMatching(/not a git repository/) });
-    expect.soft(values.refusedName, '2. a name git refuses').toEqual({ success: false, error: expect.stringContaining("'feat/.hidden' is not a valid branch name") });
-    expect.soft(values.checkedOut, '3. checked out in the project').toEqual({ success: false, error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
+    expect.soft(values.notGit, '1. not a git repository').toEqual({ success: false, code: 'worktree_git', error: expect.stringMatching(/not a git repository/) });
+    expect.soft(values.refusedName, '2. a name git refuses').toEqual({ success: false, code: 'worktree_git', error: expect.stringContaining("'feat/.hidden' is not a valid branch name") });
+    expect.soft(values.checkedOut, '3. checked out in the project').toEqual({ success: false, code: 'worktree_git', error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
     for (const answer of [values.notGit, values.refusedName, values.checkedOut] as Answer[]) {
       expect.soft(answer.error ?? '').not.toMatch(/Failed to create git worktree|fatal:|Preparing worktree/);
     }

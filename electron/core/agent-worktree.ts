@@ -49,7 +49,7 @@ export function lookAtWorktree(projectPath: string, value: string): WorktreeLook
   if ('code' in named) return named;
   const { folder, name } = named;
   // A folder git is deleting for an agent just removed would be taken below, and its files go with the removal (BAC-647).
-  if (worktreeBeingRemoved(folder)) return { code: 'worktree_busy', error: `The worktree at ${folder} is still being deleted: set it again once it is gone.` };
+  if (worktreeBeingRemoved(folder)) return { code: 'worktree_busy', error: `The worktree at ${folder} is still being deleted: try again once it is gone.` };
   let stat: fs.Stats;
   try {
     stat = fs.lstatSync(folder);
