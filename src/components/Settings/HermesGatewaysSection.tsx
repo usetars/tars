@@ -5,7 +5,7 @@ import { Button, Input, PanelCaption, StatusSquare } from '@/components/ui';
 import type { HermesGatewayView } from '@/types/electron';
 import { tildePath } from '@/lib/display-path';
 import {
-  allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLine, projectPicks, projectsLine,
+  allowedProjects, chipsOf, gatewayAddresses, gatewayCaption, notSavedLine, projectPicks,
   type GatewayConnection, type KnownProject,
 } from '@/lib/hermes-gateways';
 import { SettingsRow } from './SettingsRow';
@@ -131,7 +131,7 @@ function AddressRow({ label, address, empty }: { label: string; address: string 
                 });
               }}
             >
-              {copied ? 'copied' : 'copy'}
+              {copied ? 'Copied' : 'Copy'}
             </Button>
           )}
         </div>
@@ -156,7 +156,6 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
   const addresses = gatewayAddresses(info, gateway.path);
   const reached = allowedProjects(gateway.projects, known);
   const chips = chipsOf(reached.map((p) => p.name));
-  const line = projectsLine(reached.length);
   const picks = projectPicks(gateway.projects, known);
   const isDefault = gateway.id === 'default';
 
@@ -244,7 +243,6 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
           wide
           control={
             <div className="flex items-center gap-2">
-              <span className="flex items-center gap-1.5 text-[11.5px] text-success"><StatusSquare tone="running" />a secret is set</span>
               <Button size="sm" disabled={busy} onClick={() => void copySecret()}>{copied ? 'Copied' : 'Copy secret key'}</Button>
               <Button size="sm" disabled={busy} onClick={() => setAsking('replace')}>Replace</Button>
             </div>
@@ -289,7 +287,6 @@ function GatewayBlock({ gateway, info, known, onChanged }: {
         ) : (
           <SettingsRow
             label="Projects it reaches"
-            description={line.waiting ? <span className="text-status-waiting">{line.hint}</span> : line.hint}
             wide
             control={
               <div className="flex min-w-0 items-center gap-2">

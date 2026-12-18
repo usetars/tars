@@ -118,7 +118,7 @@ export const SlackSection = ({ appSettings, onSaveAppSettings, onSecretChanged }
             <Button size="sm" onClick={() => onSaveAppSettings({ slackEnabled: false })}>Disconnect</Button>
           </>
         ) : (
-          <Button variant="primary" onClick={() => void connect()} disabled={!tokens || testingSlack} title={tokens ? undefined : 'Set both tokens of your Slack app first.'}>
+          <Button variant={tokens ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokens || testingSlack} title={tokens ? undefined : 'Set both tokens of your Slack app first.'}>
             Connect
           </Button>
         )}

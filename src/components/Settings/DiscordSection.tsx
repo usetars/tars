@@ -156,7 +156,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
             <Button size="sm" onClick={() => onSaveAppSettings({ discordEnabled: false })}>Disconnect</Button>
           </>
         ) : (
-          <Button variant="primary" onClick={() => void connect()} disabled={!tokenSet || testing} title={tokenSet ? undefined : 'Set the bot token first.'}>
+          <Button variant={tokenSet ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokenSet || testing} title={tokenSet ? undefined : 'Set the bot token first.'}>
             Connect
           </Button>
         )}
