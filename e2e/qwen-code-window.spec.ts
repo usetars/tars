@@ -4,7 +4,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
-import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The window's side of Qwen Code (2.0.4, on PR 461's provider `qwen-code`, the CLI `qwen`).
@@ -50,12 +49,14 @@ for (const newInterface of [false, true]) {
 
       // 1. Its models, from the CLI.
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-      await openSettingsBlock(page, 'ai-providers');
       // Series 2 (#961, frame 2.18): AI providers is a list in three groups, each row opening its provider's page; a CLI
-      // not found on this computer is folded under "N not installed" (QA's port of 18/12).
+      // not found on this computer is folded under "N not installed", once the versions are read (QA's port of 18/12).
+      await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
       const qwenRow = page.locator('[data-provider-row="qwen-code"]');
-      await expect(page.locator('[data-provider-page="list"]')).toBeVisible({ timeout: 20_000 });
-      if (!(await qwenRow.isVisible())) await page.locator('[data-provider-row="not-installed"]').click({ timeout: 20_000 });
+      await expect(page.locator('[data-provider-page="list"]')).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
+      const fold = page.locator('[data-provider-row="not-installed"]');
+      if (!(await qwenRow.isVisible()) && await fold.count()) await fold.click({ timeout: 20_000 });
       await qwenRow.click({ timeout: 20_000 });
       await expect(page.locator('[data-provider-page="qwen-code"]')).toBeVisible({ timeout: 15_000 });
       const models = page.getByLabel('Qwen Code models');

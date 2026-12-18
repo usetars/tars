@@ -161,8 +161,9 @@ for (const newInterface of [true, false]) {
       await expect(teamDialog.getByRole('heading', { name: 'New team' })).toBeVisible({ timeout: 30_000 });
       await expect(teamDialog.getByRole('radio', { name: 'One agent' })).toHaveCount(0);
       // 5b. The brief is the orchestrator's first task (PR 584's teams.deploy), not a brief every member gets.
+      // Series 2 (#974, one label and nothing under it; QA's port of 18/12): the caption says it alone, its help line
+      // ("never kept as its role") is gone.
       await expect(teamDialog).toContainText('The orchestrator\'s first task');
-      await expect(teamDialog).toContainText('never kept as its role');
       await expect(teamDialog).not.toContainText('The brief they all get');
       await expect(teamDialog.locator('[data-plain-folder]')).toHaveCount(0);
       await stepShot(page, `${tag}3-new-team`);

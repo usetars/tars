@@ -59,6 +59,9 @@ for (const newInterface of [false, true]) {
       const openList = async () => {
         await page.goto(`${DEV_URL}/settings?section=ai-providers`, { waitUntil: 'domcontentloaded' });
         await expect(list).toBeVisible({ timeout: 30_000 });
+        // While the CLIs' versions are read every CLI is in the group, "checking"; once read, those not found fold
+        // under "N not installed" (seen on the VM, run qset2-1: grok folded away under the click).
+        await expect(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
         const fold = page.locator('[data-provider-row="not-installed"]');
         if (await fold.count() && (await fold.getAttribute('aria-expanded')) !== 'true') await fold.click();
       };
