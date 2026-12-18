@@ -97,6 +97,7 @@ test('members added and renamed in new team deploy without a worktree or a word 
       await expect(input).toHaveValue(name);
     }
     await expect(roles).toHaveCount(4);
+    await modal.getByRole('button', { name: /skills per role/ }).click();
     const start = modal.getByText('Start on deploy', { exact: true }).locator('xpath=../..').getByRole('switch');
     await start.click();
     await expect(start).toHaveAttribute('aria-checked', 'false');
