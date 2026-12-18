@@ -1,16 +1,19 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { InBlock } from './SettingsCard';
+import { useSettingsTarget } from './settings-target';
 
 /**
  * The closed "Advanced" fold at the foot of a settings page (frames 5.02 and 5.03 of
  * design/settings-1812/c5-general.pen): the rare settings, out of sight until asked for, then in one card like any
- * block's rows. Its id is the block's, so a link or a search result that names it scrolls to it open.
+ * block's rows. Its id is the block's: when a link or a search names it (the shell's useSettingsTarget), it opens,
+ * on its page just opened or on the one already open, and again each time it is named after being closed.
  */
-export const AdvancedFold = ({ id, defaultOpen = false, children }: { id: string; defaultOpen?: boolean; children: ReactNode }) => {
-  const [open, setOpen] = useState(defaultOpen);
-  // Named by a link or a search result while the page is already open: it opens then too, not only when mounted.
-  useEffect(() => { if (defaultOpen) setOpen(true); }, [defaultOpen]);
+export const AdvancedFold = ({ id, children }: { id: string; children: ReactNode }) => {
+  const target = useSettingsTarget();
+  const named = target.block === id;
+  const [open, setOpen] = useState(named);
+  useEffect(() => { if (named) setOpen(true); }, [named, target.seq]);
   const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <section id={`settings-block-${id}`} data-settings-block={id} className="scroll-mt-4 border-t border-border">
