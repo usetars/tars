@@ -90,11 +90,23 @@
  *     it holds or has queued; a chat's runner, a worker, another project's
  *     orchestrator, a caller the fleet does not know, a worker with no
  *     project, and a steer by anyone stay refused.
+ * And for a steer by the worker's own project's orchestrator (BAC-913 part 1,
+ * written before the code, 2026-12-19):
+ * 21. Its own project's orchestrator cannot steer a worker busy with another
+ *     asker's work: the steer is refused as the chat's work, and the chat's
+ *     request stays bound to a turn it no longer leads, so its final answer is
+ *     the diverted turn's. The project's orchestrator (its role, not a chat's
+ *     runner, in the worker's project, not the worker itself) may steer it,
+ *     with a reason (reason_required without one): the request in hand is
+ *     ended and its asker told interrupted by <orchestrator> : <reason>, the
+ *     queued requests stay, and another project's orchestrator, a chat's
+ *     runner and a worker stay refused.
  */
 import { describe, it, expect } from 'vitest';
 import {
   newTaskRef, enqueueRequest, requestDelivered, bindTurn, linkSpent, requestDropped, takeAllRequests, isOwedByRequests,
-  endRequestsAtLaunch, setRequestsEndedHook, mayInterrupt, mayRestart, cutWorkOf, endUnresumed, requestTitle, projectLeadMayRestart, type RequestWorker, type TaskRequest,
+  endRequestsAtLaunch, setRequestsEndedHook, mayInterrupt, mayRestart, cutWorkOf, endUnresumed, requestTitle, projectLeadMayRestart, projectLeadMaySteer,
+  endWorkerRequests, type RequestWorker, type TaskRequest,
 } from '../../../electron/core/task-requests';
 import { envelopeValue } from '../../../electron/utils/envelope-value';
 
@@ -416,5 +428,42 @@ describe("a restart by the worker's own project's orchestrator (17/12)", () => {
     expect(projectLeadMayRestart({ ...w, projectPath: undefined }, { ...lead, projectPath: undefined })).toBe(false);
     // A steer is not let through: it would leave the chat's task bound to a turn it no longer leads.
     expect(mayInterrupt(w, 'o1')).toBe(false);
+  });
+});
+
+describe("a steer by the worker's own project's orchestrator (BAC-913 part 1)", () => {
+  it("21. goes through another asker's work; a chat's runner, a worker and another project stay refused", () => {
+    const w = { ...worker(), projectPath: '/p' };
+    requestDelivered(w, enqueueRequest(w, 'runner-c'));
+    const lead = { id: 'o1', role: 'orchestrator', projectPath: '/p' };
+    expect(mayInterrupt(w, 'o1')).toBe(false);
+    expect(projectLeadMaySteer(w, lead)).toBe(true);
+    expect(projectLeadMaySteer(w, { id: 'runner-b', role: 'orchestrator', kind: 'chat', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMaySteer(w, { id: 'w2', role: 'worker', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMaySteer(w, { id: 'w3', projectPath: '/p' })).toBe(false);
+    expect(projectLeadMaySteer(w, { ...lead, id: 'o2', projectPath: '/other' })).toBe(false);
+    expect(projectLeadMaySteer(w, { ...lead, id: 'w' })).toBe(false);
+    expect(projectLeadMaySteer(w, undefined)).toBe(false);
+    expect(projectLeadMaySteer({ ...w, projectPath: undefined }, { ...lead, projectPath: undefined })).toBe(false);
+  });
+
+  it("21b. ends only the request in hand, keeps the queue, and tells its asker who interrupted it and why", () => {
+    const told: Array<{ asker: string; why: string; by?: string; reason?: string }> = [];
+    setRequestsEndedHook((_w, requests: TaskRequest[], why, detail) => {
+      for (const r of requests) told.push({ asker: r.requesterAgentId, why, ...(detail ?? {}) });
+    });
+    try {
+      const w = { ...worker(), projectPath: '/p' };
+      const held = enqueueRequest(w, 'runner-c');
+      requestDelivered(w, held);
+      const queued = enqueueRequest(w, 'runner-d');
+      const keep = new Set((w.taskQueue ?? []).map(r => r.ref).filter(ref => ref !== held));
+      endWorkerRequests(w, 'steered', { withLinked: true, keep, by: 'Lead', reason: 'stuck in one turn' });
+      expect(w.taskQueue!.map(r => r.ref)).toEqual([queued]);
+      expect(w.requestedBy).toBeUndefined();
+      expect(told).toEqual([{ asker: 'runner-c', why: 'steered', by: 'Lead', reason: 'stuck in one turn' }]);
+    } finally {
+      setRequestsEndedHook(undefined);
+    }
   });
 });
