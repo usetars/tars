@@ -5,6 +5,7 @@ import * as path from 'node:path';
 import type { AgentStatus, AppSettings } from '../../electron/types';
 import { saveEndpoint, endpointViews, type EndpointActor } from '../../electron/services/inference-endpoints';
 import { endpointLaunchFor, piModelsWithEndpoint } from '../../electron/services/endpoint-harness';
+import { agentCodexCatalogFile } from '../../electron/services/agent-tmp';
 import { writeQwenAgentSettings } from '../../electron/services/qwen-code';
 import { configureTraces } from '../../electron/services/traces-runtime';
 import { getProvider } from '../../electron/providers';
@@ -38,6 +39,10 @@ import { getProvider } from '../../electron/providers';
  *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
  * L11. (QA, 16/12, on a real model, written before its code.) The cap goes in Qwen Code's `samplingParams`, with which
  *     0.25.2 sends no effort; or it is given to nobody; or an endpoint with no cap sets the variable, over the user's.
+ * L12. (BAC-918, 19/12, written before its code.) A Codex agent on an endpoint gets no model catalogue in its own
+ *      Codex folder, or its command line names none; or the catalogue lists anything but the endpoint model (a
+ *      `codex-auto-review` entry would send Codex's automatic approval review to a model the endpoint does not serve);
+ *      or a Codex agent on no endpoint is given one.
  */
 
 const NOW = '2026-11-27T12:00:00.000Z';
@@ -170,5 +175,27 @@ describe('what each harness is given', () => {
     expect(big.given).toMatchObject({ contextWindow: null, outputCap: 16_384 });
     const over = endpointLaunchFor('qwen-code', { proxyBase: PROXY, model: 'open-coder', contextWindow: 8192, maxOutputTokens: 9000 })!;
     expect(over.given).toMatchObject({ contextWindow: 8192, outputCap: null });
+  });
+
+  it('L12: Codex on an endpoint gets a catalogue of its model alone, in its own folder, named on its command line', () => {
+    const { endpoint, settings } = added({ contextWindow: 65_536, maxOutputTokens: 16_384 });
+    const agent = (id: string, more: object) => ({ id, name: id, provider: 'codex', model: 'open-coder', projectPath: '/p', skills: [], ...more }) as unknown as AgentStatus;
+    const fleet = new Map([['codex-cat-1', agent('codex-cat-1', { endpointId: endpoint.id })], ['codex-cat-2', agent('codex-cat-2', {})]]);
+    configureTraces({ getSettings: () => settings, setSettings: () => {}, writeSettings: () => {}, getAgent: (id: string) => fleet.get(id), emit: () => {} });
+    const codex = getProvider('codex');
+    const file = agentCodexCatalogFile('codex-cat-1');
+    fs.rmSync(file, { force: true });
+    const line = codex.buildInteractiveCommand({ agentId: 'codex-cat-1', binaryPath: '/opt/codex', prompt: '', model: 'open-coder', effort: 'high', permissionMode: 'auto' });
+    expect(line).toContain('model_catalog_json=');
+    const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(catalog.models).toHaveLength(1);
+    expect(catalog.models[0].slug).toBe('open-coder');
+    expect(JSON.stringify(catalog)).not.toContain('codex-auto-review');
+    expect(catalog.models[0]).toMatchObject({ context_window: 65_536, max_context_window: 65_536 });
+    const plainFile = agentCodexCatalogFile('codex-cat-2');
+    fs.rmSync(plainFile, { force: true });
+    const plain = codex.buildInteractiveCommand({ agentId: 'codex-cat-2', binaryPath: '/opt/codex', prompt: '', model: 'open-coder', effort: 'high', permissionMode: 'auto' });
+    expect(plain).not.toContain('model_catalog_json');
+    expect(fs.existsSync(plainFile)).toBe(false);
   });
 });
