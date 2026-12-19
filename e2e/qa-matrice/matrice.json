@@ -60,6 +60,42 @@
     { "id": "L14-claude-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-claude-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" }
    ]
+  },
+  {
+   "cli": "codex",
+   "nom": "Codex",
+   "lead": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "note": "DeepSeek" },
+   "worker": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "note": "DeepSeek" },
+   "cas": [
+    { "id": "L1-codex-lead", "ligne": 1, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L1-codex-worker", "ligne": 1, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-codex-lead", "ligne": 2, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-codex-worker", "ligne": 2, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-codex-lead", "ligne": 3, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-codex-worker", "ligne": 3, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-codex-lead", "ligne": 4, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-codex-worker", "ligne": 4, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-codex-lead", "ligne": 5, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-codex-worker", "ligne": 5, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-codex-lead", "ligne": 6, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-codex-worker", "ligne": 6, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-codex-lead", "ligne": 7, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-codex-worker", "ligne": 7, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-codex-lead", "ligne": 8, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-codex-worker", "ligne": 8, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-codex-lead", "ligne": 9, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-codex-worker", "ligne": 9, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-codex-lead", "ligne": 10, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-codex-worker", "ligne": 10, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-codex-lead", "ligne": 11, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-codex-worker", "ligne": 11, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-codex-lead", "ligne": 12, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-codex-worker", "ligne": 12, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-codex-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-codex-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-codex-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-codex-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" }
+   ]
   }
  ]
 }
