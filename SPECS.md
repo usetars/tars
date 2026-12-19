@@ -344,7 +344,8 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
 - each session keeps its environment: the harness's exact version, read from the binary its terminal started (an npm
   package's own version, else its `--version` asked in a throwaway folder that is its working folder and its home,
   `harness-version.ts`), the harness's own
-  session id (codex's `session-id`), the system's name, version, kernel and architecture, the machine's model, chip,
+  session id (codex's `session-id`, kept raw in the store, the export and the local read API), the system's name,
+  version, kernel and architecture, the machine's model, chip,
   cores and memory, exact, read by each system's own means, Tars's version, the locale, the time zone and its offset,
   and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it.
   Never the computer's name, the user's, a serial number or an address;
@@ -543,7 +544,7 @@ token means the install is deleted. Each session is uploaded with:
   placeholders numbered within the session (`<SECRET_1>`, `<EMAIL_2>`...), the same numbers in every upload of it
   (kept with the session in the local store), and the session carries `maskingVersion` and `maskCounts` by type. The
   back-office takes both fields before a Tars that sends them ships;
-- projects and endpoints as HMAC keys;
+- projects, endpoints and the harness's own session id as HMAC keys of the install's secret, never raw;
 - who serves the model, comparable across installs (`endpoint-class.ts`, the upload API v1): each session's
   `endpointProvider`, the class of the address approved when it was traced (`openai`, `anthropic`, `openrouter`,
   `google`, `deepseek` for a public API host on Tars's list, `local` for loopback and private networks, `other` for the
@@ -557,11 +558,14 @@ token means the install is deleted. Each session is uploaded with:
   for good (a `422`, a batch or a blob) is never sent without the mark, and never holds the others back (BAC-876): it
   is passed over, the next sessions go, the upload state names it with the back-office's answer (`refused`: status,
   code, `details`), and it is asked again once the session changes or Tars is another version;
-- each session with its environment, its power events, the harness's own session id, its median round trip and its
-  clock offset, what the harness was given, its compactions and how many were left out, and each request with its live count, its round
-  trip, its clock offset, the endpoint's queue and upstream times and its `contextReset`; the back-office takes them
-  before Tars sends them, as for `side`. A harness version over 40 characters or a session id over 128, the back-office's limits, is left out,
-  never cut;
+- each session with its environment, its power events, the harness's own session id as its HMAC-SHA256 key under
+  `nativeSessionId` (hex, 64 characters, of the raw id and the install's secret, never the raw id; the same key for
+  the same session in every send, and unrelated across installations), its median round trip and its clock offset,
+  what the harness was given, its compactions and how many were left out, and each request with its live count, its
+  round trip, its clock offset, the endpoint's queue and upstream times and its `contextReset`; the back-office takes
+  them before Tars sends them, as for `side`. A harness version over 40 characters or a raw session id over 128, the
+  back-office's limits, is left out before keying, never cut and never keyed; the local store, the export and the
+  local read API keep the raw id;
 - a session's `start` and `lostDemand`, a request's `cancel`, `gap` and `toolCalls` (at most 64 per request, and
   only a call whose id is letters, digits and `_ . : -`, 1 to 128 of them: the id is the one string of a call, sent
   unscrubbed, and the back-office caps it at 128; any other is left out whole, never cut; the rest counted in
