@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'An agent stopped on a question from its CLI now shows waiting, with the question it asks, instead of looking busy: its task in progress is kept, and nothing is typed into the question until you answer it in the terminal.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
