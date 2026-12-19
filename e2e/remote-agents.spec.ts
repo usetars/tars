@@ -40,8 +40,11 @@ import { writeFakeClis } from './fake-clis.mjs';
  * 4b. (M1) The window cannot remove the host while Remote One is placed on it (host_in_use).
  * 4c. (L1) The window's restart ends the session on the host and starts it again there: a new tmux pane, a new session.
  * 5. stop_agent: the tmux session is gone, the tunnel's port closed, Remote One stopped.
- * 6. (M1) Started again, its link dropped (this computer's ssh ended by its pid): the session goes on on the host; the
- *    move back to this computer (update_agent remote null) ends it there. The host can then be removed.
+ * 6. (M1) Started again on a turn held open (HOLD), its link dropped (this computer's ssh ended by its pid): the
+ *    session goes on on the host and the agent stays running with its link read down; the turn ends while the link is
+ *    down and its Stop posts spool on the host; Tars re-attaches by itself, the spool is replayed in order, the link
+ *    reads up and the task ends with its answer. Then the move back to this computer (update_agent remote null) ends
+ *    the session there, and the host can be removed.
  * The artefact: values.json (each tool's answer, the host's log, what the host held), the app's trace.
  * Red on three mutants (reports kept with the PR): the placement without the launch, as at 288a8cddd (the CLI starts
  * on this computer, nothing runs in the container); a remote agent's CLI pid compared with its local terminal's (its
@@ -61,7 +64,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Reply = { result?: { content?: Array<{ text?: string }>; isError?: boolean }; error?: unknown };
 type Win = { electronAPI: {
   agent: {
-    get(id: string): Promise<{ status: string; currentSessionId?: string; remote?: { hostId: string; folder: string } } | null>;
+    get(id: string): Promise<{ status: string; currentSessionId?: string; remote?: { hostId: string; folder: string }; remoteLink?: 'up' | 'down' } | null>;
     restart(id: string): Promise<{ success: boolean; error?: string }>;
   };
   remoteHosts: {
@@ -338,11 +341,13 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     await expect.poll(() => onHost(host.id, `curl -s -m 2 http://127.0.0.1:${rport}/api/health || echo closed`).out, { timeout: 30_000 }).toBe('closed');
     await expect.poll(async () => (await agent(REMOTE))?.status, { timeout: 30_000 }).toBe('stopped');
 
-    // 6. Started again, its link dropped: the session goes on on the host, and the move back ends it there.
-    const again = await lead('start_agent', { id: REMOTE, prompt: 'ECHO again' });
+    // 6. Started again on a held turn, its link dropped: the session goes on on the host, the link reads down, the
+    //    Stop posted while it is down is spooled there, Tars re-attaches, replays the spool and the task ends.
+    const again = await lead('start_agent', { id: REMOTE, prompt: 'HOLD cut-1' });
     keep({ again });
     expect(again.isError, again.text).toBe(false);
-    await expect.poll(() => hostLog(host.id).some((e) => e.answer === 'echo again'), { timeout: 90_000 }).toBe(true);
+    const againTask = /\bt-[0-9a-f]{8}\b/.exec(again.text)?.[0];
+    await expect.poll(() => hostLog(host.id).some((e) => e.hold === 'cut-1'), { timeout: 90_000 }).toBe(true);
     const terminalSsh = () => execFileSync('ps', ['-axww', '-o', 'pid=,command='], { encoding: 'utf8' }).split('\n')
       .filter((l) => / -tt /.test(l) && l.includes(SSH_ALIAS) && l.includes(REMOTE))
       .map((l) => Number(l.trim().split(/\s+/)[0]));
@@ -351,8 +356,26 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     expect(sshPid).toBeGreaterThan(0);
     process.kill(sshPid, 'SIGKILL');
     await expect.poll(() => terminalSsh().length, { timeout: 20_000 }).toBe(0);
-    await sleep(1_000);
     expect(onHost(host.id, `tmux has-session -t tars-${REMOTE}`).code, 'the session on the host outlived its link').toBe(0);
+    await expect.poll(async () => (await agent(REMOTE))?.remoteLink, { timeout: 15_000 }).toBe('down');
+    expect((await agent(REMOTE))?.status, 'the agent stays running on its host').toBe('running');
+    // The turn ends while the link is down: its hooks cannot reach Tars through the tunnel, so they spool on the host.
+    onHost(host.id, 'touch /home/agent/hold-release-cut-1');
+    const spoolFile = `/home/agent/.tars-remote/agents/${REMOTE}/spool.jsonl`;
+    await expect.poll(() => onHost(host.id, `test -s ${spoolFile}`).code, { timeout: 15_000 }).toBe(0);
+    const spooled = onHost(host.id, `wc -l < ${spoolFile}`).out.trim();
+    keep({ spooled, spooledBeforeReattach: onHost(host.id, `cat ${spoolFile}`).out });
+    expect(Number(spooled)).toBeGreaterThanOrEqual(2);
+    // The supervisor re-attaches by itself on the tunnel's port; the spool is replayed in order before tmux attach.
+    await expect.poll(() => terminalSsh().some((p) => p !== sshPid), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await agent(REMOTE))?.remoteLink, { timeout: 30_000 }).toBe('up');
+    if (againTask) {
+      await expect.poll(async () => (await lead('task_status', { taskId: againTask })).text, { timeout: 60_000 }).toMatch(/echo cut-1/);
+      keep({ taskStatusAfterReattach: await lead('task_status', { taskId: againTask }) });
+    }
+    await expect.poll(() => onHost(host.id, `test -e ${spoolFile}`).code, { timeout: 15_000 }).not.toBe(0);
+    expect((await agent(REMOTE))?.status).toBe('idle');
+    // The move back to this computer ends the session on the host, and the host can be removed.
     const back = await lead('update_agent', { id: REMOTE, remote: null });
     keep({ back });
     expect(back.isError, back.text).toBe(false);

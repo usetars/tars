@@ -26,6 +26,7 @@
 //   SEND <agent id> <message>      calls send_message the same way;
 //   ECHO <word>                    answers "echo <word>";
 //   APPROVE <tag>                  asks for an approval, as this CLI asks, before it answers;
+//   HOLD <tag>                     says it is holding, then waits for $FAKE_HOLD_DIR/hold-release-<tag> (HOME by default);
 //   VERDICT <base64url JSON>       calls record_verdict with those arguments, as a gating agent does.
 // Every launch, typed line, turn, hook, tool call and answer is one JSON line in FAKE_CLI_LOG, with whether Tars's
 // agent token reached it or the MCP server, never a token or a key.
@@ -522,7 +523,7 @@ export async function run() {
       hook('StopFailure', { error: 'authentication_failed', error_details: answer });
       return;
     }
-    const directive = /\b(DELEGATE|SEND|ECHO|APPROVE|VERDICT) (\S+)(?: (.+))?$/ms.exec(text);
+    const directive = /\b(DELEGATE|SEND|ECHO|APPROVE|HOLD|VERDICT) (\S+)(?: (.+))?$/ms.exec(text);
     // opencode's own turn (its store's tool parts) when its model names the endpoint's provider, pi's its own, and any
     // other on an endpoint the chat completions turn (#682's endpointOf: qwen-code's variables, opencode's config).
     const endpoint = endpointOf();
@@ -531,6 +532,13 @@ export async function run() {
     else if (endpoint) answer = await modelTurn(text, endpoint);
     else if (!directive) answer = 'ok';
     else if (directive[1] === 'ECHO') answer = `echo ${directive[2]}`;
+    else if (directive[1] === 'HOLD') {
+      const flag = path.join(process.env.FAKE_HOLD_DIR || HOME, `hold-release-${directive[2]}`);
+      log({ hold: directive[2], pid: process.pid });
+      out(`\n● holding ${directive[2]}\n`);
+      while (!fs.existsSync(flag)) await sleep(200);
+      answer = `echo ${directive[2]}`;
+    }
     else if (directive[1] === 'APPROVE') answer = (opts.bypass || await ask(directive[2])) ? `ran echo ${directive[2]}` : `did not run echo ${directive[2]}`;
     else if (directive[1] === 'SEND') {
       const r = await callTars('send_message', { id: directive[2], message: (directive[3] ?? '').trim() });

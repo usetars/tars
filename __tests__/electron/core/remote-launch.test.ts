@@ -65,6 +65,16 @@ import {
  *    CLAUDE_MGR_API_URL from it, and the MCP file names it the same way, never this Mac's port.
  * 16. (the gate's must-fix) The hooks on a host prove the port before sending their token by a route the tunnel no
  *    longer serves without one: the wrapper tells them the port is the tunnel's (TARS_API_TUNNEL=1).
+ *
+ * The dropped connection (step 2 of part B), written before its code:
+ * 17. A dropped link ends the agent's terminal (no supervisor), re-attaches at once (no backoff), forgets to ask the
+ *    host whether the agent's tmux session outlives ssh, backs off by anything but 2, 5, 15, 30, 60 seconds then
+ *    every minute, reports no link state on the terminal (OSC 7502 down then up), opens its re-attach tunnel on
+ *    another port than the one the host chose, or ends with another code than the last ssh's when the session is gone.
+ *    A host that cannot be asked (ssh failed) is not taken for a session that is gone: the loop asks again.
+ * 18. `tars-remote attach` attaches without replaying the spool first, replays out of order, posts to anything but
+ *    /api/hooks/, drops a post the tunnel could not deliver, or keeps one Tars answered; `start` and `stop` leave the
+ *    token or the spool behind; a hook post that cannot reach the tunnel is not kept on the host, or is kept twice.
  */
 
 const host = { id: 'build-1', name: 'Build host', sshTarget: 'buildbox', workRoot: '/home/agent/work' };
@@ -447,6 +457,93 @@ describe('remoteLaunchLine', () => {
       fs.rmSync(home, { recursive: true, force: true });
     }
   });
+
+  /** A sleep stand-in that only logs its argument, so the backoff is read at once. */
+  function fakeSleep(home: string, bin: string): string {
+    const log = path.join(home, 'sleep.log');
+    fs.writeFileSync(path.join(bin, 'sleep'), `#!/bin/sh\nprintf '%s\\n' "$1" >> '${log}'\n`, { mode: 0o755 });
+    return log;
+  }
+
+  const has = ['ssh', '-T', '--', 'buildbox', `"$HOME"/.tars-remote/bin/tars-remote 'has' 'aaaa1111-0000-4000-8000-00000000a004'`];
+  const attach = ['ssh', '-tt', '-o', 'ExitOnForwardFailure=yes', '-R', `127.0.0.1:${PORT_MARK}:127.0.0.1:31415`, '--', 'buildbox',
+    `"$HOME"/.tars-remote/bin/tars-remote 'attach' 'aaaa1111-0000-4000-8000-00000000a004' '${PORT_MARK}'`];
+
+  it('17. a dropped link: the session on the host outlives ssh, the backoff 2 then 5 seconds, the re-attach on the port the host chose, down then up, and ssh\'s code when the session is gone', () => {
+    const home = hostHome();
+    try {
+      const { bin, log } = fakeSsh(home);
+      const sleepLog = fakeSleep(home, bin);
+      const prepFile = path.join(home, 'prep.sh');
+      fs.writeFileSync(prepFile, 'x\n', { mode: 0o600 });
+      const line = remoteLaunchLine({ prepare, prepFile, terminal, reconnect: { has, attach } });
+      const r = spawnSync('/bin/sh', ['-c', line], {
+        cwd: home,
+        env: {
+          HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_SSH_OUT_1: 'TARS_PORT=41777',
+          FAKE_SSH_EXIT_2: '137', FAKE_SSH_EXIT_3: '0', FAKE_SSH_EXIT_4: '137', FAKE_SSH_EXIT_5: '0', FAKE_SSH_EXIT_6: '1',
+        },
+        encoding: 'utf8',
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(fs.readFileSync(sleepLog, 'utf8')).toBe('2\n5\n');
+      const args = (n: number) => fs.readFileSync(path.join(log, `call-${n}.args`), 'utf8');
+      expect(args(3)).toBe(`${has.slice(1).join('\n')}\n`);
+      expect(args(4)).toBe(`${attach.slice(1).map((w) => w.split(PORT_MARK).join('41777')).join('\n')}\n`);
+      expect(r.stdout).toContain('\x1b]7502;down\x07');
+      expect(r.stdout).toContain('\x1b]7502;up\x07');
+      expect(r.stdout.indexOf('\x1b]7502;down\x07')).toBeLessThan(r.stdout.indexOf('\x1b]7502;up\x07'));
+      expect(fs.existsSync(path.join(log, 'call-7.args'))).toBe(false);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("17. the session gone: no sleep, no re-attach, the terminal ssh's own code", () => {
+    const home = hostHome();
+    try {
+      const { bin, log } = fakeSsh(home);
+      const sleepLog = fakeSleep(home, bin);
+      const prepFile = path.join(home, 'prep.sh');
+      fs.writeFileSync(prepFile, 'x\n', { mode: 0o600 });
+      const line = remoteLaunchLine({ prepare, prepFile, terminal, reconnect: { has, attach } });
+      const r = spawnSync('/bin/sh', ['-c', line], {
+        cwd: home,
+        env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_SSH_OUT_1: 'TARS_PORT=41777', FAKE_SSH_EXIT_2: '137', FAKE_SSH_EXIT_3: '1' },
+        encoding: 'utf8',
+      });
+      expect(r.status, r.stderr).toBe(137);
+      expect(fs.existsSync(sleepLog)).toBe(false);
+      expect(fs.existsSync(path.join(log, 'call-4.args'))).toBe(false);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('17. a host that cannot be asked is not a session gone: the loop asks again, then attaches', () => {
+    const home = hostHome();
+    try {
+      const { bin, log } = fakeSsh(home);
+      const sleepLog = fakeSleep(home, bin);
+      const prepFile = path.join(home, 'prep.sh');
+      fs.writeFileSync(prepFile, 'x\n', { mode: 0o600 });
+      const line = remoteLaunchLine({ prepare, prepFile, terminal, reconnect: { has, attach } });
+      const r = spawnSync('/bin/sh', ['-c', line], {
+        cwd: home,
+        env: {
+          HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_SSH_OUT_1: 'TARS_PORT=41777',
+          FAKE_SSH_EXIT_2: '255', FAKE_SSH_EXIT_3: '255', FAKE_SSH_EXIT_4: '0', FAKE_SSH_EXIT_5: '0', FAKE_SSH_EXIT_6: '1',
+        },
+        encoding: 'utf8',
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(fs.readFileSync(sleepLog, 'utf8')).toBe('2\n5\n');
+      expect(fs.existsSync(path.join(log, 'call-4.args'))).toBe(true);
+      expect(fs.existsSync(path.join(log, 'call-5.args'))).toBe(true);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
 });
 
 describe('tars-remote.sh, the wrapper on the host', () => {
@@ -532,6 +629,106 @@ describe('tars-remote.sh, the wrapper on the host', () => {
       expect(fs.existsSync(path.join(dir, 'env'))).toBe(false);
       expect(JSON.parse(fs.readFileSync(path.join(dir, 'mcp.json'), 'utf8')).mcpServers.o.url).toBe('http://127.0.0.1:41777/api/mcp/o');
       expect(fs.statSync(path.join(dir, 'mcp.json')).mode & 0o777).toBe(0o600);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  /** A curl stand-in: each call's arguments and body to a log, the answer code from FAKE_CURL_CODES (200 by default). */
+  function fakeCurl(home: string, bin: string): string {
+    const log = path.join(home, 'curl.log');
+    fs.writeFileSync(path.join(bin, 'curl'), [
+      '#!/bin/sh',
+      'body=$(cat)',
+      `n=$(wc -l < '${log}' 2>/dev/null || echo 0)`,
+      `printf '%s\\n' "$*" >> '${log}'`,
+      `printf '%s\\n' "$body" >> '${log}'`,
+      'i=$((n / 2 + 1))',
+      'code=$(printf \'%s\' "${FAKE_CURL_CODES:-200}" | cut -d, -f "$i")',
+      'printf \'%s\' "${code:-200}"',
+      '',
+    ].join('\n'), { mode: 0o755 });
+    return log;
+  }
+
+  const spoolLine = (p: string, body: Record<string, unknown>) => JSON.stringify({ path: p, body });
+
+  it('18. attach replays the spool in order before attaching, only /api/hooks/ paths, and removes it once replayed', () => {
+    const home = hostHome();
+    try {
+      const { bin, log: tmuxLog } = fakeTmux(home, '3.5a');
+      const curlLog = fakeCurl(home, bin);
+      const { dir } = prepared(home);
+      fs.writeFileSync(path.join(dir, 'token'), 'tok-x', { mode: 0o600 });
+      const lines = [
+        spoolLine('/api/hooks/output', { agent_id: 'a', output: 'echo cut-1' }),
+        spoolLine('/api/other', { agent_id: 'a' }),
+        spoolLine('/api/hooks/status', { agent_id: 'a', status: 'idle' }),
+        spoolLine('/api/hooks/agent-stopped', { agent_id: 'a' }),
+      ];
+      fs.writeFileSync(path.join(dir, 'spool.jsonl'), `${lines.join('\n')}\n`, { mode: 0o600 });
+      const r = spawnSync('bash', [WRAPPER, 'attach', agentId, '41777'], { cwd: home, env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}` }, encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      const log = fs.readFileSync(curlLog, 'utf8').split('\n');
+      const urls = log.filter((l, i) => i % 2 === 0);
+      const bodies = log.filter((l, i) => i % 2 === 1).filter(Boolean);
+      expect(urls).toHaveLength(3);
+      expect(urls[0]).toContain('http://127.0.0.1:41777/api/hooks/output');
+      expect(urls[0]).toContain('Authorization: Bearer tok-x');
+      expect(urls[1]).toContain('/api/hooks/status');
+      expect(urls[2]).toContain('/api/hooks/agent-stopped');
+      expect(bodies).toEqual([JSON.stringify({ agent_id: 'a', output: 'echo cut-1' }), JSON.stringify({ agent_id: 'a', status: 'idle' }), JSON.stringify({ agent_id: 'a' })]);
+      expect(fs.existsSync(path.join(dir, 'spool.jsonl'))).toBe(false);
+      expect(fs.readFileSync(tmuxLog, 'utf8')).toContain(`attach-session\n-t\ntars-${agentId}\n`);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('18. a post the tunnel could not deliver stays in the spool, in order, for the next attach', () => {
+    const home = hostHome();
+    try {
+      const { bin } = fakeTmux(home, '3.5a');
+      fakeCurl(home, bin);
+      const { dir } = prepared(home);
+      fs.writeFileSync(path.join(dir, 'token'), 'tok-x', { mode: 0o600 });
+      const lines = [
+        spoolLine('/api/hooks/output', { agent_id: 'a', output: 'one' }),
+        spoolLine('/api/hooks/status', { agent_id: 'a', status: 'idle' }),
+        spoolLine('/api/hooks/agent-stopped', { agent_id: 'a' }),
+      ];
+      fs.writeFileSync(path.join(dir, 'spool.jsonl'), `${lines.join('\n')}\n`, { mode: 0o600 });
+      const r = spawnSync('bash', [WRAPPER, 'attach', agentId, '41777'], {
+        cwd: home,
+        env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}`, FAKE_CURL_CODES: '200,000,000' },
+        encoding: 'utf8',
+      });
+      expect(r.status, r.stderr).toBe(0);
+      expect(fs.readFileSync(path.join(dir, 'spool.jsonl'), 'utf8')).toBe(`${lines[1]}\n${lines[2]}\n`);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('18. start and stop leave neither the token nor the spool behind', () => {
+    const home = hostHome();
+    try {
+      const { bin } = fakeTmux(home, '3.5a');
+      const { dir, work } = prepared(home);
+      const put = () => {
+        fs.writeFileSync(path.join(dir, 'token'), 'tok-x', { mode: 0o600 });
+        fs.writeFileSync(path.join(dir, 'spool.jsonl'), `${spoolLine('/api/hooks/status', { agent_id: 'a' })}\n`, { mode: 0o600 });
+      };
+      put();
+      const started = spawnSync('bash', [WRAPPER, 'start', agentId, work, b64('true'), '41777'], { cwd: home, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
+      expect(started.status, started.stderr).toBe(0);
+      expect(fs.existsSync(path.join(dir, 'token'))).toBe(false);
+      expect(fs.existsSync(path.join(dir, 'spool.jsonl'))).toBe(false);
+      put();
+      const stopped = spawnSync('bash', [WRAPPER, 'stop', agentId], { cwd: home, env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` }, encoding: 'utf8' });
+      expect(stopped.status, stopped.stderr).toBe(0);
+      expect(fs.existsSync(path.join(dir, 'token'))).toBe(false);
+      expect(fs.existsSync(path.join(dir, 'spool.jsonl'))).toBe(false);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
