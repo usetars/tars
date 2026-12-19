@@ -9,9 +9,9 @@ export const CHANGELOG: Release[] = [
   {
     id: 66,
     version: '2.1.1',
-    date: '2026-12-17',
+    date: '2026-12-19',
     updates: [
-      'Grok CLI agents now report their turns to Tars: a task given to a Grok agent comes back with its answer, and the agent rests when its turn ends, so the next task waits for it. A Grok agent starts in the mode you chose (Normal no longer meant Grok\'s own auto-review), in a folder it trusts, and continues its own conversation after a restart.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
