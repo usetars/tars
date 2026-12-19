@@ -527,8 +527,9 @@ describe('an inference endpoint over the API (native traces)', () => {
   it('12f. allows the modes that work, a Claude Code agent taken off its endpoint, and auto for another harness', async () => {
     settings.inferenceEndpoints = [EP];
     agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
-    expect((await update('c', { permissionMode: 'normal' })).status).toBe(200);
     expect((await update('c', { permissionMode: 'bypass' })).status).toBe(200);
+    expect((await update('c', { permissionMode: 'normal' })).status).toBe(200);
+    agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
     expect((await update('c', { permissionMode: 'auto', endpointId: null })).status).toBe(200);
     expect(agents.get('c')).toMatchObject({ permissionMode: 'auto' });
     expect(agents.get('c')!.endpointId).toBeUndefined();
