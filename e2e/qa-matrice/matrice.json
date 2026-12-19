@@ -317,6 +317,45 @@
     { "id": "L14-kilo-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
     { "id": "L14-kilo-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" }
    ]
+  },
+  {
+   "cli": "omp",
+   "nom": "omp",
+   "provider": "missing",
+   "statut": "pas joue",
+   "raison": "fournisseur absent, PR non fusionnee",
+   "lead": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214" },
+   "worker": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214" },
+   "cas": [
+    { "id": "L1-omp-lead", "ligne": 1, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L1-omp-worker", "ligne": 1, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L2-omp-lead", "ligne": 2, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L2-omp-worker", "ligne": 2, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L3-omp-lead", "ligne": 3, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L3-omp-worker", "ligne": 3, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L4-omp-lead", "ligne": 4, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L4-omp-worker", "ligne": 4, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L5-omp-lead", "ligne": 5, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L5-omp-worker", "ligne": 5, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L6-omp-lead", "ligne": 6, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L6-omp-worker", "ligne": 6, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L7-omp-lead", "ligne": 7, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L7-omp-worker", "ligne": 7, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L8-omp-lead", "ligne": 8, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L8-omp-worker", "ligne": 8, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L9-omp-lead", "ligne": 9, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L9-omp-worker", "ligne": 9, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L10-omp-lead", "ligne": 10, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L10-omp-worker", "ligne": 10, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L11-omp-lead", "ligne": 11, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L11-omp-worker", "ligne": 11, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L12-omp-lead", "ligne": 12, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L12-omp-worker", "ligne": 12, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L13-omp-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L13-omp-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L14-omp-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L14-omp-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" }
+   ]
   }
  ]
 }
