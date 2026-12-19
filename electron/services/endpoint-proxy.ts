@@ -488,6 +488,10 @@ export function startEndpointProxy(port: number, deps: ProxyDeps): http.Server {
 }
 
 export function stopEndpointProxy(): void {
-  running?.close();
-  running = null;
+  if (running) {
+    const stopping = running;
+    running = null;
+    stopping.close();
+    stopping.closeAllConnections();
+  }
 }
