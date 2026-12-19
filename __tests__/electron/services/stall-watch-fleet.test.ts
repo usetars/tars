@@ -59,7 +59,12 @@ const frozen: Proc[] = [
 ];
 
 let writtenAt = NOW - 40 * MIN;
-const check = (now = NOW) => stall.checkStalls(now, { procs: async () => frozen, writtenAt: () => writtenAt });
+const MCP_SERVERS = [{ command: 'node', args: ['/x/mcp-orchestrator/dist/bundle.js'] }];
+const check = (now = NOW) => stall.checkStalls(now, {
+  procs: async () => frozen,
+  writtenAt: () => writtenAt,
+  mcpServers: () => MCP_SERVERS,
+});
 const typed = (t: string[]) => t.join('').replace(/\x1b\[20[01]~/g, '');
 /** Long enough for a note being typed in to be done, so the next one is not held behind it. */
 const typingDone = () => vi.advanceTimersByTime(ptyManager.TYPING_PAUSE_MS * 20);
