@@ -278,6 +278,45 @@
     { "id": "L14-antigravity-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-antigravity-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" }
    ]
+  },
+  {
+   "cli": "kilo",
+   "nom": "Kilo Code",
+   "provider": "missing",
+   "statut": "pas joue",
+   "raison": "fournisseur absent, PR non fusionnee",
+   "lead": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214" },
+   "worker": { "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214" },
+   "cas": [
+    { "id": "L1-kilo-lead", "ligne": 1, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L1-kilo-worker", "ligne": 1, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L2-kilo-lead", "ligne": 2, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L2-kilo-worker", "ligne": 2, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L3-kilo-lead", "ligne": 3, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L3-kilo-worker", "ligne": 3, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L4-kilo-lead", "ligne": 4, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L4-kilo-worker", "ligne": 4, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L5-kilo-lead", "ligne": 5, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L5-kilo-worker", "ligne": 5, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L6-kilo-lead", "ligne": 6, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L6-kilo-worker", "ligne": 6, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L7-kilo-lead", "ligne": 7, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L7-kilo-worker", "ligne": 7, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L8-kilo-lead", "ligne": 8, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L8-kilo-worker", "ligne": 8, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L9-kilo-lead", "ligne": 9, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L9-kilo-worker", "ligne": 9, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L10-kilo-lead", "ligne": 10, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L10-kilo-worker", "ligne": 10, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L11-kilo-lead", "ligne": 11, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L11-kilo-worker", "ligne": 11, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L12-kilo-lead", "ligne": 12, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L12-kilo-worker", "ligne": 12, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L13-kilo-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L13-kilo-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L14-kilo-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L14-kilo-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" }
+   ]
   }
  ]
 }
