@@ -282,7 +282,7 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     const localFileNoToken = status('/api/local-file?path=/etc/hosts');
     // A target that does not parse (the re-audit's L5): answered 400, never thrown.
     const badTarget = onHost(host.id, `curl -s -m 3 --path-as-is -o /dev/null -w '%{http_code}' 'http://127.0.0.1:${rport}//'`).out;
-    const onNetwork = onHost(host.id, `curl -s -m 3 http://$(hostname -i):${rport}/api/health || echo refused`);
+    const onNetwork = onHost(host.id, `curl --noproxy '*' -s -m 3 http://$(hostname -i):${rport}/api/health || echo refused`);
     keep({ tokenFound: token.length > 20, tunnel, agentFiles, settingsWritten, trusted, healthNoToken, localFileNoToken, badTarget, onNetwork: onNetwork.out });
     expect(badTarget).toBe('400');
     expect(token.length).toBeGreaterThan(20);
