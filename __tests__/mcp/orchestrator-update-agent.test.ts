@@ -27,6 +27,13 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * 8. create_agent's description names 'gpt-5-codex', a codex model its CLI no
  *    longer runs: an orchestrator that copies it makes an agent that fails at
  *    its first turn.
+ * 9. Its schema does not declare endpointId, so the SDK drops the field
+ *    before the handler and the route never receives it.
+ * 10. An endpointId that is not ep- followed by six lowercase hex digits
+ *    reaches the API.
+ * 11. null, which removes the endpoint, does not reach the API.
+ * 12. endpointId given without a model is dropped before the route can refuse
+ *    the missing model.
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -158,6 +165,31 @@ describe('update_agent', () => {
     expect(said).toMatch(/Coder/);
     expect(said).toMatch(/provider, model/);
     expect(said).toContain(ANSWER.text);
+  });
+
+  it('9. sends endpointId to the route with its model', async () => {
+    const server = await load();
+    await server.tools.get('update_agent')!({ id: 'w1', endpointId: 'ep-a1b2c3', model: 'open-coder-1' });
+    expect(mockApiRequest.mock.calls[0][2]).toEqual({ endpointId: 'ep-a1b2c3', model: 'open-coder-1' });
+  });
+
+  it('10. refuses an endpointId with the wrong format before the API', async () => {
+    const server = await load();
+    const update = server.tools.get('update_agent')!;
+    await expect(async () => update({ id: 'w1', endpointId: 'not-an-id', model: 'open-coder-1' })).rejects.toThrow();
+    expect(mockApiRequest).not.toHaveBeenCalled();
+  });
+
+  it('11. sends null to remove the endpoint', async () => {
+    const server = await load();
+    await server.tools.get('update_agent')!({ id: 'w1', endpointId: null });
+    expect(mockApiRequest.mock.calls[0][2]).toEqual({ endpointId: null });
+  });
+
+  it('12. sends endpointId without a model so the route can refuse the missing model', async () => {
+    const server = await load();
+    await server.tools.get('update_agent')!({ id: 'w1', endpointId: 'ep-a1b2c3' });
+    expect(mockApiRequest.mock.calls[0][2]).toEqual({ endpointId: 'ep-a1b2c3' });
   });
 
   it('names every provider of the registry by its id, as create_agent does, but those offered to no new agent', async () => {
