@@ -12,8 +12,8 @@
  * TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface), TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN.
  * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
  */
-import { test } from '@playwright/test';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 
@@ -124,4 +124,64 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string): CliPla
     };
   };
   return { entry, def, bin, project, playable, endpointUrl, cases, lead: spec('lead'), worker: spec('worker') };
+}
+
+export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
+
+/** Le bac d'une CLI : ses deux agents (chef et ouvrier), ses clis, son endpoint approuve et ses cles privees. */
+export function seedSandbox(home: string, plan: CliPlan, opts: { newInterface?: boolean } = {}): Seeded {
+  const dir = path.join(home, '.tars');
+  const priv = path.join(home, '.tars-private');
+  const project = plan.project;
+  for (const d of [project, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
+  fs.chmodSync(priv, 0o700);
+  const real = os.homedir();
+  const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: trusted, [fs.realpathSync(project)]: trusted } }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true }, null, 2));
+  for (const [from, to] of [[path.join(real, '.codex', 'auth.json'), path.join(home, '.codex', 'auth.json')], [path.join(real, '.qwen', 'settings.json'), path.join(home, '.qwen', 'settings.json')]]) {
+    if (fs.existsSync(from)) fs.copyFileSync(from, to);
+  }
+  const codexAuth = { real: path.join(real, '.codex', 'auth.json'), copy: path.join(home, '.codex', 'auth.json') };
+  const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
+  const endpointId = plan.lead.endpointId;
+  const endpointKey = (process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim();
+  if (endpointId && endpointKey) {
+    fs.writeFileSync(path.join(priv, 'settings-secrets.json'), `${JSON.stringify({ endpointKeys: { [endpointId]: endpointKey } }, null, 2)}\n`, { mode: 0o600 });
+  }
+  const endpoint = endpointId ? [{
+    id: endpointId, name: 'Tars-agents', baseUrl: plan.endpointUrl, models: [plan.lead.model ?? ''],
+    approved: true, approvedBaseUrl: plan.endpointUrl, extraHeaders: {}, approvedExtraHeaders: {}, holdMaxSeconds: 120,
+  }] : [];
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: opts.newInterface === true,
+    cliPaths: { [plan.def.pathKey]: plan.bin, additionalPaths: [path.dirname(plan.bin)] },
+    codexEnabled: true, qwenEnabled: true, ...(endpoint.length ? { inferenceEndpoints: endpoint } : {}),
+  }, null, 2));
+  const agents = [plan.lead, plan.worker].map((a) => ({
+    id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a.role === 'lead' ? 'orchestrator' : 'worker',
+    orchestratorMode: a.role === 'lead', projectPath: a.project, skills: [], permissionMode: 'bypass', cliPath: a.cliPath,
+    ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.endpointId ? { endpointId: a.endpointId } : {}),
+    createdAt: '2026-12-20T08:00:00.000Z', lastActivity: '2026-12-20T08:00:00.000Z',
+  }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  return { codexAuth, authAtStart };
+}
+
+/** Un login codex rafraichi dans le bac (meme compte) retourne dans le vrai ~/.codex, jamais par-dessus un fichier change. */
+export function restoreCodexAuth(seeded: Seeded): void {
+  const read = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const accountOf = (t: string) => { try { const j = JSON.parse(t); return j?.tokens?.account_id ?? null; } catch { return undefined; } };
+  const after = read(seeded.codexAuth.copy);
+  if (!seeded.authAtStart || !after || after === seeded.authAtStart) return;
+  if (accountOf(after) === undefined || accountOf(after) !== accountOf(seeded.authAtStart)) return;
+  if (read(seeded.codexAuth.real) !== seeded.authAtStart) {
+    console.log('[matrice] ~/.codex/auth.json changed during the run: the refresh made in the sandbox is not written back');
+    return;
+  }
+  const tmp = `${seeded.codexAuth.real}.tars-e2e-${process.pid}`;
+  fs.writeFileSync(tmp, after, { mode: 0o600 });
+  fs.renameSync(tmp, seeded.codexAuth.real);
 }
