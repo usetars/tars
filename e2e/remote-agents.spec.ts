@@ -10,8 +10,9 @@ import { writeFakeClis } from './fake-clis.mjs';
 
 /**
  * An agent whose CLI runs on a remote Linux host (2.0.7, item 14, part B), in the real app, against a container on
- * this computer (e2e/remote-host/Dockerfile: sshd with key auth only, tmux, git, curl, jq, node; about 250 MB). Never a
- * real remote machine. It needs a container runtime (docker), and says so when there is none.
+ * this computer (e2e/remote-host/Dockerfile: sshd with key auth only, tmux, git, curl, jq, node; built from the
+ * official node:22.14.0-bookworm image and GitHub sources). Never a real remote machine. It needs a container
+ * runtime (docker), and says so when there is none.
  *
  * project-a has its orchestrator, Lead, on this computer (its own mcp-orchestrator over stdio with its own token, as
  * its CLI starts it), and a worker, Remote One. The container is the host. A key pair is made in the sandbox's home,
