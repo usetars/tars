@@ -63,7 +63,7 @@ vi.mock('../../../electron/core/agent-tokens', async (importOriginal) => {
 });
 
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
-import { configureTraces } from '../../../electron/services/traces-runtime';
+import { configureTraces, endpointLaunchForAgent } from '../../../electron/services/traces-runtime';
 import { ENDPOINT_PROXY_PORT } from '../../../electron/constants';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 import { moveTestHome } from '../../setup/test-home';
@@ -94,7 +94,11 @@ function plainAgent(id: string): AgentStatus {
 }
 
 function spawn(id: string): void {
-  spawnAgentPty({ binaryName: 'qwen', shell: '/bin/bash', args: ['-l'], runsCommand: false, cwd, cols: 80, rows: 24, env: { CLAUDE_AGENT_ID: id } });
+  const agent = fleet.get(id);
+  // The provider puts the endpoint's address into the terminal's env (providers/qwen-code-provider.ts); spawnAgentPty
+  // adds the terminal's proxy token.
+  const launchEnv = agent?.provider === 'qwen-code' ? endpointLaunchForAgent(id, 'qwen-code')?.env ?? {} : {};
+  spawnAgentPty({ binaryName: 'qwen', shell: '/bin/bash', args: ['-l'], runsCommand: false, cwd, cols: 80, rows: 24, env: { CLAUDE_AGENT_ID: id, ...launchEnv } });
 }
 
 beforeEach(() => {
