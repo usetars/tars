@@ -585,7 +585,9 @@ export function startOpenAIBridgeServer(): void {
 
 export function stopOpenAIBridgeServer(): void {
   if (bridgeServer) {
-    bridgeServer.close();
+    const stopping = bridgeServer;
     bridgeServer = null;
+    stopping.close();
+    stopping.closeAllConnections();
   }
 }
