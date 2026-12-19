@@ -91,7 +91,7 @@ import { spawnSkillInstallerOnWindows, startPluginInstallOnWindows } from '../co
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { terminalSnapshot, leftFullscreenIn, rememberPanelSize, resizeTerminalMirror } from '../core/terminal-mirror';
 import { probeVersion } from '../core/version-probe';
-import { readCodexModels } from '../providers/codex-cli';
+import { codexHome, readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
@@ -2476,7 +2476,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
   const projectFileRoots = async (): Promise<string[]> => {
     const roots = [
       path.join(os.homedir(), '.claude'),
-      path.join(os.homedir(), '.codex'),
+      codexHome(),
       path.join(os.homedir(), '.gemini'),
       path.join(os.homedir(), '.grok'),
       path.join(os.homedir(), '.agents'),
