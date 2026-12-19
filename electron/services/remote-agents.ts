@@ -1,9 +1,9 @@
-import { spawn } from 'child_process';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { API_PORT, privatePath } from '../constants';
+import { execFileHeld } from '../core/held-exec';
 import { remoteHosts } from './remote-hosts';
 import { getHooksPath } from '../utils/hooks-path';
 import { writeSecretFileSync } from '../utils/secret-file';
@@ -180,25 +180,18 @@ export function endRemoteSession(agent: Pick<AgentStatus, 'id' | 'remote'>, plac
   const host = remoteHosts().get(place.hostId);
   if (!host) return Promise.resolve({ ended: false, why: `its host (${place.hostId}) is no longer one of the owner's hosts` });
   return new Promise((resolve) => {
-    let child: ReturnType<typeof spawn>;
-    try {
-      child = spawn('ssh', [...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remoteCommand('stop', [agent.id]) })], { stdio: ['ignore', 'ignore', 'pipe'] });
-    } catch (err) {
-      resolve({ ended: false, host: host.name, why: `ssh could not start: ${err instanceof Error ? err.message : String(err)}` });
-      return;
-    }
-    let said = '';
-    child.stderr?.on('data', (d) => { said = (said + String(d)).slice(-400); });
-    const words = () => said.trim().split('\n').filter(Boolean).pop() ?? '';
-    const timer = setTimeout(() => {
-      child.kill();
-      resolve({ ended: false, host: host.name, why: 'the host did not answer in 20 s' });
-    }, 20_000);
-    child.on('error', (err) => { clearTimeout(timer); resolve({ ended: false, host: host.name, why: `ssh could not start: ${err.message}` }); });
-    child.on('exit', (code) => {
-      clearTimeout(timer);
-      resolve(code === 0 ? { ended: true, host: host.name } : { ended: false, host: host.name, why: words() || `ssh ended with ${code}` });
-    });
+    execFileHeld(
+      'ssh',
+      [...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remoteCommand('stop', [agent.id]) })],
+      { timeout: 20_000 },
+      (err, _stdout, stderr) => {
+        if (!err) { resolve({ ended: true, host: host.name }); return; }
+        if (err.killed) { resolve({ ended: false, host: host.name, why: 'the host did not answer in 20 s' }); return; }
+        if (typeof err.code === 'string') { resolve({ ended: false, host: host.name, why: `ssh could not start: ${err.message}` }); return; }
+        const words = String(stderr ?? '').trim().split('\n').filter(Boolean).pop() ?? '';
+        resolve({ ended: false, host: host.name, why: words || `ssh ended with ${err.code ?? err.signal ?? 'no code'}` });
+      },
+    );
   });
 }
 
