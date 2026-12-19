@@ -12,7 +12,6 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-19',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
-      'A Codex agent at rest now goes to sleep even when another app, such as ChatGPT, added MCP servers to Codex\'s configuration: Tars reads each CLI\'s declared MCP servers instead of guessing from process command lines.',
     ],
   },
   {
