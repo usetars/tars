@@ -43,8 +43,8 @@ import { writeFakeClis } from './fake-clis.mjs';
  * 6. (M1) Started again on a turn held open (HOLD), its link dropped (this computer's ssh ended by its pid): the
  *    session goes on on the host and the agent stays running with its link read down; the turn ends while the link is
  *    down and its Stop posts spool on the host; Tars re-attaches by itself, the spool is replayed in order, the link
- *    reads up and the task ends with its answer. Then the move back to this computer (update_agent remote null) ends
- *    the session there, and the host can be removed.
+ *    reads up and the task ends with its answer. A CLI still runs in the re-attached terminal, so the move back is
+ *    refused (cli_running); once stopped, update_agent remote null moves it back and the host can be removed.
  * The artefact: values.json (each tool's answer, the host's log, what the host held), the app's trace.
  * Red on three mutants (reports kept with the PR): the placement without the launch, as at 288a8cddd (the CLI starts
  * on this computer, nothing runs in the container); a remote agent's CLI pid compared with its local terminal's (its
@@ -377,6 +377,14 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     }
     await expect.poll(() => onHost(host.id, `test -e ${spoolFile}`).code, { timeout: 15_000 }).not.toBe(0);
     expect((await agent(REMOTE))?.status).toBe('idle');
+    // Its CLI still runs in the re-attached terminal, so moving it away is refused until it is stopped.
+    const whileRunning = await lead('update_agent', { id: REMOTE, remote: null });
+    keep({ whileRunning });
+    expect(whileRunning.isError).toBe(true);
+    expect(whileRunning.text).toMatch(/cli_running/);
+    const stoppedAgain = await lead('stop_agent', { id: REMOTE, reason: 'done on the host' });
+    keep({ stoppedAgain });
+    expect(stoppedAgain.isError, stoppedAgain.text).toBe(false);
     // The move back to this computer ends the session on the host, and the host can be removed.
     const back = await lead('update_agent', { id: REMOTE, remote: null });
     keep({ back });
