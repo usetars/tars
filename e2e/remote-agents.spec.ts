@@ -278,6 +278,7 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     const hostCommandLines = onHost(host.id, "for f in /proc/[0-9]*/cmdline; do tr '\\0' ' ' < \"$f\"; echo; done").out;
     const macCommandLines = execFileSync('ps', ['-axww', '-o', 'command='], { encoding: 'utf8' });
     const agentFiles = onHost(host.id, `ls /home/agent/.tars-remote/agents/${REMOTE}`).out.split('\n').sort();
+    const tokenMode = onHost(host.id, `stat -c %a /home/agent/.tars-remote/agents/${REMOTE}/token`).out.trim();
     const settingsWritten = onHost(host.id, 'test -e /home/agent/.claude/settings.json').code === 0;
     const trusted = JSON.parse(onHost(host.id, 'cat /home/agent/.claude.json').out).projects?.[FOLDER]?.hasTrustDialogAccepted;
     const status = (route: string) => onHost(host.id, `curl -s -m 3 -o /dev/null -w '%{http_code}' 'http://127.0.0.1:${rport}${route}'`).out;
@@ -286,13 +287,14 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     // A target that does not parse (the re-audit's L5): answered 400, never thrown.
     const badTarget = onHost(host.id, `curl -s -m 3 --path-as-is -o /dev/null -w '%{http_code}' 'http://127.0.0.1:${rport}//'`).out;
     const onNetwork = onHost(host.id, `curl --noproxy '*' -s -m 3 http://$(hostname -i):${rport}/api/health || echo refused`);
-    keep({ tokenFound: token.length > 20, tunnel, agentFiles, settingsWritten, trusted, healthNoToken, localFileNoToken, badTarget, onNetwork: onNetwork.out });
+    keep({ tokenFound: token.length > 20, tunnel, agentFiles, tokenMode, settingsWritten, trusted, healthNoToken, localFileNoToken, badTarget, onNetwork: onNetwork.out });
     expect(badTarget).toBe('400');
     expect(token.length).toBeGreaterThan(20);
     expect(tunnel).toMatch(/^http:\/\/127\.0\.0\.1:4[0-9]{4}$/);
     expect(hostCommandLines.includes(token)).toBe(false);
     expect(macCommandLines.includes(token)).toBe(false);
-    expect(agentFiles).toEqual(['mcp.json', 'mcp.tmpl', 'settings.json']);
+    expect(agentFiles).toEqual(['mcp.json', 'mcp.tmpl', 'settings.json', 'token']);
+    expect(tokenMode).toBe('600');
     expect(settingsWritten).toBe(false);
     expect(trusted).toBe(true);
     // The tunnel's listener: nothing without the agent's token, the two routes the API's own port exempts included.

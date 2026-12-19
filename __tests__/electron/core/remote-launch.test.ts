@@ -669,7 +669,7 @@ describe('tars-remote.sh, the wrapper on the host', () => {
       fs.writeFileSync(path.join(dir, 'spool.jsonl'), `${lines.join('\n')}\n`, { mode: 0o600 });
       const r = spawnSync('bash', [WRAPPER, 'attach', agentId, '41777'], { cwd: home, env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? '/usr/bin:/bin'}` }, encoding: 'utf8' });
       expect(r.status, r.stderr).toBe(0);
-      const log = fs.readFileSync(curlLog, 'utf8').split('\n');
+      const log = fs.readFileSync(curlLog, 'utf8').replace(/\n$/, '').split('\n');
       const urls = log.filter((l, i) => i % 2 === 0);
       const bodies = log.filter((l, i) => i % 2 === 1).filter(Boolean);
       expect(urls).toHaveLength(3);
