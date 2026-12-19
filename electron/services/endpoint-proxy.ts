@@ -1,5 +1,7 @@
 import * as http from 'http';
 import * as https from 'https';
+import { EventEmitter } from 'events';
+import { retryDelaysMs } from './port-retry';
 import { firstContentEnd, surfaceOf, type Surface } from './trace-wire';
 import type { RequestCancel, WireRecord } from './trace-store';
 import { requestTiming, type RequestTiming } from './server-timing';
@@ -471,27 +473,180 @@ export function createEndpointProxy(deps: ProxyDeps): http.Server {
   });
 }
 
-let running: http.Server | null = null;
+/** Where the endpoint proxy is in its lifecycle. */
+export type EndpointProxyPhase = 'stopped' | 'starting' | 'listening' | 'retrying' | 'failed';
 
-/** The proxy on its loopback port, once per process. */
+export interface EndpointProxyState {
+  phase: EndpointProxyPhase;
+  /** The port it is serving, or the one it keeps failing to bind. */
+  port: number;
+  /** Bind attempts made so far, including the one in flight. */
+  attempts: number;
+  maxAttempts: number;
+  /** Message of the last bind failure, null while healthy. */
+  lastError: string | null;
+  /** Milliseconds until the next attempt while retrying, null otherwise. */
+  nextRetryInMs: number | null;
+  /** Epoch ms of the moment it started listening, null when it is not. */
+  listeningSince: number | null;
+}
+
+let running: http.Server | null = null;
+let retryTimer: NodeJS.Timeout | null = null;
+let proxyState: EndpointProxyState = {
+  phase: 'stopped',
+  port: 0,
+  attempts: 0,
+  maxAttempts: retryDelaysMs().length + 1,
+  lastError: null,
+  nextRetryInMs: null,
+  listeningSince: null,
+};
+
+/**
+ * Emits 'state' with the new EndpointProxyState on every transition, so the window can warn while the proxy retries
+ * its port or after it gave up, the same way it reads the local API's state (services/api-server.ts).
+ */
+export const endpointProxyEmitter = new EventEmitter();
+
+/** The proxy's real state. Safe to call at any time, including before start. */
+export function getEndpointProxyState(): EndpointProxyState {
+  return { ...proxyState };
+}
+
+/** Whether the proxy is bound and serving its port right now: no endpoint agent starts while this is false. */
+export function isEndpointProxyListening(): boolean {
+  return proxyState.phase === 'listening' && running?.listening === true;
+}
+
+function setEndpointProxyState(patch: Partial<EndpointProxyState>): void {
+  proxyState = { ...proxyState, ...patch };
+  endpointProxyEmitter.emit('state', getEndpointProxyState());
+}
+
+/**
+ * The proxy on its loopback port. A port held by another program is retried on the local API's schedule (port-retry.ts)
+ * and only marked listening once the bind succeeds; an error other than EADDRINUSE fails at once. After the final
+ * give-up the next call starts a fresh schedule. Two calls while starting or retrying share the one server and budget.
+ */
 export function startEndpointProxy(port: number, deps: ProxyDeps): http.Server {
-  if (running) return running;
-  running = createEndpointProxy(deps);
+  if (running && proxyState.phase !== 'failed' && proxyState.phase !== 'stopped') return running;
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
+  if (running) {
+    const previous = running;
+    running = null;
+    previous.close();
+    previous.closeAllConnections?.();
+  }
+
+  const delays = retryDelaysMs();
+  const maxAttempts = delays.length + 1;
+  const server = createEndpointProxy(deps);
+  running = server;
   // A request may last an hour (a remote host may allow that); Node's defaults would cut it at 5 minutes.
-  running.requestTimeout = 0;
-  running.headersTimeout = 60_000;
-  running.listen(port, '127.0.0.1', () => console.log(`Endpoint proxy on http://127.0.0.1:${port}/v1`));
-  running.on('error', (err: NodeJS.ErrnoException) => {
-    console.error(err.code === 'EADDRINUSE' ? `Port ${port} is in use: the endpoint proxy is not started` : `Endpoint proxy error: ${err.message}`);
+  server.requestTimeout = 0;
+  server.headersTimeout = 60_000;
+  proxyState = {
+    phase: 'starting',
+    port,
+    attempts: 0,
+    maxAttempts,
+    lastError: null,
+    nextRetryInMs: null,
+    listeningSince: null,
+  };
+
+  const fail = (err: NodeJS.ErrnoException) => {
+    if (running !== server) return;
+    console.error(`Endpoint proxy error on port ${port}: ${err.message}`);
+    if (!server.listening) {
+      setEndpointProxyState({ phase: 'failed', lastError: err.message, nextRetryInMs: null, listeningSince: null });
+    }
+  };
+
+  const attemptBind = () => {
+    if (running !== server) return;
+    const attempts = proxyState.attempts + 1;
+    setEndpointProxyState({
+      phase: attempts === 1 ? 'starting' : 'retrying',
+      attempts,
+      nextRetryInMs: null,
+    });
+    try {
+      server.listen(port, '127.0.0.1');
+    } catch (err) {
+      fail(err as NodeJS.ErrnoException);
+    }
+  };
+
+  server.on('listening', () => {
+    if (running !== server) return;
+    setEndpointProxyState({
+      phase: 'listening',
+      lastError: null,
+      nextRetryInMs: null,
+      listeningSince: Date.now(),
+    });
+    const retried = proxyState.attempts > 1 ? ` after ${proxyState.attempts} attempts` : '';
+    console.log(`Endpoint proxy on http://127.0.0.1:${port}/v1${retried}`);
   });
-  return running;
+
+  server.on('error', (err: NodeJS.ErrnoException) => {
+    if (running !== server) return;
+    if (err.code !== 'EADDRINUSE') {
+      fail(err);
+      return;
+    }
+    if (proxyState.attempts >= proxyState.maxAttempts) {
+      console.error(
+        `Port ${port} is in use: the endpoint proxy gave up after ${proxyState.attempts} attempts. ` +
+        'No endpoint agent starts until it listens.',
+      );
+      setEndpointProxyState({ phase: 'failed', lastError: err.message, nextRetryInMs: null, listeningSince: null });
+      return;
+    }
+    const delay = delays[proxyState.attempts - 1];
+    console.warn(
+      `[endpoint-proxy] Port ${port} is in use (attempt ${proxyState.attempts}/${proxyState.maxAttempts}). ` +
+      `Retrying in ${Math.round(delay / 1000)}s.`,
+    );
+    setEndpointProxyState({
+      phase: 'retrying',
+      lastError: err.message,
+      nextRetryInMs: delay,
+      listeningSince: null,
+    });
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      attemptBind();
+    }, delay);
+    // A pending retry must never be the reason the app cannot quit.
+    retryTimer.unref?.();
+  });
+
+  attemptBind();
+  return server;
 }
 
 export function stopEndpointProxy(): void {
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   if (running) {
     const stopping = running;
     running = null;
     stopping.close();
     stopping.closeAllConnections();
   }
+  setEndpointProxyState({
+    phase: 'stopped',
+    attempts: 0,
+    lastError: null,
+    nextRetryInMs: null,
+    listeningSince: null,
+  });
 }

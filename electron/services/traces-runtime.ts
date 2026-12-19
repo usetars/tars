@@ -8,7 +8,7 @@ import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-fi
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
-import { startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
+import { isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
@@ -1071,14 +1071,13 @@ export function startTracesRuntime(d: TracesDeps): void {
 }
 
 /**
- * The proxy on its port, started with the first terminal of an agent on an endpoint, not at boot: an install with no
- * endpoint binds no port of it (the Audit's I2 on #596).
+ * The proxy on its port. It binds at launch when an approved endpoint exists (ensureEndpointProxy, main.ts), and on
+ * the first endpoint terminal otherwise: an install with no endpoint binds no port of it (the Audit's I2 on #596).
+ * startEndpointProxy itself keeps one server and one retry schedule across repeated calls.
  */
-let proxyStarted = false;
 function ensureProxy(): void {
   const d = deps;
-  if (proxyStarted || !d) return;
-  proxyStarted = true;
+  if (!d) return;
   try { ensureDropFolder(); } catch { /* made again when an agent drops a key */ }
   startEndpointProxy(ENDPOINT_PROXY_PORT, {
     sessionOf: (token) => sessions.get(token),
@@ -1154,7 +1153,6 @@ function requestRecorded(rec: WireRecord): boolean {
 }
 
 export function stopTracesRuntime(): void {
-  proxyStarted = false;
   stopEndpointProxy();
   unwatchPower?.();
   unwatchPower = null;
@@ -1252,6 +1250,41 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
     }
   }
   return launch;
+}
+
+/**
+ * Binds the endpoint proxy at launch when an approved endpoint exists (main.ts, initApiServer). An install with no
+ * endpoint binds no port of it.
+ */
+export function ensureEndpointProxy(): void {
+  const d = deps;
+  if (!d) return;
+  const approved = (d.getSettings().inferenceEndpoints ?? []).some(
+    e => e.approved === true && !!e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl,
+  );
+  if (!approved) return;
+  ensureProxy();
+}
+
+/**
+ * Why an endpoint agent may not start yet, or null when it may (core/agent-pty.ts, beside refuseOnFullDisk, before
+ * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
+ * token of its terminal's, so it must not start while whatever holds that port could receive both. Ensures the proxy
+ * is running first, so the first endpoint terminal after a give-up starts a fresh schedule.
+ */
+export function endpointProxyRefusal(agentId: string | undefined): Error | null {
+  if (!deps || !agentId) return null;
+  const agent = agentOf(agentId);
+  if (!onEndpoint(agent) || !agent.model) return null;
+  const harness = String(agent.provider);
+  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) });
+  if (!launch) return null;
+  ensureProxy();
+  if (isEndpointProxyListening()) return null;
+  return new Error(
+    `The endpoint proxy is not listening on 127.0.0.1:${ENDPOINT_PROXY_PORT}; ${agent.name || agent.id} was not started, ` +
+    'so its token is not sent to whatever holds that port.',
+  );
 }
 
 /**
