@@ -365,12 +365,17 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
   } finally {
     for (const s of servers) s.kill();
     try {
+      const win = await app.firstWindow();
+      const terminalText = await win.locator('.xterm-rows').allInnerTexts().catch(() => []);
       keep({
+        terminalText,
+        agentAtEnd: await win.evaluate((i) => (window as unknown as Win).electronAPI.agent.get(i), REMOTE).catch(() => null),
         hostLogAtEnd: hostLog(host.id),
         tmuxPane: onHost(host.id, `tmux capture-pane -p -t tars-${REMOTE} 2>&1`).out,
         tmuxSessions: onHost(host.id, 'tmux ls 2>&1').out,
         hostProcs: onHost(host.id, 'ps -eo pid,ppid,args 2>&1 | tail -40').out,
         remoteDir: onHost(host.id, `ls -la /home/agent/.tars-remote/agents/${REMOTE} /home/agent/.tars-remote/hooks 2>&1`).out,
+        hostHome: onHost(host.id, 'ls -la /home/agent /home/agent/.tars-remote 2>&1; cat /home/agent/.claude.json 2>&1').out,
         sshdLog: `${spawnSync('docker', ['logs', host.id], { encoding: 'utf8' }).stderr ?? ''}`.slice(-4000),
       });
     } catch { /* the container may already be gone */ }
