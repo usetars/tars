@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'A shared request now carries only a listed set of settings, so a field a coding agent adds in a later version, or one nested in it, stays on your computer. The settings a replay needs still go, masked; a request whose settings are more than 16 KB once masked goes without them.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',

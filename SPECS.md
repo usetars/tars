@@ -568,12 +568,18 @@ token means the install is deleted. Each session is uploaded with:
   `toolCallsOmitted`) and a turn's `interventions`. The back-office takes them before a Tars that sends them, as it
   took `side`;
 - each request whose body was read as JSON with `streamed` (whether it asked for a stream) and `params`
-  (`trace-upload.ts` paramsWithin): its body but the history, the system prompt, the instructions and the tools, which
-  go as its messages and its `toolsHash`, and but the identifiers the masking does not know (Claude Code's `metadata`,
-  whose `user_id` holds the device's id and the Claude account's; codex's `client_metadata` and `prompt_cache_key`,
-  its conversation id; a client's `user` and `safety_identifier`; `conversation` and `previous_response_id`, ids the
-  endpoint keeps), installation ids taken out when it was recorded, scrubbed, and left out whole, never cut, when
-  its scrubbed JSON is over 16 KiB, the back-office's limit. A request whose body was not JSON has neither;
+  (`trace-upload.ts` paramsWithin): the request's settings on an allowlist (`PARAMS_KEPT`: `model`, `max_tokens`,
+  `max_output_tokens`, `temperature`, `top_p`, `top_k`, `stop`, `stream`, `tool_choice`, `parallel_tool_calls`,
+  `reasoning`, `thinking`, `text`, `include`, `store`, `service_tier`, `response_format`, `seed`, `stop_sequences`,
+  `max_completion_tokens`, `stream_options`), so a field a coding agent adds in a later version, or one nested in a
+  key not on the list (`extra_body.metadata`), stays home; the history, the system prompt, the instructions and the
+  tools go apart as its messages and its `toolsHash`, and so do the identifiers the masking does not know (Claude
+  Code's `metadata`, whose `user_id` holds the device's id and the Claude account's; codex's `client_metadata` and
+  `prompt_cache_key`, its conversation id; a client's `user` and `safety_identifier`; `conversation` and
+  `previous_response_id`, ids the endpoint keeps), installation ids being taken out when it was recorded. The four
+  object settings (`reasoning`, `thinking`, `text`, `response_format`) are kept whole, then masked with everything
+  else, rather than cut to a sub-key list. Scrubbed, and left out whole, never cut, when its scrubbed JSON is over
+  16 KiB, the back-office's limit. A request whose body was not JSON has neither;
 - each session with `consent: { training }` (trace feature A5): whether it may be used to train models, as the share
   switch stood while it ran: true only for a session opened while sharing was on and never turned off since, false
   for one recorded while sharing was off, or before the field existed. True only for a session on the private list
