@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'A shared request now carries only a listed set of settings, so a field a coding agent adds in a later version, or one nested in it, stays on your computer. The settings a replay needs still go, masked; a request whose settings are more than 16 KB once masked goes without them.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
