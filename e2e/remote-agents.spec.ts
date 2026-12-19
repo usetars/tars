@@ -45,6 +45,9 @@ import { writeFakeClis } from './fake-clis.mjs';
  *    down and its Stop posts spool on the host; Tars re-attaches by itself, the spool is replayed in order, the link
  *    reads up and the task ends with its answer. A CLI still runs in the re-attached terminal, so the move back is
  *    refused (cli_running); once stopped, update_agent remote null moves it back and the host can be removed.
+ * 7. The agent runs in a worktree of its project on the host: project-a is a git repository on this computer, its
+ *    commit is cloned bare under ~/.tars-remote/projects/p-<16 hex>/repo.git, and the agent's folder is a worktree of
+ *    that repository on branch tars-<id>, holding the project's files.
  * The artefact: values.json (each tool's answer, the host's log, what the host held), the app's trace.
  * Red on three mutants (reports kept with the PR): the placement without the launch, as at 288a8cddd (the CLI starts
  * on this computer, nothing runs in the container); a remote agent's CLI pid compared with its local terminal's (its
@@ -133,6 +136,12 @@ function seed(home: string) {
   const projectA = path.join(home, 'projects', 'project-a');
   const dir = path.join(home, '.tars');
   for (const d of [projectA, dir]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(projectA, 'README.md'), '# project-a\n');
+  const gitEnv = { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+  const git = (args: string[]) => execFileSync('git', ['-c', 'user.name=Seed', '-c', 'user.email=seed@example.invalid', '-c', 'commit.gpgsign=false', ...args], { cwd: projectA, env: gitEnv, encoding: 'utf8' });
+  git(['init', '-b', 'main']);
+  git(['add', 'README.md']);
+  git(['commit', '-m', 'first']);
   const fakes = writeFakeClis(home, ['claude']) as Record<string, string>;
   const agent = (id: string, name: string, role: string) => ({
     id, name, character: 'robot', provider: 'claude', status: 'idle', role, projectPath: projectA, skills: [], permissionMode: 'bypass',
@@ -253,6 +262,15 @@ test("an agent placed on a remote host runs there in tmux, reports through its t
     keep({ launched, hostLogAfterTask: hostLog(host.id) });
     expect(launched).toMatchObject({ cwd: FOLDER, token: true, instance: true, question: null });
     expect(onHost(host.id, `tmux has-session -t tars-${REMOTE}`).code).toBe(0);
+    const hostBranch = onHost(host.id, `git -C ${FOLDER} rev-parse --abbrev-ref HEAD`).out;
+    const hostCommon = onHost(host.id, `git -C ${FOLDER} rev-parse --git-common-dir`).out;
+    const hostReadme = onHost(host.id, `cat ${FOLDER}/README.md`).out;
+    const hostProjects = onHost(host.id, 'ls /home/agent/.tars-remote/projects').out.split('\n').filter(Boolean);
+    keep({ hostBranch, hostCommon, hostReadme, hostProjects });
+    expect(hostBranch).toBe(`tars/${REMOTE}`);
+    expect(hostCommon).toMatch(/^\/home\/agent\/\.tars-remote\/projects\/p-[0-9a-f]{16}\/repo\.git$/);
+    expect(hostReadme).toBe('# project-a');
+    expect(hostProjects).toEqual([expect.stringMatching(/^p-[0-9a-f]{16}$/)]);
     expect(hostLog(host.id).filter((e) => e.hook === 'SessionStart')).toEqual([expect.objectContaining({ exit: 0 })]);
     await expect.poll(async () => (await agent(REMOTE))?.currentSessionId, { timeout: 30_000 }).toBe(launched?.sid);
     if (taskId) {

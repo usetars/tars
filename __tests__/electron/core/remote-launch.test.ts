@@ -7,6 +7,7 @@ import * as path from 'path';
 import {
   parseRemoteHost, parseAgentRemote, sshArgv, remoteCommand, remoteEnvFile, remotePort, REMOTE_ENV_KEYS,
   remoteHookSettings, remoteMcpConfig, remoteBootstrap, remoteStartCommand, remoteLaunchLine, PORT_MARK,
+  remoteProjectKey, remoteWorktreeBranch, remoteOriginTarget, remoteProjectCommand, remoteWrapperInstall,
 } from '../../../electron/core/remote-launch';
 
 /**
@@ -75,6 +76,18 @@ import {
  * 18. `tars-remote attach` attaches without replaying the spool first, replays out of order, posts to anything but
  *    /api/hooks/, drops a post the tunnel could not deliver, or keeps one Tars answered; `start` and `stop` leave the
  *    token or the spool behind; a hook post that cannot reach the tunnel is not kept on the host, or is kept twice.
+ *
+ * The project's folder on the host (step 3 of part B), written before its code:
+ * 19. The project's key is the same for two projects or another for the same one; an agent's worktree branch is not its
+ *    own or is not a valid branch name; a local origin, a file:// origin, a URL with credentials in it or a URL a host
+ *    cannot clone is handed to the host as a clone instead of the local repository as a bundle (or refused); the
+ *    project command lets a key, folder, branch or URL break out of its words; the wrapper install writes outside
+ *    ~/.tars-remote or leaves the wrapper readable by others.
+ * 20. `tars-remote project` clones into a folder of its own under ~/.tars-remote/projects/<key>, makes the agent's
+ *    folder a worktree on its own branch (`tars/<agent id>`), from an origin or from a bundle on stdin; a second agent
+ *    of the same project reuses the repository and gets a worktree of its own; an existing worktree is kept; a folder
+ *    that already exists and is not a worktree is refused, never deleted; the bundle is dropped and no origin points
+ *    at it; a bad key, folder, branch or URL is refused.
  */
 
 const host = { id: 'build-1', name: 'Build host', sshTarget: 'buildbox', workRoot: '/home/agent/work' };
@@ -729,6 +742,154 @@ describe('tars-remote.sh, the wrapper on the host', () => {
       expect(stopped.status, stopped.stderr).toBe(0);
       expect(fs.existsSync(path.join(dir, 'token'))).toBe(false);
       expect(fs.existsSync(path.join(dir, 'spool.jsonl'))).toBe(false);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  /** git in a test folder, with an author of its own: the sandbox and the VM have none. */
+  function gitIn(cwd: string, args: string[]): string {
+    const r = spawnSync('git', ['-C', cwd, ...args], {
+      encoding: 'utf8',
+      env: {
+        ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_TERMINAL_PROMPT: '0',
+        GIT_AUTHOR_NAME: 'Tars test', GIT_AUTHOR_EMAIL: 'test@example.invalid',
+        GIT_COMMITTER_NAME: 'Tars test', GIT_COMMITTER_EMAIL: 'test@example.invalid',
+      },
+    });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr}`);
+    return r.stdout.trim();
+  }
+  const GIT_PATH = '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin';
+
+  it('20. project clones an origin into a bare repository of the project and makes the agent a worktree on its own branch', () => {
+    const home = hostHome();
+    try {
+      const src = path.join(home, 'src');
+      fs.mkdirSync(src, { recursive: true });
+      gitIn(src, ['init', '-q', '-b', 'main']);
+      fs.writeFileSync(path.join(src, 'README.md'), 'project-a\n');
+      gitIn(src, ['add', 'README.md']);
+      gitIn(src, ['commit', '-q', '-m', 'first']);
+      const origin = path.join(home, 'origin.git');
+      spawnSync('git', ['clone', '-q', '--bare', src, origin], { encoding: 'utf8' });
+      const key = 'p-0123456789abcdef';
+      const folder = path.join(home, 'work', 'project-a');
+      const r = spawnSync('bash', [WRAPPER, 'project', key, folder, 'tars/agent-1', 'origin', origin], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      expect(fs.readFileSync(path.join(folder, 'README.md'), 'utf8')).toBe('project-a\n');
+      expect(gitIn(folder, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('tars/agent-1');
+      expect(gitIn(folder, ['log', '-1', '--format=%s'])).toBe('first');
+      expect(fs.existsSync(path.join(home, '.tars-remote', 'projects', key, 'repo.git', 'HEAD'))).toBe(true);
+      // An agent already there keeps its worktree, uncommitted work and all.
+      fs.writeFileSync(path.join(folder, 'work.txt'), 'not committed\n');
+      const again = spawnSync('bash', [WRAPPER, 'project', key, folder, 'tars/agent-1', 'origin', origin], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'utf8' });
+      expect(again.status, again.stderr).toBe(0);
+      expect(fs.readFileSync(path.join(folder, 'work.txt'), 'utf8')).toBe('not committed\n');
+      // A folder that already exists and is not a worktree is kept and refused.
+      const taken = path.join(home, 'work', 'taken');
+      fs.mkdirSync(taken, { recursive: true });
+      fs.writeFileSync(path.join(taken, 'mine.txt'), 'keep me\n');
+      const refused = spawnSync('bash', [WRAPPER, 'project', key, taken, 'tars/agent-2', 'origin', origin], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'utf8' });
+      expect(refused.status, refused.stderr).not.toBe(0);
+      expect(fs.readFileSync(path.join(taken, 'mine.txt'), 'utf8')).toBe('keep me\n');
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('20. project without an origin: a bundle on stdin makes the repository, a second agent reuses it, the bundle is dropped', () => {
+    const home = hostHome();
+    try {
+      const src = path.join(home, 'src');
+      fs.mkdirSync(src, { recursive: true });
+      gitIn(src, ['init', '-q', '-b', 'main']);
+      fs.writeFileSync(path.join(src, 'README.md'), 'project-a\n');
+      gitIn(src, ['add', 'README.md']);
+      gitIn(src, ['commit', '-q', '-m', 'first']);
+      const bundle = spawnSync('git', ['-C', src, 'bundle', 'create', '-', 'refs/heads/main'], { encoding: 'buffer', env: { ...process.env, GIT_CONFIG_NOSYSTEM: '1' } });
+      expect(bundle.status, String(bundle.stderr)).toBe(0);
+      const key = 'p-feedfacefeedface';
+      const first = path.join(home, 'work', 'project-a');
+      const r = spawnSync('bash', [WRAPPER, 'project', key, first, 'tars/agent-1', 'bundle'], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'buffer', input: bundle.stdout });
+      expect(r.status, String(r.stderr)).toBe(0);
+      expect(gitIn(first, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('tars/agent-1');
+      expect(fs.readFileSync(path.join(first, 'README.md'), 'utf8')).toBe('project-a\n');
+      const repo = path.join(home, '.tars-remote', 'projects', key, 'repo.git');
+      expect(fs.existsSync(path.join(repo, 'HEAD'))).toBe(true);
+      expect(fs.existsSync(path.join(home, '.tars-remote', 'projects', key, 'seed.bundle'))).toBe(false);
+      expect(gitIn(repo, ['remote'])).toBe('');
+      // A second agent of the same project: the repository is there, no bundle needed.
+      const second = path.join(home, 'work', 'project-b');
+      const r2 = spawnSync('bash', [WRAPPER, 'project', key, second, 'tars/agent-2', 'bundle'], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'utf8', input: '' });
+      expect(r2.status, r2.stderr).toBe(0);
+      expect(gitIn(second, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('tars/agent-2');
+      expect(gitIn(first, ['rev-parse', '--abbrev-ref', 'HEAD'])).toBe('tars/agent-1');
+      // A bad key, folder, branch or URL is refused before anything is made.
+      for (const bad of [
+        ['../x', path.join(home, 'work', 'x'), 'tars/a', 'bundle'],
+        [key, 'relative/path', 'tars/a', 'bundle'],
+        [key, path.join(home, 'work', 'x', '..', 'y'), 'tars/a', 'bundle'],
+        [key, path.join(home, 'work', 'x'), '-bad', 'bundle'],
+        [key, path.join(home, 'work', 'x'), 'tars/a..b', 'bundle'],
+        [key, path.join(home, 'work', 'x'), 'tars/a', 'origin', '-oProxyCommand=x'],
+        [key, path.join(home, 'work', 'x'), 'tars/a', 'origin', 'https://me:secret@github.com/a.git'],
+      ]) {
+        const denied = spawnSync('bash', [WRAPPER, 'project', ...bad], { cwd: home, env: { HOME: home, PATH: GIT_PATH }, encoding: 'utf8', input: '' });
+        expect(denied.status, JSON.stringify(bad)).not.toBe(0);
+      }
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the project on the host: key, branch and source', () => {
+  it('19. a key per project identity, a branch per agent, and the source chosen so nothing secret leaves this computer', () => {
+    expect(remoteProjectKey('https://github.com/acme/a.git')).toMatch(/^p-[0-9a-f]{16}$/);
+    expect(remoteProjectKey('https://github.com/acme/a.git')).toBe(remoteProjectKey('https://github.com/acme/a.git'));
+    expect(remoteProjectKey('https://github.com/acme/a.git')).not.toBe(remoteProjectKey('https://github.com/acme/b.git'));
+    expect(remoteWorktreeBranch('agent-1')).toBe('tars/agent-1');
+    expect(() => remoteWorktreeBranch('a;b')).toThrow();
+    expect(remoteOriginTarget('https://github.com/acme/a.git')).toEqual({ kind: 'origin', url: 'https://github.com/acme/a.git' });
+    expect(remoteOriginTarget('git@github.com:acme/a.git')).toEqual({ kind: 'origin', url: 'git@github.com:acme/a.git' });
+    expect(remoteOriginTarget('ssh://git@gitlab.example/team/a.git')).toEqual({ kind: 'origin', url: 'ssh://git@gitlab.example/team/a.git' });
+    expect(remoteOriginTarget(undefined)).toEqual({ kind: 'bundle' });
+    expect(remoteOriginTarget('')).toEqual({ kind: 'bundle' });
+    expect(remoteOriginTarget('/Users/me/projects/a')).toEqual({ kind: 'bundle' });
+    expect(remoteOriginTarget('file:///Users/me/projects/a')).toEqual({ kind: 'bundle' });
+    expect(remoteOriginTarget('../a')).toEqual({ kind: 'bundle' });
+    expect(remoteOriginTarget('https://token@github.com/acme/a.git')).toMatchObject({ kind: 'refuse' });
+    expect(remoteOriginTarget('https://me:secret@github.com/acme/a.git')).toMatchObject({ kind: 'refuse' });
+    expect(remoteOriginTarget('ssh://git:secret@host/a.git')).toMatchObject({ kind: 'refuse' });
+    expect(remoteOriginTarget('ftp://host/a')).toMatchObject({ kind: 'refuse' });
+    expect(remoteOriginTarget('-oProxyCommand=x')).toMatchObject({ kind: 'refuse' });
+    expect(remoteOriginTarget('https://github.com/acme/a b.git')).toMatchObject({ kind: 'refuse' });
+  });
+
+  it('19. the project command quotes every word and refuses a key, folder, branch or URL that is not one', () => {
+    const o = { key: 'p-0123456789abcdef', folder: '/home/agent/work/project-a', branch: 'tars/agent-1' };
+    expect(remoteProjectCommand({ ...o, source: { kind: 'origin', url: 'git@github.com:acme/a.git' } }))
+      .toBe(`"$HOME"/.tars-remote/bin/tars-remote 'project' 'p-0123456789abcdef' '/home/agent/work/project-a' 'tars/agent-1' 'origin' 'git@github.com:acme/a.git'`);
+    expect(remoteProjectCommand({ ...o, source: { kind: 'bundle' } }))
+      .toBe(`"$HOME"/.tars-remote/bin/tars-remote 'project' 'p-0123456789abcdef' '/home/agent/work/project-a' 'tars/agent-1' 'bundle'`);
+    for (const bad of [{ key: '../x' }, { key: 'P-1' }, { folder: '/home/agent/work/a b' }, { folder: 'relative' }, { branch: '-x' }, { branch: 'tars/a b' }, { branch: 'tars/a..b' }]) {
+      expect(() => remoteProjectCommand({ ...o, ...bad, source: { kind: 'bundle' } }), JSON.stringify(bad)).toThrow();
+    }
+    expect(() => remoteProjectCommand({ ...o, source: { kind: 'origin', url: 'https://me:secret@github.com/a.git' } })).toThrow();
+    expect(() => remoteProjectCommand({ ...o, source: { kind: 'origin', url: '-oProxyCommand=x' } })).toThrow();
+  });
+
+  it('19. the wrapper install run in a real sh writes only ~/.tars-remote/bin/tars-remote, at 0700', () => {
+    const home = hostHome();
+    try {
+      const content = '#!/usr/bin/env bash\necho "$(id)" \'$(touch nope)\'\n';
+      const r = spawnSync('/bin/sh', ['-s'], { input: remoteWrapperInstall(content), cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+      expect(r.status, r.stderr).toBe(0);
+      const file = path.join(home, '.tars-remote', 'bin', 'tars-remote');
+      expect(fs.readFileSync(file, 'utf8')).toBe(content);
+      expect(fs.statSync(file).mode & 0o777).toBe(0o700);
+      expect(fs.readdirSync(path.join(home, '.tars-remote', 'bin'))).toEqual(['tars-remote']);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
