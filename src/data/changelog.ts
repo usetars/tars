@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'A shared session now sends its harness\'s own session id as an HMAC key, never the raw id, while the raw id stays on your computer in the store, the export and the local API.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
