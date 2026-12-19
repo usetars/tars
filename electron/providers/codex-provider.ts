@@ -1,4 +1,5 @@
 import { endpointLaunchForAgent } from '../services/traces-runtime';
+import { codexModelCatalog } from '../services/endpoint-harness';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -6,7 +7,7 @@ import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
 import type { AppSettings } from '../types';
 import { codexKeyConfig, keyEnvFor } from '../services/cli-keys';
 import { handedSecondaryFolder } from '../utils/handed-folder';
-import { updateSharedTextSync } from '../utils/shared-file';
+import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import type {
@@ -103,6 +104,18 @@ export class CodexProvider implements CLIProvider {
     // On an inference endpoint, a model provider of Tars's on the endpoint proxy instead
     // (services/endpoint-harness.ts): the terminal's proxy token by variable name only, never a key.
     const endpoint = endpointLaunchForAgent(params.agentId, 'codex');
+    if (endpoint?.modelCatalogFile) {
+      const catalogModel = params.model && params.model !== 'default' ? params.model : endpoint.model;
+      if (!catalogModel) throw new Error('Codex endpoint launch has no model');
+      const outcome = writeSharedJsonSync(
+        endpoint.modelCatalogFile,
+        codexModelCatalog(catalogModel, endpoint.given.contextWindow),
+        { createMode: 0o600 },
+      );
+      if (outcome !== 'written' && outcome !== 'unchanged') {
+        throw new Error(`Codex model catalogue could not be written (${outcome})`);
+      }
+    }
     for (const arg of endpoint ? endpoint.args : codexKeyConfig(params.appSettings ?? (readAppSettingsFromDisk() as AppSettings))) {
       command += ` ${shellQuote(arg)}`;
     }

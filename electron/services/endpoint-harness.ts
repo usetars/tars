@@ -21,6 +21,8 @@
  * model's `limit` (from their docs).
  */
 
+import { CODEX_BASE_INSTRUCTIONS } from './codex-base-instructions';
+
 export const ENDPOINT_TOKEN_VAR = 'TARS_ENDPOINT_TOKEN';
 export const ENDPOINT_PROVIDER_ID = 'tars-endpoint';
 
@@ -38,9 +40,44 @@ export interface EndpointLaunch {
   args: string[];
   env: Record<string, string>;
   tokenVars: string[];
+  model?: string;
+  modelCatalogFile?: string;
   modelArg?: string;
   files?: string[];
   given: GivenContext;
+}
+
+export interface CodexModelCatalogEntry {
+  slug: string;
+  display_name: string;
+  description: string | null;
+  supported_reasoning_levels: unknown[];
+  shell_type: string;
+  visibility: string;
+  supported_in_api: boolean;
+  priority: number;
+  additional_speed_tiers: string[];
+  service_tiers: unknown[];
+  availability_nux: null;
+  upgrade: null;
+  model_messages: { instructions_template: string };
+  include_skills_usage_instructions: boolean;
+  include_plugin_usage_instructions: boolean;
+  include_apps_usage_instructions: boolean;
+  supports_reasoning_summary_parameter: boolean;
+  default_reasoning_summary: string;
+  support_verbosity: boolean;
+  default_verbosity: null;
+  apply_patch_tool_type: null;
+  web_search_tool_type: string;
+  truncation_policy: { mode: 'bytes'; limit: number };
+  supports_image_detail_original: boolean;
+  context_window: number;
+  max_context_window: number;
+  effective_context_window_percent: number;
+  experimental_supported_tools: string[];
+  input_modalities: string[];
+  supports_search_tool: boolean;
 }
 
 /** A model id safe in a TOML string, a JSON string and a shell word alike: letters, digits and . _ : / - only. */
@@ -77,7 +114,7 @@ export function limitsError(contextWindow: unknown, maxOutputTokens: unknown): s
   return null;
 }
 
-export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; contextWindow?: number; maxOutputTokens?: number }): EndpointLaunch | null {
+export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; modelCatalogFile?: string; contextWindow?: number; maxOutputTokens?: number }): EndpointLaunch | null {
   if (!SAFE_MODEL.test(o.model ?? '')) return null;
   const p = ENDPOINT_PROVIDER_ID;
   const { contextWindow: cw, outputCap: out } = usableLimits(o.contextWindow, o.maxOutputTokens);
@@ -93,6 +130,10 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
           // endpoint pauses.
           '-c', `model_providers.${p}.stream_idle_timeout_ms=3900000`,
           '-c', `model_provider="${p}"`,
+          // Codex 0.178 chooses its automatic approval reviewer from its model catalogue. The endpoint's
+          // own catalogue carries the endpoint model alone, so the review falls back to it instead of
+          // asking the endpoint for codex-auto-review.
+          ...(o.modelCatalogFile ? ['-c', `model_catalog_json=${JSON.stringify(o.modelCatalogFile)}`] : []),
           // The endpoint's real limits (measured on 0.163, 27/11): without a window codex takes 258,400 tokens for a
           // model it does not know; with one it compacts on its own near it. Its cap stays its own: no
           // max_output_tokens goes on the wire.
@@ -101,6 +142,8 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
         ],
         env: {},
         tokenVars: [ENDPOINT_TOKEN_VAR],
+        model: o.model,
+        ...(o.modelCatalogFile ? { modelCatalogFile: o.modelCatalogFile } : {}),
         given: { contextWindow: cw, outputCap: out, autoCompaction: 'on' },
       };
     case 'qwen-code':
@@ -170,6 +213,50 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
     default:
       return null;
   }
+}
+
+/**
+ * The model catalogue Codex 0.178 reads from `model_catalog_json`: one ModelInfo for the endpoint model, with the
+ * required fields and the same synthetic fallback values Codex uses for an unknown model. Keeping the catalogue to
+ * that single entry makes `select_review_model` fall back to the endpoint model when `codex-auto-review` is absent.
+ */
+export function codexModelCatalog(model: string, contextWindow?: number | null): { models: CodexModelCatalogEntry[] } {
+  if (!SAFE_MODEL.test(model)) throw new Error('Invalid model id for the Codex model catalogue');
+  const window = usableLimits(contextWindow, undefined).contextWindow ?? 272_000;
+  return {
+    models: [{
+      slug: model,
+      display_name: model,
+      description: null,
+      supported_reasoning_levels: [],
+      shell_type: 'unified_exec',
+      visibility: 'none',
+      supported_in_api: true,
+      priority: 99,
+      additional_speed_tiers: [],
+      service_tiers: [],
+      availability_nux: null,
+      upgrade: null,
+      model_messages: { instructions_template: CODEX_BASE_INSTRUCTIONS },
+      include_skills_usage_instructions: false,
+      include_plugin_usage_instructions: false,
+      include_apps_usage_instructions: false,
+      supports_reasoning_summary_parameter: true,
+      default_reasoning_summary: 'auto',
+      support_verbosity: false,
+      default_verbosity: null,
+      apply_patch_tool_type: null,
+      web_search_tool_type: 'text',
+      truncation_policy: { mode: 'bytes', limit: 10_000 },
+      supports_image_detail_original: false,
+      context_window: window,
+      max_context_window: window,
+      effective_context_window_percent: 95,
+      experimental_supported_tools: [],
+      input_modalities: ['text', 'image'],
+      supports_search_tool: false,
+    }],
+  };
 }
 
 /**

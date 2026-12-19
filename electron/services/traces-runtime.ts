@@ -27,6 +27,7 @@ import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts 
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
 import { codexHome } from '../providers/codex-cli';
+import { agentCodexCatalogFile } from './agent-tmp';
 import { probeVersion } from '../core/version-probe';
 import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
@@ -1240,7 +1241,12 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
   if (!agentId || !deps) return null;
   const agent = agentOf(agentId);
   if (!onEndpoint(agent) || agent.provider !== harness || !agent.model) return null;
-  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) });
+  const launch = endpointLaunchFor(harness, {
+    proxyBase: PROXY_BASE,
+    model: agent.model,
+    ...(harness === 'codex' ? { modelCatalogFile: agentCodexCatalogFile(agentId) } : {}),
+    ...endpointLimitsOf(agent.endpointId),
+  });
   if (launch && harness === 'pi') {
     const file = path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent'), 'models.json');
     const models = (deps.getSettings().inferenceEndpoints ?? []).filter(e => e.approved).flatMap(e => e.models ?? []);
@@ -1267,7 +1273,12 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   const agent = agentOf(agentId);
   if (!onEndpoint(agent) || !agent.model) return { env: {} };
   const harness = String(agent.provider);
-  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) });
+  const launch = endpointLaunchFor(harness, {
+    proxyBase: PROXY_BASE,
+    model: agent.model,
+    ...(harness === 'codex' ? { modelCatalogFile: agentCodexCatalogFile(agentId) } : {}),
+    ...endpointLimitsOf(agent.endpointId),
+  });
   if (!launch) return { env: {} };
   ensureProxy();
   const settings = deps.getSettings();
