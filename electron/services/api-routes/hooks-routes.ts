@@ -7,7 +7,7 @@ import { RouteApp, RouteContext, RouteRequest } from './types';
 import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { scheduleTick } from '../../utils/agents-tick';
-import { oneLine, waitingOnFor } from '../../utils/waiting-on';
+import { oneLine, waitingOnFor, waitingOnFrom } from '../../utils/waiting-on';
 import { isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';

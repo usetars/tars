@@ -235,7 +235,7 @@ describe('a dialog open in the CLI', { timeout: 30_000 }, () => {
     expect(alpha.typed, 'JeanBrasse\'s post answered the question').not.toContain('Keep going.');
   });
 
-  it('9. holds a room message while the CLI asks its own question, and delivers it once the agent runs again', async () => {
+  it('9. a question the CLI itself asks is not taken for a dialog: a room message is typed into it', async () => {
     const alpha = terminalFor('alpha');
     putAgent({ id: 'alpha', status: 'idle' });
     questionOpens('alpha', 'Sign in with ChatGPT to use Codex');
@@ -243,12 +243,7 @@ describe('a dialog open in the CLI', { timeout: 30_000 }, () => {
     const id = await userWrites('After you sign in.', ['alpha']);
     await settle(1500);
 
-    expect(alpha.written, 'typed into the question').toEqual([]);
-    expect(store.deliveriesOf(id)[0].state).toBe('queued');
-
-    answered('alpha');
-    await settle(2500);
-    expect(alpha.typed).toContain('After you sign in.');
+    expect(alpha.typed, 'the answer went into the question').toContain('After you sign in.');
     expect(store.deliveriesOf(id)[0].state).toBe('delivered');
   });
 

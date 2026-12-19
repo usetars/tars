@@ -87,5 +87,9 @@ export function waitingOnFor(
  * outlived a refused dialog and said "allow ..." for nothing (the gate of #172).
  */
 export function publishedWaitingOn(agent: AgentStatus): AgentWaitingOn | undefined {
-  return agent.waitingOn && dialogOpen(agent) ? agent.waitingOn : undefined;
+  if (!agent.waitingOn) return undefined;
+  // A question the CLI asks of its own is not a permission dialog (dialogOpen),
+  // and is published for as long as its wait stands.
+  if (agent.status === 'waiting' && agent.waitingReason === 'question') return agent.waitingOn;
+  return dialogOpen(agent) ? agent.waitingOn : undefined;
 }

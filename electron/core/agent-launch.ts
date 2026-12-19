@@ -4,7 +4,6 @@ import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
 import { dialogOnScreen } from './terminal-mirror';
 import { lastInterruptAt } from '../services/agent-truth';
-import { isWaitingOnAnswer } from './waiting';
 
 /**
  * The launch of an agent's CLI in its terminal, reachable without a renderer.
@@ -273,13 +272,15 @@ export function resetLaunches(): void {
 /**
  * Why Tars may not type into an agent's CLI now, or null when it may. The one
  * definition every writer asks, so a new writer cannot forget a case:
- * - `dialog`: the CLI shows a dialog or asks its own question (a permission,
- *   an AskUserQuestion, a choice, a sign-in prompt): `waiting` with a reason
- *   other than `idle`. Anything typed is read by it, and its Enter answers it:
- *   measured by the Audit on 2026-09-24 with claude 2.1.280, a room post said
- *   Yes to "Do you want to proceed?" and "Yes, delete it" to "Delete the build
- *   folder?". Enforced by the writer itself (pty-manager.ts), at the moment it
- *   writes.
+ * - `dialog`: the CLI shows a dialog (the PermissionRequest hook said so:
+ *   `waiting`, `permission`). A permission, an AskUserQuestion (which fires
+ *   that hook in bypass too), an ExitPlanMode. Anything typed is read by the
+ *   dialog, and its Enter answers it: measured by the Audit on 2026-09-24 with
+ *   claude 2.1.280, a room post said Yes to "Do you want to proceed?" and
+ *   "Yes, delete it" to "Delete the build folder?". Enforced by the writer
+ *   itself (pty-manager.ts), at the moment it writes. A question the CLI asks
+ *   of its own (a choice, a sign-in prompt) is not this dialog: the answer
+ *   goes in, while a delegated task waits for the turn (core/one-task.ts).
  * - `no_cli`: no CLI runs in the terminal, which is a shell.
  * - `launch`: a launch is on its way and its session is not up (sessionStarting).
  * - `turn`: a turn runs. A room message and a note wait for its end
@@ -293,8 +294,7 @@ export function dialogOpen(agent: {
   status?: string; waitingReason?: string; dialogSince?: string;
   currentSessionId?: string; projectPath?: string; worktreePath?: string;
 }): boolean {
-  if (!isWaitingOnAnswer(agent)) return false;
-  if (agent.waitingReason !== 'permission') return true;
+  if (agent.status !== 'waiting' || agent.waitingReason !== 'permission') return false;
   // Refused, with "No" or Esc: Claude Code sends no hook for it, and records
   // "[Request interrupted by user" in the transcript. An interrupt recorded
   // since the dialog opened closes it (the Audit's gate of #174: without this
