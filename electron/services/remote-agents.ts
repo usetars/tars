@@ -238,7 +238,7 @@ export async function prepareRemoteProject(o: {
   } catch (err) {
     return { ok: false, code: 'remote_project_failed', error: `${host.name} could not be prepared for ${who}: Tars's wrapper is missing (${err instanceof Error ? err.message : String(err)}).` };
   }
-  const ssh = (remote: string) => ['ssh', ...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remote })];
+  const ssh = (remote: string) => [...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remote })];
   const failed = (err: unknown, stderr: string): RemoteProjectResult => {
     const e = err as { killed?: boolean; message?: string } | undefined;
     if (e?.killed) return { ok: false, code: 'remote_project_failed', error: `${host.name} did not answer in time while preparing the project for ${who}.` };
