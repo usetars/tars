@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'Settings, Extensions: a Codex MCP server is now written to the config.toml of CODEX_HOME when that variable is set, and the project files Tars reads for Codex include that folder, as Codex itself does, instead of always using ~/.codex.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
