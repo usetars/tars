@@ -240,6 +240,44 @@
     { "id": "L14-grok-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-grok-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" }
    ]
+  },
+  {
+   "cli": "antigravity",
+   "nom": "Antigravity",
+   "requires": "mac",
+   "note": "effort porte par le nom du modele ; agy ne recoit aucun --effort",
+   "lead": { "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium" },
+   "worker": { "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium" },
+   "cas": [
+    { "id": "L1-antigravity-lead", "ligne": 1, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L1-antigravity-worker", "ligne": 1, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-antigravity-lead", "ligne": 2, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-antigravity-worker", "ligne": 2, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-antigravity-lead", "ligne": 3, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-antigravity-worker", "ligne": 3, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-antigravity-lead", "ligne": 4, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-antigravity-worker", "ligne": 4, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-antigravity-lead", "ligne": 5, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-antigravity-worker", "ligne": 5, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-antigravity-lead", "ligne": 6, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-antigravity-worker", "ligne": 6, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-antigravity-lead", "ligne": 7, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-antigravity-worker", "ligne": 7, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-antigravity-lead", "ligne": 8, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-antigravity-worker", "ligne": 8, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-antigravity-lead", "ligne": 9, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-antigravity-worker", "ligne": 9, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-antigravity-lead", "ligne": 10, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-antigravity-worker", "ligne": 10, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-antigravity-lead", "ligne": 11, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-antigravity-worker", "ligne": 11, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-antigravity-lead", "ligne": 12, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-antigravity-worker", "ligne": 12, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-antigravity-lead", "ligne": 13, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-antigravity-worker", "ligne": 13, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-antigravity-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-antigravity-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" }
+   ]
   }
  ]
 }
