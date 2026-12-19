@@ -37,6 +37,7 @@ RUN set -eux \
  && tar xzf openssh.tar.gz \
  && cd openssh-portable-V_9_9_P1 \
  && ./configure --prefix=/usr --sysconfdir=/etc/ssh --with-privsep-path=/var/empty --with-privsep-user=sshd --with-pid-dir=/run/sshd \
+    --with-default-path=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
  && make -j"$(nproc)" sshd sshd-session ssh-keygen sftp-server \
  && install -m 0755 sshd ssh-keygen /usr/sbin/ \
  && install -d /usr/libexec \
