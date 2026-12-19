@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'Settings, Extensions: a Codex MCP server is now written to the config.toml of CODEX_HOME when that variable is set, and the project files Tars reads for Codex include that folder, as Codex itself does, instead of always using ~/.codex.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
