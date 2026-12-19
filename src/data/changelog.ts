@@ -7,6 +7,15 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'The arguments of a tool server (MCP) now stay hidden from the window in every form: a value after a secret flag, or a NAME=value whose name is a key, token, secret or password, is masked in the list, and renaming or saving a server keeps the real values.',
+      'When a settings, MCP or provider configuration file cannot be read, Tars no longer writes the JSON parser\'s message, which can quote the file, in its logs: it records the error type and its position only.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
