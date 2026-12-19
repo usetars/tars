@@ -115,6 +115,34 @@ tars_auth() {
   fi
 }
 
+# Posts a JSON body to a hook route on the Tars that started this CLI, and
+# keeps it in the agent's spool on a remote host when the tunnel cannot carry
+# it (2.0.7, reports/remote-agents/PLAN.md): `tars-remote attach` replays the
+# spool in order once the link is back. Only a transport failure is kept: an
+# answer from Tars, whatever its status, is Tars's. A local agent has no
+# TARS_API_TUNNEL and keeps nothing. The spool is one JSON line per post,
+# readable and writable by this user only.
+tars_post_raw() {
+  local path="$1" body="$2"
+  printf '%s' "$body" | curl -s --max-time 3 -X POST "$API_URL$path" -H @<(tars_auth) \
+    -H "Content-Type: application/json" -d @- 2>/dev/null
+}
+tars_spool() {
+  local path="$1" body="$2" dir="${TARS_REMOTE_AGENT_DIR:-}"
+  [ "${TARS_API_TUNNEL:-}" = 1 ] || return 0
+  [ -n "$dir" ] && [ -d "$dir" ] || return 0
+  (umask 077 && jq -cn --arg path "$path" --argjson body "$body" '{path: $path, body: $body}' >> "$dir/spool.jsonl") 2>/dev/null
+  return 0
+}
+tars_post() {
+  local path="$1" body="$2" out rc
+  out=$(tars_post_raw "$path" "$body")
+  rc=$?
+  [ -n "$out" ] && printf '%s' "$out"
+  if [ "$rc" -ne 0 ]; then tars_spool "$path" "$body"; fi
+  return "$rc"
+}
+
 # The token a hook's reads present (the bootstrap, the memory context, the
 # memory post), on the same rule as its posts: the terminal's token only once
 # the port proved it is this CLI's Tars. A CLI with a token whose port did not

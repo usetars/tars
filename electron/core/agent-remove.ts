@@ -64,6 +64,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
     ptyProcesses.delete(agent.ptyId);
     // Nullify so pending onExit callbacks won't mutate state
     agent.ptyId = undefined;
+    agent.remoteLink = undefined;
     // Its whole tree, as a stop ends it (pty-manager.ts): the hangup alone left a CLI deaf to it, and its child,
     // running with no agent to name them (the Audit's L4 on #523).
     if (ptyProcess) {

@@ -301,6 +301,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       ptyProcesses.delete(agent.ptyId);
     }
     agent.ptyId = undefined;
+    agent.remoteLink = undefined;
     agent.ptyCwd = undefined;
     agent.status = 'idle';
     agent.currentTask = undefined;
@@ -321,6 +322,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ptyProcesses.delete(agent.ptyId);
       }
       agent.ptyId = undefined;
+      agent.remoteLink = undefined;
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;
@@ -346,6 +348,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ptyProcesses.delete(agent.ptyId);
       }
       agent.ptyId = undefined;
+      agent.remoteLink = undefined;
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;
@@ -366,6 +369,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ptyProcesses.delete(agent.ptyId);
       }
       agent.ptyId = undefined;
+      agent.remoteLink = undefined;
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;

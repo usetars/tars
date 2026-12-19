@@ -205,7 +205,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('agent:task', listener);
       return () => ipcRenderer.removeListener('agent:task', listener);
     },
-    onStatus: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null }) => void) => {
+    onStatus: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null; remoteLink?: AgentStatus['remoteLink'] }) => void) => {
       const listener = (_: unknown, event: { type: string; agentId: string; status: string; timestamp: string }) => callback(event);
       ipcRenderer.on('agent:status', listener);
       return () => ipcRenderer.removeListener('agent:status', listener);

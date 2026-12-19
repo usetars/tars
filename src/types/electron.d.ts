@@ -373,6 +373,8 @@ export interface AgentTickItem {
    *  the wheel in fullscreen and no longer reads the reports. Always set on
    *  agents:tick; optional for items the renderer builds itself. */
   leftFullscreen?: boolean;
+  /** For an agent on a remote host, whether Tars's terminal is attached to it. See AgentStatus.remoteLink. */
+  remoteLink?: 'up' | 'down';
 }
 
 /**
@@ -992,6 +994,9 @@ export interface AgentStatus {
   traces?: boolean;
   /** 2.0.7: its CLI runs on a remote host of the owner's, over ssh (core/remote-launch.ts): the host's id and the folder there. */
   remote?: { hostId: string; folder: string };
+  /** 2.0.7: for an agent on a remote host, whether its terminal is attached to the host right now. 'down' when ssh
+   *  ended while the host's tmux session outlives it, 'up' when Tars re-attached. Absent on a local agent. */
+  remoteLink?: 'up' | 'down';
 }
 
 export interface AgentTemplate {
@@ -1998,7 +2003,7 @@ export interface ElectronAPI {
     stopTask: (agentId: string, ref: string) => Promise<{ success: boolean; stopped?: 'turn' | 'queued'; error?: string }>;
     /** Pushed whenever an agent's task in hand or its line changes. */
     onTask: (callback: (event: AgentTaskBanner & { agentId: string }) => void) => () => void;
-    onStatus?: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null }) => void) => () => void;
+    onStatus?: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null; remoteLink?: AgentStatus['remoteLink'] }) => void) => () => void;
     onTick?: (callback: (agents: AgentTickItem[]) => void) => () => void;
     /** What is waiting right now, for a panel that opened after the wait
      *  began: the event below only reaches a window already listening. An

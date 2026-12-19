@@ -412,6 +412,7 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
     if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
     agent.currentSessionId = undefined;
     agent.ptyId = undefined;
+    agent.remoteLink = undefined;
     agent.ptyCwd = undefined;
     // On a remote host its CLI outlives the ssh just ended, in tmux: its session there ends too, then the launch starts
     // it again there (the Audit's L1 on #600; launchAgent hands such an agent to spawnAgentSession).

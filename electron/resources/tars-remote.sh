@@ -10,9 +10,11 @@
 #                                                   the command (base64 of a POSIX command line) in <folder>, its
 #                                                   environment sourced from the env file, which is then deleted, and
 #                                                   Tars's API at 127.0.0.1:<port>, the tunnel's end on this host
-#   tars-remote attach <id>                         attaches to the agent's tmux session (exit 6 when there is none)
+#   tars-remote attach <id> <port>                  replays the agent's spool in order through the tunnel's port, then
+#                                                   attaches to its tmux session (exit 6 when there is none)
 #   tars-remote has <id>                            exit 0 when the agent's tmux session runs
-#   tars-remote stop <id>                           ends the agent's tmux session (its CLI and what runs under it)
+#   tars-remote stop <id>                           ends the agent's tmux session (its CLI and what runs under it), its
+#                                                   token and its spool
 #
 # The agent's session survives a dropped connection: tmux keeps it, and `attach` reaches it again.
 set -u
@@ -39,8 +41,8 @@ case "$cmd" in
   start)
     valid_id "${1:-}"
     [ $# -eq 4 ] || die 'usage: tars-remote start <id> <folder> <base64 command> <port>'
-    # A launch that cannot start leaves no environment behind (it holds the agent's token).
-    forget() { rm -f "$ROOT/agents/$1/env"; }
+    # A launch that cannot start leaves no environment behind (it holds the agent's token), nor an old token or spool.
+    forget() { rm -f "$ROOT/agents/$1/env" "$ROOT/agents/$1/token" "$ROOT/agents/$1/spool.jsonl" "$ROOT/agents/$1/spool.tmp"; }
     is_port "$4" || { forget "$1"; die "not a port for the tunnel: $4"; }
     command -v tmux >/dev/null || { forget "$1"; die 'tmux is not installed on this host' 3; }
     # Before 3.0, tmux runs new-session's arguments as one line through sh -c (the Audit's L3 on #600): refused.
@@ -52,12 +54,39 @@ case "$cmd" in
     fi
     [ -d "$2" ] || { forget "$1"; die "no such folder on this host: $2" 4; }
     # A launch is a new CLI: a session of the agent's left on the host (a launch Tars no longer holds) ends first.
+    rm -f "$ROOT/agents/$1/token" "$ROOT/agents/$1/spool.jsonl" "$ROOT/agents/$1/spool.tmp"
     tmux kill-session -t "$(session "$1")" 2>/dev/null || true
     exec tmux new-session -s "$(session "$1")" -c "$2" "$ROOT/bin/tars-remote" session "$1" "$2" "$3" "$4" \; set-option status off
     ;;
   attach)
     valid_id "${1:-}"
+    is_port "${2:-}" || die "not a port for the tunnel: ${2:-}"
     tmux has-session -t "$(session "$1")" 2>/dev/null || die "no session of this agent on this host" 6
+    # The hooks' posts that could not reach Tars while the link was down (hooks/tars-hook.sh): replayed in order,
+    # before the terminal is attached again. A post the tunnel still cannot deliver stays for the next attach; one
+    # Tars answered, whatever its code, is done with.
+    dir="$ROOT/agents/$1"
+    spool="$dir/spool.jsonl"
+    if [ -s "$spool" ] && [ -f "$dir/token" ]; then
+      tok=$(cat "$dir/token")
+      rest="$dir/spool.tmp"
+      : > "$rest"
+      while IFS= read -r line; do
+        p=$(printf '%s' "$line" | jq -r '.path // empty' 2>/dev/null)
+        case "$p" in
+          /api/hooks/*)
+            code=$(printf '%s' "$line" | jq -c '.body' 2>/dev/null | curl -s -o /dev/null -w '%{http_code}' --max-time 3 \
+              -X POST "http://127.0.0.1:$2$p" -H "Authorization: Bearer $tok" -H "Content-Type: application/json" -d @- 2>/dev/null)
+            case "$code" in
+              2[0-9][0-9]) ;;
+              000|'') printf '%s\n' "$line" >> "$rest" ;;
+              *) ;;
+            esac
+            ;;
+        esac
+      done < "$spool"
+      if [ -s "$rest" ]; then mv -f "$rest" "$spool"; else rm -f "$rest" "$spool"; fi
+    fi
     exec tmux attach-session -t "$(session "$1")"
     ;;
   session)
@@ -73,6 +102,10 @@ case "$cmd" in
       . "$envfile"
       set +a
       rm -f "$envfile"
+    fi
+    if [ -n "${CLAUDE_MGR_API_TOKEN:-}" ]; then
+      (umask 077 && printf '%s' "$CLAUDE_MGR_API_TOKEN" > "$TARS_REMOTE_AGENT_DIR/token") \
+        || die 'the token file could not be written'
     fi
     export CLAUDE_MGR_API_URL="http://127.0.0.1:$4"
     # The hooks' port is the tunnel's, sshd's for as long as the agent's token lives: its listener answers nothing
@@ -93,9 +126,9 @@ case "$cmd" in
   stop)
     valid_id "${1:-}"
     tmux kill-session -t "$(session "$1")" 2>/dev/null || true
-    rm -f "$ROOT/agents/$1/env"
+    rm -f "$ROOT/agents/$1/env" "$ROOT/agents/$1/token" "$ROOT/agents/$1/spool.jsonl" "$ROOT/agents/$1/spool.tmp"
     ;;
   *)
-    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> | has <id> | stop <id>'
+    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> <port> | has <id> | stop <id>'
     ;;
 esac

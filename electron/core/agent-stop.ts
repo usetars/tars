@@ -76,6 +76,7 @@ export async function stopAgent(
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (agent.ptyId) ptyProcesses.delete(agent.ptyId);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.status = 'stopped';
   agent.stoppedBy = request.by;
   agent.stoppedAt = new Date().toISOString();

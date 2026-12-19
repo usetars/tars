@@ -313,6 +313,18 @@ export function remoteStartCommand(o: { agentId: string; folder: string; cliComm
   return remoteCommand('start', [o.agentId, o.folder, Buffer.from(o.cliCommand, 'utf8').toString('base64'), PORT_MARK]);
 }
 
+/** The command the host runs when the link comes back: replay the agent's spool, then attach to its tmux session. */
+export function remoteAttachCommand(o: { agentId: string }): string {
+  if (!AGENT_ID.test(o.agentId)) throw new Error(`not an agent id Tars hands a host: ${o.agentId}`);
+  return remoteCommand('attach', [o.agentId, PORT_MARK]);
+}
+
+/** The command that tells whether the agent's tmux session still runs on the host (exit 0: it does). */
+export function remoteHasCommand(o: { agentId: string }): string {
+  if (!AGENT_ID.test(o.agentId)) throw new Error(`not an agent id Tars hands a host: ${o.agentId}`);
+  return remoteCommand('has', [o.agentId]);
+}
+
 /**
  * What the agent's terminal runs on this computer (`/bin/sh -c`): the host prepared first, `prepare` reading the file
  * Tars wrote for it (0600, it holds the agent's token) on its stdin; the file removed whatever the outcome; then, only
@@ -322,13 +334,32 @@ export function remoteStartCommand(o: { agentId: string; folder: string; cliComm
  * prints lines of its own changes nothing); it goes wherever `terminal` holds PORT_MARK. None: the terminal ends with
  * why, and no ssh is started.
  */
-export function remoteLaunchLine(o: { prepare: string[]; prepFile: string; terminal: string[] }): string {
+export function remoteLaunchLine(o: {
+  prepare: string[]; prepFile: string; terminal: string[];
+  /**
+   * A kept link (the dropped connection): `has` asks the host whether the agent's tmux session outlives ssh; while it
+   * does, the terminal stays alive, says so on OSC 7502 and re-attaches on the port the host chose, backing off 2, 5,
+   * 15, 30, then 60 seconds. Ends with the last ssh's code once the session is gone.
+   */
+  reconnect?: { has: string[]; attach: string[] };
+}): string {
   const words = (argv: string[]) => argv.map(posixQuote).join(' ');
   const file = posixQuote(o.prepFile);
   // PORT_MARK sits inside a single-quoted word: close it, the port, open it again.
-  const terminal = words(o.terminal).split(PORT_MARK).join(`'"$port"'`);
-  return `out=$(${words(o.prepare)} < ${file}); s=$?; rm -f ${file}; [ "$s" -eq 0 ] || exit "$s"; `
+  const withPort = (argv: string[]) => words(argv).split(PORT_MARK).join(`'"$port"'`);
+  const head = `out=$(${words(o.prepare)} < ${file}); s=$?; rm -f ${file}; [ "$s" -eq 0 ] || exit "$s"; `
     + `port=$(printf '%s\\n' "$out" | sed -n 's/^TARS_PORT=\\([0-9][0-9]*\\)$/\\1/p' | tail -n 1); `
-    + `case "$port" in ''|*[!0-9]*) echo 'tars: the host named no port for the tunnel to Tars' >&2; exit 6;; esac; `
-    + `exec ${terminal}`;
+    + `case "$port" in ''|*[!0-9]*) echo 'tars: the host named no port for the tunnel to Tars' >&2; exit 6;; esac; `;
+  if (!o.reconnect) return `${head}exec ${withPort(o.terminal)}`;
+  const has = words(o.reconnect.has);
+  const attach = withPort(o.reconnect.attach);
+  // The terminal ssh keeps its place in the PTY; when it ends, the host is asked whether the tmux session outlives it.
+  // `has` exit 0: alive, re-attach after the backoff; 1 or 6: the session is gone (or the wrapper refused), end with
+  // ssh's code; anything else (ssh could not reach the host): the host is not gone, ask again after the backoff.
+  return `${head}${withPort(o.terminal)}; s=$?; n=1; `
+    + `while :; do ${has} >/dev/null 2>&1; h=$?; case "$h" in 1|6) exit "$s";; esac; `
+    + `printf '\\033]7502;down\\007'; `
+    + `case "$n" in 1) d=2;; 2) d=5;; 3) d=15;; 4) d=30;; *) d=60;; esac; [ "$n" -lt 5 ] && n=$((n+1)); sleep "$d"; `
+    + `if [ "$h" -eq 0 ]; then printf '\\033]7502;up\\007'; t0=$(date +%s); ${attach}; s=$?; t1=$(date +%s); `
+    + `[ $((t1 - t0)) -ge 10 ] && n=1; fi; done`;
 }

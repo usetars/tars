@@ -9,8 +9,9 @@ import { getHooksPath } from '../utils/hooks-path';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { CLAUDE_HOOK_FILES } from '../providers/claude-hook-files';
 import {
-  PORT_MARK, remoteBootstrap, remoteCommand, remoteEnvFile, remoteHookSettings, remoteLaunchLine, remoteMcpConfig,
-  remotePort, remoteStartCommand, sshArgv, type AgentRemote, type RemoteFile, type RemoteHost,
+  PORT_MARK, remoteAttachCommand, remoteBootstrap, remoteCommand, remoteEnvFile, remoteHasCommand, remoteHookSettings,
+  remoteLaunchLine, remoteMcpConfig, remotePort, remoteStartCommand, sshArgv, type AgentRemote, type RemoteFile,
+  type RemoteHost,
 } from '../core/remote-launch';
 import type { AgentStatus } from '../types';
 
@@ -135,6 +136,10 @@ export function remoteTerminal(launch: RemoteLaunch, cliCommand: string, env: Re
     prepare: ssh({ tty: false, command: 'sh -s' }),
     prepFile,
     terminal: ssh({ tty: true, rport: PORT_MARK, command: remoteStartCommand({ agentId: launch.agentId, folder: launch.folder, cliCommand }) }),
+    reconnect: {
+      has: ssh({ tty: false, command: remoteHasCommand({ agentId: launch.agentId }) }),
+      attach: ssh({ tty: true, rport: PORT_MARK, command: remoteAttachCommand({ agentId: launch.agentId }) }),
+    },
   });
   const sshEnv: Record<string, string> = {};
   for (const key of SSH_ENV_KEYS) if (env[key] !== undefined) sshEnv[key] = env[key] as string;

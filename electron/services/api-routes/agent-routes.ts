@@ -55,6 +55,7 @@ import { consumeResumeSessionId, nextStartResumes, resumeAsksAccount } from '../
 import { spendFirstTask, withFirstTask } from '../../core/first-task';
 import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
+import { readRemoteLink, forgetRemoteLink } from '../remote-link';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
 import { readTaskCosts } from '../task-cost';
 import { readFinalAnswer } from '../terminal-answer';
@@ -631,6 +632,8 @@ async function spawnAgentSessionInSlot(
   agent.lastCleanOutput = undefined;  // Clear stale output from previous task
   agent.error = undefined;            // Clear previous error state
   agent.waitingReason = undefined;
+  // A remote launch starts attached; the supervisor's OSC 7502 moves it from there (services/remote-link.ts).
+  agent.remoteLink = remote ? 'up' : undefined;
   // The old session (if any) died with its PTY. The fresh claude session
   // re-registers itself via the SessionStart hook; clearing now lets the
   // hooks-routes stale-session guard reject in-flight posts from the killed
@@ -649,6 +652,20 @@ async function spawnAgentSessionInSlot(
       agent.output = agent.output.slice(-5000);
     }
     agent.lastActivity = new Date().toISOString();
+
+    const link = readRemoteLink(ptyId, data);
+    if (link && agent.remote && agent.remoteLink !== link) {
+      agent.remoteLink = link;
+      emitAgentStatus(agent.id);
+      broadcastToAllWindows('agent:status', {
+        type: 'status',
+        agentId: agent.id,
+        status: agent.status,
+        timestamp: agent.lastActivity,
+        waitingReason: agent.waitingReason,
+        remoteLink: link,
+      });
+    }
 
     // The event every other terminal sends, with the terminal it came from:
     // a panel that filters on ptyId dropped this one's output, or took it for
@@ -672,6 +689,7 @@ async function spawnAgentSessionInSlot(
     // a silent no-op, so leaving it registered lets /dispatch and /message
     // "successfully" type a task into a corpse during the status-delay below.
     ptyProcesses.delete(ptyId);
+    forgetRemoteLink(ptyId);
     // Delay status change to let hooks (on-stop.sh, task-completed.sh) finish
     // capturing output before wait_for_agent resolves.
     setTimeout(() => {
@@ -680,6 +698,7 @@ async function spawnAgentSessionInSlot(
       if (agent.ptyId !== ptyId) {
         return;
       }
+      agent.remoteLink = undefined;
       // Ended by the quit: neither the agent's completion nor its error, and
       // the closing window is not told it was (the Audit's gate of #235).
       const outcome = agentStatusOnExit(exitCode);

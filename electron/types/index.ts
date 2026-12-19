@@ -411,6 +411,10 @@ export interface AgentStatus {
   load?: boolean;
   /** 2.0.7: its CLI runs on a remote host of the owner's, over ssh (core/remote-launch.ts): the host's id and the folder there. */
   remote?: { hostId: string; folder: string };
+  /** 2.0.7: for an agent on a remote host, whether its terminal is attached to the host right now. The supervisor
+   *  prints OSC 7502 (services/remote-link.ts): 'down' when ssh ended while the host's tmux session outlives it,
+   *  'up' when Tars re-attached. Not saved; absent on a local agent or with no terminal. */
+  remoteLink?: 'up' | 'down';
 }
 
 /**
