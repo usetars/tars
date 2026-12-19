@@ -533,7 +533,7 @@ describe('an inference endpoint over the API (native traces)', () => {
     expect((await update('c', { permissionMode: 'auto', endpointId: null })).status).toBe(200);
     expect(agents.get('c')).toMatchObject({ permissionMode: 'auto' });
     expect(agents.get('c')!.endpointId).toBeUndefined();
-    agents.set('x', agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'normal', endpointId: EP.id }));
+    agents.set('x', agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
     expect((await update('x', { permissionMode: 'auto' })).status).toBe(200);
     expect(agents.get('x')!.permissionMode).toBe('auto');
   });
