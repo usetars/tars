@@ -1,0 +1,65 @@
+{
+ "version": 3,
+ "lisezmoi": "Matrice BAC-906 de la 2.1.1 : 15 lignes, 9 CLI, chacune lead et worker. Un cas par ligne et par role, avec son modele et son statut. `preuve` vaut `reel` pour tous : un faux CLI ne compte jamais vert pour la porte.",
+ "regles": {
+  "endpoint": "ep-5e1b2e",
+  "modeleEndpoint": "DeepSeek-V4.1-Flash-1214",
+  "abonnement": "modele le moins cher, effort bas",
+  "preuve": "reel"
+ },
+ "lignes": [
+  { "ligne": 1, "titre": "Chaque chef avec chaque ouvrier" },
+  { "ligne": 2, "titre": "Trois niveaux, chaque CLI en haut" },
+  { "ligne": 3, "titre": "Un autre projet : le chef oui, l'ouvrier non" },
+  { "ligne": 4, "titre": "Deux ou trois taches cote a cote" },
+  { "ligne": 5, "titre": "Le role et l'equipe des le premier message" },
+  { "ligne": 6, "titre": "Arret, relance, reprise" },
+  { "ligne": 7, "titre": "Permission d'un ouvrier repondue par son chef" },
+  { "ligne": 8, "titre": "Memoire dans son projet" },
+  { "ligne": 9, "titre": "Tokens de chaque tache, prix inconnu jamais 0" },
+  { "ligne": 10, "titre": "Sommeil et reveil" },
+  { "ligne": 11, "titre": "Un agent change de CLI" },
+  { "ligne": 12, "titre": "Outil de Tars, sans attente croisee" },
+  { "ligne": 13, "titre": "Tars lit la reponse d'OpenCode et de Pi" },
+  { "ligne": 14, "titre": "Claude Code et Codex traces sur une adresse" },
+  { "ligne": 15, "titre": "Modeles locaux" }
+ ],
+ "clis": [
+  {
+   "cli": "claude",
+   "nom": "Claude Code",
+   "lead": { "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low" },
+   "worker": { "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low" },
+   "cas": [
+    { "id": "L1-claude-lead", "ligne": 1, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L1-claude-worker", "ligne": 1, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-claude-lead", "ligne": 2, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-claude-worker", "ligne": 2, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-claude-lead", "ligne": 3, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-claude-worker", "ligne": 3, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-claude-lead", "ligne": 4, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-claude-worker", "ligne": 4, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-claude-lead", "ligne": 5, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-claude-worker", "ligne": 5, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-claude-lead", "ligne": 6, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-claude-worker", "ligne": 6, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-claude-lead", "ligne": 7, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-claude-worker", "ligne": 7, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-claude-lead", "ligne": 8, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-claude-worker", "ligne": 8, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-claude-lead", "ligne": 9, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-claude-worker", "ligne": 9, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-claude-lead", "ligne": 10, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-claude-worker", "ligne": 10, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-claude-lead", "ligne": 11, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-claude-worker", "ligne": 11, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-claude-lead", "ligne": 12, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-claude-worker", "ligne": 12, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-claude-lead", "ligne": 13, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-claude-worker", "ligne": 13, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-claude-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-claude-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "claude-haiku-5-5", "effort": "low", "statut": "a jouer", "preuve": "reel" }
+   ]
+  }
+ ]
+}
