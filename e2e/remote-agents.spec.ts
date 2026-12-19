@@ -2,6 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import * as crypto from 'crypto';
 import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'child_process';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, removeHome } from './fixture.mjs';
@@ -50,7 +51,8 @@ import { writeFakeClis } from './fake-clis.mjs';
 
 const LEAD = 'cccc3333-0000-4000-8000-00000000c001';
 const REMOTE = 'cccc3333-0000-4000-8000-00000000c002';
-const IMAGE = 'tars-e2e-remote-host:1';
+// A tag per Dockerfile: a container runtime that keeps images between runs never serves a stale host.
+const IMAGE = `tars-e2e-remote-host:${crypto.createHash('sha256').update(fs.readFileSync(path.resolve('e2e', 'remote-host', 'Dockerfile'))).digest('hex').slice(0, 12)}`;
 const HOST_ID = 'test-host';
 const SSH_ALIAS = 'tars-test-host';
 const FOLDER = '/home/agent/work/project-a';

@@ -48,6 +48,7 @@ RUN set -eux \
  && useradd --system --no-create-home --home-dir /var/empty --shell /usr/sbin/nologin sshd \
  && ssh-keygen -A \
  && useradd --create-home --shell /bin/bash agent \
+ && passwd -d agent \
  && mkdir -p /home/agent/.ssh \
  && chmod 700 /home/agent/.ssh \
  && chown -R agent:agent /home/agent \
