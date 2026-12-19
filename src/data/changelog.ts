@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'A project\'s orchestrator can now put an agent on an approved inference endpoint, or take it off one, through its update_agent tool: it passes the endpoint\'s id and the model the endpoint lists.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
