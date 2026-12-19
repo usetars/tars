@@ -172,7 +172,9 @@
     { "id": "L13-opencode-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L13-opencode-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-opencode-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
-    { "id": "L14-opencode-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" }
+    { "id": "L14-opencode-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L15-opencode-lead", "ligne": 15, "role": "lead", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-opencode-worker", "ligne": 15, "role": "worker", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   },
   {
@@ -208,7 +210,9 @@
     { "id": "L13-pi-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L13-pi-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-pi-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
-    { "id": "L14-pi-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" }
+    { "id": "L14-pi-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L15-pi-lead", "ligne": 15, "role": "lead", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-pi-worker", "ligne": 15, "role": "worker", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   },
   {
@@ -244,7 +248,9 @@
     { "id": "L13-grok-lead", "ligne": 13, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
     { "id": "L13-grok-worker", "ligne": 13, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-grok-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
-    { "id": "L14-grok-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" }
+    { "id": "L14-grok-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L15-grok-lead", "ligne": 15, "role": "lead", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-grok-worker", "ligne": 15, "role": "worker", "via": "local", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   },
   {
