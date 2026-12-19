@@ -18,7 +18,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * E1. The local API never answers 200 before the quit (the app did not start it), so the measurement is empty.
  * E2. The main process does not exit within BUDGET_MS after Quit: a ref'd handle remains (the listening API
  *     server, the interrupt watch interval, a pending timer, a trace store or agent-watch delivery timer).
- * E3. The local API port stays bound after Quit: stopApiServer is never called, or a retry timer binds again.
+ * E3. The local API port stays bound after Quit, or is still bound when Quit reaches will-quit: stopApiServer
+ *     is never called, or a retry timer binds again. On Linux Electron exits without draining the Node loop,
+ *     so the old build looks fast there; a child node that binds API_PORT synchronously inside will-quit
+ *     catches the still-listening server on every platform, and on macOS that same handle keeps the process
+ *     alive. The bridge (API_PORT + 1) and the endpoint proxy (API_PORT + 2) are probed the same way.
  * E4. An idle keep-alive connection or a partial HTTP request delays the close past the budget:
  *     server.close() alone waits for them (keepAliveTimeoutBuffer is 55 s, headersTimeout is 60 s), so
  *     closeAllConnections is needed.
@@ -32,16 +36,28 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * kills its tree with taskkill /pid <pid> /T /F; elsewhere it sends SIGKILL to the main process PID.
  *
  * Red on d518e5e2de (2.1.0): stopApiServer and stopAgentWatch are never called on quit, so the listening
- * server and the 2 s interrupt watch keep the process alive and the port bound. Green once the second
- * before-quit pass closes the API and bridge servers with all their connections, stops the agent watch and
- * the update check timer no longer holds the loop.
- * Artefact: values.json (timings, socket closes, health before quit, exit code and signal).
+ * server and the 2 s interrupt watch keep the process alive and the port bound; the will-quit probe answers
+ * EADDRINUSE for API_PORT and lists a listening server. Green once the second before-quit pass closes the
+ * API and bridge servers with all their connections, stops the agent watch and the update check timer no
+ * longer holds the loop.
+ * Artefact: values.json (timings, socket closes, health before quit, will-quit probes, exit code and signal).
  *
  *   E2E_PORT_OFFSET=50 npx playwright test e2e/quit-frees-api-port.spec.ts
  */
 
 const BUDGET_MS = 10_000;
 const COMMAND = 'E2E_PORT_OFFSET=50 npx playwright test e2e/quit-frees-api-port.spec.ts';
+const PROBE_SOURCE = [
+  "const net=require('net');const s=net.createServer();",
+  "s.once('error',(e)=>{process.stdout.write('ERR:'+e.code);process.exit(2);});",
+  "s.listen(Number(process.argv[1]),'127.0.0.1',()=>{process.stdout.write('FREE');s.close(()=>process.exit(0));});",
+].join('');
+
+type WillQuitProbe = {
+  probes?: Array<{ port: number; status: number | null; stdout?: string; signal?: string | null; error?: string }>;
+  listeningServers?: Array<number | null>;
+  resources?: string[] | null;
+};
 
 function health(port: number): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
@@ -124,6 +140,8 @@ test('Quit ends the main process in seconds and frees the local API port', async
   let cleanupStarted = false;
   let exitAt = 0;
   let closing: Promise<void> = Promise.resolve();
+  const willQuitFile = path.join(home, 'will-quit.json');
+  let willQuit: WillQuitProbe | null = null;
 
   const app = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: String(port), DOROTHY_E2E: '1' },
@@ -146,6 +164,36 @@ test('Quit ends the main process in seconds and frees the local API port', async
     keep({ healthBeforeQuit: before.status, healthBodyBeforeQuit: before.body });
     expect(before.status).toBe(200);
 
+    // E3 before the process is gone: at will-quit, a fresh process must be able to bind the API port. The
+    // probe is synchronous so it runs while the main process still owns whatever it forgot to close.
+    await app.evaluate(({ app: running }, { dump, nodePath, probe, ports }) => {
+      const req = process.mainModule!.require;
+      const fs = req('fs');
+      const cp = req('child_process');
+      running.once('will-quit', () => {
+        const record: Record<string, unknown> = {};
+        record.probes = ports.map((p: number) => {
+          try {
+            const r = cp.spawnSync(nodePath, ['-e', probe, String(p)], { encoding: 'utf8', timeout: 3_000, windowsHide: true });
+            return { port: p, status: r.status, stdout: String(r.stdout || '').trim(), signal: r.signal };
+          } catch (err) {
+            return { port: p, status: null, stdout: '', error: String(err) };
+          }
+        });
+        try {
+          const handles = (process as unknown as { _getActiveHandles(): unknown[] })._getActiveHandles();
+          record.listeningServers = handles
+            .map((h) => h as { listening?: boolean; address?: () => { port?: number } | null })
+            .filter((h) => !!h && h.listening === true)
+            .map((h) => { try { return h.address?.()?.port ?? null; } catch { return null; } });
+        } catch (err) { record.handlesError = String(err); }
+        try {
+          record.resources = typeof process.getActiveResourcesInfo === 'function' ? process.getActiveResourcesInfo() : null;
+        } catch (err) { record.resourcesError = String(err); }
+        try { fs.writeFileSync(dump, JSON.stringify(record)); } catch { /* reported as a missing file */ }
+      });
+    }, { dump: willQuitFile, nodePath: process.execPath, probe: PROBE_SOURCE, ports: [port, port + 1, port + 2] });
+
     // Two connections that keep server.close() waiting unless all connections are closed: an idle
     // keep-alive socket after a complete request, and a socket that never finishes its headers.
     keepAlive = await openKeepAlive(port);
@@ -167,6 +215,9 @@ test('Quit ends the main process in seconds and frees the local API port', async
       if (!portFreeAt && await portIsFree(port)) portFreeAt = Date.now();
       if (!exitAt || !portFreeAt) await new Promise((resolve) => setTimeout(resolve, 25));
     }
+    if (fs.existsSync(willQuitFile)) {
+      try { willQuit = JSON.parse(fs.readFileSync(willQuitFile, 'utf8')) as WillQuitProbe; } catch (err) { keep({ willQuitReadError: String(err) }); }
+    }
     keep({
       quitAt,
       exitMs: exitAt ? exitAt - quitAt : null,
@@ -176,6 +227,7 @@ test('Quit ends the main process in seconds and frees the local API port', async
       exitCode: child.exitCode,
       exitSignal: child.signalCode,
       pageErrors: errors,
+      willQuitAtQuit: willQuit,
     });
 
     // E2 and E6: the main process ends cleanly within the budget.
@@ -187,6 +239,16 @@ test('Quit ends the main process in seconds and frees the local API port', async
     // E3: the local API port is free within the budget.
     expect(portFreeAt, 'the local API port stayed bound after Quit').toBeGreaterThan(0);
     expect(portFreeAt - quitAt, 'the local API port took too long to free after Quit').toBeLessThanOrEqual(BUDGET_MS);
+
+    // E3 at Quit: the ports are already free and no server is left listening when will-quit runs.
+    expect(willQuit, 'will-quit did not record the port probe').not.toBeNull();
+    const probeOf = (p: number) => willQuit?.probes?.find((x) => x.port === p);
+    for (const [p, what] of [[port, 'the local API port'], [port + 1, 'the OpenAI bridge port'], [port + 2, 'the endpoint proxy port']] as const) {
+      const probe = probeOf(p);
+      expect(probe?.status, `${what} could not be probed at will-quit`).toBe(0);
+      expect(probe?.stdout, `${what} was still bound when Quit reached will-quit`).toBe('FREE');
+    }
+    expect(willQuit?.listeningServers ?? null, 'a server was still listening when Quit reached will-quit').toEqual([]);
 
     // E4: both held connections ended within the budget, so server.close() was not left waiting on them.
     expect(keepAliveClosedAt, 'the idle keep-alive connection stayed open after Quit').toBeGreaterThan(0);
