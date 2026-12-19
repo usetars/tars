@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import { privatePath } from '../constants';
-import { writeSecretFileSync } from '../utils/secret-file';
+import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import type { OneTaskQueue, QueuedTask, QueueSnapshot } from '../core/one-task';
 import type { MessageSender } from '../core/pty-manager';
 
@@ -36,7 +36,7 @@ export function keepQueue(queue: OneTaskQueue): void {
     try {
       writeSecretFileSync(QUEUES_FILE(), `${JSON.stringify({ version: VERSION, ...keptOf(queue.snapshot()) }, null, 2)}\n`);
     } catch (err) {
-      console.warn('[agent-queues] the queues could not be kept:', err instanceof Error ? err.message : err);
+      console.warn('[agent-queues] the queues could not be kept:', describeSecretFileError(err));
     }
   };
   unsubscribe = queue.onChange(save);
@@ -66,7 +66,8 @@ function readKept(): QueueSnapshot {
     const paused = parsed.paused && typeof parsed.paused === 'object' && !Array.isArray(parsed.paused) ? parsed.paused as QueueSnapshot['paused'] : {};
     return { items, paused };
   } catch (err) {
-    console.warn(`[agent-queues] ${QUEUES_FILE()} is not a queue Tars can read (${err instanceof Error ? err.message : err}): nothing restored from it`);
+    const reason = err instanceof SyntaxError ? describeSecretFileError(err, raw) : err instanceof Error ? err.message : err;
+    console.warn(`[agent-queues] ${QUEUES_FILE()} is not a queue Tars can read (${reason}): nothing restored from it`);
     return { items: [], paused: {} };
   }
 }

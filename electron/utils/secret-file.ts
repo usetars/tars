@@ -360,12 +360,32 @@ async function rebornClosed(file: string, stagingDir: string): Promise<void> {
  * them, so it would pass `es_session` through and look like it had worked.
  *
  * What a reader needs is why the file was unusable, not what was in it: the
- * parser rejected it, or the filesystem did and here is its code.
+ * parser rejected it, or the filesystem did and here is its code. For JSON and
+ * TOML parse errors, the type and position (line and column, or offset) say
+ * where it broke without quoting the parser's message, which may carry a
+ * secret. `source`, when given, supplies an offset when the parser's message
+ * has none.
  */
-export function describeSecretFileError(err: unknown): string {
-  if (err instanceof SyntaxError) return 'not valid JSON';
+export function describeSecretFileError(err: unknown, source?: string): string {
+  if (err instanceof SyntaxError) {
+    const positioned = /line (\d+) column (\d+)/.exec(err.message);
+    if (positioned) return `SyntaxError at line ${positioned[1]} column ${positioned[2]}`;
+    const offset = /at position (\d+)/.exec(err.message);
+    if (offset) return `SyntaxError at position ${offset[1]}`;
+    if (source !== undefined) {
+      const first = source.search(/\S/);
+      if (first >= 0) return `SyntaxError at position ${first}`;
+    }
+    return 'SyntaxError';
+  }
   if (err && typeof err === 'object' && 'code' in err) {
     return String((err as { code: unknown }).code);
+  }
+  if (err && typeof err === 'object' && 'line' in err && 'column' in err) {
+    const { line, column } = err as { line: unknown; column: unknown };
+    if (typeof line === 'number' && typeof column === 'number') {
+      return `TomlError at line ${line} column ${column}`;
+    }
   }
   if (err instanceof Error) return err.name;
   return 'unknown error';

@@ -7,6 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskArgs, maskEnv, unmaskArgs, unmaskEnv } from '../utils/masked-env';
+import { describeSecretFileError } from '../utils/secret-file';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -63,8 +64,10 @@ function getConfigPath(provider: string): string {
 function readClaudeMcp(): McpServer[] {
   const configPath = getConfigPath('claude');
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -78,7 +81,7 @@ function readClaudeMcp(): McpServer[] {
         };
       });
   } catch (err) {
-    console.error('Failed to read Claude MCP config:', err);
+    console.error('Failed to read Claude MCP config:', describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -98,8 +101,10 @@ interface McpConfigFile {
 function readGeminiMcp(): McpServer[] {
   const configPath = getConfigPath('gemini');
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -113,7 +118,7 @@ function readGeminiMcp(): McpServer[] {
         };
       });
   } catch (err) {
-    console.error('Failed to read Gemini MCP config:', err);
+    console.error('Failed to read Gemini MCP config:', describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -150,8 +155,10 @@ function writeGeminiMcp(action: 'update' | 'delete', server?: McpServer, deleteN
 function readJsonMcp(provider: string): McpServer[] {
   const configPath = getConfigPath(provider);
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const data = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
+    raw = fs.readFileSync(configPath, 'utf-8');
+    const data = JSON.parse(raw);
     const servers = data.mcpServers || {};
     return Object.entries(servers)
       .filter(([name]) => !DOROTHY_MANAGED_MCPS.has(name))
@@ -165,7 +172,7 @@ function readJsonMcp(provider: string): McpServer[] {
         };
       });
   } catch (err) {
-    console.error(`Failed to read ${provider} MCP config:`, err);
+    console.error(`Failed to read ${provider} MCP config:`, describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -194,11 +201,12 @@ function writeJsonMcp(provider: string, action: 'update' | 'delete', server?: Mc
 function readCodexMcp(provider: string = 'codex'): McpServer[] {
   const configPath = getConfigPath(provider);
   if (!fs.existsSync(configPath)) return [];
+  let raw = '';
   try {
-    const content = fs.readFileSync(configPath, 'utf-8');
-    return parseTomlMcpServers(content);
+    raw = fs.readFileSync(configPath, 'utf-8');
+    return parseTomlMcpServers(raw);
   } catch (err) {
-    console.error(`Failed to read ${provider} MCP config:`, err);
+    console.error(`Failed to read ${provider} MCP config:`, describeSecretFileError(err, raw));
     return [];
   }
 }
@@ -393,7 +401,7 @@ export function registerMcpConfigHandlers(): void {
       }));
       return { servers };
     } catch (err) {
-      console.error(`Failed to list MCP servers for ${params.provider}:`, err);
+      console.error(`Failed to list MCP servers for ${params.provider}:`, describeSecretFileError(err));
       return { servers: [], error: String(err) };
     }
   });
@@ -421,7 +429,7 @@ export function registerMcpConfigHandlers(): void {
       });
       return { success: true };
     } catch (err) {
-      console.error(`Failed to update MCP server:`, err);
+      console.error(`Failed to update MCP server:`, describeSecretFileError(err));
       return { success: false, error: String(err) };
     }
   });
@@ -431,7 +439,7 @@ export function registerMcpConfigHandlers(): void {
       deleteServer(params.provider, params.name);
       return { success: true };
     } catch (err) {
-      console.error(`Failed to delete MCP server:`, err);
+      console.error(`Failed to delete MCP server:`, describeSecretFileError(err));
       return { success: false, error: String(err) };
     }
   });

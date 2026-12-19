@@ -47,7 +47,7 @@ import { projectFolders } from '../services/project-index';
 import { marketplaceListing } from '../services/skills-marketplace';
 import { skillsProblem } from '../utils/skill-name';
 import { landsUnderSafeRoot } from '../utils/real-target';
-import { writeAtomicSync } from '../utils/secret-file';
+import { describeSecretFileError, writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
@@ -1775,6 +1775,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   // Get Claude settings
   ipcMain.handle('settings:get', async () => {
+    let raw = '';
     try {
       if (!fs.existsSync(SETTINGS_PATH)) {
         return {
@@ -1787,10 +1788,11 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
       }
       // Its env masked (utils/masked-env.ts): Claude Code's env is where a user puts an API key or a token, and no secret
       // comes back to the window in clear (the Audit's P1 on #962). settings:save takes the masks back.
-      const settings = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf-8')) as Record<string, unknown>;
+      raw = fs.readFileSync(SETTINGS_PATH, 'utf-8');
+      const settings = JSON.parse(raw) as Record<string, unknown>;
       return settings && typeof settings === 'object' && 'env' in settings ? { ...settings, env: maskEnv(settings.env) } : settings;
     } catch (err) {
-      console.error('Failed to read settings:', err);
+      console.error('Failed to read settings:', describeSecretFileError(err, raw));
       return null;
     }
   });
@@ -1876,7 +1878,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
       if (outcome === 'busy') return { success: false, error: `${SETTINGS_PATH} kept changing while saving: nothing written` };
       return { success: true };
     } catch (err) {
-      console.error('Failed to save settings:', err);
+      console.error('Failed to save settings:', describeSecretFileError(err));
       return { success: false, error: String(err) };
     }
   });
