@@ -204,6 +204,42 @@
     { "id": "L14-pi-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-pi-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "statut": "a jouer", "preuve": "reel" }
    ]
+  },
+  {
+   "cli": "grok",
+   "nom": "Grok",
+   "lead": { "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low" },
+   "worker": { "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low" },
+   "cas": [
+    { "id": "L1-grok-lead", "ligne": 1, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L1-grok-worker", "ligne": 1, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-grok-lead", "ligne": 2, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L2-grok-worker", "ligne": 2, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-grok-lead", "ligne": 3, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L3-grok-worker", "ligne": 3, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-grok-lead", "ligne": 4, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L4-grok-worker", "ligne": 4, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-grok-lead", "ligne": 5, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L5-grok-worker", "ligne": 5, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-grok-lead", "ligne": 6, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L6-grok-worker", "ligne": 6, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-grok-lead", "ligne": 7, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L7-grok-worker", "ligne": 7, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-grok-lead", "ligne": 8, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L8-grok-worker", "ligne": 8, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-grok-lead", "ligne": 9, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L9-grok-worker", "ligne": 9, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-grok-lead", "ligne": 10, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L10-grok-worker", "ligne": 10, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-grok-lead", "ligne": 11, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L11-grok-worker", "ligne": 11, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-grok-lead", "ligne": 12, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L12-grok-worker", "ligne": 12, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-grok-lead", "ligne": 13, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L13-grok-worker", "ligne": 13, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-grok-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L14-grok-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "grok-composer-2.5-fast", "effort": "low", "statut": "a jouer", "preuve": "reel" }
+   ]
   }
  ]
 }
