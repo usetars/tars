@@ -30,6 +30,7 @@ import { codexHome } from '../providers/codex-cli';
 import { probeVersion } from '../core/version-probe';
 import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
+import { saveCLIPathsConfig } from './cli-paths-config';
 import { projectEnvValues, type ScrubContext } from './trace-scrub';
 import { cachedPersonNames, preparePersonNames } from './trace-person-names';
 import { TraceUploader } from './trace-upload';
@@ -1921,6 +1922,7 @@ export function isReaderToken(presented: string): boolean {
  */
 export function saveSettingsFromApi(settings: AppSettings): void {
   if (!deps) throw new Error('Tars is not ready.');
+  const cliPathsChanged = JSON.stringify(settings.cliPaths ?? null) !== JSON.stringify(deps.getSettings().cliPaths ?? null);
   try {
     deps.writeSettings(settings);
   } catch (err) {
@@ -1931,6 +1933,7 @@ export function saveSettingsFromApi(settings: AppSettings): void {
     throw new Error(settingsNotWritten(err));
   }
   deps.setSettings(settings);
+  if (cliPathsChanged) saveCLIPathsConfig(settings.cliPaths);
 }
 
 /** Tells the window an endpoint changed, and whether it now waits for the owner's approval. */

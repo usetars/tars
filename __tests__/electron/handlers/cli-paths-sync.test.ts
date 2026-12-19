@@ -266,7 +266,7 @@ describe('the MCP PATH file follows cliPaths', () => {
       emit: () => {},
     });
 
-    expect(() => runtime.saveSettingsFromApi({ ...settings, cliPaths: { claude: '/opt/tools/claude', additionalPaths: [] } })).toThrow(/ENOSPC/);
+    expect(() => runtime.saveSettingsFromApi({ ...settings, cliPaths: { claude: '/opt/tools/claude', additionalPaths: [] } })).toThrow(/nothing was changed/);
     expect(fs.existsSync(CONFIG_FILE)).toBe(false);
   });
 });

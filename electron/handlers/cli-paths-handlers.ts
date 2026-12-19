@@ -5,16 +5,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { execFileHeldAsync, execHeldAsync } from '../core/held-exec';
 import type { AppSettings, CLIPaths } from '../types';
-import { dataPath } from '../constants';
-import { getPath, joinPathEntries, pathEntries, realFs, type Env, type FsProbe } from '../platform';
+import { realFs, type Env, type FsProbe } from '../platform';
 import { findWindowsCli, windowsCliDirs, windowsCliFile, windowsGcloudDirs, type CliLookup } from '../providers/cli-exec';
+import { saveCLIPathsConfig } from '../services/cli-paths-config';
 
 // Held for the quit (BAC-670): a login shell or a `which` asked as the quit began ran on after it.
 const execAsync = execHeldAsync;
 const execFileAsync = execFileHeldAsync;
-
-// Shared config file path that MCP can read
-const CLI_PATHS_CONFIG_FILE = dataPath('cli-paths.json');
 
 export interface CLIPathsHandlerDependencies {
   getAppSettings: () => AppSettings;
@@ -455,87 +452,6 @@ export function detectWindowsCLIPaths(savedPaths: Partial<CLIPaths> | undefined,
   return paths;
 }
 
-/**
- * The folders cli-paths.json's fullPath starts with, after the user's own:
- * where CLIs are installed on this platform. On darwin/linux the list it has
- * always been.
- */
-function defaultCliDirs(homeDir: string): string[] {
-  if (process.platform === 'win32') return windowsCliDirs(process.env);
-  const defaultPaths = [
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    path.join(homeDir, '.local/bin'),
-    path.join(homeDir, 'Library/pnpm'),
-    path.join(homeDir, '.yarn/bin'),
-  ];
-
-  // Add nvm paths
-  const nvmDir = path.join(homeDir, '.nvm/versions/node');
-  if (fs.existsSync(nvmDir)) {
-    try {
-      const versions = fs.readdirSync(nvmDir);
-      for (const version of versions) {
-        defaultPaths.push(path.join(nvmDir, version, 'bin'));
-      }
-    } catch {
-      // Ignore
-    }
-  }
-  return defaultPaths;
-}
-
-/**
- * The process PATH as entries: `;`-separated on Windows, whose every drive
- * holds a colon, under whatever spelling the variable has there. darwin/linux:
- * split on `:` exactly as before, an unset PATH giving one empty entry.
- */
-function processPathEntries(): string[] {
-  if (process.platform === 'win32') return pathEntries(getPath(process.env, 'win32'), 'win32');
-  return (process.env.PATH || '').split(':');
-}
-
-/**
- * Save CLI paths to the shared config file that MCP can read
- */
-function saveCLIPathsConfig(paths: CLIPaths): void {
-  const configDir = path.dirname(CLI_PATHS_CONFIG_FILE);
-  if (!fs.existsSync(configDir)) {
-    fs.mkdirSync(configDir, { recursive: true });
-  }
-
-  // Build full PATH string from configured paths, with this platform's
-  // separator: `C:\tools` joined with `:` read back as `C` and `\tools`.
-  const allPaths = [...new Set([
-    ...paths.additionalPaths,
-    ...defaultCliDirs(os.homedir()),
-    ...processPathEntries(),
-  ])];
-
-  const config = {
-    ...paths,
-    fullPath: joinPathEntries(allPaths, process.platform),
-    updatedAt: new Date().toISOString(),
-  };
-
-  fs.writeFileSync(CLI_PATHS_CONFIG_FILE, JSON.stringify(config, null, 2));
-}
-
-/**
- * Load CLI paths config from file
- */
-function loadCLIPathsConfig(): CLIPaths | null {
-  try {
-    if (fs.existsSync(CLI_PATHS_CONFIG_FILE)) {
-      const content = fs.readFileSync(CLI_PATHS_CONFIG_FILE, 'utf-8');
-      return JSON.parse(content);
-    }
-  } catch {
-    // Ignore
-  }
-  return null;
-}
-
 type DetectedCLIPaths = Awaited<ReturnType<typeof detectCLIPaths>>;
 
 /**
@@ -604,42 +520,4 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
   });
 }
 
-/**
- * Get CLI paths config for use by other parts of the app
- */
-export function getCLIPathsConfig(): CLIPaths & { fullPath: string } {
-  const config = loadCLIPathsConfig();
-  if (config) {
-    return config as CLIPaths & { fullPath: string };
-  }
-
-  // Return defaults
-  const defaultPaths = defaultCliDirs(os.homedir());
-
-  return {
-    amp: '',
-    antigravity: '',
-    claude: '',
-    codex: '',
-    gemini: '',
-    grok: '',
-    qwencode: '',
-    opencode: '',
-    pi: '',
-    gws: '',
-    gcloud: '',
-    gh: '',
-    node: '',
-    minimax: '',
-    additionalPaths: [],
-    fullPath: joinPathEntries([...new Set([...defaultPaths, ...processPathEntries()])], process.platform),
-  };
-}
-
-/**
- * Get the full PATH string including configured and default paths
- */
-export function getFullPath(): string {
-  const config = getCLIPathsConfig();
-  return config.fullPath;
-}
+export { getCLIPathsConfig, getFullPath } from '../services/cli-paths-config';
