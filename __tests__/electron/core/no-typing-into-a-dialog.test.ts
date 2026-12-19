@@ -29,6 +29,9 @@ import { sid } from '../../fixtures/session-id';
  *    never delivered: it must go in once the agent runs again (PostToolUse).
  * 7. The guard reaches what it must not: a person's keys, and a launch typed
  *    into a bare shell.
+ * 9. A question the CLI itself asks (a choice, a sign-in prompt) is not taken
+ *    for a dialog: a room message is typed into it and its Enter answers it
+ *    (BAC-870).
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-dialog-'));
@@ -80,6 +83,16 @@ function dialogOpens(id: string): void {
   const a = manager.agents.get(id)!;
   a.status = 'waiting';
   a.waitingReason = 'permission';
+  events.emitAgentStatus(id);
+}
+
+/** A question the CLI itself asks, as its screen watcher reports it (BAC-870). */
+function questionOpens(id: string, text: string): void {
+  const a = manager.agents.get(id)!;
+  a.status = 'waiting';
+  a.waitingReason = 'question';
+  a.waitingOn = { kind: 'question', text };
+  a.dialogSince = new Date().toISOString();
   events.emitAgentStatus(id);
 }
 
@@ -220,6 +233,23 @@ describe('a dialog open in the CLI', { timeout: 30_000 }, () => {
     await settle(1500);
 
     expect(alpha.typed, 'JeanBrasse\'s post answered the question').not.toContain('Keep going.');
+  });
+
+  it('9. holds a room message while the CLI asks its own question, and delivers it once the agent runs again', async () => {
+    const alpha = terminalFor('alpha');
+    putAgent({ id: 'alpha', status: 'idle' });
+    questionOpens('alpha', 'Sign in with ChatGPT to use Codex');
+
+    const id = await userWrites('After you sign in.', ['alpha']);
+    await settle(1500);
+
+    expect(alpha.written, 'typed into the question').toEqual([]);
+    expect(store.deliveriesOf(id)[0].state).toBe('queued');
+
+    answered('alpha');
+    await settle(2500);
+    expect(alpha.typed).toContain('After you sign in.');
+    expect(store.deliveriesOf(id)[0].state).toBe('delivered');
   });
 
   it('8. goes in after a person answers the dialog with the arrows and Enter, whose keys never reached the field', async () => {
