@@ -21,7 +21,8 @@ fi
 # The Tars that spawned this agent, not whoever happens to own 31415:
 # CLAUDE_MGR_API_URL is in the pty environment and follows DOROTHY_API_PORT.
 BASE_URL="${CLAUDE_MGR_API_URL:-http://127.0.0.1:31415}"
-API_URL="$BASE_URL/api/memory/remember"
+API_URL="$BASE_URL"
+MEMORY_URL="$BASE_URL/api/memory/remember"
 
 # Get agent ID from environment or use session ID
 AGENT_ID="${CLAUDE_AGENT_ID:-$SESSION_ID}"
@@ -29,9 +30,7 @@ PROJECT_PATH="${CLAUDE_PROJECT_PATH:-$CWD}"
 
 # Update agent status to "running" — this hook fires after each tool use,
 # which signals Claude is actively working (e.g. after permission is granted)
-curl -s --connect-timeout 1 --max-time 3 -X POST "$BASE_URL/api/hooks/status" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"running\"}" \
+tars_post /api/hooks/status "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"running\"}" \
   > /dev/null 2>&1
 
 # Function to store observation. The payload MUST be built with jq: tool
@@ -56,7 +55,7 @@ store_observation() {
     --arg type "$type" \
     '{agent_id: $agent_id, project_path: $project_path, content: $content, type: $type}')
 
-  curl -s --max-time 3 -X POST "$API_URL" \
+  curl -s --max-time 3 -X POST "$MEMORY_URL" \
     -H "Content-Type: application/json" \
     -H @<(printf "Authorization: Bearer %s" "$API_TOKEN") \
     -d "$payload" \

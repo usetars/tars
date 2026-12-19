@@ -32,17 +32,13 @@ fi
 # Forward notification to our API. printf and not echo, as on-stop.sh does:
 # echo ends the text with a newline and jq -Rs keeps it, so every title and
 # message reached Tars with a "\n" the CLI never wrote.
-curl -s --max-time 3 -X POST "$API_URL/api/hooks/notification" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"type\": \"$NOTIFICATION_TYPE\", \"title\": $(printf '%s' "$TITLE" | jq -Rs .), \"message\": $(printf '%s' "$MESSAGE" | jq -Rs .)}" \
+tars_post /api/hooks/notification "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"type\": \"$NOTIFICATION_TYPE\", \"title\": $(printf '%s' "$TITLE" | jq -Rs .), \"message\": $(printf '%s' "$MESSAGE" | jq -Rs .)}" \
   > /dev/null 2>&1
 
 # Permission prompts are handled by the dedicated PermissionRequest hook.
 # Idle prompts still set waiting here since there's no dedicated hook for them.
 if [ "$NOTIFICATION_TYPE" = "idle_prompt" ]; then
-  curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-    -H "Content-Type: application/json" \
-    -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"waiting\", \"waiting_reason\": \"idle\"}" \
+  tars_post /api/hooks/status "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"waiting\", \"waiting_reason\": \"idle\"}" \
     > /dev/null 2>&1
 fi
 
