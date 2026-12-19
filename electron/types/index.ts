@@ -409,6 +409,8 @@ export interface AgentStatus {
    * created by Tars from the owner's grant and kept between windows. services/load-window.ts.
    */
   load?: boolean;
+  /** 2.0.7: its CLI runs on a remote host of the owner's, over ssh (core/remote-launch.ts): the host's id and the folder there. */
+  remote?: { hostId: string; folder: string };
 }
 
 /**

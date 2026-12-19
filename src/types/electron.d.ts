@@ -990,6 +990,8 @@ export interface AgentStatus {
   endpointId?: string;
   /** Its own trace switch, off by default: a session is traced only with its project's on too. */
   traces?: boolean;
+  /** 2.0.7: its CLI runs on a remote host of the owner's, over ssh (core/remote-launch.ts): the host's id and the folder there. */
+  remote?: { hostId: string; folder: string };
 }
 
 export interface AgentTemplate {
@@ -1746,6 +1748,16 @@ export interface AgentQueueItem {
 }
 
 /** agentQueue: an agent's queue, and whether nothing goes in (paused, since when, why). */
+/** A remote Linux host of the owner's (2.0.7): an alias of their ssh config (or user@host) and a work root on it. */
+export interface RemoteHost {
+  /** 1 to 40 lowercase letters, digits or dashes. */
+  id: string;
+  name: string;
+  sshTarget: string;
+  /** An absolute path on the host, where the agents' folders are made. */
+  workRoot: string;
+}
+
 export interface AgentQueue {
   agentId: string;
   paused?: { since: string; why: string };
@@ -1916,7 +1928,9 @@ export interface ElectronAPI {
        *  session). */
       endpointId?: string | null;
       traces?: boolean;
-    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome }>;
+      /** 2.0.7: a remote host of the owner's and a folder under its work root, or null to run on this computer. */
+      remote?: { hostId: string; folder?: string } | null;
+    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome; formerPlace?: { ended: true; host: string } | { ended: false; host?: string; why: string } }>;
     /**
      * What a save of this worktree value would do, before it: `existing` (the folder there, taken as it is, on the branch
      * it is on), `missing` (none there: a save makes a new git worktree on that branch only with create), or why it is
@@ -3403,6 +3417,19 @@ export interface ElectronAPI {
   diagnostic: {
     /** Sends the last 24 hours of health samples (numbers, with the names of Tars's own calls and pages) once; refused with the reason, a sentence shown as is. */
     send: () => Promise<DiagnosticAnswer>;
+  };
+
+  /**
+   * The owner's remote hosts (2.0.7, main's services/remote-hosts.ts): where agents may run their CLI over ssh. Set by
+   * the window only; kept in ~/.tars-private. A host holds no credential: ssh finds the keys in the owner's own config.
+   */
+  remoteHosts: {
+    list: () => Promise<RemoteHost[]>;
+    /** Added, or replaced by its id. Refused with `code`: invalid_host, invalid_id, invalid_name, invalid_target, invalid_work_root, no_credentials_here. */
+    set: (host: RemoteHost) => Promise<{ success: true; host: RemoteHost } | { success: false; error: string; code: string }>;
+    /** Refused with `code: 'host_in_use'` and an error naming them while agents are placed on the host (the Audit's M1 on PR 600). */
+    remove: (id: string) => Promise<{ success: boolean; error?: string; code?: 'host_in_use' }>;
+    onChanged: (callback: (hosts: RemoteHost[]) => void) => () => void;
   };
 
   keepAwake: {
