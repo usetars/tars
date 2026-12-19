@@ -120,6 +120,93 @@ export function remoteCommand(sub: string, args: string[]): string {
   return ['"$HOME"/.tars-remote/bin/tars-remote', posixQuote(sub), ...args.map(posixQuote)].join(' ');
 }
 
+/** A project's key on the hosts: the same project is the same repository on every host, and no two share one. */
+export function remoteProjectKey(identity: string): string {
+  return `p-${crypto.createHash('sha256').update(identity).digest('hex').slice(0, 16)}`;
+}
+
+const PROJECT_KEY = /^p-[0-9a-f]{16}$/;
+const BRANCH_NAME = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
+
+/** A branch name git takes, and a host's shell reads as nothing more. */
+function isWorktreeBranch(branch: string): boolean {
+  if (!BRANCH_NAME.test(branch) || branch.includes('..') || branch.includes('//') || branch.includes('@{')) return false;
+  if (branch.endsWith('/') || branch.endsWith('.') || branch.endsWith('.lock')) return false;
+  return branch.split('/').every((part) => part.length > 0 && !part.startsWith('.') && !part.endsWith('.lock'));
+}
+
+/** The branch an agent's worktree of a project is on, on a host. */
+export function remoteWorktreeBranch(agentId: string): string {
+  if (!AGENT_ID.test(agentId)) throw new Error(`not an agent id Tars hands a host: ${agentId}`);
+  return `tars/${agentId}`;
+}
+
+export type RemoteOriginTarget =
+  | { kind: 'origin'; url: string }
+  | { kind: 'bundle' }
+  | { kind: 'refuse'; reason: string };
+
+/**
+ * Where a host gets a project from: its network origin when it has one without credentials (the host clones it with
+ * its own), a bundle of the local repository when it has none or a local one, and never a URL that holds a secret.
+ */
+export function remoteOriginTarget(origin: string | undefined): RemoteOriginTarget {
+  const url = (origin ?? '').trim();
+  if (!url) return { kind: 'bundle' };
+  if (url.startsWith('-')) return { kind: 'refuse', reason: 'it starts with a dash' };
+  if (/[\s\u0000-\u001f\u007f'"`$;&|<>()\\]/.test(url)) return { kind: 'refuse', reason: 'it holds a character a URL or a shell reads as more' };
+  const scheme = /^([A-Za-z][A-Za-z0-9+.-]*):\/\//.exec(url)?.[1]?.toLowerCase();
+  if (scheme) {
+    if (scheme === 'file') return { kind: 'bundle' };
+    if (!['http', 'https', 'ssh', 'git'].includes(scheme)) return { kind: 'refuse', reason: `the ${scheme} scheme is not one a host clones` };
+    let parsed: URL;
+    try {
+      parsed = new URL(url);
+    } catch {
+      return { kind: 'refuse', reason: 'it is not a URL a host can clone' };
+    }
+    if (parsed.password || (parsed.username && scheme !== 'ssh')) {
+      return { kind: 'refuse', reason: 'it holds credentials in its URL' };
+    }
+    if (!parsed.hostname) return { kind: 'refuse', reason: 'it names no host' };
+    return { kind: 'origin', url };
+  }
+  if (/^[^@/:\s]+@[^@/:\s]+:.+$/.test(url)) return { kind: 'origin', url };
+  return { kind: 'bundle' };
+}
+
+/** The command that prepares a project's folder on a host: the wrapper, the key, the folder, the branch and the source. */
+export function remoteProjectCommand(o: {
+  key: string; folder: string; branch: string; source: { kind: 'origin'; url: string } | { kind: 'bundle' };
+}): string {
+  if (!PROJECT_KEY.test(o.key)) throw new Error(`not a project key: ${o.key}`);
+  if (!isPlainPath(o.folder)) throw new Error(`not a folder Tars hands a host: ${o.folder}`);
+  if (!isWorktreeBranch(o.branch)) throw new Error(`not a branch name for a host: ${o.branch}`);
+  if (o.source.kind === 'origin') {
+    const target = remoteOriginTarget(o.source.url);
+    if (target.kind !== 'origin') throw new Error(`not an origin a host clones: ${o.source.url}`);
+    return remoteCommand('project', [o.key, o.folder, o.branch, 'origin', target.url]);
+  }
+  if (o.source.kind !== 'bundle') throw new Error('not a source for a project on a host');
+  return remoteCommand('project', [o.key, o.folder, o.branch, 'bundle']);
+}
+
+/** What `sh -s` on a host reads to install Tars's wrapper, without the host's shell ever reading its content. */
+export function remoteWrapperInstall(content: string): string {
+  const b64 = Buffer.from(content, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\n').trimEnd();
+  return [
+    'R="$HOME/.tars-remote"',
+    'umask 077',
+    'mkdir -p "$R/bin"',
+    `base64 -d > "$R/bin/tars-remote.tars-new" <<'TARS_WRAPPER_END'`,
+    ...(b64 ? [b64] : []),
+    'TARS_WRAPPER_END',
+    'chmod 700 "$R/bin/tars-remote.tars-new"',
+    'mv -f "$R/bin/tars-remote.tars-new" "$R/bin/tars-remote"',
+    '',
+  ].join('\n');
+}
+
 /**
  * ssh's arguments. `rport` opens the reverse tunnel to this Tars's API on the host's loopback (a number, or PORT_MARK
  * for the port the host chooses at the launch); `tty` asks the host for a terminal (the agent's PTY), else none (a

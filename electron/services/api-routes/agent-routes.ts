@@ -81,7 +81,7 @@ import { listWorktreeFolders } from '../../core/agent-worktree';
 import { assignRole, hasOrchestratorPowers, requestedRole } from '../../core/agent-role';
 import { callerId as resolveCallerId, callerProject } from './utils';
 import { mcpConfigPathFor } from '../mcp-roles';
-import { remoteLaunchFor } from '../remote-agents';
+import { prepareRemoteProject, remoteLaunchFor } from '../remote-agents';
 import { remoteHosts } from '../remote-hosts';
 import { tunnelListenerPort } from '../api-tunnel';
 import { envelopeValue } from '../../utils/envelope-value';
@@ -309,6 +309,13 @@ async function spawnAgentSessionInSlot(
       remote.apiPort = await tunnelListenerPort(remote.host.id);
     } catch (err) {
       sendJson({ error: `${agent.name || agent.id} runs on a remote host, and the listener its tunnel reaches could not open: ${err instanceof Error ? err.message : String(err)}`, code: 'remote_tunnel' }, 503);
+      return false;
+    }
+    const project = await prepareRemoteProject({
+      host: remote.host, agentId: agent.id, folder: remote.folder, projectPath: agent.projectPath, who: agent.name || agent.id,
+    });
+    if (!project.ok) {
+      sendJson({ error: project.error, code: project.code }, 409);
       return false;
     }
   }

@@ -15,16 +15,71 @@
 #   tars-remote has <id>                            exit 0 when the agent's tmux session runs
 #   tars-remote stop <id>                           ends the agent's tmux session (its CLI and what runs under it), its
 #                                                   token and its spool
+#   tars-remote project <key> <folder> <branch> origin <url>
+#   tars-remote project <key> <folder> <branch> bundle
+#                                                   makes the project's bare repository under ~/.tars-remote/projects
+#                                                   from the host's own clone of <url>, or from a bundle on stdin,
+#                                                   then the agent's worktree of it at <folder> on <branch>
 #
 # The agent's session survives a dropped connection: tmux keeps it, and `attach` reaches it again.
 set -u
-VERSION=3
+VERSION=4
 ROOT="$HOME/.tars-remote"
 
 die() { printf 'tars-remote: %s\n' "$1" >&2; exit "${2:-2}"; }
 valid_id() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]] || die "not an agent id: $1"; }
 is_port() { [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]; }
 session() { printf 'tars-%s' "$1"; }
+is_project_key() { [[ "$1" =~ ^p-[0-9a-f]{16}$ ]]; }
+is_plain_path() {
+  local p="$1" seg rest
+  [[ "$p" == /* ]] || return 1
+  p="${p%/}"
+  [ -n "$p" ] || return 0
+  [[ "$p" != *//* ]] || return 1
+  rest="${p#/}"
+  local IFS='/'
+  for seg in $rest; do
+    [ -n "$seg" ] || return 1
+    [[ "$seg" =~ ^[A-Za-z0-9._+@-]+$ ]] || return 1
+    case "$seg" in .|..) return 1 ;; esac
+  done
+  return 0
+}
+is_branch() {
+  local b="$1" seg
+  [[ "$b" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ ]] || return 1
+  [[ "$b" != *..* && "$b" != *//* && "$b" != *'@{'* && "$b" != */ && "$b" != *. && "$b" != *.lock ]] || return 1
+  local IFS='/'
+  for seg in $b; do
+    [[ -n "$seg" && "$seg" != .* && "$seg" != *.lock ]] || return 1
+  done
+  return 0
+}
+is_origin() {
+  local u="$1" scheme rest auth
+  [ -n "$u" ] || return 1
+  [[ "$u" != -* ]] || return 1
+  [[ "$u" != *[[:space:]]* ]] || return 1
+  case "$u" in *['"$`;|&<>()\\']*) return 1 ;; esac
+  case "$u" in
+    *://*)
+      scheme="${u%%://*}"
+      rest="${u#*://}"
+      [ -n "$rest" ] || return 1
+      auth="${rest%%/*}"
+      case "$scheme" in
+        https|http|git) case "$auth" in *@*) return 1 ;; esac ;;
+        ssh) case "$auth" in *:*@*) return 1 ;; esac ;;
+        *) return 1 ;;
+      esac
+      ;;
+    /*) is_plain_path "$u" || return 1 ;;
+    *@*:*) case "${u%%:*}" in *@*) ;; *) return 1 ;; esac ;;
+    *) return 1 ;;
+  esac
+  return 0
+}
 
 cmd="${1:-}"
 shift || true
@@ -128,7 +183,63 @@ case "$cmd" in
     tmux kill-session -t "$(session "$1")" 2>/dev/null || true
     rm -f "$ROOT/agents/$1/env" "$ROOT/agents/$1/token" "$ROOT/agents/$1/spool.jsonl" "$ROOT/agents/$1/spool.tmp"
     ;;
+  project)
+    [ $# -eq 4 ] || [ $# -eq 5 ] || die 'usage: tars-remote project <key> <folder> <branch> origin <url> | bundle'
+    key="$1"; folder="$2"; branch="$3"; source="$4"
+    is_project_key "$key" || die "not a project key: $key"
+    is_plain_path "$folder" || die "not a folder on this host: $folder"
+    is_branch "$branch" || die "not a branch name for the agent's worktree: $branch"
+    case "$source" in
+      origin)
+        [ $# -eq 5 ] || die 'usage: tars-remote project <key> <folder> <branch> origin <url>'
+        is_origin "$5" || die "not an origin this host can clone: $5"
+        ;;
+      bundle) [ $# -eq 4 ] || die 'usage: tars-remote project <key> <folder> <branch> bundle' ;;
+      *) die "not a source for the project: $source" ;;
+    esac
+    umask 077
+    mkdir -p "$ROOT/projects/$key" || die "the project's folder could not be made on this host"
+    repo="$ROOT/projects/$key/repo.git"
+    if [ ! -d "$repo" ]; then
+      tmp="$ROOT/projects/$key/repo.git.tars-new"
+      rm -rf -- "$tmp"
+      if [ "$source" = origin ]; then
+        git clone --bare -- "$5" "$tmp" || { rm -rf -- "$tmp"; die "this host could not clone the project's origin: $5"; }
+      else
+        seed="$ROOT/projects/$key/seed.bundle"
+        cat > "$seed" || { rm -f "$seed"; die 'the project bundle could not be read from stdin'; }
+        git clone --bare -- "$seed" "$tmp" || { rm -rf -- "$tmp"; rm -f "$seed"; die 'the project bundle could not be cloned on this host'; }
+        rm -f "$seed"
+        git -C "$tmp" remote get-url origin >/dev/null 2>&1 && git -C "$tmp" remote remove origin
+        if ! git -C "$tmp" rev-parse --verify -q HEAD >/dev/null 2>&1; then
+          first=$(git -C "$tmp" for-each-ref --format='%(refname:short)' refs/heads | head -n 1)
+          [ -n "$first" ] && git -C "$tmp" symbolic-ref HEAD "refs/heads/$first"
+        fi
+      fi
+      mv "$tmp" "$repo" || die "the project's repository could not be placed at $repo"
+    fi
+    worktree_here() {
+      local common
+      common=$(git -C "$folder" rev-parse --git-common-dir 2>/dev/null) || return 1
+      case "$common" in
+        /*) ;;
+        *) common=$(cd "$folder" && cd "$common" 2>/dev/null && pwd -P) || return 1 ;;
+      esac
+      [ "$(cd "$common" 2>/dev/null && pwd -P)" = "$(cd "$repo" 2>/dev/null && pwd -P)" ]
+    }
+    if [ -d "$folder" ]; then
+      worktree_here && exit 0
+      [ -z "$(ls -A "$folder" 2>/dev/null)" ] || die "the folder already exists on this host and is not this project's worktree: $folder"
+      rmdir "$folder" || die "the folder could not be prepared for the agent's worktree: $folder"
+    fi
+    mkdir -p "$(dirname "$folder")" || die "the folder's parent could not be made on this host: $folder"
+    if git -C "$repo" show-ref --verify --quiet "refs/heads/$branch"; then
+      git -C "$repo" worktree add -- "$folder" "$branch" || die "the agent's worktree could not be made at $folder"
+    else
+      git -C "$repo" worktree add -b "$branch" -- "$folder" HEAD || die "the agent's worktree could not be made at $folder"
+    fi
+    ;;
   *)
-    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> <port> | has <id> | stop <id>'
+    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> <port> | has <id> | stop <id> | project <key> <folder> <branch> origin <url> | bundle'
     ;;
 esac

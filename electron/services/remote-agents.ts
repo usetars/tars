@@ -3,14 +3,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { API_PORT, privatePath } from '../constants';
-import { execFileHeld } from '../core/held-exec';
+import { execFileHeld, execFileHeldAsync } from '../core/held-exec';
 import { remoteHosts } from './remote-hosts';
 import { getHooksPath } from '../utils/hooks-path';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { CLAUDE_HOOK_FILES } from '../providers/claude-hook-files';
 import {
   PORT_MARK, remoteAttachCommand, remoteBootstrap, remoteCommand, remoteEnvFile, remoteHasCommand, remoteHookSettings,
-  remoteLaunchLine, remoteMcpConfig, remotePort, remoteStartCommand, sshArgv, type AgentRemote, type RemoteFile,
+  remoteLaunchLine, remoteMcpConfig, remoteOriginTarget, remotePort, remoteProjectCommand, remoteProjectKey,
+  remoteStartCommand, remoteWorktreeBranch, remoteWrapperInstall, sshArgv, type AgentRemote, type RemoteFile,
   type RemoteHost,
 } from '../core/remote-launch';
 import type { AgentStatus } from '../types';
@@ -87,7 +88,8 @@ export function remoteLaunchFor(
 
 /** The wrapper this build ships (electron/resources/tars-remote.sh). */
 function wrapperPath(): string {
-  return path.join(__dirname, '..', '..', 'resources', 'tars-remote.sh').replace('app.asar', 'app.asar.unpacked');
+  const shipped = path.join(__dirname, '..', '..', 'resources', 'tars-remote.sh').replace('app.asar', 'app.asar.unpacked');
+  return fs.existsSync(shipped) ? shipped : path.join(__dirname, '..', 'resources', 'tars-remote.sh');
 }
 
 /** What a launch puts on the host: the wrapper, Tars's hook scripts and what they source, the agent's two files. */
@@ -170,6 +172,124 @@ export function sweepPrepFiles(): number {
     } catch { /* left for the next start */ }
   }
   return removed;
+}
+
+export type RemoteProjectResult =
+  | { ok: true; key: string; branch: string; source: 'origin' | 'bundle' }
+  | { ok: false; code: 'remote_not_git' | 'remote_no_commit' | 'remote_origin' | 'remote_project_failed'; error: string };
+
+/**
+ * Makes the agent's folder on its host a worktree of its project: a bare repository under ~/.tars-remote/projects/<key>,
+ * cloned by the host from the project's network origin, or from a bundle of the local repository over ssh's stdin.
+ * Nothing secret leaves this computer: an origin URL with credentials is refused before ssh is called.
+ */
+export async function prepareRemoteProject(o: {
+  host: RemoteHost; agentId: string; folder: string; projectPath: string; who: string;
+}): Promise<RemoteProjectResult> {
+  const { host, agentId, folder, projectPath, who } = o;
+  const git = (args: string[]) => execFileHeldAsync('git', args, { timeout: 30_000 });
+  let branch: string;
+  try {
+    branch = remoteWorktreeBranch(agentId);
+  } catch (err) {
+    return { ok: false, code: 'remote_project_failed', error: `${who} cannot run on ${host.name}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  let inside: string;
+  try {
+    inside = (await git(['-C', projectPath, 'rev-parse', '--is-inside-work-tree'])).stdout.trim();
+  } catch {
+    return { ok: false, code: 'remote_not_git', error: `${who}'s project (${projectPath}) is not a git repository on this computer.` };
+  }
+  if (inside !== 'true') {
+    return { ok: false, code: 'remote_not_git', error: `${who}'s project (${projectPath}) is not a git repository on this computer.` };
+  }
+  try {
+    await git(['-C', projectPath, 'rev-parse', '--verify', '--quiet', 'HEAD']);
+  } catch {
+    return { ok: false, code: 'remote_no_commit', error: `${who}'s project (${projectPath}) has no commit yet: make a first commit before running the agent on ${host.name}.` };
+  }
+  let origin: string | undefined;
+  try {
+    origin = (await git(['-C', projectPath, 'remote', 'get-url', 'origin'])).stdout.trim() || undefined;
+  } catch {
+    origin = undefined;
+  }
+  const target = remoteOriginTarget(origin);
+  if (target.kind === 'refuse') {
+    const credentials = /credential/i.test(target.reason);
+    return {
+      ok: false,
+      code: 'remote_origin',
+      error: credentials
+        ? `${who}'s project origin (${origin}) holds credentials in its URL: remove them (use ssh or a credential helper) before running the agent on ${host.name}.`
+        : `${who}'s project origin (${origin}) cannot be cloned by ${host.name}: ${target.reason}.`,
+    };
+  }
+  const key = remoteProjectKey(target.kind === 'origin' ? target.url : projectPath);
+  let command: string;
+  try {
+    command = remoteProjectCommand({ key, folder, branch, source: target.kind === 'origin' ? { kind: 'origin', url: target.url } : { kind: 'bundle' } });
+  } catch (err) {
+    return { ok: false, code: 'remote_project_failed', error: `${who} cannot run on ${host.name}: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  let wrapper: string;
+  try {
+    wrapper = fs.readFileSync(wrapperPath(), 'utf8');
+  } catch (err) {
+    return { ok: false, code: 'remote_project_failed', error: `${host.name} could not be prepared for ${who}: Tars's wrapper is missing (${err instanceof Error ? err.message : String(err)}).` };
+  }
+  const ssh = (remote: string) => ['ssh', ...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remote })];
+  const failed = (err: unknown, stderr: string): RemoteProjectResult => {
+    const e = err as { killed?: boolean; message?: string } | undefined;
+    if (e?.killed) return { ok: false, code: 'remote_project_failed', error: `${host.name} did not answer in time while preparing the project for ${who}.` };
+    const words = String(stderr ?? '').trim().split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? (e?.message ?? 'ssh failed');
+    return { ok: false, code: 'remote_project_failed', error: `${host.name} could not prepare the project for ${who}: ${words}` };
+  };
+  if (target.kind === 'origin') {
+    try {
+      await execFileHeldAsync('ssh', ssh('sh -s'), { timeout: 180_000, input: `${remoteWrapperInstall(wrapper)}${command}\n` });
+    } catch (err) {
+      return failed(err, String((err as { stderr?: string })?.stderr ?? ''));
+    }
+    return { ok: true, key, branch, source: 'origin' };
+  }
+  const probe = `${remoteWrapperInstall(wrapper)}if [ -f "$HOME/.tars-remote/projects/${key}/repo.git/HEAD" ]; then\n`
+    + `  ${command} || exit $?\n  printf 'TARS_PROJECT=present\\n'\nelse\n  printf 'TARS_PROJECT=missing\\n'\nfi\n`;
+  let probeOut: string;
+  try {
+    probeOut = (await execFileHeldAsync('ssh', ssh('sh -s'), { timeout: 60_000, input: probe })).stdout;
+  } catch (err) {
+    return failed(err, String((err as { stderr?: string })?.stderr ?? ''));
+  }
+  const state = /^TARS_PROJECT=(present|missing)$/m.exec(probeOut)?.[1];
+  if (state === 'present') return { ok: true, key, branch, source: 'bundle' };
+  if (state !== 'missing') {
+    return { ok: false, code: 'remote_project_failed', error: `${host.name} did not say whether it has the project's repository: ${probeOut.trim() || 'no answer'}` };
+  }
+  let ref: string;
+  try {
+    const head = (await execFileHeldAsync('git', ['-C', projectPath, 'symbolic-ref', '--short', '-q', 'HEAD'], { timeout: 30_000 })).stdout.trim();
+    ref = head ? `refs/heads/${head}` : 'HEAD';
+  } catch {
+    ref = 'HEAD';
+  }
+  fs.mkdirSync(PREP_DIR(), { recursive: true, mode: 0o700 });
+  const file = path.join(PREP_DIR(), `bundle-${crypto.randomBytes(8).toString('hex')}.bundle`);
+  let bundle: Buffer;
+  try {
+    await execFileHeldAsync('git', ['-C', projectPath, 'bundle', 'create', file, ref], { timeout: 120_000 });
+    bundle = fs.readFileSync(file);
+  } catch (err) {
+    return { ok: false, code: 'remote_project_failed', error: `${who}'s project could not be bundled for ${host.name}: ${err instanceof Error ? err.message : String(err)}` };
+  } finally {
+    try { fs.rmSync(file, { force: true }); } catch { /* gone */ }
+  }
+  try {
+    await execFileHeldAsync('ssh', ssh(command), { timeout: 300_000, input: bundle });
+  } catch (err) {
+    return failed(err, String((err as { stderr?: string })?.stderr ?? ''));
+  }
+  return { ok: true, key, branch, source: 'bundle' };
 }
 
 /** What ending a session on a host came to: ended, or why not, in ssh's words when it was ssh. */
