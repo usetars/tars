@@ -119,6 +119,8 @@ export function FloatingPanel({
   }, [anchor, drop, align, gap, fitAnchor, minWidth, cap]);
 
   // Placed before the first paint: the panel is drawn hidden at the corner, measured, then shown where it goes.
+  // Hidden by opacity, never visibility: the global transition on controls would animate inherited visibility,
+  // leaving its buttons hidden for 150 ms while the panel itself already reads visible.
   useLayoutEffect(() => { measure(); }, [measure, host]);
 
   useLayoutEffect(() => {
@@ -154,7 +156,7 @@ export function FloatingPanel({
       aria-label={ariaLabel}
       data-side={place?.side}
       className={`fixed z-[90] ${className}`}
-      style={place ? place.style : { top: 0, left: 0, visibility: 'hidden' }}
+      style={place ? place.style : { top: 0, left: 0, opacity: 0, pointerEvents: 'none' }}
     >
       {children}
     </div>,
