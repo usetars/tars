@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'The PATH that MCP servers read now follows every change to your CLI paths and extra folders, from Settings or the API, including when a field is cleared.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
