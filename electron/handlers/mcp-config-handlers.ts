@@ -7,6 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { codexHome } from '../providers/codex-cli';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -33,7 +34,7 @@ function getConfigPath(provider: string): string {
     case 'claude':
       return path.join(os.homedir(), '.claude', 'mcp.json');
     case 'codex':
-      return path.join(os.homedir(), '.codex', 'config.toml');
+      return path.join(codexHome(), 'config.toml');
     case 'gemini':
       return path.join(os.homedir(), '.gemini', 'settings.json');
     case 'antigravity':
