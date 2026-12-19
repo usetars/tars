@@ -481,7 +481,7 @@ describe('remoteLaunchLine', () => {
         cwd: home,
         env: {
           HOME: home, PATH: `${bin}:/usr/bin:/bin`, FAKE_SSH_OUT_1: 'TARS_PORT=41777',
-          FAKE_SSH_EXIT_2: '137', FAKE_SSH_EXIT_3: '0', FAKE_SSH_EXIT_4: '137', FAKE_SSH_EXIT_5: '0', FAKE_SSH_EXIT_6: '1',
+          FAKE_SSH_EXIT_2: '137', FAKE_SSH_EXIT_3: '0', FAKE_SSH_EXIT_4: '137', FAKE_SSH_EXIT_5: '0', FAKE_SSH_EXIT_6: '0', FAKE_SSH_EXIT_7: '1',
         },
         encoding: 'utf8',
       });
@@ -493,7 +493,7 @@ describe('remoteLaunchLine', () => {
       expect(r.stdout).toContain('\x1b]7502;down\x07');
       expect(r.stdout).toContain('\x1b]7502;up\x07');
       expect(r.stdout.indexOf('\x1b]7502;down\x07')).toBeLessThan(r.stdout.indexOf('\x1b]7502;up\x07'));
-      expect(fs.existsSync(path.join(log, 'call-7.args'))).toBe(false);
+      expect(fs.existsSync(path.join(log, 'call-8.args'))).toBe(false);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
