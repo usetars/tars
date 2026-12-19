@@ -1,4 +1,5 @@
 import * as crypto from 'crypto';
+import { encodeClaudeProjectDir } from '../platform/claude-project-dir';
 
 /**
  * An agent whose CLI runs on a remote Linux host over ssh (2.0.7, item 14; reports/remote-agents/PLAN.md): what Tars
@@ -410,6 +411,34 @@ export function remoteAttachCommand(o: { agentId: string }): string {
 export function remoteHasCommand(o: { agentId: string }): string {
   if (!AGENT_ID.test(o.agentId)) throw new Error(`not an agent id Tars hands a host: ${o.agentId}`);
   return remoteCommand('has', [o.agentId]);
+}
+
+/** How many bytes of a transcript Tars reads on a host: its last entries, never the whole file (status-truth.ts). */
+export const REMOTE_TAIL_BYTES = 262144;
+
+const TRANSCRIPT_DIR = /^[A-Za-z0-9-]{1,220}$/;
+const SESSION_UUID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** Claude Code's folder for an agent's folder on a host, as on this computer. */
+export function remoteTranscriptDir(folder: string): string {
+  return encodeClaudeProjectDir(folder);
+}
+
+function transcriptArgs(o: { agentId: string; dir: string; sessionId: string }): string[] {
+  if (!AGENT_ID.test(o.agentId)) throw new Error(`not an agent id Tars hands a host: ${o.agentId}`);
+  if (!TRANSCRIPT_DIR.test(o.dir)) throw new Error(`not a transcript folder on a host: ${o.dir}`);
+  if (!SESSION_UUID.test(o.sessionId)) throw new Error(`not a session id: ${o.sessionId}`);
+  return [o.agentId, o.dir, o.sessionId];
+}
+
+/** The command that prints the last REMOTE_TAIL_BYTES of the agent's transcript on its host (exit 1 when absent). */
+export function remoteTranscriptReadCommand(o: { agentId: string; dir: string; sessionId: string }): string {
+  return remoteCommand('transcript', transcriptArgs(o));
+}
+
+/** The command that tells whether the agent's transcript is on its host (exit 0: it is), before resuming it there. */
+export function remoteTranscriptCheckCommand(o: { agentId: string; dir: string; sessionId: string }): string {
+  return remoteCommand('has-transcript', transcriptArgs(o));
 }
 
 /**

@@ -6,7 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => process.cwd() } }));
 
-import { endRemoteSession, prepareRemoteProject, sweepPrepFiles, tunnelAdmits, PREP_DIR } from '../../../electron/services/remote-agents';
+import {
+  endRemoteSession, prepareRemoteProject, sweepPrepFiles, tunnelAdmits, PREP_DIR,
+  readRemoteTranscript, checkRemoteTranscript, refreshRemoteTranscript, sampleRemoteTranscripts, remoteTerminal, forgetPrepFile,
+} from '../../../electron/services/remote-agents';
+import { clearRemoteTranscriptCache, peekRemoteTranscript, remoteTranscriptKey } from '../../../electron/services/remote-transcript';
 import { remoteHosts } from '../../../electron/services/remote-hosts';
 import { remoteProjectKey } from '../../../electron/core/remote-launch';
 
@@ -34,6 +38,9 @@ import { remoteProjectKey } from '../../../electron/core/remote-launch';
  *    cloned by the host; a local origin or no origin is handed to the host as a clone; an origin with credentials in
  *    its URL leaves this computer; no bundle of the local repository reaches ssh's stdin, or a bundle is sent again
  *    when the host already has the repository; ssh's own failure is not said.
+ * 8. (step 5) The readers of an agent's transcript on its host: a failed or timed-out ssh is taken for an empty or a
+ *    present transcript; a tail read is not kept for the watch passes, or outlives its time; the folder asked for is
+ *    not Claude Code's name for the agent's folder; or a launch does not put the state mod's files on the host.
  */
 
 let bin: string;
@@ -49,11 +56,14 @@ beforeEach(() => {
     `printf '%s\\n' "$@" >> '${log}'`,
     `echo --- >> '${log}'`,
     'for a in "$@"; do last="$a"; done',
+    'code="${FAKE_SSH_EXIT:-0}"',
+    '[ -z "${FAKE_SSH_SLEEP:-}" ] || sleep "$FAKE_SSH_SLEEP"',
     `case "$last" in`,
     `  'sh -s') cat > '${log}.stdin'; printf '%s\\n' "\${FAKE_SSH_OUT:-TARS_PROJECT=missing}" ;;`,
     `  *"'project'"*"'bundle'"*) cat > '${log}.stdin' ;;`,
+    `  *"'has-transcript'"*) code="\${FAKE_SSH_HAS:-$code}" ;;`,
+    `  *"'transcript'"*) printf '%s' "\${FAKE_SSH_TRANSCRIPT:-}" ;;`,
     'esac',
-    'code="${FAKE_SSH_EXIT:-0}"',
     '[ "$code" = 0 ] || echo "ssh: connect to host buildbox port 22: Connection refused" >&2',
     'exit "$code"',
     '',
@@ -65,6 +75,10 @@ afterEach(() => {
   process.env.PATH = pathBefore;
   delete process.env.FAKE_SSH_EXIT;
   delete process.env.FAKE_SSH_OUT;
+  delete process.env.FAKE_SSH_HAS;
+  delete process.env.FAKE_SSH_TRANSCRIPT;
+  delete process.env.FAKE_SSH_SLEEP;
+  clearRemoteTranscriptCache();
   remoteHosts().remove('build-1');
   fs.rmSync(bin, { recursive: true, force: true });
 });
@@ -126,6 +140,79 @@ describe("the tunnel's listener", () => {
     expect(tunnelAdmits({ ok: true }, agentOf, 'build-1')).toBe(false); // the shared token
     expect(tunnelAdmits({ ok: true, internal: true }, agentOf, 'build-1')).toBe(false); // Tars's own pass
     expect(tunnelAdmits({ ok: false, status: 401, error: 'Unauthorized' }, agentOf, 'build-1')).toBe(false); // no token
+  });
+});
+
+describe("the agent's transcript on its host (step 5)", () => {
+  const uuid = 'aaaa1111-0000-4000-8000-00000000a001';
+  const agent = { id: 'agent-1', remote: place, currentSessionId: uuid };
+  const key = remoteTranscriptKey('agent-1', uuid);
+
+  it('8. reads the tail on the host, in Claude Code\'s own folder for the agent\'s folder, and keeps it', async () => {
+    process.env.FAKE_SSH_TRANSCRIPT = '{"type":"user"}\n';
+    expect(await readRemoteTranscript(agent)).toBe('{"type":"user"}\n');
+    expect(peekRemoteTranscript(key)).toBe('{"type":"user"}\n');
+    const args = fs.readFileSync(log, 'utf8');
+    expect(args).toMatch(new RegExp(`tars-remote 'transcript' 'agent-1' '-home-agent-work-p' '${uuid}'`));
+    expect(args).toContain('StrictHostKeyChecking=yes');
+    expect(args).toContain('ControlMaster=no');
+  });
+
+  it('8. a failed ssh leaves no tail, and a timeout is not an empty transcript', async () => {
+    process.env.FAKE_SSH_EXIT = '255';
+    expect(await readRemoteTranscript(agent)).toBeUndefined();
+    expect(peekRemoteTranscript(key)).toBeUndefined();
+    delete process.env.FAKE_SSH_EXIT;
+    process.env.FAKE_SSH_SLEEP = '2';
+    const started = Date.now();
+    expect(await readRemoteTranscript(agent, { timeout: 100 })).toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(1500);
+    expect(peekRemoteTranscript(key)).toBeUndefined();
+  });
+
+  it('8. a local agent, one without a session or a place, or on a host the owner removed: no ssh is made', async () => {
+    expect(await readRemoteTranscript({ id: 'agent-1', currentSessionId: uuid })).toBeUndefined();
+    expect(await readRemoteTranscript({ id: 'agent-1', remote: place })).toBeUndefined();
+    expect(await readRemoteTranscript({ id: 'agent-1', remote: { hostId: 'gone', folder: '/home/agent/work/p' }, currentSessionId: uuid })).toBeUndefined();
+    expect(fs.existsSync(log)).toBe(false);
+  });
+
+  it('8. has-transcript answers the host: true only when the host exits 0, false for a missing transcript or a failed ssh', async () => {
+    expect(await checkRemoteTranscript(agent, uuid)).toBe(true);
+    process.env.FAKE_SSH_HAS = '1';
+    expect(await checkRemoteTranscript(agent, uuid)).toBe(false);
+    delete process.env.FAKE_SSH_HAS;
+    process.env.FAKE_SSH_EXIT = '255';
+    expect(await checkRemoteTranscript(agent, uuid)).toBe(false);
+    const args = fs.readFileSync(log, 'utf8');
+    expect(args).toMatch(new RegExp(`tars-remote 'has-transcript' 'agent-1' '-home-agent-work-p' '${uuid}'`));
+  });
+
+  it('8. refresh reads the host again and replaces the tail; sampling reads each remote agent once and skips the rest', async () => {
+    process.env.FAKE_SSH_TRANSCRIPT = 'first\n';
+    expect(await refreshRemoteTranscript(agent)).toBe('first\n');
+    process.env.FAKE_SSH_TRANSCRIPT = 'second\n';
+    expect(await refreshRemoteTranscript(agent)).toBe('second\n');
+    expect(peekRemoteTranscript(key)).toBe('second\n');
+    fs.rmSync(log, { force: true });
+    const other = { id: 'agent-2', remote: place, currentSessionId: 'bbbb1111-0000-4000-8000-00000000a002' };
+    const count = await sampleRemoteTranscripts([agent, other, { id: 'local-1', currentSessionId: uuid }, { id: 'remote-nosession', remote: place }]);
+    expect(count).toBe(2);
+    const calls = fs.readFileSync(log, 'utf8').split('---\n').filter(Boolean);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('8. a launch puts the state mod\'s three files on the host', () => {
+    const host = remoteHosts().get('build-1')!;
+    const t = remoteTerminal({ host, agentId: 'agent-1', folder: '/home/agent/work/project-a', ports: [41001], apiPort: 31415 }, 'claude', { PATH: '/usr/bin', HOME: '/home/agent' });
+    try {
+      const prep = fs.readFileSync(t.prepFile, 'utf8');
+      for (const file of ['mods/tars-state/.claude-plugin/plugin.json', 'mods/tars-state/hooks/hooks.json', 'mods/tars-state/hooks/register.ts']) {
+        expect(prep, file).toContain(`"$R/${file}.tars-new"`);
+      }
+    } finally {
+      forgetPrepFile(t.prepFile);
+    }
   });
 });
 

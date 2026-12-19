@@ -20,7 +20,11 @@ vi.mock('fs', async (importOriginal) => {
 import * as os from 'os';
 import * as path from 'path';
 import { encodeProjectDirName } from '../../../electron/utils/resume-session';
-import { sessionModel, withSessionTruth, clearAgentTruthCache, pendingBackgroundWork } from '../../../electron/services/agent-truth';
+import {
+  sessionModel, withSessionTruth, clearAgentTruthCache, pendingBackgroundWork,
+  backgroundFactsFromTail, pendingBackgroundWorkFromFacts, latestInterrupt, lastInterruptAt,
+} from '../../../electron/services/agent-truth';
+import { putRemoteTranscript, peekRemoteTranscript, remoteTranscriptKey, clearRemoteTranscriptCache } from '../../../electron/services/remote-transcript';
 
 /**
  * What an agent is actually on.
@@ -71,6 +75,12 @@ import { sessionModel, withSessionTruth, clearAgentTruthCache, pendingBackground
  *
  * 5. A character of several bytes cut at the start of what is read garbles
  *    the model's name.
+ *
+ * On a remote host (step 5), the transcript is read through ssh and kept in remote-transcript.ts:
+ * 10. The background work or the interrupt of a remote agent is read from a local file, which does not exist there:
+ *     every rest reports none, and an Esc is never confirmed.
+ * 11. The tail of a host is read without the words filter or the same rules as the local reader: a quoted note ends a
+ *     task, or a finished task is reported as running.
  */
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-truth-'));
@@ -341,5 +351,72 @@ describe('what reading the model costs', () => {
         expect(spy.bytes()).toBe(0);
       } finally { spy.restore(); }
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("what a host's tail says (step 5)", () => {
+  const SINCE = Date.parse('2026-09-22T20:41:30.000Z');
+  const at = (seconds: number) => new Date(SINCE + seconds * 1000).toISOString();
+  const call = (id: string, name: string, s: number, input: Record<string, unknown> = {}) =>
+    JSON.stringify({ type: 'assistant', timestamp: at(s), message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const result = (toolUseId: string, s: number, toolUseResult: Record<string, unknown>) =>
+    JSON.stringify({ type: 'user', timestamp: at(s), toolUseResult, message: { content: [{ type: 'tool_result', tool_use_id: toolUseId, content: 'running' }] } });
+  const note = (taskId: string, s: number, status?: string) =>
+    JSON.stringify({ type: 'user', timestamp: at(s), message: { content:
+      `<task-notification>\n<task-id>${taskId}</task-id>\n${status ? `<status>${status}</status>\n` : ''}<summary>x</summary>\n</task-notification>` } });
+  const interrupt = (s: number, text = '[Request interrupted by user]') =>
+    JSON.stringify({ type: 'user', timestamp: at(s), message: { content: text } });
+
+  beforeEach(() => clearRemoteTranscriptCache());
+
+  it('10. reads the background work of a remote agent from its tail in the cache, with no local file', () => {
+    const remote = { id: 'agent-r', remote: { hostId: 'build-1', folder: '/home/agent/work/p' }, currentSessionId: SESSION, projectPath: PROJECT };
+    const tail = `${[call('t1', 'Bash', 5), result('t1', 6, { backgroundTaskId: 'bremote' })].join('\n')}\n`;
+    putRemoteTranscript(remoteTranscriptKey('agent-r', SESSION), tail);
+    expect(pendingBackgroundWork(remote, SINCE, home)).toEqual(['bremote']);
+    putRemoteTranscript(remoteTranscriptKey('agent-r', SESSION), `${tail}${note('bremote', 30, 'completed')}\n`);
+    expect(pendingBackgroundWork(remote, SINCE, home)).toEqual([]);
+  });
+
+  it('10. reads the interrupt of a remote agent from its tail, and confirms it once it is there', () => {
+    const remote = { id: 'agent-r', remote: { hostId: 'build-1', folder: '/home/agent/work/p' }, currentSessionId: SESSION, projectPath: PROJECT };
+    expect(lastInterruptAt(remote, home)).toBeUndefined();
+    const tail = `${interrupt(10)}\n`;
+    putRemoteTranscript(remoteTranscriptKey('agent-r', SESSION), tail);
+    expect(lastInterruptAt(remote, home)).toBe(Date.parse(at(10)));
+  });
+
+  it('11. filters the tail by the same words as the local reader, and never takes a quoted note as an end', () => {
+    const quoted = JSON.stringify({ type: 'user', timestamp: at(30), message: { content: [{ type: 'tool_result', tool_use_id: 'r1', content: note('bquoted', 31, 'completed') }] } });
+    const facts = backgroundFactsFromTail([
+      call('t1', 'Bash', 5), result('t1', 6, { backgroundTaskId: 'bquoted' }),
+      JSON.stringify({ type: 'user', timestamp: at(7), message: { content: 'a line with no word of background work' } }),
+      quoted,
+    ].join('\n'));
+    expect(facts).toHaveLength(2);
+    expect(pendingBackgroundWorkFromFacts(facts, SINCE)).toEqual(['bquoted']);
+  });
+
+  it('11. pendingBackgroundWorkFromFacts follows Monitor calls, stops and ends from a tail', () => {
+    const tail = [
+      call('m1', 'Monitor', 5), result('m1', 6, { taskId: 'bmon' }),
+      call('s1', 'TaskStop', 9, { task_id: 'bstopped' }),
+      result('s1', 10, { backgroundTaskId: 'bstopped' }),
+    ].join('\n');
+    expect(pendingBackgroundWorkFromFacts(backgroundFactsFromTail(tail), SINCE)).toEqual(['bmon']);
+  });
+
+  it('11. latestInterrupt reads only a user line that starts with the marker, and keeps the latest', () => {
+    const quoted = JSON.stringify({ type: 'assistant', timestamp: at(20), message: { content: [{ type: 'text', text: '[Request interrupted by user] in a tool output' }] } });
+    const notStart = JSON.stringify({ type: 'user', timestamp: at(25), message: { content: 'said [Request interrupted by user] later' } });
+    expect(latestInterrupt(`${quoted}\n${notStart}\n${interrupt(10)}\n${interrupt(15, '[Request interrupted by user for tool use]')}\n`))
+      .toBe(Date.parse(at(15)));
+    expect(latestInterrupt('not json\n')).toBeUndefined();
+  });
+
+  it('10. clearAgentTruthCache forgets the tails read on a host too', () => {
+    putRemoteTranscript(remoteTranscriptKey('agent-r', SESSION), 'tail');
+    clearAgentTruthCache();
+    expect(peekRemoteTranscript(remoteTranscriptKey('agent-r', SESSION))).toBeUndefined();
   });
 });

@@ -8,6 +8,7 @@ import {
   parseRemoteHost, parseAgentRemote, sshArgv, remoteCommand, remoteEnvFile, remotePort, REMOTE_ENV_KEYS,
   remoteHookSettings, remoteMcpConfig, remoteBootstrap, remoteStartCommand, remoteLaunchLine, PORT_MARK,
   remoteProjectKey, remoteWorktreeBranch, remoteOriginTarget, remoteProjectCommand, remoteWrapperInstall,
+  remoteTranscriptDir, remoteTranscriptReadCommand, remoteTranscriptCheckCommand, REMOTE_TAIL_BYTES,
 } from '../../../electron/core/remote-launch';
 
 /**
@@ -88,6 +89,15 @@ import {
  *    of the same project reuses the repository and gets a worktree of its own; an existing worktree is kept; a folder
  *    that already exists and is not a worktree is refused, never deleted; the bundle is dropped and no origin points
  *    at it; a bad key, folder, branch or URL is refused.
+ *
+ * The host's transcript readers (step 5 of part B), written before its code:
+ * 21. The transcript folder is not Claude Code's own encoding of the agent's folder, or a read command lets an agent
+ *    id, a folder name or a session id break out of its word or walk out of ~/.claude/projects; or `tars-remote
+ *    transcript` prints more than the tail Tars reads, prints a missing transcript as an empty one, or
+ *    `has-transcript` says an absent transcript exists.
+ * 22. The state mod on a host (step 5): its files under ~/.tars-remote/mods/tars-state are refused when they walk out,
+ *    arrive in their folders (a missing parent makes the preparation fail), and a session on the host hands Claude Code
+ *    the mod's folder and switch when the mod is installed, and neither when it is not.
  */
 
 const host = { id: 'build-1', name: 'Build host', sshTarget: 'buildbox', workRoot: '/home/agent/work' };
@@ -354,6 +364,38 @@ describe('remoteBootstrap', () => {
       expect(fs.statSync(dir).mode & 0o077).toBe(0);
       expect(fs.readdirSync(dir).sort()).toEqual(['env', 'settings.json']);
       expect(fs.existsSync(path.join(home, 'pwned')) || fs.existsSync(path.join(home, 'pwned2'))).toBe(false);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('22. the state mod\'s files are accepted under mods/tars-state, their folders made, and anything walking out is refused', async () => {
+    const modFiles = [
+      { path: 'mods/tars-state/.claude-plugin/plugin.json', content: '{"name":"tars-state"}\n' },
+      { path: 'mods/tars-state/hooks/hooks.json', content: '{"hooks":{}}\n' },
+      { path: 'mods/tars-state/hooks/register.ts', content: 'export function register() {}\n' },
+    ];
+    for (const bad of ['mods/tars-state/../x', 'mods/tars-state/.claude-plugin/../../x', 'mods/tars-state/..', 'mods/tars-state/a b', 'mods/other/x']) {
+      expect(() => remoteBootstrap({ agentId, folder, files: [{ path: bad, content: '' }], env: '', ports }), bad).toThrow(/path/);
+    }
+    const script = remoteBootstrap({ agentId, folder, files: modFiles, env: '', ports });
+    expect(script).toContain('"$R/mods/tars-state/.claude-plugin"');
+    expect(script).toContain('"$R/mods/tars-state/hooks"');
+    const home = hostHome();
+    try {
+      const work = path.join(home, 'work', 'project-a');
+      fs.mkdirSync(work, { recursive: true });
+      const free = await freePort();
+      const r = spawnSync('/bin/sh', ['-s'], {
+        input: remoteBootstrap({ agentId, folder: work, files: modFiles, env: '', ports: [free] }),
+        cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin' }, encoding: 'utf8',
+      });
+      expect(r.status, r.stderr).toBe(0);
+      for (const file of modFiles) {
+        const onHost = path.join(home, '.tars-remote', file.path);
+        expect(fs.readFileSync(onHost, 'utf8'), file.path).toBe(file.content);
+        expect(fs.statSync(onHost).mode & 0o777, file.path).toBe(0o600);
+      }
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }
@@ -890,6 +932,82 @@ describe('the project on the host: key, branch and source', () => {
       expect(fs.readFileSync(file, 'utf8')).toBe(content);
       expect(fs.statSync(file).mode & 0o777).toBe(0o700);
       expect(fs.readdirSync(path.join(home, '.tars-remote', 'bin'))).toEqual(['tars-remote']);
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("the host's transcript readers", () => {
+  const WRAPPER = path.join(__dirname, '../../../electron/resources/tars-remote.sh');
+  const agentId = 'aaaa1111-0000-4000-8000-00000000a004';
+  const uuid = 'aaaa1111-0000-4000-8000-00000000a004';
+  it('21. the folder is Claude Code\'s own name, and the commands quote every word and refuse anything else', () => {
+    expect(remoteTranscriptDir('/home/agent/work/project-a')).toBe('-home-agent-work-project-a');
+    expect(remoteTranscriptDir('/home/agent/my_work/a.b')).toBe('-home-agent-my-work-a-b');
+    expect(remoteTranscriptReadCommand({ agentId: 'agent-1', dir: '-home-agent-work-project-a', sessionId: uuid }))
+      .toBe(`"$HOME"/.tars-remote/bin/tars-remote 'transcript' 'agent-1' '-home-agent-work-project-a' '${uuid}'`);
+    expect(remoteTranscriptCheckCommand({ agentId: 'agent-1', dir: '-home-agent-work-project-a', sessionId: uuid }))
+      .toBe(`"$HOME"/.tars-remote/bin/tars-remote 'has-transcript' 'agent-1' '-home-agent-work-project-a' '${uuid}'`);
+    for (const bad of ['../x', 'a/b', 'a b', 'a;b', '']) {
+      expect(() => remoteTranscriptReadCommand({ agentId: 'agent-1', dir: bad, sessionId: uuid }), bad).toThrow();
+      expect(() => remoteTranscriptCheckCommand({ agentId: 'agent-1', dir: bad, sessionId: uuid }), bad).toThrow();
+    }
+    for (const bad of ['../a', 'x', `${uuid}extra`, `${uuid};rm`, '']) {
+      expect(() => remoteTranscriptReadCommand({ agentId: 'agent-1', dir: '-home-agent-work-project-a', sessionId: bad }), bad).toThrow();
+    }
+    for (const bad of ['../agent', 'a b', '', 'a;b']) {
+      expect(() => remoteTranscriptReadCommand({ agentId: bad, dir: '-home-agent-work-project-a', sessionId: uuid }), bad).toThrow();
+    }
+  });
+
+  it('22. run in a real sh: the tail only, 0 when present and 1 when absent, and has-transcript answers the same', () => {
+    const home = hostHome();
+    try {
+      const dir = '-home-agent-work-project-a';
+      const file = path.join(home, '.claude', 'projects', dir, `${uuid}.jsonl`);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      const run = (args: string[]) => spawnSync('bash', [WRAPPER, ...args], { cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8' });
+      expect(run(['has-transcript', agentId, dir, uuid]).status).toBe(1);
+      expect(run(['transcript', agentId, dir, uuid]).status).toBe(1);
+      const big = `${'x'.repeat(REMOTE_TAIL_BYTES + 500)}\nend\n`;
+      fs.writeFileSync(file, big);
+      const read = run(['transcript', agentId, dir, uuid]);
+      expect(read.status, read.stderr).toBe(0);
+      expect(Buffer.byteLength(read.stdout, 'utf8')).toBe(REMOTE_TAIL_BYTES);
+      expect(read.stdout.endsWith('\nend\n')).toBe(true);
+      expect(run(['has-transcript', agentId, dir, uuid]).status).toBe(0);
+      for (const bad of [['transcript', agentId, '../.ssh', uuid], ['transcript', agentId, dir, 'not-a-uuid'], ['has-transcript', '..', dir, uuid]]) {
+        expect(run(bad).status, bad.join(' ')).not.toBe(0);
+      }
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the state mod in a session on the host', () => {
+  const WRAPPER = path.join(__dirname, '../../../electron/resources/tars-remote.sh');
+  const agentId = 'aaaa1111-0000-4000-8000-00000000a005';
+
+  it('22. a session hands Claude Code the mod folder and switch when the mod is installed, and neither when it is not', () => {
+    const home = hostHome();
+    try {
+      const work = path.join(home, 'work', 'project-a');
+      fs.mkdirSync(work, { recursive: true });
+      const command = Buffer.from(`printf '%s|%s|%s' "\${CLAUDE_CODE_PLUGIN_DIRS:-}" "\${CLAUDE_CODE_ENABLE_FUNCTION_HOOKS:-}" "\${TARS_API_TUNNEL:-}"`, 'utf8').toString('base64');
+      const run = () => spawnSync('bash', [WRAPPER, 'session', agentId, work, command, '41001'], {
+        cwd: home, env: { HOME: home, PATH: '/usr/bin:/bin' }, encoding: 'utf8',
+      });
+      const before = run();
+      expect(before.status, before.stderr).toBe(0);
+      expect(before.stdout).toBe('||1');
+      const mod = path.join(home, '.tars-remote', 'mods', 'tars-state');
+      fs.mkdirSync(path.join(mod, 'hooks'), { recursive: true });
+      fs.writeFileSync(path.join(mod, 'hooks', 'register.ts'), 'export function register() {}\n');
+      const after = run();
+      expect(after.status, after.stderr).toBe(0);
+      expect(after.stdout).toBe(`${mod}|1|1`);
     } finally {
       fs.rmSync(home, { recursive: true, force: true });
     }

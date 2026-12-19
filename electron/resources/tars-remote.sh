@@ -20,10 +20,13 @@
 #                                                   makes the project's bare repository under ~/.tars-remote/projects
 #                                                   from the host's own clone of <url>, or from a bundle on stdin,
 #                                                   then the agent's worktree of it at <folder> on <branch>
+#   tars-remote transcript <id> <dir> <uuid>        prints the last 262144 bytes of the agent's Claude Code transcript
+#                                                   (~/.claude/projects/<dir>/<uuid>.jsonl); exit 1 when there is none
+#   tars-remote has-transcript <id> <dir> <uuid>    exit 0 when the agent's transcript is on this host
 #
 # The agent's session survives a dropped connection: tmux keeps it, and `attach` reaches it again.
 set -u
-VERSION=4
+VERSION=5
 ROOT="$HOME/.tars-remote"
 
 die() { printf 'tars-remote: %s\n' "$1" >&2; exit "${2:-2}"; }
@@ -31,6 +34,8 @@ valid_id() { [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,63}$ ]] || die "not an agent 
 is_port() { [[ "$1" =~ ^[0-9]{4,5}$ ]] && [ "$1" -ge 1024 ] && [ "$1" -le 65535 ]; }
 session() { printf 'tars-%s' "$1"; }
 is_project_key() { [[ "$1" =~ ^p-[0-9a-f]{16}$ ]]; }
+is_transcript_dir() { [[ "$1" =~ ^[A-Za-z0-9-]{1,220}$ ]]; }
+is_session_id() { [[ "$1" =~ ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$ ]]; }
 is_plain_path() {
   local p="$1" seg rest
   [[ "$p" == /* ]] || return 1
@@ -144,6 +149,20 @@ case "$cmd" in
     fi
     exec tmux attach-session -t "$(session "$1")"
     ;;
+  transcript)
+    valid_id "${1:-}"
+    is_transcript_dir "${2:-}" || die "not a transcript folder: ${2:-}"
+    is_session_id "${3:-}" || die "not a session id: ${3:-}"
+    f="$HOME/.claude/projects/$2/$3.jsonl"
+    [ -f "$f" ] || exit 1
+    tail -c 262144 -- "$f"
+    ;;
+  has-transcript)
+    valid_id "${1:-}"
+    is_transcript_dir "${2:-}" || die "not a transcript folder: ${2:-}"
+    is_session_id "${3:-}" || die "not a session id: ${3:-}"
+    [ -f "$HOME/.claude/projects/$2/$3.jsonl" ]
+    ;;
   session)
     # Inside tmux: the environment Tars sent, then Tars's address at the tunnel's end (never the file's), the MCP file
     # with that port, then the command; the environment file goes before it runs.
@@ -240,6 +259,6 @@ case "$cmd" in
     fi
     ;;
   *)
-    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> <port> | has <id> | stop <id> | project <key> <folder> <branch> origin <url> | bundle'
+    die 'usage: tars-remote version | env <id> | start <id> <folder> <b64> <port> | attach <id> <port> | has <id> | stop <id> | project <key> <folder> <branch> origin <url> | bundle | transcript <id> <dir> <uuid> | has-transcript <id> <dir> <uuid>'
     ;;
 esac

@@ -1,6 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { checkStatuses, statusFix, turnOnRecord, type StatusFacts, type TurnRecord } from '../../../electron/services/status-truth';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { checkStatuses, statusFix, statusFactsOf, turnOnRecord, type StatusFacts, type TurnRecord } from '../../../electron/services/status-truth';
 import { agents } from '../../../electron/core/agent-manager';
+import { remoteHosts } from '../../../electron/services/remote-hosts';
+import { clearRemoteTranscriptCache, putRemoteTranscript, remoteTranscriptKey } from '../../../electron/services/remote-transcript';
 import type { AgentStatus } from '../../../electron/types';
 
 /**
@@ -50,6 +55,10 @@ import type { AgentStatus } from '../../../electron/types';
  *     the hooks end; or a message the CLI queued itself is called never taken at all;
  * S11 (the Audit's Info 1) the pass puts a status right itself after the route had its say: a post the route
  *     refused (stale, another CLI's) is overridden. Only an agent there was nothing to post as is put right in place.
+ *
+ * On a remote host (step 5), the transcript is read through ssh and kept in remote-transcript.ts:
+ * R9 a remote agent's turn is read from a local file, which is not there: its status is never put right. The pass
+ *    reads the host's tail before deciding, and reads nothing from this computer for a remote agent.
  */
 
 const E = 30_000;
@@ -226,6 +235,54 @@ describe('checkStatuses: the route\'s word is final (the Audit\'s Info 1 on #524
       expect(posts).toEqual(['gone', 'gone']);
     } finally {
       agents.delete('gone');
+    }
+  });
+});
+
+describe("an agent on a remote host (step 5)", () => {
+  const SESSION = '11111111-1111-4111-8111-111111111111';
+  const remoteAgent = (o: Record<string, unknown> = {}): AgentStatus => ({
+    id: 'r1', name: 'Remote One', character: 'robot', provider: 'claude', projectPath: '/p', skills: [], output: [], lastActivity: '',
+    status: 'idle', statusSince: new Date(Date.now() - 60 * 60_000).toISOString(), currentSessionId: SESSION,
+    remote: { hostId: 'build-1', folder: '/home/agent/work/p' },
+    ...o,
+  } as unknown as AgentStatus);
+
+  it('R9. reads the turn from the tail in the cache, not from a local transcript', () => {
+    clearRemoteTranscriptCache();
+    const prompt = JSON.stringify({ type: 'user', timestamp: new Date(Date.now() - 2_000).toISOString(), message: { role: 'user', content: 'go' } });
+    const said = JSON.stringify({ type: 'assistant', timestamp: new Date(Date.now() - 1_000).toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } });
+    const ended = JSON.stringify({ type: 'system', subtype: 'turn_duration', timestamp: new Date().toISOString() });
+    expect(statusFactsOf(remoteAgent(), Date.now()).record).toBeUndefined();
+    putRemoteTranscript(remoteTranscriptKey('r1', SESSION), `${prompt}\n${said}\n`);
+    expect(statusFactsOf(remoteAgent(), Date.now()).record?.inTurn).toBe(true);
+    putRemoteTranscript(remoteTranscriptKey('r1', SESSION), `${prompt}\n${said}\n${ended}\n`);
+    expect(statusFactsOf(remoteAgent(), Date.now()).record?.inTurn).toBe(false);
+    clearRemoteTranscriptCache();
+  });
+
+  it('R9. checkStatuses reads the host before deciding, and puts a resting agent with a turn on record back to running', async () => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'status-ssh-'));
+    const before = process.env.PATH;
+    clearRemoteTranscriptCache();
+    remoteHosts().set({ id: 'build-1', name: 'Build host', sshTarget: 'buildbox', workRoot: '/home/agent/work' });
+    const now = new Date().toISOString();
+    const prompt = JSON.stringify({ type: 'user', timestamp: now, message: { role: 'user', content: 'go' } });
+    const said = JSON.stringify({ type: 'assistant', timestamp: now, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } });
+    fs.writeFileSync(path.join(bin, 'ssh'), `#!/bin/sh\nprintf '%s' "\${FAKE_SSH_TRANSCRIPT:-}"\n`, { mode: 0o755 });
+    process.env.PATH = `${bin}:${before}`;
+    process.env.FAKE_SSH_TRANSCRIPT = `${prompt}\n${said}\n`;
+    agents.set('r1', remoteAgent());
+    try {
+      const fixed = await checkStatuses(async () => true, Date.now(), 30_000);
+      expect(fixed).toEqual([{ agentId: 'r1', status: 'running', why: 'turn-on-record' }]);
+    } finally {
+      process.env.PATH = before;
+      delete process.env.FAKE_SSH_TRANSCRIPT;
+      agents.delete('r1');
+      remoteHosts().remove('build-1');
+      clearRemoteTranscriptCache();
+      fs.rmSync(bin, { recursive: true, force: true });
     }
   });
 });

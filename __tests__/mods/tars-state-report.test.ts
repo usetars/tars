@@ -42,6 +42,9 @@
  *    in a claude another claude started: it says nothing to Tars at all (no
  *    registration, no heartbeat, no turn, no question), and it never sends a
  *    pid it cannot know.
+ * 10. (step 5) On a remote host the tunnel's listener answers no /api/health without a token, so the mod's proof of
+ *     Tars fails there and it posts nothing, while TARS_API_TUNNEL=1 tells the shell hooks the port is the tunnel's.
+ *     The mod must post with the agent's token without asking /api/health, and still say nothing in a nested claude.
  */
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createHash } from 'node:crypto';
@@ -58,6 +61,7 @@ let hooks: Map<string, Hook>;
 let sent: Array<{ route: string; body: Record<string, unknown> }>;
 let replies: Array<Reply | Error>;
 let slept: number[];
+let healthCalls = 0;
 
 const ok: Reply = { status: 200, ok: true, text: '{"success":true}' };
 
@@ -67,6 +71,7 @@ const $ = {
   http: {
     fetch: async (url: string, init?: { body?: string }) => {
       if (url.includes('/api/health')) {
+        healthCalls++;
         const challenge = new URL(url).searchParams.get('challenge');
         return { status: 200, ok: true, headers: {}, text: JSON.stringify({ proof: createHash('sha256').update(`inst:${challenge}`).digest('hex') }) };
       }
@@ -97,6 +102,7 @@ beforeEach(async () => {
   sent = [];
   replies = [];
   slept = [];
+  healthCalls = 0;
   await load();
   await fire('classic.SessionStart', { session_id: SESSION, source: 'startup' });
   await drained();
@@ -207,5 +213,30 @@ describe("a turn's usage (mods step 4)", () => {
   it('8. posts nothing for a turn.complete with no usage', async () => {
     await fire('turn.complete', { answer: 'ok', reason: 'aborted', turnId: 't2' });
     expect(await drained()).toEqual([]);
+  });
+
+  it('10. behind the tunnel, posts with the agent token without asking /api/health, and still says nothing when nested', async () => {
+    ENV.TARS_API_TUNNEL = '1';
+    try {
+      await load();
+      healthCalls = 0;
+      sent = [];
+      await fire('classic.SessionStart', { session_id: SESSION, source: 'startup' });
+      await fire('classic.UserPromptSubmit', { session_id: SESSION, prompt: 'go' });
+      await drained();
+      expect(healthCalls).toBe(0);
+      expect(sent.map((s) => s.route)).toEqual(['/api/hooks/status', '/api/hooks/status']);
+      expect(sent[0].body).toMatchObject({ agent_id: 'a1', session_id: SESSION, via: 'mod' });
+      ENV.CLAUDE_PID = '4242';
+      await load();
+      sent = [];
+      await fire('classic.SessionStart', { session_id: SESSION, source: 'startup' });
+      await drained();
+      expect(sent).toEqual([]);
+    } finally {
+      delete ENV.TARS_API_TUNNEL;
+      delete ENV.CLAUDE_PID;
+      await load();
+    }
   });
 });

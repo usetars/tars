@@ -7,6 +7,8 @@ import {
   resolveResumeSessionId,
   consumeResumeSessionId,
   resetResumeTracking,
+  markResumeStart,
+  resumeCandidates,
 } from '../../electron/utils/resume-session';
 
 /**
@@ -30,6 +32,11 @@ import {
  * anew after every restart; an id resumed whose rollout is gone; the rollout
  * looked for under today's folder only, when a session resumed days later
  * lives under the day it began; a Claude agent resumed on a codex rollout.
+ *
+ * On a remote host (step 5), the transcript is on the host: resumeCandidates names the ids to ask the host about, and
+ * markResumeStart counts the start once per run as consumeResumeSessionId does.
+ * 5. A candidate that is not a UUID, a blank or a duplicate is asked on the host, or the fork's id is not tried when
+ *    the agent's own is gone; a second start in the run asks the host again.
  */
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-resume-'));
@@ -280,5 +287,26 @@ describe('a project reached through a symlink', () => {
     fs.symlinkSync(worktreeReal, worktreeLink, 'junction');
     writeTranscript(worktreeReal, SESSION);
     expect(resolveResumeSessionId({ resumableSessionId: SESSION, projectPath: link, worktreePath: worktreeLink }, home)).toBe(SESSION);
+  });
+});
+
+describe('resuming on a remote host (step 5)', () => {
+  const FORK = '5ab31f00-ce51-4676-ab80-4023cf6e3f4f';
+
+  it('5. names the UUIDs to ask the host about, the agent\'s own then its fork\'s, once each', () => {
+    expect(resumeCandidates({ resumableSessionId: SESSION, forkedFromSessionId: FORK })).toEqual([SESSION, FORK]);
+    expect(resumeCandidates({ resumableSessionId: ` ${SESSION} `, forkedFromSessionId: SESSION })).toEqual([SESSION]);
+    expect(resumeCandidates({ resumableSessionId: '../etc', forkedFromSessionId: FORK })).toEqual([FORK]);
+    expect(resumeCandidates({ resumableSessionId: '', forkedFromSessionId: '  ' })).toEqual([]);
+    expect(resumeCandidates({})).toEqual([]);
+  });
+
+  it('5. counts a start once per run, as consumeResumeSessionId does', () => {
+    expect(markResumeStart('remote-a')).toBe(true);
+    expect(markResumeStart('remote-a')).toBe(false);
+    expect(consumeResumeSessionId({ id: 'remote-b', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+    expect(markResumeStart('remote-b')).toBe(false);
+    resetResumeTracking();
+    expect(markResumeStart('remote-a')).toBe(true);
   });
 });
