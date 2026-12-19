@@ -1287,7 +1287,10 @@ and started again. Main follows the project's orchestrator by itself: when the r
 the log says `[chats] Main of <project> follows the project's orchestrator: <former> to <new>`.
 
 **When a dispatch answers `worker_busy_for_other_chat`:** a `steer` or a `restart` would cut work another chat asked
-for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end.
+for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end. The worker's own
+project's orchestrator may still steer or restart it with a reason (`reason_required` without one): the chat's task
+ends and the chat is told who interrupted it and why, or that it was stopped while working on it; another project's
+orchestrator stays refused.
 
 **When a start or a send answers `provider_unsupported`:** the project's orchestrator runs a CLI whose conversations
 Tars cannot resume; chats other than Main wait until it is back on claude. A runner whose claude still ran when the

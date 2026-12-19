@@ -16,7 +16,8 @@ import { scheduleTick } from '../utils/agents-tick';
 import { carriedSince, type CarriedNote } from './carry-over';
 import { wakeAgent } from '../core/agent-asleep';
 import { inboxAgentOf } from '../core/chat-inbox';
-import { linkSpent, requestTitle, setRequestsEndedHook, type RequestsEndedWhy, type RequestWorker, type TaskRequest } from '../core/task-requests';
+import { linkSpent, requestTitle, setRequestsEndedHook, type RequestsEndedDetail, type RequestsEndedWhy, type RequestWorker, type TaskRequest } from '../core/task-requests';
+import { oneLine } from '../utils/waiting-on';
 
 /**
  * Handing something to an agent at a moment when it can take it.
@@ -73,6 +74,8 @@ type News = {
   reason?: string;
   /** For a `not_delivered` request `cancelled` by another agent: who, and why, already quoted as data. */
   detail?: string;
+  /** For a `not_delivered` request steered off by the worker's project's orchestrator: who interrupted it. */
+  by?: string;
   /** For one the owner took back in the window: the sentence the window says its asker is told, as it is. */
   said?: string;
   /** The work this is about, so that news overtaken by new work is not handed over. */
@@ -416,12 +419,17 @@ export function tellQueuesKept(items: Array<{ ref: string; agentId: string; requ
 }
 
 /** Each request a worker will never run, told to whoever asked (the Audit's R2, R3). */
-function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy): void {
+function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy, detail?: RequestsEndedDetail): void {
   const child = agents.get(worker.id);
   if (!child) return;
+  const reason = detail?.reason ? oneLine(detail.reason) : undefined;
   for (const request of requests) {
     if (request.requesterAgentId === child.id) continue;
-    handToRequester(request.requesterAgentId, child, { kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, taskRef: request.ref });
+    handToRequester(request.requesterAgentId, child, {
+      kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, taskRef: request.ref,
+      ...(why === 'steered' && detail?.by ? { by: detail.by } : {}),
+      ...(why === 'steered' && reason ? { detail: reason } : {}),
+    });
   }
 }
 
@@ -975,6 +983,7 @@ function describeNews(news: News, to: string): string {
     if (news.reason === 'deleted') return 'was deleted before it finished what you asked of it. Nothing was retried; ask again if it is still needed';
     if (news.reason === 'unconfirmed') return 'was handed your task at its launch, and Tars could not confirm it began: in 2 hours it neither started a turn on it nor said it was idle at its prompt. It may have run: read its output with get_agent_output before asking again'
     if (news.reason === 'interrupted') return 'was running a task you delegated to it when Tars stopped: the run was cut, and nothing was retried; ask again if it is still needed';
+    if (news.reason === 'steered') return `was interrupted by ${envelopeValue(news.by || 'its orchestrator')} : ${news.detail ?? ''}. Nothing was retried; ask again if it is still needed`;
     if (news.reason === 'cut') return 'was stopped while working on what you asked of it, and did not finish. Nothing was retried; ask again if it is still needed';
     if (news.reason === 'not-taken') return 'never ran what you asked of it: its CLI never took the message Tars typed in, no turn began on it, and it is back at its prompt. Nothing was retried; ask again if it is still needed';
     const why = news.reason === 'stopped' ? 'it was stopped before it ran it'
