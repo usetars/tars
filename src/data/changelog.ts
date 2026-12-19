@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'A project\'s orchestrator can now put an agent on an approved inference endpoint, or take it off one, through its update_agent tool: it passes the endpoint\'s id and the model the endpoint lists.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
