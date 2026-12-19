@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'A shared session now sends its harness\'s own session id as an HMAC key, never the raw id, while the raw id stays on your computer in the store, the export and the local API.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {
