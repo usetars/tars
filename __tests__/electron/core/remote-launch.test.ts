@@ -829,7 +829,7 @@ describe('tars-remote.sh, the wrapper on the host', () => {
       for (const bad of [
         ['../x', path.join(home, 'work', 'x'), 'tars/a', 'bundle'],
         [key, 'relative/path', 'tars/a', 'bundle'],
-        [key, path.join(home, 'work', 'x', '..', 'y'), 'tars/a', 'bundle'],
+        [key, `${path.join(home, 'work', 'x')}/../y`, 'tars/a', 'bundle'],
         [key, path.join(home, 'work', 'x'), '-bad', 'bundle'],
         [key, path.join(home, 'work', 'x'), 'tars/a..b', 'bundle'],
         [key, path.join(home, 'work', 'x'), 'tars/a', 'origin', '-oProxyCommand=x'],
