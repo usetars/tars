@@ -13,6 +13,7 @@ import type {
 import { safeEffort } from './cli-provider';
 import { dataPath } from '../constants';
 import { writeSharedJsonSync } from '../utils/shared-file';
+import { describeSecretFileError } from '../utils/secret-file';
 
 /**
  * Amp's own agent modes, from `amp --help`:
@@ -93,11 +94,12 @@ export class AmpProvider implements CLIProvider {
   private writeManagedSettings(): string | undefined {
     let settings: Record<string, unknown> = {};
     if (fs.existsSync(this.userSettingsFile)) {
+      let raw = '';
       try {
-        const raw = fs.readFileSync(this.userSettingsFile, 'utf-8');
+        raw = fs.readFileSync(this.userSettingsFile, 'utf-8');
         settings = raw.trim() ? JSON.parse(raw) : {};
       } catch (err) {
-        console.warn(`[amp] could not read ${this.userSettingsFile}, leaving settings alone:`, err);
+        console.warn(`[amp] could not read ${this.userSettingsFile}, leaving settings alone:`, describeSecretFileError(err, raw));
         return undefined;
       }
     }
@@ -107,7 +109,7 @@ export class AmpProvider implements CLIProvider {
       writeSharedJsonSync(this.managedSettingsFile, settings);
       return this.managedSettingsFile;
     } catch (err) {
-      console.warn('[amp] could not write the managed settings file:', err);
+      console.warn('[amp] could not write the managed settings file:', describeSecretFileError(err));
       return undefined;
     }
   }

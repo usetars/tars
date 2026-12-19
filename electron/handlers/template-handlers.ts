@@ -7,6 +7,7 @@ import { BUILTIN_TEMPLATES } from '../constants/builtin-templates';
 import { isValidProvider } from '../providers';
 import { skillsProblem } from '../utils/skill-name';
 import { quoted } from '../utils/reveal';
+import { describeSecretFileError } from '../utils/secret-file';
 import type {
   AgentTemplate,
   AgentTemplateInput,
@@ -36,10 +37,11 @@ function emptyStore(): TemplateStore {
 function loadStore(): TemplateStore {
   ensureDir();
   if (!fs.existsSync(TEMPLATES_FILE)) return emptyStore();
+  let raw = '';
   try {
-    const data = fs.readFileSync(TEMPLATES_FILE, 'utf-8');
-    if (!data.trim()) return emptyStore();
-    const parsed = JSON.parse(data);
+    raw = fs.readFileSync(TEMPLATES_FILE, 'utf-8');
+    if (!raw.trim()) return emptyStore();
+    const parsed = JSON.parse(raw);
 
     // Legacy format: bare array of user templates
     if (Array.isArray(parsed)) {
@@ -55,7 +57,7 @@ function loadStore(): TemplateStore {
       overrides: typeof parsed.overrides === 'object' && parsed.overrides ? parsed.overrides : {},
     };
   } catch (err) {
-    console.error('Failed to load templates.json:', err);
+    console.error('Failed to load templates.json:', describeSecretFileError(err, raw));
     return emptyStore();
   }
 }
