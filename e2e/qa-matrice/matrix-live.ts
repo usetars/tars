@@ -185,3 +185,71 @@ export function restoreCodexAuth(seeded: Seeded): void {
   fs.writeFileSync(tmp, after, { mode: 0o600 });
   fs.renameSync(tmp, seeded.codexAuth.real);
 }
+
+export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
+export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; cas: CaseState[] };
+export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[] };
+export type Update = { etat: Etat; raison?: string; detail?: string };
+
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+/** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge ou pas joue avec sa raison. */
+export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}): CliReport {
+  const byLine = new Map<number, CaseState[]>();
+  for (const c of plan.cases) {
+    const u = updates[c.cas.id];
+    const etat: Etat = u?.etat ?? (c.etat === 'a jouer' ? 'pas joue' : c.etat);
+    const raison = (u?.raison ?? c.raison ?? (etat === 'pas joue' ? 'non joue' : '')).trim();
+    const detail = u?.detail ? redactSecrets(plain(u.detail)).slice(0, 400) : undefined;
+    const cs: CaseState = { id: c.cas.id, role: c.cas.role, etat, raison, ...(detail ? { detail } : {}) };
+    const list = byLine.get(c.cas.ligne) ?? [];
+    list.push(cs);
+    byLine.set(c.cas.ligne, list);
+  }
+  const lignes: LineState[] = matrice.lignes.map(({ ligne, titre }) => {
+    const cas = byLine.get(ligne) ?? [];
+    const rouges = cas.filter((c) => c.etat === 'rouge');
+    if (rouges.length) return { ligne, titre, etat: 'rouge', raison: uniq(rouges.map((c) => c.raison)).join(' ; '), cas };
+    if (cas.length > 0 && cas.every((c) => c.etat === 'vert')) return { ligne, titre, etat: 'vert', raison: '', cas };
+    return { ligne, titre, etat: 'pas joue', raison: uniq(cas.filter((c) => c.etat === 'pas joue').map((c) => c.raison)).join(' ; '), cas };
+  });
+  const etat: Etat = lignes.some((l) => l.etat === 'rouge') ? 'rouge' : lignes.some((l) => l.etat === 'vert') ? 'vert' : 'pas joue';
+  const raison = etat === 'pas joue' ? (uniq(lignes.map((l) => l.raison))[0] ?? '') : '';
+  return { cli: plan.entry.cli, nom: plan.entry.nom, etat, raison, lignes };
+}
+
+const counts = (r: CliReport) => ({
+  vert: r.lignes.filter((l) => l.etat === 'vert').length,
+  rouge: r.lignes.filter((l) => l.etat === 'rouge').length,
+  pasJoue: r.lignes.filter((l) => l.etat === 'pas joue').length,
+});
+
+/** Le resume texte court : une ligne par CLI, puis les plages de lignes de meme etat. */
+export function renderSummary(reports: CliReport[]): string {
+  const out = [`matrice 2.1.1, ${reports.length} CLI(s)`];
+  for (const r of reports) {
+    const c = counts(r);
+    out.push(`${r.cli} (${r.nom}) : ${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue`);
+    for (let i = 0; i < r.lignes.length;) {
+      let j = i;
+      while (j + 1 < r.lignes.length && r.lignes[j + 1].etat === r.lignes[i].etat && r.lignes[j + 1].raison === r.lignes[i].raison) j++;
+      const a = r.lignes[i].ligne, b = r.lignes[j].ligne;
+      const label = a === b ? `L${a} ${r.lignes[i].titre}` : `L${a} a L${b}`;
+      out.push(`  ${label} : ${r.lignes[i].etat}${r.lignes[i].raison ? ` (${r.lignes[i].raison})` : ''}`);
+      i = j + 1;
+    }
+  }
+  return `${out.join('\n')}\n`;
+}
+
+/** Le tableau lisible : un tableau par CLI et par ligne. */
+export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {}): string {
+  const out = ['# Matrice 2.1.1, banc live', '', `Cas lus dans e2e/qa-matrice/matrice.json.${meta.date ? ` Run du ${meta.date}.` : ''}`, ''];
+  for (const r of reports) {
+    const c = counts(r);
+    out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Raison |', '|---|---|---|---|');
+    for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+    out.push('');
+  }
+  return out.join('\n');
+}
