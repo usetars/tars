@@ -94,6 +94,7 @@ function startHost(home: string): { id: string; port: string } {
   const root = (script: string, input?: string) => docker(['exec', '-i', id, 'sh', '-c', script], input);
   root('cat > /home/agent/.ssh/authorized_keys', fs.readFileSync(path.join(sshDir, 'id_ed25519.pub'), 'utf8'));
   root('mkdir -p /home/agent/fake /home/agent/bin && cat > /home/agent/fake/fake-clis.mjs', fs.readFileSync(path.resolve('e2e', 'fake-clis.mjs'), 'utf8'));
+  root('cat > /home/agent/fake/fake-command.mjs', fs.readFileSync(path.resolve('e2e', 'fake-command.mjs'), 'utf8'));
   root('cat > /home/agent/bin/claude && chmod 755 /home/agent/bin/claude', [
     '#!/usr/bin/env node',
     "process.env.FAKE_CLI_KIND = 'claude';",
