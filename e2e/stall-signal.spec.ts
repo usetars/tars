@@ -25,7 +25,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * which a real SessionStart would close.
  */
 
-type Agent = { id: string; status: string; cliRunning?: boolean; ptyCwd?: string; stalledSince?: string };
+type Agent = { id: string; status: string; cliRunning?: boolean; ptyCwd?: string; stalledSince?: string; error?: string };
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown>; list(): Promise<Agent[]> } } };
 
 test.skip(process.platform === 'win32', 'the stall watch reads the fleet through ps, and its stand-ins start /bin/sh and caffeinate, none of which Windows has: the watch does not run there yet; this runs on macOS and Linux');
@@ -128,12 +128,20 @@ test('a running agent that writes nothing and runs no tool is marked stalled, an
     for (const until = Date.now() + 20_000; Date.now() < until && !told.includes('Frozen Worker'); await new Promise(r => setTimeout(r, 250))) {
       told = fs.existsSync(heard) ? fs.readFileSync(heard, 'utf8') : '';
     }
-    recordValues({ frozenStalledSince: frozen?.stalledSince, busyStalledSince: busy?.stalledSince ?? null, waitingStalledSince: waiting?.stalledSince ?? null, leadHeard: told, ps });
+    recordValues({
+      frozenStalledSince: frozen?.stalledSince, frozenStatus: frozen?.status, frozenError: frozen?.error ?? null,
+      busyStalledSince: busy?.stalledSince ?? null, busyStatus: busy?.status,
+      waitingStalledSince: waiting?.stalledSince ?? null, waitingStatus: waiting?.status, leadHeard: told, ps,
+    });
 
     expect(frozen?.stalledSince, 'the frozen worker was not marked').toBeDefined();
     expect(Math.abs(Date.parse(frozen!.stalledSince!) - fortyMinutesAgo)).toBeLessThan(2_000);
+    expect(frozen?.status, 'a stalled worker must not stay shown as running').toBe('error');
+    expect(frozen?.error ?? '', 'the stalled worker says why').toMatch(/frozen|stalled/i);
     expect(busy?.stalledSince, 'a worker running a tool was marked stalled').toBeUndefined();
+    expect(busy?.status, 'a worker running a tool stays running').toBe('running');
     expect(waiting?.stalledSince, 'a worker in a long MCP wait, its caffeinate renewed, was marked stalled').toBeUndefined();
+    expect(waiting?.status, 'a worker in a long MCP wait stays running').toBe('running');
     expect(told).not.toContain('Waiting Worker');
     expect(told).toContain('Frozen Worker');
     expect(told).toMatch(/nothing to its transcript for 40 minutes/);

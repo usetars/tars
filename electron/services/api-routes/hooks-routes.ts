@@ -508,6 +508,10 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
 
     const oldStatus = agent.status;
 
+    // A hook post is the CLI speaking again: the stall is over, and the error
+    // the stall watch set goes with it (a real StopFailure sets its own below).
+    const wasStalled = !!agent.stalledSince;
+
     // The turn ended: a permission question it left with Tars goes back to its
     // engine, which has moved on, and a later answer allows nothing.
     if (status === 'idle' || status === 'completed' || status === 'error') {
@@ -536,8 +540,10 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     if (status === 'running' && agent.status !== 'running') {
       agent.status = 'running';
       agent.waitingReason = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       if (current_task) agent.currentTask = current_task;
-    } else if (status === 'waiting' && agent.status !== 'waiting' && !isStoppedOnAFailure(agent) && !staleIdlePrompt) {
+    } else if (status === 'waiting' && agent.status !== 'waiting' && (!isStoppedOnAFailure(agent) || wasStalled) && !staleIdlePrompt) {
       // An agent whose turn failed stays in error until a new turn starts.
       // Claude Code sends idle_prompt about sixty seconds after StopFailure,
       // as a `waiting` post, and without this guard it replaced the error:
@@ -545,6 +551,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // showing why it had stopped. Only `running` clears it.
       agent.status = 'waiting';
       agent.waitingReason = waiting_reason;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // When the dialog opened: a refusal of it is read from the transcript,
       // after this moment (dialogOpen), since Claude Code sends no hook for one.
       agent.dialogSince = waiting_reason === 'permission' ? dialogOpenedAt(opened_at) : undefined;
@@ -554,12 +562,16 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     } else if (status === 'idle') {
       agent.status = 'idle';
       agent.waitingReason = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // Its timers and background tasks, as the Stop hook counted them: what
       // keeps it from being put to sleep (services/agent-sleep.ts).
       if (pending !== undefined) agent.restPending = restPendingOf(pending);
     } else if (status === 'completed') {
       agent.status = 'completed';
       agent.waitingReason = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
     } else if (status === 'error') {
       // The turn ended on an error the CLI reported itself, through StopFailure.
       // Without this the agent stayed `running` for good: the process lives on
@@ -573,6 +585,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.status = 'error';
       agent.waitingReason = undefined;
       agent.error = describeTurnFailure(error_message, error_kind);
+      agent.stalledSince = undefined;
       // The turn happened and failed. A delivery still pending would be typed in
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
@@ -633,6 +646,10 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
 
     const oldStatus = agent.status;
+    if (agent.stalledSince) {
+      agent.stalledSince = undefined;
+      if (agent.status === 'error') agent.error = undefined;
+    }
     agent.status = 'completed';
     agent.waitingReason = undefined;
     agent.lastActivity = new Date().toISOString();

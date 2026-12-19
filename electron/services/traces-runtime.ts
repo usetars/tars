@@ -23,6 +23,7 @@ import { liveTaskLedger } from './task-ledger';
 import { chooseGh, prStatesOfProjects, type PrState } from './github-watch';
 import { closedModel, requestDecision, sessionRequestsTraced, traceDecision, type TraceGateInput } from './trace-gate';
 import { parseRequest, parseResponse } from './trace-wire';
+import { clearRequestInFlight, noteRequestInFlight, requestInFlightCount } from './endpoint-activity';
 import { machineFacts, nodeEnvironmentIo, sessionEnvironment, type MachineFacts } from './session-environment';
 import { harnessVersions } from './harness-version';
 import { readHarnessCompactions } from './harness-compactions';
@@ -1203,7 +1204,7 @@ export function stopTracesRuntime(): void {
   windowKeys.dispose();
   lastKeys.clear();
   tarsEndings.clear();
-  inFlight.clear();
+  clearRequestInFlight();
   // A consent dropped for a revoke that is still not written stays dropped: the next start reads closed.
   consentHeldForRevoke = undefined;
   revokeComesBack = false;
@@ -1740,8 +1741,6 @@ const NAMED_ENDING_MS = 2000;
 export type TarsEnding = 'stop' | 'restart' | 'sleep' | 'remove' | 'quit' | 'replace';
 type During = InterventionDuring;
 
-/** Each agent's requests in flight at the endpoint proxy. */
-const inFlight = new Map<string, number>();
 /** The last Esc or Ctrl-C from the window, per agent. */
 const lastKeys = new Map<string, { key: InterruptKey; at: number }>();
 /** The last time Tars ended an agent's terminal, and why. */
@@ -1749,13 +1748,12 @@ const tarsEndings = new Map<string, { cause: TarsEnding; at: number }>();
 
 /** A request of the agent's in flight (+1) or over (-1): the proxy's count (endpoint-proxy.ts inFlight). */
 export function requestInFlight(agentId: string, delta: number): void {
-  const n = Math.max(0, (inFlight.get(agentId) ?? 0) + delta);
-  if (n) inFlight.set(agentId, n); else inFlight.delete(agentId);
+  noteRequestInFlight(agentId, delta);
 }
 
 /** What the agent was doing when a key came: answering (a request in flight), running tools (its turn open), or neither. */
 function duringOf(agentId: string): During | undefined {
-  if ((inFlight.get(agentId) ?? 0) > 0) return 'answer';
+  if (requestInFlightCount(agentId) > 0) return 'answer';
   const live = liveSessionOf(agentId);
   try {
     if (live && traceStore().lastTurnOpen(live.traceId)) return 'tools';
