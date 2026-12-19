@@ -68,10 +68,10 @@ export function readProcesses(): Promise<Proc[] | undefined> {
   });
 }
 
-/** claude itself, or the script node runs for it: Claude Code installed by npm is `node <...>/bin/claude`. */
+/** claude itself (`claude.exe` on Windows), or the script node runs for it: Claude Code installed by npm is `node <...>/bin/claude`. */
 const isClaude = (command: string) => {
-  const [first, second] = command.split(/\s+/).map(word => path.basename(word));
-  return first === 'claude' || (first === 'node' && second === 'claude');
+  const [first, second] = command.split(/\s+/).map(word => word.split(/[\\/]/).pop() ?? '');
+  return /^claude(?:\.exe)?$/i.test(first) || (first === 'node' && second === 'claude');
 };
 const isMcpServer = (command: string) => /mcp|bundle\.js/i.test(command);
 const isCaffeinate = (command: string) => /(^|\/|\()caffeinate\b/.test(command);
