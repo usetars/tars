@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'The sentence under Share recordings no longer starts with "On."; it begins with "The full sessions recorded on this computer go to", and the rest of its words are unchanged.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
