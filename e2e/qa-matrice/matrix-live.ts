@@ -65,3 +65,63 @@ export function resolveBin(cli: string): string {
   if (fromEnv) { try { return fs.realpathSync(fromEnv); } catch { return ''; } }
   return which(def.bin);
 }
+
+export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
+
+/** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
+export function classify(cas: Cas, cli: CliEntry, platform = process.platform): Classification {
+  if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
+  if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
+  if ((cas.requires === 'mac' || cli.requires === 'mac') && platform !== 'darwin') return { etat: 'pas joue', raison: 'mac seulement' };
+  if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
+  if (cas.ligne !== 1) return { etat: 'pas joue', raison: 'ligne non outillee a l etape 1b (seule la ligne 1 est jouee)' };
+  return { etat: 'a jouer', raison: '' };
+}
+
+/** Retire des textes toute valeur de secret connue du processus. */
+export function redactSecrets(text: string): string {
+  const names = ['TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN'];
+  let out = text;
+  for (const name of names) {
+    const value = (process.env[name] ?? '').trim();
+    if (value.length >= 8) out = out.split(value).join('<secret>');
+  }
+  return out;
+}
+
+export const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, ' ');
+
+export type AgentSpec = { id: string; name: string; role: Role; provider: string; cliPath: string; project: string; model?: string; effort?: string; endpointId?: string };
+export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
+export type CliPlan = {
+  entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
+  cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
+};
+
+export function planCli(entry: CliEntry, matrice: Matrice, home: string): CliPlan {
+  const def = CLI_DEF[entry.cli] ?? { bin: entry.cli, provider: entry.cli, env: `TARS_CLI_MATRIX_${entry.cli.toUpperCase()}`, pathKey: entry.cli };
+  const bin = resolveBin(entry.cli);
+  const project = path.join(home, 'projects', entry.cli);
+  const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry); return { cas, etat: k.etat, raison: k.raison }; });
+  const aJouer = cases.filter((c) => c.etat === 'a jouer');
+  let playable = aJouer.length > 0;
+  const blockAll = (raison: string) => { playable = false; for (const c of aJouer) { c.etat = 'pas joue'; c.raison = raison; } };
+  if (playable && !bin) blockAll(`binaire ${def.bin} absent (${def.env} ou PATH)`);
+  const needsEndpoint = aJouer.some((c) => c.cas.via === 'endpoint');
+  const endpointId = aJouer.find((c) => c.cas.via === 'endpoint')?.cas.endpoint ?? entry.lead?.endpoint ?? matrice.regles.endpoint ?? '';
+  if (playable && needsEndpoint && !(process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim()) blockAll(`cle endpoint ${endpointId} absente (TARS_CLI_MATRIX_ENDPOINT_KEY)`);
+  const endpointUrl = (process.env.TARS_CLI_MATRIX_ENDPOINT_URL ?? 'https://models.tars.cloud/v1').trim();
+  const spec = (role: Role): AgentSpec => {
+    const c = entry.cas.find((x) => x.role === role);
+    const side = entry[role];
+    const via = c?.via ?? side?.via;
+    const model = c?.model ?? side?.model;
+    const effort = c?.effort ?? side?.effort;
+    const endpointId = via === 'endpoint' ? (c?.endpoint ?? side?.endpoint ?? (matrice.regles.endpoint ?? '')) : undefined;
+    return {
+      id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, role, provider: def.provider, cliPath: bin, project,
+      ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
+    };
+  };
+  return { entry, def, bin, project, playable, endpointUrl, cases, lead: spec('lead'), worker: spec('worker') };
+}
