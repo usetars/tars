@@ -124,13 +124,16 @@ for (const newInterface of [false, true]) {
       const get = (id: string) => page.evaluate((i) => (window as unknown as Api).electronAPI.agent.get(i), id);
       const panel = page.locator('[data-agent-panel="worker"]');
       const actions = /^(start|stop|wake)\b/;
+      // The menu floats over the page from the panel's button (FloatingPanel), outside the panel.
+      const menuPanel = () => page.getByRole('button', { name: 'clear', exact: true }).locator('..');
       const menu = async (step: string) => {
         await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
-        const items = await panel.locator('[aria-label="Panel actions"] + div button').allInnerTexts();
+        await expect(menuPanel()).toBeVisible();
+        const items = await menuPanel().locator('button').allInnerTexts();
         seen[`menu-${step}`] = items;
         return items;
       };
-      const pick = (name: string | RegExp) => panel.getByRole('button', { name, exact: typeof name === 'string' }).click();
+      const pick = (name: string | RegExp) => menuPanel().getByRole('button', { name, exact: typeof name === 'string' }).click();
 
     /** Every agent rested 40 minutes, and the pass that runs every minute, until it puts the worker to sleep. */
     const sleepWorker = async () => {

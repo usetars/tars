@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GripVertical, ShieldOff, Bot, Shield, Gauge, Maximize2, Minimize2 } from 'lucide-react';
 import type { AgentStatus } from '@/types/electron';
-import { AgentMark } from '@/components/ui';
+import { AgentMark, FloatingPanel } from '@/components/ui';
 import { errorReason } from '@/app/agents/constants';
 import { stopLine } from '@/lib/stop-line';
 import { asleepLine, wakingLine } from '@/lib/asleep-line';
@@ -70,11 +70,14 @@ export default function TerminalPanelHeader({
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const menuPanel = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!menuOpen) return;
     const onDown = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setMenuOpen(false);
+      const target = e.target as Node;
+      if (!menuRef.current?.contains(target) && !menuPanel.current?.contains(target)) setMenuOpen(false);
     };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
     window.addEventListener('mousedown', onDown);
@@ -218,6 +221,7 @@ export default function TerminalPanelHeader({
         onMouseDown={e => e.stopPropagation()}
       >
         <button
+          ref={menuButton}
           type="button"
           onClick={() => setMenuOpen(o => !o)}
           className={`h-[26px] px-1.5 leading-none text-sm transition-colors ${
@@ -236,7 +240,15 @@ export default function TerminalPanelHeader({
         </button>
 
         {menuOpen && (
-          <div className="absolute right-0 top-full mt-1 z-[90] min-w-[190px] bg-card border border-border">
+          <FloatingPanel
+            anchor={menuButton}
+            panelRef={menuPanel}
+            align="right"
+            gap={4}
+            fitAnchor={false}
+            onLeave={() => setMenuOpen(false)}
+            className="min-w-[190px] bg-card border border-border overflow-y-auto"
+          >
             {/* Start, wake and stop, first in the menu and no longer a button of
                 the header: rarely used, and a stop one slip away from fullscreen
                 in every panel at once (JeanBrasse, 22/10). Asleep, it wakes the
@@ -272,7 +284,7 @@ export default function TerminalPanelHeader({
             {/* No "delete for good" here. Destroying an agent and its worktree
                 is not a thing to offer beside "clear" on a board; it lives on
                 the Agents page, where the agent itself is managed. */}
-          </div>
+          </FloatingPanel>
         )}
       </div>
     </div>
