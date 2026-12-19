@@ -288,7 +288,9 @@
     { "id": "L13-antigravity-lead", "ligne": 13, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
     { "id": "L13-antigravity-worker", "ligne": 13, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
     { "id": "L14-antigravity-lead", "ligne": 14, "role": "lead", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
-    { "id": "L14-antigravity-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" }
+    { "id": "L14-antigravity-worker", "ligne": 14, "role": "worker", "via": "abonnement", "model": "gemini-3.8-flash-medium", "effort": "medium", "requires": "mac", "statut": "a jouer", "preuve": "reel" },
+    { "id": "L15-antigravity-lead", "ligne": 15, "role": "lead", "via": "local", "requires": "mac", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-antigravity-worker", "ligne": 15, "role": "worker", "via": "local", "requires": "mac", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   },
   {
@@ -327,7 +329,9 @@
     { "id": "L13-kilo-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
     { "id": "L13-kilo-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
     { "id": "L14-kilo-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
-    { "id": "L14-kilo-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" }
+    { "id": "L14-kilo-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L15-kilo-lead", "ligne": 15, "role": "lead", "via": "local", "provider": "missing", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-kilo-worker", "ligne": 15, "role": "worker", "via": "local", "provider": "missing", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   },
   {
@@ -366,7 +370,9 @@
     { "id": "L13-omp-lead", "ligne": 13, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
     { "id": "L13-omp-worker", "ligne": 13, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
     { "id": "L14-omp-lead", "ligne": 14, "role": "lead", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
-    { "id": "L14-omp-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" }
+    { "id": "L14-omp-worker", "ligne": 14, "role": "worker", "via": "endpoint", "endpoint": "ep-5e1b2e", "model": "DeepSeek-V4.1-Flash-1214", "provider": "missing", "statut": "pas joue", "raison": "fournisseur absent, PR non fusionnee", "preuve": "reel" },
+    { "id": "L15-omp-lead", "ligne": 15, "role": "lead", "via": "local", "provider": "missing", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" },
+    { "id": "L15-omp-worker", "ligne": 15, "role": "worker", "via": "local", "provider": "missing", "statut": "pas joue", "raison": "modele local a installer sur la VM", "preuve": "reel" }
    ]
   }
  ]
