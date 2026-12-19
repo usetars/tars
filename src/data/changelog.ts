@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-19',
+    updates: [
+      'Claude Code agents in auto mode on an inference endpoint no longer freeze. Auto mode asks Anthropic\'s server classifier about each tool call, and an endpoint does not answer it, so Tars now refuses that combination when an agent is created, changed or started, and says to use bypass or normal mode instead. An agent that writes nothing to its transcript for 30 minutes while it runs no tool is now shown as errored with the reason, instead of staying on running.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',

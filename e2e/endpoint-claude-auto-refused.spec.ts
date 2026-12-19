@@ -27,6 +27,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 const EP = 'ep-0b0964';
 const LEGACY = '11111111-1111-4111-8111-111111111111';
+const BYPASS = '22222222-2222-4222-8222-222222222222';
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
 type Entry = Record<string, unknown> & { launch?: boolean; agent?: string; hook?: string };
 type Agent = { id: string; provider?: string; permissionMode?: string; endpointId?: string; status: string; ptyId?: string; cliRunning?: boolean };
@@ -44,11 +45,18 @@ test('Claude Code auto mode on an inference endpoint is refused at create, updat
   const key = `e2e-endpoint-key-${randomBytes(6).toString('hex')}`;
   const standin = await startStandIn({ key, log: endpointLog });
 
-  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
-    id: LEGACY, name: 'Legacy Auto Endpoint', character: 'robot', status: 'idle', permissionMode: 'auto',
-    projectPath: project, skills: [], provider: 'claude', model: MODEL_ID, endpointId: EP, cliPath: fakes.claude,
-    createdAt: '2026-12-01T08:00:00.000Z', lastActivity: '2026-12-01T08:00:00.000Z',
-  }], null, 2));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
+    {
+      id: LEGACY, name: 'Legacy Auto Endpoint', character: 'robot', status: 'idle', permissionMode: 'auto',
+      projectPath: project, skills: [], provider: 'claude', model: MODEL_ID, endpointId: EP, cliPath: fakes.claude,
+      createdAt: '2026-12-01T08:00:00.000Z', lastActivity: '2026-12-01T08:00:00.000Z',
+    },
+    {
+      id: BYPASS, name: 'Bypass Endpoint', character: 'robot', status: 'idle', permissionMode: 'bypass',
+      projectPath: project, skills: [], provider: 'claude', model: MODEL_ID, endpointId: EP, cliPath: fakes.claude,
+      createdAt: '2026-12-01T08:00:00.000Z', lastActivity: '2026-12-01T08:00:00.000Z',
+    },
+  ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
@@ -139,13 +147,13 @@ test('Claude Code auto mode on an inference endpoint is refused at create, updat
     expect.soft(lines(fakeLog).filter(e => e.launch && e.agent === LEGACY).length, '4: the legacy CLI was not launched').toBe(0);
 
     // 5. Bypass on the same endpoint still starts.
-    const launchesBefore = lines(fakeLog).filter(e => e.launch && e.agent === bypass.id).length;
-    const bypassStart = await api<{ success: boolean; error?: string; ptyId?: string }>('agent', 'start', { id: bypass.id, prompt: '' });
-    await expect.poll(() => lines(fakeLog).filter(e => e.launch && e.agent === bypass.id).length, { timeout: 30_000, message: 'the bypass agent\'s CLI launched' }).toBeGreaterThan(launchesBefore);
-    const bypassRunning = (await list()).find(a => a.id === bypass.id);
+    const bypassStart = await api<{ success: boolean; error?: string; ptyId?: string }>('agent', 'start', { id: BYPASS, prompt: '' });
+    await expect.poll(() => lines(fakeLog).filter(e => e.launch && e.agent === BYPASS).length, { timeout: 30_000, message: 'the bypass agent\'s CLI launched' }).toBeGreaterThan(0);
+    const bypassRunning = (await list()).find(a => a.id === BYPASS);
     keep({ bypassStart, bypassRunning });
     expect.soft(bypassStart.success, `5: bypass start: ${bypassStart.error ?? ''}`).toBe(true);
     expect.soft(bypassRunning?.permissionMode, '5: bypass agent stays in bypass').toBe('bypass');
+    expect.soft(bypassRunning?.ptyId, '5: the bypass agent holds a terminal').toBeTruthy();
   } finally {
     await app?.close().catch(() => { /* gone */ });
     await standin.close();

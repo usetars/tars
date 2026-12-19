@@ -11,6 +11,7 @@ import { orchestratorMoved } from './chat-identity';
 import { launchSettings, changedLaunchSettings, restartForSettings, type RestartOutcome } from './agent-restart';
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
@@ -166,6 +167,11 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       endpointId: endpointAfter, provider: params.provider ?? agent.provider, model: params.model === undefined ? agent.model : params.model,
     });
     if (wrong) return { success: false, error: `Not saved: ${wrong}` };
+  }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  if (params.provider !== undefined || params.permissionMode !== undefined || params.endpointId !== undefined) {
+    const noAuto = endpointAutoRefusal(params.provider ?? agent.provider, params.permissionMode ?? agent.permissionMode, endpointAfter);
+    if (noAuto) return { success: false, error: `Not saved: ${noAuto}` };
   }
   if (params.traces !== undefined && typeof params.traces !== 'boolean') return { success: false, error: 'Not saved: traces is on or off.' };
   const moving = params.projectPath !== undefined && params.projectPath !== agent.projectPath;
