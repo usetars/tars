@@ -2,7 +2,8 @@ import { hasClaudeHooks } from './end-of-turn';
 import type { AgentPermissionMode, AgentProvider } from '../types';
 import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
-import { dialogOnScreen } from './terminal-mirror';
+import { dialogOnScreen, launchLineOf, rowsSinceLaunch } from './terminal-mirror';
+import { getProvider } from '../providers';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -230,7 +231,11 @@ type StartingAgent = {
 function sessionUp(agent: StartingAgent, launch: { since: number; withTask: boolean }): boolean {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (!terminal || !cliRunningIn(terminal)) return false;
-  if (!hasClaudeHooks(agent)) return true;
+  if (!hasClaudeHooks(agent)) {
+    const provider = getProvider(agent.provider);
+    if (provider.upOnScreen) return provider.upOnScreen(rowsSinceLaunch(terminal) ?? [], launchLineOf(terminal));
+    return true;
+  }
   const at = launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt;
   return !!at && Date.parse(at) >= launch.since;
 }
