@@ -14,30 +14,33 @@ RUN set -eux \
  && chmod 755 /usr/local/bin/jq \
  && jq --version
 
-# tmux 3.5a: the official release tarball, built against the libevent and ncurses of the base image.
+# tmux 3.1c: the official release tarball (its cmd-parse.c is pre-generated, so the build needs no yacc, which
+# the base image does not have), built against the libevent and ncurses of the base image.
 RUN set -eux \
  && cd /tmp \
- && curl -fsSL -o tmux.tar.gz https://github.com/tmux/tmux/releases/download/3.5a/tmux-3.5a.tar.gz \
+ && curl -fsSL -o tmux.tar.gz https://github.com/tmux/tmux/releases/download/3.1c/tmux-3.1c.tar.gz \
  && tar xzf tmux.tar.gz \
- && cd tmux-3.5a \
+ && cd tmux-3.1c \
  && ./configure --prefix=/usr/local \
  && make -j"$(nproc)" \
  && make install \
  && cd / \
- && rm -rf /tmp/tmux.tar.gz /tmp/tmux-3.5a \
+ && rm -rf /tmp/tmux.tar.gz /tmp/tmux-3.1c \
  && tmux -V
 
-# OpenSSH 9.9p1: the official portable repository at tag V_9_9_P1, sshd and ssh-keygen only (key auth, remote
-# forwarding for the tunnel). Its default sshd_config is installed with the Include of sshd_config.d first.
+# OpenSSH 9.9p1: the official portable repository at tag V_9_9_P1 (its configure is shipped), sshd, sshd-session
+# (which OpenSSH 9.8 split out of sshd), ssh-keygen and sftp-server only, for key auth and the tunnel's remote
+# forwarding. Its default sshd_config is installed with the Include of sshd_config.d first.
 RUN set -eux \
  && cd /tmp \
  && curl -fsSL -o openssh.tar.gz https://github.com/openssh/openssh-portable/archive/refs/tags/V_9_9_P1.tar.gz \
  && tar xzf openssh.tar.gz \
  && cd openssh-portable-V_9_9_P1 \
- && autoreconf -i \
  && ./configure --prefix=/usr --sysconfdir=/etc/ssh --with-privsep-path=/var/empty --with-privsep-user=sshd --with-pid-dir=/run/sshd \
- && make -j"$(nproc)" sshd ssh-keygen \
+ && make -j"$(nproc)" sshd sshd-session ssh-keygen sftp-server \
  && install -m 0755 sshd ssh-keygen /usr/sbin/ \
+ && install -d /usr/libexec \
+ && install -m 0755 sshd-session sftp-server /usr/libexec/ \
  && install -m 0644 sshd_config /etc/ssh/sshd_config \
  && cd / \
  && rm -rf /tmp/openssh.tar.gz /tmp/openssh-portable-V_9_9_P1 \
