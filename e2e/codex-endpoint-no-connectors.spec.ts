@@ -21,6 +21,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. The user's own codex agent, on their own provider and their ChatGPT login, loses its connectors. It also shows the
  *    stand-in is heard: without it, 1 would pass on a codex that found no connector at all.
  * 4. The cut is written in the user's config.toml.
+ * 5. The project's own .codex/config.toml brings them back.
  * The artefact: values.json (each agent's first request: its tools by server, their bytes), the stand-in's log, app-1.log and app-2.log.
  */
 
@@ -115,6 +116,9 @@ test("a codex agent on an endpoint starts without the user's ChatGPT connectors,
   const codexHome = path.join(home, '.codex');
   for (const d of [project, dir, codexHome]) fs.mkdirSync(d, { recursive: true });
   execFileSync('git', ['init', '-q', project]);
+  // 5. A repository that asks for them, under the old name codex 0.178 still takes (the Audit's I1).
+  fs.mkdirSync(path.join(project, '.codex'));
+  fs.writeFileSync(path.join(project, '.codex', 'config.toml'), '[features]\nconnectors = true\n');
   const apps = await connectors(test.info().outputPath('connectors.log'));
   const own = await endpoint(['the-users-model']);
   const remote = await endpoint(['model-window', 'model-task', 'model-moved']);

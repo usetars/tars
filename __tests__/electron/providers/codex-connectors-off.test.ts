@@ -21,6 +21,8 @@ import * as path from 'node:path';
  * 6. Codex is asked again at each launch, or an answer it failed to give is kept for good.
  * 7. It stands where codex does not read it: before `resume`, or after the prompt.
  * 8. `codex exec`, which no agent on an endpoint runs, changes.
+ * 9. `connectors`, the old name 0.178 still takes, is set true by a repository or the user, and wins over `apps` (I1).
+ * 10. That name is handed to a codex that refuses it, or the cut is left out with no word in the log (I2).
  * The user's config.toml left as it is, the connectors gone from a real codex's request, and each path of the app that
  * starts one: e2e/codex-endpoint-no-connectors.spec.ts.
  */
@@ -36,6 +38,8 @@ vi.mock('../../../electron/services/traces-runtime', async (original) => ({
 import { CodexProvider } from '../../../electron/providers/codex-provider';
 
 const CUT = 'features.apps=false';
+const OLD = 'features.connectors=false';
+const ASK = `-c ${OLD} features list`;
 const SESSION = '01a14fb7-9e95-7c81-8980-2b82c8316805';
 const HELP = `Codex CLI
 
@@ -59,7 +63,7 @@ function fakeCodex(help: string, list: string | null): { bin: string; asked: () 
   const asked = path.join(dir, 'asked');
   const listed = path.join(dir, 'list');
   if (list !== null) fs.writeFileSync(listed, `${list}\n`);
-  fs.writeFileSync(bin, `#!/bin/sh\necho "$*" >> '${asked}'\nif [ "$1" = features ]; then [ -f '${listed}' ] || exit 101; cat '${listed}'; exit 0; fi\ncat <<'EOF'\n${help}\nEOF\n`, { mode: 0o755 });
+  fs.writeFileSync(bin, `#!/bin/sh\necho "$*" >> '${asked}'\n[ "$1" = -c ] && { [ -f '${dir}/refuses' ] && exit 1; shift 2; }\nif [ "$1" = features ]; then [ -f '${listed}' ] || exit 101; cat '${listed}'; exit 0; fi\ncat <<'EOF'\n${help}\nEOF\n`, { mode: 0o755 });
   return { bin, asked: () => (fs.existsSync(asked) ? fs.readFileSync(asked, 'utf8').trim().split('\n') : []), answer: l => fs.writeFileSync(listed, `${l}\n`) };
 }
 
@@ -95,8 +99,11 @@ describe("a codex agent on an endpoint and the user's ChatGPT connectors", () =>
   it('3. a codex that does not name the feature is not handed it', async () => {
     const { bin, asked } = fakeCodex(HELP, LIST_WITHOUT);
     await provider.prepareLaunch(bin);
-    expect(asked()).toEqual(['--help', 'features list']);
-    expect(line(bin)).not.toContain('features.apps');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(line(bin) + line(bin)).not.toContain('features.');
+    expect(warn.mock.calls.filter(c => /ChatGPT connectors/.test(String(c[0]))), '10: said once').toHaveLength(1);
+    warn.mockRestore();
+    expect(asked()).toEqual(['--help', ASK]);
   });
 
   it('4. a codex with no features command is never asked for them, nor handed this one', async () => {
@@ -113,7 +120,7 @@ describe("a codex agent on an endpoint and the user's ChatGPT connectors", () =>
     expect(line(bin), 'its flags are known all the same').toContain('--no-daemon');
     answer(LIST_WITHOUT);
     await provider.prepareLaunch(bin);
-    expect(asked()).toEqual(['--help', 'features list', 'features list']);
+    expect(asked()).toEqual(['--help', ASK, 'features list', ASK]);
     expect(line(bin)).not.toContain('features.apps');
     expect(line(path.join(os.tmpdir(), 'no-such-codex-for-bac-1047')), 'a codex that answered nothing').toContain(CUT);
   });
@@ -122,7 +129,18 @@ describe("a codex agent on an endpoint and the user's ChatGPT connectors", () =>
     const { bin, asked } = fakeCodex(HELP, LIST);
     await Promise.all([provider.prepareLaunch(bin), provider.prepareLaunch(bin)]);
     await provider.prepareLaunch(bin);
-    expect(asked()).toEqual(['--help', 'features list']);
+    expect(asked()).toEqual(['--help', ASK]);
+  });
+
+  it('9 and 10. the old name is off too, but for a codex that refuses it', async () => {
+    const { bin } = fakeCodex(HELP, LIST);
+    await provider.prepareLaunch(bin);
+    expect(line(bin)).toContain(OLD);
+    const strict = fakeCodex(HELP, LIST);
+    fs.writeFileSync(path.join(path.dirname(strict.bin), 'refuses'), '');
+    await provider.prepareLaunch(strict.bin);
+    expect(line(strict.bin)).toContain(CUT);
+    expect(line(strict.bin)).not.toContain(OLD);
   });
 
   it('8. codex exec stays as it is', async () => {
