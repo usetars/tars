@@ -44,6 +44,7 @@ type FakePty = {
   resize: ReturnType<typeof vi.fn>;
   onData: ReturnType<typeof vi.fn>;
   onExit: ReturnType<typeof vi.fn>;
+  emit: (data: string) => void;
 };
 
 const spawned = vi.hoisted(() => [] as FakePty[]);
@@ -54,14 +55,16 @@ vi.mock('os', async (importOriginal) => {
 });
 vi.mock('node-pty', () => ({
   spawn: vi.fn((file: string): FakePty => {
+    const listeners: Array<(data: string) => void> = [];
     const terminal: FakePty = {
       pid: 4242 + spawned.length,
       process: file,
       write: vi.fn(),
       kill: vi.fn(),
       resize: vi.fn(),
-      onData: vi.fn(),
+      onData: vi.fn((listener: (data: string) => void) => { listeners.push(listener); return { dispose() {} }; }),
       onExit: vi.fn(),
+      emit: (data: string) => { for (const listener of listeners) listener(data); },
     };
     spawned.push(terminal);
     return terminal;
@@ -751,5 +754,56 @@ describe('QA #158: every sender answered in time, and the link a refusal leaves'
     // orchestrator's result went to QA.
     expect(agent.requestedBy?.agentId, 'a second request took the link of the work in hand').toBe('orch');
     expect(agent.taskQueue?.map(r => [r.requesterAgentId, r.state])).toContainEqual(['qa', 'delivered']);
+  });
+});
+
+describe("a Kilo agent's first task waits for its TUI (BAC-906)", () => {
+  // How it fails, written before the code:
+  // 1. Kilo 7.9.0 takes about 4 s to draw its TUI over the shell. A task typed before that lands in the shell as a
+  //    command, which is what happened to kilo-real-1: the lead got no answer.
+  // 2. Both /dispatch and /message must hold the task until Kilo's input box and footer are on its screen, then type
+  //    it once, into the session the launch opened.
+  const KILO_TUI = [
+    ' Ask anything... "Fix a TODO in the codebase"',
+    '',
+    ' Code auto · DeepSeek-V4.1-Flash-1214 Tars endpoint',
+    '',
+    '                                                 tab agents  ctrl+p commands',
+  ].join('\r\n');
+
+  function kiloBeingStarted(): { agent: AgentStatus; before: number } {
+    agents.set('orch', {
+      id: 'orch', role: 'orchestrator', name: 'Orchestrator', status: 'running', provider: 'claude', projectPath: project,
+      skills: [], output: [], lastActivity: new Date().toISOString(),
+    } as AgentStatus);
+    const agent = {
+      id: 'agent-a', name: 'Kilo Worker', status: 'idle', provider: 'kilo', projectPath: project,
+      skills: [], output: [], lastActivity: new Date().toISOString(), permissionMode: 'auto',
+    } as AgentStatus;
+    agents.set(agent.id, agent);
+    return { agent, before: spawned.length };
+  }
+
+  it.each(['dispatch', 'message'] as const)('holds a /%s while Kilo draws its TUI over the shell, then types it once', async (endpoint) => {
+    const { agent, before } = kiloBeingStarted();
+    const started = handlers.get('agent:start')!({}, { id: agent.id, prompt: '' }) as Promise<{ success: boolean }>;
+    await vi.advanceTimersByTimeAsync(600);
+    expect((await started).success).toBe(true);
+    const terminal = newTerminal(before);
+    // The shell handed over to kilo; its TUI has not painted yet.
+    terminal.process = 'kilo';
+
+    const answered = dispatch(agent.id, 'Reply with exactly KILO-OK', endpoint);
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(typedInto(terminal), 'typed into the shell before Kilo\'s TUI was ready').not.toContain('KILO-OK');
+
+    terminal.emit('\x1b[2J\x1b[H' + KILO_TUI);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const answer = await answered;
+
+    expect(answer.status, JSON.stringify(answer.body)).toBe(200);
+    expect(answer.body.mode, JSON.stringify(answer.body)).toBe('message');
+    expect(spawned.length, 'a session was started over the launch').toBe(before + 1);
+    expect(typedInto(terminal)).toContain('KILO-OK');
   });
 });
