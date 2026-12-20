@@ -38,6 +38,11 @@ import Database from 'better-sqlite3';
  *    alone at the end of the next. After a resume and after a restart every task was refused as still starting, and the
  *    resumed session sent nothing. Its bar on two rows is its bar; on a launch on a session, still never the bare home
  *    view's, and never rows of the conversation's frame.
+ *
+ * Found by the Audit of #999 (20/12), written before the fix:
+ * 10. A fresh launch whose task mentions `--session` was taken for a launch on a session: its home view was refused,
+ *     and the task waited up to the launch window. The launch line is read as flags, never as prompt text, and only
+ *     before `--prompt`.
  */
 
 import { OpenCodeProvider } from '../../../electron/providers/opencode-provider';
@@ -197,5 +202,18 @@ describe('up on a launch on a session (8)', () => {
     expect(oc.upOnScreen(RESUMED, resume)).toBe(true);
     expect(oc.upOnScreen(HOME, fresh)).toBe(true);
     expect(oc.upOnScreen(HOME)).toBe(true);
+  });
+});
+
+describe('a task that mentions --session (10)', () => {
+  const HOME = ['  ╹▀▀▀▀▀▀▀▀▀▀', '                                    tab agents  ctrl+p commands', '  ~/project                                   1.19.6'];
+  it('is not read as a launch on a session, and a fresh launch takes its home view', () => {
+    const oc = new OpenCodeProvider();
+    const mentions = oc.buildInteractiveCommand({ binaryPath: '/bin/opencode', prompt: 'Explain the --session flag in the docs' });
+    expect(opencodeLaunchOf(mentions)).toEqual({ prompt: 'Explain the --session flag in the docs' });
+    expect(oc.upOnScreen(HOME, mentions)).toBe(true);
+    const withId = oc.buildInteractiveCommand({ binaryPath: '/bin/opencode', prompt: `resume --session ${SES} for me` });
+    expect(opencodeLaunchOf(withId)).toEqual({ prompt: `resume --session ${SES} for me` });
+    expect(oc.upOnScreen(HOME, withId)).toBe(true);
   });
 });

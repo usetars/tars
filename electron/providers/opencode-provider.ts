@@ -13,7 +13,7 @@ import type {
 } from './cli-provider';
 import { safeEffort } from './cli-provider';
 import { updateSharedJsonSync } from '../utils/shared-file';
-import { OPENCODE_SESSION_ID, opencodeSkillsLine } from './opencode-cli';
+import { OPENCODE_SESSION_ID, opencodeLaunchOf, opencodeSkillsLine } from './opencode-cli';
 
 /**
  * Where opencode reads its MCP servers (opencode 1.19.3, read in its compiled
@@ -64,7 +64,8 @@ export class OpenCodeProvider implements CLIProvider {
    * next. That is its bar too, on the same rules, and never two rows of the conversation's frame (`┃`).
    */
   upOnScreen(lines: readonly string[], launchLine?: string): boolean {
-    const onSession = /--session\b/.test(launchLine ?? '');
+    const from = opencodeLaunchOf(launchLine);
+    const onSession = !!(from.resume || from.forkOf);
     const oneRow = (line: string) => /\s{2,}\S+ commands\s*$/.test(line) && !(onSession && /^\s*\S+ agents\s{2,}\S+ commands\s*$/.test(line));
     const wrapped = (top: string, bottom: string) => /\s{2,}commands\s*$/.test(bottom) && /\s\S+\s*$/.test(top) && !/[┃╹]/.test(top + bottom)
       && !(onSession && /^\s*\S+ agents\s+\S+\s*$/.test(top));

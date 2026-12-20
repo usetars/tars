@@ -65,7 +65,10 @@ export function opencodeLaunchOf(line: string | readonly string[] | undefined): 
     if (p >= 0 && typeof line[p + 1] === 'string') out.prompt = line[p + 1];
   } else {
     const text = typeof line === 'string' ? line : '';
-    const m = /--session '?(ses_[A-Za-z0-9]+)'?( --fork)?/.exec(text);
+    // Flags come before the prompt: a task that mentions `--session` is prompt text, never a flag of the launch.
+    const promptAt = text.indexOf("--prompt '");
+    const flags = promptAt >= 0 ? text.slice(0, promptAt) : text;
+    const m = /--session '?(ses_[A-Za-z0-9]+)'?( --fork)?/.exec(flags);
     session = m?.[1];
     fork = !!m?.[2];
     const p = /--prompt '((?:[^']|'\\'')*)'/.exec(text);
