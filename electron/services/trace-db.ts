@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Worker } from 'worker_threads';
 import { LocalTraceDb } from './trace-db-local';
+import type { UploadPayload } from './trace-upload';
 
 /**
  * The main thread's side of the trace store (P0 of 20/12). 2.1.0 read and wrote it on the main thread, where every
@@ -87,6 +88,12 @@ function inThread(file: string, trainable: string[]): TraceDb {
       }
       return true;
     },
+    // Its bytes come back as plain arrays: Buffers again, over the same memory, as the uploader reads them.
+    buildUpload: (...args: unknown[]) => ask('buildUpload', args).then((answer) => {
+      const payload = answer as UploadPayload | null;
+      const bytes = (b: Uint8Array) => Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+      return payload && { ...payload, blobs: new Map([...payload.blobs].map(([h, b]) => [h, bytes(b)])), batches: payload.batches.map(b => ({ ...b, body: bytes(b.body) })) };
+    }),
     close: () => (closed ??= ask('close', []).then(() => undefined, () => undefined)),
   };
   return new Proxy({} as TraceDb, {

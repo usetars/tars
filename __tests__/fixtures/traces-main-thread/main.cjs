@@ -177,6 +177,7 @@ async function main() {
   await during("the reader's list", () => read('/api/traces/sessions?limit=200'));
   facts.readerStatus = (await during("the reader's session", () => read(`/api/traces/sessions/${live}`))).status;
   await during('the share state', async () => { facts.shareBefore = await invoke('traces:uploadState'); });
+  await during('an upload previewed', async () => { const p = await runtime.previewUpload(live); facts.previewed = { batches: p.document.batches.length, requests: p.document.batches.flatMap(b => b.body.requests).length, blobs: Object.keys(p.document.blobs).length }; });
   await during('an export', async () => { facts.exported = await invoke('traces:exportTo', { agentId: 'seed-7', from: page.sessions[page.sessions.length - 1].startedAt - 30 * 60_000 }); });
   await during('sharing turned on, and a pass', async () => {
     facts.consent = await invoke('traces:giveUploadConsent');

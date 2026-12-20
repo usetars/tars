@@ -23,7 +23,7 @@ import Database from 'better-sqlite3';
  *  3. The main thread runs any statement of its own on the store, however fast on a small one: at 5 GB on a busy disk
  *     each can wait, and a second connection that writes waits for the first one's whole transaction.
  *  4. The thread is free because the work is not done: requests lost, the size wrong, the cap not held, the session not
- *     ended, nothing shared, an export empty. A request recorded while another program holds the store is lost: 2.1.0
+ *     ended, nothing shared, an export empty, an upload's preview unreadable (its bytes changed type between threads). A request recorded while another program holds the store is lost: 2.1.0
  *     read before it wrote, was refused at once, and never tried again.
  *  5. The quit loses what was still on its way to the store.
  *  6. The bench measures nothing: its steps did not run, or the store is not the size said.
@@ -44,7 +44,7 @@ interface Result {
   error?: string; worstMs: number; steps: Record<string, Step>; ownSql: Record<string, number>;
   facts: {
     sent: number; requestsInSession: number; messagesShown: number; readerStatus: number; capSet: number; storeSize: number;
-    first: { bytes: number; sessions: number }; last: { bytes: number }; exported: { ok: boolean; sessions: number }; consent: { ok: boolean };
+    first: { bytes: number; sessions: number }; last: { bytes: number }; exported: { ok: boolean; sessions: number }; previewed: { requests: number; blobs: number }; consent: { ok: boolean };
     pass: { sent: number; failed: number }; shareAfter: { lastError?: string }; peer: { batches: number }; removed: { deleted: number; bytesFreed: number }; ended: { requests: number; endedAt?: number };
   };
 }
@@ -91,6 +91,8 @@ describe(`the main thread, on a trace store of ${GIB} GiB`, () => {
     expect(f.readerStatus).toBe(200);
     expect(f.first.sessions).toBe(seeded.sessions + 1);
     expect(f.first.bytes).toBeGreaterThan(seeded.bytes);
+    expect(f.previewed, 'the preview of what an upload sends').toMatchObject({ requests: 16 });
+    expect(f.previewed.blobs).toBeGreaterThan(200);
     expect(f.exported).toMatchObject({ ok: true });
     expect(f.exported.sessions).toBeGreaterThan(0);
     expect(f.consent.ok).toBe(true);
