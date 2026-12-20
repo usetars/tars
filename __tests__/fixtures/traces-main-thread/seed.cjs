@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- run by Node as they are */
 'use strict';
 /**
  * A trace store of the size asked, as Tars 2.1.0 leaves one: sessions, turns, requests, the links to their messages,

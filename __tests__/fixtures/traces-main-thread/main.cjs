@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- run by Node as they are */
 'use strict';
 /**
  * Tars's main process as the traces see it: the compiled traces runtime, its endpoint proxy, the window's handlers

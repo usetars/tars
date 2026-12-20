@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- run by Node as they are */
 'use strict';
 /**
  * Everything the bench talks to, in a process of its own so none of its work is counted as the main thread's: an
