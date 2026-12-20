@@ -72,6 +72,8 @@ export function scheduleTick(): void {
       trayAttentionCallback(hasWaiting);
     }
   }, 500);
+  // A broadcast for the window must never hold the app open on quit.
+  tickTimer.unref?.();
 }
 
 function deriveDisplayStatus(a: AgentStatus, waking: AgentWaking | undefined): DisplayStatus {
@@ -149,6 +151,7 @@ function watchLaunches(): void {
       launchPoll = null;
     }
   }, 1000);
+  launchPoll.unref?.();
 }
 
 setLaunchListener(watchLaunches);

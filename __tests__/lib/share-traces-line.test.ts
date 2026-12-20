@@ -4,10 +4,10 @@ import { shareOnLine } from '../../src/lib/share-traces-line';
 /**
  * The line Share recordings reads (Settings, Session recording, frames c3 3.04 to 3.10): where the sessions go. The
  * sentence is the owner's of 17/12, changed with his yes of 18/12 in two places only ("recorded on this computer" for
- * "of the agents and projects you opt in", "Each model server" for "Each endpoint"). The Audit's L1 on #931, HQ's
- * decision of 17/12: with any address but Tars's traces server, the line named Tars's server all the same, and said
- * more sharing than there is. It names the address set now; with Tars's server, the approved sentence stays word for
- * word. Written before the code. How it can fail:
+ * "of the agents and projects you opt in", "Each model server" for "Each endpoint"), and its leading "On. " dropped
+ * on 19/12 (BAC-967). The Audit's L1 on #931, HQ's decision of 17/12: with any address but Tars's traces server, the
+ * line named Tars's server all the same, and said more sharing than there is. It names the address set now; with
+ * Tars's server, the approved sentence stays word for word. Written before the code. How it can fail:
  * 1. Tars's own server (https://traces.tars.cloud, with a path, a trailing slash or the host in capitals): the
  *    approved sentence changed by a single character;
  * 2. another address: Tars's server still named, the address set not named;
@@ -19,7 +19,7 @@ import { shareOnLine } from '../../src/lib/share-traces-line';
  * 6. an address that does not parse as a URL, or one with spaces around it: dropped, or the approved sentence shown.
  */
 
-const APPROVED = 'On. The full sessions recorded on this computer go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
+const APPROVED = 'The full sessions recorded on this computer go to Tars\'s traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.';
 const TARS = 'Tars\'s traces server (traces.tars.cloud)';
 
 describe('shareOnLine', () => {
