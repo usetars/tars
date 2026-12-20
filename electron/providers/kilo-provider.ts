@@ -5,7 +5,7 @@ import { pathToFileURL } from 'url';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { endpointLaunchForAgent } from '../services/traces-runtime';
-import { getHooksPath } from '../utils/hooks-path';
+import { getHooksPath, hooksPathFor } from '../utils/hooks-path';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { DATA_DIR } from '../constants';
 import type {
@@ -46,6 +46,15 @@ import { KILO_SESSION_ID } from './kilo-cli';
  */
 
 export { KILO_SESSION_ID };
+
+/** Tars's bundled hooks folder; unit tests call getPtyEnvVars outside Electron, where app.getAppPath is absent. */
+function kiloHooksPath(): string {
+  try {
+    return getHooksPath();
+  } catch {
+    return hooksPathFor(process.cwd());
+  }
+}
 
 /** The servers only an agent with the orchestrator's powers gets (services/mcp-roles.ts ORCHESTRATOR_ONLY_MCP). */
 const ORCHESTRATOR_ONLY = new Set(['claude-mgr-telegram', 'dorothy-x']);
@@ -185,7 +194,7 @@ export class KiloProvider implements CLIProvider {
       try { config = JSON.parse(endpointContent) as Record<string, unknown>; } catch { config = {}; }
     }
 
-    config.plugin = [pathToFileURL(path.join(getHooksPath(), 'kilo', 'tars-kilo.js')).href];
+    config.plugin = [pathToFileURL(path.join(kiloHooksPath(), 'kilo', 'tars-kilo.js')).href];
 
     const mcp: Record<string, unknown> = {};
     for (const [name, server] of Object.entries(readRecord())) {
