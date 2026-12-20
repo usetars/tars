@@ -128,7 +128,10 @@ async function startEndpointRelay(realBase: string, key: string): Promise<{ base
     req.on('data', (c) => chunks.push(c as Buffer));
     req.on('end', () => {
       const body = Buffer.concat(chunks);
-      const target = new URL(`${realBase.replace(/\/+$/, '')}${req.url ?? ''}`);
+      // Tars's endpoint proxy strips /v1 before appending to the endpoint's base URL, so the relay receives /v1/...
+      // and the real base URL already carries /v1: strip it once here, as Tars's proxy does.
+      const path = (req.url ?? '/').replace(/^\/v1(?=\/|$)/, '');
+      const target = new URL(`${realBase.replace(/\/+$/, '')}${path}`);
       const headers: http.OutgoingHttpHeaders = {};
       for (const [name, value] of Object.entries(req.headers)) {
         if (value !== undefined && !HOP.has(name.toLowerCase())) headers[name] = value;
