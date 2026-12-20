@@ -10,6 +10,9 @@ import { spellingsOf, transcriptPath } from '../utils/resume-session';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { modBeatFor } from './state-mod';
+import { isConfiguredMcpServer, mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
+
+export { mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
 
 /**
  * A running agent that is doing nothing (PLAN-1.9.2.md item B).
@@ -27,9 +30,10 @@ import { modBeatFor } from './state-mod';
  * for STALL_AFTER_MS, nothing works under its CLI but its MCP servers and
  * caffeinate, and no caffeinate there is live and renewed (signOfLife: a long
  * MCP wait or a subagent shows nothing else, the Audit's gate of #283). A long Bash command writes nothing to the transcript while it
- * runs, and it is a live process under the CLI: not a stall. An MCP server
- * whose command names neither `mcp` nor `bundle.js` reads as a tool at work,
- * which can only hide a stall, never invent one.
+ * runs, and it is a live process under the CLI: not a stall. An MCP server is
+ * known from the CLI's own MCP configuration, not from a command-line pattern:
+ * a server another app declared (ChatGPT's node_repl) is still an MCP server,
+ * while a real tool under the CLI is always work.
  *
  * Claude Code only, whose transcript Tars knows where to find. Checked every
  * CHECK_EVERY_MS; `stalledSince` (the last write) is set on the agent, the
@@ -73,7 +77,6 @@ const isClaude = (command: string) => {
   const [first, second] = command.split(/\s+/).map(word => path.basename(word));
   return first === 'claude' || (first === 'node' && second === 'claude');
 };
-const isMcpServer = (command: string) => /mcp|bundle\.js/i.test(command);
 const isCaffeinate = (command: string) => /(^|\/|\()caffeinate\b/.test(command);
 const isZombie = (proc: Proc) => proc.stat.startsWith('Z');
 
@@ -147,12 +150,12 @@ export function processTreeOf(pid: number, procs: Proc[]): number[] {
 }
 
 /** The command of a live process under the CLI that is neither an MCP server nor caffeinate, if any. */
-export function toolAtWork(cliPid: number, procs: Proc[]): string | undefined {
+export function toolAtWork(cliPid: number, procs: Proc[], mcpServers: readonly McpServerSpec[] = []): string | undefined {
   const queue = childrenOf(cliPid, procs);
   for (let i = 0; i < queue.length && i < 512; i++) {
     const proc = queue[i];
     if (isZombie(proc)) continue;
-    if (isMcpServer(proc.command) || isCaffeinate(proc.command)) continue;
+    if (isCaffeinate(proc.command) || isConfiguredMcpServer(proc.command, mcpServers)) continue;
     return proc.command;
   }
   return undefined;
@@ -199,6 +202,7 @@ export function stallOf(input: {
   procs: Proc[] | undefined;
   now: number;
   beatAt?: number;
+  mcpServers?: readonly McpServerSpec[];
 }): number | undefined {
   if (input.status !== 'running') return undefined;
   if (input.beatAt !== undefined) {
@@ -210,7 +214,7 @@ export function stallOf(input: {
   if (input.now - input.transcriptWrittenAt < STALL_AFTER_MS) return undefined;
   const cli = cliProcess(input.terminalPid, input.procs);
   if (!cli) return undefined;
-  if (toolAtWork(cli.pid, input.procs)) return undefined;
+  if (toolAtWork(cli.pid, input.procs, input.mcpServers)) return undefined;
   if (signOfLife(cli.pid, input.procs)) return undefined;
   return input.transcriptWrittenAt;
 }
@@ -247,7 +251,11 @@ function beatOf(agent: AgentStatus): number | undefined {
 
 export async function checkStalls(
   now: number = Date.now(),
-  read: { procs?: () => Promise<Proc[] | undefined>; writtenAt?: (agent: AgentStatus) => number | undefined } = {},
+  read: {
+    procs?: () => Promise<Proc[] | undefined>;
+    writtenAt?: (agent: AgentStatus) => number | undefined;
+    mcpServers?: (agent: AgentStatus) => readonly McpServerSpec[];
+  } = {},
 ): Promise<void> {
   const candidates = [...agents.values()].filter(a => a.status === 'running' && a.ptyId);
   const procs = candidates.length ? await (read.procs ?? readProcesses)() : undefined;
@@ -261,6 +269,7 @@ export async function checkStalls(
         procs,
         now,
         beatAt: beatOf(agent),
+        mcpServers: (read.mcpServers ?? (a => mcpServersFor('claude', a)))(agent),
       })
       : undefined;
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();

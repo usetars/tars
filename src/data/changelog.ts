@@ -11,7 +11,7 @@ export const CHANGELOG: Release[] = [
     version: '2.1.1',
     date: '2026-12-19',
     updates: [
-      'The PATH that MCP servers read now follows every change to your CLI paths and extra folders, from Settings or the API, including when a field is cleared.',
+      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
     ],
   },
   {

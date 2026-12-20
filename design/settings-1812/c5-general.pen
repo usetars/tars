@@ -4509,7 +4509,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -9138,7 +9138,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -12961,7 +12961,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -17145,7 +17145,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -21329,7 +21329,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -25514,7 +25514,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -29699,7 +29699,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -33883,7 +33883,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -38872,7 +38872,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -43500,7 +43500,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -48106,7 +48106,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -52712,7 +52712,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -57349,7 +57349,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -61986,7 +61986,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -66585,7 +66585,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -71184,7 +71184,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -106509,6 +106509,7 @@
                               "id": "CpUXdj",
                               "name": "row Share recordings",
                               "width": "fill_container",
+                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
@@ -106556,6 +106557,7 @@
                                   "type": "frame",
                                   "id": "knQCKg",
                                   "name": "toggle off",
+                                  "opacity": 0.45,
                                   "width": 40,
                                   "height": 20,
                                   "fill": "$surface-raised",
@@ -106575,11 +106577,9 @@
                                       "width": 14,
                                       "height": 14
                                     }
-                                  ],
-                                  "opacity": 0.45
+                                  ]
                                 }
-                              ],
-                              "height": 52
+                              ]
                             },
                             {
                               "type": "frame",
@@ -106628,6 +106628,7 @@
                                   "type": "frame",
                                   "id": "Iibv7B",
                                   "name": "button Delete",
+                                  "opacity": 0.45,
                                   "height": 26,
                                   "fill": "$surface",
                                   "stroke": "$status-error-40",
@@ -106651,8 +106652,7 @@
                                       "fontSize": 11.5,
                                       "fontWeight": "normal"
                                     }
-                                  ],
-                                  "opacity": 0.45
+                                  ]
                                 }
                               ]
                             }
@@ -110683,6 +110683,7 @@
                               "id": "G3Wod9",
                               "name": "row Share recordings",
                               "width": "fill_container",
+                              "height": 52,
                               "stroke": "$border",
                               "strokeWidth": {
                                 "bottom": 1
@@ -110730,6 +110731,7 @@
                                   "type": "frame",
                                   "id": "ajEMQd",
                                   "name": "toggle off",
+                                  "opacity": 0.45,
                                   "width": 40,
                                   "height": 20,
                                   "fill": "$surface-raised",
@@ -110749,11 +110751,9 @@
                                       "width": 14,
                                       "height": 14
                                     }
-                                  ],
-                                  "opacity": 0.45
+                                  ]
                                 }
-                              ],
-                              "height": 52
+                              ]
                             },
                             {
                               "type": "frame",
@@ -110802,6 +110802,7 @@
                                   "type": "frame",
                                   "id": "qzzi4R",
                                   "name": "button Delete",
+                                  "opacity": 0.45,
                                   "height": 26,
                                   "fill": "$surface",
                                   "stroke": "$status-error-40",
@@ -110825,8 +110826,7 @@
                                       "fontSize": 11.5,
                                       "fontWeight": "normal"
                                     }
-                                  ],
-                                  "opacity": 0.45
+                                  ]
                                 }
                               ]
                             }
@@ -114905,7 +114905,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
@@ -119129,7 +119129,7 @@
                                       "fill": "$text-secondary",
                                       "textGrowth": "fixed-width",
                                       "width": 660,
-                                      "content": "On. The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
+                                      "content": "The full sessions recorded on this computer go to Tars's traces server (traces.tars.cloud): every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.",
                                       "lineHeight": 1.35,
                                       "fontFamily": "$font-ui",
                                       "fontSize": 11,
