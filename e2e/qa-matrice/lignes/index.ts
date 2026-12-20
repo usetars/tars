@@ -5,11 +5,13 @@
 import type { ModuleLigne } from './contrat';
 import { ligne01 } from './ligne-01';
 import { ligne02 } from './ligne-02';
+import { ligne04 } from './ligne-04';
 import { ligne05 } from './ligne-05';
 
 export const LIGNES: Record<number, ModuleLigne> = {
   1: ligne01,
   2: ligne02,
+  4: ligne04,
   5: ligne05,
 };
 
