@@ -107,6 +107,18 @@ describe('a stalled agent', () => {
     expect(typed(orch)).toMatch(/nothing to its transcript for 40 minutes/);
   });
 
+  it('1. leaves an ordinary agent running, with no error, and keeps its mark while the stall lasts', async () => {
+    terminal('pty-w', 500);
+    const w = putAgent({ id: 'w', name: 'Frozen Worker', status: 'running' });
+
+    await check();
+    await check(NOW + MIN);
+
+    expect(w.stalledSince).toBe(new Date(NOW - 40 * MIN).toISOString());
+    expect(w.status).toBe('running');
+    expect(w.error).toBeUndefined();
+  });
+
   it("2. tells its project's orchestrator when nobody handed it the work, and no other project's", async () => {
     // Another project's orchestrator first in the fleet, so taking the first one found would be seen.
     const other = terminal('pty-other', 401);

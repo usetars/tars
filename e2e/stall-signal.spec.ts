@@ -136,8 +136,8 @@ test('a running agent that writes nothing and runs no tool is marked stalled, an
 
     expect(frozen?.stalledSince, 'the frozen worker was not marked').toBeDefined();
     expect(Math.abs(Date.parse(frozen!.stalledSince!) - fortyMinutesAgo)).toBeLessThan(2_000);
-    expect(frozen?.status, 'a stalled worker must not stay shown as running').toBe('error');
-    expect(frozen?.error ?? '', 'the stalled worker says why').toMatch(/frozen|stalled/i);
+    expect(frozen?.status, 'an ordinary stalled worker keeps the status its CLI gave it').toBe('running');
+    expect(frozen?.error ?? null, 'an ordinary stalled worker is not put in error').toBeNull();
     expect(busy?.stalledSince, 'a worker running a tool was marked stalled').toBeUndefined();
     expect(busy?.status, 'a worker running a tool stays running').toBe('running');
     expect(waiting?.stalledSince, 'a worker in a long MCP wait, its caffeinate renewed, was marked stalled').toBeUndefined();
