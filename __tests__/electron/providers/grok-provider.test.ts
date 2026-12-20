@@ -261,7 +261,9 @@ describe('GrokProvider', () => {
  * before the code:
  *  9. Tars's hooks are not where grok reads them ($GROK_HOME/hooks/*.json, 10-hooks.md:64), or are written into a file
  *     of the user's (config.toml, another hooks file), or name a script that is not there.
- * 10. grok's turns stay unknown to Tars (no native hooks): its tasks are only "delivered".
+ * 10. grok's turns are unknown to Tars: its native hooks are not declared, or
+ *     its final answer is never read from its transcript, so its tasks are
+ *     only "delivered".
  * 11. Tars does not know which session it started: a grok run inside the agent's terminal, which inherits everything,
  *     takes the agent's session (its hooks cannot name their CLI: `ps` reads nothing under grok's sandbox, measured).
  *     Every launch names its session (`-s <uuid>`), a fork its new one, and the route takes only that one.
@@ -272,6 +274,8 @@ describe('GrokProvider', () => {
  *     GROK_CONFIG overlay), the user's own GROK_CONFIG kept.
  * 14. grok's own cross-session memory is on for an agent because the user's config turns it on: an agent keeps Tars's
  *     memory only, as Qwen Code's own is off (row 8). `--no-memory` on every launch.
+ * 15. grok's background workflows, and the hidden Execute / host.run tool on its daemon route, are on by default: an
+ *     agent can execute host commands outside its sandbox. GROK_WORKFLOWS=0 removes them for the agent's run.
  */
 describe('2.1.0: hooks, the session Tars starts, questions, one service per window', () => {
   const SESSION = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
@@ -363,5 +367,10 @@ describe('2.1.0: hooks, the session Tars starts, questions, one service per wind
     process.env.GROK_CONFIG = 'not json';
     env = provider.getPtyEnvVars('g1', '/work/p', []);
     expect(env.GROK_CONFIG).toBeUndefined();
+  });
+
+  it('turns grok\'s background workflows off, removing its hidden Execute tool (15)', async () => {
+    const provider = await getProvider();
+    expect(provider.getPtyEnvVars('g1', '/work/p', []).GROK_WORKFLOWS).toBe('0');
   });
 });
