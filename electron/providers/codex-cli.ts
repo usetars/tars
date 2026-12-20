@@ -298,6 +298,10 @@ const FEATURES_COMMAND = 'features';
 /** The features each codex binary named, by binaryKey; the asks still running. */
 const featuresByBinary = new Map<string, Set<string>>();
 const askingFeatures = new Map<string, Promise<void>>();
+/** `connectors`, the old name of `apps`, which 0.178 still takes and lets win over it (the Audit's I1 on #1006). */
+const OLD_NAME_OFF = ['-c', 'features.connectors=false'];
+const refusesOldName = new Set<string>();
+const saidKept = new Set<string>();
 
 /**
  * Reads which features the codex at `binaryPath` knows, from its own `codex features list`, once per binary and
@@ -309,7 +313,13 @@ export async function readCodexFeatures(binaryPath: string, timeoutMs = 10_000, 
   if (featuresByBinary.has(key) || !(await readCodexFlags(binaryPath, timeoutMs, cliDirs))?.has(FEATURES_COMMAND)) return;
   let ask = askingFeatures.get(key);
   if (!ask) {
-    ask = probeCli(binaryPath, ['features', 'list'], askedIn(cliDirs), timeoutMs, 'codex features list')
+    const list = (args: string[]) => probeCli(binaryPath, [...args, 'features', 'list'], askedIn(cliDirs), timeoutMs, 'codex features list');
+    ask = list(OLD_NAME_OFF).then(async (first) => {
+      if (first.code === 0) return first;
+      const plain = await list([]);
+      if (plain.code === 0) refusesOldName.add(key);
+      return plain;
+    })
       .then(({ code, stdout }) => {
         const named = new Set([...stdout.matchAll(/^([a-z][a-z0-9_]*)\s/gm)].map(m => m[1]));
         if (code === 0 && named.size) featuresByBinary.set(key, named);
@@ -331,7 +341,11 @@ export function codexWithoutConnectors(binaryPath: string, cliDirs: string[] = [
   const key = binaryKey(binaryPath, cliDirs);
   const flags = flagsByBinary.get(key);
   const knows = featuresByBinary.get(key)?.has('apps') ?? (!flags || flags.has(FEATURES_COMMAND));
-  return knows ? ['-c', 'features.apps=false'] : [];
+  if (!knows && !saidKept.has(key)) {
+    saidKept.add(key);
+    console.warn(`[codex] ${binaryPath} no longer names features.apps: its agents on an endpoint start with the user's ChatGPT connectors, if it has any`);
+  }
+  return knows ? ['-c', 'features.apps=false', ...(refusesOldName.has(key) ? [] : OLD_NAME_OFF)] : [];
 }
 
 /**
