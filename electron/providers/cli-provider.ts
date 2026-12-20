@@ -89,9 +89,9 @@ export interface HookConfig {
   configDir: string;
   settingsFile: string;
   /**
-   * The CLI's turns reach Tars by another way than hooks Tars installs: codex's session log, which Tars reads and
-   * reports as the hooks would (services/codex-sessions.ts). A provider with either has an end of turn
-   * (core/end-of-turn.ts).
+   * The CLI's turns reach Tars by another way than hooks Tars installs: codex's session log, pi's session file or
+   * opencode's database, which Tars reads and reports as the hooks would (services/codex-sessions.ts,
+   * pi-sessions.ts, opencode-sessions.ts). A provider with either has an end of turn (core/end-of-turn.ts).
    */
   turnsReported?: boolean;
 }

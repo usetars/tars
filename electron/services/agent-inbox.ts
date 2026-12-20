@@ -58,7 +58,7 @@ export interface InboxEntry {
   /** The agent's session when it was typed in. */
   typedIntoSession?: string;
   /**
-   * The terminal it was typed into: what finds it again for a CLI that registers no session (opencode, amp, grok), and
+   * The terminal it was typed into: what finds it again for a CLI that registers no session (amp, grok), and
    * for the prompt a session started on, typed before its session registered (the Audit's M1 and M2 on #713).
    */
   typedIntoTerminal?: string;
