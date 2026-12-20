@@ -1,6 +1,6 @@
 import { hasClaudeHooks } from '../core/end-of-turn';
 import type { AgentStatus } from '../types';
-import { agents, saveAgents } from '../core/agent-manager';
+import { agents, markAgentsDirty, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, endTerminalTree, fieldInUse } from '../core/pty-manager';
 import { noteTarsEnding } from './traces-runtime';
 import { cliRunningIn } from '../core/agent-pty';
@@ -63,7 +63,7 @@ export type SleepRefusal =
   | 'not-resumable' | 'owed' | 'owes' | 'pending' | 'field' | 'no-process-table' | 'busy' | 'detached';
 
 export interface SleepFacts {
-  agent: Pick<AgentStatus, 'status' | 'waitingReason' | 'statusSince' | 'lastTurnStartedAt' | 'workHandedAt'>;
+  agent: Pick<AgentStatus, 'status' | 'waitingReason' | 'statusSince' | 'restSince' | 'lastTurnStartedAt' | 'workHandedAt'>;
   orchestrator: boolean;
   now: number;
   /** A CLI runs in its terminal (cliRunningIn). */
@@ -102,10 +102,10 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!atRest(f.agent)) return 'not-at-rest';
   if (!f.cliRunning) return 'no-cli';
   if (f.starting) return 'starting';
-  // The status, the last turn and the last work handed over, all 30 minutes
-  // old. A status with no time is not known to be old.
+  // The rest, the last turn and the last work handed over, all 30 minutes
+  // old. A rest with no time is not known to be old.
   if (!opts.anyAge) {
-    const since = Date.parse(f.agent.statusSince ?? '');
+    const since = Date.parse(f.agent.restSince ?? f.agent.statusSince ?? '');
     if (!Number.isFinite(since)) return 'recent';
     const latest = Math.max(since, ...[f.agent.lastTurnStartedAt, f.agent.workHandedAt].map((t) => Date.parse(t ?? '')).filter(Number.isFinite));
     if (f.now - latest < SLEEP_AFTER_MS) return 'recent';
@@ -191,6 +191,7 @@ async function putToSleep(agent: AgentStatus, now: number, why = 'no turn for 30
   const terminal = ptyProcesses.get(ptyId)!;
   const screen = terminalSnapshot(terminal);
   ptyProcesses.delete(ptyId);
+  if (agent.sleepHeld) markAgentsDirty();
   agent.sleepHeld = undefined;
   fallAsleep(agent, screen, now);
   saveAgents();
@@ -228,6 +229,7 @@ export async function checkSleep(
   const watched = [...agents.values()].filter((a) => a.ptyId);
   const outcomes: SleepOutcome[] = [];
   const held = (agent: AgentStatus, why: SleepRefusal) => {
+    if (agent.sleepHeld?.why !== why) markAgentsDirty();
     agent.sleepHeld = { why, at: new Date(now).toISOString() };
     outcomes.push({ agentId: agent.id, slept: false, why });
   };

@@ -182,6 +182,11 @@ export interface AgentStatus {
    *  whenever `status` changes, and when the agent joins the fleet. Not
    *  `lastActivity`, which every repaint of the terminal moves. */
   statusSince?: string;
+  /** When the current rest began (ISO): `idle`, `completed`, or `waiting` on
+   *  the idle prompt. Kept while the agent moves between rest states, cleared
+   *  when it leaves rest. Absent on a record written before it existed: count
+   *  from `statusSince`. */
+  restSince?: string;
   /** Set while `status` is `waiting` on a dialog (a permission or a question),
    *  from the hook that reports it; gone as soon as `status` changes. Not set
    *  for the idle prompt. */

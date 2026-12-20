@@ -2459,6 +2459,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       } } : {}),
       memMb: resources.get(a.id)?.memMb ?? null,
       statusSince: a.statusSince,
+      ...(a.sleepHeld ? { sleepHeld: a.sleepHeld } : {}),
       // What its ended session left running (#523's records): how many processes and containers, 0 when none.
       outlived: (a.leftRunning?.pids.length ?? 0) + (a.leftRunning?.containers.length ?? 0),
     }));

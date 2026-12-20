@@ -67,24 +67,72 @@ function watchStatus(agent: AgentStatus, previous: AgentStatus | undefined): voi
   const descriptor = Object.getOwnPropertyDescriptor(agent, 'status');
   if (descriptor?.get) return;
   let value = agent.status;
+  let reason = agent.waitingReason;
   // An object replaced in the map keeps its time while its status is the same.
   agent.statusSince = previous && previous.status === value && previous.statusSince
     ? previous.statusSince
     : new Date().toISOString();
+  // Rest is idle, completed, or waiting on the idle prompt. Moving between
+  // those states keeps the rest clock; leaving rest clears it. A record with
+  // no restSince yet (an older one, or one just added) counts from its status.
+  if (previous) {
+    const wasRest = isRest(previous.status, previous.waitingReason);
+    if (wasRest && isRest(value, reason)) agent.restSince = previous.restSince ?? previous.statusSince;
+    else if (isRest(value, reason)) agent.restSince = agent.statusSince;
+    else agent.restSince = undefined;
+  }
   Object.defineProperty(agent, 'status', {
     enumerable: true,
     configurable: true,
     get: () => value,
     set: (next: AgentStatus['status']) => {
       if (next === value) return;
+      const wasRest = isRest(value, reason);
+      const oldRestSince = agent.restSince;
+      const oldStatusSince = agent.statusSince;
       value = next;
       agent.statusSince = new Date().toISOString();
       // agents.json says the status the window says, within the autosave's period.
       markAgentsDirty();
       // What it waited on belongs to that wait, whichever line ended it.
       if (next !== 'waiting') agent.waitingOn = undefined;
+      // Waiting's reason is written right after the status, so an unknown
+      // reason is settled by the waitingReason setter.
+      if (next === 'waiting' && reason === undefined) {
+        agent.restSince = wasRest ? (oldRestSince ?? oldStatusSince) : undefined;
+      } else if (isRest(next, reason)) {
+        agent.restSince = wasRest ? (oldRestSince ?? oldStatusSince) : agent.statusSince;
+      } else {
+        agent.restSince = undefined;
+      }
     },
   });
+  const reasonDescriptor = Object.getOwnPropertyDescriptor(agent, 'waitingReason');
+  if (!reasonDescriptor?.get) {
+    Object.defineProperty(agent, 'waitingReason', {
+      enumerable: true,
+      configurable: true,
+      get: () => reason,
+      set: (next: string | undefined) => {
+        if (next === reason) return;
+        reason = next;
+        if (value !== 'waiting') return;
+        if (reason === 'idle') {
+          if (!agent.restSince) {
+            agent.restSince = new Date().toISOString();
+            markAgentsDirty();
+          }
+        } else if (agent.restSince) {
+          agent.restSince = undefined;
+          markAgentsDirty();
+        }
+      },
+    });
+  }
+}
+
+function isRest(status: AgentStatus['status'], waitingReason: string | undefined): boolean {
+  return status === 'idle' || status === 'completed' || (status === 'waiting' && waitingReason === 'idle');
 }
 
 class AgentMap extends Map<string, AgentStatus> {
@@ -565,6 +613,7 @@ function durableText(list: AgentStatus[]): string {
     ...a,
     status: a.status === 'stopped' || a.status === 'asleep' ? a.status : 'idle',
     statusSince: undefined,
+    restSince: undefined,
     lastActivity: undefined,
     statusLine: undefined,
     programStatus: undefined,
