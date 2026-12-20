@@ -19,8 +19,9 @@
  *     folder it may not (a vault under ~/.tars-private).
  *  8. Its settings overlay (`--config`, above the user's and the project's settings, written for this launch only)
  *     lies where an agent can rewrite it (under ~/.tars, in every agent's --add-dir, the Audit's note on #907), keeps
- *     a change made since the last launch, or misses a part: the update check and the setup scenes off for every
- *     agent. (The ask tool, the lead's denies and plan mode at start are later parts.)
+ *     a change made since the last launch, or misses a part: the update check, the setup scenes and the large-paste
+ *     menu off for every agent, the last taking a delegated prompt's Enter. (The ask tool, the lead's denies and
+ *     plan mode at start are later parts.)
  *  9. It writes its MCP servers anywhere but omp's agent folder (`$PI_CODING_AGENT_DIR`, a profile's folder, or
  *     `~/<PI_CONFIG_DIR or .omp>/agent`), or loses the user's own servers there.
  * 10. The agent's terminal lacks its identity, its key from Settings, or omp's setup scene can take the first task's
@@ -219,11 +220,12 @@ describe('OmpProvider', () => {
       return fs.readFileSync(file!, 'utf8');
     }
 
-    it('turns the update check and the setup scenes off for every agent', async () => {
+    it('turns the update check, the setup scenes and the large-paste menu off for every agent', async () => {
       for (const params of [{}, { permissionMode: 'plan' }, { permissionMode: 'bypass' }]) {
         const yml = await overlayOf(params);
         expect(yml).toMatch(/^startup:\n(?:  .*\n)*  checkUpdate: false$/m);
         expect(yml).toMatch(/^startup:\n(?:  .*\n)*  setupWizard: false$/m);
+        expect(yml).toMatch(/^paste:\n  largeMenuThreshold: 0$/m);
       }
     });
 
