@@ -256,6 +256,19 @@ describe('loadAgents', () => {
 
     expect(manager.agents.get('o1')?.role).toBe('orchestrator');
   });
+
+  it('keeps a saved restSince, and leaves an older record without one to count from statusSince', () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, agents: [
+      agent('rested', { restSince: '2026-10-01T00:00:00.000Z' }),
+      agent('legacy'),
+    ] }));
+
+    manager.loadAgents();
+
+    expect(manager.agents.get('rested')?.restSince).toBe('2026-10-01T00:00:00.000Z');
+    expect(manager.agents.get('legacy')?.restSince).toBeUndefined();
+    expect(manager.agents.get('legacy')?.statusSince).toBeTruthy();
+  });
 });
 
 describe('the role on load', () => {

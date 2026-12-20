@@ -746,6 +746,41 @@ describe('agent-routes', () => {
       expect(result.agents.map(a => a.id).sort()).toEqual(['a1', 'a2', 'caller-of-/proj/alpha']);
     });
 
+    it('GET /api/agents serves sleepHeld to its own project, and never for another project with all=true', async () => {
+      const held = { why: 'recent', at: '2026-09-24T09:00:00.000Z' };
+      agents.set('a1', makeAgent({ id: 'a1', projectPath: '/proj/alpha', sleepHeld: held }));
+      agents.set('a2', makeAgent({ id: 'a2', projectPath: '/proj/beta', sleepHeld: held }));
+
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = app.routes.find(r => r.method === 'GET' && r.pattern === '/api/agents')!.handler;
+
+      const own = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { url: new URL('http://localhost/api/agents') }), own, ctx);
+      const ownList = own.mock.calls[0][0].agents as Array<{ id: string; sleepHeld?: unknown }>;
+      expect(ownList.find(a => a.id === 'a1')?.sleepHeld).toEqual(held);
+      expect(ownList.some(a => a.id === 'a2')).toBe(false);
+
+      const all = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { url: new URL('http://localhost/api/agents?all=true') }), all, ctx);
+      const allList = all.mock.calls[0][0].agents as Array<{ id: string; sleepHeld?: unknown }>;
+      expect(allList.find(a => a.id === 'a1')?.sleepHeld).toEqual(held);
+      expect('sleepHeld' in allList.find(a => a.id === 'a2')!).toBe(false);
+    });
+
+    it('GET /api/agents/:id serves sleepHeld for an agent of the caller project', async () => {
+      const held = { why: 'recent', at: '2026-09-24T09:00:00.000Z' };
+      agents.set('a1', makeAgent({ id: 'a1', projectPath: '/proj/alpha', sleepHeld: held }));
+
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'GET', 'agents\\/([^/]+)$');
+
+      const sendJson = vi.fn();
+      await handler(reqFromProject('/proj/alpha', { params: { id: 'a1' }, url: new URL('http://localhost/api/agents/a1') }), sendJson, ctx);
+      expect(sendJson.mock.calls[0][0].agent.sleepHeld).toEqual(held);
+    });
+
     it('rejects dispatch to an agent of another project with 403', async () => {
       agents.set('a1', makeAgent({ id: 'a1', name: 'Tars-Worker', projectPath: '/proj/beta' }));
 
