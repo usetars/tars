@@ -542,9 +542,16 @@ export function headerOf(sender: MessageSender, taskRef?: string, mark?: string)
 export interface MessageTrack {
   written(): void;
   held(): void;
-  dropped(): void;
+  dropped(info?: DropInfo): void;
   withdrawn(): void;
   refused(): void;
+}
+
+/** Why a message was dropped before it could be typed: its terminal ended, its CLI stopped, or the write failed. */
+export type DropCause = 'terminal_exited' | 'cli_gone' | 'write_failed';
+export interface DropInfo {
+  at: number;
+  cause: DropCause;
 }
 type MessageRecorder = (origin: WriteOrigin & { sender: MessageSender }, data: string, ptyProcess: pty.IPty) => MessageTrack | undefined;
 let recordMessage: MessageRecorder | undefined;
@@ -558,9 +565,10 @@ export function setMessageRecorder(recorder: MessageRecorder | undefined): void 
 }
 
 /** A recorder's step, which can never stop the message or its caller's own callback. */
-function step(track: MessageTrack, what: keyof MessageTrack): void {
+function step(track: MessageTrack, what: keyof MessageTrack, info?: DropInfo): void {
   try {
-    track[what]();
+    if (what === 'dropped') track.dropped(info);
+    else track[what]();
   } catch (err) {
     console.error(`[pty] the inbox could not record a message as ${what}:`, err);
   }
@@ -572,7 +580,7 @@ function tracked(origin: WriteOrigin, track: MessageTrack): WriteOrigin {
     ...origin,
     onWritten: () => { step(track, 'written'); origin.onWritten?.(); },
     onHeld: () => { step(track, 'held'); origin.onHeld?.(); },
-    onDropped: () => { step(track, 'dropped'); origin.onDropped?.(); },
+    onDropped: (info) => { step(track, 'dropped', info); origin.onDropped?.(info); },
     onWithdrawn: () => { step(track, 'withdrawn'); origin.onWithdrawn?.(); },
   };
 }
@@ -608,7 +616,7 @@ export interface WriteOrigin {
    * exited, and a terminal that is gone takes nothing. Without this, whoever
    * recorded the wait would go on saying the message was on its way.
    */
-  onDropped?: () => void;
+  onDropped?: (info?: DropInfo) => void;
   /**
    * Called if the message is taken back before it was written: its request
    * was cancelled (withdrawWaiting). Not onDropped: whoever cancelled it tells
@@ -833,14 +841,16 @@ export function terminalExited(ptyProcess: pty.IPty): void {
   state.queue = [];
   state.held = null;
   announce(ptyProcess, state);
-  tellDropped(dropped);
+  tellDropped(dropped, 'terminal_exited');
 }
 
 /** Each caller whose message a dead terminal will never take is told so. */
-function tellDropped(dropped: Waiting[]): void {
+function tellDropped(dropped: Waiting[], cause: DropCause): void {
+  const now = Date.now();
   for (const waiting of dropped) {
     try {
-      waiting.origin?.onDropped?.();
+      // A message held for a person carries when it started waiting: the terminal's end was noticed later.
+      waiting.origin?.onDropped?.({ at: waiting.heldSince ?? now, cause });
     } catch (err) {
       console.error('[pty] a dropped message\'s hook failed:', err);
     }
@@ -1172,7 +1182,7 @@ function pump(ptyProcess: pty.IPty): void {
     state.queue = [];
     console.warn(`[pty] no CLI runs in the terminal any more: ${dropped.length} held message(s) not typed into its shell`);
     announce(ptyProcess, state);
-    tellDropped(dropped);
+    tellDropped(dropped, 'cli_gone');
     return;
   }
 
@@ -1448,7 +1458,7 @@ function write(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
     state.queue = [];
     if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
     announce(ptyProcess, state);
-    tellDropped(dropped);
+    tellDropped(dropped, 'write_failed');
   }
 }
 

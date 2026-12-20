@@ -14,6 +14,7 @@ import { lastInterruptAt, pendingBackgroundWork } from './agent-truth';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { carriedSince, type CarriedNote } from './carry-over';
+import { twoZones } from '../utils/two-zones';
 import { wakeAgent } from '../core/agent-asleep';
 import { inboxAgentOf } from '../core/chat-inbox';
 import { linkSpent, requestTitle, setRequestsEndedHook, type RequestsEndedWhy, type RequestWorker, type TaskRequest } from '../core/task-requests';
@@ -100,6 +101,8 @@ type News = {
   taskRef?: string;
   /** The first line of a task that has no request id (a delegated run over ACP), for the note to name it. */
   title?: string;
+  /** For a request given up when its terminal ended: when it was dropped, epoch ms. */
+  droppedAt?: number;
 };
 
 /**
@@ -416,12 +419,15 @@ export function tellQueuesKept(items: Array<{ ref: string; agentId: string; requ
 }
 
 /** Each request a worker will never run, told to whoever asked (the Audit's R2, R3). */
-function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy): void {
+function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy, at?: number): void {
   const child = agents.get(worker.id);
   if (!child) return;
   for (const request of requests) {
     if (request.requesterAgentId === child.id) continue;
-    handToRequester(request.requesterAgentId, child, { kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, taskRef: request.ref });
+    handToRequester(request.requesterAgentId, child, {
+      kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, taskRef: request.ref,
+      ...(at !== undefined ? { droppedAt: at } : {}),
+    });
   }
 }
 
@@ -979,7 +985,9 @@ function describeNews(news: News, to: string): string {
     if (news.reason === 'not-taken') return 'never ran what you asked of it: its CLI never took the message Tars typed in, no turn began on it, and it is back at its prompt. Nothing was retried; ask again if it is still needed';
     const why = news.reason === 'stopped' ? 'it was stopped before it ran it'
       : news.reason === 'restart' ? 'Tars stopped before it ran it'
-      : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';
+      : news.droppedAt !== undefined
+        ? `it was waiting behind text typed in its field, and its terminal ended at ${twoZones(news.droppedAt)} before it could go in`
+        : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';
     return `never ran what you asked of it: ${why}. Nothing was retried; ask again if it is still needed`;
   }
   if (news.kind === 'kept') return news.detail ?? 'has items waiting in its queue';

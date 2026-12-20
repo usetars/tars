@@ -16,7 +16,7 @@ import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
 import type { CLIProvider } from '../providers/cli-provider';
-import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
+import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type DropInfo, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
 import { recordLaunched } from './agent-inbox-recorder';
 import { cliRunningIn, shellReady, agentPtyEnv } from '../core/agent-pty';
@@ -330,7 +330,7 @@ export type Reply<Outcome, Detail = undefined> = (outcome: Outcome, detail?: Det
  */
 export async function startWithTask(
   fleet: BotFleet, agent: AgentStatus, task: string, from: BotChannel,
-  opts: { resume: boolean; reply: Reply<StartOutcome> },
+  opts: { resume: boolean; reply: Reply<StartOutcome>; onDropped?: (info?: DropInfo) => void },
 ): Promise<void> {
   let launch: object | null = null;
   // A chat's runner starts within the RAM's limit, whoever starts it: refused,
@@ -359,6 +359,7 @@ export async function startWithTask(
     if (cliRunningIn(ptyProcess)) {
       const outcome = writeProgrammaticInput(ptyProcess, task, true, {
         agentId: agent.id, from, sender: { kind: 'channel', channel: from },
+        onDropped: opts.onDropped,
       });
       if (outcome === 'refused') {
         await opts.reply('refused');
@@ -459,6 +460,7 @@ export async function forwardToOrchestrator(
     /** Read only for a launch: Telegram writes a file of its own for it. */
     systemPromptFile: () => string | undefined;
     reply: Reply<ForwardOutcome, ForwardDetail>;
+    onDropped?: (info?: DropInfo) => void;
   },
 ): Promise<void> {
   const prompt = opts.context ? `${opts.context} ${opts.message}` : opts.message;
@@ -486,6 +488,7 @@ export async function forwardToOrchestrator(
       const outcome = writeProgrammaticInput(ptyProcess, prompt, true, {
         agentId: orchestrator.id, from, sender: opts.sender ?? { kind: 'channel', channel: from }, task: opts.message,
         onHeld: () => { heldForPerson = true; },
+        onDropped: opts.onDropped,
       });
       // Refused: the terminal holds all it can, and nothing was typed.
       if (outcome === 'refused') {

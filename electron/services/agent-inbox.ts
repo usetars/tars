@@ -65,6 +65,8 @@ export interface InboxEntry {
   /** The prompt a session started on, handed over with the launch rather than typed (the Audit's M1 on #713). */
   launch?: boolean;
   endedAt?: string;
+  /** Why it ended without being typed (dropped): what the sender is told and reads back. */
+  endedReason?: string;
   reads: Array<{ at: string; session: string }>;
 }
 
@@ -211,8 +213,12 @@ export function createAgentInbox(deps: InboxDeps) {
         if (terminal) e.typedIntoTerminal = terminal;
       });
     },
-    ended(id: string, how: 'dropped' | 'withdrawn' | 'refused'): void {
-      move(id, e => { e.state = how; e.endedAt = iso(); });
+    ended(id: string, how: 'dropped' | 'withdrawn' | 'refused', reason?: string, at?: number): void {
+      move(id, e => {
+        e.state = how;
+        e.endedAt = new Date(at ?? now()).toISOString();
+        if (reason) e.endedReason = reason;
+      });
     },
     /**
      * What the agent reads (its own terminal's token, its current session and terminal): every message typed into that

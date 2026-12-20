@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
-import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
+import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
@@ -917,9 +917,9 @@ function dropped(agent: AgentStatus, ref: string | undefined): void {
 }
 
 /** Given up before it went in: off the queue, and its requester told it never ran (the Audit's R2). */
-function givenUp(agent: AgentStatus, ref: string | undefined): void {
+function givenUp(agent: AgentStatus, ref: string | undefined, at?: number): void {
   if (!ref) return;
-  requestGivenUp(agent, ref);
+  requestGivenUp(agent, ref, at);
   saveAgents();
 }
 
@@ -1626,7 +1626,7 @@ export interface DispatchOpts {
    * (WriteOrigin).
    */
   onWritten?: () => void;
-  onDropped?: () => void;
+  onDropped?: (info?: DropInfo) => void;
   onWithdrawn?: () => void;
   /** `queue` mode: written only once the agent's turn is over (WriteOrigin.untilRest). */
   untilRest?: boolean;
@@ -1777,7 +1777,7 @@ async function performDispatchLocked(
       // Both: the agent reads working once the message is in (#314), and the
       // caller hears it went in or was given up (#292).
       onWritten: () => { handedOver(!opts.noteOnly && delivered(agent, taskRef)); opts.onWritten?.(); },
-      onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); opts.onDropped?.(); },
+      onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info?.at); opts.onDropped?.(info); },
       // Cancelled before it went in (task-routes.ts): whoever cancelled it tells the asker.
       onWithdrawn: () => { cancelRetell?.(); opts.onWithdrawn?.(); },
       taskRef: taskRef ?? opts.taskId,
@@ -1936,7 +1936,7 @@ function awaitTurnAndDispatch(agent: AgentStatus, opts: DispatchOpts, ctx: Route
       await performDispatch(agent, {
         ...opts, onAccepted: () => taskRef, turnTaken: true,
         onWritten: () => { settle('typed'); opts.onWritten?.(); },
-        onDropped: () => { settle(null, 'its terminal gave it up'); opts.onDropped?.(); },
+        onDropped: (info) => { settle(null, 'its terminal gave it up'); opts.onDropped?.(info); },
         // Taken back by its asker while held there: the turn it kept is given
         // back, or every later task waited behind one that no longer exists
         // (the Audit's M-B on 8f4f1fd7).
@@ -3372,7 +3372,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           from: senderName(agent, req),
           sender,
           onWritten: () => handedOver(!noteBy && delivered(agent, taskRef)),
-          onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); },
+          onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info?.at); },
           onWithdrawn: () => cancelRetell?.(),
           taskRef,
           mark: markFor(agent, req),

@@ -283,7 +283,7 @@ export function requestStartsSession(worker: RequestWorker, ref: string): void {
 /** Why a worker's requests ended without being done: told to each requester. */
 export type RequestsEndedWhy = 'stopped' | 'deleted' | 'restart' | 'given-up' | 'cut';
 
-type RequestsEndedHook = (worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy) => void;
+type RequestsEndedHook = (worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy, at?: number) => void;
 let requestsEnded: RequestsEndedHook | undefined;
 
 /** Set by agent-watch, which tells the requesters: this module stays free of the fleet. */
@@ -316,9 +316,9 @@ export function endWorkerRequests(worker: RequestWorker, why: RequestsEndedWhy, 
 }
 
 /** A held message given up before it went in (its terminal ended): off the queue, its requester told (the Audit's R2). */
-export function requestGivenUp(worker: RequestWorker, ref: string): void {
+export function requestGivenUp(worker: RequestWorker, ref: string, at?: number): void {
   const request = worker.taskQueue?.find(r => r.ref === ref);
   if (!request) return;
   requestDropped(worker, ref);
-  requestsEnded?.(worker, [request], 'given-up');
+  requestsEnded?.(worker, [request], 'given-up', at);
 }
