@@ -41,9 +41,11 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
     await post('/api/hooks/status', { session_id: id, status: 'idle', source, hook: 'SessionStart', cli_pid: String(pid) });
   }
 
+  /** Kilo 7.9.0's SDK takes the session id in `path` and answers `{ data }`; a flat `{ sessionID }` answers
+   *  `{ error }` without throwing (measured on the VM, 20/12). */
   async function messagesOf(id) {
     try {
-      const r = await client.session.messages({ sessionID: id });
+      const r = await client.session.messages({ path: { id } });
       const list = r?.data ?? r;
       return Array.isArray(list) ? list : [];
     } catch {
