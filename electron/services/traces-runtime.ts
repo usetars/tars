@@ -33,7 +33,7 @@ import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectEnvValues, type ScrubContext } from './trace-scrub';
 import { cachedPersonNames, preparePersonNames } from './trace-person-names';
-import { TraceUploader } from './trace-upload';
+import { TraceUploader, type UploadPayload } from './trace-upload';
 import type { ToolCallPart } from './tool-calls';
 import { ENDED_GRACE_MS, HarnessToolLogs, type FollowedSession } from './harness-tool-logs';
 import { WorkspaceRecorder } from './turn-workspace';
@@ -962,10 +962,8 @@ export function traceUploader(): TraceUploader {
         return { url: allowed ? t.uploadUrl : '', consentAt: uploadConsentAt(), since: t.uploadDeletedAt, deletionOwed: t.uploadDeletionOwed === true, deletionBy: t.uploadDeletionBy };
       },
       // Read, scrubbed and cut in batches on the store's thread: a long session's is seconds of work.
-      build: async (q) => {
-        const projectPath = await traceStore().projectOf(q.traceId);
-        return projectPath === undefined ? null : traceStore().buildUpload({ ...q, ctx: scrubContextFor(projectPath) });
-      },
+      build: (q) => whenAnswered(traceStore().projectOf(q.traceId), (projectPath): UploadPayload | null | Promise<UploadPayload | null> =>
+        (projectPath === undefined ? null : traceStore().buildUpload({ ...q, ctx: scrubContextFor(projectPath) }))),
       setDeletion: keepDeletion,
       // The trace gate as it is now, not only when the session was recorded: recording turned off, or an approval
       // taken back, since holds it back too. And each of its requests by the same rule, the model it asked for and

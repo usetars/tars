@@ -103,7 +103,7 @@ export interface UploadPayload { blobs: Map<string, Buffer>; batches: Array<{ id
 export interface UploaderDeps {
   store: TraceDb;
   /** Builds what a session's upload sends on the store's own thread; without it, here. */
-  build?(q: Omit<UploadBuild, 'ctx'>): Promise<UploadPayload | null>;
+  build?(q: Omit<UploadBuild, 'ctx'>): UploadPayload | null | Promise<UploadPayload | null>;
   /** `~/.tars-private/traces-install.json` (0600). */
   installFile: string;
   settings(): { url: string; consentAt?: string; since?: number; deletionOwed?: boolean; deletionBy?: 'you' | 'start' };

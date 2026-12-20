@@ -2263,9 +2263,9 @@ export class TraceStore {
   private deleteTraces(ids: string[], reason: TraceDeletionReason, at: number): number {
     let deleted = 0;
     for (const traceId of ids) {
-      const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?1)
-        UNION SELECT system_hash FROM requests WHERE trace_id = ?1 AND system_hash IS NOT NULL
-        UNION SELECT tools_hash FROM requests WHERE trace_id = ?1 AND tools_hash IS NOT NULL`).all(traceId) as Array<{ h: string }>).map(r => r.h);
+      const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
+        UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
+        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
       const sent = !!this.db.prepare('SELECT 1 FROM uploads WHERE trace_id = ?').get(traceId);
       this.db.prepare('DELETE FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)').run(traceId);
       this.db.prepare('DELETE FROM requests WHERE trace_id = ?').run(traceId);
