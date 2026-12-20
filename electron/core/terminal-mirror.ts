@@ -124,8 +124,8 @@ interface LaunchLog {
   bytes: number;
   /** More was written than is kept: what the CLI drew cannot be known from it. */
   overflowed: boolean;
-  /** The last reading, kept until a chunk comes. */
-  cache?: { count: number; rows: string[] };
+  /** The terminal the log is written into, a chunk at a time (rowsSinceLaunch), and how many chunks it holds. */
+  replay?: { term: Terminal; core: XtermInternals; cols: number; rows: number; written: number };
   /** Lets it go at the launch window's end, written to or not. */
   timer: ReturnType<typeof setTimeout>;
 }
@@ -139,14 +139,22 @@ function startLaunchLog(mirror: Mirror): void {
   dropLaunchLog(mirror);
   const log: LaunchLog = {
     chunks: [], bytes: 0, overflowed: false,
-    timer: setTimeout(() => { if (mirror.launchLog === log) mirror.launchLog = undefined; }, LAUNCH_LOG_MS),
+    timer: setTimeout(() => { if (mirror.launchLog === log) { disposeLaunchReplay(log); mirror.launchLog = undefined; } }, LAUNCH_LOG_MS),
   };
   log.timer.unref?.();
   mirror.launchLog = log;
 }
 
+function disposeLaunchReplay(log: LaunchLog): void {
+  log.replay?.term.dispose();
+  log.replay = undefined;
+}
+
 function dropLaunchLog(mirror: Mirror): void {
-  if (mirror.launchLog) clearTimeout(mirror.launchLog.timer);
+  if (mirror.launchLog) {
+    clearTimeout(mirror.launchLog.timer);
+    disposeLaunchReplay(mirror.launchLog);
+  }
   mirror.launchLog = undefined;
 }
 
@@ -156,6 +164,7 @@ function logLaunchOutput(mirror: Mirror, data: string): void {
   log.chunks.push(data);
   log.bytes += Buffer.byteLength(data, 'utf8');
   if (log.bytes > LAUNCH_LOG_BYTES) {
+    disposeLaunchReplay(log);
     log.overflowed = true;
     log.chunks = [];
   }
@@ -674,22 +683,26 @@ export function rowsSinceLaunch(pty: IPty | undefined, max = LAUNCH_ROWS): strin
   if (!mirror) return undefined;
   const log = mirror.launchLog;
   if (!log || log.overflowed || !xterm) return [];
-  if (log.cache && log.cache.count === log.chunks.length) return log.cache.rows.slice(-max);
-  const term = new xterm.Terminal({ cols: mirror.term.cols, rows: mirror.term.rows, scrollback: 0, convertEol: true, allowProposedApi: true, logLevel: 'error' });
-  try {
-    const core = (term as unknown as { _core: XtermInternals })._core;
-    for (const chunk of log.chunks) core.writeSync(chunk);
-    const buffer = term.buffer.active;
-    const rows: string[] = [];
-    for (let y = buffer.length - 1; y >= 0 && rows.length < LAUNCH_ROWS; y--) {
-      const text = buffer.getLine(y)?.translateToString(true) ?? '';
-      if (text.trim()) rows.unshift(text);
-    }
-    log.cache = { count: log.chunks.length, rows };
-    return rows.slice(-max);
-  } finally {
-    term.dispose();
+  const cols = mirror.term.cols;
+  const rows = mirror.term.rows;
+  // One terminal per launch, written a chunk at a time: sessionStarting reads this every 100 ms while the CLI draws
+  // its bar, and replaying up to 1 MiB on every new chunk grew with the square of what the CLI wrote (the Audit's 3
+  // on #999). A resize starts it again at the new size.
+  if (!log.replay || log.replay.cols !== cols || log.replay.rows !== rows) {
+    disposeLaunchReplay(log);
+    const term = new xterm.Terminal({ cols, rows, scrollback: 0, convertEol: true, allowProposedApi: true, logLevel: 'error' });
+    log.replay = { term, core: (term as unknown as { _core: XtermInternals })._core, cols, rows, written: 0 };
   }
+  const replay = log.replay;
+  for (let i = replay.written; i < log.chunks.length; i++) replay.core.writeSync(log.chunks[i]);
+  replay.written = log.chunks.length;
+  const buffer = replay.term.buffer.active;
+  const out: string[] = [];
+  for (let y = buffer.length - 1; y >= 0 && out.length < LAUNCH_ROWS; y--) {
+    const text = buffer.getLine(y)?.translateToString(true) ?? '';
+    if (text.trim()) out.unshift(text);
+  }
+  return out.slice(-max);
 }
 
 /**
