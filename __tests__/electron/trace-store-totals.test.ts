@@ -180,8 +180,10 @@ describe("the trace store's size, kept as it is written", () => {
     while (!store.scanTotals(2)) {
       pieces++;
       // On both sides of where the count has got: the oldest rows go, the newest go (their places taken again), others come.
-      if (pieces === 2) store.remove({ traceIds: ['t1'] });
-      if (pieces === 4) store.remove({ traceIds: ['t4'] });
+      // As a sweep deletes them: the window's own deletion finishes the count first.
+      const gone = (id: string) => (store as unknown as { deleteTraces(ids: string[], reason: string, at: number): number }).deleteTraces([id], 'retention', clock);
+      if (pieces === 2) expect(gone('t1')).toBe(1);
+      if (pieces === 4) expect(gone('t4')).toBe(1);
       if (pieces === 5 || pieces === 8) session(`n${pieces}`);
       expect(pieces, 'the count never ends').toBeLessThan(5000);
     }
