@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { cliPathDirs } from '../../../electron/utils/cli-path-dirs';
 import { CLI_PATH_KEYS } from '../../../electron/types';
+import { pinPlatform } from '../providers/win-fake-disk';
 
 /**
  * The four hand-written key lists, and what they had stopped agreeing on.
@@ -141,5 +142,18 @@ describe('the directories the user added by hand', () => {
     });
 
     expect(dirs).toEqual(['/good', '/also-good']);
+  });
+});
+
+describe('Windows executable paths', () => {
+  it('takes the folder with the Windows rules, not the host POSIX path module', () => {
+    const unpin = pinPlatform('win32');
+    try {
+      expect(cliPathDirs({ claude: 'C:\\tools\\claude.exe' })).toEqual(['C:\\tools']);
+      expect(cliPathDirs({ claude: 'D:\\a b (x)\\gh.cmd', additionalPaths: ['E:\\extra'] }))
+        .toEqual(['D:\\a b (x)', 'E:\\extra']);
+    } finally {
+      unpin();
+    }
   });
 });
