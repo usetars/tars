@@ -1059,7 +1059,7 @@ export function configureTraces(d: TracesDeps): void {
 let queueEvents: (() => void) | null = null;
 let prTimer: NodeJS.Timeout | null = null;
 
-/** How often Qwen Code's and opencode's logs are read for the tool calls of their traced sessions. */
+/** How often Qwen Code's and opencode's logs are read for the tool calls of their traced sessions. Kilo is not read here: its own plugin reports its turns. */
 const HARNESS_LOGS_EVERY_MS = 2000;
 let harnessLogsTimer: NodeJS.Timeout | null = null;
 /** The harnesses whose logs no watcher of their own follows: read here (codex's and pi's watchers already do). */
@@ -1277,7 +1277,7 @@ export function endpointWaitOf(agentId: string): Extract<HoldEvent, { since: num
   return waits.get(agentId);
 }
 
-/** Whether this agent runs its harness on an endpoint: one of the four, with an endpoint chosen. */
+/** Whether this agent runs its harness on an endpoint: one of the five, with an endpoint chosen. */
 function onEndpoint(agent: AgentStatus | undefined): agent is AgentStatus & { endpointId: string } {
   return !!agent?.endpointId && ENDPOINT_HARNESSES.includes(agent.provider as typeof ENDPOINT_HARNESSES[number]);
 }

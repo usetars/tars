@@ -39,6 +39,7 @@ export const HARNESS_SUPPORT: Array<{ harness: string; toolCalls: ToolCallSuppor
   { harness: 'qwen-code', toolCalls: 'works', api: 'chat', measuredOn: '0.25.2' },
   { harness: 'pi', toolCalls: 'works', api: 'chat', measuredOn: '1.5.2' },
   { harness: 'opencode', toolCalls: 'works', api: 'chat', measuredOn: '1.19.6' },
+  { harness: 'kilo', toolCalls: 'unmeasured', api: 'chat', measuredOn: '7.9.0', note: 'A fork of opencode: the same provider, in KILO_CONFIG_CONTENT.' },
 ];
 
 export const harnessSupportMap = (): Record<string, ToolCallSupport> =>

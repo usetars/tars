@@ -1484,7 +1484,7 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 
 **Add an endpoint.**
 1. In Settings: a name, a base URL up to the routes (`https://host.example.com/v1`) and the key, then Refresh models.
-2. Then, in an agent's panel: claude, codex, pi, qwen-code or opencode, the endpoint and one of its models. Claude
+2. Then, in an agent's panel: claude, codex, pi, qwen-code, opencode or kilo, the endpoint and one of its models. Claude
    Code needs an endpoint that speaks Anthropic Messages (`/v1/messages`), such as Ollama 0.14 or later.
 
 The agent's next terminal runs on it. A change of endpoint, model or traces ends the current terminal, so that the new
@@ -1998,7 +1998,7 @@ kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone i
   - 403 without an agent's own token, and for x to an agent without the orchestrator's powers;
   - 404 for a server that is not shared;
   - 503 while it is not running.
-- **The other CLIs** (codex, gemini, Qwen Code, opencode, pi, amp, grok) keep their per-agent copies, registered as
+- **The other CLIs** (codex, gemini, Qwen Code, opencode, kilo, pi, amp, grok) keep their per-agent copies, registered as
   before. So does claude for a shared server that did not start, or that gave up later (five ends in a minute): its
   HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
   (`writeClaudeCopy`): in `~/.claude/mcp.json`, and in `mcp-worker.json` only for a server workers may have. Never

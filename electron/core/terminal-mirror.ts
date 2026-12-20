@@ -370,6 +370,21 @@ export function screenText(pty: IPty | undefined): string | undefined {
 }
 
 /**
+ * Whether Kilo's TUI has taken the terminal: its input box and its footer are on the screen. Kilo 7.9.0 draws over
+ * the shell for about four seconds (measured 2026-12-20: bracket-paste at 1.5 s, "Ask anything" and the footer at
+ * 4.0 s), and a task typed before that is run by the shell, not by Kilo (kilo-real-1).
+ *
+ * Undefined when the terminal has no mirror, or its mirror belongs to another CLI: the caller then keeps its old rule
+ * rather than holding every message for the whole boot window, or reading another CLI's screen for Kilo's markers.
+ */
+export function kiloTuiReady(pty: IPty | undefined): boolean | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'kilo')) return undefined;
+  const screen = screenText(pty) ?? '';
+  return /\bask\s+anything\b/i.test(screen) && /\btab\s+agents\b/i.test(screen);
+}
+
+/**
  * The footer of the Antigravity CLI's pickers (agy 1.5.27, measured): `↑/↓ Navigate · enter Select` under its sign-in
  * picker, where an Enter picks Google OAuth, `enter Confirm` under its first-run colour scheme, and `enter Toggle` under
  * its Terms of Service, where an Enter ticks or unticks the box that lets Google use the user's data. Each is the

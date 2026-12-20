@@ -80,7 +80,7 @@ for (const newInterface of [false, true]) {
       await expect.soft(agents, 'the CLIs, in one group').toBeVisible({ timeout: 20_000 });
       const listed = (await agents.count()) ? await agents.innerText() : '';
       keep({ listed, before: await keys() });
-      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
+      for (const name of ['Claude Code', 'Codex', 'Qwen Code', 'Antigravity CLI', 'Grok CLI', 'OpenCode', 'Kilo', 'Pi', 'Amp']) expect.soft(listed, `${name} is listed`).toContain(name);
       expect.soft(listed, 'Gemini CLI is not listed').not.toContain('Gemini');
       expect.soft(listed, 'never qwen-code').not.toContain('qwen-code');
       await stepShot(page, '01-providers-list');

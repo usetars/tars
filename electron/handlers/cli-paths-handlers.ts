@@ -22,7 +22,7 @@ export interface CLIPathsHandlerDependencies {
   saveAppSettings: (settings: AppSettings) => void;
 }
 
-type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
+type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; kilo: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
 
 /**
  * Detect CLI paths from the system.
@@ -33,11 +33,11 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
   // extension: its own lookup, in Node, below. darwin/linux: as it always was.
   if (process.platform === 'win32') return detectWindowsCLIPaths(savedPaths, process.env);
   const homeDir = os.homedir();
-  const paths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const paths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
 
   // If a user manually set a path in settings, use it if the binary exists
   if (savedPaths) {
-    const cliKeys = ['amp', 'antigravity', 'claude', 'codex', 'gemini', 'grok', 'qwencode', 'opencode', 'pi', 'gws', 'gcloud', 'gh', 'node', 'minimax'] as const;
+    const cliKeys = ['amp', 'antigravity', 'claude', 'codex', 'gemini', 'grok', 'qwencode', 'opencode', 'kilo', 'pi', 'gws', 'gcloud', 'gh', 'node', 'minimax'] as const;
     for (const key of cliKeys) {
       const savedPath = savedPaths[key];
       if (savedPath && fs.existsSync(savedPath)) {
@@ -66,6 +66,7 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
     '/usr/local/bin',
     path.join(homeDir, '.local/bin'),
     path.join(homeDir, '.grok/bin'),       // Grok CLI default install dir
+    path.join(homeDir, '.kilo/bin'),       // Kilo CLI default install dir
     path.join(homeDir, 'Library/pnpm'),   // pnpm global bin (macOS)
     path.join(homeDir, '.yarn/bin'),       // yarn global bin
   ];
@@ -199,6 +200,29 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
       });
       if (stdout.trim()) {
         paths.opencode = stdout.trim();
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Check for kilo
+  if (!paths.kilo) for (const dir of commonPaths) {
+    const kiloPath = path.join(dir, 'kilo');
+    if (fs.existsSync(kiloPath)) {
+      paths.kilo = kiloPath;
+      break;
+    }
+  }
+
+  // Try which command for kilo
+  if (!paths.kilo) {
+    try {
+      const { stdout } = await execAsync('which kilo', {
+        env: { ...process.env, PATH: `${commonPaths.join(':')}:${process.env.PATH}` },
+      });
+      if (stdout.trim()) {
+        paths.kilo = stdout.trim();
       }
     } catch {
       // Ignore
@@ -421,7 +445,7 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
 
 /** The file each key names on disk (Qwen Code installs as `qwen`, the Antigravity CLI as `agy`), in the order the detection above reaches them. */
 const WINDOWS_CLI_NAMES: Array<[keyof DetectedPaths, string]> = [
-  ['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['opencode', 'opencode'],
+  ['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['opencode', 'opencode'], ['kilo', 'kilo'],
   ['amp', 'amp'], ['pi', 'pi'], ['gws', 'gws'], ['gcloud', 'gcloud'], ['gh', 'gh'], ['node', 'node'],
   ['qwencode', 'qwen'], ['minimax', 'minimax'], ['antigravity', 'agy'],
 ];
@@ -437,7 +461,7 @@ const WINDOWS_CLI_NAMES: Array<[keyof DetectedPaths, string]> = [
  * What was found and could not be used is logged.
  */
 export function detectWindowsCLIPaths(savedPaths: Partial<CLIPaths> | undefined, env: Env, fs: FsProbe = realFs): DetectedPaths {
-  const paths: DetectedPaths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const paths: DetectedPaths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
   const lookupFor = (key: keyof DetectedPaths): CliLookup => (key === 'gcloud' ? 'present' : 'startable');
   const installDirs = windowsCliDirs(env);
 
@@ -583,7 +607,7 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
   // Get CLI paths from app settings
   ipcMain.handle('cliPaths:get', async () => {
     const settings = getAppSettings();
-    return settings.cliPaths || { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [] };
+    return settings.cliPaths || { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [] };
   });
 
   // Save CLI paths
@@ -625,6 +649,7 @@ export function getCLIPathsConfig(): CLIPaths & { fullPath: string } {
     grok: '',
     qwencode: '',
     opencode: '',
+    kilo: '',
     pi: '',
     gws: '',
     gcloud: '',

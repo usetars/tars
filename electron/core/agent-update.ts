@@ -159,7 +159,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     if (skillsWrong) return { success: false, error: `Not saved: ${skillsWrong}.` };
   }
   // An endpoint, its harness and its model, checked together whenever one of them moves for an agent on one
-  // (services/inference-endpoints.ts): approved, one of the four harnesses, a model it lists.
+  // (services/inference-endpoints.ts): approved, one of the five harnesses, a model it lists.
   const endpointAfter = params.endpointId === undefined ? agent.endpointId : params.endpointId ?? undefined;
   if (params.endpointId !== undefined || (endpointAfter && (params.provider !== undefined || params.model !== undefined))) {
     const wrong = validateEndpointChoice(opts.settings ?? (readAppSettingsFromDisk() as AppSettings), {
