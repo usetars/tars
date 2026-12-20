@@ -120,8 +120,8 @@ function usableSessionId(sessionId?: string): string | undefined {
 
 /**
  * The shape of every id a CLI Tars hooks into gives its session: a UUID, as
- * Claude Code and Gemini CLI both mint them, sent by the hooks exactly as the
- * CLI wrote it.
+ * Claude Code and Gemini CLI both mint them, or a `ses_` id as Kilo's plugin
+ * sends it, exactly as the CLI wrote it.
  *
  * Anything else is refused, not trimmed or cleaned. The registered id becomes
  * a file name (`transcriptPath` joins it into ~/.claude/projects/<project>/)
@@ -130,7 +130,7 @@ function usableSessionId(sessionId?: string): string | undefined {
  * directory. An id on disk from before the check reads as no owner at all, so
  * the next real session adopts the agent.
  */
-const SESSION_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID_SHAPE = /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|ses_[0-9A-Za-z]{26})$/;
 
 /** The id of a session that was killed. Checked on its own before
  *  registration, where the full staleness test cannot run: a SessionStart
@@ -346,7 +346,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // saying so names the actual cause: every hook Tars ships sends a real id,
     // so one that cannot is telling us jq is missing on that machine.
     if (!usableSessionId(session_id)) {
-      sendJson({ error: 'session_id is required and must be the UUID the CLI gave its session' }, 400);
+      sendJson({ error: 'session_id is required and must be the UUID or ses_ id the CLI gave its session' }, 400);
       return;
     }
 

@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues } from './fixture.mjs';
+import { launchSandboxed, recordValues, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -119,7 +119,7 @@ process.exit(1);
     const page: Page = await app.firstWindow();
     const evaluate = <T>(fn: string, arg: Row = {}) => app!.evaluate(({}, { fn, arg, dist }) => {
       const req = process.mainModule!.require;
-      return new Function('req', 'dist', 'arg', fn)(req, dist, arg);
+      return new Function('req', 'dist', 'arg', `return (async () => { ${fn} })();`)(req, dist, arg);
     }, { fn, arg, dist }) as Promise<T>;
 
     // Lead, with its own token, on the routes its tools call (mcp-shared/src/tars-api.ts sends these headers).
@@ -160,7 +160,7 @@ process.exit(1);
 
     // 4. Q stopped: its session ends.
     await page.evaluate((id) => (window as unknown as { electronAPI: { agent: { stop: (id: string) => Promise<unknown> } } }).electronAPI.agent.stop(id), Q);
-    const traceIdOf = `const s = req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q }).sessions; return s.length ? s[s.length - 1].traceId : null;`;
+    const traceIdOf = `const s = (await req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q })).sessions; return s.length ? s[s.length - 1].traceId : null;`;
     await expect.poll(() => evaluate<string | null>(traceIdOf, { q: Q }), { timeout: 30_000 }).toBeTruthy();
     const traceId = (await evaluate<string>(traceIdOf, { q: Q }))!;
     const sessionOf = `return req(dist + '/services/traces-runtime.js').traceStore().session(arg.id);`;
@@ -186,7 +186,7 @@ process.exit(1);
     const start = session.start ?? {};
     const outcome = session.outcome ?? {};
     const task = (outcome.task ?? {}) as Row;
-    const exported = await evaluate<string[]>(`return [...req(dist + '/services/trace-export.js').traceExportLines(req(dist + '/services/traces-runtime.js').traceStore(), {})];`);
+    const exported = await exportedLines(app!, dist);
     fs.writeFileSync(test.info().outputPath('trace-export.jsonl'), `${exported.join('\n')}\n`);
     const preview = await evaluate<{ document: { batches: Array<{ body: { sessions: Row[]; requests: Row[] } }> } } | null>(`return req(dist + '/services/traces-runtime.js').previewUpload(arg.id);`, { id: traceId });
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), JSON.stringify(preview, null, 2));

@@ -6,6 +6,7 @@ import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-fi
 import { canonicalJson } from './trace-wire';
 import { sessionDocument } from './trace-export';
 import { gateAsSent, partsOf, type TraceStore } from './trace-store';
+import { whenAnswered, type TraceDb } from './trace-db';
 import { maskCountsOf, maskSessionFrom, maskSessionRows, scrubValue, SCRUB_VERSION, type ScrubContext } from './trace-scrub';
 import { MAX_VERSION_CHARS } from './harness-version';
 import { MAX_SESSION_ID_CHARS } from './endpoint-proxy';
@@ -90,8 +91,19 @@ function startWithin(start: unknown): unknown {
  *   harness's installation id is never stored (trace-wire.ts withoutInstallIds).
  */
 
+/** What a session's upload is built from besides the store: in one message to the store's thread (trace-db-local.ts). */
+export interface UploadBuild { secret: string; traceId: string; seq: number; ctx: ScrubContext; maxBatchBytes?: number }
+export interface UploadPreview {
+  consent: { training: boolean };
+  document: { batches: Array<{ batchId: string; body: unknown }>; blobs: Record<string, unknown> };
+  counts: Record<string, number>; scrubVersion: string;
+}
+export interface UploadPayload { blobs: Map<string, Buffer>; batches: Array<{ id: string; body: Buffer }>; counts: Record<string, number> }
+
 export interface UploaderDeps {
-  store: TraceStore;
+  store: TraceDb;
+  /** Builds what a session's upload sends on the store's own thread; without it, here. */
+  build?(q: Omit<UploadBuild, 'ctx'>): UploadPayload | null | Promise<UploadPayload | null>;
   /** `~/.tars-private/traces-install.json` (0600). */
   installFile: string;
   settings(): { url: string; consentAt?: string; since?: number; deletionOwed?: boolean; deletionBy?: 'you' | 'start' };
@@ -296,26 +308,37 @@ export const OUTCOME_MAX_BYTES = 16 * 1024;
 export const PARAMS_MAX_BYTES = 16 * 1024;
 
 /**
- * The keys of a request body that never go in its params: its history, system prompt, instructions and tools, which go
- * apart (its messages, its toolsHash), and the identifiers of a device, an account, a person or a conversation, which
- * the masking does not know: Claude Code's `metadata` (its `user_id` holds the device's id and the Claude account's),
- * codex's `client_metadata` (its session and turn) and `prompt_cache_key` (its conversation id, the name of its session
- * file on this computer), a client's `user` and `safety_identifier` (the person it acts for), and the ids of a
- * conversation or a response the endpoint keeps (`conversation`, `previous_response_id`; the Audit's M1 on #946).
+ * The request settings that may go in a request's params (BAC-916): an allowlist, so a field a coding agent adds in a
+ * later version stays home by default, and so does anything nested in a key not on the list (`extra_body.metadata`).
+ * The Audit's list on #946, plus `stop_sequences` (Anthropic) and `max_completion_tokens` and `stream_options` (Chat
+ * Completions), which the traced CLIs send and a replay reads. Everything else stays home: the history, system prompt,
+ * instructions and tools, which go apart (the request's messages, its toolsHash), and the identifiers of a device, an
+ * account, a person or a conversation, which the masking does not know: Claude Code's `metadata` (its `user_id` holds
+ * the device's id and the Claude account's), codex's `client_metadata` (its session and turn) and `prompt_cache_key`
+ * (its conversation id, the name of its session file on this computer), a client's `user` and `safety_identifier` (the
+ * person it acts for), and the ids of a conversation or a response the endpoint keeps (`conversation`,
+ * `previous_response_id`; the Audit's M1 on #946).
+ *
+ * The four settings whose value is an object (`reasoning`, `thinking`, `text`, `response_format`) are kept whole and
+ * then masked, rather than cut to a list of known sub-keys (BAC-916's choice): their schemas grow with the provider
+ * (OpenAI's `text.verbosity`, Anthropic's `thinking.display`), a sub-key list would drop a replay's setting without a
+ * word, and the masking already covers every string in them. A field nested in a key that is not on this list goes
+ * with its parent.
  */
-const PARAMS_LEFT_OUT = new Set([
-  'input', 'instructions', 'messages', 'system', 'tools',
-  'metadata', 'client_metadata', 'user', 'safety_identifier', 'prompt_cache_key', 'previous_response_id', 'conversation',
+const PARAMS_KEPT = new Set([
+  'model', 'max_tokens', 'max_output_tokens', 'temperature', 'top_p', 'top_k', 'stop', 'stream', 'tool_choice',
+  'parallel_tool_calls', 'reasoning', 'thinking', 'text', 'include', 'store', 'service_tier', 'response_format', 'seed',
+  'stop_sequences', 'max_completion_tokens', 'stream_options',
 ]);
 
 /**
- * A request's params as they go up: its body's other keys, scrubbed, or none when their scrubbed JSON is over
- * PARAMS_MAX_BYTES (left out whole, never cut: a cut object says something else). Measured as outcomeWithin measures,
- * with `trial`, so a params left out takes no number and no count of the session's.
+ * A request's params as they go up: only the settings on PARAMS_KEPT, scrubbed, or none when their scrubbed JSON is
+ * over PARAMS_MAX_BYTES (left out whole, never cut: a cut object says something else). Measured as outcomeWithin
+ * measures, with `trial`, so a params left out takes no number and no count of the session's.
  */
 function paramsWithin(params: Record<string, unknown>, trial: (v: unknown) => unknown, scrub: (v: unknown) => unknown): Record<string, unknown> | undefined {
   const kept: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(params)) if (!PARAMS_LEFT_OUT.has(k)) kept[k] = v;
+  for (const [k, v] of Object.entries(params)) if (PARAMS_KEPT.has(k)) kept[k] = v;
   if (Buffer.byteLength(JSON.stringify(trial(kept))) > PARAMS_MAX_BYTES) return undefined;
   return scrub(kept) as Record<string, unknown>;
 }
@@ -395,6 +418,14 @@ function notThereYet(err: unknown): string | null {
     return String(code ?? 'no connection').slice(0, 120);
   }
   return null;
+}
+
+/** The sessions refused as they are now, by this version of Tars (BAC-876), newest first. */
+function refusedViews(refused: ReturnType<TraceStore['refusedSessions']>): RefusedSession[] {
+  return refused.map(r => ({
+    sessionId: r.traceId, harness: r.harness, ...(r.agentName ? { agentName: r.agentName } : {}), startedAt: r.startedAt,
+    status: r.status, code: r.code, ...(r.details ? { details: r.details } : {}), at: r.at,
+  }));
 }
 
 export class TraceUploader {
@@ -488,7 +519,7 @@ export class TraceUploader {
     if (!this.owed()) return { ok: false, error: 'No deletion is waiting for confirmation: there is nothing to give up.' };
     const kept = this.dropInstall();
     if (kept) return { ok: false, error: `Tars could not forget this install (${kept}): the deletion is still waiting.` };
-    this.forgetSent('the deletion was given up');
+    void this.forgetSent('the deletion was given up');
     this.deps.setDeletion({ owed: false, since: this.deps.settings().since });
     this.deletionTry = undefined;
     return { ok: true };
@@ -532,23 +563,31 @@ export class TraceUploader {
     this.clearedUnsaid = false;
   }
 
-  /** Whether a pass would send this session now: opted in now, and started after the latest deletion's moment. */
-  private sendable(q: { traceId: string; projectPath: string; agentId: string; startedAt: number; harness: string; model: string; endpointId: string }, since: number | undefined): boolean {
-    // With the models each of its requests asked for and was served by: a session recorded before each request was
-    // checked may hold one the gate refuses (BAC-877).
-    return (since === undefined || q.startedAt > since) && this.deps.eligible({ ...q, requests: this.deps.store.requestModels(q.traceId) });
+  /**
+   * Whether a pass would send this session now: opted in now, and started after the latest deletion's moment. With the
+   * models each of its requests asked for and was served by: a session recorded before each request was checked may hold
+   * one the gate refuses (BAC-877).
+   */
+  private sendable(q: { projectPath: string; agentId: string; startedAt: number; harness: string; model: string; endpointId: string; requests: Array<{ asked?: string; served?: string }> }, since: number | undefined): boolean {
+    return (since === undefined || q.startedAt > since) && this.deps.eligible(q);
   }
 
-  state(): UploadStateView {
-    const owed = this.owed();
-    const s = this.deps.settings();
-    const counts = this.deps.store.uploadCounts(s.since);
+  /** The share state, once the store's thread has answered (a promise, but for a store that answers in place). */
+  state(): UploadStateView | Promise<UploadStateView> {
     // What the pass would send, by the pass's own rule. The deletion's moment is in the query, so what it holds back
     // is not read; the trace gate is not (it reads the settings and the fleet), so the rest of the queue is read in
     // full on each call: one row per session with a change not sent (the Audit's I-4 at c447c1ceb).
-    const refused = this.refused(50);
-    const passedOver = new Set(this.refused().map(r => r.sessionId));
-    const pending = this.deps.store.uploadQueue(Number.MAX_SAFE_INTEGER, { since: s.since }).filter(q => this.sendable(q, s.since) && !passedOver.has(q.traceId)).length;
+    return whenAnswered(this.deps.store.uploadView(this.deps.client.version, this.deps.settings().since), v => this.stateOf(v));
+  }
+
+  private stateOf(view: ReturnType<TraceStore['uploadView']>): UploadStateView {
+    const owed = this.owed();
+    const s = this.deps.settings();
+    const counts = view.counts;
+    const everyRefused = refusedViews(view.refused);
+    const refused = everyRefused.slice(0, 50);
+    const passedOver = new Set(everyRefused.map(r => r.sessionId));
+    const pending = view.queue.filter(q => this.sendable(q, s.since) && !passedOver.has(q.traceId)).length;
     const install = this.readInstall();
     return {
       configured: !!s.url, consentAt: s.consentAt, registered: !!install && install.url === s.url,
@@ -561,14 +600,6 @@ export class TraceUploader {
       refused,
       ...(owed ? { deletion: this.deletionTry ?? { state: 'running' } } : {}),
     };
-  }
-
-  /** The sessions refused as they are now, by this version of Tars (BAC-876): every one, or the newest `limit`. */
-  private refused(limit = Number.MAX_SAFE_INTEGER): RefusedSession[] {
-    return this.deps.store.refusedSessions(this.deps.client.version, limit).map(r => ({
-      sessionId: r.traceId, harness: r.harness, ...(r.agentName ? { agentName: r.agentName } : {}), startedAt: r.startedAt,
-      status: r.status, code: r.code, ...(r.details ? { details: r.details } : {}), at: r.at,
-    }));
   }
 
   /**
@@ -623,7 +654,7 @@ export class TraceUploader {
     const install: Install = { url, installId: r.installId as string, token: r.token as string, secret: this.secret(), registeredAt: this.now() };
     fs.mkdirSync(path.dirname(this.deps.installFile), { recursive: true, mode: 0o700 });
     writeSecretFileSync(this.deps.installFile, `${JSON.stringify(install)}\n`);
-    this.deps.store.resetUploads();
+    await this.deps.store.resetUploads();
     return install;
   }
 
@@ -639,10 +670,10 @@ export class TraceUploader {
     return this.halts === 0 && !now.deletionOwed && now.url === url;
   }
 
-  /** The install a per-session delete goes to: the one registered at the address set, while a delete is owed. */
-  private deletesDue(url: string): boolean {
+  /** Whether a per-session delete may go: to the install registered at the address set, while one is owed (`owes`). */
+  private deletesDue(url: string, owes: boolean): boolean {
     const install = this.readInstall();
-    return !!install && install.url === url && this.deps.store.owedDeletes(1).length > 0;
+    return owes && !!install && install.url === url;
   }
 
   /** Whether the install file is not there at all (ENOENT), as opposed to there and unreadable for a moment. */
@@ -656,9 +687,9 @@ export class TraceUploader {
   }
 
   /** Owed deletes forgotten: their install is gone, so none can ever go. A store that refuses it is said, not thrown. */
-  private forgetOwedDeletes(why: string): void {
+  private async forgetOwedDeletes(why: string): Promise<void> {
     try {
-      this.deps.store.forgetOwedDeletes();
+      await this.deps.store.forgetOwedDeletes();
     } catch (err) {
       console.error(`[traces] ${why}, and its owed deletes stay owed here: ${describeSecretFileError(err)}`);
     }
@@ -690,8 +721,10 @@ export class TraceUploader {
     // No install file left (removed by hand): the deletes owed to it can never go. Only a file truly absent: one read
     // badly for a moment (its JSON caught mid-write, a read refused) still holds its debt (the Audit's Low at
     // 9a1e9e8c4). A 401 forgets them on its own path.
+    let owes = false;
     try {
-      if (this.installFileGone() && this.deps.store.owedDeletes(1).length) this.forgetOwedDeletes('this install is gone');
+      owes = (await this.deps.store.owedDeletes(1)).length > 0;
+      if (owes && this.installFileGone()) { await this.forgetOwedDeletes('this install is gone'); owes = false; }
     } catch (err) {
       console.error(`[traces] the owed deletes could not be read: ${describeSecretFileError(err)}`);
     }
@@ -701,7 +734,7 @@ export class TraceUploader {
     // the back-office gave, at once after a restart, never again by itself once its answer said it would not change.
     if (this.owed()) return this.deletionPass();
     if (!s.url) return { sent: 0, failed: 0, skipped: 'off' };
-    if (!s.consentAt && !this.deletesDue(s.url) && !this.trainingDue(s.url)) return { sent: 0, failed: 0, skipped: 'off' };
+    if (!s.consentAt && !this.deletesDue(s.url, owes) && !this.trainingDue(s.url)) return { sent: 0, failed: 0, skipped: 'off' };
     if (this.nextTryAt !== undefined && this.now() < this.nextTryAt) return { sent: 0, failed: 0, skipped: 'waiting' };
     if (this.running) return { sent: 0, failed: 0, skipped: 'busy' };
     this.running = true;
@@ -741,12 +774,12 @@ export class TraceUploader {
   private async sendDeletes(install: Install, url: string): Promise<void> {
     let done = 0;
     while (done < PASS_DELETES) {
-      const owed = this.deps.store.owedDeletes(Math.min(DELETE_PAGE, PASS_DELETES - done));
+      const owed = await this.deps.store.owedDeletes(Math.min(DELETE_PAGE, PASS_DELETES - done));
       if (!owed.length) return;
       for (const d of owed) {
         if (!this.mayDelete(url)) return;
         await this.call(install, install.url, 'DELETE', `/v1/sessions/${encodeURIComponent(d.traceId)}`);
-        this.deps.store.deleteSent(d.seq);
+        await this.deps.store.deleteSent(d.seq);
         done++;
       }
     }
@@ -772,30 +805,32 @@ export class TraceUploader {
         // is passed over, never the end (the Audit's L2 at c447c1ceb). At most PASS_SESSIONS sent in one pass.
         let afterSeq = 0;
         // The sessions refused as they are now: passed over, so one never holds the others back (BAC-876).
-        const refused = new Set(this.refused().map(r => r.sessionId));
+        const refused = new Set((await this.deps.store.refusedSessions(this.deps.client.version, Number.MAX_SAFE_INTEGER)).map(r => r.traceId));
         for (let page = 0; page < PASS_PAGES && sent < PASS_SESSIONS; page++) {
           const since = this.deps.settings().since;
-          const rows = this.deps.store.uploadQueue(QUEUE_PAGE, { afterSeq, since });
+          const rows = await this.deps.store.uploadQueue(QUEUE_PAGE, { afterSeq, since });
           if (!rows.length) break;
           afterSeq = rows[rows.length - 1].seq;
           for (const q of rows) {
             if (sent >= PASS_SESSIONS) break;
-            if (!this.sendable(q, this.deps.settings().since) || refused.has(q.traceId)) continue;
+            if (refused.has(q.traceId)) continue;
+            const requests = await this.deps.store.requestModels(q.traceId);
+            if (!this.sendable({ ...q, requests }, this.deps.settings().since)) continue;
             if (!this.mayGoOn(url)) return { sent, failed: 0 };
             // The names of its project read first, so the scrubber has them when the session is built; the consent
             // read again after that wait, as before any other (the Audit's L3 at 38ccde8cb).
             await this.deps.prepareScrub?.(q.projectPath);
             if (!this.mayGoOn(url)) return { sent, failed: 0 };
             try {
-              await this.sendSession(install, q.traceId, q.seq);
+              if (!await this.sendSession(install, q.traceId, q.seq)) return { sent, failed: 0 };
             } catch (err) {
               if (!refusedForGood(err) || this.halts > 0) throw err;
               // Refused for good, as it is now: kept with its answer, and the pass goes on with the next one.
-              this.deps.store.markRefused({ traceId: q.traceId, seq: q.seq, clientVersion: this.deps.client.version, status: err.status, code: err.code, details: err.details, at: this.now() });
+              await this.deps.store.markRefused({ traceId: q.traceId, seq: q.seq, clientVersion: this.deps.client.version, status: err.status, code: err.code, details: err.details, at: this.now() });
               refused.add(q.traceId);
               continue;
             }
-            this.deps.store.markUploaded(q.traceId, q.seq, this.now());
+            await this.deps.store.markUploaded(q.traceId, q.seq, this.now());
             sent++;
           }
           if (rows.length < QUEUE_PAGE) break;
@@ -818,7 +853,7 @@ export class TraceUploader {
         this.deps.withdrawConsent();
         this.dropInstall();
         // Its copies went with it: no delete owed to it can go, or needs to (the Audit's I-2 at 98e921347).
-        this.forgetOwedDeletes('the back-office forgot this install');
+        await this.forgetOwedDeletes('the back-office forgot this install');
         this.notice = 'forgotten';
         this.lastError = 'This back-office no longer knows this Tars. Nothing is sent until you share again.';
         this.nextTryAt = undefined;
@@ -863,8 +898,10 @@ export class TraceUploader {
    * body), scrubbed and keyed with the install's secret. The upload sends it, and the preview shows it, so what the
    * user consents on is what leaves (QA's gate on #596).
    */
-  private buildPayload(secret: string, traceId: string, seq: number): { blobs: Map<string, Buffer>; batches: Array<{ id: string; body: Buffer }>; counts: Record<string, number> } | null {
-    const doc = sessionDocument(this.deps.store, traceId);
+  private buildPayload(secret: string, traceId: string, seq: number): UploadPayload | null {
+    // The store itself, which answers in place: this runs on its own thread (build), or in a unit test.
+    const store = this.deps.store as unknown as TraceStore;
+    const doc = sessionDocument(store, traceId);
     if (!doc) return null;
     const t = doc.trace as Record<string, unknown>;
     const projectPath = String(t.project_path ?? '');
@@ -873,7 +910,7 @@ export class TraceUploader {
     // One numbering for the whole session: a value has the same number in its blobs, its rows and every batch, and in
     // every build of the session, kept in the local store (the Audit's M2 at 38ccde8cb): a session that grew, or whose
     // project's names changed, keeps the numbers its values had.
-    const mask = maskSessionFrom(this.deps.store.maskNumbers(traceId));
+    const mask = maskSessionFrom(store.maskNumbers(traceId));
     const key = (v: string) => createHmac('sha256', secret).update(v).digest('hex');
 
     // Every message, system prompt and tool set as its scrubbed blob.
@@ -897,7 +934,7 @@ export class TraceUploader {
     const within = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.length <= max ? v : undefined);
     // Who serves the model, comparable across installs: the class of the address approved when the session was
     // traced, and the host only of a public API on Tars's list (endpoint-class.ts). Neither when no address was kept.
-    const endpointClass = endpointClassOf(this.deps.store.endpointBaseUrlOf(traceId));
+    const endpointClass = endpointClassOf(store.endpointBaseUrlOf(traceId));
 
     const session = {
       sessionId: traceId, agentId: opt(t.agent_id as string), projectKey: key(projectPath),
@@ -948,7 +985,7 @@ export class TraceUploader {
       links.set(l.request_id, list);
     }
     // Each request's params and whether it asked for a stream, for one whose body was read as JSON.
-    const read = this.deps.store.requestParams(traceId);
+    const read = store.requestParams(traceId);
     const trialParams = (v: unknown) => scrubValue(v, ctx, {}, maskSessionFrom(maskSessionRows(mask)));
     const requests = doc.requests.map((r, i) => {
       const wire = read.get(String(r.request_id));
@@ -1020,8 +1057,18 @@ export class TraceUploader {
     if (parts.length > 1 && alone.length) {
       batches.push({ id: `${traceId}.${seq}.turns`, body: Buffer.from(JSON.stringify({ schema: 1, sessions: [sessionRow], turns: alone, requests: [], messages: [] })) });
     }
-    this.deps.store.keepMaskNumbers(traceId, maskSessionRows(mask));
+    store.keepMaskNumbers(traceId, maskSessionRows(mask));
     return { blobs, batches, counts };
+  }
+
+  /** What a session's upload sends, built where the store is (trace-db-local.ts buildUpload). */
+  static build(store: TraceStore, q: UploadBuild): UploadPayload | null {
+    const only = { store, scrubContext: () => q.ctx, ...(q.maxBatchBytes ? { maxBatchBytes: q.maxBatchBytes } : {}) };
+    return new TraceUploader(only as unknown as UploaderDeps).buildPayload(q.secret, q.traceId, q.seq);
+  }
+
+  private built(secret: string, traceId: string, seq: number): UploadPayload | null | Promise<UploadPayload | null> {
+    return this.deps.build ? this.deps.build({ secret, traceId, seq, maxBatchBytes: this.deps.maxBatchBytes }) : this.buildPayload(secret, traceId, seq);
   }
 
   /** The secret projects and endpoints are keyed with: the install's, kept from before its registration. */
@@ -1037,37 +1084,38 @@ export class TraceUploader {
   }
 
   /** One session as its upload would send it now: the batches' bodies and the blobs' contents, decoded. */
-  preview(traceId: string): { consent: { training: boolean }; document: { batches: Array<{ batchId: string; body: unknown }>; blobs: Record<string, unknown> }; counts: Record<string, number>; scrubVersion: string } | null {
-    const seq = this.deps.store.seqOf(traceId);
-    if (seq === undefined) return null;
-    const payload = this.buildPayload(this.secret(), traceId, seq);
-    if (!payload) return null;
-    return {
-      // What the session would carry, for the window to show beside the document (trace feature A5).
-      consent: { training: this.deps.store.session(traceId)?.session.consent.training === true },
-      document: {
-        batches: payload.batches.map(b => ({ batchId: b.id, body: JSON.parse(b.body.toString('utf8')) })),
-        blobs: Object.fromEntries([...payload.blobs.entries()].map(([h, b]) => [h, JSON.parse(b.toString('utf8'))])),
-      },
-      counts: payload.counts,
-      scrubVersion: SCRUB_VERSION,
-    };
+  preview(traceId: string): UploadPreview | null | Promise<UploadPreview | null> {
+    return whenAnswered(this.deps.store.seqOf(traceId), seq => seq === undefined ? null
+      : whenAnswered(this.built(this.secret(), traceId, seq), payload => !payload ? null
+        : whenAnswered(this.deps.store.session(traceId), s => ({
+          // What the session would carry, for the window to show beside the document (trace feature A5).
+          consent: { training: s?.session.consent.training === true },
+          document: {
+            batches: payload.batches.map(b => ({ batchId: b.id, body: JSON.parse(b.body.toString('utf8')) })),
+            blobs: Object.fromEntries([...payload.blobs.entries()].map(([h, b]) => [h, JSON.parse(b.toString('utf8'))])),
+          },
+          counts: payload.counts,
+          scrubVersion: SCRUB_VERSION,
+        }))));
   }
 
   /** The preview once the session's project has what the scrubber reads (its names), as an upload prepares it. */
-  async previewPrepared(traceId: string): Promise<ReturnType<TraceUploader['preview']>> {
-    const projectPath = this.deps.store.projectOf(traceId);
+  async previewPrepared(traceId: string): Promise<UploadPreview | null> {
+    const projectPath = await this.deps.store.projectOf(traceId);
     if (projectPath === undefined) return null;
     await this.deps.prepareScrub?.(projectPath);
     return this.preview(traceId);
   }
 
-  private async sendSession(install: Install, traceId: string, seq: number): Promise<void> {
+  /** True once sent, or when it is gone; false when the consent went while it was built: nothing of it left. */
+  private async sendSession(install: Install, traceId: string, seq: number): Promise<boolean> {
     // Before any call: from here the back-office may hold the session, whole or in part, so a delete made while its
     // batches land, or after a pass that failed half way, owes it one (the Audit's M1 at 98e921347).
-    this.deps.store.markSending(traceId, this.now());
-    const payload = this.buildPayload(install.secret, traceId, seq);
-    if (!payload) return;
+    await this.deps.store.markSending(traceId, this.now());
+    const payload = await this.built(install.secret, traceId, seq);
+    if (!payload) return true;
+    // Read again after that wait, as before any other: built on the store's thread, it took the time a withdrawal takes.
+    if (!this.mayGoOn(install.url)) return false;
     const { blobs, batches } = payload;
     const all = [...blobs.keys()];
     const missing = new Set<string>();
@@ -1082,6 +1130,7 @@ export class TraceUploader {
         if (blobs.has(h) && !missing.has(h)) await this.call(install, install.url, 'PUT', `/v1/blobs/${h}`, blobs.get(h)!, false);
       }
     }
+    return true;
   }
 
   /** One batch, and once more under an id of its own if that id was used before with other bytes (409). */
@@ -1112,16 +1161,18 @@ export class TraceUploader {
       // those sessions must not let them through on re-consent (the re-read's L2 at ee4d55975).
       // A store that cannot be read must not stop the withdrawal: the moment is then the click, the latest one Tars
       // can stand behind, as at a start (reconcileConsent).
-      let newest: number | undefined;
+      // Withdrawn now, before the store's thread is asked anything; a newest session later than now moves the moment on.
+      const now = this.now();
+      const held = !!this.readInstall();
+      this.deps.withdrawConsent(held ? { owed: true, since: now, by: 'you' } : undefined);
+      this.abort?.abort();
+      await this.pass?.catch(() => undefined);
       try {
-        newest = this.deps.store.newestStartedAt();
+        const newest = await this.deps.store.newestStartedAt();
+        if (held && newest !== undefined && newest > now) this.deps.setDeletion({ owed: true, since: newest });
       } catch (err) {
         console.error(`[traces] the trace store could not be read at the deletion (${describeSecretFileError(err)}): its moment is now`);
       }
-      const since = Math.max(this.now(), newest ?? 0);
-      this.deps.withdrawConsent(this.readInstall() ? { owed: true, since, by: 'you' } : undefined);
-      this.abort?.abort();
-      await this.pass?.catch(() => undefined);
       return await this.deleteNow();
     } finally {
       this.halts--;
@@ -1173,7 +1224,7 @@ export class TraceUploader {
       }
       answer = { ok: true };
     }
-    this.forget();
+    await this.forget();
     this.deps.setDeletion({ owed: false, since: this.deps.settings().since });
     this.deletionTry = undefined;
     this.deletionMisses = 0;
@@ -1185,12 +1236,12 @@ export class TraceUploader {
    * progress cannot be forgotten (a database write, which a full disk refuses; the Audit's L2 at 965cfced0). The
    * sessions sent then stay marked sent here, so none goes again, which is the safe side.
    */
-  private forget(): void {
+  private async forget(): Promise<void> {
     this.dropInstall();
     this.failures = 0;
     this.nextTryAt = undefined;
     this.lastError = undefined;
-    this.forgetSent('the deletion went through');
+    await this.forgetSent('the deletion went through');
   }
 
   /**
@@ -1198,9 +1249,9 @@ export class TraceUploader {
    * write: the sessions sent then stay marked sent here, so none goes again, which is the safe side (every one
    * started before the deletion's moment, which holds anyway), and the reason is logged; nothing is thrown.
    */
-  private forgetSent(after: string): void {
+  private async forgetSent(after: string): Promise<void> {
     try {
-      this.deps.store.resetUploads();
+      await this.deps.store.resetUploads();
     } catch (err) {
       console.error(`[traces] ${after}, and what was sent stays marked sent here: ${describeSecretFileError(err)}`);
     }

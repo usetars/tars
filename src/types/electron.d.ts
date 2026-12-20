@@ -663,6 +663,8 @@ export type AgentProvider =
   | 'codex'
   | 'gemini'
   | 'grok'
+  /** Kilo CLI, the binary `kilo` (2.1.1), a fork of OpenCode. */
+  | 'kilo'
   | 'opencode'
   | 'pi'
   | 'local'
@@ -986,7 +988,7 @@ export interface AgentStatus {
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
-  /** The inference endpoint its harness (codex, pi, qwen-code, opencode) runs on, with `model` one of its models. */
+  /** The inference endpoint its harness (codex, pi, qwen-code, opencode, kilo) runs on, with `model` one of its models. */
   endpointId?: string;
   /** Its own trace switch, off by default: a session is traced only with its project's on too. */
   traces?: boolean;
@@ -2495,6 +2497,7 @@ export interface ElectronAPI {
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2579,6 +2582,7 @@ export interface ElectronAPI {
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2768,6 +2772,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2784,6 +2789,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2801,6 +2807,7 @@ export interface ElectronAPI {
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -3583,7 +3590,7 @@ export interface ElectronAPI {
   apiPort: number | null;
 }
 
-export type HarnessId = 'codex' | 'pi' | 'qwen-code' | 'opencode';
+export type HarnessId = 'codex' | 'pi' | 'qwen-code' | 'opencode' | 'kilo';
 
 export interface EndpointHealth { ok: boolean; status?: number; latencyMs?: number; at: string; error?: string }
 
@@ -3680,7 +3687,7 @@ export interface TraceSettingsView {
 }
 
 /** The load window's harnesses: the endpoint harnesses. */
-export type LoadHarness = 'codex' | 'pi' | 'qwen-code' | 'opencode';
+export type LoadHarness = 'codex' | 'pi' | 'qwen-code' | 'opencode' | 'kilo';
 export type LoadSplit = 'train' | 'heldout' | 'eval';
 export type LoadBlockReason = 'max_concurrent' | 'busy_cap' | 'heavy_slot' | 'no_harness';
 export type LoadStopReason = 'window_end' | 'switch' | 'disk_floor' | 'error';

@@ -22,7 +22,7 @@ import { cannotSymlink } from '../setup/symlink-privilege';
  * 3. The window's save is not an approval; an approval from the window does not approve the URL now in the record.
  * 4. The key ends up in an endpoint's view, or in what is saved to app-settings.json (it is a secret field).
  * 5. An endpoint is removed while agents use it.
- * 6. An agent is set on an endpoint that does not exist, is not approved, with a harness other than the four, a
+ * 6. An agent is set on an endpoint that does not exist, is not approved, with a harness other than the five, a
  *    harness measured failed, or a model the endpoint does not list.
  * 7. The proxy's target is the unapproved base URL, or a request reaches an unapproved endpoint.
  * 8. The drop file: a name with a separator or `..`, not ending in .key, a symlink, a hard link, a file over 8 KiB,
@@ -472,14 +472,15 @@ describe('plain http (L2)', () => {
 });
 
 describe('choosing an endpoint for an agent', () => {
-  it('6: an approved endpoint, one of the four harnesses not measured failed, one of its models', () => {
+  it('6: an approved endpoint, one of the five harnesses not measured failed, one of its models', () => {
     const r = added(base(), OWNER);
     const s = { ...r.settings, inferenceEndpoints: r.settings.inferenceEndpoints!.map(e => ({ ...e, models: ['GLM', 'Qwen'] })) };
     expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'qwen-code', model: 'GLM' })).toBeNull();
     expect(validateEndpointChoice(s, { endpointId: 'ep-ffffff', provider: 'qwen-code', model: 'GLM' })).toMatch(/no such endpoint/i);
     // Claude Code runs on an endpoint since 17/12 (BAC-906 line 14); a CLI with no case of its own still does not.
     expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'claude', model: 'GLM' })).toBeNull();
-    expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'gemini', model: 'GLM' })).toMatch(/claude, codex, pi, qwen-code or opencode/);
+    expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'kilo', model: 'GLM' })).toBeNull();
+    expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'gemini', model: 'GLM' })).toMatch(/claude, codex, pi, qwen-code, opencode or kilo/);
     expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'qwen-code', model: 'Mistral' })).toMatch(/does not list/);
     expect(validateEndpointChoice(s, { endpointId: r.endpoint.id, provider: 'codex', model: 'GLM' }, { codex: 'failed' })).toMatch(/tool calls/);
     const unapproved = { ...s, inferenceEndpoints: s.inferenceEndpoints!.map(e => ({ ...e, approved: false })) };

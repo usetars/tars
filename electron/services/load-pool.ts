@@ -17,7 +17,7 @@
  */
 
 /** The harnesses a load agent may run: the endpoint harnesses (inference-endpoints.ts ENDPOINT_HARNESSES). */
-export const LOAD_HARNESSES = ['codex', 'pi', 'qwen-code', 'opencode'] as const;
+export const LOAD_HARNESSES = ['codex', 'pi', 'qwen-code', 'opencode', 'kilo'] as const;
 export type LoadHarness = typeof LOAD_HARNESSES[number];
 export const LOAD_SPLITS = ['train', 'heldout', 'eval'] as const;
 export type LoadSplit = typeof LOAD_SPLITS[number];

@@ -2,7 +2,7 @@ import { hasClaudeHooks } from './end-of-turn';
 import type { AgentPermissionMode, AgentProvider } from '../types';
 import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
-import { dialogOnScreen } from './terminal-mirror';
+import { dialogOnScreen, kiloTuiReady } from './terminal-mirror';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -226,10 +226,22 @@ type StartingAgent = {
  * that moment was lost (measured in the app, /start then /dispatch at 0.3 s,
  * once in five after the SessionStart wait). Typed once the turn runs, claude
  * queues it and takes it after the turn.
+ *
+ * Kilo draws its TUI over the shell for about four seconds (measured on 7.9.0): a task typed before its input box and
+ * footer are painted was run by the shell (kilo-real-1). A bare launch is up once its TUI is ready; one that carries
+ * a task is up once that task's turn has begun (its UserPromptSubmit), since the TUI then shows the turn, not its
+ * input box. A terminal without a mirror keeps the old rule.
  */
 function sessionUp(agent: StartingAgent, launch: { since: number; withTask: boolean }): boolean {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (!terminal || !cliRunningIn(terminal)) return false;
+  if (agent.provider === 'kilo') {
+    if (launch.withTask) {
+      const at = agent.lastTurnStartedAt;
+      return !!at && Date.parse(at) >= launch.since;
+    }
+    return kiloTuiReady(terminal) !== false;
+  }
   if (!hasClaudeHooks(agent)) return true;
   const at = launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt;
   return !!at && Date.parse(at) >= launch.since;
