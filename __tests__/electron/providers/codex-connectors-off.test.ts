@@ -77,7 +77,7 @@ describe("a codex agent on an endpoint and the user's ChatGPT connectors", () =>
           const built = line(bin, { permissionMode, orchestratorMode, ...session });
           const at = built.indexOf(CUT);
           expect(at, built).toBeGreaterThan(0);
-          expect(built.slice(0, at)).toMatch(/ -c '?$/);
+          expect(built.slice(0, at)).toMatch(/ '?-c'? '?$/);
           expect(at).toBeLessThan(built.lastIndexOf("'the task'"));
           if ('resumeSessionId' in session) expect(at).toBeGreaterThan(built.search(/ (?:resume|fork) /));
         }
