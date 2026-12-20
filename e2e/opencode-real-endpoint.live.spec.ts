@@ -105,7 +105,9 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
     }).trim();
   } catch (err) { values.version = String(err); }
 
-  const port = apiPort(31973);
+  // pc-run gives each run 1000 ports from PCRUN_PORT_BASE (the VM shares its network); elsewhere, the suite's own base.
+  const slotBase = Number(process.env.PCRUN_PORT_BASE ?? '');
+  const port = Number.isInteger(slotBase) && slotBase >= 3100 && slotBase <= 62000 ? String(slotBase + 300) : apiPort(31973);
   const dist = path.resolve('electron', 'dist');
   // The endpoint may be reached through the machine's proxy (the test VM has one), while Tars's own loopback proxy never is.
   const loopback = '127.0.0.1,localhost';
