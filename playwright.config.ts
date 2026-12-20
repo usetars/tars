@@ -58,7 +58,7 @@ export default defineConfig({
     // doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
     // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
-    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
+    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/, preserveOutput: 'always' as const }] : []),
   ],
   webServer: {
     // E2E_PORT_OFFSET moves this with every suite's API port: see e2e/ports.mjs.
