@@ -7,7 +7,6 @@ import { execFileHeldAsync, execHeldAsync } from '../core/held-exec';
 import type { AppSettings, CLIPaths } from '../types';
 import { realFs, type Env, type FsProbe } from '../platform';
 import { findWindowsCli, windowsCliDirs, windowsCliFile, windowsGcloudDirs, type CliLookup } from '../providers/cli-exec';
-import { saveCLIPathsConfig } from '../services/cli-paths-config';
 
 // Held for the quit (BAC-670): a login shell or a `which` asked as the quit began ran on after it.
 const execAsync = execHeldAsync;
@@ -510,14 +509,9 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
       setAppSettings(updatedSettings);
       saveAppSettings(updatedSettings);
 
-      // Also save to shared config file for MCP
-      saveCLIPathsConfig(paths);
-
       return { success: true };
     } catch (error) {
       return { success: false, error: String(error) };
     }
   });
 }
-
-export { getCLIPathsConfig, getFullPath } from '../services/cli-paths-config';

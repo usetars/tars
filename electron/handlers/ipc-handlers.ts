@@ -1,6 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
 import { clearPreRegistered, preRegisterAgent } from '../services/traces-runtime';
-import { saveCLIPathsConfig } from '../services/cli-paths-config';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -2141,9 +2140,6 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
       const updatedSettings = withoutRetiredSettings(merge(currentSettings));
       setAppSettings(updatedSettings);
       saveAppSettings(updatedSettings);
-      if (newSettings.cliPaths !== undefined) {
-        saveCLIPathsConfig(updatedSettings.cliPaths);
-      }
 
       // Reinitialize Slack bot if settings changed
       if (slackChanged) {
