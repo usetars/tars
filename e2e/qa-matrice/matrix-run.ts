@@ -158,3 +158,38 @@ export async function registerMcp(app: ElectronApplication, home: string): Promi
     finally { Object.defineProperty(process, 'resourcesPath', { value: was, configurable: true, writable: true }); }
   }, { resources, dist });
 }
+
+export type AgentView = {
+  id?: string; status?: string; cliRunning?: boolean; launching?: boolean; output?: string[];
+};
+
+type Api = { electronAPI: { agent: {
+  start(p: { id: string; prompt: string }): Promise<unknown>;
+  get(id: string): Promise<AgentView | null>;
+  sendInput(p: { id: string; input: string }): Promise<unknown>;
+} } };
+
+/** Les trois gestes du banc sur un agent : son etat, son ecran, la frappe dans son terminal. */
+export const agentView = (page: Page) => {
+  const get = (id: string) => page.evaluate((i) => (window as unknown as Api).electronAPI.agent.get(i), id);
+  const type = (id: string, input: string) => page.evaluate((p) => (window as unknown as Api).electronAPI.agent.sendInput(p), { id, input });
+  const screen = async (id: string) => plain(((await get(id))?.output ?? []).join(''));
+  return { get, type, screen };
+};
+
+/** Attend que les deux CLI tournent, sans attente fixe : jusqu a 180 s, un regard toutes les 2 s. */
+export async function waitStarted(
+  page: Page, get: (id: string) => Promise<AgentView | null>, ids: string[], timeoutMs = 180_000,
+): Promise<Map<string, AgentView | null>> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const views = await Promise.all(ids.map((id) => get(id)));
+    const map = new Map(ids.map((id, i) => [id, views[i]]));
+    if (ids.every((id) => { const v = map.get(id); return v?.cliRunning === true && !v?.launching; })) return map;
+    if (Date.now() >= until) return map;
+    await page.waitForTimeout(2_000);
+  }
+}
+
+export const startError = (s: unknown): string =>
+  (s && typeof s === 'object' && 'error' in s ? String((s as { error?: unknown }).error ?? '') : '');
