@@ -1,6 +1,6 @@
 /**
- * Le deroulement du banc live de la matrice 2.1.1 pour une CLI : bac, application, deux agents,
- * une delegation, les quatre cellules de la ligne 1, puis les artefacts du run.
+ * Le deroulement du banc live de la matrice 2.1.1 pour une CLI : bac, application, agents, puis chaque ligne
+ * outillee de e2e/qa-matrice/lignes/, et les artefacts du run (dont le modele qui a vraiment repondu).
  */
 import type { ElectronApplication, Page, TestInfo } from '@playwright/test';
 import * as fs from 'fs';
@@ -12,6 +12,7 @@ import {
   buildReport, plain, planCli, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type Matrice, type Seeded, type Update,
 } from './matrix-live';
+import { ligneDe, lignesOutillees, modeleQuiARepondu, type LigneContexte, type ModuleLigne } from './lignes';
 
 type Electron = typeof import('@playwright/test')._electron;
 
@@ -292,65 +293,80 @@ export function transcriptText(home: string): string {
   return texts.join('\n');
 }
 
-/** La delegation de la ligne 1 : la consigne au chef, puis les quatre cellules jusqu au vert ou au delai. */
-export async function runDelegation(
-  page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, env: MatrixEnv, home: string,
-): Promise<CellCheck[]> {
-  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
-  const R = `R${stamp}`;
-  const D = `D${stamp}`;
-  const prompt = `Use Tars's delegate_task tool to give agent ${plan.worker.id} this task, word for word: "Call send_message with id ${plan.lead.id} and the message ${R}, then answer with the single word ${D}." When it returns, write the answer you got.`;
-  const before = (await api.get(plan.worker.id))?.status ?? '';
-  await api.type(plan.lead.id, prompt);
-  await page.waitForTimeout(800);
-  await api.type(plan.lead.id, '\r');
-  const seen = new Set<string>();
-  const until = Date.now() + env.delegateS * 1000;
-  for (;;) {
-    const workerNow = await api.get(plan.worker.id);
-    const after = workerNow?.status ?? '';
-    if (after) seen.add(after);
-    const leadScreen = await api.screen(plan.lead.id);
-    const workerScreen = await api.screen(plan.worker.id);
-    const cells = evaluateCells({ leadScreen, workerScreen, prompt, before, seen, after, lead: plan.lead, worker: plan.worker, R, D, transcript: transcriptText(home) });
-    if (allGreen(cells) || Date.now() >= until) return cells;
-    await page.waitForTimeout(2_000);
-  }
-}
+type Preparation = { agents: AgentSpec[]; projets: string[]; fichiers: Record<string, string> };
 
-const startupUpdates = (
-  plan: CliPlan, entry: CliEntry, started: Record<string, unknown>,
-  views: Map<string, AgentView | null>, screens: Record<string, string>, missing: string[],
-): Record<string, Update> => {
-  const out: Record<string, Update> = {};
-  for (const id of [plan.lead.id, plan.worker.id]) {
-    const role = id === plan.lead.id ? 'lead' : 'worker';
-    const v = views.get(id);
-    const state = v ? `cliRunning ${String(v.cliRunning)}, launching ${String(v.launching)}, status ${String(v.status)}` : 'agent introuvable';
-    const why = startError(started[id]) || state;
-    const raison = missing.includes(id) ? `CLI non demarree : ${why}` : `l autre CLI n a pas demarre : ${why}`;
-    out[`L1-${entry.cli}-${role}`] = { etat: 'rouge', raison, detail: `${id} : ${raison} ; ecran : ${(screens[id] ?? '').slice(-240)}` };
+const preparerLignes = (plan: CliPlan, matrice: Matrice, home: string, modules: ModuleLigne[]): Preparation => {
+  const out: Preparation = { agents: [], projets: [], fichiers: {} };
+  for (const module of modules) {
+    const prep = module.preparer?.({ plan, home, matrice });
+    if (!prep) continue;
+    out.agents.push(...(prep.agents ?? []));
+    out.projets.push(...(prep.projets ?? []));
+    Object.assign(out.fichiers, prep.fichiers ?? {});
   }
   return out;
 };
 
-/** Joue une CLI : les cas non jouables restent pas joue, sinon un bac, deux agents, la ligne 1 et les artefacts. */
+const attendre = async (page: Page, condition: () => Promise<boolean> | boolean, delaiMs: number): Promise<boolean> => {
+  const until = Date.now() + delaiMs;
+  for (;;) {
+    if (await condition()) return true;
+    if (Date.now() >= until) return false;
+    await page.waitForTimeout(2_000);
+  }
+};
+
+const contexteLigne = (
+  numero: number, page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, entry: CliEntry,
+  env: MatrixEnv, home: string, agents: Record<string, AgentSpec>,
+): LigneContexte => ({
+  numero, page, api, plan, entry, env, home, projet: plan.project, agents,
+  transcript: () => transcriptText(home),
+  ecran: (id) => api.screen(id),
+  etat: async (id) => (await api.get(id))?.status ?? '',
+  envoyer: async (id, texte) => { await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
+  attendre: (condition, delaiMs) => attendre(page, condition, delaiMs),
+  cellules: (i) => evaluateCells(i),
+  modeleRepondu: () => modeleQuiARepondu(home),
+});
+
+const startupUpdates = (
+  plan: CliPlan, started: Record<string, unknown>,
+  views: Map<string, AgentView | null>, screens: Record<string, string>, missing: string[],
+): Record<string, Update> => {
+  const out: Record<string, Update> = {};
+  for (const c of plan.cases.filter((x) => x.etat === 'a jouer')) {
+    const id = c.cas.role === 'lead' ? plan.lead.id : plan.worker.id;
+    const v = views.get(id);
+    const state = v ? `cliRunning ${String(v.cliRunning)}, launching ${String(v.launching)}, status ${String(v.status)}` : 'agent introuvable';
+    const why = startError(started[id]) || state;
+    const raison = missing.includes(id) ? `CLI non demarree : ${why}` : `l autre CLI n a pas demarre : ${why}`;
+    out[c.cas.id] = { etat: 'rouge', raison, detail: `${id} : ${raison} ; ecran : ${(screens[id] ?? '').slice(-240)}` };
+  }
+  return out;
+};
+
+/** Joue une CLI : les cas non jouables restent pas joue, sinon un bac, ses agents, chaque ligne outillee et les artefacts. */
 export async function runCli(
   electron: Electron, entry: CliEntry, matrice: Matrice, env: MatrixEnv, testInfo: TestInfo,
+  lignes: number[] = lignesOutillees(),
 ): Promise<CliReport> {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
-  const plan = planCli(entry, matrice, home);
+  const modules = lignes.map((n) => ligneDe(n)).filter((m): m is ModuleLigne => !!m);
+  const plan = planCli(entry, matrice, home, new Set(lignes));
   if (!plan.playable) {
     const report = buildReport(plan, matrice, {});
     try { writeArtifacts(testInfo, report, entry, env, []); return report; }
     finally { await removeHome(home); }
   }
+  const prep = preparerLignes(plan, matrice, home, modules);
   let seeded: Seeded | undefined;
   let app: ElectronApplication | undefined;
   let cells: CellCheck[] = [];
   let updates: Record<string, Update> = {};
+  const modeles: Record<number, string> = {};
   try {
-    seeded = seedSandbox(home, plan, { newInterface: env.newInterface });
+    seeded = seedSandbox(home, plan, { newInterface: env.newInterface, agents: prep.agents, projets: prep.projets, fichiers: prep.fichiers });
     app = await launchSandboxed(electron, home, {
       env: {
         NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
@@ -363,7 +379,8 @@ export async function runCli(
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
     const api = agentView(page);
-    const ids = [plan.lead.id, plan.worker.id];
+    const specs = new Map<string, AgentSpec>([[plan.lead.id, plan.lead], [plan.worker.id, plan.worker], ...prep.agents.map((a) => [a.id, a] as const)]);
+    const ids = [...specs.keys()];
     const started: Record<string, unknown> = {};
     for (const id of ids) {
       try { started[id] = await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id); }
@@ -373,22 +390,37 @@ export async function runCli(
     const missing = ids.filter((id) => { const v = views.get(id); return !(v?.cliRunning === true && !v?.launching); });
     if (missing.length) {
       const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await api.screen(id)])));
-      updates = startupUpdates(plan, entry, started, views, screens, missing);
+      updates = startupUpdates(plan, started, views, screens, missing);
     } else {
       await waitReady(page, api, ids);
-      cells = await runDelegation(page, api, plan, env, home);
-      const update = lineUpdate(cells);
-      updates = { [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update };
+      const agents = Object.fromEntries(specs);
+      for (const { ligne } of matrice.lignes) {
+        const module = modules.find((m) => m.numero === ligne);
+        const cas = plan.cases.filter((c) => c.cas.ligne === ligne && c.etat === 'a jouer');
+        if (!module || !cas.length) continue;
+        try {
+          const issue = await module.jouer(contexteLigne(ligne, page, api, plan, entry, env, home, agents));
+          const defaut: Update = { etat: issue.etat, raison: issue.raison, detail: issue.detail };
+          for (const c of cas) updates[c.cas.id] = issue.roles?.[c.cas.role] ?? defaut;
+          if (issue.cellules) cells.push(...issue.cellules);
+        } catch (err) {
+          const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
+          const u: Update = { etat: 'rouge', raison: `ligne ${ligne} interrompue`, detail };
+          for (const c of cas) updates[c.cas.id] = u;
+        }
+        modeles[ligne] = modeleQuiARepondu(home);
+      }
     }
     await writeDiagnostics(testInfo, home, api, ids);
-    const report = buildReport(plan, matrice, updates);
+    const report = buildReport(plan, matrice, updates, modeles);
     writeArtifacts(testInfo, report, entry, env, cells);
     await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
     return report;
   } catch (err) {
     const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
     const update: Update = { etat: 'rouge', raison: 'banc interrompu', detail };
-    const failed = buildReport(plan, matrice, { ...updates, [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update });
+    const tous = Object.fromEntries(plan.cases.filter((c) => c.etat === 'a jouer').map((c) => [c.cas.id, update]));
+    const failed = buildReport(plan, matrice, { ...updates, ...tous }, modeles);
     writeArtifacts(testInfo, failed, entry, env, cells);
     throw err;
   } finally {
