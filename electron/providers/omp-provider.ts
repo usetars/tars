@@ -68,6 +68,8 @@ export function ompOverlayYaml(): string {
     'startup:',
     '  checkUpdate: false',
     '  setupWizard: false',
+    'paste:',
+    '  largeMenuThreshold: 0',
     '',
   ].join('\n');
 }
