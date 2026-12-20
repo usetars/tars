@@ -3,8 +3,9 @@
  *
  * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI (lead et worker).
  * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : provider missing, requires mac,
- * ligne 15 et ligne non outillee ne sont jamais verts. Seule la ligne 1 (le chef delegue, l'ouvrier repond) est
- * outillee a l'etape 1b.
+ * ligne 15 et ligne non outillee ne sont jamais verts. Une ligne est outillee quand e2e/qa-matrice/lignes/
+ * en fournit le module ; le rapport porte aussi `modeleRepondu`, lu dans le journal du relais ou les sessions
+ * des CLI, jamais dans la configuration.
  *
  * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI, TARS_CLI_MATRIX_ENDPOINT_KEY
  * (ecrite dans le bac, jamais dans les artefacts), TARS_CLI_MATRIX_ENDPOINT_URL, TARS_CLI_MATRIX_CLAUDE_TOKEN (passee
@@ -73,12 +74,12 @@ export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
   cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac';
 
 /** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
-export function classify(cas: Cas, cli: CliEntry): Classification {
+export function classify(cas: Cas, cli: CliEntry, outillees: ReadonlySet<number> = new Set([1])): Classification {
   if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
   if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
   if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
   if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
-  if (cas.ligne !== 1) return { etat: 'pas joue', raison: 'ligne non outillee a l etape 1b (seule la ligne 1 est jouee)' };
+  if (!outillees.has(cas.ligne)) return { etat: 'pas joue', raison: 'ligne non outillee (aucun module dans e2e/qa-matrice/lignes)' };
   return { etat: 'a jouer', raison: '' };
 }
 
@@ -102,11 +103,11 @@ export type CliPlan = {
   cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
 };
 
-export function planCli(entry: CliEntry, matrice: Matrice, home: string): CliPlan {
+export function planCli(entry: CliEntry, matrice: Matrice, home: string, outillees?: ReadonlySet<number>): CliPlan {
   const def = CLI_DEF[entry.cli] ?? { bin: entry.cli, provider: entry.cli, env: `TARS_CLI_MATRIX_${entry.cli.toUpperCase()}`, pathKey: entry.cli };
   const bin = resolveBin(entry.cli);
   const project = path.join(home, 'projects', entry.cli);
-  const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry); return { cas, etat: k.etat, raison: k.raison }; });
+  const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry, outillees); return { cas, etat: k.etat, raison: k.raison }; });
   const aJouer = cases.filter((c) => c.etat === 'a jouer');
   let playable = aJouer.length > 0;
   const blockAll = (raison: string) => { playable = false; for (const c of aJouer) { c.etat = 'pas joue'; c.raison = raison; } };
@@ -132,16 +133,29 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string): CliPla
 
 export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
 
-/** Le bac d'une CLI : ses deux agents (chef et ouvrier), ses clis, son endpoint approuve et ses cles privees. */
-export function seedSandbox(home: string, plan: CliPlan, opts: { newInterface?: boolean } = {}): Seeded {
+export type SeedOptions = {
+  newInterface?: boolean;
+  /** Agents en plus de plan.lead et plan.worker ; un id egal remplace cet agent. */
+  agents?: AgentSpec[];
+  /** Dossiers de projets en plus de plan.project. */
+  projets?: string[];
+  /** Fichiers a ecrire dans le bac avant l'ouverture, chemin absolu vers contenu. */
+  fichiers?: Record<string, string>;
+};
+
+/** Le bac d'une CLI : ses agents, ses clis, son endpoint approuve et ses cles privees. */
+export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {}): Seeded {
   const dir = path.join(home, '.tars');
   const priv = path.join(home, '.tars-private');
   const project = plan.project;
-  for (const d of [project, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
+  const projets = [...new Set([project, ...(opts.projets ?? [])])];
+  for (const d of [...projets, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
+  for (const [file, contenu] of Object.entries(opts.fichiers ?? {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, contenu); }
   fs.chmodSync(priv, 0o700);
   const real = os.homedir();
   const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
-  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: trusted, [fs.realpathSync(project)]: trusted } }, null, 2), { mode: 0o600 });
+  const trustedProjects = Object.fromEntries(projets.flatMap((p) => [[p, trusted], [fs.realpathSync(p), trusted]]));
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: trustedProjects }, null, 2), { mode: 0o600 });
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true }, null, 2));
   for (const [from, to] of [[path.join(real, '.codex', 'auth.json'), path.join(home, '.codex', 'auth.json')], [path.join(real, '.qwen', 'settings.json'), path.join(home, '.qwen', 'settings.json')]]) {
     if (fs.existsSync(from)) fs.copyFileSync(from, to);
@@ -162,14 +176,16 @@ export function seedSandbox(home: string, plan: CliPlan, opts: { newInterface?: 
     cliPaths: { [plan.def.pathKey]: plan.bin, additionalPaths: [path.dirname(plan.bin)] },
     codexEnabled: true, qwenEnabled: true, ...(endpoint.length ? { inferenceEndpoints: endpoint } : {}),
   }, null, 2));
-  const agents = [plan.lead, plan.worker].map((a) => ({
+  const specs = new Map<string, AgentSpec>();
+  for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
+  const agents = [...specs.values()].map((a) => ({
     id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a.role === 'lead' ? 'orchestrator' : 'worker',
     orchestratorMode: a.role === 'lead', projectPath: a.project, skills: [], permissionMode: 'bypass', cliPath: a.cliPath,
     ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.endpointId ? { endpointId: a.endpointId } : {}),
     createdAt: '2026-12-20T08:00:00.000Z', lastActivity: '2026-12-20T08:00:00.000Z',
   }));
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
-  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projets));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   return { codexAuth, authAtStart };
 }
@@ -191,14 +207,14 @@ export function restoreCodexAuth(seeded: Seeded): void {
 }
 
 export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
-export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; cas: CaseState[] };
+export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; modeleRepondu: string; cas: CaseState[] };
 export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[] };
 export type Update = { etat: Etat; raison?: string; detail?: string };
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 
 /** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge ou pas joue avec sa raison. */
-export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}): CliReport {
+export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}, modeles: Record<number, string> = {}): CliReport {
   const byLine = new Map<number, CaseState[]>();
   for (const c of plan.cases) {
     const u = updates[c.cas.id];
@@ -212,10 +228,11 @@ export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<str
   }
   const lignes: LineState[] = matrice.lignes.map(({ ligne, titre }) => {
     const cas = byLine.get(ligne) ?? [];
+    const modeleRepondu = modeles[ligne] ?? '';
     const rouges = cas.filter((c) => c.etat === 'rouge');
-    if (rouges.length) return { ligne, titre, etat: 'rouge', raison: uniq(rouges.map((c) => c.raison)).join(' ; '), cas };
-    if (cas.length > 0 && cas.every((c) => c.etat === 'vert')) return { ligne, titre, etat: 'vert', raison: '', cas };
-    return { ligne, titre, etat: 'pas joue', raison: uniq(cas.filter((c) => c.etat === 'pas joue').map((c) => c.raison)).join(' ; '), cas };
+    if (rouges.length) return { ligne, titre, etat: 'rouge', raison: uniq(rouges.map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
+    if (cas.length > 0 && cas.every((c) => c.etat === 'vert')) return { ligne, titre, etat: 'vert', raison: '', modeleRepondu, cas };
+    return { ligne, titre, etat: 'pas joue', raison: uniq(cas.filter((c) => c.etat === 'pas joue').map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
   });
   const etat: Etat = lignes.some((l) => l.etat === 'rouge') ? 'rouge' : lignes.some((l) => l.etat === 'vert') ? 'vert' : 'pas joue';
   const raison = etat === 'pas joue' ? (uniq(lignes.map((l) => l.raison))[0] ?? '') : '';
@@ -251,8 +268,8 @@ export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {
   const out = ['# Matrice 2.1.1, banc live', '', `Cas lus dans e2e/qa-matrice/matrice.json.${meta.date ? ` Run du ${meta.date}.` : ''}`, ''];
   for (const r of reports) {
     const c = counts(r);
-    out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Raison |', '|---|---|---|---|');
-    for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+    out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Modele repondu | Raison |', '|---|---|---|---|---|');
+    for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${(l.modeleRepondu || 'non prouve').replace(/\|/g, '\\|')} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
     out.push('');
   }
   return out.join('\n');
