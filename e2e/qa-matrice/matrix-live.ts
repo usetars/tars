@@ -1,0 +1,259 @@
+/**
+ * Le banc live de la matrice 2.1.1 : e2e/qa-matrice/matrice.json est la source des cas, une CLI a la fois.
+ *
+ * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI (lead et worker).
+ * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : provider missing, requires mac,
+ * ligne 15 et ligne non outillee ne sont jamais verts. Seule la ligne 1 (le chef delegue, l'ouvrier repond) est
+ * outillee a l'etape 1b.
+ *
+ * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI, TARS_CLI_MATRIX_ENDPOINT_KEY
+ * (ecrite dans le bac, jamais dans les artefacts), TARS_CLI_MATRIX_ENDPOINT_URL, TARS_CLI_MATRIX_CLAUDE_TOKEN (passee
+ * au bac en CLAUDE_CODE_OAUTH_TOKEN), TARS_CLI_MATRIX_<CLI> (chemin d'un binaire), TARS_CLI_MATRIX_API_PORT,
+ * TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface), TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN.
+ * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+
+export type Role = 'lead' | 'worker';
+export type Etat = 'vert' | 'rouge' | 'pas joue';
+export type Cas = {
+  id: string; ligne: number; role: Role; via: string; endpoint?: string; model?: string; effort?: string;
+  statut: string; raison?: string; provider?: string; requires?: string; preuve?: string;
+};
+export type Cote = { via?: string; endpoint?: string; model?: string; effort?: string; note?: string };
+export type CliEntry = {
+  cli: string; nom: string; provider?: string; statut?: string; raison?: string; requires?: string; note?: string;
+  lead?: Cote; worker?: Cote; cas: Cas[];
+};
+export type Matrice = {
+  version: number; lisezmoi?: string;
+  regles: { endpoint?: string; modeleEndpoint?: string; abonnement?: string; preuve?: string };
+  lignes: { ligne: number; titre: string }[];
+  clis: CliEntry[];
+};
+
+export const MATRICE_FILE = path.resolve('e2e', 'qa-matrice', 'matrice.json');
+
+export function loadMatrice(file = MATRICE_FILE): Matrice {
+  const m = JSON.parse(fs.readFileSync(file, 'utf8')) as Matrice;
+  if (!Array.isArray(m.clis) || !Array.isArray(m.lignes)) throw new Error(`${file}: clis ou lignes absent`);
+  return m;
+}
+
+export type CliDef = { bin: string; provider: string; env: string; pathKey: string };
+export const CLI_DEF: Record<string, CliDef> = {
+  claude: { bin: 'claude', provider: 'claude', env: 'TARS_CLI_MATRIX_CLAUDE', pathKey: 'claude' },
+  codex: { bin: 'codex', provider: 'codex', env: 'TARS_CLI_MATRIX_CODEX', pathKey: 'codex' },
+  'qwen-code': { bin: 'qwen', provider: 'qwen-code', env: 'TARS_CLI_MATRIX_QWEN', pathKey: 'qwencode' },
+  opencode: { bin: 'opencode', provider: 'opencode', env: 'TARS_CLI_MATRIX_OPENCODE', pathKey: 'opencode' },
+  pi: { bin: 'pi', provider: 'pi', env: 'TARS_CLI_MATRIX_PI', pathKey: 'pi' },
+  grok: { bin: 'grok', provider: 'grok', env: 'TARS_CLI_MATRIX_GROK', pathKey: 'grok' },
+  antigravity: { bin: 'agy', provider: 'antigravity', env: 'TARS_CLI_MATRIX_ANTIGRAVITY', pathKey: 'antigravity' },
+};
+
+export function which(bin: string): string {
+  try { return fs.realpathSync(execFileSync('/usr/bin/which', [bin], { encoding: 'utf8' }).trim()); } catch { return ''; }
+}
+
+export function resolveBin(cli: string): string {
+  const def = CLI_DEF[cli];
+  if (!def) return '';
+  const fromEnv = (process.env[def.env] ?? '').trim();
+  if (fromEnv) { try { return fs.realpathSync(fromEnv); } catch { return ''; } }
+  return which(def.bin);
+}
+
+export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
+
+/** Un cas que la matrice interdit de jouer a l etape 1b : jamais vert, toujours pas joue avec sa raison. */
+export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
+  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac';
+
+/** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
+export function classify(cas: Cas, cli: CliEntry): Classification {
+  if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
+  if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
+  if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
+  if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
+  if (cas.ligne !== 1) return { etat: 'pas joue', raison: 'ligne non outillee a l etape 1b (seule la ligne 1 est jouee)' };
+  return { etat: 'a jouer', raison: '' };
+}
+
+/** Retire des textes toute valeur de secret connue du processus. */
+export function redactSecrets(text: string): string {
+  const names = ['TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN'];
+  let out = text;
+  for (const name of names) {
+    const value = (process.env[name] ?? '').trim();
+    if (value.length >= 8) out = out.split(value).join('<secret>');
+  }
+  return out;
+}
+
+export const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, ' ');
+
+export type AgentSpec = { id: string; name: string; role: Role; provider: string; cliPath: string; project: string; model?: string; effort?: string; endpointId?: string };
+export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
+export type CliPlan = {
+  entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
+  cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
+};
+
+export function planCli(entry: CliEntry, matrice: Matrice, home: string): CliPlan {
+  const def = CLI_DEF[entry.cli] ?? { bin: entry.cli, provider: entry.cli, env: `TARS_CLI_MATRIX_${entry.cli.toUpperCase()}`, pathKey: entry.cli };
+  const bin = resolveBin(entry.cli);
+  const project = path.join(home, 'projects', entry.cli);
+  const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry); return { cas, etat: k.etat, raison: k.raison }; });
+  const aJouer = cases.filter((c) => c.etat === 'a jouer');
+  let playable = aJouer.length > 0;
+  const blockAll = (raison: string) => { playable = false; for (const c of aJouer) { c.etat = 'pas joue'; c.raison = raison; } };
+  if (playable && !bin) blockAll(`binaire ${def.bin} absent (${def.env} ou PATH)`);
+  const needsEndpoint = aJouer.some((c) => c.cas.via === 'endpoint');
+  const endpointId = aJouer.find((c) => c.cas.via === 'endpoint')?.cas.endpoint ?? entry.lead?.endpoint ?? matrice.regles.endpoint ?? '';
+  if (playable && needsEndpoint && !(process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim()) blockAll(`cle endpoint ${endpointId} absente (TARS_CLI_MATRIX_ENDPOINT_KEY)`);
+  const endpointUrl = (process.env.TARS_CLI_MATRIX_ENDPOINT_URL ?? 'https://models.tars.cloud/v1').trim();
+  const spec = (role: Role): AgentSpec => {
+    const c = entry.cas.find((x) => x.role === role);
+    const side = entry[role];
+    const via = c?.via ?? side?.via;
+    const model = c?.model ?? side?.model;
+    const effort = c?.effort ?? side?.effort;
+    const endpointId = via === 'endpoint' ? (c?.endpoint ?? side?.endpoint ?? (matrice.regles.endpoint ?? '')) : undefined;
+    return {
+      id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, role, provider: def.provider, cliPath: bin, project,
+      ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
+    };
+  };
+  return { entry, def, bin, project, playable, endpointUrl, cases, lead: spec('lead'), worker: spec('worker') };
+}
+
+export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
+
+/** Le bac d'une CLI : ses deux agents (chef et ouvrier), ses clis, son endpoint approuve et ses cles privees. */
+export function seedSandbox(home: string, plan: CliPlan, opts: { newInterface?: boolean } = {}): Seeded {
+  const dir = path.join(home, '.tars');
+  const priv = path.join(home, '.tars-private');
+  const project = plan.project;
+  for (const d of [project, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
+  fs.chmodSync(priv, 0o700);
+  const real = os.homedir();
+  const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: { [project]: trusted, [fs.realpathSync(project)]: trusted } }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true }, null, 2));
+  for (const [from, to] of [[path.join(real, '.codex', 'auth.json'), path.join(home, '.codex', 'auth.json')], [path.join(real, '.qwen', 'settings.json'), path.join(home, '.qwen', 'settings.json')]]) {
+    if (fs.existsSync(from)) fs.copyFileSync(from, to);
+  }
+  const codexAuth = { real: path.join(real, '.codex', 'auth.json'), copy: path.join(home, '.codex', 'auth.json') };
+  const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
+  const endpointId = plan.lead.endpointId;
+  const endpointKey = (process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim();
+  if (endpointId && endpointKey) {
+    fs.writeFileSync(path.join(priv, 'settings-secrets.json'), `${JSON.stringify({ endpointKeys: { [endpointId]: endpointKey } }, null, 2)}\n`, { mode: 0o600 });
+  }
+  const endpoint = endpointId ? [{
+    id: endpointId, name: 'Tars-agents', baseUrl: plan.endpointUrl, models: [plan.lead.model ?? ''],
+    approved: true, approvedBaseUrl: plan.endpointUrl, extraHeaders: {}, approvedExtraHeaders: {}, holdMaxSeconds: 120,
+  }] : [];
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: opts.newInterface === true,
+    cliPaths: { [plan.def.pathKey]: plan.bin, additionalPaths: [path.dirname(plan.bin)] },
+    codexEnabled: true, qwenEnabled: true, ...(endpoint.length ? { inferenceEndpoints: endpoint } : {}),
+  }, null, 2));
+  const agents = [plan.lead, plan.worker].map((a) => ({
+    id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a.role === 'lead' ? 'orchestrator' : 'worker',
+    orchestratorMode: a.role === 'lead', projectPath: a.project, skills: [], permissionMode: 'bypass', cliPath: a.cliPath,
+    ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.endpointId ? { endpointId: a.endpointId } : {}),
+    createdAt: '2026-12-20T08:00:00.000Z', lastActivity: '2026-12-20T08:00:00.000Z',
+  }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  return { codexAuth, authAtStart };
+}
+
+/** Un login codex rafraichi dans le bac (meme compte) retourne dans le vrai ~/.codex, jamais par-dessus un fichier change. */
+export function restoreCodexAuth(seeded: Seeded): void {
+  const read = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const accountOf = (t: string) => { try { const j = JSON.parse(t); return j?.tokens?.account_id ?? null; } catch { return undefined; } };
+  const after = read(seeded.codexAuth.copy);
+  if (!seeded.authAtStart || !after || after === seeded.authAtStart) return;
+  if (accountOf(after) === undefined || accountOf(after) !== accountOf(seeded.authAtStart)) return;
+  if (read(seeded.codexAuth.real) !== seeded.authAtStart) {
+    console.log('[matrice] ~/.codex/auth.json changed during the run: the refresh made in the sandbox is not written back');
+    return;
+  }
+  const tmp = `${seeded.codexAuth.real}.tars-e2e-${process.pid}`;
+  fs.writeFileSync(tmp, after, { mode: 0o600 });
+  fs.renameSync(tmp, seeded.codexAuth.real);
+}
+
+export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
+export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; cas: CaseState[] };
+export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[] };
+export type Update = { etat: Etat; raison?: string; detail?: string };
+
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+/** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge ou pas joue avec sa raison. */
+export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}): CliReport {
+  const byLine = new Map<number, CaseState[]>();
+  for (const c of plan.cases) {
+    const u = updates[c.cas.id];
+    const etat: Etat = u?.etat ?? (c.etat === 'a jouer' ? 'pas joue' : c.etat);
+    const raison = (u?.raison ?? c.raison ?? (etat === 'pas joue' ? 'non joue' : '')).trim();
+    const detail = u?.detail ? redactSecrets(plain(u.detail)).slice(0, 400) : undefined;
+    const cs: CaseState = { id: c.cas.id, role: c.cas.role, etat, raison, ...(detail ? { detail } : {}) };
+    const list = byLine.get(c.cas.ligne) ?? [];
+    list.push(cs);
+    byLine.set(c.cas.ligne, list);
+  }
+  const lignes: LineState[] = matrice.lignes.map(({ ligne, titre }) => {
+    const cas = byLine.get(ligne) ?? [];
+    const rouges = cas.filter((c) => c.etat === 'rouge');
+    if (rouges.length) return { ligne, titre, etat: 'rouge', raison: uniq(rouges.map((c) => c.raison)).join(' ; '), cas };
+    if (cas.length > 0 && cas.every((c) => c.etat === 'vert')) return { ligne, titre, etat: 'vert', raison: '', cas };
+    return { ligne, titre, etat: 'pas joue', raison: uniq(cas.filter((c) => c.etat === 'pas joue').map((c) => c.raison)).join(' ; '), cas };
+  });
+  const etat: Etat = lignes.some((l) => l.etat === 'rouge') ? 'rouge' : lignes.some((l) => l.etat === 'vert') ? 'vert' : 'pas joue';
+  const raison = etat === 'pas joue' ? (uniq(lignes.map((l) => l.raison))[0] ?? '') : '';
+  return { cli: plan.entry.cli, nom: plan.entry.nom, etat, raison, lignes };
+}
+
+const counts = (r: CliReport) => ({
+  vert: r.lignes.filter((l) => l.etat === 'vert').length,
+  rouge: r.lignes.filter((l) => l.etat === 'rouge').length,
+  pasJoue: r.lignes.filter((l) => l.etat === 'pas joue').length,
+});
+
+/** Le resume texte court : une ligne par CLI, puis les plages de lignes de meme etat. */
+export function renderSummary(reports: CliReport[]): string {
+  const out = [`matrice 2.1.1, ${reports.length} CLI(s)`];
+  for (const r of reports) {
+    const c = counts(r);
+    out.push(`${r.cli} (${r.nom}) : ${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue`);
+    for (let i = 0; i < r.lignes.length;) {
+      let j = i;
+      while (j + 1 < r.lignes.length && r.lignes[j + 1].etat === r.lignes[i].etat && r.lignes[j + 1].raison === r.lignes[i].raison) j++;
+      const a = r.lignes[i].ligne, b = r.lignes[j].ligne;
+      const label = a === b ? `L${a} ${r.lignes[i].titre}` : `L${a} a L${b}`;
+      out.push(`  ${label} : ${r.lignes[i].etat}${r.lignes[i].raison ? ` (${r.lignes[i].raison})` : ''}`);
+      i = j + 1;
+    }
+  }
+  return `${out.join('\n')}\n`;
+}
+
+/** Le tableau lisible : un tableau par CLI et par ligne. */
+export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {}): string {
+  const out = ['# Matrice 2.1.1, banc live', '', `Cas lus dans e2e/qa-matrice/matrice.json.${meta.date ? ` Run du ${meta.date}.` : ''}`, ''];
+  for (const r of reports) {
+    const c = counts(r);
+    out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Raison |', '|---|---|---|---|');
+    for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+    out.push('');
+  }
+  return out.join('\n');
+}
