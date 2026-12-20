@@ -67,3 +67,46 @@ export function stripEcho(screen: string, prompt: string, R: string, D: string):
   if (echo) out = out.split(echo).join('');
   return out.split(squash(`the message ${R}`)).join('').split(squash(`the single word ${D}`)).join('');
 }
+
+export type CellName = 'delegate.reaches' | 'delegate.answer' | 'turn' | 'reply';
+export type CellCheck = { name: CellName; green: boolean; detail: string };
+
+export type CellInput = {
+  leadScreen: string; workerScreen: string; prompt: string;
+  before: string; seen: Set<string>; after: string;
+  lead: AgentSpec; worker: AgentSpec; R: string; D: string;
+};
+
+/** Les quatre cellules de la ligne 1 : la tache atteint l ouvrier, sa reponse revient au chef, son tour se voit, son message arrive. */
+export function evaluateCells(i: CellInput): CellCheck[] {
+  const lead = stripEcho(i.leadScreen, i.prompt, i.R, i.D);
+  const worker = squash(i.workerScreen);
+  const leadEnv = squash(`Message from agent ${JSON.stringify(i.lead.name)} (${JSON.stringify(i.lead.id)})`);
+  const workerEnv = squash(`Message from agent ${JSON.stringify(i.worker.name)} (${JSON.stringify(i.worker.id)})`);
+  const atWorker = worker.indexOf(leadEnv);
+  const reaches = atWorker >= 0 && worker.slice(atWorker).includes(i.R);
+  const answer = lead.includes(i.D);
+  const turn = i.before !== 'running' && i.seen.has('running') && i.after !== 'running';
+  const atLead = lead.indexOf(workerEnv);
+  const reply = atLead >= 0 && lead.slice(atLead).includes(i.R);
+  const tail = (s: string) => plain(s).slice(-180);
+  return [
+    { name: 'delegate.reaches', green: reaches, detail: `ecran ouvrier: ${tail(i.workerScreen)}` },
+    { name: 'delegate.answer', green: answer, detail: `ecran chef: ${tail(i.leadScreen)}` },
+    { name: 'turn', green: turn, detail: `avant ${i.before}, vu ${[...i.seen].filter(Boolean).join('/')}, apres ${i.after}` },
+    { name: 'reply', green: reply, detail: `ecran chef: ${tail(i.leadScreen)}` },
+  ];
+}
+
+export const allGreen = (cells: CellCheck[]): boolean => cells.every((c) => c.green);
+
+/** La mise a jour des deux cas de la ligne 1 d une CLI : vert si les quatre cellules le sont, rouge avec la cause sinon. */
+export function lineUpdate(cells: CellCheck[]): Update {
+  const reds = cells.filter((c) => !c.green);
+  if (!reds.length) return { etat: 'vert' };
+  return {
+    etat: 'rouge',
+    raison: `ligne 1 rouge : ${reds.map((c) => c.name).join(', ')}`,
+    detail: reds.map((c) => `${c.name}: ${c.detail}`).join(' | '),
+  };
+}
