@@ -130,8 +130,9 @@ export function writeArtifacts(
   fs.mkdirSync(out, { recursive: true });
   const summary = renderSummary([report]);
   const markdown = renderMarkdown([report], { date: new Date().toISOString() });
+  console.log(summary);
   recordValues({
-    clis: [report], cli: entry.cli, newInterface: env.newInterface, summary,
+    clis: [report], cli: entry.cli, newInterface: env.newInterface, summary, markdown,
     cells: cells.map((c) => ({ ...c, detail: redactSecrets(plain(c.detail)).slice(0, 400) })),
   });
   fs.writeFileSync(path.join(out, 'matrix.json'), redactSecrets(JSON.stringify([report], null, 2)));
@@ -217,5 +218,82 @@ export async function runDelegation(
     const cells = evaluateCells({ leadScreen, workerScreen, prompt, before, seen, after, lead: plan.lead, worker: plan.worker, R, D });
     if (allGreen(cells) || Date.now() >= until) return cells;
     await page.waitForTimeout(2_000);
+  }
+}
+
+const startupUpdates = (
+  plan: CliPlan, entry: CliEntry, started: Record<string, unknown>,
+  views: Map<string, AgentView | null>, screens: Record<string, string>, missing: string[],
+): Record<string, Update> => {
+  const out: Record<string, Update> = {};
+  for (const id of [plan.lead.id, plan.worker.id]) {
+    const role = id === plan.lead.id ? 'lead' : 'worker';
+    const v = views.get(id);
+    const state = v ? `cliRunning ${String(v.cliRunning)}, launching ${String(v.launching)}, status ${String(v.status)}` : 'agent introuvable';
+    const why = startError(started[id]) || state;
+    const raison = missing.includes(id) ? `CLI non demarree : ${why}` : `l autre CLI n a pas demarre : ${why}`;
+    out[`L1-${entry.cli}-${role}`] = { etat: 'rouge', raison, detail: `${id} : ${raison} ; ecran : ${(screens[id] ?? '').slice(-240)}` };
+  }
+  return out;
+};
+
+/** Joue une CLI : les cas non jouables restent pas joue, sinon un bac, deux agents, la ligne 1 et les artefacts. */
+export async function runCli(
+  electron: Electron, entry: CliEntry, matrice: Matrice, env: MatrixEnv, testInfo: TestInfo,
+): Promise<CliReport> {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-matrix-live-'));
+  const plan = planCli(entry, matrice, home);
+  if (!plan.playable) {
+    const report = buildReport(plan, matrice, {});
+    try { writeArtifacts(testInfo, report, entry, env, []); return report; }
+    finally { await removeHome(home); }
+  }
+  let seeded: Seeded | undefined;
+  let app: ElectronApplication | undefined;
+  let cells: CellCheck[] = [];
+  let updates: Record<string, Update> = {};
+  try {
+    seeded = seedSandbox(home, plan, { newInterface: env.newInterface });
+    app = await launchSandboxed(electron, home, {
+      env: {
+        NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
+        ...(env.claudeToken ? { CLAUDE_CODE_OAUTH_TOKEN: env.claudeToken } : {}),
+      },
+    });
+    await registerMcp(app, home);
+    const page: Page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
+    const api = agentView(page);
+    const ids = [plan.lead.id, plan.worker.id];
+    const started: Record<string, unknown> = {};
+    for (const id of ids) {
+      try { started[id] = await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id); }
+      catch (err) { started[id] = { error: String(err) }; }
+    }
+    const views = await waitStarted(page, api.get, ids);
+    const missing = ids.filter((id) => { const v = views.get(id); return !(v?.cliRunning === true && !v?.launching); });
+    if (missing.length) {
+      const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await api.screen(id)])));
+      updates = startupUpdates(plan, entry, started, views, screens, missing);
+    } else {
+      cells = await runDelegation(page, api, plan, env);
+      const update = lineUpdate(cells);
+      updates = { [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update };
+    }
+    const report = buildReport(plan, matrice, updates);
+    writeArtifacts(testInfo, report, entry, env, cells);
+    await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
+    return report;
+  } catch (err) {
+    const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
+    const update: Update = { etat: 'rouge', raison: 'banc interrompu', detail };
+    const failed = buildReport(plan, matrice, { ...updates, [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update });
+    writeArtifacts(testInfo, failed, entry, env, cells);
+    throw err;
+  } finally {
+    if (seeded) restoreCodexAuth(seeded);
+    if (app) await app.close().catch(() => undefined);
+    await removeHome(home);
   }
 }
