@@ -1773,6 +1773,12 @@ The harness never talks to the endpoint directly. It talks to Tars's endpoint pr
 (`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
 other address.
 
+**The user's ChatGPT connectors stay out of it** (BAC-1047). Signed in with ChatGPT, codex gives every session the
+account's connectors (Gmail, GitHub, ChatGPT Space), whatever provider its model runs on. Until 2.1.0 an agent on an
+endpoint had them too: its model could call them, and what they answered went to the endpoint. Tars now starts such an
+agent with `-c features.apps=false`, for that run only: the user's `config.toml`, their own Codex and an agent on their
+own account keep them. It is a start option, not a boundary: an agent in bypass that runs `codex` itself gets the user's own Codex.
+
 **The endpoint's key** is in the settings' secrets (`endpointKeys`, `~/.tars-private/settings-secrets.json`).
 - The proxy reads it per request and puts it on the outbound call, in the header form the harness used (a Bearer, or
   `x-api-key`).
