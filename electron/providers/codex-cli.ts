@@ -275,6 +275,7 @@ export function readCodexFlags(binaryPath: string, timeoutMs = 10_000, cliDirs: 
           return undefined;
         }
         const flags = codexFlagsFromHelp(stdout);
+        if (flags.size && /^\s+features\s/m.test(stdout)) flags.add(FEATURES_COMMAND);
         if (flags.size === 0) {
           sayUnanswered(key, binaryPath, 'it named no flag');
           return undefined;
@@ -290,6 +291,61 @@ export function readCodexFlags(binaryPath: string, timeoutMs = 10_000, cliDirs: 
     asking.set(key, ask);
   }
   return ask;
+}
+
+/** Among a codex's flags: its --help lists the `features` command, so it can be asked which features it knows. */
+const FEATURES_COMMAND = 'features';
+/** The features each codex binary named, by binaryKey; the asks still running. */
+const featuresByBinary = new Map<string, Set<string>>();
+const askingFeatures = new Map<string, Promise<void>>();
+/** `connectors`, the old name of `apps`, which 0.178 still takes and lets win over it (the Audit's I1 on #1006). */
+const OLD_NAME_OFF = ['-c', 'features.connectors=false'];
+const refusesOldName = new Set<string>();
+const saidKept = new Set<string>();
+
+/**
+ * Reads which features the codex at `binaryPath` knows, from its own `codex features list`, once per binary and
+ * version, off the main thread. A codex whose --help lists no such command would take the words for a prompt: it is not
+ * asked. One that did not answer is asked again at the next launch.
+ */
+export async function readCodexFeatures(binaryPath: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<void> {
+  const key = binaryKey(binaryPath, cliDirs);
+  if (featuresByBinary.has(key) || !(await readCodexFlags(binaryPath, timeoutMs, cliDirs))?.has(FEATURES_COMMAND)) return;
+  let ask = askingFeatures.get(key);
+  if (!ask) {
+    const list = (args: string[]) => probeCli(binaryPath, [...args, 'features', 'list'], askedIn(cliDirs), timeoutMs, 'codex features list');
+    ask = list(OLD_NAME_OFF).then(async (first) => {
+      if (first.code === 0) return first;
+      const plain = await list([]);
+      if (plain.code === 0) refusesOldName.add(key);
+      return plain;
+    })
+      .then(({ code, stdout }) => {
+        const named = new Set([...stdout.matchAll(/^([a-z][a-z0-9_]*)\s/gm)].map(m => m[1]));
+        if (code === 0 && named.size) featuresByBinary.set(key, named);
+        else console.warn(`[codex] ${binaryPath} did not say which features it knows (exit ${code}): asked again at the next launch`);
+      }, (err: unknown) => console.warn(`[codex] ${binaryPath} did not say which features it knows: ${cliFailureText(err)}`))
+      .finally(() => askingFeatures.delete(key));
+    askingFeatures.set(key, ask);
+  }
+  await ask;
+}
+
+/**
+ * The arguments that start codex without the connectors of the user's ChatGPT account ("apps": Gmail, GitHub, ChatGPT
+ * Space), for this run only (BAC-1047). None for a codex that does not know the feature: 0.178 refuses one it does not
+ * know given by `-c` (exit 1), where 0.50 to 0.170 ignore it (measured on 20/12). A codex that did not say is handed
+ * them: the one that refuses has this feature, and the connectors must not stay because an answer was late.
+ */
+export function codexWithoutConnectors(binaryPath: string, cliDirs: string[] = []): string[] {
+  const key = binaryKey(binaryPath, cliDirs);
+  const flags = flagsByBinary.get(key);
+  const knows = featuresByBinary.get(key)?.has('apps') ?? (!flags || flags.has(FEATURES_COMMAND));
+  if (!knows && !saidKept.has(key)) {
+    saidKept.add(key);
+    console.warn(`[codex] ${binaryPath} no longer names features.apps: its agents on an endpoint start with the user's ChatGPT connectors, if it has any`);
+  }
+  return knows ? ['-c', 'features.apps=false', ...(refusesOldName.has(key) ? [] : OLD_NAME_OFF)] : [];
 }
 
 /**

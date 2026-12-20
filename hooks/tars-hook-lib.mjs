@@ -166,8 +166,8 @@ function processOf(pid) {
       const words = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf-8').split('\0').filter(Boolean);
       return { parent, words };
     }
-    const parent = execFileSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim();
-    const words = execFileSync('ps', ['-o', 'command=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim().split(/\s+/);
+    const parent = execFileSync('ps', ['-ww', '-o', 'ppid=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim();
+    const words = execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim().split(/\s+/);
     return { parent, words };
   } catch {
     return undefined;
@@ -200,6 +200,19 @@ export function cliPidOf(parentPid, name, platform = process.platform) {
     if (!isShell(up) && runs(up, name)) pid = proc.parent;
   }
   return pid;
+}
+
+/**
+ * Kilo's pid as Tars checks it against the terminal (BAC-906). The npm package `@kilocode/cli` installs `bin/kilo` as
+ * a Node wrapper that spawns the platform binary, where the plugin runs: the wrapper is the terminal's child, and
+ * reporting the child's own pid makes Tars refuse the session as another CLI's (kilo-real-2). Report the direct parent
+ * when it runs kilo, one step only; the curl binary runs directly under the terminal's shell and keeps its own pid.
+ * Tars still checks the reported pid's parent, so a nested kilo under an agent's tool shell stays refused. Windows
+ * keeps its own pid: Tars reads no parent there.
+ */
+export function kiloCliPid(pid, ppid = process.ppid, platform = process.platform, readProcess = processOf) {
+  if (platform === 'win32' || !/^[0-9]+$/.test(String(pid)) || !/^[0-9]+$/.test(String(ppid))) return String(pid);
+  return runs(readProcess(String(ppid)), 'kilo') ? String(ppid) : String(pid);
 }
 
 /** The Authorization header of a post: none at all for a null token, as curl sends none when tars_auth prints nothing. */

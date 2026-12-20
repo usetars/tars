@@ -523,7 +523,7 @@ export function keepCallerListening(
 const CROSS_PROJECT = "Only when the user, or the task you were given, names that project: true then lets you act on its agent. A worker never sets it: it asks its orchestrator. Without it, another project is refused.";
 
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, kilo (Kilo, the CLI kilo), opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 

@@ -2,7 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -124,14 +124,10 @@ test('the endpoint\'s limits reach codex, and its compactions are kept inside th
     soft(expectedCounts.every(([b, a]) => typeof b === 'number' && typeof a === 'number'), 'both counts known').toBe(true);
 
     // 5. The export and the preview.
-    const held = await app.evaluate((_e, { dist, traceId }) => {
-      const req = process.mainModule!.require;
-      const runtime = req(`${dist}/services/traces-runtime.js`);
-      return {
-        exported: [...req(`${dist}/services/trace-export.js`).traceExportLines(runtime.traceStore(), {})] as string[],
-        preview: JSON.stringify(runtime.traceUploader().preview(traceId)),
-      };
-    }, { dist, traceId: ended!.session.traceId });
+    const held = {
+      exported: await exportedLines(app, dist),
+      preview: await app.evaluate(async (_e, { dist, traceId }) => JSON.stringify(await process.mainModule!.require(`${dist}/services/traces-runtime.js`).traceUploader().preview(traceId)), { dist, traceId: ended!.session.traceId }),
+    };
     fs.writeFileSync(test.info().outputPath('traces-export.jsonl'), `${held.exported.join('\n')}\n`);
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), held.preview);
     const exported = held.exported.map(l => JSON.parse(l));

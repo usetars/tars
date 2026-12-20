@@ -34,6 +34,7 @@ export interface CLIPaths {
   grok: string;
   qwencode: string;
   opencode: string;
+  kilo: string;
   amp: string;
   pi: string;
   gws: string;

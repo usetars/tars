@@ -9,7 +9,7 @@ import { PROVIDER_REGISTRY } from './providers';
  * with one it does not know, as claude.
  */
 export function hasPlanMode(provider: string | null | undefined): boolean {
-  if (!provider || provider === 'claude' || provider === 'qwen-code' || provider === 'antigravity') return true;
+  if (!provider || provider === 'claude' || provider === 'qwen-code' || provider === 'antigravity' || provider === 'kilo') return true;
   return !PROVIDER_REGISTRY.some(def => def.id === provider);
 }
 

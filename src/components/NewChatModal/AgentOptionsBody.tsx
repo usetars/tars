@@ -58,6 +58,7 @@ export function AgentOptionsBody(props: {
         { key: 'antigravity', label: 'Antigravity' },
         { key: 'grok', label: 'Grok' },
         { key: 'opencode', label: 'OpenCode' },
+        { key: 'kilo', label: 'Kilo' },
         { key: 'amp', label: 'Amp' },
         { key: 'pi', label: 'Pi' },
         { key: 'qwencode', label: 'Qwen Code' },
