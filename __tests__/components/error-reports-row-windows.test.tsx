@@ -12,17 +12,18 @@ vi.mock('react', async (importOriginal) => ({
 }));
 
 /**
- * Settings > Preferences on a Windows build offers no "Send error reports"
- * row: the reports would go to a Sentry project that has not agreed to
- * receive a Windows build's, and main never starts them there
- * (error-report-windows-off.test.ts). A row hidden, nothing drawn in its place.
+ * Settings > Preferences on a Windows build offers the "Send error reports"
+ * row: reports go to Tars Cloud's GlitchTip, which receives Windows builds
+ * too (BAC-1034), and main starts them there
+ * (error-report-windows-off.test.ts). A row hidden would leave a Windows user
+ * with no switch to cut the reports off.
  *
  * Since the settings redesign of 18 December (chapter c5, #955) the row is General's Privacy block, and the page
  * draws a block only where settingsSectionOffered offers it: the rows counted are those of the blocks the General
  * page draws on that platform, as src/app/settings/page.tsx filters them.
  *
- * How it fails:
- * 1. The row is shown on win32, with the setting on or off.
+ * How it fails, written before the code (2026-12-20):
+ * 1. The row is hidden on win32, with the setting on or off.
  * 2. Over-correction: a Mac or Linux window no longer shows it
  *    (error-reports-switch.test.tsx holds the row itself).
  */
@@ -48,8 +49,8 @@ async function reportRows(platform: string, errorReportsEnabled: boolean): Promi
 }
 
 describe('the Send error reports row', () => {
-  it.each([true, false])('1. is not offered on win32 (setting %s)', async (on) => {
-    expect(await reportRows('win32', on)).toBe(0);
+  it.each([true, false])('1. is offered on win32 (setting %s)', async (on) => {
+    expect(await reportRows('win32', on)).toBe(1);
   });
 
   it.each(['darwin', 'linux'])('2. is still offered on %s', async (platform) => {

@@ -11,7 +11,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * Error reports in 2.0.4 (F1 to F4 of the maintainer's go of 2026-10-18, from the QA's diagnosis sentry-pipeline-1810), in
- * the real app against a stand-in of Sentry that records every envelope and answers the status it is told.
+ * the real app against a stand-in of GlitchTip that records every envelope and answers the status it is told.
  *
  * Both shells. Started with "Send error reports" off, then turned on from the window as a user does:
  * - (F2) the log says the reports are on, with the version;
@@ -21,7 +21,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *   #474): the fault leaves as its type and frames, the 500 as its route and status;
  * - (F3) an agent's tool error gives one envelope with its code, its tool and its CLI, and nothing of the agent: a worker's
  *   delegate_task, refused, through the real mcp-orchestrator with the worker's own identity;
- * - (F2) each send is logged with Sentry's status, and errorReports.last() gives the last one, a 503 included;
+ * - (F2) each send is logged with the endpoint's status, and errorReports.last() gives the last one, a 503 included;
  * - (F4) an uncaught exception in main freezes nothing: no box is asked for, main and the window answer at once, and it
  *   leaves as before (fatal, unhandled);
  * - the kinds proven before stay: an error in the window (renderer), and the abrupt end of a killed run, at the next launch.
@@ -253,9 +253,9 @@ for (const newInterface of [false, true]) {
       expect.soft(toolError?.contexts?.tars).toEqual({ code: '403 worker_may_not_order', tool: 'delegate_task', cli: 'claude' });
       keep({ refused, toolError });
 
-      // ── F2: each send logged with Sentry's status, and the last one for the window, a 503 included ──
+      // ── F2: each send logged with the endpoint's status, and the last one for the window, a 503 included ──
       const sentLines = () => log.filter((l) => /\[error-reports\] sent an? [a-z-]+ report: HTTP \d+/.test(l));
-      // Polled: Tars writes a send's line once Sentry has answered, a moment after the stand-in has the report (the
+      // Polled: Tars writes a send's line once GlitchTip has answered, a moment after the stand-in has the report (the
       // train's gate, 14/12: 3 lines read at once, 5 by the spec's end).
       await expect.soft.poll(() => sentLines().length, { timeout: 15_000, message: 'a line per report sent' }).toBeGreaterThanOrEqual(4);
       const last = () => api((a) => a.errorReports?.last() ?? Promise.resolve(undefined));

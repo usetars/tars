@@ -6,26 +6,28 @@ import type { EventEmitter } from 'node:events';
 import { parseEnvelope } from '@sentry/core';
 
 /**
- * When the Sentry SDK is loaded and started in the main process, from the one
- * setting the Frontend's toggle writes (`errorReportsEnabled`, default false,
- * saved through app:saveSettings like every other setting).
+ * When the error reports SDK is loaded and started in the main process, from
+ * the one setting the Frontend's toggle writes (`errorReportsEnabled`, default
+ * true since BAC-1034, saved through app:saveSettings like every other setting).
  *
- * How it fails, written before the code (2026-09-28):
+ * How it fails, written before the code (2026-09-28; GlitchTip and the default
+ * on by BAC-1034, 2026-12-20):
  * 1. With the setting off, the SDK is loaded or started anyway: its handlers,
  *    its IPC listeners and OpenTelemetry would be in the process of a user
- *    who never asked for reports, and its load costs every start.
+ *    who turned reports off, and its load costs every start.
  * 2. Turned on while Tars runs, nothing starts until a restart.
  * 3. Turned off and on again, the SDK is started a second time: a second
  *    client, and a second `ipcMain.handle` on the same channel, which throws.
- * 4. It is started with the SDK's defaults: native crash dumps (process
- *    memory), screenshots, breadcrumbs of network requests and console lines,
- *    sessions, the renderer preload injection, OpenTelemetry, the offline
- *    queue on disk that sends later; or with another address than Tars's DSN.
- * 4b. The request to Sentry carries the system's language: Chromium adds an
+ * 4. It is started with the SDK's defaults: screenshots, breadcrumbs of
+ *    network requests and console lines, sessions, the renderer preload
+ *    injection, OpenTelemetry, the offline queue on disk that sends later; or
+ *    without the native crash integration (closed native crash facts only, no
+ *    minidump or attachment), or with another address than GlitchTip's DSN.
+ * 4b. The request to GlitchTip carries the system's language: Chromium adds an
  *    Accept-Language header to every request the net module makes.
  * 5. The SDK failing to load or to start throws out of the main process.
  *    (It is loaded with import(), resolved by the time sync()'s promise is.)
- * 6. The setting's default is not false, in the settings main starts with.
+ * 6. The setting's default is not true, in the settings main starts with.
  * 7. A settings change is not followed: main.ts never tells the reports
  *    that the settings were replaced.
  * 8. (QA's I9) The facts main hands the reports are not this machine's: an
@@ -33,7 +35,7 @@ import { parseEnvelope } from '@sentry/core';
  *    of report.ts alone would see it.
  * 9. (QA's I1) A packaged Tars sends its reports wherever
  *    DOROTHY_ERROR_REPORTS_DSN says; or a development run cannot be pointed
- *    at a stand-in.
+ *    at a stand-in; or an empty DSN still loads or starts the SDK.
  * 10. (QA's gate of #221) A malformed envelope from the renderer throws in
  *    main's listener: an uncaught exception, a fatal report of its own, then
  *    Electron's error box, which holds the main process until it is killed.
@@ -52,6 +54,7 @@ vi.mock('@sentry/electron/main', () => {
   return {
     init,
     IPCMode: { Classic: 1, Protocol: 2, Both: 3 },
+    sentryMinidumpIntegration: integration('SentryMinidump'),
     onUncaughtExceptionIntegration: integration('OnUncaughtException'),
     onUnhandledRejectionIntegration: integration('OnUnhandledRejection'),
     linkedErrorsIntegration: integration('LinkedErrors'),
@@ -78,12 +81,13 @@ beforeEach(() => {
   electron.ipcMain?.removeAllListeners();
   init.mockReset();
   vi.resetModules();
+  vi.stubEnv('DOROTHY_ERROR_REPORTS_DSN', 'http://key@127.0.0.1:9/1');
 });
 afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
 
 /**
- * On darwin, where Tars sends reports: a Windows build never starts them
- * (error-report-windows-off.test.ts), and this file runs on Windows too.
+ * On darwin, where this file runs: Windows starts the reports too since
+ * BAC-1034 (error-report-windows-off.test.ts).
  */
 async function fresh() {
   const { startErrorReports: start } = await import('../../../electron/services/error-reports');
@@ -113,16 +117,16 @@ describe('the SDK in the main process', () => {
     expect(init).toHaveBeenCalledTimes(1);
   });
 
-  it('4. with Tars\'s DSN, errors only, and none of the SDK\'s defaults', async () => {
+  it('4. with the GlitchTip DSN, errors only, native crashes closed, and none of the SDK\'s defaults', async () => {
     const start = await fresh();
     await start(() => true).sync();
     const options = init.mock.calls[0][0];
 
-    expect(options.dsn).toBe(ERROR_REPORTS_DSN);
-    expect(options.dsn).toBe('https://d3d853ef128291b07daad0c136b0c82d@o4511321063620608.ingest.de.sentry.io/4512140890996816');
+    expect(ERROR_REPORTS_DSN).toBe('');
+    expect(options.dsn).toBe('http://key@127.0.0.1:9/1');
     expect(options.defaultIntegrations).toBe(false);
     expect(options.integrations.map((i: { name: string }) => i.name))
-      .toEqual(['OnUncaughtException', 'OnUnhandledRejection', 'LinkedErrors']);
+      .toEqual(['SentryMinidump', 'OnUncaughtException', 'OnUnhandledRejection', 'LinkedErrors']);
     expect(options.ipcMode).toBe(1);
     expect(options.skipOpenTelemetrySetup).toBe(true);
     expect(options.attachScreenshot).toBeFalsy();
@@ -157,17 +161,32 @@ describe('what the reports are started with', () => {
     expect(report.exception.values[0].value).toBe('ENOENT ~/clients/acme/notes.md on <host>');
   });
 
-  it('9. reads DOROTHY_ERROR_REPORTS_DSN in a development run only', async () => {
+  it('9. sends to the GlitchTip DSN, and reads DOROTHY_ERROR_REPORTS_DSN in a development run only', async () => {
+    expect(ERROR_REPORTS_DSN).toBe('');
     vi.stubEnv('DOROTHY_ERROR_REPORTS_DSN', 'http://key@127.0.0.1:9/1');
     electron.packaged = true;
-    await (await fresh())(() => true).sync();
-    expect(init.mock.calls[0][0].dsn).toBe(ERROR_REPORTS_DSN);
+    const packaged = (await fresh())(() => true);
+    await packaged.sync();
+    expect(loaded.count).toBe(0);
+    expect(init).not.toHaveBeenCalled();
 
     vi.resetModules();
     init.mockReset();
     electron.packaged = false;
-    await (await fresh())(() => true).sync();
+    const dev = (await fresh())(() => true);
+    await dev.sync();
     expect(init.mock.calls[0][0].dsn).toBe('http://key@127.0.0.1:9/1');
+    expect(dev.refusal()).toBeNull();
+  });
+
+  it('9. refuses with the GlitchTip wording when the DSN is empty, and the switch off says so first', async () => {
+    vi.stubEnv('DOROTHY_ERROR_REPORTS_DSN', '');
+    const off = (await fresh())(() => false);
+    expect(off.refusal()).toBe('Turn on Send error reports in Settings to send a diagnostic.');
+    const on = (await fresh())(() => true);
+    expect(on.refusal()).toBe('GlitchTip could not be reached. Nothing was sent.');
+    await on.sync();
+    expect(init).not.toHaveBeenCalled();
   });
 });
 
@@ -225,8 +244,9 @@ describe('what the renderer sends main', () => {
 describe('main.ts', () => {
   const main = fs.readFileSync(path.join(__dirname, '../../../electron/main.ts'), 'utf-8');
 
-  it('6. starts with errorReportsEnabled false', () => {
-    expect(main).toMatch(/errorReportsEnabled: false,/);
+  it('6. starts with errorReportsEnabled true', () => {
+    expect(main).toMatch(/errorReportsEnabled: true,/);
+    expect(main).not.toMatch(/errorReportsEnabled: false,/);
   });
 
   it('7. starts the reports before the app is ready, and tells them each time the settings are replaced', () => {

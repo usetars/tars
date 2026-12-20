@@ -1,18 +1,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 /**
- * The renderer's half of keeping error reports off on Windows: on a Windows build the
- * window never loads the Sentry SDK and Settings offers no "Send error
- * reports" row. Main's half, the one that sends, is
+ * The renderer's half of error reports, Windows included (BAC-1034): on a
+ * Windows build the window loads the SDK when the setting is on and Settings
+ * offers its "Send error reports" row. Main's half, the one that sends, is
  * error-report-windows-off.test.ts.
  *
- * How it fails, written before the code:
- * 1. On win32 a settings file with `errorReportsEnabled` true starts the
- *    window's SDK at start (followErrorReportsSetting).
- * 2. On win32 the switch, or any save carrying the key, starts it
+ * How it fails, written before the code (2026-12-20):
+ * 1. On win32 a settings file with `errorReportsEnabled` true does not start
+ *    the window's SDK at start (followErrorReportsSetting).
+ * 2. On win32 the switch, or any save carrying the key, does not start it
  *    (followErrorReports).
- * 3. The row is offered on win32 (errorReportsOffered), so a user turns on
- *    something that never runs.
+ * 3. The row is not offered on win32 (errorReportsOffered), so a Windows user
+ *    has no switch for the reports that now run there.
  * 4. Over-correction: a Mac or Linux window no longer starts it, or no longer
  *    offers the row.
  */
@@ -45,21 +45,23 @@ afterEach(() => { delete g.window; });
 const api = { appSettings: { get: async () => ({ errorReportsEnabled: true }) } };
 
 describe('the window of a Windows build', () => {
-  it('1. does not start the SDK from settings that have it on', async () => {
+  it('1. starts the SDK from settings that have it on', async () => {
     await inWindowOf('win32');
-    expect(await lib.followErrorReportsSetting(api)).toBe(false);
-    expect(sdk.loads).toBe(0);
+    expect(await lib.followErrorReportsSetting(api)).toBe(true);
+    expect(sdk.loads).toBe(1);
+    expect(sdk.inits).toBe(1);
   });
 
-  it('2. does not start it from the switch', async () => {
+  it('2. starts it from the switch', async () => {
     await inWindowOf('win32');
-    expect(await lib.followErrorReports(true)).toBe(false);
-    expect(sdk.loads).toBe(0);
+    expect(await lib.followErrorReports(true)).toBe(true);
+    expect(sdk.loads).toBe(1);
+    expect(sdk.inits).toBe(1);
   });
 
-  it('3. offers no row', async () => {
+  it('3. offers the row', async () => {
     await inWindowOf('win32');
-    expect(lib.errorReportsOffered()).toBe(false);
+    expect(lib.errorReportsOffered()).toBe(true);
   });
 });
 

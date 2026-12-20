@@ -13,7 +13,7 @@ import {
   triageOnce, startErrorTriage, listenForGoAheads, sentryApiBase, pollSchedule, DAILY_CAP, type TriageDeps,
 } from '../../../electron/services/error-triage';
 import type { RelayMessage, RelayReply } from '../../../electron/services/hermes-relay';
-import { ERROR_REPORTS_DSN } from '../../../electron/services/error-reports';
+import { SENTRY_TRIAGE_DSN } from '../../../electron/services/error-reports';
 import { hasPosixModes } from '../../setup/platform-limits';
 
 /**
@@ -67,7 +67,7 @@ const TOKEN = 'sntryu_read-only-token-for-the-tests-7f3a9c';
 const PROJECT = '/work/tars';
 const ISSUES_PATH = '/api/0/organizations/4511321063620608/issues/';
 /** The project the reports go to: the last part of the DSN's path. */
-const SENTRY_PROJECT = new URL(ERROR_REPORTS_DSN).pathname.replace(/\//g, '');
+const SENTRY_PROJECT = new URL(SENTRY_TRIAGE_DSN).pathname.replace(/\//g, '');
 
 interface Issue {
   id: string;
