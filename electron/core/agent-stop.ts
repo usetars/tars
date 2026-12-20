@@ -81,6 +81,8 @@ export async function stopAgent(
   agent.stopReason = stopReasonOf(request.reason);
   agent.currentTask = undefined;
   agent.waitingReason = undefined;
+  agent.error = undefined;
+  agent.stalledSince = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.
   if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
@@ -162,6 +164,8 @@ export function noteRestartAfterStop(agent: AgentStatus, by: string): void {
  */
 export function clearStop(agent: AgentStatus): void {
   if (agent.status === 'stopped') agent.status = 'idle';
+  agent.error = undefined;
+  agent.stalledSince = undefined;
   agent.stoppedBy = undefined;
   agent.stoppedAt = undefined;
   agent.stopReason = undefined;

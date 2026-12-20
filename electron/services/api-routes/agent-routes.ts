@@ -31,6 +31,7 @@ import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
+import { endpointAutoRefusal } from '../../providers/endpoint-auto';
 import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
@@ -217,6 +218,12 @@ async function spawnAgentSession(
   const wider = modeRefusal(agent, opts.permissionMode);
   if (wider) {
     sendJson({ error: wider.error }, wider.status);
+    return false;
+  }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, opts.permissionMode ?? levelOf(agent), agent.endpointId);
+  if (noAuto) {
+    sendJson({ error: noAuto }, 400);
     return false;
   }
   // A session started while the quit ends the others would be in no map the
@@ -2202,6 +2209,11 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
   if (update.provider !== undefined || update.permissionMode !== undefined) {
     const noPlan = planModeRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode);
     if (noPlan) return { status: 400, error: noPlan };
+  }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  if (update.provider !== undefined || update.permissionMode !== undefined || update.endpointId !== undefined) {
+    const noAuto = endpointAutoRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode, endpointAfter);
+    if (noAuto) return { status: 400, error: `Not changed: ${noAuto}` };
   }
   // Refused as its next launch would be: an API-key provider without its key.
   if (update.provider !== undefined) {

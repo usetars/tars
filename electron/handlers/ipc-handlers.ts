@@ -51,6 +51,7 @@ import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
@@ -352,6 +353,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
     const noPlan = planModeRefusal(config.provider, config.permissionMode);
     if (noPlan) throw new Error(noPlan);
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+    const noAuto = endpointAutoRefusal(config.provider, config.permissionMode, config.endpointId);
+    if (noAuto) throw new Error(`Not created: ${noAuto}`);
     // Before anything is created: a refused role leaves no worktree or terminal behind.
     const role = requestedRole(config) ?? 'worker';
     // Every task the agent is given opens with its skills (gate of #204).
@@ -586,6 +590,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       throw new Error(`Invalid model name: ${options.model}`);
     }
 
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+    // refused before anything is killed, opened or typed into.
+    const provider = agent.provider || options?.provider || 'claude';
+    const permissionMode = options?.permissionMode ?? agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal');
+    const noAuto = endpointAutoRefusal(provider, permissionMode, agent.endpointId);
+    if (noAuto) return { success: false, error: noAuto };
+
     // win32: a CLI typed by hand into the agent's shell, whose session
     // registered from it, is refused here, before anything below kills that
     // shell (a terminal left in another folder, the local provider's own).
@@ -622,8 +633,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       ptyJustCreated = true;
     }
 
-    // Determine provider: prefer agent-level, fallback to options, default to 'claude'
-    const provider = agent.provider || options?.provider || 'claude';
+    // Provider: agent-level, fallback to options, default to 'claude' (read above, before any refusal).
     const localModel = agent.localModel || options?.localModel;
 
     // ── For local provider, recreate PTY with Tasmania env vars baked in ──

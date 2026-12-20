@@ -395,6 +395,8 @@ async function settle(agentId: string): Promise<void> {
 async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Promise<{ success: boolean; error?: string }> {
   restarting.add(agent.id);
   restartedAt.set(agent.id, Date.now());
+  agent.stalledSince = undefined;
+  agent.error = undefined;
   try {
     const conversation = agent.resumableSessionId ?? null;
     if (agent.ptyId) {

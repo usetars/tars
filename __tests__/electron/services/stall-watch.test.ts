@@ -54,6 +54,13 @@ import { stallOf, toolAtWork, cliProcess, parseProcesses, signOfLife, startStall
  *     silent turn marked though its heartbeat comes), or a session without
  *     the mod is judged by a heartbeat it never sends.
  * 13. A mod session is marked once its CLI is gone (the terminal closed).
+ *
+ * And on an inference endpoint (BAC-964): the CLI's event loop stays alive
+ * waiting on a classifier the endpoint never answers, so the heartbeat keeps
+ * coming while nothing moves.
+ * 14. An endpoint agent whose heartbeat is live, with no tool in flight and no
+ *     request open, is not marked after 30 minutes of transcript silence; or
+ *     one is marked while a tool, a request or its own turn is going.
  */
 
 const NOW = Date.UTC(2026, 9, 1, 4, 0, 0);
@@ -221,6 +228,33 @@ describe('a session that runs the state mod (mods step 1)', () => {
   it('13. is not marked once its CLI is gone', () => {
     const lastBeat = NOW - MOD_SILENCE_MS - 1000;
     expect(stallOf({ ...silent, procs: [p(100, 1, '/bin/zsh -l')], beatAt: lastBeat, mcpServers: MCP_SERVERS })).toBeUndefined();
+  });
+});
+
+describe('an endpoint agent whose heartbeat stays live while nothing moves (BAC-964)', () => {
+  const silent = { ...running, transcriptWrittenAt: NOW - 45 * MIN, terminalPid: 100, now: NOW };
+  const endpoint = { endpoint: true, beatTool: null, requestInFlight: false, mcpServers: MCP_SERVERS } as const;
+
+  it('14. is marked after 30 minutes of transcript silence when the beat is live, no tool is in flight and no request is open', () => {
+    const alive = terminal([p(106, 101, 'caffeinate -i -t 300', 'S+', 60)]);
+    expect(stallOf({ ...silent, procs: alive, beatAt: NOW - 20_000, ...endpoint })).toBe(NOW - 45 * MIN);
+  });
+
+  it('14. is not marked before 30 minutes of transcript silence', () => {
+    expect(stallOf({ ...silent, transcriptWrittenAt: NOW - 29 * MIN, procs: terminal(), beatAt: NOW - 20_000, ...endpoint })).toBeUndefined();
+  });
+
+  it('14. is not marked while a tool is in flight, a request is open, the agent is not on an endpoint, or the beat names no tool', () => {
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, beatTool: 'Bash' })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, requestInFlight: true })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, endpoint: false })).toBeUndefined();
+    // A beat that does not say which tool (older state mod) keeps the old rule: a live beat spares.
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, endpoint: true, requestInFlight: false })).toBeUndefined();
+  });
+
+  it('14. is not marked while a tool is at work under the CLI', () => {
+    const working = terminal([p(107, 101, '/bin/zsh -c source /Users/x/.claude/shell-snapshots/s.sh && npm test')]);
+    expect(stallOf({ ...silent, procs: working, beatAt: NOW - 20_000, ...endpoint })).toBeUndefined();
   });
 });
 

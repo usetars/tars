@@ -231,6 +231,23 @@ describe('hooks-routes', () => {
       expect(sendJson).toHaveBeenCalledWith({ success: true, registered: true, agent: { id: 'a1', status: 'running' } });
     });
 
+    it('a new session clears the stall mark and its error', async () => {
+      const agent = makeAgent({
+        id: 'a1', status: 'error', currentSessionId: undefined,
+        stalledSince: '2026-10-01T00:00:00.000Z', error: 'This agent looks frozen.',
+      });
+      agents.set('a1', agent);
+
+      const app = makeRouteApp();
+      registerHooksRoutes(app, ctx);
+      const handler = getHandler(app, '/api/hooks/status');
+
+      await handler(makeReq({ agent_id: 'a1', session_id: sid('fresh-sess'), status: 'idle', source: 'startup' }), vi.fn(), ctx);
+
+      expect(agent.stalledSince).toBeUndefined();
+      expect(agent.error).toBeUndefined();
+    });
+
     it('ignores status posts from a stale session', async () => {
       // Hooks of a killed PTY still in flight must not flip the live task's status.
       const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('live-sess') });
