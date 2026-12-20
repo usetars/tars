@@ -237,8 +237,9 @@ The distinction matters. The agent that does the work is the one you see,
 with everything it already knows, and it is still there after the task.
 For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and Kilo the
 orchestrator learns how the task ended and what it cost; for codex, pi and
-gemini, how it ended without the cost; for grok, how it ended and its final
-answer, without the cost; for opencode and amp, which tell Tars nothing of their
+gemini, how it ended without the cost; for grok, how it ended, its final
+answer and its tokens when its usage file has them, its cost when the catalogue
+prices the model and unknown otherwise; for opencode and amp, which tell Tars nothing of their
 turns, it learns the task was delivered, and Tars says so rather than
 inventing an answer.
 

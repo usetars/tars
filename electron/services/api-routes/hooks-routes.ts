@@ -22,6 +22,7 @@ import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
 import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
 import { QWEN_PROVIDER_ID } from '../qwen-code';
+import { noteGrokPermissionPrompt } from '../grok-dialogs';
 
 /** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
 const turnIsOver = (agent: AgentStatus): boolean => agent.status === 'idle' || agent.status === 'completed' || agent.status === 'error'
@@ -971,6 +972,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     const agentName = agent.name || 'Claude';
 
     if (type === 'permission_prompt') {
+      if (agent.provider === 'grok') noteGrokPermissionPrompt(agent.id);
       if (ctx.getAppSettings().notifyOnWaiting) {
         ctx.sendNotificationCallback(
           `${agentName} needs permission`,

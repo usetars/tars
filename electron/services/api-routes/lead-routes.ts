@@ -21,7 +21,7 @@ export function registerLeadRoutes(app: RouteApp, _ctx: RouteContext): void {
     sendJson({ questions: questionsForLead(req.callerAgentId) });
   });
 
-  app.post(/^\/api\/worker-questions\/([^/]+)\/answer$/, (req, sendJson) => {
+  app.post(/^\/api\/worker-questions\/([^/]+)\/answer$/, async (req, sendJson) => {
     if (!req.callerAgentId) {
       sendJson({ error: "A worker's question is answered by its orchestrator, with its own token: this call names no agent.", code: 'needs_identity' }, 403);
       return;
@@ -33,7 +33,7 @@ export function registerLeadRoutes(app: RouteApp, _ctx: RouteContext): void {
       return;
     }
     const reason = typeof body.reason === 'string' ? body.reason : undefined;
-    const taken = leadDecides(req.callerAgentId, req.params.id, body.decision, body.fingerprint, reason);
+    const taken = await leadDecides(req.callerAgentId, req.params.id, body.decision, body.fingerprint, reason);
     if (taken.ok) sendJson(taken.note ? { success: true, note: taken.note } : { success: true });
     else sendJson({ error: taken.error, code: taken.code }, taken.status);
   });

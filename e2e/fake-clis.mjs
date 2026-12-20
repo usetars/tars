@@ -14,9 +14,10 @@
 // own env names it, https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md), opencode
 // (~/.config/opencode/opencode.json, under `mcp`: type local, command as an array, environment,
 // https://opencode.ai/docs/mcp-servers/), pi (~/.pi/agent/mcp.json and .pi/mcp.json, mcpServers, from a third
-// party's notes), grok 0.2.64 (~/.grok/config.toml, [mcp_servers.<name>], as electron/providers/grok-provider.ts
-// says). Where nothing says what a CLI hands its MCP servers, it is its whole environment, and the log says
-// `assumed`.
+// party's notes), grok 2.0.21 ($GROK_HOME or ~/.grok: config.toml, [mcp_servers.<name>], its hooks in
+// hooks/tars.json and its transcript under agent-host/projects, as electron/providers/grok-provider.ts and
+// hooks/grok/tars-grok.sh say; measured on 2026-12-17, reports/grok-mesures-1712.md). Where nothing says what a CLI
+// hands its MCP servers, it is its whole environment, and the log says `assumed`.
 // claude reports 2.1.288, under the 2.1.289 that the state mod needs: its turns show through the shell hooks here,
 // the state mod having specs of its own (state-mod.live.spec.ts).
 // codex is e2e/fake-codex.mjs (fix/codex-works, measured on 0.163), not this file.
@@ -47,7 +48,7 @@ export const FAKE_KINDS = {
   opencode: { binary: 'opencode', version: '1.19.3' },
   pi: { binary: 'pi', version: '0.73.0' },
   amp: { binary: 'amp', version: '0.0.1788811227-gce258b' },
-  grok: { binary: 'grok', version: '0.2.64' },
+  grok: { binary: 'grok', version: '2.0.21' },
 };
 
 /**
@@ -108,6 +109,17 @@ function addTomlServer(file, name, command, args) {
   fs.writeFileSync(file, `${kept ? kept + '\n\n' : ''}[mcp_servers.${name}]\ncommand = ${JSON.stringify(command)}\nargs = ${JSON.stringify(args)}\n`);
 }
 
+/** grok's project folder for a workspace, as electron/services/terminal-answer.ts names it. */
+function grokProjectSlug(workspacePath) {
+  const resolved = path.resolve(workspacePath);
+  const slug = resolved.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  const hash = (length) => crypto.createHash('sha256').update(resolved).digest('hex').slice(0, length);
+  if (slug.length === 0) return hash(7);
+  if (slug.length <= 255) return slug;
+  const tail = slug.slice(-(255 - 16 - 1)).replace(/^-+/, '');
+  return `${tail}-${hash(16)}`;
+}
+
 const GEMINI_REDACTED = /TOKEN|SECRET|PASSWORD|KEY|AUTH|CREDENTIAL/i;
 
 export async function run() {
@@ -115,6 +127,7 @@ export async function run() {
   const spec = FAKE_KINDS[kind];
   const argv = process.argv.slice(2);
   const HOME = process.env.HOME || '';
+  const grokHome = process.env.GROK_HOME || path.join(HOME, '.grok');
   const LOG = process.env.FAKE_CLI_LOG;
   const log = (entry) => { if (LOG) fs.appendFileSync(LOG, JSON.stringify({ t: new Date().toISOString(), pid: process.pid, kind, agent: process.env.CLAUDE_AGENT_ID || null, ...entry }) + '\n'); };
   const out = (text) => process.stdout.write(text.replace(/\r?\n/g, '\r\n'));
@@ -126,7 +139,7 @@ export async function run() {
     gemini: path.join(HOME, '.gemini', 'settings.json'),
     qwen: path.join(HOME, '.qwen', 'settings.json'),
     amp: path.join(HOME, '.config', 'amp', 'settings.json'),
-    grok: path.join(HOME, '.grok', 'config.toml'),
+    grok: path.join(grokHome, 'config.toml'),
   };
 
   // ---- Registration and the commands that are not a session.
@@ -152,10 +165,11 @@ export async function run() {
       cfg.mcpServers = { ...(cfg.mcpServers ?? {}), [name]: { command: cmd[0], args: cmd.slice(1) } };
       writeJson(file, cfg);
     } else if (kind === 'grok') {
-      // grok mcp add <name> <command> -- <args...> (electron/providers/grok-provider.ts, 0.2.64)
+      // grok 2.0.21: grok mcp add <name> -- <command> <args...>, everything after `--` being the server
+      // (electron/providers/grok-provider.ts; 0.2.64 took the command before `--`).
       const name = words[0];
-      const command = words[1];
-      const args = dashes >= 0 ? words.slice(dashes + 1) : words.slice(2);
+      const command = dashes >= 0 ? words[dashes + 1] : words[1];
+      const args = dashes >= 0 ? words.slice(dashes + 2) : words.slice(2);
       addTomlServer(files.grok, name, command, args);
     } else if (kind === 'amp') {
       // amp mcp add <name> -- <command> [args...]: "Added amp.mcpServers.<name> to ~/.config/amp/settings.json" (measured)
@@ -250,6 +264,9 @@ export async function run() {
       if (a === '--model' || a === '-m') { opts.model = argv[++i]; continue; }
       if (a === '--provider') { opts.provider = argv[++i]; continue; }
       if (a === '--effort') { i++; continue; }
+      if (kind === 'grok' && (a === '--resume' || a === '-r')) { opts.resume = argv[++i]; continue; }
+      if (kind === 'grok' && (a === '-s' || a === '--session-id')) { opts.sessionId = argv[++i]; continue; }
+      if (kind === 'grok' && a === '--fork-session') { opts.forkSession = true; continue; }
       // pi 1.10.0 (`pi --help`, measured on the VM 17/12): `--session <path|id>` opens that session, its file kept.
       if (kind === 'pi' && a === '--session') { opts.piSession = argv[++i]; continue; }
       if (a.startsWith('-')) continue;
@@ -267,11 +284,13 @@ export async function run() {
   }
 
   // ---- Its settings: hooks, MCP servers.
+  const grokHooks = kind === 'grok' ? readJson(path.join(grokHome, 'hooks', 'tars.json')) : undefined;
   const settings = kind === 'claude' ? (readJson(path.join(claudeDir, 'settings.json')) ?? {})
     : kind === 'gemini' ? (readJson(files.gemini) ?? {})
       : kind === 'qwen-code' ? { ...(readJson(files.qwen) ?? {}), ...(readJson(process.env.QWEN_CODE_SYSTEM_SETTINGS_PATH ?? '') ?? {}) }
-        : {};
-  const hookEvents = { claude: ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'StopFailure'], 'qwen-code': ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'PermissionRequest'], gemini: ['SessionStart', 'BeforeAgent', 'AfterAgent', 'Notification'] }[kind] ?? [];
+        : kind === 'grok' ? (grokHooks ?? {})
+          : {};
+  const hookEvents = { claude: ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'StopFailure'], 'qwen-code': ['SessionStart', 'UserPromptSubmit', 'Stop', 'Notification', 'PermissionRequest'], gemini: ['SessionStart', 'BeforeAgent', 'AfterAgent', 'Notification'], grok: ['SessionStart', 'UserPromptSubmit', 'Stop', 'StopFailure', 'StopCancelled', 'Notification'] }[kind] ?? [];
 
   function mcpServers() {
     const found = {};
@@ -289,7 +308,7 @@ export async function run() {
       add((opts.settingsFile ? readJson(opts.settingsFile) : undefined)?.['amp.mcpServers'], '--settings-file');
       add(readJson(files.amp)?.['amp.mcpServers'], '~/.config/amp/settings.json');
     } else if (kind === 'grok') {
-      add(tomlServers(files.grok), '~/.grok/config.toml');
+      add(tomlServers(files.grok), process.env.GROK_HOME ? '$GROK_HOME/config.toml' : '~/.grok/config.toml');
     } else if (kind === 'opencode') {
       for (const f of [path.join(HOME, '.config', 'opencode', 'opencode.json'), path.join(HOME, '.config', 'opencode', 'opencode.jsonc'), path.join(process.cwd(), 'opencode.json')]) {
         const mcp = readJson(f)?.mcp ?? {};
@@ -394,6 +413,12 @@ export async function run() {
   const piFile = kind === 'pi' && opts.piSession && fs.existsSync(opts.piSession) ? opts.piSession : null;
   const piHeader = piFile ? readJson(piFile) ?? JSON.parse(fs.readFileSync(piFile, 'utf8').split('\n', 1)[0]) : null;
   const sid = piHeader?.id || opts.resume || opts.sessionId || crypto.randomUUID();
+  // grok's transcript, at the slug of its workspace: Tars reads it from the worktree or the project, and on macOS
+  // /tmp and /var are symlinks, so the two may resolve differently.
+  const grokTranscripts = kind === 'grok'
+    ? [...new Set([process.env.CLAUDE_PROJECT_PATH, cwd].filter(Boolean).map((root) => path.resolve(root)))]
+      .map((root) => path.join(grokHome, 'agent-host', 'projects', grokProjectSlug(root), 'agent-transcripts', sid, `${sid}.jsonl`))
+    : [];
   const transcript = kind === 'claude' ? path.join(claudeDir, 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), `${sid}.jsonl`)
     : kind === 'qwen-code' ? path.join(HOME, '.qwen', 'projects', cwd.replace(/[^a-zA-Z0-9]/g, '-'), 'chats', `${sid}.jsonl`)
       : kind === 'gemini' ? path.join(HOME, '.gemini', 'tmp', crypto.createHash('sha256').update(cwd).digest('hex'), 'chats', `session-${sid}.json`)
@@ -401,8 +426,9 @@ export async function run() {
         : piFile ? piFile
         : kind === 'pi' && process.env.PI_CODING_AGENT_SESSION_DIR
           ? path.join(process.env.PI_CODING_AGENT_SESSION_DIR, `${new Date().toISOString().replace(/[:.]/g, '-')}_${sid}.jsonl`)
-          : null;
+          : kind === 'grok' ? grokTranscripts[0] : null;
   if (transcript) fs.mkdirSync(path.dirname(transcript), { recursive: true });
+  for (const file of grokTranscripts) fs.mkdirSync(path.dirname(file), { recursive: true });
   let n = 0;
   const record = (type, text, usage) => {
     if (!transcript || kind === 'gemini') return;
@@ -414,6 +440,12 @@ export async function run() {
       fs.appendFileSync(transcript, JSON.stringify({ type: 'message', id: `e${n}`, parentId: null, timestamp: at, message: type === 'user'
         ? { role: 'user', content: text, timestamp: Date.now() }
         : { role: 'assistant', content: [{ type: 'text', text }], stopReason: 'stop', timestamp: Date.now() } }) + '\n');
+    } else if (kind === 'grok') {
+      // grok 2.0.21: one JSONL line per message, the prompt in <timestamp> and <user_query>, no top-level timestamp.
+      const line = JSON.stringify(type === 'user'
+        ? { role: 'user', message: { content: [{ type: 'text', text: `<timestamp>${at}</timestamp>\n<user_query>\n${text}\n</user_query>` }] } }
+        : { role: 'assistant', message: { content: [{ type: 'text', text }] } });
+      for (const file of grokTranscripts) fs.appendFileSync(file, line + '\n');
     } else if (kind === 'claude') {
       fs.appendFileSync(transcript, JSON.stringify(type === 'user'
         ? { type: 'user', uuid: crypto.randomUUID(), sessionId: sid, cwd, timestamp: at, message: { role: 'user', content: text } }
@@ -425,12 +457,32 @@ export async function run() {
         : { sessionId: sid, cwd, timestamp: at, uuid: crypto.randomUUID(), type: 'assistant', model: opts.model || 'deepseek-v4-flash', message: { role: 'model', parts: [{ text }] }, usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, totalTokenCount: 1280 } }) + '\n');
     }
   };
+  const grokHookInput = (event, payload) => {
+    const base = {
+      sessionId: sid, session_id: sid, cwd, workspaceRoot: cwd, timestamp: new Date().toISOString(),
+      permissionMode, permission_mode: permissionMode, hook_event_name: event,
+    };
+    if (event === 'SessionStart') {
+      const source = payload.source ?? (opts.resume ? 'load' : 'new');
+      return { hookEventName: 'session_start', ...base, source, ...(source === 'load' ? { modelId: payload.model || 'grok-4.7' } : {}) };
+    }
+    const withTranscript = { transcriptPath: transcript, transcript_path: transcript, ...base };
+    if (event === 'UserPromptSubmit') return { hookEventName: 'user_prompt_submit', ...withTranscript, promptId: payload.promptId, prompt: payload.prompt ?? '' };
+    if (event === 'Stop') return { hookEventName: 'stop', ...withTranscript, promptId: payload.promptId, reason: payload.reason ?? 'end_turn', stopHookActive: false, stop_hook_active: false, lastAssistantMessage: payload.last_assistant_message ?? '', last_assistant_message: payload.last_assistant_message ?? '', backgroundTasks: payload.backgroundTasks ?? [], sessionCrons: payload.sessionCrons ?? [] };
+    if (event === 'StopFailure') return { hookEventName: 'stop_failure', ...withTranscript, promptId: payload.promptId, error: payload.error ?? '', errorDetails: payload.error_details ?? '', error_details: payload.error_details ?? '', lastAssistantMessage: payload.last_assistant_message ?? '', last_assistant_message: payload.last_assistant_message ?? '' };
+    if (event === 'StopCancelled') return { hookEventName: 'stop_cancelled', ...withTranscript, promptId: payload.promptId, reason: payload.reason ?? 'user_interrupt', cancelledBy: 'user' };
+    if (event === 'Notification') return { hookEventName: 'notification', ...withTranscript, ...(payload.promptId ? { promptId: payload.promptId } : {}), notificationType: payload.notification_type, notification_type: payload.notification_type, message: payload.message ?? '', level: payload.level ?? 'info' };
+    return { ...withTranscript, ...payload };
+  };
   const hook = (event, payload = {}) => {
     if (!hookEvents.includes(event)) return;
     for (const entry of settings.hooks?.[event] ?? []) {
       for (const h of entry.hooks ?? []) {
         if (h.type && h.type !== 'command') continue;
-        const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify({ session_id: sid, transcript_path: transcript, cwd, hook_event_name: event, timestamp: new Date().toISOString(), ...payload }), env: process.env, timeout: (h.timeout ?? 20) * 1000, encoding: 'utf8' });
+        const input = kind === 'grok'
+          ? grokHookInput(event, payload)
+          : { session_id: sid, transcript_path: transcript, cwd, hook_event_name: event, timestamp: new Date().toISOString(), ...payload };
+        const r = spawnSync('/bin/sh', ['-c', h.command], { input: JSON.stringify(input), env: process.env, timeout: (h.timeout ?? 20) * 1000, encoding: 'utf8' });
         log({ hook: event, exit: r.status });
       }
     }
@@ -496,8 +548,9 @@ export async function run() {
 
   async function turn(text) {
     log({ turn: true, text: text.slice(-600) });
+    const promptId = kind === 'grok' ? crypto.randomUUID() : undefined;
     if (kind === 'gemini') hook('BeforeAgent', { prompt: text });
-    else hook('UserPromptSubmit', { prompt: text, permission_mode: permissionMode });
+    else hook('UserPromptSubmit', { prompt: text, permission_mode: permissionMode, ...(promptId ? { promptId } : {}) });
     record('user', text);
     await sleep(900); // long enough for a window that polls to see the turn
     let answer;
@@ -532,8 +585,8 @@ export async function run() {
     log({ answer: answer.slice(0, 3000) });
     out(`\n● ${answer.split('\n')[0]}\n\n> `);
     if (kind === 'gemini') hook('AfterAgent', { prompt: text, prompt_response: answer, stop_hook_active: false });
-    else hook('Stop', { stop_hook_active: false, last_assistant_message: answer, permission_mode: permissionMode });
-    if (kind !== 'claude') hook('Notification', { notification_type: 'idle_prompt', message: 'waiting for your input' });
+    else hook('Stop', { stop_hook_active: false, last_assistant_message: answer, permission_mode: permissionMode, ...(promptId ? { reason: 'end_turn', promptId, backgroundTasks: [], sessionCrons: [] } : {}) });
+    if (kind !== 'claude') hook('Notification', { notification_type: 'idle_prompt', message: kind === 'grok' ? 'Waiting for your next prompt' : 'waiting for your input' });
   }
 
   // pi on an inference endpoint (trace feature C1): the provider Tars names (`--provider`), from pi's models.json in its
@@ -849,7 +902,7 @@ export async function run() {
     fs.appendFileSync(transcript, JSON.stringify({ uuid: crypto.randomUUID(), parentUuid: null, sessionId: sid, timestamp: new Date().toISOString(), cwd, version: spec.version, ...entry }) + '\n');
   }
 
-  hook('SessionStart', { source: opts.resume ? 'resume' : 'startup', model: opts.model, permission_mode: permissionMode });
+  hook('SessionStart', { source: kind === 'grok' ? (opts.resume ? 'load' : 'new') : (opts.resume ? 'resume' : 'startup'), model: opts.model, permission_mode: permissionMode });
   let busy = Promise.resolve();
   const queue = (text) => { busy = busy.then(() => turn(text)).catch((e) => log({ crashed: String(e) })); };
 

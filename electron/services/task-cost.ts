@@ -7,6 +7,8 @@ import { QWEN_PROVIDER_ID, qwenTranscriptPath } from './qwen-code';
 import { ANTIGRAVITY_PROVIDER_ID, AGY_CONVERSATION_ID, agyPricing, agyTranscriptPath, agyUsageLine } from './antigravity';
 import { codexPricing, codexRequests, codexUsageLine } from './codex-sessions';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
+import { grokPricing, grokUsageLines, GROK_SESSION_ID } from './grok-usage';
+import { grokHome } from '../providers/grok-home';
 import type { TaskRecord, TurnTokens } from './task-ledger';
 import type { UsageEntry } from './usage-ledger';
 
@@ -136,9 +138,39 @@ async function timedLinesOf(file: string, now: number, lineOf?: LineOf): Promise
 
 /** codex's provider id: its tokens are in its rollout (codex-sessions.ts codexUsageLine). */
 const CODEX_PROVIDER_ID = 'codex';
+/** grok's provider id: its tokens are in its session usage file (grok-usage.ts grokUsageLines). */
+const GROK_PROVIDER_ID = 'grok';
+
+/**
+ * grok's usage file, one JSON document rather than JSONL: $GROK_HOME/agent-host/sessions/<id>/usage.json (measured,
+ * 2.0.21), or under $GROK_HOME/sessions/<folder>/<id>/ where resume-session.ts also looks. A session with no readable
+ * turn is unknown, never 0.
+ */
+async function grokTimedLinesOf(file: string, sessionId: string): Promise<{ mtimeMs: number; lines: TimedLine[] } | null> {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(file);
+  } catch {
+    return null;
+  }
+  let text: string;
+  try {
+    text = await fs.promises.readFile(file, 'utf8');
+  } catch {
+    return null;
+  }
+  const usage = grokUsageLines(text, sessionId);
+  if (!usage || usage.length === 0) return null;
+  const lines: TimedLine[] = [];
+  for (const u of usage) {
+    const at = u.timestamp ? Date.parse(u.timestamp) : NaN;
+    if (Number.isFinite(at)) lines.push({ key: u.key, model: u.model, at, counts: u.counts });
+  }
+  return lines.length ? { mtimeMs: stat.mtimeMs, lines } : null;
+}
 
 /** The session's transcript and its subagents', under the first folder that holds it. */
-function filesOfSession(task: TaskRecord, sessionId: string, homeDir: string, codexDir: string): string[] {
+function filesOfSession(task: TaskRecord, sessionId: string, homeDir: string, codexDir: string, grokDir: string): string[] {
   // codex's rollout, under $CODEX_HOME/sessions, by its session id alone (codex-cli.ts codexRolloutOf).
   if (task.provider === CODEX_PROVIDER_ID) {
     const file = codexRolloutOf(sessionId, codexDir);
@@ -156,6 +188,19 @@ function filesOfSession(task: TaskRecord, sessionId: string, homeDir: string, co
       const file = qwenTranscriptPath(root, sessionId, homeDir);
       if (fs.existsSync(file)) return [file];
     }
+    return [];
+  }
+  // grok's usage file, by its session id alone (grok-usage.ts).
+  if (task.provider === GROK_PROVIDER_ID) {
+    if (!GROK_SESSION_ID.test(sessionId)) return [];
+    const direct = path.join(grokDir, 'agent-host', 'sessions', sessionId, 'usage.json');
+    if (fs.existsSync(direct)) return [direct];
+    try {
+      for (const dir of fs.readdirSync(path.join(grokDir, 'sessions'))) {
+        const file = path.join(grokDir, 'sessions', dir, sessionId, 'usage.json');
+        if (fs.existsSync(file)) return [file];
+      }
+    } catch { /* none */ }
     return [];
   }
   for (const root of transcriptRoots(task.worktreePath ?? undefined, task.projectPath ?? undefined)) {
@@ -186,13 +231,15 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
   const homeDir = opts.homeDir ?? os.homedir();
   // codex's own folder: CODEX_HOME where it is set, as Tars hands it to the codex it starts; under a given home, its .codex.
   const codexDir = opts.homeDir ? path.join(opts.homeDir, '.codex') : codexHome();
+  // grok's own folder: GROK_HOME where it is set, as Tars hands it to the grok it starts; under a given home, its .grok.
+  const grokDir = opts.homeDir ? path.join(opts.homeDir, '.grok') : grokHome();
   const out = new Map<string, TaskCost>();
 
   // Each session's tasks, in the order they started.
   const sessions = new Map<string, TaskRecord[]>();
   /** The sessions whose transcript was read. */
   const foundSessions = new Set<string>();
-  const files: Array<{ file: string; sessionId: string; lineOf?: LineOf; codex?: boolean }> = [];
+  const files: Array<{ file: string; sessionId: string; lineOf?: LineOf; codex?: boolean; grok?: boolean }> = [];
   for (const task of tasks) {
     if (task.acp) {
       out.set(task.id, {
@@ -211,8 +258,9 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
         list = [];
         sessions.set(sessionId, list);
         const codex = task.provider === CODEX_PROVIDER_ID;
+        const grok = task.provider === GROK_PROVIDER_ID;
         const lineOf = task.provider === ANTIGRAVITY_PROVIDER_ID ? (line: string) => agyUsageLine(line, sessionId) : codex ? codexUsageLine : undefined;
-        for (const file of filesOfSession(task, sessionId, homeDir, codexDir)) files.push({ file, sessionId, lineOf, codex });
+        for (const file of filesOfSession(task, sessionId, homeDir, codexDir, grokDir)) files.push({ file, sessionId, lineOf, codex, grok });
       }
       list.push(task);
     }
@@ -221,8 +269,8 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 
   const read: Array<{ sessionId: string; mtimeMs: number; lines: TimedLine[] }> = [];
   const now = Date.now();
-  for (const { file, sessionId, lineOf, codex } of files) {
-    const parsed = await timedLinesOf(file, now, lineOf);
+  for (const { file, sessionId, lineOf, codex, grok } of files) {
+    const parsed = grok ? await grokTimedLinesOf(file, sessionId) : await timedLinesOf(file, now, lineOf);
     if (!parsed) continue;
     // A rollout holds the session's running totals: its requests are what each total adds to the one before.
     read.push({ sessionId, mtimeMs: parsed.mtimeMs, lines: codex ? codexRequests(parsed.lines, `codex:${sessionId}`) : parsed.lines });
@@ -265,11 +313,14 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
   }
 
   const prices = new Map<string, Pricing | null>();
-  // agy's replies at the catalogue's Google price, or none (services/antigravity.ts agyPricing); codex's at the
-  // catalogue's price, or none (codex-sessions.ts codexPricing); every other's at the catalogue's price or its Claude
-  // family's, and none for a model neither knows (transcript-usage.ts knownPricingFor): never Sonnet's by default.
-  const pricer = (task: TaskRecord): 'agy' | 'codex' | 'claude' =>
-    task.provider === ANTIGRAVITY_PROVIDER_ID ? 'agy' : task.provider === CODEX_PROVIDER_ID ? 'codex' : 'claude';
+  // agy's replies at the catalogue's Google price, or none (services/antigravity.ts agyPricing); codex's and grok's at
+  // the catalogue's price, or none (codex-sessions.ts codexPricing, grok-usage.ts grokPricing); every other's at the
+  // catalogue's price or its Claude family's, and none for a model neither knows (transcript-usage.ts knownPricingFor):
+  // never Sonnet's by default.
+  const pricer = (task: TaskRecord): 'agy' | 'codex' | 'grok' | 'claude' =>
+    task.provider === ANTIGRAVITY_PROVIDER_ID ? 'agy'
+      : task.provider === CODEX_PROVIDER_ID ? 'codex'
+        : task.provider === GROK_PROVIDER_ID ? 'grok' : 'claude';
   const priceKey = (task: TaskRecord, model: string) => `${pricer(task)}:${model}`;
   const turnCounts = (t: TurnTokens): Counts => ({ ...ZERO, input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheWrite, write5m: t.cacheWrite });
   for (const task of tasks) {
@@ -305,6 +356,12 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       if ((task.usageTurns ?? 0) > (task.sessionedTurns ?? 0)) missing = false;
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
+    // A model entry with every counter at zero contributed nothing: never publish it as a zero row.
+    for (const [model, counts] of counted) {
+      if (counts.input + counts.output + counts.cacheRead + counts.cacheWrite === 0) counted.delete(model);
+    }
+    // No transcript at all, or no counted token of its own (a grok fork before its first turn ends, a file whose turns
+    // are all inherited, or a model entry with every counter at zero): unknown, never 0.
     const totalCounted = Array.from(counted.values()).reduce((sum, c) => sum + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
     if ((!fromTranscript && !fromTurns) || totalCounted === 0) {
       out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
@@ -319,7 +376,9 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       let price = prices.get(key);
       if (price === undefined) {
         const by = pricer(task);
-        price = by === 'agy' ? agyPricing(model) : by === 'codex' ? codexPricing(model) : knownPricingFor(model);
+        price = by === 'agy' ? agyPricing(model)
+          : by === 'codex' ? codexPricing(model)
+            : by === 'grok' ? grokPricing(model) : knownPricingFor(model);
         prices.set(key, price);
       }
       // A model with no known price: its tokens are counted, the task's cost is not known.
@@ -342,11 +401,11 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 }
 
 /**
- * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code and the
- * Antigravity CLI write their own. A claude task, or an API-key provider's (the claude binary), is in Claude Code's
- * transcripts, which the Usage page reads; an ACP run is in the ledger.
+ * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code, the
+ * Antigravity CLI and grok write their own. A claude task, or an API-key provider's (the claude binary), is in Claude
+ * Code's transcripts, which the Usage page reads; an ACP run is in the ledger.
  */
-const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID]);
+const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID, GROK_PROVIDER_ID]);
 
 /** The terminal tasks of those CLIs: the only ones terminalTaskUsage counts, so the only ones worth pricing for it. */
 export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {
@@ -367,6 +426,7 @@ export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCo
     if (!provider) continue;
     if (!cost?.tokens) continue;
     for (const [model, t] of Object.entries(cost.tokensByModel)) {
+      if (t.input + t.output + t.cacheRead + t.cacheWrite === 0) continue;
       const priced = Object.prototype.hasOwnProperty.call(cost.byModel, model);
       out.push({
         ts: new Date(task.startedAt).toISOString(), agentId: task.agentId, provider,

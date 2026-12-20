@@ -43,6 +43,7 @@ vi.mock('electron', () => ({
 }));
 
 import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
+import { grokPromptEpoch } from '../../../../electron/services/grok-dialogs';
 import { agents, saveAgents } from '../../../../electron/core/agent-manager';
 import { RouteApp, RouteContext, RouteRequest, SendJson } from '../../../../electron/services/api-routes/types';
 import { AgentStatus, AppSettings } from '../../../../electron/types';
@@ -486,6 +487,20 @@ describe('hooks-routes', () => {
 
       expect(ctx.sendNotificationCallback).toHaveBeenCalledWith('MyAgent needs permission', 'help', 'a1', expect.objectContaining({ notifyOnWaiting: true }));
       expect(sendJson).toHaveBeenCalledWith({ success: true });
+    });
+
+    it('counts each grok permission_prompt as a new card, and ignores another CLI', async () => {
+      agents.set('gr', makeAgent({ id: 'gr', provider: 'grok' }));
+      agents.set('cl', makeAgent({ id: 'cl', provider: 'claude' }));
+      const app = makeRouteApp();
+      registerHooksRoutes(app, ctx);
+      const handler = getHandler(app, '/api/hooks/notification');
+      const before = grokPromptEpoch('gr');
+      await handler(makeReq({ agent_id: 'gr', session_id: sid('sess'), type: 'permission_prompt' }), vi.fn(), ctx);
+      await handler(makeReq({ agent_id: 'gr', session_id: sid('sess'), type: 'permission_prompt' }), vi.fn(), ctx);
+      await handler(makeReq({ agent_id: 'cl', session_id: sid('sess'), type: 'permission_prompt' }), vi.fn(), ctx);
+      expect(grokPromptEpoch('gr')).toBe(before + 2);
+      expect(grokPromptEpoch('cl')).toBe(0);
     });
 
     it('returns 400 when agent_id or type missing', async () => {

@@ -1,5 +1,6 @@
 import { execFileHeld } from '../core/held-exec';
-import type { UsageLine } from './transcript-usage';
+import { priceFor } from './model-catalog';
+import type { Pricing, UsageLine } from './transcript-usage';
 
 /**
  * A grok session's tokens, from `grok usage <id>` (2.1.0, grok 2.0.21; its docs, 17-sessions.md:319-336, measured on
@@ -18,13 +19,13 @@ import type { UsageLine } from './transcript-usage';
  */
 
 /** A session id as grok makes them, and nothing else on its command line. */
-const SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+export const GROK_SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 /** `grok usage <id>` answers from local data (measured): a deadline that a slow disk passes and a hung grok does not. */
 const USAGE_TIMEOUT_MS = 15_000;
 /** Model names that would become keys of Object.prototype downstream. */
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 
-const tokens = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+const tokens = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined);
 
 /** The usage lines of `grok usage <id>`'s answer, one per model of each turn; null when it is not that answer. */
 export function grokUsageLines(text: string, sessionId: string): UsageLine[] | null {
@@ -49,14 +50,20 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
     if (!modelUsage || typeof modelUsage !== 'object' || Array.isArray(modelUsage)) continue;
     for (const model of Object.keys(modelUsage)) {
       if (!model || UNSAFE.has(model)) continue;
-      const u = (modelUsage as Record<string, Record<string, unknown>>)[model] ?? {};
-      const cacheRead = tokens(u.cachedReadTokens);
-      const cacheWrite = tokens(u.cacheCreationTokens);
+      const u = (modelUsage as Record<string, unknown>)[model];
+      if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
+      const rawInput = tokens((u as Record<string, unknown>).inputTokens);
+      const output = tokens((u as Record<string, unknown>).outputTokens);
+      const cacheRead = tokens((u as Record<string, unknown>).cachedReadTokens);
+      const cacheWrite = tokens((u as Record<string, unknown>).cacheCreationTokens);
+      if (rawInput === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) return null;
+      const input = Math.max(0, rawInput - cacheRead - cacheWrite);
+      if (input + output + cacheRead + cacheWrite === 0) continue;
       lines.push({
         key: `grok:${turnKey}:${model}`,
         model,
         timestamp: typeof endedAt === 'string' ? endedAt : null,
-        counts: { input: Math.max(0, tokens(u.inputTokens) - cacheRead - cacheWrite), output: tokens(u.outputTokens), cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
+        counts: { input, output, cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
       });
     }
   }
@@ -65,7 +72,7 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
 
 /** `grok usage <sessionId>`, read; null when the id is not one, or grok fails, cannot start or does not answer in time. */
 export function readGrokUsage(binaryPath: string, sessionId: string): Promise<UsageLine[] | null> {
-  if (!SESSION_ID.test(sessionId)) return Promise.resolve(null);
+  if (!GROK_SESSION_ID.test(sessionId)) return Promise.resolve(null);
   return new Promise((resolve) => {
     try {
       execFileHeld(binaryPath, ['usage', sessionId], { timeout: USAGE_TIMEOUT_MS, encoding: 'utf8', env: process.env }, (error, stdout) => {
@@ -75,4 +82,15 @@ export function readGrokUsage(binaryPath: string, sessionId: string): Promise<Us
       resolve(null);
     }
   });
+}
+
+/**
+ * grok's replies at the catalogue's xAI price, or none: never Claude's family rate (transcript-usage.ts knownPricingFor)
+ * when the catalogue does not list the model. grok reports no cache write, so a write is priced at the input's rate.
+ */
+export function grokPricing(model: string): Pricing | null {
+  if (!model) return null;
+  const live = priceFor(model, 'grok');
+  if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
+  return { input: live.input, output: live.output, cacheRead: live.cache_read ?? live.input, cache5m: live.cache_write ?? live.input, cache1h: live.cache_write ?? live.input };
 }

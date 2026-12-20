@@ -19,7 +19,8 @@ import * as path from 'path';
  *  U4. A model name that is a key of Object.prototype becomes a key downstream.
  *  U5. An answer that is no JSON, or an error grok printed, reads as a session with no tokens: null, never an empty
  *      list, so no failure turns into a smaller bill.
- *  U6. A count that is not a whole number of tokens, negative or missing, is added as it is.
+ *  U6. A count that is not a whole number of tokens, negative, missing or invalid is published as 0 instead of
+ *      unknown; a model entry with every counter at zero is published as a zero line.
  *  U7. A cost is invented: none comes on a subscription (14-headless-mode.md:323), and Tars prices the tokens itself,
  *      or says the price is unknown.
  *  U8. Something else than a session id reaches grok's command line; or the command waits for ever.
@@ -42,7 +43,10 @@ const MEASURED = fs.readFileSync(path.join(__dirname, 'fixtures', 'grok-2.0.21-u
 const WITH_SUBAGENT = fs.readFileSync(path.join(__dirname, 'fixtures', 'grok-2.0.21-usage-file-with-subagent.json'), 'utf8');
 const SESSION = '5a64cccd-f221-489b-bc96-b8e007e7b14a';
 
-const turn = (n: number, models: Record<string, Record<string, number>>, endedAt = `2026-12-17T07:4${n}:00Z`) => ({ turnNumber: n, endedAt, modelUsage: models });
+const turn = (n: number, models: Record<string, Record<string, number>>, endedAt = `2026-12-17T07:4${n}:00Z`) => ({
+  turnNumber: n, endedAt,
+  modelUsage: Object.fromEntries(Object.entries(models).map(([model, u]) => [model, { cachedReadTokens: 0, cacheCreationTokens: 0, ...u }])),
+});
 const usage = (turns: unknown[], session: Record<string, unknown> = { inputTokens: 999999 }) => JSON.stringify({ sessionId: SESSION, session, turns });
 
 beforeEach(() => { mockExec.mockReset(); });
@@ -67,7 +71,7 @@ describe('grokUsageLines', () => {
   });
 
   it('drops a model named after a key of Object.prototype (U4)', () => {
-    const text = `{"turns":[{"turnNumber":1,"modelUsage":{"__proto__":{"inputTokens":1},"constructor":{"inputTokens":1},"prototype":{"inputTokens":1},"grok-4.5":{"inputTokens":1}}}]}`;
+    const text = `{"turns":[{"turnNumber":1,"modelUsage":{"__proto__":{"inputTokens":1},"constructor":{"inputTokens":1},"prototype":{"inputTokens":1},"grok-4.5":{"inputTokens":1,"outputTokens":0,"cachedReadTokens":0,"cacheCreationTokens":0}}}]}`;
     const lines = grokUsageLines(text, SESSION)!;
     expect(lines.map((l) => l.model)).toEqual(['grok-4.5']);
   });
@@ -79,10 +83,16 @@ describe('grokUsageLines', () => {
     expect(grokUsageLines(usage([]), SESSION)).toEqual([]);
   });
 
-  it('a count that is no whole number of tokens is none (U6)', () => {
-    const lines = grokUsageLines(usage([turn(1, { 'grok-4.5': { inputTokens: -5, outputTokens: 2.5, cachedReadTokens: Number.NaN as never } })]), SESSION)!;
-    expect(lines[0].counts).toMatchObject({ input: 0, output: 0, cacheRead: 0 });
-    expect(grokUsageLines(usage([turn(1, { 'grok-4.5': { cachedReadTokens: 50, inputTokens: 20 } })]), SESSION)![0].counts).toMatchObject({ input: 0, cacheRead: 50 });
+  it('invalid, negative or missing counters make the usage unknown, never zero (U6)', () => {
+    expect(grokUsageLines(usage([turn(1, { 'grok-4.5': { inputTokens: -5, outputTokens: 2.5, cachedReadTokens: Number.NaN as never } })]), SESSION)).toBeNull();
+    const missing = JSON.stringify({ turns: [{ turnNumber: 1, modelUsage: { 'grok-4.5': { inputTokens: 10 } } }] });
+    expect(grokUsageLines(missing, SESSION)).toBeNull();
+    expect(grokUsageLines(usage([turn(1, { 'grok-4.5': { cachedReadTokens: 50, inputTokens: 20, outputTokens: 0 } })]), SESSION)![0].counts).toMatchObject({ input: 0, cacheRead: 50 });
+  });
+
+  it('a model entry with every counter at zero is no usage line (U6)', () => {
+    const zero = { inputTokens: 0, outputTokens: 0, cachedReadTokens: 0, cacheCreationTokens: 0 };
+    expect(grokUsageLines(usage([turn(1, { 'grok-4.5': zero })]), SESSION)).toEqual([]);
   });
 });
 

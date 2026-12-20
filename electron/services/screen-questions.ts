@@ -1,6 +1,9 @@
 import { createHash } from 'crypto';
 import type { IPty } from 'node-pty';
-import { codexDialogCut, codexDialogOnScreen, codexDialogWhole } from '../core/terminal-mirror';
+import {
+  codexDialogCut, codexDialogOnScreen, codexDialogWhole,
+  grokDialogCut, grokDialogOnScreen, grokDialogWhole,
+} from '../core/terminal-mirror';
 import type { AgentWaitingOn } from '../types';
 import type { HoldOptions, TypedDelivery } from './permission-asks';
 import { oneLine } from '../utils/waiting-on';
@@ -37,23 +40,45 @@ const MORE_THAN_ONCE = /don't ask again|for this session|always|remember/i;
 /** The one refusal Tars types: codex ends its turn, the lead's message tells it what to do instead. */
 const DENY = /^No, and tell Codex what to do differently\b/;
 const OPTION = /^\s*(?:[›>]\s*)?(\d)\.\s+(.*\S)\s*$/;
+/** grok's own choices: `3 (●) Yes`, `4 (○) No, reject (type to add feedback)` (grok 2.0.21, measured on 17/12). */
+const GROK_OPTION = /^(?:[┃│|]\s*)?(\d+)\s+\([○●◯◉]\)\s+(.*?)(?:\s*[┃│|])?$/;
+
+/** The CLIs whose permission question is answered by a key at their own dialog. */
+export type ScreenCli = 'codex' | 'grok';
+const DIALOG_WHOLE: Record<ScreenCli, (pty: IPty | undefined) => string | undefined> = { codex: codexDialogWhole, grok: grokDialogWhole };
+const DIALOG_ON_SCREEN: Record<ScreenCli, (pty: IPty | undefined) => string | undefined> = { codex: codexDialogOnScreen, grok: grokDialogOnScreen };
+const DIALOG_CUT: Record<ScreenCli, (pty: IPty | undefined) => string | undefined> = { codex: codexDialogCut, grok: grokDialogCut };
+const SCREEN_CLIS: Record<string, ScreenCli> = { codex: 'codex', grok: 'grok' };
 
 /** The choice of the dialog that does exactly `decision`, by its number, or undefined when it offers none. */
 export function optionFor(block: string, decision: 'allow' | 'deny'): { key: string; text: string } | undefined {
-  for (const row of block.split('\n')) {
+  for (const raw of block.split('\n')) {
+    const row = raw.trim();
     const m = OPTION.exec(row);
-    if (!m) continue;
-    // A tool form's choice holds its name, then its description after a run of spaces.
-    const words = m[2].trim();
-    const text = words.split(/\s{2,}/)[0];
-    if (decision === 'allow' && ALLOW.test(words) && !MORE_THAN_ONCE.test(words)) return { key: m[1], text };
-    if (decision === 'deny' && DENY.test(words)) return { key: m[1], text };
+    if (m) {
+      // A tool form's choice holds its name, then its description after a run of spaces.
+      const words = m[2].trim();
+      const text = words.split(/\s{2,}/)[0];
+      if (decision === 'allow' && ALLOW.test(words) && !MORE_THAN_ONCE.test(words)) return { key: m[1], text };
+      if (decision === 'deny' && DENY.test(words)) return { key: m[1], text };
+      continue;
+    }
+    const g = GROK_OPTION.exec(row);
+    if (!g) continue;
+    // grok's "this once" allow is the numbered choice that says only "Yes": "Yes, allow edits in ... for this
+    // session" and the unnumbered always-approve mode allow more than this once. Its refusal is "No, reject".
+    const words = g[2].trim();
+    if (decision === 'allow' && words === 'Yes') return { key: g[1], text: words };
+    if (decision === 'deny' && /^No, reject\b/.test(words)) return { key: g[1], text: words };
   }
   return undefined;
 }
 
-/** The dialog without its mark: which choice is marked aside, the same dialog. */
-const unmarked = (block: string) => block.split('\n').map((row) => row.replace(/^(\s*)[›>](\s?)/, '$1 $2')).join('\n');
+/** The dialog without its mark: which choice is marked aside, the same dialog (codex's `›`, grok's `›` and `(●)`). */
+const unmarked = (block: string) => block.split('\n').map((row) => row
+  .replace(/^(\s*)[›>](\s?)/, '$1 $2')
+  .replace(/^(\s*[┃│|]\s*)[›>](\s?)/, '$1 $2')
+  .replace(/\(●\)/g, '(○)')).join('\n');
 /** How many waits codex gets to take the key and redraw: 2 to 4 s measured on 0.178 (17/12), 10 s at 500 ms each. */
 const TAKEN_WAITS = 20;
 
@@ -65,13 +90,13 @@ export type InputHold = { release: (typed: boolean) => number; quietFor: () => n
 /** How long no key from the window must have come before the dialog is read and answered. */
 const QUIET_MS = 1000;
 
-/** Types `decision` into the codex dialog `held`, as said above. Never throws. */
+/** Types `decision` into the CLI's dialog `held` (codex's or grok's), as said above. Never throws. */
 export async function typeAnswer(
   pty: IPty | undefined, held: string, decision: 'allow' | 'deny', wait: () => Promise<void> = () => new Promise((r) => setTimeout(r, 500)),
-  holdInput?: (pty: IPty) => InputHold | undefined,
+  holdInput?: (pty: IPty) => InputHold | undefined, cli: ScreenCli = 'codex',
 ): Promise<TypedDelivery> {
   const choice = optionFor(held, decision);
-  if (!choice) return { delivered: 'not-delivered', why: `codex offers no choice that ${decision === 'allow' ? 'allows this call once' : 'refuses this call and goes on'}: nothing was typed` };
+  if (!choice) return { delivered: 'not-delivered', why: `${cli} offers no choice that ${decision === 'allow' ? 'allows this call once' : 'refuses this call and goes on'}: nothing was typed` };
   if (!pty) return { delivered: 'not-delivered', why: 'its terminal is gone: nothing was typed' };
   const hold = holdInput?.(pty);
   if (holdInput && !hold) return { delivered: 'not-delivered', why: 'another answer was being typed into its terminal: nothing was typed' };
@@ -81,7 +106,7 @@ export async function typeAnswer(
     // A key the window sent just before is in the screen read: at most four waits, the keys sent meanwhile held.
     for (let i = 0; hold && hold.quietFor() < QUIET_MS && i < 4; i++) await wait();
     if (hold && hold.quietFor() < QUIET_MS) return { delivered: 'not-delivered', why: 'keys kept coming from the window: nothing was typed' };
-    result = await typeInto(pty, held, choice, wait, () => { typed = true; });
+    result = await typeInto(pty, held, choice, wait, () => { typed = true; }, cli);
   } finally {
     // Once a key went in, what the window held would go into what codex shows next: dropped, and counted.
     const dropped = hold?.release(typed) ?? 0;
@@ -92,17 +117,19 @@ export async function typeAnswer(
 
 async function typeInto(
   pty: IPty, held: string, choice: { key: string; text: string }, wait: () => Promise<void>, typedOne: () => void,
+  cli: ScreenCli,
 ): Promise<TypedDelivery> {
-  if (codexDialogWhole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
+  const whole = DIALOG_WHOLE[cli];
+  if (whole(pty) !== held) return { delivered: 'not-delivered', why: 'the dialog on its screen had changed: nothing was typed' };
   try {
     pty.write(choice.key);
     typedOne();
     for (let i = 0; i < TAKEN_WAITS; i++) {
       await wait();
-      const now = codexDialogWhole(pty);
+      const now = whole(pty);
       if (now === undefined || unmarked(now) !== unmarked(held)) return { delivered: 'typed' };
     }
-    return { delivered: 'not-delivered', why: `codex did not take ${choice.key} ("${choice.text}"): its dialog was still on its screen 10 s on` };
+    return { delivered: 'not-delivered', why: `${cli} did not take ${choice.key} ("${choice.text}"): its dialog was still on its screen 10 s on` };
   } catch (err) {
     return { delivered: 'not-delivered', why: `its terminal could not be written to: ${err instanceof Error ? err.message : String(err)}` };
   }
@@ -125,20 +152,24 @@ export interface ScreenQuestionsDeps {
   holdInput?: (pty: IPty) => InputHold | undefined;
   /** The person's keys dropped because Tars typed an answer meanwhile (N1): the person is told how many. */
   tellDropped?: (agentId: string, count: number) => void;
+  /** How many permission prompts the CLI fired for this agent: grok uses it to tell identical successive cards apart. */
+  promptEpoch?: (agentId: string) => number;
 }
 
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
-const held = new Map<string, string>();
+const held = new Map<string, { block: string; epoch: number }>();
 const stuck = new Map<string, Set<string>>();
 /** The agents an answer is being typed into: their screen moves under the keys, and is no new question. */
 const delivering = new Set<string>();
 
-/** One look at every codex agent's screen. */
+/** One look at every codex or grok agent's screen. */
 export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
   for (const agent of deps.agents()) {
-    if (agent.provider !== 'codex' || delivering.has(agent.id)) continue;
+    const cli = agent.provider ? SCREEN_CLIS[agent.provider] : undefined;
+    if (!cli || delivering.has(agent.id)) continue;
     const pty = deps.ptyOf(agent.id);
-    const block = pty ? codexDialogWhole(pty) : undefined;
+    const block = pty ? DIALOG_WHOLE[cli](pty) : undefined;
+    const epoch = cli === 'grok' ? deps.promptEpoch?.(agent.id) ?? 0 : 0;
     if (!block) {
       if (held.has(agent.id)) {
         held.delete(agent.id);
@@ -150,24 +181,27 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     // A codex waiting on a permission (codex-sessions.ts posts it, its turn open), or one whose dialog Tars already
     // follows: a dialog that replaced the one held, which codex-sessions does not post again.
     if (!held.has(agent.id) && (agent.status !== 'waiting' || agent.waitingReason !== 'permission')) continue;
-    if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
-    held.set(agent.id, block);
-    const title = codexDialogOnScreen(pty) ?? 'codex asks';
-    console.log(`[screen-questions] ${agent.id}: codex's dialog held for its orchestrator or the person: ${oneLine(title)}`);
-    const cut = codexDialogCut(pty);
+    const current = held.get(agent.id);
+    if ((current && current.block === block && current.epoch === epoch) || stuck.get(agent.id)?.has(block)) continue;
+    held.set(agent.id, { block, epoch });
+    const title = DIALOG_ON_SCREEN[cli](pty) ?? `${cli} asks`;
+    console.log(`[screen-questions] ${agent.id}: ${cli}'s dialog held for its orchestrator or the person: ${oneLine(title)}`);
+    const cut = DIALOG_CUT[cli](pty);
     deps.hold(agent, {
-      tool: 'codex',
-      toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
+      tool: cli,
+      toolUseId: `screen-${createHash('sha256').update(cli === 'grok' ? `${block}\n${epoch}` : block).digest('hex').slice(0, 16)}`,
       fields: { dialog: block },
       waitingOn: { kind: 'permission', text: oneLine(title) },
-      ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this codex dialog whole (${cut})` } : {}),
+      ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this ${cli} dialog whole (${cut})` } : {}),
     }, {
-      cli: 'codex', answerVia: 'typed', screen: block,
+      cli, answerVia: 'typed', screen: block,
+      // grok's card does not leave the question to the person at the delay: Tars types its refusal (BAC-914).
+      ...(cli === 'grok' ? { refuseAtDelay: true } : {}),
       deliver: async (decision) => {
         delivering.add(agent.id);
         let typed: TypedDelivery;
         try {
-          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput);
+          typed = await typeAnswer(deps.ptyOf(agent.id), block, decision, undefined, deps.holdInput, cli);
         } finally {
           delivering.delete(agent.id);
         }
