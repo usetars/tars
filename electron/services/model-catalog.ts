@@ -262,29 +262,12 @@ export function priceFor(modelId: string, providerId?: string): ModelCost | null
   const catalog = catalogSync();
   const id = modelId.toLowerCase();
 
-  const search = (key: string): ModelCost | null => {
-    const models = catalog?.[key]?.models;
-    if (!models) return null;
-    if (models[modelId]?.cost) return models[modelId].cost!;
-
-    let best: { len: number; cost: ModelCost } | null = null;
-    for (const [candidate, model] of Object.entries(models)) {
-      if (!model.cost) continue;
-      const c = candidate.toLowerCase();
-      if (id.startsWith(c) || c.startsWith(id)) {
-        const len = Math.min(c.length, id.length);
-        if (!best || len > best.len) best = { len, cost: model.cost };
-      }
-    }
-    return best?.cost ?? null;
-  };
-
   if (providerId && PROVIDER_KEYS[providerId]) {
-    const hit = search(PROVIDER_KEYS[providerId]);
+    const hit = searchModels(catalog?.[PROVIDER_KEYS[providerId]]?.models, modelId, id);
     if (hit) return hit;
   }
   for (const key of new Set(Object.values(PROVIDER_KEYS))) {
-    const hit = search(key);
+    const hit = searchModels(catalog?.[key]?.models, modelId, id);
     if (hit) return hit;
   }
 
@@ -292,6 +275,29 @@ export function priceFor(modelId: string, providerId?: string): ModelCost | null
     if (id.includes(family)) return cost;
   }
   return null;
+}
+
+/** Price within one provider's catalogue entry only: no other provider's rate, no compiled floor. */
+export function priceForProvider(modelId: string, providerId: string): ModelCost | null {
+  const key = PROVIDER_KEYS[providerId];
+  if (!key) return null;
+  return searchModels(catalogSync()?.[key]?.models, modelId, modelId.toLowerCase());
+}
+
+function searchModels(models: CatalogProvider['models'] | undefined, modelId: string, id: string): ModelCost | null {
+  if (!models) return null;
+  if (models[modelId]?.cost) return models[modelId].cost!;
+
+  let best: { len: number; cost: ModelCost } | null = null;
+  for (const [candidate, model] of Object.entries(models)) {
+    if (!model.cost) continue;
+    const c = candidate.toLowerCase();
+    if (id.startsWith(c) || c.startsWith(id)) {
+      const len = Math.min(c.length, id.length);
+      if (!best || len > best.len) best = { len, cost: model.cost };
+    }
+  }
+  return best?.cost ?? null;
 }
 
 /** For the UI: is this figure priced from the live catalogue or a fallback? */

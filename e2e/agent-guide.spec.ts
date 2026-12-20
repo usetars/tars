@@ -41,21 +41,46 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * listing), a screenshot of the Agents page, the app's trace with E2E_TRACE=on.
  */
 
-/** opencode's stand-in: records its command line, and each message typed into it. */
+/** opencode's stand-in: records its command line and each message typed into it, draws opencode's bar and writes
+ *  its turns into its database (e2e/opencode-db.cjs), where Tars reads them. */
 const STAND_IN = String.raw`
 const fs = require('fs');
+const path = require('path');
 const log = (entry) => fs.appendFileSync(process.env.STAND_IN_LOG, JSON.stringify({ at: new Date().toISOString(), agent: process.env.CLAUDE_AGENT_ID || null, ...entry }) + '\n');
 log({ terminal: process.argv.slice(2) });
+const db = require(process.env.OPENCODE_DB);
+let chain = Promise.resolve();
+const answer = (prompt) => {
+  chain = chain.then(() => new Promise((resolve) => {
+    db.beginTurn(prompt);
+    setTimeout(() => { db.endTurn('opencode stand-in answer'); resolve(); }, 60);
+  }));
+};
+const promptAt = process.argv.indexOf('--prompt');
+process.stdout.write('\n  ' + path.basename(process.cwd()) + '  tab agents  ctrl+p commands\n');
+if (promptAt >= 0 && process.argv[promptAt + 1]) answer(process.argv[promptAt + 1]);
 // Its screen: every message Tars types in, recorded at its Enter.
 let typed = '';
+let pasting = false;
 process.stdin.setRawMode(true);
 process.stdin.on('data', (chunk) => {
-  for (const ch of String(chunk)) {
-    if (ch === '\r') { log({ typed }); typed = ''; } else typed += ch;
+  let data = String(chunk);
+  while (data.length) {
+    if (pasting) {
+      const end = data.indexOf('\x1b[201~');
+      if (end === -1) { typed += data; data = ''; } else { typed += data.slice(0, end); data = data.slice(end + 6); pasting = false; }
+      continue;
+    }
+    const start = data.indexOf('\x1b[200~');
+    const keys = start === -1 ? data : data.slice(0, start);
+    data = start === -1 ? '' : data.slice(start + 6);
+    if (start !== -1) pasting = true;
+    for (const ch of keys) {
+      if (ch === '\r') { log({ typed }); if (typed.trim()) answer(typed); typed = ''; } else typed += ch;
+    }
   }
 });
 process.stdin.resume();
-process.stdout.write('opencode ready\r\n');
 `;
 
 const SECTION = '## How Tars works';
@@ -70,7 +95,8 @@ for (const newInterface of [false, true]) {
     for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
     const standInLog = path.join(home, 'stand-in.jsonl');
     const opencode = path.join(bin, 'opencode');
-    fs.writeFileSync(opencode, `#!${process.execPath}\nprocess.env.STAND_IN_LOG = ${JSON.stringify(standInLog)};\n${STAND_IN}`, { mode: 0o755 });
+    const opencodeDb = path.resolve('e2e', 'opencode-db.cjs');
+    fs.writeFileSync(opencode, `#!${process.execPath}\nprocess.env.STAND_IN_LOG = ${JSON.stringify(standInLog)};\nprocess.env.OPENCODE_DB = ${JSON.stringify(opencodeDb)};\n${STAND_IN}`, { mode: 0o755 });
     const agent = (id: string, name: string, role: string, provider: string) => ({
       id, name, character: 'robot', provider, status: 'idle', role, projectPath: project, skills: [], permissionMode: 'normal',
       createdAt: '2026-10-18T08:00:00.000Z', lastActivity: '2026-10-18T08:00:00.000Z',
@@ -82,6 +108,12 @@ for (const newInterface of [false, true]) {
     ], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+    // The model is listed by another provider, not by opencode: its price is unknown, never another provider's rate.
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({
+      anthropic: { models: { 'claude-opus-5': { id: 'claude-opus-5', name: 'Claude Opus 5', cost: { input: 1, output: 2 } } } },
+      openrouter: { models: { 'DeepSeek-V4.1-Flash-1214': { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', cost: { input: 0.5, output: 2 } } } },
+    }));
+    fs.writeFileSync(path.join(dir, 'model-catalog.meta.json'), JSON.stringify({ fetchedAt: Date.now() }));
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
       autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { opencode, additionalPaths: [bin] }, newInterface,
     }));
@@ -188,8 +220,12 @@ for (const newInterface of [false, true]) {
       const delegated = await tool('delegate_task', { id: 'dl', prompt: 'DELEGATED>> read the guide', timeoutSeconds: 120, clientRequestId: `e2e-agent-guide-${newInterface}` });
       keep({ delegated });
       expect.soft(delegated.isError, delegated.text).toBe(false);
-      // opencode gives Tars no hook: delivered, and nothing invented.
-      expect.soft(delegated.text).toContain("The task went into Delegated Worker's terminal");
+      // opencode's turn, answer, end reason, tokens and unknown cost come back from its database.
+      expect.soft(delegated.text).toContain('opencode stand-in answer');
+      expect.soft(delegated.text).toContain('ended: end_turn');
+      expect.soft(delegated.text).toContain('19 tokens');
+      expect.soft(delegated.text).toContain('cost unknown');
+      expect.soft(delegated.text).not.toContain('$0.0000');
       await expect.poll(() => entries().filter((e) => e.terminal && e.agent === 'dl').length, { timeout: 30_000 }).toBe(1);
       const delegatedArgv = entries().find((e) => e.terminal && e.agent === 'dl')!.terminal as string[];
       keep({ standIn: entries() });

@@ -136,11 +136,9 @@ test('an endpoint is told the install\'s back-office id only with the owner\'s s
     }
     const launched = (id: string) => lines(fakeLog).some(e => e.launch && e.agent === id);
     await expect.poll(() => launched(Q) && launched(O), { timeout: 30_000 }).toBe(true);
-    // Ready, not merely launched: the stand-in Qwen Code runs its SessionStart hook before it reads its terminal raw
-    // (fake-clis.mjs), and keys typed before that meet a cooked terminal, which turns the Enter into a newline: the
-    // task is never sent (seen under load, qa/traces-stack refresh 3). The stand-in opencode runs no hook: launched,
-    // it reads raw already.
-    await expect.poll(() => lines(fakeLog).some(e => e.hook === 'SessionStart' && e.agent === Q), { timeout: 30_000, message: 'Q ready' }).toBe(true);
+    // Ready, not merely launched: keys typed before a stand-in reads its terminal raw meet a cooked terminal, which
+    // turns the Enter into a newline: the task is never sent (seen under load, qa/traces-stack refresh 3).
+    await expect.poll(() => [Q, O].every(id => lines(fakeLog).some(e => e.ready && e.agent === id)), { timeout: 30_000, message: 'both ready' }).toBe(true);
 
     // One turn of each agent, and what the endpoint got for it: each request's session and install headers. While the
     // session headers go, X-Agent-Id says whose each request is; while they do not, nothing does.

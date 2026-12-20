@@ -6,6 +6,7 @@ import { transcriptPath, transcriptRoots } from '../utils/resume-session';
 import { QWEN_PROVIDER_ID, qwenTranscriptPath } from './qwen-code';
 import { ANTIGRAVITY_PROVIDER_ID, AGY_CONVERSATION_ID, agyPricing, agyTranscriptPath, agyUsageLine } from './antigravity';
 import { codexPricing, codexRequests, codexUsageLine } from './codex-sessions';
+import { opencodePricing } from './opencode-sessions';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import type { TaskRecord, TurnTokens } from './task-ledger';
 import type { UsageEntry } from './usage-ledger';
@@ -266,10 +267,11 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 
   const prices = new Map<string, Pricing | null>();
   // agy's replies at the catalogue's Google price, or none (services/antigravity.ts agyPricing); codex's at the
-  // catalogue's price, or none (codex-sessions.ts codexPricing); every other's at the catalogue's price or its Claude
-  // family's, and none for a model neither knows (transcript-usage.ts knownPricingFor): never Sonnet's by default.
-  const pricer = (task: TaskRecord): 'agy' | 'codex' | 'claude' =>
-    task.provider === ANTIGRAVITY_PROVIDER_ID ? 'agy' : task.provider === CODEX_PROVIDER_ID ? 'codex' : 'claude';
+  // catalogue's price, or none (codex-sessions.ts codexPricing); opencode's at the catalogue's opencode price, or none
+  // (opencode-sessions.ts opencodePricing); every other's at the catalogue's price or its Claude family's, and none
+  // for a model neither knows (transcript-usage.ts knownPricingFor): never Sonnet's by default.
+  const pricer = (task: TaskRecord): 'agy' | 'codex' | 'opencode' | 'claude' =>
+    task.provider === ANTIGRAVITY_PROVIDER_ID ? 'agy' : task.provider === CODEX_PROVIDER_ID ? 'codex' : task.provider === 'opencode' ? 'opencode' : 'claude';
   const priceKey = (task: TaskRecord, model: string) => `${pricer(task)}:${model}`;
   const turnCounts = (t: TurnTokens): Counts => ({ ...ZERO, input: t.input, output: t.output, cacheRead: t.cacheRead, cacheWrite: t.cacheWrite, write5m: t.cacheWrite });
   for (const task of tasks) {
@@ -318,7 +320,7 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       let price = prices.get(key);
       if (price === undefined) {
         const by = pricer(task);
-        price = by === 'agy' ? agyPricing(model) : by === 'codex' ? codexPricing(model) : knownPricingFor(model);
+        price = by === 'agy' ? agyPricing(model) : by === 'codex' ? codexPricing(model) : by === 'opencode' ? opencodePricing(model) : knownPricingFor(model);
         prices.set(key, price);
       }
       // A model with no known price: its tokens are counted, the task's cost is not known.
@@ -341,11 +343,11 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
 }
 
 /**
- * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code and the
- * Antigravity CLI write their own. A claude task, or an API-key provider's (the claude binary), is in Claude Code's
- * transcripts, which the Usage page reads; an ACP run is in the ledger.
+ * The CLIs whose terminal tasks are in no Claude Code transcript and no ledger line: codex, Qwen Code, the
+ * Antigravity CLI and opencode write their own. A claude task, or an API-key provider's (the claude binary), is in
+ * Claude Code's transcripts, which the Usage page reads; an ACP run is in the ledger.
  */
-const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID]);
+const OWN_TRANSCRIPT_PROVIDERS = new Set<string>([CODEX_PROVIDER_ID, QWEN_PROVIDER_ID, ANTIGRAVITY_PROVIDER_ID, 'opencode']);
 
 /** The terminal tasks of those CLIs: the only ones terminalTaskUsage counts, so the only ones worth pricing for it. */
 export function ownTranscriptTasks(tasks: TaskRecord[]): TaskRecord[] {

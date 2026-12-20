@@ -21,6 +21,9 @@ import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
 import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
 import { dialogOpen, dialogShown } from './agent-launch';
+import { markCliLaunch, noteLaunchLine } from './terminal-mirror';
+import { opencodeSessionWatch } from '../services/opencode-sessions';
+import { opencodeLaunchOf } from '../providers/opencode-cli';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
@@ -1407,6 +1410,16 @@ export async function launchIntoTerminal(
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
   // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
   if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
+  // opencode typed into a shell already there: noted now, with the session its line resumes or forks (a restart's) and
+  // the prompt it starts on, in this terminal (services/opencode-sessions.ts).
+  if (getProvider(agent.provider).binaryName === 'opencode') {
+    opencodeSessionWatch.noteLaunch(agent.id, start.cwd, { ...opencodeLaunchOf(start.typedLine), terminal: ptyProcess });
+  }
+  // What the terminal shows from its line on is the new CLI's: a box an earlier one left above never reads as this one
+  // up (terminal-mirror.ts, rowsSinceLaunch; the Audit's L1 on #601).
+  markCliLaunch(ptyProcess, !!getProvider(agent.provider).upOnScreen);
+  // And the line it was launched with, which a provider's upOnScreen may read (opencode on a session it forks).
+  noteLaunchLine(ptyProcess, start.typedLine);
   // A claude typed into a shell already there: its folder trusted again at the moment the command goes in (BAC-903).
   // The trust was written when the shell opened (spawnShell), but any claude rewrites ~/.claude.json as it read it,
   // `claude auth status` as Tars opens among them: the flag was gone by the time this claude read the file, and the

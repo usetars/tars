@@ -9,7 +9,7 @@ import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
 import { rememberTerminalOwner, terminalExited } from './pty-manager';
-import { attachTerminalMirror, panelSizeOf } from './terminal-mirror';
+import { attachTerminalMirror, noteLaunchLine, panelSizeOf } from './terminal-mirror';
 import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
@@ -20,6 +20,9 @@ import { chatsReadEnv } from './chat-inbox';
 import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
 import { noteCodexLaunch } from '../services/codex-sessions';
 import { piSessionWatch } from '../services/pi-sessions';
+import { opencodeSessionWatch } from '../services/opencode-sessions';
+import { opencodeLaunchOf } from '../providers/opencode-cli';
+import { getAllProviders } from '../providers';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
 import { slotEnv } from '../services/heavy-slot-cli';
@@ -245,6 +248,11 @@ export function spawnAgentPty(opts: {
   // one function that spawns an agent's terminal, and a caller that has to
   // remember is a caller that will not.
   if (agentId) rememberTerminalOwner(spawned, agentId);
+  // The line this CLI was launched with, and, for opencode, its session and starting prompt (services/opencode-sessions.ts).
+  noteLaunchLine(spawned, opts.args);
+  if (agentId && opts.binaryName === 'opencode') {
+    opencodeSessionWatch.noteLaunch(agentId, opts.cwd, { ...opencodeLaunchOf(opts.args), terminal: spawned });
+  }
   // codex reports no turn through a hook: its session log does, and the one
   // this terminal's codex begins is the agent's (services/codex-sessions.ts).
   if (agentId && opts.binaryName === 'codex') codexLaunching(agentId, opts.cwd);
@@ -256,6 +264,8 @@ export function spawnAgentPty(opts: {
   // CLI has exited would be probed for, and later typed into nothing.
   spawned.onExit(({ exitCode, signal }: { exitCode?: number; signal?: number } = {}) => {
     terminalExited(spawned);
+    // And the session reader's launch in it, which is no longer read (services/opencode-sessions.ts).
+    opencodeSessionWatch.forgetTerminal(spawned);
     // And what it was spawned as: gone, node-pty on Linux still names the
     // shell it spawned, and a terminal handed a command read as a running CLI.
     spawnedAs.delete(spawned);
@@ -276,7 +286,9 @@ export function spawnAgentPty(opts: {
   // left-fullscreen watch only for the claude binary, whose two renderers it
   // was measured on.
   if (agentId) {
-    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId, cli: opts.binaryName });
+    // A launch log only for a CLI that reads as up from its screen (CLIProvider.upOnScreen): no other terminal keeps one.
+    const logLaunch = getAllProviders().some((p) => p.binaryName === opts.binaryName && p.upOnScreen);
+    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId, cli: opts.binaryName, logLaunch });
     // What shellReady waits on: a launch typed before the shell has printed its
     // prompt goes through the terminal's canonical mode (see shellReady).
     listening.add(spawned);
