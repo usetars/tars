@@ -422,6 +422,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.resumableSessionId = session_id;
       // A new session holds no timer of the last one.
       agent.restPending = undefined;
+      agent.stalledSince = undefined;
+      agent.error = undefined;
       agent.lastActivity = new Date().toISOString();
       // Registered is not started: this only puts the task this session was
       // spawned with on the clock.
