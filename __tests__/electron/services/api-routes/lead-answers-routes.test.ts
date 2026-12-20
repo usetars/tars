@@ -39,6 +39,10 @@
  *     delivered typed), the worker goes on to running, and the lead and the person are told (atTerminal false);
  * 19. the lead's allow types key 3 and carries no note; its deny types key 4 and comes back with the Grok note: the
  *     turn was cancelled, the reason did not reach it, send what to do instead with send_message.
+ * 20. the lead's answer whose key does not land keeps the question held and the worker waiting, and never says Grok
+ *     cancelled its turn; answering again retries the key, and only once typed does the note and the close follow.
+ * 21. the delay's refusal whose key does not land keeps the question held and says nothing to the lead or person;
+ *     its timer tries again, and only a refusal actually typed is written as decided and announced as cancelled.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -355,5 +359,69 @@ describe('a question answered by a key typed at the CLI\'s dialog (grok, BAC-914
     await vi.advanceTimersByTimeAsync(0);
     expect(deliver).toHaveBeenCalledWith('deny');
     expect(decisionsOf()[0]).toMatchObject({ cli: 'grok', by: { kind: 'person' }, decision: 'deny', delivered: 'typed' });
+  });
+
+  it('20. a lead deny whose key does not land keeps the question held, the worker waiting, and says nothing of cancellation', async () => {
+    const deliver = vi.fn(async (_d: 'allow' | 'deny') => ({ delivered: 'not-delivered' as const, why: 'grok did not take 4' }));
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'grok', toolUseId: 'screen-grok-1', fields: { dialog: '┃  ›  Allow Edit to /work/a.txt?\n┃  3 (●) Yes\n┃  4 (○) No, reject' },
+      waitingOn: { kind: 'permission', text: 'Allow Edit to /work/a.txt?' },
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'grok', answerVia: 'typed', screen: 'dialog', deliver, refuseAtDelay: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const no = await answer('lead', { decision: 'deny', fingerprint: fp(), reason: 'not that file' });
+
+    expect(no.status).toBe(502);
+    expect(no.body).toMatchObject({ code: 'not-delivered' });
+    expect(JSON.stringify(no.body)).not.toContain('cancelled');
+    expect(agents.get('w')!.status).toBe('waiting');
+    expect(permissionQuestionOf('w')).toBeDefined();
+    expect((await listed('lead')).body.questions).toHaveLength(1);
+  });
+
+  it('20. answering again after a failed key retries it, then closes and tells the lead Grok cancelled', async () => {
+    const deliver = vi.fn()
+      .mockResolvedValueOnce({ delivered: 'not-delivered' as const, why: 'grok did not take 4' })
+      .mockResolvedValueOnce({ delivered: 'typed' as const });
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'grok', toolUseId: 'screen-grok-1', fields: { dialog: '┃  ›  Allow Edit to /work/a.txt?\n┃  3 (●) Yes\n┃  4 (○) No, reject' },
+      waitingOn: { kind: 'permission', text: 'Allow Edit to /work/a.txt?' },
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'grok', answerVia: 'typed', screen: 'dialog', deliver, refuseAtDelay: true });
+    await vi.advanceTimersByTimeAsync(0);
+
+    const first = await answer('lead', { decision: 'deny', fingerprint: fp(), reason: 'not that file' });
+    expect(first.status).toBe(502);
+    const second = await answer('lead', { decision: 'deny', fingerprint: fp(), reason: 'not that file' });
+
+    expect(second).toEqual({ status: 200, body: { success: true, note: GROK_NO_NOTE } });
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(agents.get('w')!.status).toBe('running');
+    expect(permissionQuestionOf('w')).toBeUndefined();
+  });
+
+  it('21. a delay refusal whose key does not land keeps the question held, announces nothing, and tries again', async () => {
+    const told: Array<{ id: string; lead?: string; atTerminal: boolean }> = [];
+    setPermissionNotices({ expired: (worker, lead, _subject, atTerminal) => told.push({ id: worker.id, lead: lead?.id, atTerminal: !!atTerminal }) });
+    const deliver = vi.fn()
+      .mockResolvedValueOnce({ delivered: 'not-delivered' as const, why: 'grok did not take 4' })
+      .mockResolvedValueOnce({ delivered: 'typed' as const });
+    void holdPermissionAsk(agents.get('w')!, {
+      tool: 'grok', toolUseId: 'screen-grok-1', fields: { dialog: '┃  ›  Allow Edit to /work/a.txt?\n┃  3 (●) Yes\n┃  4 (○) No, reject' },
+      waitingOn: { kind: 'permission', text: 'Allow Edit to /work/a.txt?' },
+    }, () => {}, PERMISSION_HOLD_MS, 20_000, { cli: 'grok', answerVia: 'typed', screen: 'dialog', deliver, refuseAtDelay: true });
+    await vi.advanceTimersByTimeAsync(PERMISSION_HOLD_MS + 1000);
+
+    expect(deliver).toHaveBeenCalledTimes(1);
+    expect(agents.get('w')!.status).toBe('waiting');
+    expect(permissionQuestionOf('w')).toBeDefined();
+    expect(told).toEqual([]);
+
+    await vi.advanceTimersByTimeAsync(61_000);
+
+    expect(deliver).toHaveBeenCalledTimes(2);
+    expect(agents.get('w')!.status).toBe('running');
+    expect(permissionQuestionOf('w')).toBeUndefined();
+    expect(told).toEqual([{ id: 'w', lead: 'lead', atTerminal: false }]);
+    expect(decisionsOf()[0]).toMatchObject({ cli: 'grok', decision: 'deny', by: { kind: 'delay' }, delivered: 'typed' });
   });
 });
