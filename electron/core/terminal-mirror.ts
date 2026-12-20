@@ -303,7 +303,7 @@ export function dialogOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
   if (!rows) return false;
   return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || (runs(pty, 'agy') && AGY_PICKER_FOOTER.test(row)))
-    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined || grokDialogOnScreen(pty) !== undefined;
 }
 
 /**
@@ -535,6 +535,84 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string; 
     return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block, ...(cut ? { cut } : {}) };
   }
   return undefined;
+}
+
+/**
+ * grok's permission card (grok 2.0.21, measured on 17/12 in the test sandbox): a box drawn at the bottom of the screen
+ * with a left bar `┃`, a title `› Allow Edit to <path>?`, its choices `2 (○) Yes, allow edits in <folder>/ and memory
+ * for this session`, `3 (●) Yes`, `4 (○) No, reject (type to add feedback)` and an unnumbered `(○) Yes, and don't ask
+ * again for anything (always-approve mode)`, and a footer `2/4:select │ Tab:next option │ Ctrl+c:cancel │
+ * Esc:scrollback`. A digit alone picks and confirms a choice, with no Enter (measured: `3` ran the tool, `4` cancelled
+ * the turn). A row the terminal wrapped is read with the next one, as codex's is.
+ */
+const GROK_DIALOG_FOOTER = /^\d+\/\d+:select\b/;
+const GROK_DIALOG_TITLE = /^[┃│|]\s*(?:[›>]\s*)?(.+\?)\s*(?:[┃│|])?$/;
+const GROK_DIALOG_OPTION = /^(?:[┃│|]\s*)?(?:(\d+)\s+)?\([○●◯◉]\)\s+(.*?)(?:\s*[┃│|])?$/;
+/** A row of the card with nothing on it: blank, or its bar and nothing else. */
+const grokBlank = (row: string) => !row || /^[┃│|]+$/.test(row);
+
+/**
+ * grok's permission card on the screen of `pty`, as one line (what it asks, and about what), or undefined. grok fires
+ * no hook Tars can answer from (its Notification names the prompt, and takes no answer): the screen is where Tars sees
+ * it (services/grok-dialogs.ts), and where a writer must not type, since a digit answers it (dialogOnScreen).
+ */
+export function grokDialogOnScreen(pty: IPty | undefined): string | undefined {
+  return grokDialogRead(pty)?.line;
+}
+
+/**
+ * grok's permission card whole, as the screen shows it: every row from its title to its footer, each trimmed at its
+ * end, or undefined. What a worker's lead reads and decides (BAC-914), and what is read again right before Tars types
+ * an answer into it: the same rows, or nothing is typed (services/screen-questions.ts).
+ */
+export function grokDialogWhole(pty: IPty | undefined): string | undefined {
+  return grokDialogRead(pty)?.block;
+}
+
+/**
+ * Why grok's card on the screen may not be whole, or undefined when it is: grok shortened what it asks about ("…", as
+ * it does at 52 columns), or the card starts on the screen's first row, so its top may be past it. Such a question is
+ * held withheld: it may be refused, never allowed, since nobody saw it whole.
+ */
+export function grokDialogCut(pty: IPty | undefined): string | undefined {
+  return grokDialogRead(pty)?.cut;
+}
+
+function grokDialogRead(pty: IPty | undefined): { line: string; block: string; cut?: string } | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'grok')) return undefined;
+  const lines = screenLines(mirror.term);
+  const rows = lines.map(line => line.trim());
+  // Anchored at the bottom: grok draws its card and its footer as the last rows of the screen.
+  const tail = rows.filter(Boolean).slice(-3);
+  if (!tail.some(row => GROK_DIALOG_FOOTER.test(row))) return undefined;
+  const footer = lastRow(rows, row => GROK_DIALOG_FOOTER.test(row));
+  if (footer < 0) return undefined;
+  // Walk up from the footer: the card's choices (numbered "Yes" for this once and "No, reject", plus the unnumbered
+  // always-approve row, each of which grok may wrap over several rows at a narrow width), then its title. Both
+  // numbered choices must be there: a card that offers no safe refusal is not one Tars holds.
+  let at = footer - 1;
+  let title: RegExpExecArray | undefined;
+  let yes = false;
+  let no = false;
+  for (; at >= 0; at--) {
+    const row = rows[at];
+    if (grokBlank(row)) continue;
+    const option = GROK_DIALOG_OPTION.exec(row);
+    if (option) {
+      const text = option[2].trim();
+      if (option[1] && text === 'Yes') yes = true;
+      if (option[1] && /^No, reject\b/.test(text)) no = true;
+      continue;
+    }
+    const found = GROK_DIALOG_TITLE.exec(row);
+    if (found && yes && no) { title = found; break; }
+  }
+  if (!title || at < 0) return undefined;
+  const block = lines.slice(at, footer + 1).map(row => row.trimEnd()).join('\n');
+  const cut = block.includes('…') ? 'grok shortened what it asks about'
+    : at === 0 ? 'the dialog starts at the top of the screen, past which it may go on' : undefined;
+  return { line: title[1].trim(), block, ...(cut ? { cut } : {}) };
 }
 
 /**

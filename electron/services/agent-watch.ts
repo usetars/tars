@@ -988,6 +988,10 @@ function describeNews(news: News, to: string): string {
     return 'asked a permission question nobody answered in time: Tars typed nothing into its CLI\'s dialog, and it now '
       + 'waits for the person at its terminal';
   }
+  if (news.kind === 'refused' && news.reason === 'cancelled') {
+    return 'asked a permission question nobody answered in time: Tars refused it at the delay, and Grok cancelled its turn. '
+      + 'Send it what to do instead with send_message';
+  }
   if (news.kind === 'refused') {
     return 'asked a permission question nobody answered in time: Tars refused it at the delay, and it goes on without it. '
       + 'The register in the window says what it was';
@@ -1036,7 +1040,8 @@ export function tellLeadOfQuestion(leadId: string, worker: AgentStatus): void {
 
 /** A worker's question refused at the delay, nobody having answered it: told to its lead (the person gets a notification). */
 export function tellLeadRefused(leadId: string, worker: AgentStatus, atTerminal = false): void {
-  handToRequester(leadId, worker, { kind: 'refused', status: worker.status, handedAt: worker.workHandedAt, ...(atTerminal ? { reason: 'at-terminal' } : {}) });
+  const reason = atTerminal ? 'at-terminal' : worker.provider === 'grok' ? 'cancelled' : undefined;
+  handToRequester(leadId, worker, { kind: 'refused', status: worker.status, handedAt: worker.workHandedAt, ...(reason ? { reason } : {}) });
 }
 
 /**

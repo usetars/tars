@@ -41,7 +41,7 @@ import { chefOf, leadsAnswerWorkers, mayAnswer, recordDecision, type PermissionD
  * or a teammate's. Every allow or deny, whoever made it, goes to the register (lead-answers.ts recordDecision).
  *
  * A question's answer goes back by its CLI's hook (the state mod, Qwen Code's PermissionRequest), or, for a CLI whose
- * only question is on its screen (codex, Antigravity, OpenCode), typed at its dialog by `deliver`, which reads the
+ * only question is on its screen (codex, grok, Antigravity, OpenCode), typed at its dialog by `deliver`, which reads the
  * screen again first and types nothing if it changed (`answerVia: 'typed'`).
  */
 
@@ -197,6 +197,9 @@ export type HoldOptions = {
   screen?: string;
   /** For a typed answer: types the CLI's own choice for this decision, the screen read again first. */
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
+  /** For a typed answer: at the delay Tars types the refusal and records it (grok), instead of leaving the question
+   *  at the worker's terminal for the person (codex, the owner's order of 17/12 evening). */
+  refuseAtDelay?: boolean;
 };
 
 /** What Tars tells besides the window: the lead, of a question now its to answer, and lead and person at the delay. */
@@ -229,6 +232,8 @@ type Held = {
   cli: string;
   answerVia: 'hook' | 'typed';
   deliver?: (decision: 'allow' | 'deny') => TypedDelivery | Promise<TypedDelivery>;
+  /** At the delay, Tars types the refusal into the dialog and writes it as decided (grok). */
+  refuseAtDelay: boolean;
   /** The person took it back: no lead answers it. */
   keptByPerson: boolean;
 };
@@ -269,7 +274,8 @@ function close(agent: AgentStatus | undefined, entry: Held, answer: PermissionAn
     else if (!entry.deliver) write({ delivered: 'not-delivered', why: 'nothing could type it' });
     // The delay types nothing into a CLI's dialog (the owner's order of 17/12 evening): the question stays at the
     // terminal, the person's, and nothing was decided, so nothing is written as decided (the Audit's L8 on #926).
-    else if (who.kind === 'delay') { /* nothing decided */ }
+    // A CLI whose card Tars refuses at the delay (grok, BAC-914) has its refusal typed and written as decided.
+    else if (who.kind === 'delay' && !entry.refuseAtDelay) { /* nothing decided */ }
     // Written once the keys are typed, or once Tars knows it typed nothing.
     else {
       Promise.resolve().then(() => entry.deliver!(decision)).then(write, (err) => write({ delivered: 'not-delivered', why: String(err) }));
@@ -354,18 +360,21 @@ export function holdPermissionAsk(
     // Unanswered: refused, with what the agent can do instead, and it runs on.
     // Never back to the dialog, where nobody may answer until morning.
     timer: setTimeout(() => {
-      // A question answered by a key stays at its terminal: the worker still waits there for the person.
-      if (entry.answerVia !== 'typed') running(agent);
+      // A question answered by a key stays at its terminal: the worker still waits there for the person. One whose
+      // card Tars refuses at the delay (grok) has its refusal typed and runs on.
+      const refuses = entry.answerVia === 'typed' && entry.refuseAtDelay;
+      if (entry.answerVia !== 'typed' || refuses) running(agent);
       const why = question.notAllowedBecause ? ` Tars could not allow it itself: ${question.notAllowedBecause}.` : '';
       const lead = entry.keptByPerson ? undefined : chefOf(agent, agents.values());
       close(agent, entry, { decision: 'deny', reason: expiredReason(minutes) + why }, `the delay (${minutes} minute${minutes === 1 ? '' : 's'})`, { kind: 'delay', minutes });
-      try { notices.expired?.(agent, lead, entry.subject, entry.answerVia === 'typed'); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
+      try { notices.expired?.(agent, lead, entry.subject, entry.answerVia === 'typed' && !refuses); } catch (err) { console.warn('[permission] the notice of a refusal at the delay failed:', err); }
     }, holdMs),
     changed,
     withheld: question.withheld === true,
     cli: opts.cli ?? agent.provider ?? 'claude',
     answerVia: opts.answerVia ?? 'hook',
     ...(opts.deliver ? { deliver: opts.deliver } : {}),
+    refuseAtDelay: opts.refuseAtDelay === true,
     keptByPerson: false,
   };
   held.set(agent.id, entry);
@@ -512,11 +521,14 @@ export function leadDecides(
   // reason never reaches the worker. The lead is told, and what to do (the Audit's M4 on #926).
   const typedNo = said === 'deny' && entry.answerVia === 'typed';
   close(worker, entry, text ? { decision: said, reason: text } : { decision: said }, `the orchestrator ${name} (${lead.id})`, { kind: 'chef', id: lead.id, name });
-  return typedNo ? { ok: true, note: CODEX_NO_NOTE } : { ok: true };
+  return typedNo ? { ok: true, note: entry.cli === 'grok' ? GROK_NO_NOTE : CODEX_NO_NOTE } : { ok: true };
 }
 
 /** What a lead is told after its no to a codex worker (the Audit's M4 on #926). */
 export const CODEX_NO_NOTE = 'Codex stopped its turn: your reason did not reach it. Send it what to do instead with send_message.';
+
+/** What a lead is told after its no to a grok worker (BAC-914): key 4 cancels grok's turn, and the reason never reaches it. */
+export const GROK_NO_NOTE = 'Grok cancelled its turn: your reason did not reach it. Send it what to do instead with send_message.';
 
 /** The person takes a question back from the lead (agent:keepPermission): the lead can no longer answer it. */
 export function keepPermission(agentId: string, fingerprint: unknown): { success: boolean; error?: string } {

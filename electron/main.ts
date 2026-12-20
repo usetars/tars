@@ -165,6 +165,7 @@ import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTree
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
 import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
+import { startGrokDialogWatch } from './services/grok-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
 import { codexKeyConfig } from './services/cli-keys';
@@ -172,7 +173,7 @@ import { getProvider } from './providers';
 import { scheduleTick } from './utils/agents-tick';
 import { cliPathDirs } from './utils/cli-path-dirs';
 import { terminalTokenOf } from './core/agent-tokens';
-import { agyDialogOnScreen, askQuestionOnScreen, codexDialogOnScreen, screenText } from './core/terminal-mirror';
+import { agyDialogOnScreen, askQuestionOnScreen, codexDialogOnScreen, grokDialogOnScreen, screenText } from './core/terminal-mirror';
 import { startSleepWatch, stopSleepWatch } from './services/agent-sleep';
 import { startStatusWatch, stopStatusWatch } from './services/status-truth';
 import { startBornWatch, stopBornWatch } from './services/born-watch';
@@ -1010,6 +1011,15 @@ app.whenReady().then(async () => {
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
       return agyDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
+    },
+  });
+  // grok's permission card, which no hook of its reports, read from its screen (services/grok-dialogs.ts, BAC-914).
+  startGrokDialogWatch({
+    agents: () => agents.values(),
+    post: postAsTerminal('grok-dialogs'),
+    dialogTitle: (agentId) => {
+      const agent = agents.get(agentId);
+      return grokDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
     },
   });
   startCodexSessionWatch({

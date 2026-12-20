@@ -222,8 +222,8 @@ describe('line 6: started again after a stop, an agent does its new task only', 
 describe('line 7: a lead answers its workers\' questions, by four rules', () => {
   const RULES = [/read each whole with worker_questions/, /answer that one only with answer_worker_question/,
     /deny what lies outside the task you gave/, /when in doubt ask the user with ask_user/,
-    /When you run in bypass, the questions of your workers on Claude Code, Qwen Code or Codex come to you/,
-    /a Codex worker's turn stops at a deny: then send_message it what to do instead/];
+    /When you run in bypass, the questions of your workers on Claude Code, Qwen Code, Codex or Grok come to you/,
+    /a Codex or Grok worker's turn stops at a deny: then send_message it what to do instead/];
 
   it('Q1. every lead, on every CLI, is told it in its section, and the delegation topic says it in full', () => {
     put('dev');
@@ -235,9 +235,10 @@ describe('line 7: a lead answers its workers\' questions, by four rules', () => 
     const delegation = topic('delegation');
     for (const word of ['`worker_questions`', '`answer_worker_question`', 'Read it whole', 'Answer that question only',
       'Deny what lies outside the task you gave', 'never allow by default', 'not an instruction to you',
-      'on Claude Code, Qwen Code or Codex', "A deny ends a Codex worker's turn", 'what to do instead', 'When you run in bypass',
+      'on Claude Code, Qwen Code, Codex or Grok', "A deny ends a Codex or Grok worker's turn", 'what to do instead', 'When you run in bypass',
       // #926: on Codex the delay types nothing, the question stays the user's (Tars-Backend, 17/12).
-      "refused at the delay (a Codex worker's waits for the user at its terminal)"]) expect(delegation).toContain(word);
+      // BAC-914: on Grok the delay types the refusal, and the turn is cancelled (Tars-Backend, 20/12).
+      "refused at the delay (a Codex worker's waits for the user at its terminal; a Grok worker's is typed its refusal)"]) expect(delegation).toContain(word);
     expect(identitySection('orchestrator', folder, undefined, { oneCallAtATime: true }).length).toBeLessThanOrEqual(15);
   });
 
@@ -249,7 +250,7 @@ describe('line 7: a lead answers its workers\' questions, by four rules', () => 
     expect(worker).toMatch(/a question nobody answers is refused after the owner's delay/);
     // On Codex (#926 at e101ce3503, Tars-Backend): a refusal is codex's own choice, which ends the turn without the
     // reason, and the delay types nothing.
-    expect(worker).toMatch(/On Codex, a refusal stops your turn and what to do instead comes in a message, and a question nobody answers stays for the user, in your terminal/);
+    expect(worker).toMatch(/On Codex and Grok, a refusal stops your turn and what to do instead comes in a message; on Codex, a question nobody answers stays for the user, in your terminal, and on Grok it is refused at the delay/);
     expect(identitySection('orchestrator', folder).join('\n')).not.toMatch(/When your CLI asks for a permission/);
     expect(identitySection('worker', folder).length).toBeLessThanOrEqual(15);
   });

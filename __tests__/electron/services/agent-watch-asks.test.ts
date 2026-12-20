@@ -27,6 +27,8 @@ import * as path from 'path';
  * 10. (the Audit's M1 on #926) an orchestrator not in bypass, to which the question is not given, is not told why.
  * 11. (the owner's order of 17/12 evening) a question answered by a key (codex) that nobody answered in time is told
  *     refused, when the delay typed nothing and it waits for the person at the worker's terminal.
+ * 12. (BAC-914) a Grok card refused at the delay cancelled its turn: the lead is told so, and to send what to do
+ *     instead with send_message (not that it goes on without it).
  *
  * The harness is agent-watch.test.ts's: the real agents map, listener and pty writer, a recording terminal.
  */
@@ -234,6 +236,15 @@ describe("a worker's question or permission, told to its lead", () => {
     const text = received(terminal);
     expect(text).toContain('it now waits for the person at its terminal');
     expect(text).not.toContain('refused it');
+  });
+
+  it('12. a grok card refused at the delay is told as a cancelled turn, with what to do instead', () => {
+    const terminal = worker({ provider: 'grok' });
+    watch.tellLeadRefused('orch', agentManager.agents.get('w')!);
+    const text = received(terminal);
+    expect(text).toContain('Grok cancelled its turn');
+    expect(text).toContain('Send it what to do instead with send_message');
+    expect(text).not.toContain('goes on without it');
   });
 
   it('9. beside a finished agent, each line keeps its own advice', () => {

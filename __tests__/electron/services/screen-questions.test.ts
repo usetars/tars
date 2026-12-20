@@ -42,11 +42,17 @@ import * as os from 'node:os';
  * 12. (N1) once Tars typed a key, the person's keys held meanwhile are written after it, into what codex shows next (its
  *     next queued dialog, or its field once the turn ends): they are dropped, and the person told how many; when Tars
  *     typed nothing, they are written in order.
+ * And for grok's permission card (BAC-914, measured on grok 2.0.21 on 17/12), written before the code:
+ * 13. grok's card is answered with the numbered "Yes" (3) for this once and "No, reject" (4) for a refusal: never
+ *     choice 2 ("for this session") nor the unnumbered always-approve mode;
+ * 14. a grok card that changed, or is held with its path shortened, gets nothing typed (a shortened card is held
+ *     withheld, deny only); the digit alone is typed, never Enter, and the answer is in once the card has gone;
+ * 15. only a grok agent waiting on a permission has its card held, with refuseAtDelay set; another CLI is not read.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogWhole } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogWhole, grokDialogCut, grokDialogWhole } from '../../../electron/core/terminal-mirror';
 import { optionFor, typeAnswer, screenQuestionsPass, resetScreenQuestions } from '../../../electron/services/screen-questions';
 import type { IPty } from 'node-pty';
 
@@ -264,5 +270,126 @@ describe('which codex dialogs are held', () => {
     screenQuestionsPass(deps as never);
     await (hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>)('allow');
     expect(told).toHaveBeenCalledWith('cx', 3);
+  });
+});
+
+const GROK_CARD = [
+  '  ┃',
+  '  ┃  ›  Allow Edit to /Users/demo/Tars-sandbox/grok-mesures/m5/essai.txt?',
+  '  ┃',
+  '  ┃  2 (○) Yes, allow edits in m5/ and memory for this session',
+  '  ┃  3 (●) Yes',
+  '  ┃  4 (○) No, reject (type to add feedback)',
+  "  ┃    (○) Yes, and don't ask again for anything (always-approve mode)",
+  '  ┃',
+  '',
+  '  2/4:select  │  Tab:next option  │  Ctrl+c:cancel  │  Esc:scrollback                                        [unified]',
+];
+const GROK_CARD_52 = [
+  '  ┃',
+  '  ┃  ›  Allow Edit to /Users/demo/Ta…/essai.txt?',
+  '  ┃',
+  '  ┃  2 (○) Yes, allow edits in m5d/ and memory',
+  '  ┃        for this session',
+  '  ┃  3 (●) Yes',
+  '  ┃  4 (○) No, reject (type to add feedback)',
+  "  ┃    (○) Yes, and don't ask again for",
+  '  ┃        anything (always-approve mode)',
+  '  ┃',
+  '',
+  '  2/4:select  │  Tab:next option         [unified]',
+];
+const GROK_AT_REST = ['', '  ◆ Running Write `/Users/demo/Tars-sandbox/grok-mesures/m5/essai.txt`', '', '  Worked for 8.2s', '', '  › ', ''];
+
+function grokTerminal(rows: string[], cols = 120, onKey?: (key: string, t: Fake) => void): Fake {
+  const data: Array<(chunk: string) => void> = [];
+  const typed: string[] = [];
+  const pty = {
+    onData: (listener: (chunk: string) => void) => { data.push(listener); return { dispose() {} }; },
+    onExit: () => ({ dispose() {} }),
+    write: (key: string) => { typed.push(key); onKey?.(key, pty as unknown as Fake); },
+    kill: vi.fn(), resize: vi.fn(), pid: 2, process: 'grok', typed,
+    show: (r: string[]) => { for (const listener of data) listener('\x1b[2J\x1b[H' + [...Array.from({ length: 40 - r.length }, () => ''), ...r].join('\r\n')); },
+  };
+  attachTerminalMirror(pty as never, { cols, rows: 40, watchRepaint: false, label: 'grok' });
+  (pty as unknown as Fake).show(rows);
+  return pty as unknown as Fake;
+}
+
+describe("a grok worker's permission card, answered by a key", () => {
+  it('13. allow is the numbered "Yes" (3), deny "No, reject" (4), never choice 2 nor always-approve', () => {
+    const whole = grokDialogWhole(grokTerminal(GROK_CARD))!;
+    expect(optionFor(whole, 'allow')).toEqual({ key: '3', text: 'Yes' });
+    expect(optionFor(whole, 'deny')).toEqual({ key: '4', text: 'No, reject (type to add feedback)' });
+    const short = grokDialogWhole(grokTerminal(GROK_CARD_52, 52))!;
+    expect(grokDialogCut(grokTerminal(GROK_CARD_52, 52))).toMatch(/shortened/);
+    expect(optionFor(short, 'allow')).toEqual({ key: '3', text: 'Yes' });
+    expect(optionFor(short, 'deny')).toEqual({ key: '4', text: 'No, reject (type to add feedback)' });
+  });
+
+  it('14. a card that changed gets nothing', async () => {
+    const t = grokTerminal(GROK_CARD);
+    const held = grokDialogWhole(t)!;
+    t.show(GROK_CARD.map(row => row.replace('essai.txt', 'autre.txt')));
+    expect(await typeAnswer(t, held, 'allow', sleep, undefined, 'grok')).toMatchObject({ delivered: 'not-delivered' });
+    t.show(GROK_AT_REST);
+    expect(await typeAnswer(t, held, 'allow', sleep, undefined, 'grok')).toMatchObject({ delivered: 'not-delivered' });
+    expect(t.typed).toEqual([]);
+  });
+
+  it('14. the digit alone, never Enter: in once the card has gone', async () => {
+    const yes = grokTerminal(GROK_CARD, 120, (key, t) => { if (key === '3') t.show(GROK_AT_REST); });
+    expect(await typeAnswer(yes, grokDialogWhole(yes)!, 'allow', sleep, undefined, 'grok')).toEqual({ delivered: 'typed' });
+    expect(yes.typed).toEqual(['3']);
+    const no = grokTerminal(GROK_CARD, 120, (key, t) => { if (key === '4') t.show(GROK_AT_REST); });
+    expect(await typeAnswer(no, grokDialogWhole(no)!, 'deny', sleep, undefined, 'grok')).toEqual({ delivered: 'typed' });
+    expect(no.typed).toEqual(['4']);
+    const ignored = grokTerminal(GROK_CARD);
+    expect(await typeAnswer(ignored, grokDialogWhole(ignored)!, 'deny', sleep, undefined, 'grok')).toMatchObject({ delivered: 'not-delivered' });
+    expect(ignored.typed).toEqual(['4']);
+  });
+
+  it('15. a grok waiting on a permission has its card held, with refuseAtDelay, once, dropped when gone', () => {
+    const agent = (over: Record<string, unknown> = {}) => ({ id: 'gr', provider: 'grok', status: 'waiting', waitingReason: 'permission', ...over });
+    const t = grokTerminal(GROK_CARD);
+    const hold = vi.fn();
+    const drop = vi.fn();
+    const deps = { agents: () => [agent()], ptyOf: () => t, hold, drop };
+    screenQuestionsPass(deps as never);
+    screenQuestionsPass(deps as never);
+    expect(hold).toHaveBeenCalledTimes(1);
+    expect(hold.mock.calls[0][1]).toMatchObject({ tool: 'grok', fields: { dialog: grokDialogWhole(t) } });
+    expect(hold.mock.calls[0][2]).toMatchObject({ cli: 'grok', answerVia: 'typed', refuseAtDelay: true });
+    screenQuestionsPass({ ...deps, agents: () => [agent({ status: 'running', waitingReason: undefined })] } as never);
+    expect(hold).toHaveBeenCalledTimes(1);
+    t.show(GROK_AT_REST);
+    screenQuestionsPass(deps as never);
+    expect(drop).toHaveBeenCalledWith('gr');
+    const other = vi.fn();
+    screenQuestionsPass({ agents: () => [agent({ id: 'q', provider: 'qwen-code' })], ptyOf: () => grokTerminal(GROK_CARD), hold: other, drop } as never);
+    expect(other).not.toHaveBeenCalled();
+  });
+
+  it('14. a shortened grok card is held withheld, deny only', () => {
+    const hold = vi.fn();
+    screenQuestionsPass({
+      agents: () => [{ id: 'gr', provider: 'grok', status: 'waiting', waitingReason: 'permission' }],
+      ptyOf: () => grokTerminal(GROK_CARD_52, 52), hold, drop: vi.fn(),
+    } as never);
+    expect(hold.mock.calls[0][1]).toMatchObject({ tool: 'grok', withheld: true });
+  });
+
+  it('9. nothing is held for grok while its answer is being typed', async () => {
+    const hold = vi.fn();
+    const t = grokTerminal(GROK_CARD);
+    const deps = { agents: () => [{ id: 'gr', provider: 'grok', status: 'waiting', waitingReason: 'permission' }], ptyOf: () => t, hold, drop: vi.fn() };
+    screenQuestionsPass(deps as never);
+    const deliver = hold.mock.calls[0][2].deliver as (d: 'allow' | 'deny') => Promise<unknown>;
+    const typing = deliver('allow');
+    t.show(GROK_CARD.map(row => row.replace('(●) Yes', '(○) Yes').replace('(○) No, reject', '(●) No, reject')));
+    screenQuestionsPass(deps as never);
+    expect(hold).toHaveBeenCalledTimes(1);
+    t.show(GROK_AT_REST);
+    await typing;
   });
 });
