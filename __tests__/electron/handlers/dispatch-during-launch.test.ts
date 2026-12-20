@@ -802,8 +802,9 @@ describe("a Kilo agent's first task waits for its TUI (BAC-906)", () => {
     const answer = await answered;
 
     expect(answer.status, JSON.stringify(answer.body)).toBe(200);
-    expect(answer.body.mode, JSON.stringify(answer.body)).toBe('message');
+    if (endpoint === 'dispatch') expect(answer.body.mode, JSON.stringify(answer.body)).toBe('message');
+    else expect(answer.body.success, JSON.stringify(answer.body)).toBe(true);
     expect(spawned.length, 'a session was started over the launch').toBe(before + 1);
-    expect(typedInto(terminal)).toContain('KILO-OK');
+    expect(typedInto(terminal).split('KILO-OK').length - 1, 'typed into Kilo more than once').toBe(1);
   });
 });
