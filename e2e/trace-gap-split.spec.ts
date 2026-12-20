@@ -24,7 +24,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. What leaves: the export and the upload's preview carry each request's gap and calls as ids, numbers and flags,
  *    never a command or an output. (Its notice lines went with the notice, 01/12: one share switch.)
  *
- * A task is waited for by its session's requests (Tars reads no end of an opencode turn: it reads `delivered`).
+ * A task is waited for by its session's requests (and its own end comes from opencode's database too).
  *
  * The artefact: values.json, the session as exported, the preview, codex's rollout, pi's session file, Qwen Code's chat
  * file, opencode's database, the stand-in endpoint's log, the fakes' logs and the app's log.
