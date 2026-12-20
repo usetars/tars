@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * T3. A task whose CLI gave no usage says nothing, or 0 tokens / $0, instead of "tokens unknown".
  * T4. A usage without totalTokens (an ACP run) is not summed from its parts.
  * T5. The note sits on a later line, where matrix row 9's reader (the head line, then its note) does not see it.
+ * T6. A positive cost below $0.00005 is shown as $0.0000 instead of an amount above zero or "< $0.0001".
  */
 
 vi.mock('../../mcp-orchestrator/src/utils/api.js', () => ({
@@ -94,5 +95,15 @@ describe('task_status says what the task used and cost', () => {
     expect(note).toMatch(/\b10 input\b/);
     expect(note).toMatch(/\b20 output\b/);
     expect(note).toMatch(/\bcost unknown\b/);
+  });
+
+  it('T6: a positive cost below $0.0001 is never shown as $0.0000', async () => {
+    const text = await statusOf(task({
+      usage: { totalTokens: 3, inputTokens: 3, outputTokens: 0, cachedReadTokens: 0, cachedWriteTokens: 0, costUSD: 0.00003 },
+    }));
+    const note = noteOf(text);
+    expect(note).not.toMatch(/cost unknown/);
+    expect(note).not.toContain('$0.0000');
+    expect(note).toContain('< $0.0001');
   });
 });

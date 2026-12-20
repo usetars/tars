@@ -226,7 +226,9 @@ function usageText(task: TaskView): string {
     ? `${total} tokens (${usage?.inputTokens ?? 0} input, ${usage?.outputTokens ?? 0} output)`
     : "tokens unknown";
   const cost = usage?.costUSD;
-  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0 ? `$${cost.toFixed(4)}` : "cost unknown";
+  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0
+    ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
+    : "cost unknown";
   return `${tokens} | ${money}`;
 }
 
