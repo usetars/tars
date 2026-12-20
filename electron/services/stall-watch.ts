@@ -313,6 +313,12 @@ export async function checkStalls(
         announce(agent);
         continue;
       }
+      if (agent.status !== 'running') {
+        agent.stalledSince = undefined;
+        if (agent.endpointId) agent.error = undefined;
+        announce(agent);
+        continue;
+      }
       // An ordinary agent keeps the status its CLI gave it: the same silence
       // keeps its mark, and a write, another status or a new silence is read
       // as it always was.
