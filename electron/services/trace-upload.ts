@@ -296,26 +296,37 @@ export const OUTCOME_MAX_BYTES = 16 * 1024;
 export const PARAMS_MAX_BYTES = 16 * 1024;
 
 /**
- * The keys of a request body that never go in its params: its history, system prompt, instructions and tools, which go
- * apart (its messages, its toolsHash), and the identifiers of a device, an account, a person or a conversation, which
- * the masking does not know: Claude Code's `metadata` (its `user_id` holds the device's id and the Claude account's),
- * codex's `client_metadata` (its session and turn) and `prompt_cache_key` (its conversation id, the name of its session
- * file on this computer), a client's `user` and `safety_identifier` (the person it acts for), and the ids of a
- * conversation or a response the endpoint keeps (`conversation`, `previous_response_id`; the Audit's M1 on #946).
+ * The request settings that may go in a request's params (BAC-916): an allowlist, so a field a coding agent adds in a
+ * later version stays home by default, and so does anything nested in a key not on the list (`extra_body.metadata`).
+ * The Audit's list on #946, plus `stop_sequences` (Anthropic) and `max_completion_tokens` and `stream_options` (Chat
+ * Completions), which the traced CLIs send and a replay reads. Everything else stays home: the history, system prompt,
+ * instructions and tools, which go apart (the request's messages, its toolsHash), and the identifiers of a device, an
+ * account, a person or a conversation, which the masking does not know: Claude Code's `metadata` (its `user_id` holds
+ * the device's id and the Claude account's), codex's `client_metadata` (its session and turn) and `prompt_cache_key`
+ * (its conversation id, the name of its session file on this computer), a client's `user` and `safety_identifier` (the
+ * person it acts for), and the ids of a conversation or a response the endpoint keeps (`conversation`,
+ * `previous_response_id`; the Audit's M1 on #946).
+ *
+ * The four settings whose value is an object (`reasoning`, `thinking`, `text`, `response_format`) are kept whole and
+ * then masked, rather than cut to a list of known sub-keys (BAC-916's choice): their schemas grow with the provider
+ * (OpenAI's `text.verbosity`, Anthropic's `thinking.display`), a sub-key list would drop a replay's setting without a
+ * word, and the masking already covers every string in them. A field nested in a key that is not on this list goes
+ * with its parent.
  */
-const PARAMS_LEFT_OUT = new Set([
-  'input', 'instructions', 'messages', 'system', 'tools',
-  'metadata', 'client_metadata', 'user', 'safety_identifier', 'prompt_cache_key', 'previous_response_id', 'conversation',
+const PARAMS_KEPT = new Set([
+  'model', 'max_tokens', 'max_output_tokens', 'temperature', 'top_p', 'top_k', 'stop', 'stream', 'tool_choice',
+  'parallel_tool_calls', 'reasoning', 'thinking', 'text', 'include', 'store', 'service_tier', 'response_format', 'seed',
+  'stop_sequences', 'max_completion_tokens', 'stream_options',
 ]);
 
 /**
- * A request's params as they go up: its body's other keys, scrubbed, or none when their scrubbed JSON is over
- * PARAMS_MAX_BYTES (left out whole, never cut: a cut object says something else). Measured as outcomeWithin measures,
- * with `trial`, so a params left out takes no number and no count of the session's.
+ * A request's params as they go up: only the settings on PARAMS_KEPT, scrubbed, or none when their scrubbed JSON is
+ * over PARAMS_MAX_BYTES (left out whole, never cut: a cut object says something else). Measured as outcomeWithin
+ * measures, with `trial`, so a params left out takes no number and no count of the session's.
  */
 function paramsWithin(params: Record<string, unknown>, trial: (v: unknown) => unknown, scrub: (v: unknown) => unknown): Record<string, unknown> | undefined {
   const kept: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(params)) if (!PARAMS_LEFT_OUT.has(k)) kept[k] = v;
+  for (const [k, v] of Object.entries(params)) if (PARAMS_KEPT.has(k)) kept[k] = v;
   if (Buffer.byteLength(JSON.stringify(trial(kept))) > PARAMS_MAX_BYTES) return undefined;
   return scrub(kept) as Record<string, unknown>;
 }
