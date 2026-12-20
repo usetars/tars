@@ -110,3 +110,51 @@ export function lineUpdate(cells: CellCheck[]): Update {
     detail: reds.map((c) => `${c.name}: ${c.detail}`).join(' | '),
   };
 }
+
+/** La commande qui rejoue ce run, avec les noms des variables et jamais leurs valeurs. */
+export function reproduceText(entry: CliEntry, env: MatrixEnv): string {
+  return [
+    `# matrice 2.1.1, CLI ${entry.cli}, ${env.newInterface ? 'nouvelle interface' : 'ancienne interface'}`,
+    '# variables : E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=<cli>',
+    '# plus TARS_CLI_MATRIX_ENDPOINT_KEY pour un endpoint, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude',
+    `E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=${entry.cli} npx playwright test e2e/cli-matrix.live.spec.ts --project=matrix`,
+    '',
+  ].join('\n');
+}
+
+/** Les artefacts du run : values.json (le tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt. */
+export function writeArtifacts(
+  testInfo: TestInfo, report: CliReport, entry: CliEntry, env: MatrixEnv, cells: CellCheck[],
+): void {
+  const out = testInfo.outputPath();
+  fs.mkdirSync(out, { recursive: true });
+  const summary = renderSummary([report]);
+  const markdown = renderMarkdown([report], { date: new Date().toISOString() });
+  recordValues({
+    clis: [report], cli: entry.cli, newInterface: env.newInterface, summary,
+    cells: cells.map((c) => ({ ...c, detail: redactSecrets(plain(c.detail)).slice(0, 400) })),
+  });
+  fs.writeFileSync(path.join(out, 'matrix.json'), redactSecrets(JSON.stringify([report], null, 2)));
+  fs.writeFileSync(path.join(out, 'matrix.md'), redactSecrets(markdown));
+  fs.writeFileSync(path.join(out, 'summary.txt'), redactSecrets(summary));
+  fs.writeFileSync(path.join(out, 'reproduce.txt'), reproduceText(entry, env));
+}
+
+const MCP_DIRS = ['mcp-kanban', 'mcp-memory', 'mcp-orchestrator', 'mcp-socialdata', 'mcp-vault', 'mcp-x'];
+
+/** Copie les six serveurs MCP dans le bac et les enregistre comme un Tars empaquete. */
+export async function registerMcp(app: ElectronApplication, home: string): Promise<void> {
+  const resources = path.join(home, 'resources');
+  for (const dir of MCP_DIRS) {
+    fs.mkdirSync(path.join(resources, dir, 'dist'), { recursive: true });
+    fs.copyFileSync(path.resolve(dir, 'dist', 'bundle.js'), path.join(resources, dir, 'dist', 'bundle.js'));
+    fs.copyFileSync(path.resolve(dir, 'package.json'), path.join(resources, dir, 'package.json'));
+  }
+  const dist = path.resolve('electron', 'dist');
+  await app.evaluate(async (_e, { resources: res, dist: d }) => {
+    const was = process.resourcesPath;
+    Object.defineProperty(process, 'resourcesPath', { value: res, configurable: true, writable: true });
+    try { await process.mainModule!.require(`${d}/services/mcp-orchestrator.js`).setupMcpOrchestrator({}); }
+    finally { Object.defineProperty(process, 'resourcesPath', { value: was, configurable: true, writable: true }); }
+  }, { resources, dist });
+}
