@@ -39,8 +39,9 @@ export { mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
  * Claude Code only, whose transcript Tars knows where to find. Checked every
  * CHECK_EVERY_MS; `stalledSince` (the last write) is set on the agent, the
  * window is told, and so is whoever handed it the work, or else its project's
- * orchestrator, once per stall. The agent leaves `running` for `error` while
- * the stall lasts. A write, or a status other than running, ends it.
+ * orchestrator, once per stall. An ordinary agent keeps the status its CLI
+ * gave it. One on an inference endpoint leaves `running` for `error` while
+ * the stall lasts (BAC-964). A write, or a status other than running, ends it.
  *
  * An agent on an inference endpoint (BAC-964) can freeze while its event loop
  * stays alive: Claude Code in auto mode waits on a server classifier the
@@ -302,7 +303,7 @@ export async function checkStalls(
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
 
     if (wasStalled) {
-      if (agent.status === 'error') {
+      if (agent.status === 'error' && agent.endpointId) {
         if (sinceIso !== undefined) continue;
         // The transcript moved or the CLI spoke: back to running.
         agent.stalledSince = undefined;
@@ -312,18 +313,30 @@ export async function checkStalls(
         announce(agent);
         continue;
       }
-      // Any other status is the CLI's own word: the stall is over.
-      agent.stalledSince = undefined;
+      // An ordinary agent keeps the status its CLI gave it: the same silence
+      // keeps its mark, and a write, another status or a new silence is read
+      // as it always was.
+      if (sinceIso !== undefined && sinceIso === agent.stalledSince) continue;
+      if (sinceIso === undefined) {
+        agent.stalledSince = undefined;
+        announce(agent);
+        continue;
+      }
+      const minutes = Math.floor((now - since!) / 60_000);
+      agent.stalledSince = sinceIso;
       announce(agent);
+      reportStall(agent, minutes);
       continue;
     }
 
     if (sinceIso === undefined) continue;
     const minutes = Math.floor((now - since!) / 60_000);
     agent.stalledSince = sinceIso;
-    agent.status = 'error';
-    agent.error = `This agent looks frozen: it has written nothing to its transcript for ${minutes} minutes and has no tool running. Read its output; if nothing moves, stop it and start it again with a brief of what is already done.`;
-    agent.lastActivity = new Date().toISOString();
+    if (agent.endpointId) {
+      agent.status = 'error';
+      agent.error = `This agent looks frozen: it has written nothing to its transcript for ${minutes} minutes and has no tool running. Read its output; if nothing moves, stop it and start it again with a brief of what is already done.`;
+      agent.lastActivity = new Date().toISOString();
+    }
     announce(agent);
     reportStall(agent, minutes);
   }
