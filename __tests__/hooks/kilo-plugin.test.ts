@@ -24,9 +24,14 @@
  *     in `json_fields`, or a field with no value goes at all: the permission route takes either for a question it
  *     does not hold whole, and hands it back to kilo's card (the contract of hooks-routes.ts askedFields, which the
  *     state mod of Claude Code keeps).
+ * 12. Kilo installed with npm runs the plugin in the platform binary, a child of the `bin/kilo` Node wrapper that the
+ *     terminal's shell started. Reporting the plugin's own pid makes Tars refuse the session as another CLI's
+ *     (kilo-real-2, 20/12): the wrapper's pid is reported instead. A nested kilo under an agent's tool shell must
+ *     still be refused, so the climb stops after one step and Tars still checks the reported pid's parent.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createTarsKilo } from '../../hooks/kilo/tars-kilo-core.mjs';
+import { kiloCliPid } from '../../hooks/tars-hook-lib.mjs';
 
 type Post = { route: string; body: Record<string, unknown> };
 
@@ -244,5 +249,41 @@ describe('failures around it (9)', () => {
     await ev('session.created', { info: { id: ROOT } });
     await ev('session.idle', { sessionID: ROOT });
     expect(posts.at(-1)!.body.status).toBe('idle');
+  });
+});
+
+describe('the pid Tars checks against the terminal (12)', () => {
+  type Proc = { parent: string; words: string[] };
+  const tree = (entries: Record<string, Proc>) => (pid: string) => entries[pid];
+
+  it('an npm wrapper is reported in place of the platform binary it spawned', () => {
+    const read = tree({
+      '102130': { parent: '102106', words: ['node', '/home/agent/.npm-global/bin/kilo', '--model', 'm'] },
+      '102106': { parent: '1', words: ['/bin/bash', '-l'] },
+    });
+    expect(kiloCliPid(102147, 102130, 'linux', read)).toBe('102130');
+  });
+
+  it('a native binary directly under the terminal shell keeps its own pid', () => {
+    const read = tree({
+      '102106': { parent: '1', words: ['/bin/bash', '-l'] },
+    });
+    expect(kiloCliPid(102147, 102106, 'linux', read)).toBe('102147');
+  });
+
+  it('a nested kilo reports its wrapper, whose parent is the tool shell, not the terminal', () => {
+    const read = tree({
+      '130': { parent: '120', words: ['node', '/home/agent/.npm-global/bin/kilo'] },
+      '120': { parent: '111', words: ['/bin/bash', '-c', 'kilo --auto'] },
+      '111': { parent: '110', words: ['/home/agent/.npm-global/bin/kilo'] },
+      '110': { parent: '100', words: ['node', '/home/agent/.npm-global/bin/kilo'] },
+    });
+    expect(kiloCliPid(131, 130, 'linux', read)).toBe('130');
+    expect(read('130')?.parent).toBe('120');
+  });
+
+  it('unreadable process info or Windows keeps the plugin pid', () => {
+    expect(kiloCliPid(4242, 4241, 'linux', () => undefined)).toBe('4242');
+    expect(kiloCliPid(4242, 4241, 'win32', () => ({ parent: '1', words: ['node', 'kilo'] }))).toBe('4242');
   });
 });
