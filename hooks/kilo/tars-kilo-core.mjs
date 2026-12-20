@@ -171,8 +171,12 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
           case 'session.error': {
             busy = false;
             const name = p.error?.name ?? '';
-            // The person's own Esc ends the turn: a rest, as Claude Code's interrupt is.
-            if (name === 'MessageAbortedError') return;
+            // The person's own Esc ends the turn: a rest, as Claude Code's interrupt is. Put the status back to idle
+            // so Tars does not stay on `running`.
+            if (name === 'MessageAbortedError') {
+              await post('/api/hooks/status', { session_id: id, status: 'idle', event: 'Stop', hook: 'Stop' });
+              return;
+            }
             const message = p.error?.data?.message ?? p.error?.message ?? name;
             await post('/api/hooks/status', { session_id: id, status: 'error', hook: 'StopFailure', error_kind: name || 'error', error_message: String(message).slice(0, 2000) });
             return;
