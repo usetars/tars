@@ -23,6 +23,7 @@ import Database from 'better-sqlite3';
  *    bound once the database appears.
  * 3. A turn's end missed, or its answer, its usage: the last assistant message, completed with `finish: stop`, ends
  *    it; its answer is the turn's text (reportOf); its tokens are the turn's assistant messages summed, under the model.
+ *    Its usage is posted before the idle that ends the task, so an asker reading the end sees its tokens and cost.
  * 4. A step that asked for a tool (`finish: tool-calls`), or a message not completed yet, taken for the end.
  * 5. An Esc taken for an answer or for an error: it is an interruption.
  * 6. An endpoint's failure not said: the agent's status is an error, in opencode's words.
@@ -166,14 +167,14 @@ describe("an opencode agent's turns, from its database", () => {
     await w.tick();
     expect(paths()).toEqual([
       '/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running',
-      '/api/hooks/output', '/api/hooks/status:idle', '/api/hooks/agent-stopped', '/api/hooks/turn-usage',
+      '/api/hooks/output', '/api/hooks/turn-usage', '/api/hooks/status:idle', '/api/hooks/agent-stopped',
     ]);
     const uuid = opencodeUuidOf(SES)!;
     expect(uuid).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     for (const p of posts) expect(p.post.body.session_id).toBe(uuid);
     expect(posts[1].post.body.current_task).toBe(identity(AGENT));
     expect(posts[2].post.body.output).toBe('PROBE-OK TARS-PROBE-1234abcd');
-    expect(posts[5].post.body.usage).toEqual({ model: 'DeepSeek-V4.1-Flash-1214', input_tokens: 40, output_tokens: 24, cache_read_input_tokens: 200, cache_creation_input_tokens: 0 });
+    expect(posts[3].post.body.usage).toEqual({ model: 'DeepSeek-V4.1-Flash-1214', input_tokens: 40, output_tokens: 24, cache_read_input_tokens: 200, cache_creation_input_tokens: 0 });
     expect(opencodeUuidOf(SES)).toBe(uuid);
     expect(opencodeUuidOf('ses_another0000000000000000')).not.toBe(uuid);
     expect(step).toBeTruthy();

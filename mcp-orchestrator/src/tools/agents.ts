@@ -168,6 +168,8 @@ function duplicateNote(data: DispatchResult): string {
     : "";
 }
 
+type TaskUsage = { totalTokens?: number; inputTokens?: number; outputTokens?: number; costUSD?: number | null };
+
 type TaskView = {
   id: string; agentId: string; outcome: string; stopReason?: string; result?: string; startedAt?: number | null; endedAt?: number | null;
   /** Queued: what it waits behind, and since when (one task at a time per agent). */
@@ -176,7 +178,21 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** What the task used and cost, once it ended (read from its session or its turns). */
+  usage?: TaskUsage;
+  costUSD?: number | null;
 };
+
+/** A task's tokens and price: a known price as dollars, an unknown one as "cost unknown", never 0. */
+function usageText(usage: TaskUsage | undefined, topCost?: number | null): string[] {
+  const tokens = usage?.totalTokens ?? ((usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0));
+  const cost = typeof topCost === "number" ? topCost : usage?.costUSD;
+  const knownUsage = usage !== undefined || topCost !== undefined;
+  return [
+    tokens ? `${tokens} tokens` : "",
+    typeof cost === "number" ? `$${cost.toFixed(4)}` : knownUsage ? "cost unknown" : "",
+  ].filter(Boolean);
+}
 
 /** A task waiting its turn, said for its asker: behind which task, from whom, since when, and how to follow it. */
 function queuedText(task: TaskView): string {
@@ -229,8 +245,10 @@ function taskText(task: TaskView): string {
     return `${head} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
-  if (task.error && !task.result) return `${head} ${task.error}`;
-  return task.result ? `${head}\n\n${task.result}` : `${head} It left no answer.`;
+  const usage = usageText(task.usage, task.costUSD);
+  const usageNote = usage.length ? ` ${usage.join(" | ")}.` : "";
+  if (task.error && !task.result) return `${head}${usageNote} ${task.error}`;
+  return task.result ? `${head}${usageNote}\n\n${task.result}` : `${head}${usageNote} It left no answer.`;
 }
 
 /**
@@ -338,8 +356,8 @@ type RunAnswer = {
   backgroundStopped?: string[];
   /** Background work the task's turn left running when it ended (2.0.4): never waited for. */
   backgroundLeft?: string[];
-  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; costUSD?: number | null };
-  costUSD?: number;
+  usage?: TaskUsage;
+  costUSD?: number | null;
   error?: string;
   /** A session started for this task undid a stop: who had stopped the agent, when, and why. */
   restartedAfterStop?: DispatchResult["restartedAfterStop"];
@@ -365,12 +383,9 @@ function modelNoteOf(model: RunAnswer["model"]): string {
 
 /** A task's end, said for the caller: its answer, then how it ended and what it cost. */
 function runText(run: RunAnswer, modelNote: string): ToolResult {
-  const tokens = run.usage?.totalTokens ?? ((run.usage?.inputTokens ?? 0) + (run.usage?.outputTokens ?? 0));
-  const cost = typeof run.costUSD === "number" ? run.costUSD : run.usage?.costUSD;
   const meta = [
     run.stopReason ? `ended: ${run.stopReason}` : "",
-    tokens ? `${tokens} tokens` : "",
-    typeof cost === "number" ? `$${cost.toFixed(4)}` : "",
+    ...usageText(run.usage, run.costUSD),
     run.taskId ? `task ${run.taskId}` : "",
   ].filter(Boolean).join(" | ");
   const ok = run.ok ?? run.outcome === "completed";

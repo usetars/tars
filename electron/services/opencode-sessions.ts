@@ -4,7 +4,7 @@ import Database from 'better-sqlite3';
 import type { HookPost } from './codex-sessions';
 import { reportOf } from './terminal-answer';
 import { OPENCODE_SKILLS_LINE, opencodeDbPath, opencodeUuidOf, type OpencodeLaunchFrom } from '../providers/opencode-cli';
-import { priceFor } from './model-catalog';
+import { priceForProvider } from './model-catalog';
 import type { Pricing } from './transcript-usage';
 
 export type { HookPost };
@@ -16,7 +16,7 @@ export type { HookPost };
  */
 export function opencodePricing(model: string): Pricing | null {
   if (!model) return null;
-  const live = priceFor(model, 'opencode');
+  const live = priceForProvider(model, 'opencode');
   if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
   return { input: live.input, output: live.output, cacheRead: live.cache_read ?? live.input, cache5m: live.cache_write ?? live.input, cache1h: live.cache_write ?? live.input };
 }
@@ -304,14 +304,14 @@ export class OpencodeSessionWatch {
       b.turn = undefined;
       const answer = reportOf(turn.texts);
       if (answer) await this.post(agentId, b, '/api/hooks/output', { hook: 'Stop', output: answer });
-      await this.post(agentId, b, '/api/hooks/status', { hook: 'Stop', status: 'idle' });
-      await this.post(agentId, b, '/api/hooks/agent-stopped', { hook: 'Stop' });
       if (turn.usage) {
         const u = turn.usage;
         await this.post(agentId, b, '/api/hooks/turn-usage', {
           usage: { model: u.model, input_tokens: u.input, output_tokens: u.output, cache_read_input_tokens: u.cacheRead, cache_creation_input_tokens: u.cacheWrite },
         });
       }
+      await this.post(agentId, b, '/api/hooks/status', { hook: 'Stop', status: 'idle' });
+      await this.post(agentId, b, '/api/hooks/agent-stopped', { hook: 'Stop' });
     }
     // The next read starts at the first message not done (the one waited on), or at the last one read; the done
     // ids before it are no longer needed.

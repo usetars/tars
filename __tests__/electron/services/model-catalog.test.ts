@@ -32,6 +32,7 @@ const CATALOG = {
     },
   },
   openai: { models: { 'gpt-9': { id: 'gpt-9', name: 'GPT-9', cost: { input: 2, output: 8 } } } },
+  openrouter: { models: { 'DeepSeek-V4.1-Flash-1214': { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', cost: { input: 0.5, output: 2 } } } },
 };
 
 let catalog: typeof import('../../../electron/services/model-catalog');
@@ -71,6 +72,15 @@ describe('model catalogue', () => {
     await catalog.loadCatalog(true);
 
     expect(catalog.priceFor('claude-haiku-9-20260701')?.input).toBe(1);
+  });
+
+  it('priceForProvider reads one provider only: another provider\'s rate is never used', async () => {
+    stubFetch(() => ok(CATALOG));
+    await catalog.loadCatalog(true);
+
+    expect(catalog.priceForProvider('DeepSeek-V4.1-Flash-1214', 'opencode')).toBeNull();
+    expect(catalog.priceForProvider('DeepSeek-V4.1-Flash-1214', 'openrouter')).toEqual({ input: 0.5, output: 2 });
+    expect(catalog.priceForProvider('claude-opus-9', 'claude')?.input).toBe(7);
   });
 
   it('keeps serving the cached copy when the network is down', async () => {
