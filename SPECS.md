@@ -328,6 +328,13 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
   was kept, and at sending every request of a session is checked again. Recording turned off is no such refusal: the
   session stops being recorded at its next request and what it recorded stays, ended there.
 
+The trace store lives on a thread of its own (`trace-db.ts`, `trace-db-worker.ts`), which alone opens
+`~/.tars/traces/traces.db`: the main thread sends it one message per call and never waits for it, so the window answers
+while agents work, whatever the store's size. Its size is kept as it is written, by the store's own triggers, never
+summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. It counts the links from each
+request to its messages for the requests recorded since, and those 2.1.0 wrote as 2.1.0 counted them, so an update
+deletes no session.
+
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
   summary) open none;

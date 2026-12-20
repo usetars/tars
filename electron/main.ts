@@ -99,7 +99,7 @@ import { readFleetResources } from './services/fleet-resources-runtime';
 import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
 import {
   initSlackBot,
   getSlackApp,
@@ -1347,6 +1347,9 @@ app.on('before-quit', (event) => {
       commandsEnded.catch(err => console.error('Failed to end the commands on quit:', err)),
       authEnded.catch(err => console.error('Failed to end the claude auth commands on quit:', err)),
     ])
+      // What the terminals' end left on its way to the trace store's thread, 3 s at most.
+      .then(() => flushTraces(3000))
+      .catch(err => console.error('Failed to finish the trace store on quit:', err))
       .finally(() => {
         terminalsEnded = true;
         app.quit();

@@ -336,6 +336,16 @@ Layout mirrors the source tree: `__tests__/electron/services/api-routes/*.test.t
 print stack traces on success (`team-template-handlers` corrupt-store case, the security
 suites); a stderr block is not a failure, read the final summary line.
 
+**The trace store and the main thread.** `__tests__/electron/traces-main-thread.test.ts` compiles the main process and
+runs its traces runtime, in a process of its own, on a store seeded as 2.1.0 leaves one: it fails when the main thread
+is held more than 100 ms, or runs any statement of its own on the store. 64 MiB in `npm test`; at a gate, the cap's
+5 GiB (about 2 minutes, 8 GB of disk), and the real app at the owner's size:
+
+```bash
+TRACES_STORE_GIB=5 npx vitest run __tests__/electron/traces-main-thread.test.ts
+TRACES_STORE_GIB=2 npx playwright test e2e/traces-main-thread.spec.ts
+```
+
 `npm test` reaches `src/` through the 25 test files of `__tests__/components/`, several of which
 call a component as a function under `__tests__/components/hook-runtime.ts`. The renderer in a
 real window is the E2E specs' to prove.
@@ -1469,7 +1479,7 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 | Endpoints | `inferenceEndpoints` in `~/.tars/app-settings.json` |
 | Their keys | `endpointKeys` in `~/.tars-private/settings-secrets.json` |
 | The key drop folder | `~/.tars/endpoint-keys/` (0700) |
-| The traces | `~/.tars/traces/traces.db` (SQLite, WAL) |
+| The traces | `~/.tars/traces/traces.db` (SQLite, WAL), opened by the store's own thread alone |
 | The reader token | `~/.tars-private/traces-reader-token` (0600) |
 
 **Add an endpoint.**
