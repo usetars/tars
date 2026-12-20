@@ -70,6 +70,11 @@ import Database from 'better-sqlite3';
  *     launched earlier in the folder took B's session: B's answers went to A, and B was never read. An identity line
  *     decides first only when every identity line in the first prompt names the same agent; a prompt naming two is
  *     left to what each terminal was sent, and names nobody by itself.
+ *
+ * Found by the Audit of #999 (20/12), written before the fix:
+ * 19. A turn that failed or was interrupted posted no usage: the tokens of its earlier steps and of the message that
+ *     ended it were lost, and the task and the Usage page under-counted it. Tokens are summed before the error is
+ *     read, and turn-usage is posted before the error status, the interruption and the idle.
  */
 
 import { OpencodeSessionWatch, type HookPost } from '../../electron/services/opencode-sessions';
@@ -206,7 +211,7 @@ describe("an opencode agent's turns, from its database", () => {
     message(SES, 2_010, assistant(2_010, { error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } }), ['half an answer']);
     await w.tick();
     expect(interrupted).toEqual([`${AGENT}:${opencodeUuidOf(SES)}`]);
-    expect(paths()).toEqual(['/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running', '/api/hooks/status:idle']);
+    expect(paths()).toEqual(['/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running', '/api/hooks/turn-usage', '/api/hooks/status:idle']);
   });
 
   it("6: an endpoint's failure makes the agent's status an error, in opencode's words", async () => {
@@ -221,6 +226,58 @@ describe("an opencode agent's turns, from its database", () => {
     expect(last.body.status).toBe('error');
     expect(String(last.body.error_message)).toContain('Cannot connect to API: ECONNREFUSED');
     expect(paths()).not.toContain('/api/hooks/output');
+  });
+
+  it('19: a turn that fails posts the tokens of its steps and of the failing message, before the error status', async () => {
+    const w = watch();
+    w.noteLaunch(AGENT, project);
+    session(SES, project, 2_000);
+    message(SES, 2_001, user(2_001), [identity(AGENT)]);
+    message(SES, 2_010, assistant(2_010, { finish: 'tool-calls' }));
+    message(SES, 2_020, assistant(2_020, { error: { name: 'APIError', data: { message: 'boom' } } }));
+    await w.tick();
+    const usage = posts.find((p) => p.post.path === '/api/hooks/turn-usage');
+    expect(usage?.post.body.usage).toEqual({
+      model: 'DeepSeek-V4.1-Flash-1214', input_tokens: 40, output_tokens: 24,
+      cache_read_input_tokens: 200, cache_creation_input_tokens: 0,
+    });
+    const at = posts.findIndex((p) => p.post.path === '/api/hooks/turn-usage');
+    const errorAt = posts.findIndex((p) => p.post.path === '/api/hooks/status' && p.post.body.status === 'error');
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(at).toBeLessThan(errorAt);
+  });
+
+  it('19: a turn interrupted by an Esc posts its tokens before idle', async () => {
+    const w = watch();
+    w.noteLaunch(AGENT, project);
+    session(SES, project, 2_000);
+    message(SES, 2_001, user(2_001), [identity(AGENT)]);
+    message(SES, 2_010, assistant(2_010, { finish: 'tool-calls' }));
+    message(SES, 2_020, assistant(2_020, { error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } }), ['half']);
+    await w.tick();
+    expect(interrupted).toEqual([`${AGENT}:${opencodeUuidOf(SES)}`]);
+    expect(paths()).toEqual([
+      '/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running',
+      '/api/hooks/turn-usage', '/api/hooks/status:idle',
+    ]);
+    expect(posts[2].post.body.usage).toEqual({
+      model: 'DeepSeek-V4.1-Flash-1214', input_tokens: 40, output_tokens: 24,
+      cache_read_input_tokens: 200, cache_creation_input_tokens: 0,
+    });
+  });
+
+  it('19: a turn whose only message fails keeps the tokens that message carries', async () => {
+    const w = watch();
+    w.noteLaunch(AGENT, project);
+    session(SES, project, 2_000);
+    message(SES, 2_001, user(2_001), [identity(AGENT)]);
+    message(SES, 2_010, assistant(2_010, { error: { name: 'APIError', data: { message: 'boom' } } }));
+    await w.tick();
+    const usage = posts.find((p) => p.post.path === '/api/hooks/turn-usage');
+    expect(usage?.post.body.usage).toEqual({
+      model: 'DeepSeek-V4.1-Flash-1214', input_tokens: 20, output_tokens: 12,
+      cache_read_input_tokens: 100, cache_creation_input_tokens: 0,
+    });
   });
 
   it('7: a prompt waits for its text, and is posted once with it', async () => {

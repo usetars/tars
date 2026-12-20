@@ -236,6 +236,12 @@ export class OpencodeSessionWatch {
     return this.deps.post(agentId, { path: route, body: { agent_id: agentId, session_id: opencodeUuidOf(b.sessionId) ?? b.sessionId, ...body } });
   }
 
+  private postUsage(agentId: string, b: Bound, u: NonNullable<Turn['usage']>): Promise<void> {
+    return this.post(agentId, b, '/api/hooks/turn-usage', {
+      usage: { model: u.model, input_tokens: u.input, output_tokens: u.output, cache_read_input_tokens: u.cacheRead, cache_creation_input_tokens: u.cacheWrite },
+    });
+  }
+
   private async follow(db: Database.Database, agentId: string, launch: Launch): Promise<void> {
     const b = launch.bound!;
     if (!b.registered && !b.registerLater) {
@@ -277,8 +283,20 @@ export class OpencodeSessionWatch {
       }
       b.done.add(row.id);
       const turn = b.turn ?? (b.turn = { texts: [] });
+      // Summed before the error is read: a message that fails or is aborted can carry its own tokens (the Audit's 1 on #999).
+      const tokens = asObj(data.tokens);
+      const model = typeof data.modelID === 'string' && data.modelID ? data.modelID : turn.usage?.model;
+      if (tokens && model) {
+        const u = turn.usage ?? (turn.usage = { model, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
+        u.input += num(tokens.input);
+        // Reasoning is billed as output, as a Claude Code turn counts its thinking.
+        u.output += num(tokens.output) + num(tokens.reasoning);
+        u.cacheRead += num(asObj(tokens.cache)?.read);
+        u.cacheWrite += num(asObj(tokens.cache)?.write);
+      }
       if (error) {
         b.turn = undefined;
+        if (turn.usage) await this.postUsage(agentId, b, turn.usage);
         if (error.name === 'MessageAbortedError') {
           this.deps.interrupted?.(agentId, opencodeUuidOf(b.sessionId) ?? b.sessionId);
           await this.post(agentId, b, '/api/hooks/status', { hook: 'Stop', status: 'idle' });
@@ -290,26 +308,12 @@ export class OpencodeSessionWatch {
         continue;
       }
       turn.texts.push(...this.texts(db, row.id));
-      const tokens = asObj(data.tokens);
-      if (tokens && typeof data.modelID === 'string' && data.modelID) {
-        const u = turn.usage ?? (turn.usage = { model: data.modelID, input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
-        u.input += num(tokens.input);
-        // Reasoning is billed as output, as a Claude Code turn counts its thinking.
-        u.output += num(tokens.output) + num(tokens.reasoning);
-        u.cacheRead += num(asObj(tokens.cache)?.read);
-        u.cacheWrite += num(asObj(tokens.cache)?.write);
-      }
       // A step that asked for a tool goes on; any other finish ends the turn.
       if (data.finish === 'tool-calls') continue;
       b.turn = undefined;
       const answer = reportOf(turn.texts);
       if (answer) await this.post(agentId, b, '/api/hooks/output', { hook: 'Stop', output: answer });
-      if (turn.usage) {
-        const u = turn.usage;
-        await this.post(agentId, b, '/api/hooks/turn-usage', {
-          usage: { model: u.model, input_tokens: u.input, output_tokens: u.output, cache_read_input_tokens: u.cacheRead, cache_creation_input_tokens: u.cacheWrite },
-        });
-      }
+      if (turn.usage) await this.postUsage(agentId, b, turn.usage);
       await this.post(agentId, b, '/api/hooks/status', { hook: 'Stop', status: 'idle' });
       await this.post(agentId, b, '/api/hooks/agent-stopped', { hook: 'Stop' });
     }
