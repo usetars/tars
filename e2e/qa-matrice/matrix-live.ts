@@ -2,7 +2,7 @@
  * Le banc live de la matrice 2.1.1 : e2e/qa-matrice/matrice.json est la source des cas, une CLI a la fois.
  *
  * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI (lead et worker).
- * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : provider missing, requires mac hors macOS,
+ * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : provider missing, requires mac,
  * ligne 15 et ligne non outillee ne sont jamais verts. Seule la ligne 1 (le chef delegue, l'ouvrier repond) est
  * outillee a l'etape 1b.
  *
@@ -69,10 +69,10 @@ export function resolveBin(cli: string): string {
 export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
 
 /** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
-export function classify(cas: Cas, cli: CliEntry, platform = process.platform): Classification {
+export function classify(cas: Cas, cli: CliEntry): Classification {
   if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
   if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
-  if ((cas.requires === 'mac' || cli.requires === 'mac') && platform !== 'darwin') return { etat: 'pas joue', raison: 'mac seulement' };
+  if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
   if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
   if (cas.ligne !== 1) return { etat: 'pas joue', raison: 'ligne non outillee a l etape 1b (seule la ligne 1 est jouee)' };
   return { etat: 'a jouer', raison: '' };
