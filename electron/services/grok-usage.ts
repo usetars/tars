@@ -25,7 +25,7 @@ const USAGE_TIMEOUT_MS = 15_000;
 /** Model names that would become keys of Object.prototype downstream. */
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 
-const tokens = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0);
+const tokens = (v: unknown): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined);
 
 /** The usage lines of `grok usage <id>`'s answer, one per model of each turn; null when it is not that answer. */
 export function grokUsageLines(text: string, sessionId: string): UsageLine[] | null {
@@ -50,14 +50,20 @@ export function grokUsageLines(text: string, sessionId: string): UsageLine[] | n
     if (!modelUsage || typeof modelUsage !== 'object' || Array.isArray(modelUsage)) continue;
     for (const model of Object.keys(modelUsage)) {
       if (!model || UNSAFE.has(model)) continue;
-      const u = (modelUsage as Record<string, Record<string, unknown>>)[model] ?? {};
-      const cacheRead = tokens(u.cachedReadTokens);
-      const cacheWrite = tokens(u.cacheCreationTokens);
+      const u = (modelUsage as Record<string, unknown>)[model];
+      if (!u || typeof u !== 'object' || Array.isArray(u)) return null;
+      const rawInput = tokens((u as Record<string, unknown>).inputTokens);
+      const output = tokens((u as Record<string, unknown>).outputTokens);
+      const cacheRead = tokens((u as Record<string, unknown>).cachedReadTokens);
+      const cacheWrite = tokens((u as Record<string, unknown>).cacheCreationTokens);
+      if (rawInput === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) return null;
+      const input = Math.max(0, rawInput - cacheRead - cacheWrite);
+      if (input + output + cacheRead + cacheWrite === 0) continue;
       lines.push({
         key: `grok:${turnKey}:${model}`,
         model,
         timestamp: typeof endedAt === 'string' ? endedAt : null,
-        counts: { input: Math.max(0, tokens(u.inputTokens) - cacheRead - cacheWrite), output: tokens(u.outputTokens), cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
+        counts: { input, output, cacheRead, cacheWrite, write1h: 0, write5m: 0, searches: 0 },
       });
     }
   }

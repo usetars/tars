@@ -356,6 +356,10 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       if ((task.usageTurns ?? 0) > (task.sessionedTurns ?? 0)) missing = false;
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
+    // A model entry with every counter at zero contributed nothing: never publish it as a zero row.
+    for (const [model, counts] of counted) {
+      if (counts.input + counts.output + counts.cacheRead + counts.cacheWrite === 0) counted.delete(model);
+    }
     // No transcript at all, or no counted token of its own (a grok fork before its first turn ends, a file whose turns
     // are all inherited, or a model entry with every counter at zero): unknown, never 0.
     const totalCounted = Array.from(counted.values()).reduce((sum, c) => sum + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
@@ -422,6 +426,7 @@ export function terminalTaskUsage(tasks: TaskRecord[], costs: Map<string, TaskCo
     if (!provider) continue;
     if (!cost?.tokens) continue;
     for (const [model, t] of Object.entries(cost.tokensByModel)) {
+      if (t.input + t.output + t.cacheRead + t.cacheWrite === 0) continue;
       const priced = Object.prototype.hasOwnProperty.call(cost.byModel, model);
       out.push({
         ts: new Date(task.startedAt).toISOString(), agentId: task.agentId, provider,

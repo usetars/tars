@@ -23,8 +23,8 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  * K4. A fork's inherited turns are counted again in the fork task, or a sub-agent's turn listed in its parent's usage
  *     file is lost.
  * K5. A model the catalogue does not list is priced at Claude Sonnet's rate, or at 0.
- * K6. A task with no readable usage (no file, invalid JSON, no recorded turn, an invalid session id) reads 0 instead
- *     of unknown: tokens null and costUSD null, never 0.
+ * K6. A task with no readable usage (no file, invalid JSON, no recorded turn, an invalid session id, empty or
+ *     all-zero modelUsage, invalid counters) reads 0 instead of unknown: tokens null and costUSD null, never 0.
  * K7. The Usage page's totals leave grok tasks out, or count one whose tokens are unknown.
  */
 
@@ -53,7 +53,8 @@ interface Turn {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 const turn = (n: number, id: string, atMs: number, models: Turn['modelUsage'], turnNumber = n): Turn => ({
-  turnNumber, turnId: id, endedAt: iso(atMs), modelUsage: models,
+  turnNumber, turnId: id, endedAt: iso(atMs),
+  modelUsage: Object.fromEntries(Object.entries(models).map(([model, u]) => [model, { cachedReadTokens: 0, cacheCreationTokens: 0, ...u }])),
 });
 
 function usageFile(session: string, turns: unknown[], totals = { inputTokens: 999 * M, outputTokens: 999 * M }): string {
@@ -155,6 +156,27 @@ describe('what a task given to a grok agent cost', () => {
     usageFile(SESSION, []);
     expect((await readTaskCosts([task({ id: 'empty' })], { homeDir: home })).get('empty'))
       .toMatchObject({ costUSD: null, tokens: null, from: null });
+
+    usageFile(SESSION, [turn(1, 'turn-1', T0 + 5_000, {})]);
+    expect((await readTaskCosts([task({ id: 'no-model' })], { homeDir: home })).get('no-model'))
+      .toMatchObject({ costUSD: null, tokens: null, from: null });
+
+    usageFile(SESSION, [turn(1, 'turn-1', T0 + 5_000, { [MODEL]: { inputTokens: 0, outputTokens: 0 } })]);
+    expect((await readTaskCosts([task({ id: 'zero-model' })], { homeDir: home })).get('zero-model'))
+      .toMatchObject({ costUSD: null, tokens: null, from: null });
+  });
+
+  it('K6. a zero-token model beside a counted one is never published as a zero line', async () => {
+    usageFile(SESSION, [turn(1, 'turn-1', T0 + 5_000, {
+      [MODEL]: { inputTokens: M, outputTokens: 0 },
+      'grok-empty': { inputTokens: 0, outputTokens: 0 },
+    })]);
+    const known = task({ id: 'known' });
+    const costs = await readTaskCosts([known], { homeDir: home });
+    const rows = terminalTaskUsage([known], costs);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].model).toBe(MODEL);
+    expect(costs.get('known')?.tokensByModel).toEqual({ [MODEL]: { input: M, output: 0, cacheRead: 0, cacheWrite: 0 } });
   });
 
   it('K6. one session readable and one missing: counted in part, never a silent zero', async () => {
