@@ -239,8 +239,8 @@ test('claude code runs on an inference endpoint through Tars, and its session is
     const seen = await app.evaluate(async (_e, { dist, traceId }) => {
       const rt = process.mainModule!.require(`${dist}/services/traces-runtime.js`);
       const store = rt.traceStore();
-      const first = store.session(traceId)?.turns?.[0]?.requests?.[0];
-      const raw = first ? store.requestMessages(first.requestId)?.raw : undefined;
+      const first = (await store.session(traceId))?.turns?.[0]?.requests?.[0];
+      const raw = first ? (await store.requestMessages(first.requestId))?.raw : undefined;
       const preview = await rt.previewUpload(traceId);
       return { stored: JSON.stringify(raw ?? null), sent: JSON.stringify(preview ?? null) };
     }, { dist, traceId });

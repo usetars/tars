@@ -147,6 +147,8 @@ const WIN_DISK: Record<string, string> = {
   [`${TOOLS}\\grok.exe`]: 'MZ',
   // The Antigravity CLI's installer (install.ps1): %LOCALAPPDATA%\agy\bin.
   [`${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`]: 'MZ',
+  // Kilo's installer (kilo.ai/cli/install under Git Bash): %USERPROFILE%\.kilo\bin.
+  [`${HOME}\\.kilo\\bin\\kilo.exe`]: 'MZ',
   'C:\\cwd-plant\\bin\\qwen.exe': 'MZ',
   'C:\\cwd-plant\\opt\\homebrew\\bin\\amp.exe': 'MZ',
   'C:\\sh-only\\pi': SH_SHIM,
@@ -167,7 +169,7 @@ describe('win32 detection', () => {
 
     expect(found).toEqual({
       amp: '', antigravity: `${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`, claude: `${LOCAL_BIN}\\claude.exe`, codex: `${NPM}\\codex.cmd`, gemini: '', grok: `${TOOLS}\\grok.exe`,
-      qwencode: '', opencode: '', pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
+      qwencode: '', opencode: '', kilo: `${HOME}\\.kilo\\bin\\kilo.exe`, pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
       node: `${WINGET}\\node.exe`, minimax: '',
     });
     expect(disk.relativeProbes).toEqual([]);
@@ -208,7 +210,7 @@ describe('win32 detection', () => {
  */
 function oldDetection(home: string, shellPath: string, processPath: string) {
   const commonPaths = ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local/bin'), path.join(home, '.grok/bin'),
-    path.join(home, 'Library/pnpm'), path.join(home, '.yarn/bin')];
+    path.join(home, '.kilo/bin'), path.join(home, 'Library/pnpm'), path.join(home, '.yarn/bin')];
   for (const dir of shellPath.split(':')) if (dir && !commonPaths.includes(dir)) commonPaths.push(dir);
   const nvmDir = path.join(home, '.nvm/versions/node');
   if (fs.existsSync(nvmDir)) for (const v of fs.readdirSync(nvmDir)) commonPaths.push(path.join(nvmDir, v, 'bin'));
@@ -217,14 +219,14 @@ function oldDetection(home: string, shellPath: string, processPath: string) {
   const order: Array<[string, string, string[], string[]]> = [
     ['claude', 'claude', commonPaths, commonPaths], ['codex', 'codex', commonPaths, commonPaths],
     ['gemini', 'gemini', commonPaths, commonPaths], ['grok', 'grok', commonPaths, commonPaths],
-    ['opencode', 'opencode', commonPaths, commonPaths], ['amp', 'amp', commonPaths, commonPaths],
+    ['opencode', 'opencode', commonPaths, commonPaths], ['kilo', 'kilo', commonPaths, commonPaths], ['amp', 'amp', commonPaths, commonPaths],
     ['antigravity', 'agy', commonPaths, commonPaths],
     ['pi', 'pi', commonPaths, commonPaths], ['gws', 'gws', commonPaths, commonPaths],
     ['gcloud', 'gcloud', gcloudPaths, gcloudPaths], ['gh', 'gh', ['/opt/homebrew/bin', '/usr/local/bin'], commonPaths],
     ['node', 'node', commonPaths, commonPaths], ['qwencode', 'qwen', commonPaths, commonPaths],
     ['minimax', 'minimax', commonPaths, commonPaths],
   ];
-  const result: Record<string, string> = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const result: Record<string, string> = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
   const calls: Array<{ file: string; args: string[]; PATH?: string }> = [{ file: process.env.SHELL!, args: ['-ilc', 'echo $PATH'] }];
   for (const [key, bin, probe, whichDirs] of order) {
     const hit = probe.find((d) => fs.existsSync(path.join(d, bin)));

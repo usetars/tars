@@ -332,7 +332,7 @@ function decide(agentId: string): RestartOutcome {
 
   if (agent.status === 'running') return wait('turn', 'when its turn ends');
   if (dialogOpen(agent)) {
-    return wait('permission', 'once its permission question is answered and the turn ends');
+    return wait('permission', 'once its question is answered and the turn ends');
   }
   if (holdsFor(agentId)) return wait('note', 'once what is owed to it has been typed in');
   const inUse = fieldInUse(ptyProcess);

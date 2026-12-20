@@ -59,7 +59,7 @@ describe('the four lists this replaced', () => {
     for (const key of EVERY_OLD_KEY) expect(dirs).toContain(`/opt/${key}/bin`);
   });
 
-  it.each(['gcloud', 'minimax'])(
+  it.each(['gcloud', 'kilo', 'minimax'])(
     'now reaches the PATH with %s, which none of the four had',
     key => {
       // The drift was worse than "they disagree": these two were missing from
@@ -71,10 +71,10 @@ describe('the four lists this replaced', () => {
     },
   );
 
-  it('is a strict superset: every old key survives and two are added, then the Antigravity CLI\'s (2.0.7)', () => {
+  it('is a strict superset: every old key survives and two are added, then the Antigravity CLI\'s (2.0.7) and Kilo\'s (2.1.1)', () => {
     for (const key of EVERY_OLD_KEY) expect(CLI_PATH_KEYS).toContain(key);
     expect([...CLI_PATH_KEYS].filter(k => !EVERY_OLD_KEY.includes(k)).sort())
-      .toEqual(['antigravity', 'gcloud', 'minimax']);
+      .toEqual(['antigravity', 'gcloud', 'kilo', 'minimax']);
   });
 });
 
