@@ -57,7 +57,10 @@ let settings: AppSettings;
 
 const wal = () => fs.existsSync(`${TRACES_DB_FILE}-wal`) || fs.existsSync(`${TRACES_DB_FILE}-shm`);
 const settle = () => new Promise<void>((resolve) => { setTimeout(resolve, 50); });
-const body = () => Buffer.from(JSON.stringify({ model: 'open-coder', stream: false, messages: [{ role: 'user', content: 'hello' }] }));
+const body = () => Buffer.from(JSON.stringify({
+  model: 'open-coder', stream: false, tools: [{ type: 'function', function: { name: 'sh', parameters: {} } }],
+  messages: [{ role: 'user', content: 'hello' }],
+}));
 
 /** A traced Qwen Code session opened and still live, as it is while one of its requests is in flight. */
 function openSession(): string {
