@@ -96,7 +96,7 @@ import { ptyTestMax, terminalsNearFullNote } from './core/pty-pool';
 import { readFleetResources } from './services/fleet-resources-runtime';
 
 // Services
-import { startApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
+import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
 import { noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
@@ -152,7 +152,7 @@ import { registerHermesHandlers } from './handlers/hermes-handlers';
 import { registerOverseerHandlers } from './handlers/overseer-handlers';
 import { startOverseerWatch, stopOverseerWatch, migrateOverseerOutOfAgentReach } from './services/overseer';
 import { migrateWebhookSecretOutOfAgentReach } from './services/hermes-webhook-secret';
-import { startAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
+import { startAgentWatch, stopAgentWatch, watchInterruptedTurns, tellQueuesKept, tellLeadOfQuestion, tellLeadRefused } from './services/agent-watch';
 import { endRequestsAtLaunch, endUnresumed } from './core/task-requests';
 import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues';
 import { oneTaskQueue } from './core/one-task';
@@ -663,7 +663,7 @@ app.whenReady().then(async () => {
   onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
   // The key that signs the lessons, when one was made before (services/lessons-runtime.ts): unsealed before any
   // session is given its lessons, waited for 3 s at most, since the system's store may ask the owner first.
-  await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000); })]);
+  await Promise.race([ensureLessonsKey(false), new Promise<void>((resolve) => { setTimeout(resolve, 3000).unref?.(); })]);
   // Load agents from disk
   loadAgents();
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
@@ -1232,7 +1232,7 @@ app.whenReady().then(async () => {
       console.error('Auto-update check failed:', err);
     });
   };
-  setTimeout(check, 5000);
+  setTimeout(check, 5000).unref?.();
   const timer = setInterval(check, UPDATE_CHECK_INTERVAL_MS);
   // Never hold the process open for a version check.
   timer.unref?.();
@@ -1362,7 +1362,12 @@ app.on('before-quit', (event) => {
       });
     return;
   }
+  // The quit is going through now. Stop the API server, the agent watch and the
+  // other services that hold handles, so the Node loop can drain and the process
+  // ends on every platform (on macOS Electron waits for the loop before exiting).
   runShutdownSteps([
+    ['stopApiServer', stopApiServer],
+    ['stopAgentWatch', stopAgentWatch],
     ['closeVaultDb', closeVaultDb],
     ['stopOpenAIBridgeServer', stopOpenAIBridgeServer],
     ['stopTracesRuntime', stopTracesRuntime],
