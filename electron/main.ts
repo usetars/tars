@@ -1172,7 +1172,9 @@ app.whenReady().then(async () => {
       if (!agent) return false;
       return askDialogOnly({
         askFooterOnScreen: askQuestionOnScreen(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined),
-        hookWait: dialogOpen(agent) ? (agent.waitingOn?.kind === 'question' ? 'question' : 'permission') : undefined,
+        hookWait: dialogOpen(agent)
+          ? (agent.waitingOn?.kind === 'question' || agent.waitingReason === 'question' ? 'question' : 'permission')
+          : undefined,
         heldInTars: !!agent.permissionAsk,
       });
     },

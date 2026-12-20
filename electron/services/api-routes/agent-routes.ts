@@ -2211,7 +2211,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
 /** What a restart for new settings waits on, as update_agent's answer says it (core/agent-restart.ts). */
 const WAIT_TEXT: Record<RestartWait, string> = {
   turn: 'its turn ends',
-  permission: 'its permission question is answered and its turn ends',
+  permission: 'its question is answered and its turn ends',
   note: 'what Tars owes it has been typed in',
   background: 'the work it left running in the background has reported back',
   launch: 'its CLI, starting from its last restart, is up',

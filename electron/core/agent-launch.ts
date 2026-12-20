@@ -290,7 +290,9 @@ export function resetLaunches(): void {
  *   dialog, and its Enter answers it: measured by the Audit on 2026-09-24 with
  *   claude 2.1.280, a room post said Yes to "Do you want to proceed?" and
  *   "Yes, delete it" to "Delete the build folder?". Enforced by the writer
- *   itself (pty-manager.ts), at the moment it writes.
+ *   itself (pty-manager.ts), at the moment it writes. A question the CLI asks
+ *   of its own (a choice, a sign-in prompt) is not this dialog: the answer
+ *   goes in, while a delegated task waits for the turn (core/one-task.ts).
  * - `no_cli`: no CLI runs in the terminal, which is a shell.
  * - `launch`: a launch is on its way and its session is not up (sessionStarting).
  * - `turn`: a turn runs. A room message and a note wait for its end
