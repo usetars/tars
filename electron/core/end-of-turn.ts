@@ -30,7 +30,7 @@ import type { AgentStatus } from '../types';
  * `queue`. Until every question it draws is measured and recognised.
  */
 export function typedOnlyAtRest(agent: Pick<AgentStatus, 'provider'>): boolean {
-  return agent.provider === 'antigravity';
+  return agent.provider === 'antigravity' || agent.provider === 'kilo';
 }
 
 export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {

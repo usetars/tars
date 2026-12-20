@@ -293,7 +293,7 @@ async function spawnAgentSessionInSlot(
 
   // Provider env vars: CLAUDE_* tracking vars + ANTHROPIC_BASE_URL /
   // ANTHROPIC_API_KEY for alt providers (OpenRouter, DeepSeek, Moonshot...).
-  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi });
+  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi, secondaryProjectPath: agent.secondaryProjectPath });
 
   const keyRefusal = missingKeyRefusal(agent.provider, providerEnvVars);
   if (keyRefusal) {
@@ -411,7 +411,7 @@ async function spawnAgentSessionInSlot(
   const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
-  // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
+  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags,
   // once what its line needs is read from the CLI (codex's flags), off the
   // main thread.
   await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
@@ -1231,8 +1231,8 @@ function followTask(workerId: string, askerId: string): () => void {
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
  * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
  * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), and codex, from
- * its session log (services/codex-sessions.ts). opencode, amp and pi
- * have no such hook.
+ * its session log (services/codex-sessions.ts). Kilo's plugin posts both.
+ * opencode, amp and pi have no such hook.
  */
 function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);

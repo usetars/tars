@@ -4,6 +4,7 @@ import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { KILO_SESSION_ID } from '../providers/kilo-cli';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 import { grokHome } from '../providers/grok-home';
@@ -94,6 +95,10 @@ export function resolveResumeSessionId(
   for (const candidate of [agent.resumableSessionId, agent.forkedFromSessionId]) {
     const sessionId = candidate?.trim();
     if (!sessionId) continue;
+    if (agent.provider === 'kilo') {
+      if (KILO_SESSION_ID.test(sessionId)) return sessionId;
+      continue;
+    }
     // A UUID and nothing else. This value reaches a command line, and the
     // shape check is what keeps it from being anything but an id.
     if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(sessionId)) continue;
@@ -171,7 +176,7 @@ export function resumeAsksAccount(
   configDir: string | undefined,
   homeDir = os.homedir(),
 ): boolean {
-  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity') return false;
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity' || agent.provider === 'kilo') return false;
   for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
     for (const spelling of spellingsOf(root)) {
       const file = transcriptPath(spelling, sessionId, homeDir);

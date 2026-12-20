@@ -64,7 +64,7 @@ import type { AgentProvider } from '../../../electron/types';
 
 const TASK = 'Review the release notes, then say what is missing';
 const PROVIDERS: AgentProvider[] = [
-  'claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'amp', 'openrouter', 'deepseek', 'mimo', 'moonshot',
+  'claude', 'codex', 'gemini', 'grok', 'opencode', 'kilo', 'pi', 'amp', 'openrouter', 'deepseek', 'mimo', 'moonshot',
   'qwen', 'zhipu', 'minimax', 'nvidia', 'nous-portal', 'ollama', 'venice', 'ollama-cloud', 'custom-openai',
 ];
 /** What makes each CLI do one task and exit. */
@@ -75,6 +75,7 @@ const ONE_SHOT: Record<string, (argv: string[]) => boolean> = {
   grok: (a) => a.includes('-p') || a.includes('--single'),
   pi: (a) => a.includes('-p') || a.includes('--print'),
   opencode: (a) => a.includes('run'),
+  kilo: (a) => a.includes('run'),
   amp: (a) => a.includes('-x') || a.includes('--execute'),
 };
 
@@ -99,6 +100,11 @@ describe('a launch with a task starts the interactive session', () => {
 
   it('opencode: its TUI, with the task as --prompt (1)', () => {
     const argv = argvOf('opencode');
+    expect(argv[argv.indexOf('--prompt') + 1]).toBe(TASK);
+  });
+
+  it('kilo: its TUI, with the task as --prompt', () => {
+    const argv = argvOf('kilo');
     expect(argv[argv.indexOf('--prompt') + 1]).toBe(TASK);
   });
 
