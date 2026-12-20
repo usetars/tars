@@ -7,14 +7,6 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    id: 66,
-    version: '2.1.1',
-    date: '2026-12-19',
-    updates: [
-      'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
-    ],
-  },
-  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
