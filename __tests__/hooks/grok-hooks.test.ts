@@ -17,7 +17,8 @@ import { spawn } from 'node:child_process';
  * How it fails, written before the code:
  *  G1. SessionStart does not register the session, or registers it as neither a start nor a resume: grok says `new`
  *      and `load` where Claude Code says `startup` and `resume`.
- *  G2. A prompt does not open the turn with its text.
+ *  G2. A prompt does not open the turn with its text, cut at 200 bytes with no trailing newline (grok's hook does not
+ *      echo one, where Claude Code's does).
  *  G3. A turn's end does not say the agent is at rest with its answer (`lastAssistantMessage`); or the second Stop grok
  *      sends when its session closes (`reason: shutdown`, no message) reads as a turn's end, with an empty answer
  *      over the real one.

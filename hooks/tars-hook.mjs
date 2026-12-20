@@ -108,16 +108,17 @@ async function sessionStart(input) {
   return CONTINUE;
 }
 
-// user-prompt-submit.sh
-async function userPromptSubmit(input) {
+// user-prompt-submit.sh. `currentTask` is the prompt as the CLI's hook sends it:
+// Claude Code's `echo "$PROMPT" | head -c 200` keeps the newline echo adds;
+// grok's `printf '%s' "$PROMPT" | head -c 200` does not.
+async function userPromptSubmit(input, currentTask = (text) => echoHead(text, 200)) {
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['session_id']);
   const prompt = jqRaw(input, ['prompt']);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT hook. AGENT_ID=${env.CLAUDE_AGENT_ID || 'unset'} SESSION_ID=${sessionId}`);
   const body = JSON.stringify({
     agent_id: claudeAgent(sessionId), session_id: sessionId, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
-    // `echo "$PROMPT" | head -c 200 | jq -Rs .`: the newline echo adds is kept.
-    current_task: echoHead(prompt, 200),
+    current_task: currentTask(prompt),
   });
   const result = await postWithRetry(`${apiUrl()}/api/hooks/status`, token(), body);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT curl result: ${result}`);
@@ -601,6 +602,11 @@ const grok = (event, handler) => async (input) => {
   return read === undefined ? '' : handler(read);
 };
 
+/** grok's UserPromptSubmit: `printf '%s' "$PROMPT" | head -c 200`, with no newline added. */
+function grokUserPromptSubmit(input) {
+  return userPromptSubmit(input, (prompt) => headBytes(prompt, 200));
+}
+
 // grok/turn-cancelled (StopCancelled, a turn cut with Ctrl+C): the turn ended, with no answer
 async function grokTurnCancelled(input) {
   if (grokAsClaude('turn-cancelled', input) === undefined) return '';
@@ -633,7 +639,7 @@ const EVENTS = {
   'antigravity/turn-start': agyTurnStart,
   'antigravity/on-stop': agyOnStop,
   'grok/session-start': grok('session-start', sessionStart),
-  'grok/user-prompt-submit': grok('user-prompt-submit', userPromptSubmit),
+  'grok/user-prompt-submit': grok('user-prompt-submit', grokUserPromptSubmit),
   'grok/on-stop': grok('on-stop', onStop),
   'grok/stop-failure': grok('stop-failure', stopFailure),
   'grok/notification': grok('notification', notification),

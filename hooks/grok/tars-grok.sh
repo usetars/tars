@@ -28,7 +28,9 @@ case "$EVENT" in
   on-stop)
     [ "$(printf '%s' "$INPUT" | jq -r '.reason // empty')" = "end_turn" ] || exit 0
     INPUT=$(printf '%s' "$INPUT" | jq -c '.background_tasks = (.backgroundTasks // .background_tasks) | .session_crons = (.sessionCrons // .session_crons)') ;;
-  user-prompt-submit|stop-failure|notification) ;;
+  user-prompt-submit)
+    export TARS_GROK_HOOK=1 ;;
+  stop-failure|notification) ;;
   turn-cancelled)
     source "$HERE/../tars-hook.sh"
     SESSION_ID=$(printf '%s' "$INPUT" | jq -r '.session_id // .sessionId // empty')
