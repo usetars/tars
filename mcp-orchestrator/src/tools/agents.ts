@@ -736,6 +736,7 @@ const AGENT_TOOLS: Tool[] = [
       name: z.string().min(1).optional().describe("Its new name"),
       provider: z.string().optional().describe(PROVIDERS),
       model: z.string().nullable().optional().describe("The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).nullable().optional().describe("Reasoning effort; null for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])
