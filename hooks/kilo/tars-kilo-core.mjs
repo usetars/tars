@@ -202,10 +202,10 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
  * this kilo (tarsProvesInstance), and kilo's pid as X-Tars-Cli-Pid.
  */
 export function tarsSender(env, pid) {
-  let proven;
   return async (route, body) => {
-    if (proven === undefined) proven = tarsProvesInstance(env);
-    if (!(await proven)) return null;
+    // Prove the instance before every post: a port that stops proving it is this kilo's Tars (a restart, another
+    // program on the port) never gets the token, and an early failure does not silence the plugin once Tars is up.
+    if (!(await tarsProvesInstance(env))) return null;
     const text = await curl({
       method: 'POST',
       url: `${apiUrl(env)}${route}`,
