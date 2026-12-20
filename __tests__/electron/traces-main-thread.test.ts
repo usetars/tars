@@ -45,7 +45,7 @@ interface Result {
   facts: {
     sent: number; requestsInSession: number; messagesShown: number; readerStatus: number; capSet: number; storeSize: number;
     first: { bytes: number; sessions: number }; last: { bytes: number }; exported: { ok: boolean; sessions: number }; consent: { ok: boolean };
-    pass: { sent: number; failed: number }; removed: { deleted: number; bytesFreed: number }; ended: { requests: number; endedAt?: number };
+    pass: { sent: number; failed: number }; shareAfter: { lastError?: string }; peer: { batches: number }; removed: { deleted: number; bytesFreed: number }; ended: { requests: number; endedAt?: number };
   };
 }
 let seeded: { shareSince: number; bytes: number; fileBytes: number; sessions: number; blobs: number; requests: number };
@@ -94,8 +94,9 @@ describe(`the main thread, on a trace store of ${GIB} GiB`, () => {
     expect(f.exported).toMatchObject({ ok: true });
     expect(f.exported.sessions).toBeGreaterThan(0);
     expect(f.consent.ok).toBe(true);
-    expect(f.pass.failed).toBe(0);
+    expect(f.pass.failed, JSON.stringify(f.shareAfter)).toBe(0);
     expect(f.pass.sent).toBeGreaterThan(0);
+    expect(f.peer.batches, "the bench's own back-office got them").toBeGreaterThanOrEqual(f.pass.sent);
     expect(f.removed.deleted).toBe(1);
     expect(f.removed.bytesFreed).toBeGreaterThan(0);
     expect(f.last.bytes, 'the cap is not held').toBeLessThanOrEqual(f.capSet);

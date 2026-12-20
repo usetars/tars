@@ -36,6 +36,13 @@ const electron = new Proxy({
   app: { getPath: () => HOME, getName: () => 'Tars', getVersion: () => '0.0.0-bench', isPackaged: false, on() {}, once() {}, whenReady: () => new Promise(() => {}), getAppPath: () => process.cwd() },
 }, { get: (t, k) => (k in t ? t[k] : anything()) });
 
+// Nothing here leaves the computer: an address that is not the bench's own is refused, and said.
+const ownFetch = globalThis.fetch;
+globalThis.fetch = (url, ...rest) => {
+  if (new URL(String(url)).hostname !== '127.0.0.1') throw new Error(`the bench calls no address but its own, not ${url}`);
+  return ownFetch(url, ...rest);
+};
+
 // ── what the main thread runs itself on the trace store ──────────────
 const ownSql = new Map();
 const note = (db, sql) => {
@@ -104,6 +111,10 @@ async function main() {
   const base = `http://127.0.0.1:${ports.endpoint}/v1`;
   const project = path.join(HOME, 'project');
   fs.mkdirSync(project, { recursive: true });
+  // The one-time resets 2.1.0 does at its first start, done already: one puts Tars's own back-office address back.
+  const asked = JSON.stringify({ at: new Date().toISOString() });
+  fs.mkdirSync(path.join(HOME, '.tars-private'), { recursive: true, mode: 0o700 });
+  for (const f of ['hidden-settings-reset.json', 'traces-two-switches-asked.json', 'traces-endpoint-no-asked.json']) fs.writeFileSync(path.join(HOME, '.tars-private', f), asked, { mode: 0o600 });
   const agents = new Map(['q', 'r'].map(id => [id, {
     id, name: id.toUpperCase(), status: 'idle', provider: 'qwen-code', model: 'open-model-1', endpointId: 'ep-aaaaaa', projectPath: project, skills: [], output: [], lastActivity: '',
   }]));
@@ -170,6 +181,7 @@ async function main() {
   await during('sharing turned on, and a pass', async () => {
     facts.consent = await invoke('traces:giveUploadConsent');
     facts.pass = await runtime.traceUploader().runOnce();
+    facts.shareAfter = await invoke('traces:uploadState');
   });
   await during('a session deleted', async () => { facts.removed = await invoke('traces:remove', { traceIds: [old.traceId] }); });
   await during('requests recorded past the cap', async () => { await requests(12, 150, 400_000); await wait(1500); });
