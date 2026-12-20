@@ -195,6 +195,69 @@ export async function waitStarted(
 export const startError = (s: unknown): string =>
   (s && typeof s === 'object' && 'error' in s ? String((s as { error?: unknown }).error ?? '') : '');
 
+/** L'application parle sur sa sortie : ses lignes, secrets retires, dans app.log du run. */
+export function captureAppLog(app: ElectronApplication, testInfo: TestInfo): void {
+  const file = testInfo.outputPath('app.log');
+  const write = (chunk: unknown) => { try { fs.appendFileSync(file, redactSecrets(String(chunk))); } catch { /* le run continue */ } };
+  app.process().stdout?.on('data', write);
+  app.process().stderr?.on('data', write);
+}
+
+/** Attend que l ecran des deux CLI soit pose (stable 1,5 s, non vide), pour ne pas ecrire avant la fin de leur demarrage. */
+export async function waitReady(
+  page: Page, api: ReturnType<typeof agentView>, ids: string[], timeoutMs = 12_000,
+): Promise<void> {
+  const until = Date.now() + timeoutMs;
+  const last = new Map<string, string>();
+  const since = new Map<string, number>();
+  for (;;) {
+    let ready = true;
+    for (const id of ids) {
+      const now = await api.screen(id);
+      if (!now.trim() || now !== last.get(id)) {
+        last.set(id, now);
+        since.set(id, Date.now());
+        ready = false;
+      } else if (Date.now() - (since.get(id) ?? 0) < 1_500) ready = false;
+    }
+    if (ready || Date.now() >= until) return;
+    await page.waitForTimeout(500);
+  }
+}
+
+/** Ce qu'il faut pour lire un rouge : les ecrans entiers, les etats, config.toml de codex et ses sessions. */
+export async function writeDiagnostics(
+  testInfo: TestInfo, home: string, api: ReturnType<typeof agentView>, ids: string[],
+): Promise<void> {
+  const out = testInfo.outputPath();
+  fs.mkdirSync(out, { recursive: true });
+  const lines: string[] = [];
+  for (const id of ids) {
+    const view = await api.get(id);
+    lines.push(`## ${id} : status ${String(view?.status)}, cliRunning ${String(view?.cliRunning)}, launching ${String(view?.launching)}`);
+    lines.push((await api.screen(id)).slice(-8_000));
+    lines.push('');
+  }
+  fs.writeFileSync(path.join(out, 'screens.txt'), redactSecrets(lines.join('\n')));
+  const codexConfig = path.join(home, '.codex', 'config.toml');
+  if (fs.existsSync(codexConfig)) fs.writeFileSync(path.join(out, 'codex-config.toml'), redactSecrets(fs.readFileSync(codexConfig, 'utf8')));
+  const roots = [path.join(home, '.codex', 'sessions'), path.join(home, '.claude', 'projects'), path.join(home, '.qwen', 'projects')];
+  const sessions: string[] = [];
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir) || sessions.length >= 4) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.jsonl') && fs.statSync(full).size < 800_000) sessions.push(full);
+    }
+  };
+  roots.forEach(walk);
+  for (const file of sessions.slice(-4)) {
+    const name = `${path.basename(path.dirname(file))}-${path.basename(file)}`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    fs.writeFileSync(path.join(out, `session-${name}`), redactSecrets(fs.readFileSync(file, 'utf8')));
+  }
+}
+
 /** La delegation de la ligne 1 : la consigne au chef, puis les quatre cellules jusqu au vert ou au delai. */
 export async function runDelegation(
   page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, env: MatrixEnv,
@@ -260,6 +323,7 @@ export async function runCli(
         ...(env.claudeToken ? { CLAUDE_CODE_OAUTH_TOKEN: env.claudeToken } : {}),
       },
     });
+    captureAppLog(app, testInfo);
     await registerMcp(app, home);
     const page: Page = await app.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
@@ -277,10 +341,12 @@ export async function runCli(
       const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await api.screen(id)])));
       updates = startupUpdates(plan, entry, started, views, screens, missing);
     } else {
+      await waitReady(page, api, ids);
       cells = await runDelegation(page, api, plan, env);
       const update = lineUpdate(cells);
       updates = { [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update };
     }
+    await writeDiagnostics(testInfo, home, api, ids);
     const report = buildReport(plan, matrice, updates);
     writeArtifacts(testInfo, report, entry, env, cells);
     await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
