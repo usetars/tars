@@ -98,9 +98,9 @@ export class GrokProvider implements CLIProvider {
     // which `/model` in its terminal shows. No model: grok's own default.
     return [
       { id: 'grok-4.7', name: 'Grok 4.7', description: 'grok\'s default' },
-      { id: 'grok-4.6', name: 'Grok 4.6' },
-      { id: 'grok-4.5', name: 'Grok 4.5' },
-      { id: 'composer-2.5', name: 'Composer 2.5' },
+      { id: 'grok-4.6', name: 'Grok 4.6', description: 'Previous generation' },
+      { id: 'grok-4.5', name: 'Grok 4.5', description: 'Older generation' },
+      { id: 'composer-2.5', name: 'Composer 2.5', description: 'Coding model' },
     ];
   }
 
