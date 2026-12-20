@@ -171,6 +171,17 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     defaultModel: 'default',
   },
   {
+    id: 'kilo',
+    label: 'Kilo',
+    icon: { type: 'text', content: 'KL' },
+    accent: 'primary',
+    requiresCli: true,
+    models: [
+      { id: 'default', name: 'Default', description: 'The model set in Kilo' },
+    ],
+    defaultModel: 'default',
+  },
+  {
     id: 'amp',
     label: 'Amp',
     // No vector mark in the tree, so the same lettered badge OpenCode and
@@ -437,6 +448,7 @@ export function computeProviderAvailability(
     // By provider id, as every reader looks it up; its CLI Paths key is `qwencode`.
     'qwen-code': !!paths?.qwencode,
     opencode: !!paths?.opencode,
+    kilo: !!paths?.kilo,
     amp: !!paths?.amp,
     pi: !!paths?.pi,
     local: true,
