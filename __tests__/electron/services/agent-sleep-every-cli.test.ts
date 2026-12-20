@@ -8,6 +8,7 @@ import { resolveResumeSessionId } from '../../../electron/utils/resume-session';
 import { piSessionDir } from '../../../electron/services/pi-sessions';
 import { piSessionFileOf } from '../../../electron/providers/pi-session-file';
 import { PiProvider } from '../../../electron/providers/pi-provider';
+import { mcpServersFor } from '../../../electron/services/cli-mcp-servers';
 import { DATA_DIR } from '../../../electron/constants';
 import type { AgentStatus } from '../../../electron/types';
 
@@ -174,6 +175,62 @@ describe('a pi agent', () => {
       expect(line(`${ID}'; touch /tmp/owned; '`)).not.toContain('--session');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a grok agent (BAC-906 line 10, Grok part 2)', () => {
+  const grokAgent = (): AgentStatus => ({
+    id: 'gk', name: 'Grok', provider: 'grok', status: 'idle', projectPath: '/p', skills: [], output: [], lastActivity: '',
+    statusSince: ago(40), lastTurnStartedAt: ago(42), workHandedAt: ago(43),
+    resumableSessionId: ID,
+  } as unknown as AgentStatus);
+
+  it('1. is resumable once its session folder is under $GROK_HOME, and never before', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-sleep-'));
+    const saved = process.env.GROK_HOME;
+    process.env.GROK_HOME = home;
+    try {
+      const agent = grokAgent();
+      expect(resolveResumeSessionId(agent)).toBeNull();
+      const before = factsOf(agent, [], NOW);
+      expect(before.binary).toBe('grok');
+      expect(before.resumable).toBe(false);
+      expect(sleepRefusal({ ...before, cliRunning: true })).toBe('not-resumable');
+      fs.mkdirSync(path.join(home, 'agent-host', 'sessions', ID), { recursive: true });
+      expect(resolveResumeSessionId(agent)).toBe(ID);
+      const after = factsOf(agent, [], NOW);
+      expect(after.resumable).toBe(true);
+      // With its grok running and nothing at work under it, the sleep pass lets it sleep.
+      expect(sleepRefusal({ ...after, cliRunning: true, terminalPid: SHELL, mcpServers: MCP_SERVERS, procs: tree('grok --resume ' + ID) })).toBeNull();
+    } finally {
+      if (saved === undefined) delete process.env.GROK_HOME;
+      else process.env.GROK_HOME = saved;
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it('2. its grok is found under its terminal; a claude there is not it, and a tool under grok keeps it awake', () => {
+    expect(sleepRefusal(facts({ binary: 'grok', procs: tree('grok --resume ' + ID) }))).toBeNull();
+    expect(sleepRefusal(facts({ binary: 'grok', procs: tree('/usr/local/bin/claude') }))).toBe('no-process-table');
+    expect(sleepRefusal(facts({ binary: 'grok', procs: tree('/opt/node/bin/node /opt/grok/bin/grok.js') }))).toBeNull();
+    const withTool: Proc[] = [...tree('grok --resume ' + ID), { pid: 7103, ppid: 7101, stat: 'S', age: 10, command: '/bin/bash -c npm test' }];
+    expect(sleepRefusal(facts({ binary: 'grok', procs: withTool }))).toBe('busy');
+  });
+
+  it('3. its MCP servers are read from $GROK_HOME/config.toml, not ~/.grok', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-mcp-'));
+    try {
+      const grokDir = path.join(root, 'grok-home');
+      const home = path.join(root, 'home');
+      fs.mkdirSync(grokDir, { recursive: true });
+      fs.mkdirSync(path.join(home, '.grok'), { recursive: true });
+      fs.writeFileSync(path.join(grokDir, 'config.toml'), '[mcp_servers.tars]\ncommand = "node"\nargs = ["/opt/Tars/resources/mcp-orchestrator/dist/bundle.js"]\n');
+      fs.writeFileSync(path.join(home, '.grok', 'config.toml'), '[mcp_servers.other]\ncommand = "node"\nargs = ["/opt/other/server.js"]\n');
+      const specs = mcpServersFor('grok', undefined, { env: { GROK_HOME: grokDir }, home });
+      expect(specs).toEqual([{ command: 'node', args: ['/opt/Tars/resources/mcp-orchestrator/dist/bundle.js'] }]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

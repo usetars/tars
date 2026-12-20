@@ -142,10 +142,10 @@ export function bornOutsideOf(agentId: string, terminalPid: number | undefined, 
 /**
  * The CLIs whose conversation a wake resumes, by their binary: the claude binary's (its providers included) and Qwen
  * Code's, through `--resume`; codex's (2.0.4, `codex resume`); agy's (2.0.7, `--conversation`); pi's (BAC-906,
- * `--session`, its file in the agent's own session folder). Any other is never put to sleep: woken, it would start a
- * new conversation.
+ * `--session`, its file in the agent's own session folder); grok's (2.1.1, `--resume`, its session folder under
+ * `$GROK_HOME`, grok-home.ts). Any other is never put to sleep: woken, it would start a new conversation.
  */
-const RESUMED_BINARIES = ['claude', 'qwen', 'codex', 'agy', 'pi'];
+const RESUMED_BINARIES = ['claude', 'qwen', 'codex', 'agy', 'pi', 'grok'];
 
 /** What the sleep rule reads of an agent, from the fleet as it is. Exported for its tests. */
 export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: number, born?: BornProcess[]): SleepFacts {

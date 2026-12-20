@@ -3,6 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
 import { DATA_DIR } from '../constants';
+import { grokHome } from '../providers/grok-home';
 import type { AgentStatus } from '../types';
 
 /**
@@ -509,7 +510,7 @@ export function mcpServersFor(
       break;
     }
     case 'grok': {
-      toml(path.join(home, '.grok', 'config.toml'));
+      toml(path.join(grokHome(env, home), 'config.toml'));
       break;
     }
     case 'opencode': {
