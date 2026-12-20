@@ -671,7 +671,13 @@ END;
 
 /**
  * Read by key on every request or deletion, where 2.1.0 went over every request: a turn's requests, and whether a
- * deleted session's system prompt or tools are still another's. `requests_turn` may be there already, put on by hand.
+ * deleted session's system prompt or tools are still another's.
+ *
+ * A store of 2.1.0 may hold five indexes put on by hand on 20/12 to ease its freeze: `requests_turn` (the one below),
+ * `blobs_stored`, `tool_calls_bytes`, `workspace_versions_bytes` and `traces_project_bytes`. All five stay, on purpose:
+ * the first and the last are read here (a turn's requests, the sizes by project), and the other three, which nothing
+ * here reads, are what keeps 2.1.0 from freezing again if it is put back. They cost a few MB, and their upkeep is this
+ * thread's, never the main one's. None is needed: a store without them reads and counts the same.
  */
 const INDEXES = `
 CREATE INDEX IF NOT EXISTS requests_turn ON requests(turn_id, side);

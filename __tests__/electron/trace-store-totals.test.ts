@@ -28,7 +28,8 @@ import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/serv
  *  9. The size leaves out most of the file: 2.1.0 counted neither the links from each request to its messages nor their
  *     two indexes (423 MB counted for a file of 2,008 MB), so a file could pass its cap several times over.
  * 10. The size put right makes a store of 2.1.0 pass its cap at the update, and its sessions are deleted.
- * 11. A store that has the two indexes put on by hand (`blobs_stored`, `requests_turn`) does not open, or loses them.
+ * 11. A store that has the indexes put on by hand on 20/12 (two, then five) does not open, loses one of them (a 2.1.0 put
+ *     back would freeze again), or counts otherwise than a store that has none.
  * 12. Another program holds the store for a moment: the request being recorded reads, then finds the store locked, is
  *     refused at once whatever the wait allowed, and is lost with a line in the log.
  */
@@ -290,20 +291,31 @@ describe("the trace store's size, kept as it is written", () => {
     expect(store.stats()).toMatchObject({ sessions: 3, bytes: asBefore });
   });
 
-  it('11: a store with the two indexes put on by hand opens, keeps them and counts the same; one without opens too', () => {
+  // The very statements of the files run on the owner's store (p0-traces-2012/create.sql and create2.sql).
+  const TWO = ['CREATE INDEX IF NOT EXISTS blobs_stored ON blobs(stored)', 'CREATE INDEX IF NOT EXISTS requests_turn ON requests(turn_id, side)'];
+  const FIVE = [...TWO,
+    'CREATE INDEX IF NOT EXISTS tool_calls_bytes ON tool_calls(length(CAST(tool_call_id AS BLOB)) + length(CAST(part_json AS BLOB)))',
+    'CREATE INDEX IF NOT EXISTS workspace_versions_bytes ON workspace_versions(length(data))',
+    'CREATE INDEX IF NOT EXISTS traces_project_bytes ON traces(project_path, bytes)'];
+  it.each([['none', []], ['two', TWO], ['five', FIVE]] as Array<[string, string[]]>)('11: a store of 2.1.0 with %s of the indexes put on by hand opens, keeps them, and works the same', (_name, indexes) => {
     session('t1');
+    session('t2');
     as210();
     const byHand = new Database(file);
-    byHand.exec('CREATE INDEX blobs_stored ON blobs(stored); CREATE INDEX requests_turn ON requests(turn_id, side);');
+    for (const sql of indexes) byHand.exec(sql);
     byHand.close();
     store = new TraceStore(file);
-    expect(store.stats().bytes).toBe(summed());
-    session('t2');
+    expect(store.stats()).toMatchObject({ bytes: summed(), sessions: 2, requests: 8 });
+    session('t3');
+    expect(store.remove({ traceIds: ['t1'] }).deleted).toBe(1);
+    expect(store.sweep({ capBytes: 1, retentionDays: 30, now: clock })).toMatchObject({ deleted: 2 });
     expect(store.bytes()).toBe(summed());
+    expect(store.bytes()).toBe(0);
     const db = new Database(file, { readonly: true });
     const names = (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'index'`).all() as Array<{ name: string }>).map(x => x.name);
+    expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
     db.close();
-    expect(names).toEqual(expect.arrayContaining(['blobs_stored', 'requests_turn']));
+    expect(names).toEqual(expect.arrayContaining(indexes.map(sql => /EXISTS (\w+)/.exec(sql)![1])));
   });
 
   it('12: a request recorded while another program holds the store says so, and is taken once it lets go', () => {
