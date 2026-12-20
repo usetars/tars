@@ -69,6 +69,9 @@ export function createTarsKilo({ client, env, send, pid, pollMs = 1000 }) {
   const count = (v) => (Number.isInteger(v) && v >= 0 ? v : 0);
 
   async function turnEnded(id) {
+    // An idle without a turn in progress (a resumed session, a second idle) carries no answer of this turn: posting
+    // it would replay the previous turn's output and tokens.
+    if (!busy) return;
     busy = false;
     const { replies } = lastTurn(await messagesOf(id));
     const answer = textOf([...replies].reverse().find((m) => textOf(m)));
