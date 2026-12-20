@@ -24,6 +24,8 @@ export interface PtyLaunch {
   effort?: string;
   /** The agent's role, for a CLI whose settings of Tars's say it (Qwen Code: a worker's cross-session messaging off). */
   orchestratorMode?: boolean;
+  /** The second project folder handed to the agent, let through Kilo's permission overlay. */
+  secondaryProjectPath?: string;
 }
 
 export interface InteractiveCommandParams {
@@ -317,7 +319,8 @@ export { shellQuote };
  */
 export function enforcesOrchestratorMode(binaryName: string): boolean {
   // Qwen Code's --exclude-tools, its ToolNames read in 0.25.2 (services/qwen-code.ts).
-  return binaryName === 'claude' || binaryName === 'qwen';
+  // Kilo's KILO_PERMISSION overlay denies edit, notebook_edit, notebook_execute and task to an orchestrator (kilo-provider.ts).
+  return binaryName === 'claude' || binaryName === 'qwen' || binaryName === 'kilo';
 }
 
 /**

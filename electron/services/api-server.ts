@@ -650,6 +650,9 @@ export function stopApiServer() {
     const stopping = apiServer;
     apiServer = null;
     stopping.close();
+    // server.close() alone waits for idle keep-alive and partial requests (KEEP_ALIVE_GRACE_MS);
+    // the quit ends them now instead of leaving the loop and the port held.
+    stopping.closeAllConnections();
   }
   setApiServerState({
     phase: 'stopped',

@@ -214,6 +214,7 @@ export const DEFAULT_APP_SETTINGS = {
     grok: '',
     qwencode: '',
     opencode: '',
+    kilo: '',
     amp: '',
     pi: '',
     gws: '',
