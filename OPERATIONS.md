@@ -1988,7 +1988,7 @@ kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone i
   - 403 without an agent's own token, and for x to an agent without the orchestrator's powers;
   - 404 for a server that is not shared;
   - 503 while it is not running.
-- **The other CLIs** (codex, gemini, Qwen Code, opencode, pi, amp, grok) keep their per-agent copies, registered as
+- **The other CLIs** (codex, gemini, Qwen Code, opencode, kilo, pi, amp, grok) keep their per-agent copies, registered as
   before. So does claude for a shared server that did not start, or that gave up later (five ends in a minute): its
   HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
   (`writeClaudeCopy`): in `~/.claude/mcp.json`, and in `mcp-worker.json` only for a server workers may have. Never
