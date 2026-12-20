@@ -199,7 +199,7 @@ test('each traced session keeps its harness version, its environment, its power 
       const zlib = req('zlib');
       const preview = JSON.stringify(await runtime.traceUploader().preview(traceId));
       // Every table of the store, read from its file: the app's own connection lives on the store's thread.
-      const db = new (req('better-sqlite3'))(runtime.TRACES_DB_FILE, { readonly: true }) as { prepare(sql: string): { all(): unknown[] }; close(): void };
+      const db = new (req(`${dist}/../../node_modules/better-sqlite3`))(runtime.TRACES_DB_FILE, { readonly: true }) as { prepare(sql: string): { all(): unknown[] }; close(): void };
       const rows: string[] = [];
       for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>) {
         for (const row of db.prepare(`SELECT * FROM "${name}"`).all() as Array<Record<string, unknown>>) {

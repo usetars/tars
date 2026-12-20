@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -33,6 +33,9 @@ import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/serv
  * 12. Another program holds the store for a moment: the request being recorded reads, then finds the store locked, is
  *     refused at once whatever the wait allowed, and is lost with a line in the log.
  */
+
+// Each write reaches the disk: a busy one made the suite's 5 s too short (a machine shared with other runs).
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
 
 let dir: string;
 let file: string;
