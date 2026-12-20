@@ -46,6 +46,7 @@ import { inboxRecorder } from '../../../electron/services/agent-inbox-recorder';
 let dir: string;
 let inbox: AgentInbox;
 let dialog = false;
+let live: Map<string, ReturnType<typeof makeTerminal>>;
 const fromLead = { kind: 'agent' as const, id: 'lead', name: 'Lead' };
 
 function makeTerminal() {
@@ -59,10 +60,13 @@ beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-inbox-rec-'));
   inbox = createAgentInbox({ file: path.join(dir, 'agent-inbox.json'), writeDelayMs: 0 });
   dialog = false;
+  live = new Map();
   setMessageRecorder(inboxRecorder(inbox, {
     sessionOf: id => (id === 'w' ? 'sess-w' : undefined),
     terminalOf: id => (id === 'w' ? 'pty-w' : id === 'o' ? 'pty-o' : undefined),
     dialogOn: () => dialog,
+    nameOf: id => (id === 'w' ? 'Worker' : id === 'lead' ? 'Lead' : id),
+    liveTerminalOf: id => live.get(id)?.pty,
   }));
 });
 afterEach(() => {
@@ -176,6 +180,57 @@ describe('R7. the caller is not changed', () => {
     vi.advanceTimersByTime(30_000);
     expect(called).toEqual(['held', 'written']);
     expect(t.written.join('')).toContain('m');
+  });
+});
+
+describe('R11. a held message when its terminal ends', () => {
+  it('is dropped with a reason, its sender is told, and nothing is typed into the next terminal', () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 19, 12, 0));
+    const target = makeTerminal();
+    const lead = makeTerminal();
+    live.set('lead', lead);
+    resetTerminalInput(target.pty);
+    resetTerminalInput(lead.pty);
+    for (const ch of 'x') writeHumanInput(target.pty, ch);
+    writeProgrammaticInput(target.pty, 'held for w', true, { agentId: 'w', from: 'Lead', sender: fromLead });
+    vi.advanceTimersByTime(30_000);
+
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    const [entry] = inbox.list('w');
+    expect(entry).toMatchObject({ state: 'dropped', endedAt: new Date(Date.UTC(2026, 11, 19, 12, 0)).toISOString() });
+    expect(entry.endedReason).toMatch(/not delivered: Worker's terminal ended at 12:00 UTC/);
+    expect(entry.endedReason).toMatch(/send it again if it is still needed/);
+    expect(lead.written.join('')).toMatch(/Message from Tars/);
+    expect(lead.written.join('')).toMatch(/not delivered: Worker's terminal ended at 12:00 UTC/i);
+    expect(lead.written.join('')).toMatch(/send it again if it is still needed/i);
+    expect(inbox.list('lead')).toEqual([expect.objectContaining({
+      note: true,
+      text: expect.stringMatching(/not delivered: Worker's terminal ended at 12:00 UTC/i),
+    })]);
+
+    const next = makeTerminal();
+    resetTerminalInput(next.pty);
+    vi.advanceTimersByTime(30_000);
+    expect(next.written.join('')).not.toContain('held for w');
+  });
+
+  it('a request with a taskRef is left to the task ledger: no second note to the sender', () => {
+    const target = makeTerminal();
+    const lead = makeTerminal();
+    live.set('lead', lead);
+    resetTerminalInput(target.pty);
+    resetTerminalInput(lead.pty);
+    for (const ch of 'x') writeHumanInput(target.pty, ch);
+    writeProgrammaticInput(target.pty, 'task for w', true, { agentId: 'w', from: 'Lead', sender: fromLead, taskRef: 't-12345678' });
+    vi.advanceTimersByTime(30_000);
+
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    expect(inbox.list('w')[0].endedReason).toMatch(/not delivered: Worker's terminal ended at/);
+    expect(lead.written.join('')).not.toMatch(/not delivered/i);
   });
 });
 

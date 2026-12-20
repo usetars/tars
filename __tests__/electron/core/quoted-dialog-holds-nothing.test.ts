@@ -102,6 +102,19 @@ const CODEX_COMMAND = [
   '  Press enter to confirm or esc to cancel',
 ];
 
+/** A codex terminal at rest whose last answer row quotes one of Claude's held-message phrases. */
+const CODEX_QUOTING = (quote: string) => [
+  ' >_ OpenAI Codex (v0.178.0)',
+  '',
+  '› Explain what you will show.',
+  '',
+  quote,
+  '',
+  '› Ask Codex to do anything',
+  '',
+  '  100% context left · ? for shortcuts',
+];
+
 /** agy 1.5.32's question before a command (measured 2026-12-16), and the same quoted in a claude agent's conversation. */
 const AGY_QUESTION = [
   '──────────────────────────────────────────',
@@ -150,10 +163,20 @@ describe('a dialog quoted in a conversation holds nothing', () => {
 
   it('Q4: codex\'s dialog and agy\'s question in their own terminals are still seen', () => {
     const codex = mirrored(CODEX_COMMAND, 'codex');
-    expect(codexDialogOnScreen(codex)).toBe('Would you like to run the following command? Environment: local');
+    expect(codexDialogOnScreen(codex)).toBe('Would you like to run the following command? $ npm test');
     expect(dialogOnScreen(codex)).toBe(true);
     const agy = mirrored(AGY_QUESTION, 'agy');
     expect(agyDialogOnScreen(agy)).toBe('Allow this command to run? npm test');
     expect(dialogOnScreen(agy)).toBe(true);
+  });
+
+  it('Q5: a codex agent at rest quoting "Deliver this message to" shows no dialog', () => {
+    const pty = mirrored(CODEX_QUOTING('Deliver this message to Claude'), 'codex');
+    expect(dialogOnScreen(pty)).toBe(false);
+  });
+
+  it('Q6: a codex agent at rest quoting "to always deliver" or "Esc to cancel" shows no dialog', () => {
+    expect(dialogOnScreen(mirrored(CODEX_QUOTING('ctrl+x a to always deliver ›'), 'codex'))).toBe(false);
+    expect(dialogOnScreen(mirrored(CODEX_QUOTING('Esc to cancel'), 'codex'))).toBe(false);
   });
 });

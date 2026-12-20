@@ -196,3 +196,24 @@ describe('S8. a message\'s size', () => {
     expect(e.text.endsWith('a')).toBe(false);
   });
 });
+
+describe('S12. a message ended with a reason', () => {
+  it('keeps when and why it ended, across a reload', () => {
+    const inbox = make();
+    const id = inbox.add('w', { sender: fromLead, header: header(), text: 'lost' });
+    const at = clock + 5000;
+    const reason = "not delivered: Worker's terminal ended at 12:00 UTC; send it again if it is still needed";
+    inbox.ended(id, 'dropped', reason, at);
+    expect(inbox.list('w')[0]).toMatchObject({
+      state: 'dropped',
+      endedAt: new Date(at).toISOString(),
+      endedReason: reason,
+    });
+    inbox.flush();
+    expect(make().list('w')[0]).toMatchObject({
+      state: 'dropped',
+      endedAt: new Date(at).toISOString(),
+      endedReason: reason,
+    });
+  });
+});
