@@ -15,6 +15,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *  S2. The session Tars started is refused.
  *  S3. For an agent nobody owns yet (its SessionStart lost), a nested grok's first post is adopted as its session.
  *  S4. An agent of another CLI, for which Tars chose no session, is refused anything it was accepted before.
+ *  S5. A session expectation left for an agent that now runs another CLI refuses that CLI's session.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => '/Users/test', getAppPath: () => process.cwd() }, BrowserWindow: vi.fn() }));
@@ -84,6 +85,14 @@ describe('a grok session registers only under the id Tars started it with', () =
 
   it('S4: an agent for which Tars chose no session registers as before', async () => {
     const a = agent({ id: 'c1', provider: 'claude' });
+    const own = await post({ agent_id: 'c1', session_id: NESTED, status: 'running', source: 'startup' });
+    expect(own.registered).toBe(true);
+    expect(a.currentSessionId).toBe(NESTED);
+  });
+
+  it('S5: an agent now on another CLI is not refused by a session expected when it ran grok', async () => {
+    const a = agent({ id: 'c1', provider: 'claude' });
+    expectLaunchSession('c1', OWN);
     const own = await post({ agent_id: 'c1', session_id: NESTED, status: 'running', source: 'startup' });
     expect(own.registered).toBe(true);
     expect(a.currentSessionId).toBe(NESTED);

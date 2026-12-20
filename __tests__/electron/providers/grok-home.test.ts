@@ -88,7 +88,7 @@ describe('GROK_HOME, as grok reads it (2, 3)', () => {
     const grokHome = path.join(tmpDir, 'grok-home');
     process.env.GROK_HOME = grokHome;
     const provider = await getProvider();
-    expect(provider.getHookConfig().settingsFile).toBe(path.join(grokHome, 'config.toml'));
+    expect(provider.getHookConfig().settingsFile).toBe(path.join(grokHome, 'hooks', 'tars.json'));
     expect(provider.getHookConfig().configDir).toBe(grokHome);
     expect(provider.getSkillDirectories()[0]).toBe(path.join(grokHome, 'skills'));
     expect(provider.isMcpServerRegistered('tars-test', '/srv/bundle.js')).toBe(false);

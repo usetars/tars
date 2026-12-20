@@ -389,7 +389,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       };
       // A CLI whose hooks cannot name it (grok): Tars chose the session it started, and that one alone registers
       // (core/launch-session.ts). Another is a grok run from inside this agent's terminal.
-      if (isForeignToLaunch(agent.id, session_id)) { refuse(); return; }
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) { refuse(); return; }
       const atOnce = ownCliAtOnce(terminalPid, cli_pid, process.platform, execLaunch);
       if (atOnce === false) { refuse(); return; }
       if (atOnce === undefined) {
@@ -480,7 +480,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
     if (!usableSessionId(agent.currentSessionId) && !isTombstonedSession(agent, session_id)) {
       // Not a session Tars did not start, for a CLI whose session it chose (core/launch-session.ts).
-      if (isForeignToLaunch(agent.id, session_id)) {
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) {
         console.log(`[hooks] Ignored a status post for ${agent.id} from session ${session_id}: not the session Tars started`);
         sendJson({ success: false, stale: true, agent: { id: agent.id, status: agent.status } });
         return;
