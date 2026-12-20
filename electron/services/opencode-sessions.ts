@@ -3,7 +3,7 @@ import * as path from 'path';
 import Database from 'better-sqlite3';
 import type { HookPost } from './codex-sessions';
 import { reportOf } from './terminal-answer';
-import { OPENCODE_SKILLS_LINE, opencodeDbPath, opencodeUuidOf, type OpencodeLaunchFrom } from '../providers/opencode-cli';
+import { OPENCODE_LOCK_WAIT_MS, OPENCODE_SKILLS_LINE, opencodeDbPath, opencodeUuidOf, type OpencodeLaunchFrom } from '../providers/opencode-cli';
 import { priceForProvider } from './model-catalog';
 import type { Pricing } from './transcript-usage';
 
@@ -156,7 +156,7 @@ export class OpencodeSessionWatch {
     if (!fs.existsSync(file)) return;
     let db: Database.Database | undefined;
     try {
-      db = new Database(file, { readonly: true, fileMustExist: true });
+      db = new Database(file, { readonly: true, fileMustExist: true, timeout: OPENCODE_LOCK_WAIT_MS });
       const taken = new Set([...this.launches.values()].map((l) => l.bound?.sessionId).filter(Boolean) as string[]);
       for (const [agentId, launch] of this.launches) {
         if (!launch.bound) {

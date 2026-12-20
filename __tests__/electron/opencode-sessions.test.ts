@@ -77,6 +77,8 @@ import Database from 'better-sqlite3';
  *     read, and turn-usage is posted before the error status, the interruption and the idle.
  * 20. A user message that never gets a text part held its session at running for good: every turn after it was never
  *     read. It is passed over once a later message follows it, or after the wait.
+ * 21. SQLite opened read only without a timeout: a lock held by another writer blocked Tars's main thread for the
+ *     driver's 5 s. The open waits a moment at most, as harness-tool-logs.ts does, and the next tick reads on.
  */
 
 import { OpencodeSessionWatch, type HookPost } from '../../electron/services/opencode-sessions';
@@ -325,6 +327,35 @@ describe("an opencode agent's turns, from its database", () => {
     message(SES, 2_040, assistant(2_040, { finish: 'stop' }), ['the next answer']);
     await w.tick();
     expect(posts.slice(before).filter((p) => p.post.path === '/api/hooks/output').map((p) => p.post.body.output)).toEqual(['the next answer']);
+  });
+
+  it('21: a locked database is given up on quickly, never the driver 5 s on the main thread', async () => {
+    fs.mkdirSync(path.dirname(dbFile), { recursive: true });
+    const setup = new Database(dbFile);
+    setup.exec(DDL);
+    setup.prepare("INSERT INTO session (id, project_id, slug, directory, title, version, time_created, time_updated) VALUES (?, 'p', 's', ?, 't', '1.19.6', ?, ?)")
+      .run(SES, project, 2_000, 2_000);
+    setup.prepare('INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?)')
+      .run('msg_000001', SES, 2_001, 2_001, JSON.stringify(user(2_001)));
+    setup.prepare('INSERT INTO part (id, message_id, session_id, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?)')
+      .run('prt_000001', 'msg_000001', SES, 2_001, 2_001, JSON.stringify({ type: 'text', text: identity(AGENT) }));
+    setup.close();
+    const lock = new Database(dbFile);
+    lock.exec('BEGIN EXCLUSIVE');
+    try {
+      const w = watch();
+      w.noteLaunch(AGENT, project);
+      const at = Date.now();
+      await w.tick();
+      expect(Date.now() - at).toBeLessThan(1000);
+      expect(posts).toEqual([]);
+      lock.exec('ROLLBACK');
+      lock.close();
+      await w.tick();
+      expect(paths()).toEqual(['/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running']);
+    } finally {
+      if (lock.open) { lock.exec('ROLLBACK'); lock.close(); }
+    }
   });
 });
 

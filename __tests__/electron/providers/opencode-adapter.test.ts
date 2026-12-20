@@ -43,10 +43,12 @@ import Database from 'better-sqlite3';
  * 10. A fresh launch whose task mentions `--session` was taken for a launch on a session: its home view was refused,
  *     and the task waited up to the launch window. The launch line is read as flags, never as prompt text, and only
  *     before `--prompt`.
+ * 11. SQLite opened read only without a timeout: a lock held by another writer blocked the resume lookup for the
+ *     driver's 5 s. The open waits a moment at most, as harness-tool-logs.ts does.
  */
 
 import { OpenCodeProvider } from '../../../electron/providers/opencode-provider';
-import { opencodeDbPath, opencodeUuidOf, opencodeSessionOfCommand, opencodeLaunchOf } from '../../../electron/providers/opencode-cli';
+import { opencodeDbPath, opencodeUuidOf, opencodeSessionOf, opencodeSessionOfCommand, opencodeLaunchOf } from '../../../electron/providers/opencode-cli';
 import { resolveResumeSessionId } from '../../../electron/utils/resume-session';
 import { hasEndOfTurn } from '../../../electron/core/end-of-turn';
 
@@ -110,6 +112,23 @@ describe('a session resumed after a restart (1 and 2)', () => {
     expect(oc.buildInteractiveCommand({ binaryPath: '/bin/opencode', prompt: 'go' })).not.toContain('--session');
     expect(opencodeSessionOfCommand(oc.buildInteractiveCommand({ binaryPath: '/bin/opencode', prompt: 'go', resumeSessionId: SES }))).toBe(SES);
     expect(opencodeSessionOfCommand("'/bin/opencode' --prompt 'go'")).toBeUndefined();
+  });
+});
+
+describe('a locked database (11)', () => {
+  it('is given up on quickly, never the driver 5 s on the main thread, and read once the lock is gone', () => {
+    sessionIn(project);
+    const lock = new Database(opencodeDbPath());
+    lock.exec('BEGIN EXCLUSIVE');
+    try {
+      const at = Date.now();
+      expect(opencodeSessionOf(opencodeUuidOf(SES)!, [project])).toBeNull();
+      expect(Date.now() - at).toBeLessThan(1000);
+    } finally {
+      lock.exec('ROLLBACK');
+      lock.close();
+    }
+    expect(opencodeSessionOf(opencodeUuidOf(SES)!, [project])).toBe(SES);
   });
 });
 

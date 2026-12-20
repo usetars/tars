@@ -25,6 +25,9 @@ export const OPENCODE_SKILLS_LINE = String.raw`\[IMPORTANT: Use these skills for
 /** A session id as opencode writes it: the only form that reaches a command line. */
 export const OPENCODE_SESSION_ID = /^ses_[A-Za-z0-9]{8,64}$/;
 
+/** How long a read waits on opencode's database while a writer holds it: a moment, never the driver's 5 s on the main thread. */
+export const OPENCODE_LOCK_WAIT_MS = 50;
+
 /** opencode's database, under its data folder (`name`: another build of opencode keeps its own). */
 export function opencodeDbPath(env: NodeJS.ProcessEnv = process.env, homeDir = os.homedir(), name = 'opencode'): string {
   const data = env.XDG_DATA_HOME?.trim() || path.join(homeDir, '.local', 'share');
@@ -101,7 +104,7 @@ export function opencodeSessionOf(uuid: string, folders: string[], dbPath = open
   if (!fs.existsSync(dbPath)) return null;
   let db: Database.Database | undefined;
   try {
-    db = new Database(dbPath, { readonly: true, fileMustExist: true });
+    db = new Database(dbPath, { readonly: true, fileMustExist: true, timeout: OPENCODE_LOCK_WAIT_MS });
     const rows = db.prepare('SELECT id, directory FROM session').all() as Array<{ id: unknown; directory: unknown }>;
     for (const row of rows) {
       if (typeof row.id !== 'string' || typeof row.directory !== 'string') continue;
