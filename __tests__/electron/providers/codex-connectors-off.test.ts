@@ -13,7 +13,8 @@ import * as path from 'node:path';
  * 1. A start on an endpoint without it: fresh, resumed or forked, in some permission mode, or an orchestrator's.
  * 2. An agent on the user's own account, or on a key of theirs, loses its connectors.
  * 3. A codex that does not know the feature is handed it: 0.178 refuses a feature it does not know given by `-c`
- *    ("unknown configuration field", exit 1, measured on 20/12), and every agent on an endpoint would die at launch.
+ *    ("unknown configuration field", exit 1, measured on 20/12; 0.50 to 0.170 ignore it), and every agent on an endpoint
+ *    would die at launch the day a codex drops this one.
  * 4. A codex with no `features` command is asked `features list`: it would take the words for a prompt.
  * 5. A codex known to have features, or not known at all, that did not say which: the connectors stay, silently. It is
  *    handed the cut: the codex that refuses an unknown feature are recent ones, which have this one.
