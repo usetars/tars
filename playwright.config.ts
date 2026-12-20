@@ -16,6 +16,7 @@ export default defineConfig({
   fullyParallel: false,
   timeout: 60_000,
   outputDir: process.env.E2E_RUN_DIR,
+  preserveOutput: 'always',
   retries: 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   // The references beside it are macOS's, read where they have always been, on
@@ -58,7 +59,7 @@ export default defineConfig({
     // doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
     // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
-    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/, preserveOutput: 'always' as const }] : []),
+    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
   ],
   webServer: {
     // E2E_PORT_OFFSET moves this with every suite's API port: see e2e/ports.mjs.
