@@ -4,6 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'child_process';
+import * as http from 'http';
+import * as https from 'https';
+import * as tls from 'tls';
 import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
@@ -59,6 +62,105 @@ function filesHolding(dir: string, needle: string, skip: string): string[] {
   return found;
 }
 
+const LOOPBACK = /^(127\.\d+\.\d+\.\d+|localhost|\[?::1\]?)$/i;
+const HOP = new Set(['host', 'connection', 'keep-alive', 'proxy-authorization', 'proxy-connection', 'te', 'trailer', 'transfer-encoding', 'upgrade', 'content-length']);
+type Way = 'straight' | 'proxy';
+
+/** The VM's proxy for this address, or null: none set, or an address on the loopback. */
+function proxyFor(url: URL): URL | null {
+  if (LOOPBACK.test(url.hostname)) return null;
+  const raw = url.protocol === 'https:' ? process.env.HTTPS_PROXY || process.env.https_proxy : process.env.HTTP_PROXY || process.env.http_proxy;
+  return raw ? new URL(raw) : null;
+}
+
+function tunnel(url: URL, proxy: URL): Promise<import('net').Socket> {
+  return new Promise((resolve, reject) => {
+    const port = url.port || 443;
+    const auth = proxy.username ? { 'Proxy-Authorization': `Basic ${Buffer.from(`${decodeURIComponent(proxy.username)}:${decodeURIComponent(proxy.password)}`).toString('base64')}` } : {};
+    const req = http.request({ host: proxy.hostname, port: proxy.port || 80, method: 'CONNECT', path: `${url.hostname}:${port}`, headers: { Host: `${url.hostname}:${port}`, ...auth }, timeout: 20_000 });
+    req.on('connect', (res, socket) => {
+      if (res.statusCode !== 200) { socket.destroy(); reject(new Error(`the VM's proxy refused ${url.hostname}:${port} (HTTP ${res.statusCode})`)); return; }
+      const secure = tls.connect({ socket, servername: url.hostname, rejectUnauthorized: true }, () => resolve(secure));
+      secure.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error(`the VM's proxy did not answer within 20 s for ${url.hostname}`)));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function sendUpstream(target: URL, method: string, headers: http.OutgoingHttpHeaders, body: Buffer, way: Way, signal?: AbortSignal): Promise<http.IncomingMessage> {
+  const proxy = way === 'proxy' ? proxyFor(target) : null;
+  const options: https.RequestOptions = { method, headers, rejectUnauthorized: true, signal };
+  if (proxy && target.protocol === 'https:') {
+    const socket = await tunnel(target, proxy);
+    options.createConnection = () => socket;
+  }
+  return new Promise((resolve, reject) => {
+    const req = https.request(target, options, resolve);
+    req.on('error', reject);
+    req.end(body.length ? body : undefined);
+  });
+}
+
+/**
+ * Tars's endpoint proxy dials its endpoint straight, and the test VM resolves models.tars.cloud only through its
+ * proxy. This loopback relay forwards to the real endpoint by the way that answers, straight or through the VM's
+ * proxy, like the rehearsal relay. Tars is still given ep-5e1b2e and DeepSeek-V4.1-Flash-1214, and its own key in
+ * ~/.tars-private; the relay only passes the Authorization header Tars's proxy sends.
+ */
+async function startEndpointRelay(realBase: string, key: string): Promise<{ baseUrl: string; way: Way; probeStatus: number; close: () => Promise<void> }> {
+  const probeTarget = new URL(`${realBase.replace(/\/+$/, '')}/models`);
+  const ways: Way[] = proxyFor(probeTarget) ? ['straight', 'proxy'] : ['straight'];
+  let way: Way = ways[0];
+  let probeStatus = 0;
+  for (const candidate of ways) {
+    try {
+      const answer = await sendUpstream(probeTarget, 'GET', { accept: 'application/json', 'accept-encoding': 'identity', authorization: `Bearer ${key}` }, Buffer.alloc(0), candidate, AbortSignal.timeout(20_000));
+      probeStatus = answer.statusCode ?? 0;
+      answer.resume();
+      way = candidate;
+      break;
+    } catch { /* the next way */ }
+  }
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c) => chunks.push(c as Buffer));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      const target = new URL(`${realBase.replace(/\/+$/, '')}${req.url ?? ''}`);
+      const headers: http.OutgoingHttpHeaders = {};
+      for (const [name, value] of Object.entries(req.headers)) {
+        if (value !== undefined && !HOP.has(name.toLowerCase())) headers[name] = value;
+      }
+      headers['accept-encoding'] = 'identity';
+      if (body.length) headers['content-length'] = String(body.length);
+      sendUpstream(target, req.method ?? 'GET', headers, body, way).then((upstream) => {
+        const out: http.OutgoingHttpHeaders = {};
+        for (const [name, value] of Object.entries(upstream.headers)) {
+          if (value !== undefined && !['connection', 'keep-alive', 'transfer-encoding', 'proxy-connection', 'upgrade'].includes(name.toLowerCase())) out[name] = value;
+        }
+        res.writeHead(upstream.statusCode ?? 502, out);
+        upstream.on('error', () => res.destroy());
+        upstream.pipe(res);
+      }, (err: Error) => {
+        res.writeHead(502, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { type: 'endpoint_unreachable', message: err.message } }));
+      });
+    });
+  });
+  server.requestTimeout = 0;
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : 0;
+  return {
+    baseUrl: `http://127.0.0.1:${port}/v1`,
+    way,
+    probeStatus,
+    close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
+  };
+}
+
 test('the real opencode returns its answer, end reason, tokens and cost to the lead on our DeepSeek endpoint', async () => {
   test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1, E2E_OPENCODE and TARS_TESTS_KEY_1');
   test.skip(process.platform === 'win32', 'macOS and Linux');
@@ -67,6 +169,8 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
   const KEY = process.env.TARS_TESTS_KEY_1 ?? '';
   test.skip(!KEY, 'TARS_TESTS_KEY_1 names the endpoint key: skipped');
   test.setTimeout(8 * 60_000);
+  const relay = await startEndpointRelay(BASE_URL, KEY);
+  const endpointBase = relay.baseUrl;
 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-opencode-real-'));
   const project = path.join(home, 'projects', 'probe');
@@ -90,13 +194,13 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
     cliPaths: { opencode: BIN, additionalPaths: [path.dirname(BIN)] },
     inferenceEndpoints: [{
-      id: EP, name: 'Tars tests', baseUrl: BASE_URL, allowTraces: false, models: [MODEL], approved: true, approvedBaseUrl: BASE_URL,
+      id: EP, name: 'Tars tests', baseUrl: endpointBase, allowTraces: false, models: [MODEL], approved: true, approvedBaseUrl: endpointBase,
       holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {},
     }],
   }, null, 2));
   fs.writeFileSync(path.join(priv, 'settings-secrets.json'), JSON.stringify({ endpointKeys: { [EP]: KEY } }), { mode: 0o600 });
 
-  const values: Record<string, unknown> = { bin: BIN, endpoint: { id: EP, model: MODEL, baseUrl: BASE_URL } };
+  const values: Record<string, unknown> = { bin: BIN, endpoint: { id: EP, model: MODEL, baseUrl: endpointBase, upstream: BASE_URL, way: relay.way, probeStatus: relay.probeStatus } };
   try {
     fs.mkdirSync(path.join(home, 'tmp'), { recursive: true });
     values.version = execFileSync(BIN, ['--version'], {
@@ -187,9 +291,10 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
     const output = taskId ? await tool('get_agent_output', { id: WORKER, taskId }) : { text: '', isError: true };
 
     // 5. The session and its messages, from opencode's own database.
-    const db = await app.evaluate((_e, dbFile) => {
+    const sqlitePath = path.resolve('node_modules', 'better-sqlite3');
+    const db = await app.evaluate((_e, { dbFile, sqlite }) => {
       try {
-        const Database = process.mainModule!.require('better-sqlite3');
+        const Database = process.mainModule!.require(sqlite);
         const conn = new Database(dbFile, { readonly: true });
         try {
           const sessions = conn.prepare('SELECT id, directory, time_created FROM session ORDER BY time_created').all();
@@ -200,7 +305,7 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
           return { sessions, messages };
         } finally { conn.close(); }
       } catch (err) { return { error: String(err) }; }
-    }, dbPath);
+    }, { dbFile: dbPath, sqlite: sqlitePath });
 
     const ledgerTask = ledgerAfterTask[0] as { tokens?: { input?: number; output?: number; cacheRead?: number; cacheWrite?: number } | null; costUSD?: number | null; outcome?: string } | undefined;
     const tokenMatch = /(\d+) tokens/.exec(delegated.text);
@@ -247,6 +352,7 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
   } finally {
     for (const m of mcps.splice(0)) m.kill();
     await app?.close().catch(() => undefined);
+    await relay.close().catch(() => undefined);
     // Nothing of the key in what the run left for whoever reads it.
     const outDir = test.info().outputDir;
     if (fs.existsSync(outDir) && KEY) {
