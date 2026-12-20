@@ -179,4 +179,10 @@ describe('a dialog quoted in a conversation holds nothing', () => {
     expect(dialogOnScreen(mirrored(CODEX_QUOTING('ctrl+x a to always deliver ›'), 'codex'))).toBe(false);
     expect(dialogOnScreen(mirrored(CODEX_QUOTING('Esc to cancel'), 'codex'))).toBe(false);
   });
+
+  it('Q7: agy\'s question as the bottom rows of another CLI\'s terminal shows no dialog', () => {
+    const pty = mirrored(AGY_QUESTION, 'codex');
+    expect(agyDialogOnScreen(pty)).toBeUndefined();
+    expect(dialogOnScreen(pty)).toBe(false);
+  });
 });
