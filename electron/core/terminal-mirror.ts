@@ -531,7 +531,8 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string; 
     // What it asks about lies between the title and its first option: below that, a row is an option or the end
     // of one, carried onto a row of its own in a terminal narrower than the dialog.
     const options = below.findIndex(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row));
-    const subject = below.slice(0, options).find(row => row && !/\b(?:enter|esc)\b/i.test(row));
+    const subject = below.slice(0, options).find(row =>
+      row && !/^(?:Environment|Reason):/i.test(row) && !/\b(?:enter|esc)\b/i.test(row));
     let last = below.length - 1;
     while (last >= 0 && !below[last]) last--;
     const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');
