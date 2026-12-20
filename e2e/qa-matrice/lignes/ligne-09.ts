@@ -30,7 +30,10 @@ const totalJetons = (t: Jetons | null): number =>
 
 /** La reponse de task_status dans les sessions ou a l'ecran : son en-tete, puis la note de jetons et de cout. */
 const reponsesStatut = (textes: string[], workerId: string): ReponseStatut[] => {
-  const tete = new RegExp(`Task (t-[0-9a-f]{8}) on agent ${echapper(workerId)}: ([a-z_]+)(?: \\([^)]*\\))?\\.`, 'g');
+  const tete = new RegExp(
+    `Task ((?:t-[0-9a-f]{8}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})) on agent ${echapper(workerId)}: ([a-z_]+)(?: \\([^)]*\\))?\\.`,
+    'g',
+  );
   const out: ReponseStatut[] = [];
   for (const texte of textes) {
     for (const m of texte.matchAll(tete)) {
