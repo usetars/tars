@@ -23,6 +23,7 @@ import { agents } from '../core/agent-manager';
 import { teamOf } from '../core/agent-names';
 import { envelopeValue } from '../utils/envelope-value';
 import { ensureProjectFiles } from '../utils/project-files';
+import { chatIdentityOf } from '../core/chat-identity';
 import { needsPromptInjection } from './memory-hub';
 import { notePromptInjection } from './start-context';
 import { usableHermesConnection } from './hermes-config';
@@ -372,50 +373,115 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
 }
 
 /**
- * An agent's role, its team and the rules that go with its role: what the bootstrap gives a claude session, and what
- * guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead started
- * with nobody's name but its own; BAC-906, line 5: a worker too). Each name, branch and skill is free text: on one
- * line, and quoted.
+ * The most characters a hook's additionalContext may hold in Claude Code: past it, the model gets the first 2,000 and
+ * the name of a file nothing tells it to read (code.claude.com/docs/en/hooks, BAC-1048). Tars's SessionStart hook hands
+ * the bootstrap and the project's memory in one such text.
  */
-export function teamSection(agent: AgentStatus): string {
-  // The orchestration rules go with the orchestrator's powers (core/agent-role.ts).
+export const HOOK_TEXT_MAX_CHARS = 10_000;
+
+/** The fewest characters kept for a role that must be cut, and for the team under the rules. */
+const ROLE_MIN_CHARS = 1000;
+const TEAM_MIN_CHARS = 1000;
+
+/**
+ * An agent's role, its rules, how Tars works and its team, in that order: what the bootstrap gives a claude session, and
+ * what guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead
+ * started with nobody's name but its own; BAC-906, line 5: a worker too). The team comes last, since what cuts a text
+ * cuts its end. With `max`, the whole holds in it: the team's lines are shortened, then counted, and a role too long is
+ * cut and says so; the rules never are.
+ */
+export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; max?: number } = {}): string {
+  const max = opts.max ?? Infinity;
+  const rules = `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime })}\n\n`;
+  const whole = teamLines(agent).map(l => l.full).join('\n').length;
+  let role = agent.savedPrompt ? `## Your role\n${agent.savedPrompt}\n\n` : '';
+  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - Math.min(TEAM_MIN_CHARS, whole + 200));
+  if (role.length > room) role = `${role.slice(0, room - ROLE_CUT.length)}${ROLE_CUT}`;
+  return `${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
+}
+
+const ROLE_CUT = '\n(Your role is cut here, too long for a session\'s start: read it whole with get_agent on your own id.)\n\n';
+
+/** What the bootstrap says (GET /api/agents/:id/bootstrap), within what Claude Code lets a hook say. */
+export function bootstrapText(agent: AgentStatus): string {
+  const lines = [
+    `# Tars agent identity`,
+    ``,
+    `You are "${agent.name || agent.id}" (agent id: ${agent.id}), ${agent.kind === 'chat' ? 'orchestrator' : agent.role || 'worker'} of project ${agent.projectPath}.`,
+  ];
+  if (agent.worktreePath) {
+    lines.push(`You work in the worktree ${agent.worktreePath}${agent.branchName ? ` (branch ${agent.branchName})` : ''}: stay inside this directory.`);
+  }
+  // A chat's runner: which chat, and that others may run beside it (core/chat-identity.ts).
+  const inChat = chatIdentityOf(agent);
+  if (inChat) lines.push(inChat);
+  const identity = `${lines.join('\n')}\n\n`;
+  return identity + startSection(agent, { max: HOOK_TEXT_MAX_CHARS - identity.length });
+}
+
+/**
+ * Each teammate's line, whole and short, the orchestrator first, whom a worker answers. Each name, branch and skill is
+ * free text: on one line, and quoted.
+ */
+function teamLines(agent: AgentStatus): Array<{ full: string; short: string }> {
   const isOrchestrator = hasOrchestratorPowers(agent);
   // A chat's runner is a conversation with the orchestrator, not a teammate
   // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
   // A worker's list says who its teammates are, not what to hand them: their branches and skills are what a lead
   // delegates by, and a worker's prompt is a Windows command line too (BAC-906, line 5: 32,766 characters at most).
-  const teammates = teamOf(agent, agents)
-    .map(a => `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
+  return [...teamOf(agent, agents)]
+    .sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator'))
+    .map(a => {
+      const short = `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}`;
+      return {
+        short,
+        full: `${short}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
               (isOrchestrator && a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
-              (isOrchestrator && a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
+              (isOrchestrator && a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''),
+      };
+    });
+}
+
+/** The agent's team within `max` characters: each line whole, else each one short, else those that fit and how many more. */
+function teamSection(agent: AgentStatus, max: number): string {
+  const head = `## Your team (project ${agent.projectPath})\n`;
+  const team = teamLines(agent);
+  if (!team.length) return `${head}(no other agents in this project)`;
+  for (const lines of [team.map(l => l.full), team.map(l => l.short)]) {
+    const text = head + lines.join('\n');
+    if (text.length <= max) return text;
+  }
+  const more = (n: number) => `- and ${n} more: list_agents names them all`;
+  const kept: string[] = [];
+  let left = max - head.length - more(team.length).length;
+  for (const { short } of team) {
+    if (short.length + 1 > left) break;
+    left -= short.length + 1;
+    kept.push(short);
+  }
+  return head + [...kept, more(team.length - kept.length)].join('\n');
+}
+
+/** The rules that go with the agent's role: the orchestration rules go with the orchestrator's powers (core/agent-role.ts). */
+function roleRules(agent: AgentStatus): string {
   const lines: string[] = [];
-  lines.push(...roleLines(agent));
-  lines.push(`## Your team (project ${agent.projectPath})`);
-  lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
-  if (isOrchestrator) {
+  if (hasOrchestratorPowers(agent)) {
     lines.push(
-      ``,
       `## Orchestration rules`,
-      `- Delegate to your project's team: the agents listed above, and those you create in it with create_agent. Another project's agents only when the user, or the task you were given, names that project: then hand the work to that project's orchestrator with allowCrossProject: true. Otherwise the API refuses.`,
+      `- Delegate to your project's team: the agents listed below, and those you create in it with create_agent. Another project's agents only when the user, or the task you were given, names that project: then hand the work to that project's orchestrator with allowCrossProject: true. Otherwise the API refuses.`,
       `- Use delegate_task with the agent id for one-shot delegation; list_agents already returns only your project's agents.`,
       `- No greeting ritual is needed: this roster is current as of session start, and each agent receives its own identity automatically when you delegate.`
     );
   } else {
     lines.push(
-      ``,
       `## Working rules`,
       `- You may receive tasks from your project's orchestrator. Work autonomously, never ask for confirmation, and end with a clear report: the orchestrator reads your final message.`,
-      `- The team above is who you work beside, not who you direct: you hand none of them a task and stop none; your orchestrator does.`,
+      `- The team below is who you work beside, not who you direct: you hand none of them a task and stop none; your orchestrator does.`,
       `- To write to whoever asked you for your current task, send_message to "requester": one of the project's chats may have asked, not only the orchestrator. An agent's id always reaches that agent.`,
       `- Your turn ending is that report. Wait for the builds and tests you started before you answer: a delegated task ends with your turn, and whoever gave it to you is told it is done, with what you left running in the background, which goes on in your session (~/.tars/CLAUDE.md, "Waiting on work you started").`
     );
   }
   return lines.join('\n');
-}
-
-/** The role the owner wrote for the agent, under its heading, or nothing. */
-function roleLines(agent: AgentStatus): string[] {
-  return agent.savedPrompt ? [`## Your role`, agent.savedPrompt, ``] : [];
 }
 
 /** A free text on its line: as it is when it holds nothing that could end it, else quoted (envelopeValue). */
@@ -481,7 +547,7 @@ export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, op
   // Every agent starts with its role and its team, as a claude session does from its bootstrap (BAC-906, line 5: a
   // worker on codex did not know whom it answered); a worker's team comes with the line that it directs none of them.
   // And the CLIs here make their tool calls one at a time, or may: how a lead has tasks run at once (line 4).
-  const section = `${teamSection(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: true })}`;
+  const section = startSection(agent, { oneCallAtATime: true });
   const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
   // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
   notePromptInjection(agent.id, 'guide', guide);

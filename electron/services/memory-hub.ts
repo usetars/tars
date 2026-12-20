@@ -295,14 +295,17 @@ export async function assembleDigest(opts: {
   projectPath: string;
   settings: MemorySettings;
   hermes?: HermesConnection | null;
-  /** The most characters the digest may hold (promptMemoryBlock); none for the hook's, which keeps every file. */
+  /** The most characters the digest may hold: a command line's (promptMemoryBlock), a hook's (hookMemory); none for memory_read. */
   budget?: number;
+  /** The session loads MEMORY.md, the index, itself: it is left out. */
+  withoutIndex?: boolean;
 }): Promise<string> {
   const { projectPath, settings, hermes } = opts;
   const project: { file: string; text: string }[] = [];
   const sections: string[] = [];
 
   for (const { file, content } of readProjectMemory(projectPath)) {
+    if (opts.withoutIndex && file === 'MEMORY.md') continue;
     const body = content.length > MAX_SECTION_CHARS
       ? `${content.slice(0, MAX_SECTION_CHARS)}\n…(truncated, read memory/${file} for the rest)`
       : content;
@@ -350,6 +353,17 @@ export async function assembleDigest(opts: {
 }
 
 /**
+ * The memory a SessionStart hook hands its CLI after a bootstrap of `taken` characters: what is left of the one text it
+ * may say (HOOK_TEXT_MAX_CHARS, BAC-1048), and nothing when that is too little to say anything.
+ */
+export async function hookMemory(opts: { projectPath: string; settings: MemorySettings; hermes?: HermesConnection | null; withoutIndex?: boolean; taken: number; max: number }): Promise<string> {
+  const budget = opts.max - opts.taken - (opts.taken ? 2 : 0);
+  return budget < HOOK_MEMORY_MIN_CHARS ? '' : assembleDigest({ ...opts, budget });
+}
+
+const HOOK_MEMORY_MIN_CHARS = 300;
+
+/**
  * The digest under a budget: MEMORY.md, the index, first and whole (up to its own MAX_SECTION_CHARS); then the
  * project's other files in their order while they fit, with one line for those left out, how many and where;
  * then the recent activity, Hermes's files and the backends' line, which are kept. Should what is kept still
@@ -370,7 +384,7 @@ function fitDigest(project: { file: string; text: string }[], others: string[], 
   const omitted = files.length - taken;
   const digest = join([...kept, ...(omitted ? [pointer(omitted)] : []), ...others]);
   if (digest.length <= budget) return digest;
-  const cut = `\n…(cut here to fit the command line: read the rest in ${dir ?? 'the memory tools'})`;
+  const cut = `\n…(cut here to fit the command line or the hook that carries it: read the rest in ${dir ?? 'the memory tools'})`;
   return digest.slice(0, Math.max(0, budget - cut.length)) + cut;
 }
 
