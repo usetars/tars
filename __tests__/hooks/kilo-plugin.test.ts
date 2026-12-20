@@ -32,9 +32,17 @@
  *     answers `{ error: { name: 'UnknownError' } }` without throwing, which the plugin read as an empty turn, so the
  *     answer and its tokens were lost (kilo-real-3, 20/12; measured by the probe on the VM). An error answer is no
  *     messages, never a crash, and the rest is still posted.
+ * 14. The instance proof is remembered: a port that stops proving it is the same Tars still gets the token, or one
+ *     failed proof silences the plugin for good even after Tars is up.
+ * 15. `session.idle` with no turn in progress posts the previous turn's answer and tokens again, or a second idle
+ *     posts the turn twice.
+ * 16. A turn interrupted by the person (`MessageAbortedError`) leaves Tars on `running`: it posts no idle status.
+ * 17. Windows detection misses Kilo's install folder, `%USERPROFILE%\.kilo\bin` (the curl installer's `~/.kilo/bin`).
  */
-import { describe, it, expect, vi } from 'vitest';
-import { createTarsKilo } from '../../hooks/kilo/tars-kilo-core.mjs';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
+import * as crypto from 'node:crypto';
+import * as http from 'node:http';
+import { createTarsKilo, tarsSender } from '../../hooks/kilo/tars-kilo-core.mjs';
 import { kiloCliPid } from '../../hooks/tars-hook-lib.mjs';
 
 type Post = { route: string; body: Record<string, unknown> };
@@ -152,6 +160,7 @@ describe('a turn (4, 5, 6, 10)', () => {
   it('cuts the answer at 4000 bytes', async () => {
     const { posts, ev } = harness({ messages: [user('m1', 'x'), assistant('a1', [{ type: 'text', text: 'é'.repeat(3000) }])] });
     await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
     await ev('session.idle', { sessionID: ROOT });
     const out = posts.find((p) => p.route === '/api/hooks/output')!.body.output as string;
     expect(Buffer.byteLength(out, 'utf8')).toBeLessThanOrEqual(4000);
@@ -170,8 +179,9 @@ describe('a turn (4, 5, 6, 10)', () => {
 
   it('an SDK error answer reads as no messages: no output, no crash, and still the rest (13)', async () => {
     const { posts, client, ev } = harness({ messages: [user('m1', 'x'), assistant('a1', [{ type: 'text', text: 'the answer' }])] });
-    client.session.messages.mockResolvedValueOnce({ error: { name: 'UnknownError' }, request: {}, response: {} });
+    client.session.messages.mockResolvedValue({ error: { name: 'UnknownError' }, request: {}, response: {} });
     await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
     await ev('session.idle', { sessionID: ROOT });
     expect(posts.find((p) => p.route === '/api/hooks/output')).toBeUndefined();
     expect(posts.at(-1)!.body).toEqual(expect.objectContaining({ status: 'idle', event: 'Stop' }));
@@ -180,9 +190,41 @@ describe('a turn (4, 5, 6, 10)', () => {
   it('a turn with no answer text posts no output, and still its rest', async () => {
     const { posts, ev } = harness({ messages: [user('m1', 'x'), assistant('a1', [{ type: 'tool', tool: 'bash' }])] });
     await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
     await ev('session.idle', { sessionID: ROOT });
     expect(posts.map((p) => p.route)).not.toContain('/api/hooks/output');
     expect(posts.at(-1)!.body.status).toBe('idle');
+  });
+});
+
+describe('events without a turn, and an interruption (15, 16)', () => {
+  it('ignores session.idle when no turn is in progress', async () => {
+    const messages = [user('m1', 'old'), assistant('a1', [{ type: 'text', text: 'old answer' }])];
+    const { posts, ev } = harness({ messages });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.idle', { sessionID: ROOT });
+    expect(posts.map((p) => p.route)).toEqual(['/api/hooks/status']);
+    expect(posts[0].body).toEqual(expect.objectContaining({ status: 'idle', source: 'startup' }));
+  });
+
+  it('ignores a second session.idle after the turn already ended', async () => {
+    const messages = [user('m1', 'x'), assistant('a1', [{ type: 'text', text: 'the answer' }])];
+    const { posts, ev } = harness({ messages });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await ev('session.idle', { sessionID: ROOT });
+    const afterTurn = posts.length;
+    await ev('session.idle', { sessionID: ROOT });
+    expect(posts).toHaveLength(afterTurn);
+  });
+
+  it('an interruption by the person puts the status back to idle, not error', async () => {
+    const { posts, ev } = harness();
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await ev('session.error', { sessionID: ROOT, error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } });
+    expect(posts.filter((p) => p.body.status === 'error')).toEqual([]);
+    expect(posts.at(-1)!.body).toEqual(expect.objectContaining({ session_id: ROOT, status: 'idle', event: 'Stop', hook: 'Stop' }));
   });
 });
 
@@ -279,8 +321,73 @@ describe('failures around it (9)', () => {
     const { posts, client, ev } = harness();
     client.session.messages.mockRejectedValueOnce(new Error('gone'));
     await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
     await ev('session.idle', { sessionID: ROOT });
     expect(posts.at(-1)!.body.status).toBe('idle');
+  });
+});
+
+describe('the instance proof before a post (14)', () => {
+  const INSTANCE = 'kilo-instance-for-the-proof';
+  let server: http.Server;
+  let baseUrl = '';
+  let proves = true;
+  let healthCalls = 0;
+  const posts: { route: string; auth?: string; pid?: string }[] = [];
+
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      req.resume();
+      req.on('end', () => {
+        const url = new URL(req.url ?? '/', 'http://x');
+        res.setHeader('content-type', 'application/json');
+        if (url.pathname === '/api/health') {
+          healthCalls += 1;
+          const challenge = url.searchParams.get('challenge') ?? '';
+          const proof = crypto.createHash('sha256').update(`${INSTANCE}:${challenge}`).digest('hex');
+          res.end(JSON.stringify(proves ? { ok: true, proof } : { ok: true, proof: 'not-tars' }));
+          return;
+        }
+        posts.push({ route: url.pathname, auth: req.headers.authorization, pid: req.headers['x-tars-cli-pid'] as string | undefined });
+        res.end('{"success":true}');
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => { server.close(() => resolve()); });
+  });
+
+  beforeEach(() => {
+    proves = true;
+    healthCalls = 0;
+    posts.length = 0;
+  });
+
+  const env = () => ({ CLAUDE_AGENT_ID: 'agent-1', CLAUDE_MGR_API_TOKEN: 'tok-kilo', TARS_INSTANCE_ID: INSTANCE, CLAUDE_MGR_API_URL: baseUrl });
+
+  it('does not send the token to a port that stops proving it is the same Tars', async () => {
+    const send = tarsSender(env(), 4242);
+    await send('/api/hooks/status', { session_id: ROOT, status: 'running' });
+    expect(posts).toEqual([expect.objectContaining({ route: '/api/hooks/status', auth: 'Bearer tok-kilo', pid: '4242' })]);
+    proves = false;
+    const answer = await send('/api/hooks/status', { session_id: ROOT, status: 'idle' });
+    expect(answer).toBeNull();
+    expect(posts, 'the token must not go to a port that did not prove itself').toHaveLength(1);
+    expect(healthCalls).toBe(2);
+  });
+
+  it('posts again once Tars proves itself after an earlier failure', async () => {
+    proves = false;
+    const send = tarsSender(env(), 4242);
+    expect(await send('/api/hooks/status', { session_id: ROOT, status: 'running' })).toBeNull();
+    expect(posts).toEqual([]);
+    proves = true;
+    await send('/api/hooks/status', { session_id: ROOT, status: 'running' });
+    expect(posts).toHaveLength(1);
+    expect(posts[0]).toEqual(expect.objectContaining({ route: '/api/hooks/status', auth: 'Bearer tok-kilo' }));
   });
 });
 

@@ -152,6 +152,8 @@ const WIN_DISK: Record<string, string> = {
   [`${TOOLS}\\grok.exe`]: 'MZ',
   // The Antigravity CLI's installer (install.ps1): %LOCALAPPDATA%\agy\bin.
   [`${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`]: 'MZ',
+  // Kilo's installer (kilo.ai/cli/install under Git Bash): %USERPROFILE%\.kilo\bin.
+  [`${HOME}\\.kilo\\bin\\kilo.exe`]: 'MZ',
   'C:\\cwd-plant\\bin\\qwen.exe': 'MZ',
   'C:\\cwd-plant\\opt\\homebrew\\bin\\amp.exe': 'MZ',
   'C:\\sh-only\\pi': SH_SHIM,
@@ -172,7 +174,7 @@ describe('win32 detection', () => {
 
     expect(found).toEqual({
       amp: '', antigravity: `${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`, claude: `${LOCAL_BIN}\\claude.exe`, codex: `${NPM}\\codex.cmd`, gemini: '', grok: `${TOOLS}\\grok.exe`,
-      qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
+      qwencode: '', opencode: '', kilo: `${HOME}\\.kilo\\bin\\kilo.exe`, pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
       node: `${WINGET}\\node.exe`, minimax: '',
     });
     expect(disk.relativeProbes).toEqual([]);
