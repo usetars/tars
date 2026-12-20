@@ -207,6 +207,9 @@ export class GrokProvider implements CLIProvider {
       // configuration (26-config-reference.md:154-156).
       GROK_CLAUDE_HOOKS_ENABLED: 'false',
       GROK_CLAUDE_MCPS_ENABLED: 'false',
+      // Background workflows expose grok's hidden Execute / host.run tool on the daemon route: off for this run
+      // (05-configuration.md:372-376, 14-headless-mode.md:102-104, 26-config-reference.md:885-886).
+      GROK_WORKFLOWS: '0',
       // Its question card waits in a terminal nobody watches: without the tool grok answers in text (measured), and an
       // agent asks its lead or the person through Tars (26-config-reference.md:301).
       GROK_ASK_USER_QUESTION: 'false',
