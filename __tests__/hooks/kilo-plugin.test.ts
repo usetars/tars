@@ -28,6 +28,10 @@
  *     terminal's shell started. Reporting the plugin's own pid makes Tars refuse the session as another CLI's
  *     (kilo-real-2, 20/12): the wrapper's pid is reported instead. A nested kilo under an agent's tool shell must
  *     still be refused, so the climb stops after one step and Tars still checks the reported pid's parent.
+ * 13. Kilo 7.9.0's SDK reads a session's messages with `{ path: { id } }`, not a flat `{ sessionID }`: the flat call
+ *     answers `{ error: { name: 'UnknownError' } }` without throwing, which the plugin read as an empty turn, so the
+ *     answer and its tokens were lost (kilo-real-3, 20/12; measured by the probe on the VM). An error answer is no
+ *     messages, never a crash, and the rest is still posted.
  */
 import { describe, it, expect, vi } from 'vitest';
 import { createTarsKilo } from '../../hooks/kilo/tars-kilo-core.mjs';
@@ -43,7 +47,15 @@ function harness(opts: { env?: Record<string, string>; messages?: unknown[]; ans
   const posts: Post[] = [];
   const replies: unknown[] = [];
   const client = {
-    session: { messages: vi.fn(async () => ({ data: opts.messages ?? [] })) },
+    // Kilo 7.9.0's shape, measured on the VM (probe, 20/12): only `{ path: { id } }` returns the messages; a flat
+    // `{ sessionID }` returns an error object instead of throwing.
+    session: {
+      messages: vi.fn(async (args?: { path?: { id?: string } }) => (
+        args?.path?.id
+          ? { data: opts.messages ?? [] }
+          : { error: { name: 'UnknownError', data: { message: 'Unexpected server error. Check server logs for details.' } }, request: {}, response: {} }
+      )),
+    },
     permission: { reply: vi.fn(async (r: unknown) => { replies.push(r); return { data: true }; }) },
   };
   const send = vi.fn(async (route: string, body: Record<string, unknown>) => {
@@ -143,6 +155,26 @@ describe('a turn (4, 5, 6, 10)', () => {
     await ev('session.idle', { sessionID: ROOT });
     const out = posts.find((p) => p.route === '/api/hooks/output')!.body.output as string;
     expect(Buffer.byteLength(out, 'utf8')).toBeLessThanOrEqual(4000);
+  });
+
+  it('reads the turn with the path parameter Kilo 7.9.0 takes, and posts its answer and tokens (13)', async () => {
+    const messages = [user('m1', 'x'), assistant('a1', [{ type: 'text', text: 'the answer' }])];
+    const { posts, client, ev } = harness({ messages });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.status', { sessionID: ROOT, status: { type: 'busy' } });
+    await ev('session.idle', { sessionID: ROOT });
+    expect(client.session.messages).toHaveBeenCalledWith({ path: { id: ROOT } });
+    expect(posts.find((p) => p.route === '/api/hooks/output')?.body.output).toBe('the answer');
+    expect(posts.find((p) => p.route === '/api/hooks/turn-usage')?.body.usage).toEqual(expect.objectContaining({ model: 'm1' }));
+  });
+
+  it('an SDK error answer reads as no messages: no output, no crash, and still the rest (13)', async () => {
+    const { posts, client, ev } = harness({ messages: [user('m1', 'x'), assistant('a1', [{ type: 'text', text: 'the answer' }])] });
+    client.session.messages.mockResolvedValueOnce({ error: { name: 'UnknownError' }, request: {}, response: {} });
+    await ev('session.created', { info: { id: ROOT } });
+    await ev('session.idle', { sessionID: ROOT });
+    expect(posts.find((p) => p.route === '/api/hooks/output')).toBeUndefined();
+    expect(posts.at(-1)!.body).toEqual(expect.objectContaining({ status: 'idle', event: 'Stop' }));
   });
 
   it('a turn with no answer text posts no output, and still its rest', async () => {
