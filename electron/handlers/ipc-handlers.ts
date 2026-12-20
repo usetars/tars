@@ -46,7 +46,7 @@ import { cliPathDirs } from '../utils/cli-path-dirs';
 import { projectFolders } from '../services/project-index';
 import { marketplaceListing } from '../services/skills-marketplace';
 import { skillsProblem } from '../utils/skill-name';
-import { landsUnderSafeRoot } from '../utils/real-target';
+import { inCredentialPlace, landsUnderSafeRoot, realTarget } from '../utils/real-target';
 import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
@@ -2504,7 +2504,8 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
     return roots
       .filter(r => typeof r === 'string' && r && path.isAbsolute(r))
       .map(r => path.resolve(r))
-      .filter(r => r !== path.parse(r).root && r !== os.homedir());
+      .filter(r => r !== path.parse(r).root && r !== os.homedir())
+      .filter(r => !inCredentialPlace(r, realTarget(r) ?? null));
   };
 
   ipcMain.handle('fs:read-project-files', async (_event, params: { paths: string[]; relative: string[] }) => {
@@ -2529,6 +2530,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
           // root, except one file link to a markdown file (utils/real-target.ts).
           // Never a secret, whatever folder it is asked of (2.0.4).
           if (fs.existsSync(target) && fs.statSync(target).isFile() && !isSecretFile(target)
+            && !inCredentialPlace(target, realTarget(target) ?? null)
             && landsUnderSafeRoot(target, roots, (root, t) => t === root || t.startsWith(root + path.sep), { linkedMarkdown: true })) {
             out[target] = fs.readFileSync(target, 'utf-8');
           }

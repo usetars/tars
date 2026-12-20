@@ -21,7 +21,8 @@ import type { AgentEffort } from '../types';
 
 /** Where codex keeps its config, its sessions and its model cache: CODEX_HOME, else ~/.codex, as codex reads it. */
 export function codexHome(env: NodeJS.ProcessEnv = process.env, homeDir: string = os.homedir()): string {
-  return env.CODEX_HOME?.trim() || path.join(homeDir, '.codex');
+  const set = env.CODEX_HOME?.trim();
+  return set ? path.resolve(set) : path.join(homeDir, '.codex');
 }
 
 /**
