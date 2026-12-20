@@ -295,3 +295,19 @@ describe('line 12: Tars\'s own send_message, and nobody waits on anybody', () =>
     expect(all).not.toMatch(/[–—]/);
   });
 });
+
+describe('line 13: a grok task reports its tokens when its usage file has them, and its cost only when known', () => {
+  it('G1. the delegation topic says grok gives its tokens from its usage file, priced or unknown, never without them', () => {
+    const delegation = topic('delegation');
+    expect(delegation).not.toMatch(/grok gives[^.]*without tokens or cost/);
+    expect(delegation).toMatch(/grok gives[^.]*tokens[^.]*usage\.json/);
+    expect(delegation).toMatch(/unknown[^.]*(subscription|model)/i);
+    expect(delegation).not.toMatch(/[–—]/);
+  });
+
+  it('G2. the lead\'s rules list grok with its tokens, not as the answer only', () => {
+    const lead = identitySection('orchestrator', folder).join('\n');
+    expect(lead).not.toMatch(/grok: the answer only/);
+    expect(lead).toMatch(/grok: the answer[^;]*tokens/);
+  });
+});
