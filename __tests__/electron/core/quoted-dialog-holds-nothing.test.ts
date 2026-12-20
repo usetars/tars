@@ -20,6 +20,13 @@ import * as os from 'node:os';
  *  Q2. A codex agent whose conversation quotes its own dialog, its field under it, reads as showing one.
  *  Q3. The same for agy's permission question quoted in a claude agent's conversation.
  *  Q4. codex's real dialogs, and agy's, are no longer seen in their own terminals: an Enter typed into one answers it.
+ *
+ * Added with BAC-909 (2.1.1), written before the code:
+ *  Q5. A codex agent at rest whose last answer row quotes "Deliver this message to Claude" reads as showing a dialog:
+ *      every message to it is held. Claude's held-message dialog is Claude's alone.
+ *  Q6. The same when that row quotes "to always deliver" or "Esc to cancel": Claude's dialog footer is Claude's alone.
+ *  Q7. agy's permission question drawn as the last rows of another CLI's terminal is taken for agy's dialog: every
+ *      message to that other CLI is held. The agy gate must bite.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));

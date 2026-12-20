@@ -31,6 +31,7 @@ import { createAgentInbox, INBOX_PER_AGENT_MAX, INBOX_KEEP_MS, INBOX_TEXT_MAX } 
  *      the terminal it was typed into, and come back to every read from that terminal.
  * S11. A message not typed yet (waiting, held by a dialog or the field) or dropped is hidden by one read, until it is
  *      typed, or for good. Whatever its reads, it must come back at every read.
+ * S12. (BAC-909) A message ended with a reason keeps neither the reason nor the time it ended, or loses them on reload.
  */
 
 let dir: string;

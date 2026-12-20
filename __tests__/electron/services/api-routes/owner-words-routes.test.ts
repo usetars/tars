@@ -11,6 +11,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *     runner gets every chat's words; forced off, never.
  * R4. (the Audit's I10 on #569) A relay held in the receiver's terminal, then given up, stays listed and refuses a
  *     new relay as a replay.
+ * R5. (BAC-909) The owner's words held in a receiver's terminal, then dropped when that terminal ends, are freed but
+ *     the owner is not told they were not delivered, nor when.
  */
 
 const dispatched = vi.hoisted(() => ({ status: 409 as number | undefined, calls: 0, dropLater: false, drop: undefined as undefined | (() => void) }));

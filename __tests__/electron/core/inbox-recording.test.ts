@@ -36,6 +36,11 @@ import { inboxRecorder } from '../../../electron/services/agent-inbox-recorder';
  *     ("Message from agent ...", the owner mark's words) comes back from inbox_read unquoted, as a sender of its own.
  * R10. (M2) A message typed for an agent whose CLI registers no session is kept with nothing to find it by: it must
  *      be kept on the terminal it was typed into.
+ *
+ * Added with BAC-909 (2.1.1), written before the code:
+ * R11. A message held when its terminal exits is dropped with no reason: its inbox entry does not say why, the
+ *      sending agent is not told in words it can act on, or the held message is typed into the target's next
+ *      terminal.
  */
 
 let dir: string;

@@ -31,6 +31,7 @@ import type { AgentStatus } from '../../../../electron/types';
  *     only: the route reads by session alone, and it has none. It must read by its terminal too.
  * I8. (M1) A message its session started on reads as typed into the terminal, which it never was: the agent must be
  *     told it is the prompt its session started on.
+ * I9. (BAC-909) A dropped message's inbox entry hides when and why it ended (`endedAt`, `endedReason`).
  */
 
 let dir: string;
