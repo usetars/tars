@@ -21,7 +21,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. The user's own codex agent, on their own provider and their ChatGPT login, loses its connectors. It also shows the
  *    stand-in is heard: without it, 1 would pass on a codex that found no connector at all.
  * 4. The cut is written in the user's config.toml.
- * The artefact: values.json (each agent's first request: its tools by server, their bytes), the stand-in's log, app.log.
+ * The artefact: values.json (each agent's first request: its tools by server, their bytes), the stand-in's log, app-1.log and app-2.log.
  */
 
 const LEAD = 'dddd4444-0000-4000-8000-000000001047';
@@ -148,19 +148,31 @@ test("a codex agent on an endpoint starts without the user's ChatGPT connectors,
   const values: Row = { version: execFileSync(bin, ['--version'], { encoding: 'utf8', timeout: 20_000 }).trim(), command: 'TARS_HARNESS_CODEX=<a real codex> npx playwright test e2e/codex-endpoint-no-connectors.spec.ts' };
   const keep = (more: Row) => { Object.assign(values, more); recordValues(values); };
   let app: ElectronApplication | undefined;
-  try {
+  let page!: Page;
+  let token = '';
+  const startTars = async (run: number) => {
     app = await launchSandboxed(electron, home, {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1', CODEX_HOME: codexHome, HTTPS_PROXY: 'http://127.0.0.1:9', ALL_PROXY: 'http://127.0.0.1:9', NO_PROXY: '127.0.0.1,localhost' },
     });
-    const appLog = test.info().outputPath('app.log');
+    const appLog = test.info().outputPath(`app-${run}.log`);
     app.process().stdout?.on('data', d => fs.appendFileSync(appLog, d));
     app.process().stderr?.on('data', d => fs.appendFileSync(appLog, d));
-    const page: Page = await app.firstWindow();
+    page = await app.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
+    token = await app.evaluate((_e, { dist, lead }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintRunToken(lead).token as string, { dist, lead: LEAD });
+    // Tars's own servers, written in codex's config by Tars's own registration, run on the six bundles of this checkout.
+    await app.evaluate(async (_e, { dist, repo }) => {
+      const before = process.resourcesPath;
+      Object.defineProperty(process, 'resourcesPath', { value: repo, configurable: true });
+      try { await process.mainModule!.require(`${dist}/services/mcp-orchestrator.js`).setupMcpOrchestrator({}); } finally { Object.defineProperty(process, 'resourcesPath', { value: before, configurable: true }); }
+    }, { dist, repo: path.resolve('.') });
+    expect(fs.readFileSync(configFile, 'utf8'), "Tars's servers registered with codex").toContain('mcp_servers.claude-mgr-orchestrator');
+  };
+  try {
+    await startTars(1);
     const inWindow = <T>(name: string, arg: Row) => page.evaluate(({ name, arg }) =>
       (window as unknown as { electronAPI: { agent: Record<string, (a: unknown) => Promise<unknown>> } }).electronAPI.agent[name](arg), { name, arg }) as Promise<T>;
-    const token = await app.evaluate((_e, { dist, lead }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintRunToken(lead).token as string, { dist, lead: LEAD });
     const runTask = async (id: string, task: string) => {
       const res = await fetch(`http://127.0.0.1:${port}/api/agents/${id}/run-task`, {
         method: 'POST', headers: { Authorization: `Bearer ${token}`, 'X-Tars-Caller-Id': LEAD, 'X-Tars-Client': 'mcp', 'X-Tars-Caller-Project': project, 'Content-Type': 'application/json' }, body: JSON.stringify({ task, answer: 'started' }),
@@ -177,7 +189,6 @@ test("a codex agent on an endpoint starts without the user's ChatGPT connectors,
       keep({ [what]: seen });
       return seen;
     };
-    const stopped = (id: string) => expect.poll(() => app!.evaluate((_e, { dist, id }) => !process.mainModule!.require(`${dist}/core/agent-manager.js`).agents.get(id)?.ptyId, { dist, id }), { timeout: 30_000 }).toBe(true);
 
     // 3 first: the stand-in is heard, and the user's own agent keeps its connectors.
     await runTask(USERS, 'WORDS-USERS say done');
@@ -191,10 +202,11 @@ test("a codex agent on an endpoint starts without the user's ChatGPT connectors,
     await runTask(TASK, 'WORDS-TASK say done');
     started.push(['a task handed to it', await firstRequest('a task handed to it', remote, 'WORDS-TASK')]);
 
-    // Its session, once its first turn is over, is resumed by the next task.
+    // Its session, once its first turn is over: Tars starts again, and the next task resumes it.
     await expect.poll(() => app!.evaluate((_e, { dist, id }) => !!process.mainModule!.require(`${dist}/core/agent-manager.js`).agents.get(id)?.resumableSessionId, { dist, id: TASK }), { timeout: 60_000 }).toBe(true);
-    await page.evaluate(id => (window as unknown as { electronAPI: { agent: { stop: (id: string) => Promise<unknown> } } }).electronAPI.agent.stop(id), TASK);
-    await stopped(TASK);
+    await app!.close();
+    app = undefined;
+    await startTars(2);
     await runTask(TASK, 'WORDS-RESUMED say done');
     started.push(['resumed', await firstRequest('resumed', remote, 'WORDS-RESUMED')]);
     const resumed = remote.asked.find(b => JSON.stringify(b.input).includes('WORDS-RESUMED'))!;
