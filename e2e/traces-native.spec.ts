@@ -5,7 +5,7 @@ import * as path from 'path';
 import * as zlib from 'zlib';
 import { randomBytes } from 'crypto';
 import { execFileSync, spawn, type ChildProcessWithoutNullStreams } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -212,10 +212,7 @@ test('an open harness runs on an inference endpoint through Tars, held while the
     expect.soft(Number(requests[1]?.ttftMs), 'the ttft of a request whose stream opened with an empty chunk').toBeGreaterThanOrEqual(250);
     const messages = await api<{ input: Array<{ role: string; parts: Array<{ kind: string; text?: string }> }>; output: unknown[] }>('traces', 'requestMessages', requests[1]?.requestId);
     expect.soft(JSON.stringify(messages.input), 'the tool result in the trace').toContain(standin.marker);
-    const exported = await app.evaluate((_e, { dist }) => {
-      const req = process.mainModule!.require;
-      return [...req(`${dist}/services/trace-export.js`).traceExportLines(req(`${dist}/services/traces-runtime.js`).traceStore(), {})] as string[];
-    }, { dist });
+    const exported = await exportedLines(app, dist);
     fs.writeFileSync(test.info().outputPath('traces-export.jsonl'), `${exported.join('\n')}\n`);
     expect.soft(exported.join('\n'), 'the export holds the key').not.toContain(key);
 

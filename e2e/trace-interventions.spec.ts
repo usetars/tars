@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues } from './fixture.mjs';
+import { launchSandboxed, recordValues, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -75,7 +75,7 @@ test('an Esc into a streaming answer and a correction after a done turn are on t
     const page: Page = await app.firstWindow();
     const evaluate = <T>(fn: string, arg: Row = {}) => app!.evaluate(({}, { fn, arg, dist }) => {
       const req = process.mainModule!.require;
-      return new Function('req', 'dist', 'arg', fn)(req, dist, arg);
+      return new Function('req', 'dist', 'arg', `return (async () => { ${fn} })();`)(req, dist, arg);
     }, { fn, arg, dist }) as Promise<T>;
     const api = <T>(group: string, name: string, ...args: unknown[]) =>
       page.evaluate(({ group, name, args }) => ((window as unknown as Api).electronAPI[group][name])(...args), { group, name, args }) as Promise<T>;
@@ -114,14 +114,14 @@ test('an Esc into a streaming answer and a correction after a done turn are on t
     await api('agent', 'sendInput', { id: Q, input: '\x1b' });
     await expect.poll(() => lines(fakeLog).some(e => e.interrupted), { timeout: 15_000 }).toBe(true);
 
-    const traceIdOf = `const s = req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q }).sessions; return s.length ? s[0].traceId : null;`;
+    const traceIdOf = `const s = (await req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q })).sessions; return s.length ? s[0].traceId : null;`;
     const traceId = (await evaluate<string>(traceIdOf, { q: Q }))!;
     const sessionOf = `return req(dist + '/services/traces-runtime.js').traceStore().session(arg.id);`;
     // The cut request is recorded once the harness has hung up.
     await expect.poll(async () => ((await evaluate<{ turns: Array<{ requests: Row[] }> }>(sessionOf, { id: traceId }))?.turns ?? []).length, { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
     await new Promise(r => setTimeout(r, 1000));
     const session = await evaluate<{ turns: Array<Row & { requests: Row[]; interventions?: Row }> }>(sessionOf, { id: traceId });
-    const exported = await evaluate<string[]>(`return [...req(dist + '/services/trace-export.js').traceExportLines(req(dist + '/services/traces-runtime.js').traceStore(), {})];`);
+    const exported = await exportedLines(app!, dist);
     fs.writeFileSync(test.info().outputPath('trace-export.jsonl'), `${exported.join('\n')}\n`);
     const preview = await evaluate<{ document: { batches: Array<{ body: { turns: Row[]; requests: Row[] } }> } } | null>(`return req(dist + '/services/traces-runtime.js').previewUpload(arg.id);`, { id: traceId });
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), JSON.stringify(preview, null, 2));

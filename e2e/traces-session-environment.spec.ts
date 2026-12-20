@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -192,14 +192,14 @@ test('each traced session keeps its harness version, its environment, its power 
     expect.soft(install, 'codex sent an installation id').toMatch(/^[0-9a-f-]{36}$/);
     expect.soft(reached.every(r => r.body?.client_metadata?.['x-codex-installation-id'] === install), 'the body reached the endpoint as sent').toBe(true);
     expect.soft(reached.every(r => String(r.headers?.['x-codex-turn-metadata'] ?? '').includes(install)), "codex's turn metadata header reached the endpoint as sent").toBe(true);
-    const held = await app.evaluate((_e, { dist, traceId }) => {
+    const exportLines = await exportedLines(app, dist);
+    const held = await app.evaluate(async (_e, { dist, traceId, exported }) => {
       const req = process.mainModule!.require;
       const runtime = req(`${dist}/services/traces-runtime.js`);
       const zlib = req('zlib');
-      const exported = [...req(`${dist}/services/trace-export.js`).traceExportLines(runtime.traceStore(), {})] as string[];
-      const preview = JSON.stringify(runtime.traceUploader().preview(traceId));
-      // Every table of the store, read through its own connection (its handle is private to TypeScript only).
-      const db = (runtime.traceStore() as unknown as { db: { prepare(sql: string): { all(): unknown[] } } }).db;
+      const preview = JSON.stringify(await runtime.traceUploader().preview(traceId));
+      // Every table of the store, read from its file: the app's own connection lives on the store's thread.
+      const db = new (req('better-sqlite3'))(runtime.TRACES_DB_FILE, { readonly: true }) as { prepare(sql: string): { all(): unknown[] }; close(): void };
       const rows: string[] = [];
       for (const { name } of db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>) {
         for (const row of db.prepare(`SELECT * FROM "${name}"`).all() as Array<Record<string, unknown>>) {
@@ -209,8 +209,9 @@ test('each traced session keeps its harness version, its environment, its power 
           }
         }
       }
+      db.close();
       return { exported, preview, stored: rows.join('\n'), file: runtime.TRACES_DB_FILE as string };
-    }, { dist, traceId: c2!.session.traceId });
+    }, { dist, traceId: c2!.session.traceId, exported: exportLines });
     fs.writeFileSync(test.info().outputPath('traces-export.jsonl'), `${held.exported.join('\n')}\n`);
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), held.preview);
     const onDisk = fs.readdirSync(path.dirname(held.file)).filter(f => f.startsWith(path.basename(held.file)))
