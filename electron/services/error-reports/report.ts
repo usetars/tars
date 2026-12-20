@@ -4,8 +4,8 @@ import { homeUserName, windowsHomeSpellings } from '../../platform/home-spelling
 import { cleanSample, HEALTH_KEEP_MS, type HealthSample } from '../health/samples';
 
 /**
- * What an error report carries, and nothing else (Sentry, step 1; the
- * design's part B1).
+ * What an error report carries, and nothing else (Tars Cloud GlitchTip,
+ * BAC-1034; the design's part B1).
  *
  * The report is built from the SDK's event, field by field, instead of being
  * scrubbed from it: what the SDK or a renderer adds (breadcrumbs, the request,
@@ -22,12 +22,18 @@ import { cleanSample, HEALTH_KEEP_MS, type HealthSample } from '../health/sample
  *     mechanism          { type, handled }
  *     stacktrace.frames  the 50 nearest the throw: filename (home as ~), function, lineno, colno, in_app
  *   tags.process         main or renderer
- *   tags.kind            abrupt-end or diagnostic, for the two reports of Tars's health, or agent-tool (2.0.4)
+ *   tags.kind            abrupt-end or diagnostic, for the two reports of Tars's health, agent-tool (2.0.4), or
+ *                        native-crash (BAC-1034)
  *   contexts.os          { name, version }
- *   contexts.tars        for those three only: a health report's numbers rebuilt field by field (healthEvent,
- *                        below), or an agent tool error's code, tool and CLI, each from a closed list (agentToolEvent)
+ *   contexts.tars        for those kinds only: a health report's numbers rebuilt field by field (healthEvent,
+ *                        below), an agent tool error's code, tool and CLI, each from a closed list (agentToolEvent),
+ *                        or a native crash's process, reason and optional exit code, each from a closed list
  *   contexts.runtime     { name: Electron, version }
  *   user.id              a random id for the installation, made on this machine
+ *
+ * A native crash is rebuilt from those closed facts alone: no minidump, no
+ * attachment, no stack, no crashpad annotation, no crashed URL and none of
+ * the exception or message the native SDK may have attached.
  */
 
 export interface ReportFacts {
@@ -62,6 +68,16 @@ interface ReportException {
   stacktrace?: { frames: ReportFrame[] };
 }
 
+export type NativeCrashProcess = 'main' | 'renderer' | 'gpu' | 'unknown';
+export type NativeCrashReason = 'abnormal-exit' | 'killed' | 'crashed' | 'oom' | 'launch-failed' | 'integrity-failure' | 'unknown';
+
+/** The closed facts of a native crash in the main, renderer or GPU process. */
+export interface NativeCrash {
+  process: NativeCrashProcess;
+  reason: NativeCrashReason;
+  exitCode?: number;
+}
+
 export interface ErrorReport {
   event_id?: string;
   timestamp?: number;
@@ -69,8 +85,8 @@ export interface ErrorReport {
   level?: string;
   release: string;
   exception: { values: ReportException[] };
-  tags: { process: 'main' | 'renderer'; kind?: HealthKind | 'agent-tool' };
-  contexts: { os: { name: string; version: string }; runtime: { name: 'Electron'; version: string }; tars?: AbruptEnd | Diagnostic | AgentToolError };
+  tags: { process: 'main' | 'renderer'; kind?: HealthKind | 'agent-tool' | 'native-crash' };
+  contexts: { os: { name: string; version: string }; runtime: { name: 'Electron'; version: string }; tars?: AbruptEnd | Diagnostic | AgentToolError | NativeCrash };
   user: { id: string };
 }
 
@@ -190,13 +206,87 @@ function toException(raw: unknown, machine: Machine): ReportException | undefine
   return out.type !== undefined || out.value !== undefined ? out : undefined;
 }
 
+const NATIVE_CRASH_TYPE = 'TarsNativeCrash';
+const NATIVE_CRASH_MECHANISM = 'tars-native-crash';
+const NATIVE_REASONS: ReadonlySet<string> = new Set(['abnormal-exit', 'killed', 'crashed', 'oom', 'launch-failed', 'integrity-failure']);
+
+function nativeProcess(raw: unknown): NativeCrashProcess {
+  const value = text(raw)?.toLowerCase();
+  if (value === 'renderer' || value === 'renderer-process') return 'renderer';
+  if (value === 'browser' || value === 'main' || value === 'main-process') return 'main';
+  if (value === 'gpu' || value === 'gpu-process') return 'gpu';
+  return 'unknown';
+}
+
+function nativeReason(raw: unknown): NativeCrashReason | 'clean-exit' {
+  const value = text(raw)?.toLowerCase();
+  if (value === 'clean-exit') return 'clean-exit';
+  return value && NATIVE_REASONS.has(value) ? value as NativeCrashReason : 'unknown';
+}
+
+function nativeExitCode(tars: Loose | undefined, details: Loose | undefined): number | undefined {
+  const raw = tars?.exitCode !== undefined ? tars.exitCode : details?.exitCode;
+  return typeof raw === 'number' && Number.isInteger(raw) ? raw : undefined;
+}
+
+/**
+ * A native crash (main, renderer, GPU or an unknown process, including a
+ * startup minidump with no exception) as closed facts. The event's exception,
+ * stack, crashpad annotations, crashed URL and attachments are never read.
+ */
+function nativeCrashReport(event: Loose, tags: Loose | undefined, facts: ReportFacts): ErrorReport | null {
+  const contexts = record(event.contexts);
+  const tars = record(contexts?.tars);
+  const details = record(record(contexts?.electron)?.details);
+  const rawProcess = tars?.process !== undefined ? tars.process
+    : event.process !== undefined ? event.process
+      : tags?.['event.process'] !== undefined ? tags['event.process']
+        : tags?.process;
+  const process = nativeProcess(rawProcess);
+  const rawReason = tars?.reason !== undefined ? tars.reason
+    : tags?.['exit.reason'] !== undefined ? tags['exit.reason']
+      : details?.reason;
+  const reason = nativeReason(rawReason);
+  if (reason === 'clean-exit') return null;
+  const exitCode = nativeExitCode(tars, details);
+  const suffix = exitCode !== undefined ? ` (exit ${exitCode})` : '';
+  const report: ErrorReport = {
+    release: facts.release,
+    platform: 'native',
+    level: 'fatal',
+    exception: {
+      values: [{
+        type: NATIVE_CRASH_TYPE,
+        value: `Tars native crash in ${process}: ${reason}${suffix}`,
+        mechanism: { type: NATIVE_CRASH_MECHANISM, handled: false },
+      }],
+    },
+    tags: { process: process === 'renderer' ? 'renderer' : 'main', kind: 'native-crash' },
+    contexts: {
+      os: { name: facts.os.name, version: facts.os.version },
+      runtime: { name: 'Electron', version: facts.electron },
+      tars: { process, reason, ...(exitCode !== undefined ? { exitCode } : {}) },
+    },
+    user: { id: facts.installId },
+  };
+  const id = text(event.event_id);
+  if (id && /^[0-9a-f]{32}$/.test(id)) report.event_id = id;
+  if (count(event.timestamp) !== undefined) report.timestamp = count(event.timestamp);
+  return report;
+}
+
 /**
  * The report for an SDK event, or null for anything that is not an error:
- * a message, a transaction, an event with no exception.
+ * a message, a transaction, an event with no exception (except a native
+ * crash, rebuilt from its closed facts).
  */
 export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
   const event = record(raw);
   if (!event || (event.type !== undefined && event.type !== 'event')) return null;
+  const tags = record(event.tags);
+  if (tags?.['event.environment'] === 'native' || text(event.platform) === 'native' || tags?.kind === 'native-crash') {
+    return nativeCrashReport(event, tags, facts);
+  }
   const values = record(event.exception)?.values;
   if (!Array.isArray(values)) return null;
   // Sentry lists the causes first and the error thrown last: the last five are kept.
@@ -208,7 +298,6 @@ export function toReport(raw: unknown, facts: ReportFacts): ErrorReport | null {
     for (const e of exceptions) e.value = handledValue(e.type, e.value);
   }
 
-  const tags = record(event.tags);
   const process = tags?.process === 'renderer' || tags?.['event.process'] === 'renderer' ? 'renderer' : 'main';
   const report: ErrorReport = {
     release: facts.release,
@@ -280,8 +369,8 @@ export function handledValue(type: string | undefined, value: string | undefined
  * What a report is, as the budget counts it and the window is told (2.0.4): one of Tars's three own kinds, or an error
  * Tars handled (its mechanism says handled), or one it did not.
  */
-export type ReportKindName = 'error' | 'handled' | HealthKind | 'agent-tool';
-export const REPORT_KINDS: ReadonlySet<string> = new Set(['error', 'handled', 'abrupt-end', 'diagnostic', 'agent-tool']);
+export type ReportKindName = 'error' | 'handled' | HealthKind | 'agent-tool' | 'native-crash';
+export const REPORT_KINDS: ReadonlySet<string> = new Set(['error', 'handled', 'abrupt-end', 'diagnostic', 'agent-tool', 'native-crash']);
 
 export function reportKind(report: ErrorReport): ReportKindName {
   if (report.tags.kind) return report.tags.kind;

@@ -10,8 +10,9 @@ import { setReportSinks, watchLoggedErrors, withoutWords } from './handled';
 import { errorReportsAvailable } from '../../platform/error-reports';
 
 /**
- * Error reports to Sentry, off unless the user turns them on in Settings
- * (`errorReportsEnabled`, default false). Step 1 of PLAN-RELAIS-SENTRY.md.
+ * Error reports to Tars Cloud's GlitchTip, on by default since BAC-1034 and
+ * cut by one switch in Settings (`errorReportsEnabled`). Every platform is
+ * included, Windows too.
  *
  * Off, the SDK is not even loaded: no handler, no IPC listener, nothing on
  * the network. Turned on, at start or while Tars runs, it is loaded and
@@ -20,24 +21,29 @@ import { errorReportsAvailable } from '../../platform/error-reports';
  * envelope is about to leave. Only what report.ts lists can leave, at most
  * once a day for the same error and 20 a day (budget.ts).
  *
- * Started with none of the SDK's defaults: no native crash dumps (they hold
- * process memory), no screenshots, no breadcrumbs of network requests or
- * console lines, no sessions, no preload injected into windows, no
- * OpenTelemetry, and no offline queue on disk that would send later. The
- * renderer's errors come through Tars's own preload (IPCMode.Classic): the
- * window is sandboxed and cannot load the SDK's preload.
+ * Started with none of the SDK's defaults: the minidump integration is kept
+ * so native crashes are seen, but only closed crash facts leave (report.ts):
+ * no minidump, attachment, stack, crashpad annotation or crashed URL. No
+ * screenshots, no breadcrumbs of network requests or console lines, no
+ * sessions, no preload injected into windows, no OpenTelemetry, and no
+ * offline queue on disk that would send later. The renderer's errors come
+ * through Tars's own preload (IPCMode.Classic): the window is sandboxed and
+ * cannot load the SDK's preload.
  *
  * Since 2.0.4 (F1 to F4 of the maintainer's go of 2026-10-18): the errors Tars
  * handles leave through the same gates (handled.ts: what main logs at error
  * level, an API route's 500, a CLI that exits at its launch), and the agents'
  * tool errors as a kind of their own (report.ts); a line says the reports are
- * on, and one per report what Sentry answered, the last answer kept for the
+ * on, and one per report what the endpoint answered, the last answer kept for the
  * window; and the SDK is handed main's onFatalError, so it never shows
  * Electron's error box (core/uncaught-guard.ts).
  */
 
-/** Tars's Sentry project (the maintainer's organisation, EU). A DSN is public by design: it only lets a client send. */
-export const ERROR_REPORTS_DSN = 'https://d3d853ef128291b07daad0c136b0c82d@o4511321063620608.ingest.de.sentry.io/4512140890996816';
+/** Tars Cloud's GlitchTip project for Tars Desktop. Filled in when Tars Cloud provides its DSN. */
+export const ERROR_REPORTS_DSN = '';
+
+/** The Sentry project error triage still reads. A DSN is public by design: it only lets a client send. */
+export const SENTRY_TRIAGE_DSN = 'https://d3d853ef128291b07daad0c136b0c82d@o4511321063620608.ingest.de.sentry.io/4512140890996816';
 
 const OS_NAMES: Partial<Record<NodeJS.Platform, string>> = { darwin: 'macOS', linux: 'Linux', win32: 'Windows' };
 
@@ -58,7 +64,7 @@ function facts(budget: ReportBudget, agentTools?: ReportFacts['agentTools']): Re
 
 /**
  * Where reports go. A development run may point them at a stand-in
- * (DOROTHY_ERROR_REPORTS_DSN), for the proof against a fake Sentry; a packaged
+ * (DOROTHY_ERROR_REPORTS_DSN), for the proof against a fake GlitchTip; a packaged
  * Tars never reads it.
  */
 function dsn(): string {
@@ -118,22 +124,21 @@ function guardRendererBridge(): void {
 export type HealthSendResult = { sent: true } | { sent: false; reason: string };
 
 export const HEALTH_REFUSALS = {
-  windows: 'Error reports are not available on Windows yet.',
   off: 'Turn on Send error reports in Settings to send a diagnostic.',
   budget: 'A diagnostic was already sent in the last 24 hours.',
-  unreachable: 'Sentry could not be reached. Nothing was sent.',
+  unreachable: 'GlitchTip could not be reached. Nothing was sent.',
 } as const;
 
-/** How long a health report waits for Sentry's answer before it says it could not be reached. */
+/** How long a health report waits for the endpoint's answer before it says it could not be reached. */
 const HEALTH_SEND_MS = 10_000;
 
 /** The last report's answer, for the window's Settings line (errorReports:last). */
 export interface LastReportView {
-  /** When Sentry answered, ISO. */
+  /** When the endpoint answered, ISO. */
   at: string;
-  /** error, handled, agent-tool, abrupt-end or diagnostic. */
+  /** error, handled, agent-tool, native-crash, abrupt-end or diagnostic. */
   kind: string;
-  /** Sentry's HTTP status; 0 when none came. */
+  /** The endpoint's HTTP status; 0 when none came. */
   status: number;
 }
 
@@ -151,17 +156,16 @@ export interface ErrorReports {
   sync(): Promise<void>;
   /** The last report's answer, kept in error-reports.json; null when none was. Never makes the file. */
   lastReport(): LastReportView | null;
-  /** Why nothing may be sent now (Windows, the switch off), or null. */
+  /** Why nothing may be sent now (the switch off, no DSN), or null. */
   refusal(): string | null;
   /**
    * A report of Tars's health (2.0.3): the abrupt end at the next launch, or
    * the diagnostic the user sends. Through the same switch and budget as an
-   * error, counted before it leaves and given back when Sentry was not reached.
+   * error, counted before it leaves and given back when the endpoint was not reached.
    */
   sendHealth(kind: HealthKind, payload: Record<string, unknown>): Promise<HealthSendResult>;
 }
 
-/** Never on a platform whose build may not send (errorReportsAvailable: not on win32). */
 export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Platform = process.platform, wiring: ErrorReportWiring = {}): ErrorReports {
   const file = path.join(DATA_DIR, 'error-reports.json');
   let starting: Promise<void> | undefined;
@@ -172,7 +176,7 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
   const answers = new Map<string, number>();
   const sync = (): Promise<void> => {
     if (starting) return starting;
-    if (!errorReportsAvailable(platform) || !isEnabled()) return Promise.resolve();
+    if (!errorReportsAvailable(platform) || !isEnabled() || !dsn()) return Promise.resolve();
     starting = (async () => {
       try {
         const sentry = await import('@sentry/electron/main');
@@ -198,6 +202,7 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
           ...(wiring.onFatalError ? { onFatalError: wiring.onFatalError } : {}),
           defaultIntegrations: false,
           integrations: [
+            sentry.sentryMinidumpIntegration(),
             sentry.onUncaughtExceptionIntegration(),
             sentry.onUnhandledRejectionIntegration(),
             sentry.linkedErrorsIntegration(),
@@ -231,8 +236,8 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
     return starting;
   };
   const refusal = (): string | null => {
-    if (!errorReportsAvailable(platform)) return HEALTH_REFUSALS.windows;
     if (!isEnabled()) return HEALTH_REFUSALS.off;
+    if (!dsn()) return HEALTH_REFUSALS.unreachable;
     return null;
   };
   const sendHealth = async (kind: HealthKind, payload: Record<string, unknown>): Promise<HealthSendResult> => {

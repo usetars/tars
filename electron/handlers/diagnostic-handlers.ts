@@ -13,9 +13,21 @@ export type DiagnosticAnswer =
   | { sent: true; samples: number; from: string; to: string }
   | { sent: false; reason: string };
 
+/** The error reports switch, as the window reads it (errorReports:get). */
+export interface ErrorReportsState {
+  on: boolean;
+}
+
+/** The answer to turning the error reports switch on or off (errorReports:set). */
+export interface ErrorReportsSetResult {
+  success: boolean;
+  on: boolean;
+  error?: string;
+}
+
 export const NO_SAMPLE = 'Nothing has been recorded yet: Tars records its health every 5 minutes.';
 
-interface DiagnosticDeps {
+interface SendDiagnosticDeps {
   reports: Pick<ErrorReports, 'refusal' | 'sendHealth' | 'lastReport'>;
   samplesFile: string;
   /** What a sample may name when it leaves: the channels registered, the app's pages. */
@@ -23,7 +35,12 @@ interface DiagnosticDeps {
   now?: () => number;
 }
 
-export async function sendDiagnostic(deps: DiagnosticDeps): Promise<DiagnosticAnswer> {
+interface DiagnosticDeps extends SendDiagnosticDeps {
+  getErrorReportsEnabled: () => boolean;
+  setErrorReportsEnabled: (on: unknown) => ErrorReportsSetResult;
+}
+
+export async function sendDiagnostic(deps: SendDiagnosticDeps): Promise<DiagnosticAnswer> {
   const refused = deps.reports.refusal();
   if (refused) return { sent: false, reason: refused };
   const samples = readSamples(deps.samplesFile, (deps.now ?? Date.now)(), deps.known);
@@ -40,7 +57,9 @@ export async function sendDiagnostic(deps: DiagnosticDeps): Promise<DiagnosticAn
 
 export function registerDiagnosticHandlers(deps: Omit<DiagnosticDeps, 'now'>): void {
   ipcMain.handle('diagnostic:send', () => sendDiagnostic(deps));
-  // The last report's answer (2.0.4, F2): when, which kind, Sentry's HTTP status; null when none was kept. For
+  // The last report's answer (2.0.4, F2): when, which kind, the endpoint's HTTP status; null when none was kept. For
   // Settings' line beside the switch, which is the Frontend's.
   ipcMain.handle('errorReports:last', () => deps.reports.lastReport());
+  ipcMain.handle('errorReports:get', (): ErrorReportsState => ({ on: deps.getErrorReportsEnabled() }));
+  ipcMain.handle('errorReports:set', (_event, on: unknown): ErrorReportsSetResult => deps.setErrorReportsEnabled(on));
 }

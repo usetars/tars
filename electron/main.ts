@@ -41,7 +41,7 @@ import { readSamples, onlyKnown, type Vocabulary } from './services/health/sampl
 import { APP_PAGES } from './services/health/pages';
 import { abruptEndPayload } from './services/health/abrupt-end';
 import { crashTypeSince } from './platform/crash-type';
-import { registerDiagnosticHandlers } from './handlers/diagnostic-handlers';
+import { registerDiagnosticHandlers, type ErrorReportsSetResult } from './handlers/diagnostic-handlers';
 
 // Core modules
 import {
@@ -252,7 +252,7 @@ function startKeepAwake(): void {
 let stopTmpRetention: () => void = () => undefined;
 let previousRun: PreviousRun | null = null;
 let recovery: { flush: () => void } | null = null;
-// Off unless the user turned them on; followed live (services/error-reports).
+// On by default since BAC-1034; the window's switch cuts them and is followed live (services/error-reports).
 // Every IPC handler registered from here on is timed for the health samples
 // (services/health/monitor.ts): before any of them is registered.
 timeIpcHandlers(ipcMain as unknown as Parameters<typeof timeIpcHandlers>[0]);
@@ -297,7 +297,7 @@ function loadAppSettings(): AppSettings {
     discordChannelId: '',
     discordAllowedUserIds: [],
     discordRequireMention: true,
-    errorReportsEnabled: false,
+    errorReportsEnabled: true,
     sentryAuthToken: '',
     sentryTriageProject: '',
     jiraEnabled: false,
@@ -380,6 +380,21 @@ function writeAppSettingsFile(settings: AppSettings): void {
   // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json,
   // and the Sentry token's own file), the rest to app-settings.json.
   saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
+}
+
+function setErrorReportsEnabled(on: unknown): ErrorReportsSetResult {
+  if (typeof on !== 'boolean') {
+    return { success: false, on: appSettings.errorReportsEnabled === true, error: 'on or off: true or false' };
+  }
+  const next = { ...appSettings, errorReportsEnabled: on };
+  try {
+    writeAppSettingsFile(next);
+    appSettings = next;
+    void errorReports.sync();
+    return { success: true, on };
+  } catch (err) {
+    return { success: false, on: appSettings.errorReportsEnabled === true, error: err instanceof Error ? err.message : String(err) };
+  }
 }
 
 function saveAppSettingsToFile(settings: AppSettings) {
@@ -698,7 +713,13 @@ app.whenReady().then(async () => {
       for (const project of new Set([...agents.values()].map((a) => a.projectPath))) void tellOrchestratorAsTars(project, note);
     },
   });
-  registerDiagnosticHandlers({ reports: errorReports, samplesFile: HEALTH_FILE, known: healthWords });
+  registerDiagnosticHandlers({
+    reports: errorReports,
+    samplesFile: HEALTH_FILE,
+    known: healthWords,
+    getErrorReportsEnabled: () => appSettings.errorReportsEnabled === true,
+    setErrorReportsEnabled,
+  });
   // The local API's state, the process holding its port, and Retry (handlers/api-state-handlers.ts).
   registerApiStateHandlers({
     ipc: ipcMain,
