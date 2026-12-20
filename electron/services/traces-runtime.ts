@@ -1373,6 +1373,7 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     // The commit and branch it starts from, in the folder it works in: git through safe-git (execFile, an argv array).
     if (live.traced) {
       void gitOutcome(agent.worktreePath || agent.projectPath).then(({ branch, head }) => {
+        if (!store) return;
         ask('start commit not recorded', () => traceStore().setStart(traceId, { commit: head, branch }), (set) => { if (set) changed(); });
       });
     }
@@ -1410,13 +1411,14 @@ function describeSession(traceId: string, agent: AgentStatus, startedAt: number)
   };
   machine ??= machineFacts(nodeEnvironmentIo(d.systemVersion));
   void machine.then(async (m) => {
+    if (!store) return;
     await traceStore().setEnvironment(traceId, sessionEnvironment(m, own));
     changed();
   }).catch(err => console.error(`[traces] the environment of ${traceId} was not kept: ${(err as Error).message}`));
   const binary = read(() => d.launchedBinary?.(agent));
   if (!binary) return;
   void harnessVersionReader().of(binary).then(async (version) => {
-    if (!version) return;
+    if (!version || !store) return;
     await traceStore().setHarnessVersion(traceId, version);
     changed();
   }).catch(err => console.error(`[traces] the harness version of ${traceId} was not kept: ${(err as Error).message}`));
