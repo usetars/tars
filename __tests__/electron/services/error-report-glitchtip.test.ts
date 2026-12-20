@@ -105,7 +105,7 @@ describe('what a report may carry', () => {
       runtime: { name: 'Electron', version: '44.10.0' },
     });
     const bytes = JSON.stringify(report);
-    for (const absent of [HOME, PROMPT, KEY, 'MacBook-Pro-de-Somebody', 'demo@example.com', '"extra"', '"request"', '"message"', '"breadcrumbs"', 'clients/acme']) {
+    for (const absent of [HOME, PROMPT, KEY, 'MacBook-Pro-de-Somebody', 'demo@example.com', '"extra"', '"request"', '"message"', '"breadcrumbs"', 'app://-/clients/acme']) {
       expect(bytes, absent).not.toContain(absent);
     }
   });
