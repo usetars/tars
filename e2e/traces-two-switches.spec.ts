@@ -93,7 +93,7 @@ test('recording follows one switch of the owner\'s, sharing another, and nothing
       page.evaluate(({ group, name, args }) => ((window as unknown as Api).electronAPI[group][name] as (...a: unknown[]) => Promise<unknown>)(...args), { group, name, args }) as Promise<T>;
     const sessions = async () => (await api<{ sessions: Array<{ agentId: string; requestCount: number }> }>('traces', 'list', {})).sessions;
     const pass = () => app!.evaluate((_e, r) => process.mainModule!.require(r).traceUploader().runOnce(), runtime) as Promise<Record<string, unknown>>;
-    const pending = () => app!.evaluate((_e, r) => process.mainModule!.require(r).traceUploader().state().pendingSessions, runtime) as Promise<number>;
+    const pending = () => app!.evaluate(async (_e, r) => (await process.mainModule!.require(r).traceUploader().state()).pendingSessions, runtime) as Promise<number>;
     /** One task typed to the agent, answered by the stand-in through the proxy. */
     const task = async (id: string) => {
       await api('agent', 'start', { id, prompt: '' });

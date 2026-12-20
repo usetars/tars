@@ -20,7 +20,7 @@ import { updateSharedJsonSync, type SharedJsonOutcome } from '../utils/shared-fi
  *   claude expands it from its own environment (measured on 2.1.312).
  * - Tars's own telegram server is gone since 2.0.5 (Telegram goes through Hermes, services/hermes-relay-switch.ts):
  *   the six above are every server Tars ships.
- * - The CLIs that cannot read such an entry (codex, gemini, qwen, opencode, pi, amp, grok) keep their per-agent
+ * - The CLIs that cannot read such an entry (codex, gemini, qwen, opencode, kilo, pi, amp, grok) keep their per-agent
  *   copies, registered as before.
  */
 

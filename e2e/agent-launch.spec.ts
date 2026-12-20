@@ -213,7 +213,7 @@ test('an agent is created, started from a window, over the API and from a bot, r
     autoStartAgentsOnLaunch: false,
     // The CLI the bots start: they read the settings, not the agent's own path.
     cliPaths: {
-      amp: '', claude: cli, codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '',
+      amp: '', claude: cli, codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '',
       gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [],
     },
   }, null, 2));

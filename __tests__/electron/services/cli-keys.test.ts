@@ -63,7 +63,7 @@ beforeEach(() => {
 describe('a key per CLI, in its agents\' environment', () => {
   it('K1. each CLI\'s agents get its key under the variable it reads', () => {
     let s = settings();
-    for (const [cli, key] of [['codex', 'k-codex'], ['gemini', 'k-gemini'], ['grok', 'k-grok'], ['amp', 'k-amp']] as const) {
+    for (const [cli, key] of [['codex', 'k-codex'], ['gemini', 'k-gemini'], ['grok', 'k-grok'], ['amp', 'k-amp'], ['kilo', 'k-kilo']] as const) {
       const r = withCliKey(s, cli, { key });
       expect(r.ok, JSON.stringify(r)).toBe(true);
       if (r.ok) s = r.settings;
@@ -72,20 +72,21 @@ describe('a key per CLI, in its agents\' environment', () => {
     expect(getProvider('gemini').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ GEMINI_API_KEY: 'k-gemini' });
     expect(getProvider('grok').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ GROK_API_KEY: 'k-grok' });
     expect(getProvider('amp').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ AMP_API_KEY: 'k-amp' });
+    expect(getProvider('kilo').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ KILO_API_KEY: 'k-kilo' });
     expect(getProvider('codex').getPtyEnvVars('a', '/p', [], s).OPENAI_API_KEY).toBeUndefined();
   });
 
   it('K2. no other CLI\'s agent gets it', () => {
     const r = withCliKey(settings(), 'codex', { key: KEY });
     if (!r.ok) throw new Error(r.error);
-    for (const provider of ['gemini', 'grok', 'amp', 'opencode', 'pi', 'claude'] as const) {
+    for (const provider of ['gemini', 'grok', 'amp', 'kilo', 'opencode', 'pi', 'claude'] as const) {
       const env = getProvider(provider).getPtyEnvVars('a', '/p', [], r.settings);
       expect(Object.values(env), provider).not.toContain(KEY);
     }
   });
 
   it('K3. a CLI with no key gets no variable, and codex keeps its own login', () => {
-    for (const provider of ['codex', 'gemini', 'grok', 'amp', 'opencode', 'pi'] as const) {
+    for (const provider of ['codex', 'gemini', 'grok', 'amp', 'kilo', 'opencode', 'pi'] as const) {
       const env = getProvider(provider).getPtyEnvVars('a', '/p', [], settings());
       expect(Object.keys(env).filter((k) => /_(API_KEY|KEY|TOKEN)$/.test(k)), provider).toEqual([]);
     }
