@@ -68,6 +68,10 @@ export function resolveBin(cli: string): string {
 
 export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
 
+/** Un cas que la matrice interdit de jouer a l etape 1b : jamais vert, toujours pas joue avec sa raison. */
+export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
+  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac';
+
 /** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
 export function classify(cas: Cas, cli: CliEntry): Classification {
   if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
