@@ -233,7 +233,13 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
     const appLog = test.info().outputPath('app.log');
     app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
     app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
+    const note = (line: string) => fs.appendFileSync(appLog, `\n[spec] ${line}\n`);
+    app.process().on('exit', (code, signal) => note(`electron exited code=${code} signal=${signal}`));
+    app.on('close', () => note('electron close event'));
     page = await app.firstWindow();
+    page.on('crash', () => note('page crashed'));
+    page.on('close', () => note('page closed'));
+    page.on('pageerror', (err) => note(`pageerror: ${err.message}`));
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
 
@@ -257,6 +263,8 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
       }
     });
     mcp.on('exit', () => { for (const [, r] of replies) r({ error: 'mcp-orchestrator exited' }); replies.clear(); });
+    mcp.on('exit', (code, signal) => note(`mcp exited code=${code} signal=${signal}`));
+    mcp.stderr?.on('data', (d) => note(`mcp stderr: ${String(d).trim().slice(0, 500)}`));
     let next = 1;
     const rpc = (method: string, params: unknown) => new Promise<Reply>((resolve) => { const id = next++; replies.set(id, resolve); mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`); });
     await rpc('initialize', { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'e2e', version: '1' } });
@@ -275,10 +283,12 @@ test('the real opencode returns its answer, end reason, tokens and cost to the l
     let delegated = { text: '', isError: false };
     for (let attempt = 1; attempt <= 5; attempt++) {
       delegated = await tool('delegate_task', { id: WORKER, prompt, timeoutSeconds: 240, clientRequestId: `e2e-opencode-real-1${attempt > 1 ? `-${attempt}` : ''}` });
+      note(`delegate attempt ${attempt}: isError=${delegated.isError} text=${JSON.stringify(delegated.text.slice(0, 300))}`);
       if (!(delegated.isError && /still starting/.test(delegated.text))) break;
       stillStarting.push(delegated.text);
     }
     const taskId = /\btask ((?:t-[0-9a-f]{8})|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\b/.exec(delegated.text)?.[1];
+    note(`delegated done taskId=${taskId ?? 'none'}`);
     const screen = async () => ((await api<AgentView | null>('agent', 'get', WORKER))?.output ?? []).filter((l) => l.trim()).slice(-20);
     const workerAfterTask = await api<AgentView | null>('agent', 'get', WORKER);
     const ledger = async () => ((await api<{ tasks?: Array<Record<string, unknown>> }>('usage', 'tasks', { sinceDays: 1 }))?.tasks ?? []).filter((t) => t.agentId === WORKER);
