@@ -5,10 +5,12 @@
 import type { ModuleLigne } from './contrat';
 import { ligne01 } from './ligne-01';
 import { ligne02 } from './ligne-02';
+import { ligne09 } from './ligne-09';
 
 export const LIGNES: Record<number, ModuleLigne> = {
   1: ligne01,
   2: ligne02,
+  9: ligne09,
 };
 
 export const lignesOutillees = (): number[] => Object.keys(LIGNES).map(Number).sort((a, b) => a - b);
