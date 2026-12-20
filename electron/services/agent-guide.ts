@@ -388,14 +388,16 @@ const TEAM_MIN_CHARS = 1000;
  * what guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead
  * started with nobody's name but its own; BAC-906, line 5: a worker too). The team comes last, since what cuts a text
  * cuts its end. With `max`, the whole holds in it: the team's lines are shortened, then counted, and a role too long is
- * cut and says so; the rules never are.
+ * cut and says so; of the rules, only lessons are left out, as the lessons' own limit does.
  */
 export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; max?: number } = {}): string {
   const max = opts.max ?? Infinity;
-  const rules = `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime })}\n\n`;
-  const whole = teamLines(agent).map(l => l.full).join('\n').length;
+  const rulesWith = (lessonsMax: number) => `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime, lessonsMax })}\n\n`;
   let role = agent.savedPrompt ? `## Your role\n${agent.savedPrompt}\n\n` : '';
-  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - Math.min(TEAM_MIN_CHARS, whole + 200));
+  // The role and the team each keep their share; the lessons take what the rules leave of the rest.
+  const kept = Math.min(role.length, ROLE_MIN_CHARS) + TEAM_MIN_CHARS;
+  const rules = rulesWith(Math.max(0, max - rulesWith(0).length - kept));
+  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - TEAM_MIN_CHARS);
   if (role.length > room) role = `${role.slice(0, room - ROLE_CUT.length)}${ROLE_CUT}`;
   return `${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
 }
@@ -497,14 +499,14 @@ function oneLine(value: string): string {
  * orchestrator, or a chat's runner: core/agent-role.ts), and its project's
  * folder is made here if it is not there yet.
  */
-export function agentGuideSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean } = {}): string {
+export function agentGuideSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; lessonsMax?: number } = {}): string {
   const role: GuideRole = hasOrchestratorPowers(agent) ? 'orchestrator' : 'worker';
   const folder = ensureProjectFiles(agent.projectPath);
   // A gateway Tars can use, not a file that names one: a connection with no address is no board.
   return [
     ...identitySection(role, folder.dir, folder.why, { hermes: usableHermesConnection() !== null, oneCallAtATime: opts.oneCallAtATime }),
     // Last: the lessons drawn from corrections, under their preamble, and how to draw one (services/lessons-runtime.ts).
-    lessonsGuide(agent),
+    lessonsGuide(agent, opts.lessonsMax),
   ].join('\n');
 }
 

@@ -187,7 +187,7 @@ export function createLessons(deps: LessonsDeps) {
   }
 
   /** Of the active lessons an agent is given, those that fit within LESSON_SECTION_MAX, in the order given. */
-  function fitting(active: Lesson[]): Lesson[] {
+  function fitting(active: Lesson[], max = LESSON_SECTION_MAX): Lesson[] {
     const rank = (l: Lesson) => (l.scope === 'global' ? 2 : l.source === 'owner' ? 1 : 0);
     // Kept from the most to the least protected; the newest first within each, so the oldest go first.
     const byKeep = [...active].sort((a, b) => rank(b) - rank(a) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
@@ -195,7 +195,7 @@ export function createLessons(deps: LessonsDeps) {
     let bytes = 0;
     for (const l of byKeep) {
       const size = Buffer.byteLength(labelled(l)) + 1;
-      if (bytes + size > LESSON_SECTION_MAX) continue;
+      if (bytes + size > max) continue;
       kept.push(l);
       bytes += size;
     }
@@ -384,16 +384,18 @@ export function createLessons(deps: LessonsDeps) {
      * The part of an agent's guide section (services/agent-guide.ts): the preamble, one line per lesson opening "- (",
      * labelled with who drew it from whose correction, within LESSON_SECTION_MAX (reviewer-sourced lessons
      * dropped first, then owner-sourced, promoted ones last, oldest first in each), then the withdrawn ones named.
-     * Empty when there is nothing to give.
+     * Empty when there is nothing to give, or no room for any of it.
      */
-    sectionFor(agent: AgentRef): string {
+    sectionFor(agent: AgentRef, max = Infinity): string {
       const { active, withdrawn } = this.forAgent(agent);
       if (!active.length && !withdrawn.length) return '';
-      return [
-        PREAMBLE,
-        ...fitting(active).map(labelled),
-        ...withdrawn.slice(-20).map(l => `Withdrawn by the owner, do not follow: ${l.text}`),
-      ].join('\n');
+      // `max` is the whole section's, for a text that must hold in a hook's (services/agent-guide.ts): the withdrawn
+      // ones first, which say what not to follow.
+      const gone = withdrawn.slice(-20).map(l => `Withdrawn by the owner, do not follow: ${l.text}`);
+      let left = max - Buffer.byteLength(PREAMBLE) - 1;
+      const said = gone.filter(l => (left -= Buffer.byteLength(l) + 1) >= 0);
+      const given = fitting(active, Math.min(LESSON_SECTION_MAX, left)).map(labelled);
+      return given.length || said.length ? [PREAMBLE, ...given, ...said].join('\n') : '';
     },
     /** The lesson drawn from that correction, first or again, if one was: one lesson per correction. */
     drawnFrom(ref: string): string | undefined {

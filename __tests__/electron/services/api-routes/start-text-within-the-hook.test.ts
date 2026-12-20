@@ -24,6 +24,7 @@ import * as path from 'node:path';
  *  H8. A small team and a small memory lose anything.
  *  H9. A session Tars did not start (agent_id is its session's) gets a memory past the cap.
  *  H10. A CLI with no such hook reads other words than the bootstrap's, or in another order.
+ *  H11. An orchestrator with all the lessons its section may hold (4 KB), a role and a team goes past the cap.
  * On the real app, with the hook itself: e2e/start-text-within-the-hook.spec.ts.
  */
 
@@ -54,6 +55,8 @@ vi.mock('../../../../electron/services/hermes-client', async (original) => ({
 const { agents } = await import('../../../../electron/core/agent-manager');
 const { bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../../electron/services/agent-guide');
 const { registerMemoryRoutes } = await import('../../../../electron/services/api-routes/memory-routes');
+const { resetLessonsStore } = await import('../../../../electron/services/lessons-runtime');
+const { createLessons } = await import('../../../../electron/services/lessons');
 const { getProvider } = await import('../../../../electron/providers');
 
 const CAP = 10_000;
@@ -88,6 +91,7 @@ function put(id: string, name: string, more: Record<string, unknown> = {}) {
 beforeEach(() => {
   agents.clear();
   h.hermesChars = 0;
+  resetLessonsStore();
   fs.rmSync(path.join(h.home, '.claude'), { recursive: true, force: true });
   fs.mkdirSync(memoryDir, { recursive: true });
   fs.mkdirSync(PROJECT, { recursive: true });
@@ -164,6 +168,29 @@ describe('what a Claude Code session is told at its start', () => {
     const text = await memory('3f2b-a-session-id');
     expect(text.length).toBeGreaterThan(0);
     expect(text.length).toBeLessThanOrEqual(CAP);
+  });
+
+  it('H11. an orchestrator with its lessons full, a long role and a large team still holds in it', async () => {
+    const folder = fs.mkdtempSync(path.join(h.home, 'lessons-'));
+    let at = Date.parse('2026-11-01T08:00:00Z');
+    const store = createLessons({ file: path.join(folder, 'lessons.json'), correctorsFile: path.join(folder, 'c.json'), now: () => at, tripwireKey: () => Buffer.alloc(32, 7), names: () => ({ privateNames: [], fleetNames: [] }), writeDelayMs: 0 });
+    for (let i = 0; i < 30; i++) {
+      at += 24 * 3_600_000;
+      const made = store.record({
+        text: `Rule ${'abcdefghijklmnopqrstuvwxyzABCD'[i]}: ${'keep the branch and its checks in order '.repeat(6)}`.slice(0, 250).trim(), projectPath: PROJECT, source: 'reviewer',
+        learnedBy: { agentId: `r${i}`, agentName: `R${i}`, role: 'worker' }, correctedBy: { kind: 'agent', agentId: 'audit', agentName: 'Audit', via: 'message' },
+        correction: { ref: `in-${i}-x`, quote: 'Check the branch first.', deliveredAt: new Date(at).toISOString() },
+      });
+      expect(made.ok).toBe(true);
+    }
+    resetLessonsStore(store);
+    bigTeam();
+    agents.get('lead')!.savedPrompt = 'ROLE-START '.padEnd(5000, 'r');
+    const text = bootstrapText(agents.get('lead')!);
+    expect(text.length).toBeLessThanOrEqual(CAP);
+    for (const words of ['ROLE-START', '## Orchestration rules', 'tars_guide gives the details', 'lesson_record', '## Your team', 'list_agents names them all']) expect(text, words).toContain(words);
+    // Nothing to fit, nothing cut: the same agent's section has every lesson line its own limit allows.
+    expect(store.sectionFor({ id: 'lead', projectPath: PROJECT }).split('\n- (').length).toBeGreaterThan(8);
   });
 
   it('H10. a CLI with no such hook reads the same words in the same order', () => {
