@@ -75,6 +75,7 @@ export type CellInput = {
   leadScreen: string; workerScreen: string; prompt: string;
   before: string; seen: Set<string>; after: string;
   lead: AgentSpec; worker: AgentSpec; R: string; D: string;
+  transcript?: string;
 };
 
 /** Les quatre cellules de la ligne 1 : la tache atteint l ouvrier, sa reponse revient au chef, son tour se voit, son message arrive. */
@@ -84,17 +85,24 @@ export function evaluateCells(i: CellInput): CellCheck[] {
   const leadEnv = squash(`Message from agent ${JSON.stringify(i.lead.name)} (${JSON.stringify(i.lead.id)})`);
   const workerEnv = squash(`Message from agent ${JSON.stringify(i.worker.name)} (${JSON.stringify(i.worker.id)})`);
   const atWorker = worker.indexOf(leadEnv);
-  const reaches = atWorker >= 0 && worker.slice(atWorker).includes(i.R);
+  const screenReaches = atWorker >= 0 && worker.slice(atWorker).includes(i.R);
+  const tr = squash(i.transcript ?? '');
+  const atWorkerTr = tr.indexOf(leadEnv);
+  const reachesTr = atWorkerTr >= 0 && tr.slice(atWorkerTr).includes(i.R);
+  const reaches = screenReaches || reachesTr;
   const answer = lead.includes(i.D);
   const turn = i.before !== 'running' && i.seen.has('running') && i.after !== 'running';
   const atLead = lead.indexOf(workerEnv);
-  const reply = atLead >= 0 && lead.slice(atLead).includes(i.R);
+  const screenReply = atLead >= 0 && lead.slice(atLead).includes(i.R);
+  const atLeadTr = tr.indexOf(workerEnv);
+  const replyTr = atLeadTr >= 0 && tr.slice(atLeadTr).includes(i.R);
+  const reply = screenReply || replyTr;
   const tail = (s: string) => plain(s).slice(-180);
   return [
-    { name: 'delegate.reaches', green: reaches, detail: `ecran ouvrier: ${tail(i.workerScreen)}` },
+    { name: 'delegate.reaches', green: reaches, detail: `${reachesTr && !screenReaches ? 'transcript ouvrier' : 'ecran ouvrier'}: ${tail(i.workerScreen)}` },
     { name: 'delegate.answer', green: answer, detail: `ecran chef: ${tail(i.leadScreen)}` },
     { name: 'turn', green: turn, detail: `avant ${i.before}, vu ${[...i.seen].filter(Boolean).join('/')}, apres ${i.after}` },
-    { name: 'reply', green: reply, detail: `ecran chef: ${tail(i.leadScreen)}` },
+    { name: 'reply', green: reply, detail: `${replyTr && !screenReply ? 'transcript chef' : 'ecran chef'}: ${tail(i.leadScreen)}` },
   ];
 }
 
@@ -258,9 +266,35 @@ export async function writeDiagnostics(
   }
 }
 
+/** Le texte des sessions des CLI du bac (codex, claude, qwen), lu pour ce que leur TUI ne garde pas a l ecran. */
+export function transcriptText(home: string): string {
+  const roots = [path.join(home, '.codex', 'sessions'), path.join(home, '.claude', 'projects'), path.join(home, '.qwen', 'projects')];
+  const texts: string[] = [];
+  const visit = (v: unknown) => {
+    if (typeof v === 'string') texts.push(v);
+    else if (Array.isArray(v)) v.forEach(visit);
+    else if (v && typeof v === 'object') Object.values(v as Record<string, unknown>).forEach(visit);
+  };
+  const walk = (dir: string) => {
+    if (!fs.existsSync(dir)) return;
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(full);
+      else if (ent.name.endsWith('.jsonl') && fs.statSync(full).size < 2_000_000) {
+        for (const line of fs.readFileSync(full, 'utf8').split('\n')) {
+          if (!line.trim()) continue;
+          try { visit(JSON.parse(line)); } catch { /* ligne en cours d ecriture */ }
+        }
+      }
+    }
+  };
+  roots.forEach(walk);
+  return texts.join('\n');
+}
+
 /** La delegation de la ligne 1 : la consigne au chef, puis les quatre cellules jusqu au vert ou au delai. */
 export async function runDelegation(
-  page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, env: MatrixEnv,
+  page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, env: MatrixEnv, home: string,
 ): Promise<CellCheck[]> {
   const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
   const R = `R${stamp}`;
@@ -278,7 +312,7 @@ export async function runDelegation(
     if (after) seen.add(after);
     const leadScreen = await api.screen(plan.lead.id);
     const workerScreen = await api.screen(plan.worker.id);
-    const cells = evaluateCells({ leadScreen, workerScreen, prompt, before, seen, after, lead: plan.lead, worker: plan.worker, R, D });
+    const cells = evaluateCells({ leadScreen, workerScreen, prompt, before, seen, after, lead: plan.lead, worker: plan.worker, R, D, transcript: transcriptText(home) });
     if (allGreen(cells) || Date.now() >= until) return cells;
     await page.waitForTimeout(2_000);
   }
@@ -342,7 +376,7 @@ export async function runCli(
       updates = startupUpdates(plan, entry, started, views, screens, missing);
     } else {
       await waitReady(page, api, ids);
-      cells = await runDelegation(page, api, plan, env);
+      cells = await runDelegation(page, api, plan, env, home);
       const update = lineUpdate(cells);
       updates = { [`L1-${entry.cli}-lead`]: update, [`L1-${entry.cli}-worker`]: update };
     }
