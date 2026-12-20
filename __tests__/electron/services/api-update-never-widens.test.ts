@@ -224,7 +224,7 @@ describe('the rule is Tars\'s, the same for every provider of the registry', () 
   it('9. refuses normal to auto and to bypass for a worker on each provider, and still narrows it', async () => {
     const { getAllProviders } = await import('../../../electron/providers');
     const ids = getAllProviders().map(p => p.id);
-    for (const cli of ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'qwen-code', 'amp', 'openrouter']) {
+    for (const cli of ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'omp', 'qwen-code', 'amp', 'openrouter']) {
       expect(ids, `the registry has ${cli}`).toContain(cli);
     }
     for (const provider of ids) {

@@ -15,7 +15,8 @@ import { argvReached, writeArgvPrinter } from './argv-reached';
  * `--help` on 2026-10-18: claude `-- <task>`; codex 0.x `[PROMPT]` (exec is
  * the one-shot); grok `[PROMPT]` "Initial prompt for the interactive session"
  * (`-p/--single` is the one-shot); pi 0.73 `[messages...]` (`-p/--print` is the
- * one-shot); gemini 0.64 `-i/--prompt-interactive` (a positional query ran
+ * one-shot); omp 19.7.1 `-- <task>` (`-p/--print` is the one-shot, with
+ * `--no-tools --no-session`); gemini 0.64 `-i/--prompt-interactive` (a positional query ran
  * one-shot in older releases, `-p` is headless); opencode 1.19
  * `--prompt` on the TUI (`run` is the one-shot); amp has none: `-x/--execute`
  * runs once and exits, and its TUI takes a first message only from its input,
@@ -64,7 +65,7 @@ import type { AgentProvider } from '../../../electron/types';
 
 const TASK = 'Review the release notes, then say what is missing';
 const PROVIDERS: AgentProvider[] = [
-  'claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'amp', 'openrouter', 'deepseek', 'mimo', 'moonshot',
+  'claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'omp', 'amp', 'openrouter', 'deepseek', 'mimo', 'moonshot',
   'qwen', 'zhipu', 'minimax', 'nvidia', 'nous-portal', 'ollama', 'venice', 'ollama-cloud', 'custom-openai',
 ];
 /** What makes each CLI do one task and exit. */
@@ -74,6 +75,7 @@ const ONE_SHOT: Record<string, (argv: string[]) => boolean> = {
   gemini: (a) => a.includes('-p') || a.includes('--prompt'),
   grok: (a) => a.includes('-p') || a.includes('--single'),
   pi: (a) => a.includes('-p') || a.includes('--print'),
+  omp: (a) => a.includes('-p') || a.includes('--print'),
   opencode: (a) => a.includes('run'),
   amp: (a) => a.includes('-x') || a.includes('--execute'),
 };

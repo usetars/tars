@@ -386,7 +386,7 @@ describe('an agent that is not there', () => {
 });
 
 describe('the team in the text a session starts on', () => {
-  const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'gemini', 'opencode', 'grok', 'amp'] as const;
+  const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'omp', 'gemini', 'opencode', 'grok', 'amp'] as const;
   const TEAM = '## Your team';
 
   it.each(NO_HOOK)('(S1) %s: an orchestrator starts with its team, in the bootstrap\'s own words', async (provider) => {

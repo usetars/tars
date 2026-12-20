@@ -3,6 +3,7 @@ import * as path from 'path';
 import type { HookPost } from './codex-sessions';
 import { reportOf } from './terminal-answer';
 import { piToolLineOfEntry, type ToolCallPart } from './tool-calls';
+import { sessionHeaderIdOf } from '../providers/pi-session-file';
 
 export type { HookPost };
 
@@ -67,8 +68,8 @@ export function piEventOfEntry(entry: unknown): PiEvent | null {
   return null;
 }
 
-/** The session folder of one pi agent, in Tars's data folder (providers/pi-session-file.ts, which the resume rule reads too). */
-export { piSessionDir } from '../providers/pi-session-file';
+/** The session folders and files (providers/pi-session-file.ts, which the resume rule reads too). */
+export { piSessionDir, ompSessionDir, ompSessionFileOf } from '../providers/pi-session-file';
 
 export interface PiSessionWatchDeps {
   /** The agent's session folder (production: piSessionDir of the data folder). */
@@ -80,6 +81,8 @@ export interface PiSessionWatchDeps {
   interrupted?: (agentId: string, sessionId: string) => void;
   /** Told what a line of the agent's session says of a tool call (production: traces-runtime.ts, noteToolCall). */
   toolCall?: (agentId: string, part: ToolCallPart) => void;
+  /** The error kind posted when a turn fails (pi_turn_failed by default; omp_turn_failed for omp). */
+  errorKind?: string;
 }
 
 interface Followed {
@@ -125,12 +128,11 @@ function readFrom(file: string, offset: number): Buffer {
     fs.closeSync(fd);
   }
 }
-/** The session's id from its header, the file's first line; else from its name, `<time>_<id>.jsonl`. */
+/** The session's id from its header (after omp's title slot too); else from its name, `<time>_<id>.jsonl`. */
 function sessionIdOf(file: string): string {
   try {
-    const head = readFrom(file, 0).subarray(0, 64 * 1024).toString('utf8');
-    const event = piEventOf(head.split('\n')[0] ?? '');
-    if (event?.kind === 'session') return event.id;
+    const id = sessionHeaderIdOf(file);
+    if (id) return id;
   } catch { /* the name, below */ }
   return path.basename(file, '.jsonl').split('_').pop() ?? '';
 }
@@ -189,7 +191,7 @@ export class PiSessionWatch {
       const { message } = f.pendingError;
       f.pendingError = undefined;
       f.turnOpen = false;
-      await this.post(agentId, f, { status: 'error', error_kind: 'pi_turn_failed', error_message: message });
+      await this.post(agentId, f, { status: 'error', error_kind: this.deps.errorKind ?? 'pi_turn_failed', error_message: message });
     }
   }
 
@@ -234,7 +236,7 @@ export class PiSessionWatch {
           // A new prompt after an error: the error was the turn's end.
           const { message } = f.pendingError;
           f.pendingError = undefined;
-          await this.post(agentId, f, { status: 'error', error_kind: 'pi_turn_failed', error_message: message });
+          await this.post(agentId, f, { status: 'error', error_kind: this.deps.errorKind ?? 'pi_turn_failed', error_message: message });
         }
         f.turnOpen = true;
         f.said = [];
@@ -291,4 +293,32 @@ export function startPiSessionWatch(deps: Pick<PiSessionWatchDeps, 'dirOf' | 'po
 export function stopPiSessionWatch(): void {
   if (timer) clearInterval(timer);
   timer = undefined;
+}
+
+/** The one watch of this run for omp agents: its turns come from the same files, under its own error kind. */
+export const ompSessionWatch = new PiSessionWatch({
+  dirOf: () => '',
+  now: () => Date.now(),
+  post: async () => {},
+  errorKind: 'omp_turn_failed',
+});
+
+let ompTimer: ReturnType<typeof setInterval> | undefined;
+
+/** Reads the omp agents' sessions every second while one is launched. */
+export function startOmpSessionWatch(deps: Pick<PiSessionWatchDeps, 'dirOf' | 'post' | 'interrupted' | 'toolCall'>): void {
+  ompSessionWatch.setDeps(deps);
+  if (ompTimer) return;
+  let busy = false;
+  ompTimer = setInterval(() => {
+    if (busy || !ompSessionWatch.watching) return;
+    busy = true;
+    ompSessionWatch.tick().catch((err) => console.warn('[omp-sessions]', err instanceof Error ? err.message : err)).finally(() => { busy = false; });
+  }, 1000);
+  ompTimer.unref?.();
+}
+
+export function stopOmpSessionWatch(): void {
+  if (ompTimer) clearInterval(ompTimer);
+  ompTimer = undefined;
 }

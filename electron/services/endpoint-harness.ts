@@ -8,7 +8,9 @@
  * - `modelArg`, when the harness names a model its own way (opencode's provider/model);
  * - nothing written into the user's own config for codex, qwen-code and opencode, which take it all from the
  *   command line or the environment. Pi reads custom providers only from its models.json, so it gets one entry of
- *   Tars's there (piModelsWithEndpoint), next to the user's own, which stay as they are.
+ *   Tars's there (piModelsWithEndpoint), next to the user's own, which stay as they are. omp takes a provider from
+ *   a Pi extension named on its command line (`--extension`, mods/tars-omp-endpoint), whose model and limits come
+ *   from the environment Tars sets for that launch.
  *
  * Measured on 19/11 against the stand-in endpoint, a tool call each: Codex 0.163 (Responses only: it refuses
  * `wire_api = "chat"` at load), Qwen Code 0.25.2, Pi 1.5.2 and opencode 1.19.6 (chat completions). Claude Code since
@@ -77,7 +79,7 @@ export function limitsError(contextWindow: unknown, maxOutputTokens: unknown): s
   return null;
 }
 
-export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; contextWindow?: number; maxOutputTokens?: number }): EndpointLaunch | null {
+export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; contextWindow?: number; maxOutputTokens?: number; extensionPath?: string }): EndpointLaunch | null {
   if (!SAFE_MODEL.test(o.model ?? '')) return null;
   const p = ENDPOINT_PROVIDER_ID;
   const { contextWindow: cw, outputCap: out } = usableLimits(o.contextWindow, o.maxOutputTokens);
@@ -116,6 +118,24 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
     case 'pi':
       // The limits go into its models.json (piModelsWithEndpoint, from pi's docs); its compaction is not measured.
       return { args: ['--provider', p], env: {}, tokenVars: [ENDPOINT_TOKEN_VAR], given: { contextWindow: cw, outputCap: out, autoCompaction: null } };
+    case 'omp': {
+      // omp is a Pi fork and loads a Pi extension: Tars's registers a provider named tars-endpoint on the proxy,
+      // reading the model and limits from the environment. Its compaction is not measured. Without the extension
+      // file there is no provider to name, so it fails closed.
+      if (!o.extensionPath) return null;
+      return {
+        args: ['--offline', '--no-title', '--model', `${p}/${o.model}`, '--extension', o.extensionPath],
+        env: {
+          TARS_ENDPOINT_BASE_URL: o.proxyBase,
+          TARS_ENDPOINT_MODEL: o.model,
+          ...(cw !== null ? { TARS_ENDPOINT_CONTEXT_WINDOW: String(cw) } : {}),
+          ...(out !== null ? { TARS_ENDPOINT_MAX_OUTPUT: String(out) } : {}),
+        },
+        tokenVars: [ENDPOINT_TOKEN_VAR],
+        modelArg: `${p}/${o.model}`,
+        given: { contextWindow: cw, outputCap: out, autoCompaction: null },
+      };
+    }
     case 'claude':
       // Claude Code on an endpoint that speaks Anthropic Messages (BAC-906 line 14, 17/12): the proxy already relays
       // /v1/messages and its count_tokens, and the trace reads that wire.

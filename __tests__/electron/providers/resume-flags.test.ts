@@ -1,4 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 
 /**
  * A restart continues the conversation on every provider it restarts.
@@ -26,9 +28,11 @@ vi.mock('os', async (importOriginal) => {
   return { ...mod, homedir: () => tmpDir };
 });
 
+vi.mock('electron', () => ({ app: { getPath: () => tmpDir } }));
+
 const SESSION = '4ab31f00-ce51-4676-ab80-4023cf6e3f4e';
 
-async function commandFor(providerId: string, resume: { resumeSessionId?: string; forkSession?: boolean }): Promise<string> {
+async function commandFor(providerId: string, resume: { resumeSessionId?: string; forkSession?: boolean; agentId?: string }): Promise<string> {
   const { getProvider } = await import('../../../electron/providers');
   return getProvider(providerId as never).buildInteractiveCommand({
     binaryPath: '/usr/local/bin/cli', prompt: '', model: 'some-model', ...resume,
@@ -69,10 +73,24 @@ describe('the resume a restart asks for', () => {
     expect(await commandFor('codex', { resumeSessionId: SESSION })).toMatch(new RegExp(`^${home}'/usr/local/bin/cli' resume .*'${SESSION}'$`));
   });
 
+  it('reaches omp as omp takes it, only when this agent has the session file: --session-id, or --fork on a restart', async () => {
+    const { ompSessionDir } = await import('../../../electron/providers/pi-session-file');
+    const { DATA_DIR } = await import('../../../electron/constants');
+    const dir = ompSessionDir(DATA_DIR, 'omp-agent');
+    fs.mkdirSync(dir, { recursive: true });
+    const title = JSON.stringify({ type: 'title', v: 1, title: '', updatedAt: '2026-12-20T10:00:00.000Z', pad: ' '.repeat(100) });
+    fs.writeFileSync(path.join(dir, `2026-12-20T10-00-00-000Z_${SESSION}.jsonl`), `${title}\n${JSON.stringify({ type: 'session', version: 3, id: SESSION })}\n`);
+
+    expect(await commandFor('omp', { agentId: 'omp-agent', resumeSessionId: SESSION })).toContain(` --session-id '${SESSION}'`);
+    expect(await commandFor('omp', { agentId: 'omp-agent', resumeSessionId: SESSION, forkSession: true })).toContain(` --fork '${SESSION}'`);
+    expect(await commandFor('omp', { agentId: 'another-agent', resumeSessionId: SESSION })).not.toContain(SESSION);
+    expect(await commandFor('omp', { resumeSessionId: SESSION })).not.toContain(SESSION);
+  });
+
   it('reaches no other CLI, whose resume flag nobody has verified', async () => {
     const { getAllProviders } = await import('../../../electron/providers');
     // agy's --conversation is verified (1.5.27): antigravity-provider.test.ts A6.
-    for (const provider of getAllProviders().filter(p => p.binaryName !== 'claude' && p.binaryName !== 'codex' && p.id !== 'qwen-code' && p.id !== 'antigravity')) {
+    for (const provider of getAllProviders().filter(p => p.binaryName !== 'claude' && p.binaryName !== 'codex' && p.id !== 'qwen-code' && p.id !== 'antigravity' && p.id !== 'omp')) {
       const command = await commandFor(provider.id, { resumeSessionId: SESSION, forkSession: true });
       expect(command, provider.id).not.toContain(SESSION);
     }

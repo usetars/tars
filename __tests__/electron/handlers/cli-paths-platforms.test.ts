@@ -172,7 +172,7 @@ describe('win32 detection', () => {
 
     expect(found).toEqual({
       amp: '', antigravity: `${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`, claude: `${LOCAL_BIN}\\claude.exe`, codex: `${NPM}\\codex.cmd`, gemini: '', grok: `${TOOLS}\\grok.exe`,
-      qwencode: '', opencode: '', pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
+      qwencode: '', opencode: '', pi: '', omp: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
       node: `${WINGET}\\node.exe`, minimax: '',
     });
     expect(disk.relativeProbes).toEqual([]);
@@ -255,12 +255,12 @@ function oldDetection(home: string, shellPath: string, processPath: string) {
     ['gemini', 'gemini', commonPaths, commonPaths], ['grok', 'grok', commonPaths, commonPaths],
     ['opencode', 'opencode', commonPaths, commonPaths], ['amp', 'amp', commonPaths, commonPaths],
     ['antigravity', 'agy', commonPaths, commonPaths],
-    ['pi', 'pi', commonPaths, commonPaths], ['gws', 'gws', commonPaths, commonPaths],
+    ['pi', 'pi', commonPaths, commonPaths], ['omp', 'omp', commonPaths, commonPaths], ['gws', 'gws', commonPaths, commonPaths],
     ['gcloud', 'gcloud', gcloudPaths, gcloudPaths], ['gh', 'gh', ['/opt/homebrew/bin', '/usr/local/bin'], commonPaths],
     ['node', 'node', commonPaths, commonPaths], ['qwencode', 'qwen', commonPaths, commonPaths],
     ['minimax', 'minimax', commonPaths, commonPaths],
   ];
-  const result: Record<string, string> = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const result: Record<string, string> = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', omp: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
   const calls: Array<{ file: string; args: string[]; PATH?: string }> = [{ file: process.env.SHELL!, args: ['-ilc', 'echo $PATH'] }];
   for (const [key, bin, probe, whichDirs] of order) {
     const hit = probe.find((d) => fs.existsSync(path.join(d, bin)));

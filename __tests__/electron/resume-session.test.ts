@@ -5,6 +5,7 @@ import * as path from 'path';
 import {
   encodeProjectDirName,
   resolveResumeSessionId,
+  resumeAsksAccount,
   consumeResumeSessionId,
   resetResumeTracking,
 } from '../../electron/utils/resume-session';
@@ -129,6 +130,32 @@ describe("a codex agent's session", () => {
     expect(resolveResumeSessionId({ provider: 'codex', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
     rollout('2026/10/15');
     expect(resolveResumeSessionId({ provider: 'claude', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
+  });
+});
+
+describe("an omp agent's session", () => {
+  const OMP = '5f7a0e3e-4d0f-4b6a-9c5a-2c3d4e5f6a7b';
+  const writeOmp = (agentId: string, sessionId: string) => {
+    const dir = path.join(home, '.tars', 'omp', 'sessions', agentId);
+    fs.mkdirSync(dir, { recursive: true });
+    // omp writes a fixed 256-byte title slot first, then the session header.
+    fs.writeFileSync(
+      path.join(dir, `2026-12-20T10-00-00_${sessionId}.jsonl`),
+      `${' '.repeat(256)}\n${JSON.stringify({ type: 'session', id: sessionId, cwd: PROJECT })}\n`,
+    );
+  };
+  beforeEach(() => fs.rmSync(path.join(home, '.tars'), { recursive: true, force: true }));
+
+  it('resumes when omp has its session file, after the 256-byte title slot', () => {
+    writeOmp('a1', OMP);
+    expect(resolveResumeSessionId({ id: 'a1', provider: 'omp', resumableSessionId: OMP, projectPath: PROJECT }, home)).toBe(OMP);
+  });
+
+  it('refuses when the file is gone or belongs to another agent, and never asks an account', () => {
+    expect(resolveResumeSessionId({ id: 'a1', provider: 'omp', resumableSessionId: OMP, projectPath: PROJECT }, home)).toBeNull();
+    writeOmp('a2', OMP);
+    expect(resolveResumeSessionId({ id: 'a1', provider: 'omp', resumableSessionId: OMP, projectPath: PROJECT }, home)).toBeNull();
+    expect(resumeAsksAccount({ provider: 'omp', projectPath: PROJECT }, OMP, undefined, home)).toBe(false);
   });
 });
 

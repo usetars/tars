@@ -8,7 +8,7 @@ import { hasPlanMode, modeForProvider, noPlanReason, templateModeOf } from '../.
  * agent with no provider, or one it does not know, as claude. Frames:
  * `Permissions · plan mode · states`. Written before the code. How it can fail:
  * 1. Claude Code is refused plan, the one CLI that has it;
- * 2. a CLI that is not claude (codex, gemini, grok, opencode, amp, pi, ollama)
+ * 2. a CLI that is not claude (codex, gemini, grok, opencode, amp, pi, omp, ollama)
  *    is offered plan, which it would run as manual;
  * 3. an API-key provider (openrouter, deepseek...), whose launch passes no
  *    plan, is offered plan;
@@ -32,7 +32,7 @@ describe('hasPlanMode', () => {
   });
 
   it('refuses plan to the CLIs that are not claude (2)', () => {
-    for (const id of ['codex', 'gemini', 'grok', 'opencode', 'amp', 'pi', 'ollama']) expect(hasPlanMode(id), id).toBe(false);
+    for (const id of ['codex', 'gemini', 'grok', 'opencode', 'amp', 'pi', 'omp', 'ollama']) expect(hasPlanMode(id), id).toBe(false);
   });
 
   it('refuses plan to the API-key providers, whose launch passes no plan (3)', () => {

@@ -62,7 +62,7 @@ import type { AgentStatus } from '../../../electron/types';
 
 const folder = '/home/u/.tars/project-files/demo-0123456789';
 const TEAM = '## Your team';
-const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'opencode'] as const;
+const NO_HOOK = ['codex', 'antigravity', 'qwen-code', 'pi', 'omp', 'opencode'] as const;
 
 function topic(id: string): string {
   return GUIDE_TOPICS.find(t => t.id === id)!.text;

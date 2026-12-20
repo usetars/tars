@@ -317,7 +317,7 @@ describe('a session that does begin its task', () => {
 });
 
 describe('a CLI that does not register sessions at all', () => {
-  // These five have their own binary and their own lifecycle. They never set
+  // These six have their own binary and their own lifecycle. They never set
   // currentSessionId through Claude Code's SessionStart hook, so an absent
   // session id says nothing about whether they took their task. Being wrong
   // in this direction costs a missed report; being wrong in the other marks a
@@ -327,7 +327,7 @@ describe('a CLI that does not register sessions at all', () => {
   // provider whose command builder refused would take the same route out as
   // one that was deliberately left alone, and the exemption would look proven
   // by a dispatch that never happened.
-  it.each(['codex', 'gemini', 'grok', 'opencode', 'pi'])(
+  it.each(['codex', 'gemini', 'grok', 'opencode', 'pi', 'omp'])(
     'never accuses %s of a fault this cannot see',
     async (provider) => {
       const agent = putAgent({ id: 'a1', name: provider, provider: provider as never });

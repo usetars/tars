@@ -18,7 +18,7 @@ import { agentTmpEnvOrNone } from '../services/agent-tmp';
 import { chatsReadEnv } from './chat-inbox';
 import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
 import { noteCodexLaunch } from '../services/codex-sessions';
-import { piSessionWatch } from '../services/pi-sessions';
+import { piSessionWatch, ompSessionWatch } from '../services/pi-sessions';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
 import { ensureAgyProjectTrusted } from '../providers/agy-trust';
 import { slotEnv } from '../services/heavy-slot-cli';
@@ -249,6 +249,8 @@ export function spawnAgentPty(opts: {
   if (agentId && opts.binaryName === 'agy') ensureAgyProjectTrusted(opts.cwd);
   // pi's, from the session file it writes in the agent's own folder (services/pi-sessions.ts).
   if (agentId && opts.binaryName === 'pi') piSessionWatch.noteLaunch(agentId);
+  // omp's, from its session file in the agent's own folder (services/pi-sessions.ts).
+  if (agentId && opts.binaryName === 'omp') ompSessionWatch.noteLaunch(agentId);
   // And what it held goes when it does: a message queued for a terminal whose
   // CLI has exited would be probed for, and later typed into nothing.
   spawned.onExit(({ exitCode, signal }: { exitCode?: number; signal?: number } = {}) => {

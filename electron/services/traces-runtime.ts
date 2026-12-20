@@ -88,6 +88,8 @@ export interface TracesDeps {
   locale?(): string;
   /** A packaged build (app.isPackaged): an E2E's stand-in gh is never taken there (github-watch.ts testGhOf). */
   packaged?: boolean;
+  /** Electron's app.getAppPath(): where the project's own files, such as mods/, live in a dev run. */
+  appPath?: string;
   /**
    * The agents' queue (core/one-task.ts oneTaskQueue): a task's queue times, and what the queue tells a traced
    * session. Handed in rather than imported, so this module stays clear of the provider registry the queue's module
@@ -1221,9 +1223,17 @@ export function endpointWaitOf(agentId: string): Extract<HoldEvent, { since: num
   return waits.get(agentId);
 }
 
-/** Whether this agent runs its harness on an endpoint: one of the four, with an endpoint chosen. */
+/** Whether this agent runs its harness on an endpoint: one of the endpoint harnesses, with an endpoint chosen. */
 function onEndpoint(agent: AgentStatus | undefined): agent is AgentStatus & { endpointId: string } {
   return !!agent?.endpointId && ENDPOINT_HARNESSES.includes(agent.provider as typeof ENDPOINT_HARNESSES[number]);
+}
+
+/** Where Tars's omp endpoint extension is: packaged with the app's resources, or in the project in a dev run. */
+function ompExtensionPath(): string | undefined {
+  const file = deps?.packaged === true
+    ? path.join(process.resourcesPath, 'mods', 'tars-omp-endpoint', 'tars-endpoint.js')
+    : path.join(deps?.appPath ?? process.cwd(), 'mods', 'tars-omp-endpoint', 'tars-endpoint.js');
+  return fs.existsSync(file) ? file : undefined;
 }
 
 /**
@@ -1240,7 +1250,8 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
   if (!agentId || !deps) return null;
   const agent = agentOf(agentId);
   if (!onEndpoint(agent) || agent.provider !== harness || !agent.model) return null;
-  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) });
+  const extensionPath = harness === 'omp' ? ompExtensionPath() : undefined;
+  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId), ...(extensionPath ? { extensionPath } : {}) });
   if (launch && harness === 'pi') {
     const file = path.join(process.env.PI_CODING_AGENT_DIR || path.join(os.homedir(), '.pi', 'agent'), 'models.json');
     const models = (deps.getSettings().inferenceEndpoints ?? []).filter(e => e.approved).flatMap(e => e.models ?? []);
@@ -1267,7 +1278,8 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
   const agent = agentOf(agentId);
   if (!onEndpoint(agent) || !agent.model) return { env: {} };
   const harness = String(agent.provider);
-  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) });
+  const extensionPath = harness === 'omp' ? ompExtensionPath() : undefined;
+  const launch = endpointLaunchFor(harness, { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId), ...(extensionPath ? { extensionPath } : {}) });
   if (!launch) return { env: {} };
   ensureProxy();
   const settings = deps.getSettings();

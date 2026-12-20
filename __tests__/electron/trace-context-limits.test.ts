@@ -6,7 +6,7 @@ import type { AgentStatus, AppSettings } from '../../electron/types';
 import { saveEndpoint, endpointViews, type EndpointActor } from '../../electron/services/inference-endpoints';
 import { endpointLaunchFor, piModelsWithEndpoint } from '../../electron/services/endpoint-harness';
 import { writeQwenAgentSettings } from '../../electron/services/qwen-code';
-import { configureTraces } from '../../electron/services/traces-runtime';
+import { configureTraces, endpointLaunchForAgent } from '../../electron/services/traces-runtime';
 import { getProvider } from '../../electron/providers';
 
 /**
@@ -16,7 +16,8 @@ import { getProvider } from '../../electron/providers';
  * `-c model_max_output_tokens`, and for a model it does not know assumes 258,400 tokens; Qwen Code 0.25.2 takes
  * `model.generationConfig.contextWindowSize` in its settings file, and assumes 200,000; its output cap goes by
  * QWEN_CODE_MAX_OUTPUT_TOKENS since 16/12 (L11).
- * Pi's models.json (`contextWindow`, `maxTokens`) and opencode's model `limit` (`context`, `output`) are from the docs.
+ * Pi's models.json (`contextWindow`, `maxTokens`), omp's endpoint extension (`TARS_ENDPOINT_CONTEXT_WINDOW`,
+ * `TARS_ENDPOINT_MAX_OUTPUT`) and opencode's model `limit` (`context`, `output`) are from the docs.
  * Both measured harnesses compact on their own: `autoCompaction` is `on` for them, null where not measured.
  *
  * How it fails, written before the code (27/11):
@@ -38,6 +39,9 @@ import { getProvider } from '../../electron/providers';
  *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
  * L11. (QA, 16/12, on a real model, written before its code.) The cap goes in Qwen Code's `samplingParams`, with which
  *     0.25.2 sends no effort; or it is given to nobody; or an endpoint with no cap sets the variable, over the user's.
+ * L12. omp is launched without Tars's extension, or the extension's environment does not carry the limits, or
+ *     `given` says it was given them when it was not. The extension path is resolved from the packaged resources or
+ *     the app's own folder, and a missing file fails closed.
  */
 
 const NOW = '2026-11-27T12:00:00.000Z';
@@ -151,6 +155,42 @@ describe('what each harness is given', () => {
     expect(models.find(m => m.id === 'other-model')).toEqual({ id: 'other-model' });
     const l = endpointLaunchFor('pi', { proxyBase: PROXY, model: 'open-coder', contextWindow: 65_536, maxOutputTokens: 16_384 })!;
     expect(l.given).toEqual({ contextWindow: 65_536, outputCap: 16_384, autoCompaction: null });
+  });
+
+  it('L12: omp\'s extension gets the limits in its environment, and a missing extension fails closed', () => {
+    const extensionPath = '/app/mods/tars-omp-endpoint/tars-endpoint.js';
+    const l = endpointLaunchFor('omp', { proxyBase: PROXY, model: 'open-coder', contextWindow: 65_536, maxOutputTokens: 16_384, extensionPath })!;
+    expect(l.env).toEqual({
+      TARS_ENDPOINT_BASE_URL: PROXY,
+      TARS_ENDPOINT_MODEL: 'open-coder',
+      TARS_ENDPOINT_CONTEXT_WINDOW: '65536',
+      TARS_ENDPOINT_MAX_OUTPUT: '16384',
+    });
+    expect(l.given).toEqual({ contextWindow: 65_536, outputCap: 16_384, autoCompaction: null });
+    const none = endpointLaunchFor('omp', { proxyBase: PROXY, model: 'open-coder', extensionPath })!;
+    expect(none.env).toEqual({ TARS_ENDPOINT_BASE_URL: PROXY, TARS_ENDPOINT_MODEL: 'open-coder' });
+    expect(endpointLaunchFor('omp', { proxyBase: PROXY, model: 'open-coder' })).toBeNull();
+  });
+
+  it('L12: the omp extension is found in the app folder, and an absent file gives the agent no endpoint', () => {
+    const { endpoint, settings } = added({ contextWindow: 65_536, maxOutputTokens: 16_384 });
+    const appPath = fs.mkdtempSync(path.join(os.tmpdir(), 'omp-ext-app-'));
+    const file = path.join(appPath, 'mods', 'tars-omp-endpoint', 'tars-endpoint.js');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'export default function () {}\n');
+    const agent = { id: 'omp-limits', name: 'omp', provider: 'omp', model: 'open-coder', endpointId: endpoint.id, projectPath: '/p', skills: [] } as unknown as AgentStatus;
+    try {
+      configureTraces({ getSettings: () => settings, setSettings: () => {}, writeSettings: () => {}, getAgent: (id) => id === agent.id ? agent : undefined, emit: () => {}, appPath, packaged: false });
+      const launch = endpointLaunchForAgent(agent.id, 'omp')!;
+      expect(launch.args).toContain(file);
+      expect(launch.env).toMatchObject({ TARS_ENDPOINT_CONTEXT_WINDOW: '65536', TARS_ENDPOINT_MAX_OUTPUT: '16384' });
+      expect(getProvider('omp').getPtyEnvVars(agent.id, '/p', [], settings)).toMatchObject({ TARS_ENDPOINT_CONTEXT_WINDOW: '65536' });
+      fs.rmSync(file, { force: true });
+      expect(endpointLaunchForAgent(agent.id, 'omp')).toBeNull();
+      expect(getProvider('omp').getPtyEnvVars(agent.id, '/p', [], settings)).not.toHaveProperty('TARS_ENDPOINT_BASE_URL');
+    } finally {
+      fs.rmSync(appPath, { recursive: true, force: true });
+    }
   });
 
   it('L8: a harness with no knob for what the endpoint gives says null, and is given nothing', () => {

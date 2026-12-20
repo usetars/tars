@@ -82,7 +82,7 @@ const GEMINI_UPDATES_OFF = `${JSON.stringify({ general: { enableAutoUpdate: fals
  * renamed over the name, and only a file that is no link is made writable first, which a rename over it needs on
  * Windows.
  */
-function writeFixedFile(file: string, text: string): void {
+export function writeFixedFile(file: string, text: string): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tars-${process.pid}.tmp`;
   try {

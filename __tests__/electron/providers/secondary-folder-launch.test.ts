@@ -41,8 +41,8 @@ afterAll(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-/** The four providers that hand a secondary folder, and the flag each hands it with. */
-const HANDING = { claude: '--add-dir', codex: '--add-dir', gemini: '--include-directories', 'qwen-code': '--include-directories' } as const;
+/** The five providers that hand a secondary folder, and the flag each hands it with. */
+const HANDING = { claude: '--add-dir', codex: '--add-dir', gemini: '--include-directories', 'qwen-code': '--include-directories', omp: '--add-dir' } as const;
 
 async function lineFor(id: keyof typeof HANDING, secondaryProjectPath?: string, obsidianVaultPaths?: string[]): Promise<string> {
   vi.resetModules();
@@ -84,7 +84,7 @@ describe('the secondary folder on a launch line', () => {
     expect(wrong).toEqual([]);
   });
 
-  it('4. still hands a plain folder, on each of the four', async () => {
+  it('4. still hands a plain folder, on each of the five', async () => {
     const shared = path.join(home, 'projects', 'shared');
     for (const [id, flag] of Object.entries(HANDING) as [keyof typeof HANDING, string][]) {
       expect(hands(await lineFor(id, shared), flag, shared), id).toBe(true);

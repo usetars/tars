@@ -22,6 +22,8 @@ export type AgentProvider =
   | 'grok'
   | 'opencode'
   | 'pi'
+  /** oh-my-pi, the binary `omp` (2.1.1, BAC-906); a fork of Pi's coding agent. */
+  | 'omp'
   | 'local'
   | 'openrouter'
   | 'deepseek'
@@ -400,7 +402,7 @@ export interface AgentStatus {
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
   /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
-   *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code and opencode. services/inference-endpoints.ts. */
+   *  harness at its endpoint proxy. Only claude, codex, pi, omp, qwen-code and opencode. services/inference-endpoints.ts. */
   endpointId?: string;
   /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
@@ -437,6 +439,7 @@ export const CLI_PATH_KEYS = [
   'qwencode',
   'opencode',
   'pi',
+  'omp',
   'gws',
   'gcloud',
   'gh',
@@ -666,7 +669,7 @@ export interface AppSettings {
   customOpenAIBaseUrl?: string;
   customOpenAIApiKey?: string;
   customOpenAIModel?: string;
-  /** OpenAI-compatible inference endpoints an open harness (codex, pi, qwen-code, opencode) runs on, per agent,
+  /** OpenAI-compatible inference endpoints an open harness (codex, pi, omp, qwen-code, opencode) runs on, per agent,
    *  through Tars's endpoint proxy (services/endpoint-proxy.ts). Their keys are in the settings' secrets
    *  (`endpointKeys`), never here. services/inference-endpoints.ts. */
   inferenceEndpoints?: InferenceEndpoint[];

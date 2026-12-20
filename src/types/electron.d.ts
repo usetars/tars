@@ -665,6 +665,8 @@ export type AgentProvider =
   | 'grok'
   | 'opencode'
   | 'pi'
+  /** oh-my-pi, the binary `omp` (2.1.1, BAC-906); a fork of Pi's coding agent. */
+  | 'omp'
   | 'local'
   | 'openrouter'
   | 'deepseek'
@@ -986,7 +988,7 @@ export interface AgentStatus {
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
-  /** The inference endpoint its harness (codex, pi, qwen-code, opencode) runs on, with `model` one of its models. */
+  /** The inference endpoint its harness (codex, pi, omp, qwen-code, opencode) runs on, with `model` one of its models. */
   endpointId?: string;
   /** Its own trace switch, off by default: a session is traced only with its project's on too. */
   traces?: boolean;
@@ -2496,6 +2498,7 @@ export interface ElectronAPI {
         grok: string;
         opencode: string;
         pi: string;
+        omp: string;
         gws: string;
         gcloud: string;
         gh: string;
@@ -2580,6 +2583,7 @@ export interface ElectronAPI {
         grok: string;
         opencode: string;
         pi: string;
+        omp: string;
         gws: string;
         gcloud: string;
         gh: string;
@@ -2769,6 +2773,7 @@ export interface ElectronAPI {
       qwencode: string;
       opencode: string;
       pi: string;
+      omp: string;
       gws: string;
       gcloud: string;
       gh: string;
@@ -2785,6 +2790,7 @@ export interface ElectronAPI {
       qwencode: string;
       opencode: string;
       pi: string;
+      omp: string;
       gws: string;
       gcloud: string;
       gh: string;
@@ -2802,6 +2808,7 @@ export interface ElectronAPI {
       qwencode: string;
       opencode: string;
       pi: string;
+      omp: string;
       gws: string;
       gcloud: string;
       gh: string;
@@ -3583,7 +3590,7 @@ export interface ElectronAPI {
   apiPort: number | null;
 }
 
-export type HarnessId = 'codex' | 'pi' | 'qwen-code' | 'opencode';
+export type HarnessId = 'codex' | 'pi' | 'omp' | 'qwen-code' | 'opencode';
 
 export interface EndpointHealth { ok: boolean; status?: number; latencyMs?: number; at: string; error?: string }
 

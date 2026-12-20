@@ -159,7 +159,7 @@ const project = path.join(tmpHome, 'project');
 const SECTION = '## How Tars works';
 const MEMORY = 'NOTE-7731 the build runs on Node 22';
 // Every CLI whose config folder is not Claude's, so with no SessionStart hook.
-const NO_HOOK = ['opencode', 'amp', 'codex', 'gemini', 'grok', 'pi'] as const;
+const NO_HOOK = ['opencode', 'amp', 'codex', 'gemini', 'grok', 'pi', 'omp'] as const;
 
 function deps(): IpcHandlerDependencies {
   const fixed: Record<string, unknown> = {

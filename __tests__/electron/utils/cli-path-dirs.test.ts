@@ -70,10 +70,10 @@ describe('the four lists this replaced', () => {
     },
   );
 
-  it('is a strict superset: every old key survives and two are added, then the Antigravity CLI\'s (2.0.7)', () => {
+  it('is a strict superset: every old key survives and three are added, then the Antigravity CLI\'s (2.0.7) and oh-my-pi (2.1.1)', () => {
     for (const key of EVERY_OLD_KEY) expect(CLI_PATH_KEYS).toContain(key);
     expect([...CLI_PATH_KEYS].filter(k => !EVERY_OLD_KEY.includes(k)).sort())
-      .toEqual(['antigravity', 'gcloud', 'minimax']);
+      .toEqual(['antigravity', 'gcloud', 'minimax', 'omp']);
   });
 });
 

@@ -4,6 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { OpenCodeProvider } from '../../../electron/providers/opencode-provider';
 import { PiProvider } from '../../../electron/providers/pi-provider';
+import { OmpProvider } from '../../../electron/providers/omp-provider';
 
 /**
  * Tars's MCP servers, written where opencode and pi read them (the QA's CLI
@@ -44,10 +45,19 @@ const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'));
 let saved: Record<string, string | undefined>;
 
 beforeEach(() => {
-  saved = { XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR };
+  saved = {
+    XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+    PI_CODING_AGENT_DIR: process.env.PI_CODING_AGENT_DIR,
+    PI_CONFIG_DIR: process.env.PI_CONFIG_DIR,
+    OMP_PROFILE: process.env.OMP_PROFILE,
+    PI_PROFILE: process.env.PI_PROFILE,
+  };
   delete process.env.XDG_CONFIG_HOME;
   delete process.env.PI_CODING_AGENT_DIR;
-  for (const dir of ['.config', '.opencode', '.pi']) fs.rmSync(path.join(os.homedir(), dir), { recursive: true, force: true });
+  delete process.env.PI_CONFIG_DIR;
+  delete process.env.OMP_PROFILE;
+  delete process.env.PI_PROFILE;
+  for (const dir of ['.config', '.opencode', '.pi', '.omp']) fs.rmSync(path.join(os.homedir(), dir), { recursive: true, force: true });
 });
 afterEach(() => {
   for (const [k, v] of Object.entries(saved)) {
@@ -146,5 +156,46 @@ describe('pi', () => {
     fs.writeFileSync(legacy, JSON.stringify({ mcpServers: { 'tars-memory': { command: 'node', args: [SERVER] } } }));
     await new PiProvider().registerMcpServer('tars-memory', 'node', [SERVER]);
     expect(read(legacy)).toEqual({ mcpServers: {} });
+  });
+});
+
+describe('omp', () => {
+  const file = () => path.join(os.homedir(), '.omp', 'agent', 'mcp.json');
+
+  it('W3. writes mcpServers.<name> into ~/.omp/agent/mcp.json', async () => {
+    await new OmpProvider().registerMcpServer('claude-mgr-orchestrator', '/usr/local/bin/node', [SERVER]);
+    expect(read(file()).mcpServers['claude-mgr-orchestrator']).toEqual({ command: '/usr/local/bin/node', args: [SERVER] });
+  });
+
+  it('W2. follows PI_CODING_AGENT_DIR, PI_CONFIG_DIR and OMP_PROFILE as omp does', async () => {
+    process.env.PI_CODING_AGENT_DIR = path.join(os.homedir(), 'omp-agent');
+    await new OmpProvider().registerMcpServer('tars-memory', 'node', [SERVER]);
+    expect(read(path.join(os.homedir(), 'omp-agent', 'mcp.json')).mcpServers['tars-memory'].args).toEqual([SERVER]);
+
+    delete process.env.PI_CODING_AGENT_DIR;
+    process.env.PI_CONFIG_DIR = 'omp-config';
+    process.env.OMP_PROFILE = 'work';
+    await new OmpProvider().registerMcpServer('tars-vault', 'node', [SERVER]);
+    expect(read(path.join(os.homedir(), 'omp-config', 'profiles', 'work', 'agent', 'mcp.json')).mcpServers['tars-vault'].args).toEqual([SERVER]);
+  });
+
+  it('W4. keeps the user\'s servers, and leaves a file it cannot read as it is', async () => {
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    fs.writeFileSync(file(), JSON.stringify({ mcpServers: { docs: { url: 'https://example.com/mcp' } } }));
+    await new OmpProvider().registerMcpServer('tars-memory', 'node', [SERVER]);
+    expect(Object.keys(read(file()).mcpServers).sort()).toEqual(['docs', 'tars-memory']);
+
+    fs.writeFileSync(file(), '{ not json');
+    await new OmpProvider().registerMcpServer('tars-memory', 'node', [SERVER]);
+    expect(fs.readFileSync(file(), 'utf8')).toBe('{ not json');
+  });
+
+  it('W5. sees it registered there, and removes it from there', async () => {
+    const p = new OmpProvider();
+    await p.registerMcpServer('tars-memory', 'node', [SERVER]);
+    expect(p.isMcpServerRegistered('tars-memory', SERVER)).toBe(true);
+    await p.removeMcpServer('tars-memory');
+    expect(read(file()).mcpServers['tars-memory']).toBeUndefined();
+    expect(p.isMcpServerRegistered('tars-memory', SERVER)).toBe(false);
   });
 });

@@ -69,9 +69,9 @@ export const CLI_KEYS: readonly CliKeySpec[] = [
     withoutKey: 'Its device login flow in the agent\'s terminal, which an agent working alone cannot complete.',
   },
   {
-    id: 'omp', label: 'oh-my-pi', provider: null, envVar: null, choices: PROVIDER_VARS,
-    measured: 'Not a CLI of Tars\'s yet: its variable is the one you name until its provider is added and measured. Never its --api-key, which ps would show.',
-    withoutKey: 'Unknown until its provider is added.',
+    id: 'omp', label: 'oh-my-pi', provider: 'omp', envVar: null, choices: PROVIDER_VARS,
+    measured: 'From omp 19.7.1\'s documentation: it reads each model provider\'s own variable (ANTHROPIC_API_KEY, OPENAI_API_KEY, DEEPSEEK_API_KEY...), which you name. Never its --api-key, which ps would show.',
+    withoutKey: 'The logins `omp login` keeps in its own folder, or the shell\'s variables; with neither, it has no model to ask.',
   },
   {
     id: 'cline', label: 'Cline CLI', provider: null, envVar: null, choices: PROVIDER_VARS,

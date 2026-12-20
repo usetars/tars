@@ -36,6 +36,7 @@ export interface CLIPaths {
   opencode: string;
   amp: string;
   pi: string;
+  omp: string;
   gws: string;
   gcloud: string;
   gh: string;
