@@ -233,7 +233,7 @@ describe('a session that runs the state mod (mods step 1)', () => {
 
 describe('an endpoint agent whose heartbeat stays live while nothing moves (BAC-964)', () => {
   const silent = { ...running, transcriptWrittenAt: NOW - 45 * MIN, terminalPid: 100, now: NOW };
-  const endpoint = { endpoint: true, beatTool: null, requestInFlight: false } as const;
+  const endpoint = { endpoint: true, beatTool: null, requestInFlight: false, mcpServers: MCP_SERVERS } as const;
 
   it('14. is marked after 30 minutes of transcript silence when the beat is live, no tool is in flight and no request is open', () => {
     const alive = terminal([p(106, 101, 'caffeinate -i -t 300', 'S+', 60)]);
