@@ -75,6 +75,8 @@ import Database from 'better-sqlite3';
  * 19. A turn that failed or was interrupted posted no usage: the tokens of its earlier steps and of the message that
  *     ended it were lost, and the task and the Usage page under-counted it. Tokens are summed before the error is
  *     read, and turn-usage is posted before the error status, the interruption and the idle.
+ * 20. A user message that never gets a text part held its session at running for good: every turn after it was never
+ *     read. It is passed over once a later message follows it, or after the wait.
  */
 
 import { OpencodeSessionWatch, type HookPost } from '../../electron/services/opencode-sessions';
@@ -292,6 +294,37 @@ describe("an opencode agent's turns, from its database", () => {
     await w.tick();
     expect(paths()).toEqual(['/api/hooks/status:running', '/api/hooks/status:UserPromptSubmit:running']);
     expect(posts[1].post.body.current_task).toBe(identity(AGENT));
+  });
+
+  it('20: a user message with no text does not hold its session when a later message follows', async () => {
+    const w = watch();
+    w.noteLaunch(AGENT, project);
+    session(SES, project, 2_000);
+    message(SES, 2_001, user(2_001), [identity(AGENT)]);
+    message(SES, 2_010, assistant(2_010, { finish: 'stop' }), ['first answer']);
+    message(SES, 2_020, user(2_020));
+    message(SES, 2_030, assistant(2_030, { finish: 'stop' }), ['the answer']);
+    await w.tick();
+    expect(posts.filter((p) => p.post.path === '/api/hooks/output').map((p) => p.post.body.output)).toEqual(['first answer', 'the answer']);
+    expect(paths()).toContain('/api/hooks/status:idle');
+  });
+
+  it('20: a lone user message whose text never comes is passed over after the wait, and the next turn is read', async () => {
+    const w = watch();
+    w.noteLaunch(AGENT, project);
+    session(SES, project, 2_000);
+    message(SES, 2_001, user(2_001), [identity(AGENT)]);
+    message(SES, 2_010, assistant(2_010, { finish: 'stop' }), ['first answer']);
+    await w.tick();
+    message(SES, 2_020, user(2_020));
+    await w.tick();
+    const before = posts.length;
+    clock = 2_020 + 60_000;
+    await w.tick();
+    message(SES, 2_030, user(2_030), ['a real prompt']);
+    message(SES, 2_040, assistant(2_040, { finish: 'stop' }), ['the next answer']);
+    await w.tick();
+    expect(posts.slice(before).filter((p) => p.post.path === '/api/hooks/output').map((p) => p.post.body.output)).toEqual(['the next answer']);
   });
 });
 

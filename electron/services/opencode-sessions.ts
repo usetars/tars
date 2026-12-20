@@ -98,6 +98,8 @@ const SKILLS_FIRST = new RegExp(String.raw`^\s*${OPENCODE_SKILLS_LINE}\s*`);
 const fold = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const TYPED_HEAD = 200;
 const TYPED_MIN = 16;
+/** How long a user row whose text parts never come is waited on before it is passed over (the Audit's 4 on #999). */
+const USER_TEXT_WAIT_MS = 10_000;
 const asObj = (v: unknown): Record<string, unknown> | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : undefined);
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 const realOf = (p: string): string => { try { return fs.realpathSync(p); } catch { return path.resolve(p); } };
@@ -263,9 +265,15 @@ export class OpencodeSessionWatch {
         await this.post(agentId, b, '/api/hooks/status', { status: 'running', source: 'resume' });
       }
       if (data.role === 'user') {
-        // Its text is written in its parts, a moment after the row: read again at the next tick until it is there.
+        // Its text is written in its parts, a moment after the row: read again at the next tick until it is there. A row
+        // whose text never comes (opencode gone mid-write, a message with no text) is passed over once a later message
+        // follows it, or after the wait: it must not hold its session at running for good (the Audit's 4 on #999).
         const text = this.texts(db, row.id).join('\n');
-        if (!text) { waiting = row.time_created; break; }
+        if (!text) {
+          if (i + 1 < rows.length || this.deps.now() - row.time_created >= USER_TEXT_WAIT_MS) { b.done.add(row.id); continue; }
+          waiting = row.time_created;
+          break;
+        }
         b.done.add(row.id);
         b.turn = { texts: [] };
         await this.post(agentId, b, '/api/hooks/status', { status: 'running', event: 'UserPromptSubmit', current_task: text });
