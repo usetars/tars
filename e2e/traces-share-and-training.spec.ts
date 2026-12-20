@@ -14,7 +14,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Since the owner's series 2 of 18 December (#956, #966) the switch is « Share recordings », in Settings, General,
  * Session recording (frames c5 5.16 and 5.17): its value says Off in 2.1.0's words, or `on · <the uploader's state>`;
- * the line under it says what leaves, the On sentence, in sight whether on or off; turning it on asks first, the same
+ * the line under it says what leaves, the share sentence, in sight whether on or off; turning it on asks first, the same
  * sentence under the question, and Share gives the consent.
  *
  * Written before the code. How it can fail:
@@ -28,8 +28,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  */
 
 const S_OFF = 'Off. Nothing about your sessions leaves this computer.';
-/** The On line names the address set; the back-office here is never Tars's traces server (the Audit's L1 on #931). */
-const S_ON = (url: string) => `On. The full sessions recorded on this computer go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
+/** The share line names the address set; the back-office here is never Tars's traces server (the Audit's L1 on #931). */
+const S_ON = (url: string) => `The full sessions recorded on this computer go to the traces server at ${url}: every request and answer, and the code and files the agents read, with secrets masked first. Sessions recorded before you turned this on go too. People and AI agents at Tars may read and replay them to measure and improve agents, and they are also used to train models. Each model server is told the agent, session and install of every request. Turning this off stops sending; Delete everything sent, below, erases what the server holds.`;
 const dist = path.resolve('electron', 'dist');
 
 const AGENT = 'eeee5555-0000-4000-8000-0000000000f7';

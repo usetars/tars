@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { factsOf, sleepRefusal, type SleepFacts } from '../../../electron/services/agent-sleep';
-import { cliProcess, type Proc } from '../../../electron/services/stall-watch';
+import { cliProcess, type McpServerSpec, type Proc } from '../../../electron/services/stall-watch';
 import { resolveResumeSessionId } from '../../../electron/utils/resume-session';
 import { piSessionDir } from '../../../electron/services/pi-sessions';
 import { piSessionFileOf } from '../../../electron/providers/pi-session-file';
@@ -41,11 +41,14 @@ const tree = (cli: string): Proc[] => [
 ];
 const NOW = Date.parse('2026-12-17T12:00:00.000Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+const MCP_SERVERS: McpServerSpec[] = [
+  { command: 'node', args: ['/opt/Tars/resources/mcp-orchestrator/dist/bundle.js'] },
+];
 function facts(over: Partial<SleepFacts>): SleepFacts {
   return {
     agent: { status: 'idle', statusSince: ago(40), lastTurnStartedAt: ago(42), workHandedAt: ago(43) },
     orchestrator: false, now: NOW, cliRunning: true, starting: false, resumable: true, owed: false, owes: false,
-    pending: false, fieldInUse: false, procs: [], terminalPid: SHELL, ...over,
+    pending: false, fieldInUse: false, procs: [], terminalPid: SHELL, mcpServers: MCP_SERVERS, ...over,
   };
 }
 
