@@ -1,0 +1,78 @@
+{
+  "sessionId": "5a64cccd-f221-489b-bc96-b8e007e7b14a",
+  "updatedAt": "2026-12-17T07:45:11.495650+00:00",
+  "session": {
+    "inputTokens": 33297,
+    "outputTokens": 58,
+    "cachedReadTokens": 17664,
+    "cacheCreationTokens": 0,
+    "reasoningTokens": 56,
+    "totalTokens": 33355,
+    "modelCalls": 2,
+    "turnCount": 2,
+    "primaryModelId": "grok-4.5",
+    "modelUsage": {
+      "grok-4.5": {
+        "inputTokens": 33297,
+        "outputTokens": 58,
+        "cachedReadTokens": 17664,
+        "cacheCreationTokens": 0,
+        "reasoningTokens": 56,
+        "totalTokens": 33355,
+        "modelCalls": 2
+      }
+    }
+  },
+  "turns": [
+    {
+      "turnNumber": 1,
+      "endedAt": "2026-12-17T07:40:16.812369+00:00",
+      "turnId": "8faa1534-1f1a-4afc-8129-7673b07ba978",
+      "inputTokens": 16606,
+      "outputTokens": 25,
+      "cachedReadTokens": 1152,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 24,
+      "totalTokens": 16631,
+      "modelCalls": 1,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.5",
+      "modelUsage": {
+        "grok-4.5": {
+          "inputTokens": 16606,
+          "outputTokens": 25,
+          "cachedReadTokens": 1152,
+          "cacheCreationTokens": 0,
+          "reasoningTokens": 24,
+          "totalTokens": 16631,
+          "modelCalls": 1
+        }
+      }
+    },
+    {
+      "turnNumber": 2,
+      "endedAt": "2026-12-17T07:45:11.495650+00:00",
+      "turnId": "3f2ca99e-d515-44de-a30e-1f78fb64a869",
+      "inputTokens": 16691,
+      "outputTokens": 33,
+      "cachedReadTokens": 16512,
+      "cacheCreationTokens": 0,
+      "reasoningTokens": 32,
+      "totalTokens": 16724,
+      "modelCalls": 1,
+      "turnCount": 1,
+      "primaryModelId": "grok-4.5",
+      "modelUsage": {
+        "grok-4.5": {
+          "inputTokens": 16691,
+          "outputTokens": 33,
+          "cachedReadTokens": 16512,
+          "cacheCreationTokens": 0,
+          "reasoningTokens": 32,
+          "totalTokens": 16724,
+          "modelCalls": 1
+        }
+      }
+    }
+  ]
+}

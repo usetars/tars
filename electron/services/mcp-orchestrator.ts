@@ -327,7 +327,7 @@ async function installBundledSkills(): Promise<void> {
  * user registered independently is never deleted.
  *
  * Claude-binary providers only: native CLIs (codex, gemini, grok, opencode,
- * pi) manage their own MCP configs and are out of scope here.
+ * kilo, pi) manage their own MCP configs and are out of scope here.
  */
 export function setupMemoryBackends(appSettings?: AppSettings): void {
   // Honcho refuses a call whose workspace it cannot infer, and advertises no

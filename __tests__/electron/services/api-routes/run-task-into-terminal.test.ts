@@ -40,7 +40,7 @@ import { EventEmitter } from 'node:events';
  *      for ever as `starting`, and the queue stays held.
  *  D11. A model asked for one task is said taken while the agent's session was
  *      already open, which a model cannot change.
- *  D12. A CLI whose turns Tars cannot see (no hook: amp, grok)
+ *  D12. A CLI whose turns Tars cannot see (no hook: amp)
  *      is followed for ever, or said to have answered what it did not.
  *
  * Added with codex's session log (fix/codex-works, 2026-10-18), before the code:
@@ -49,6 +49,9 @@ import { EventEmitter } from 'node:events';
  *      Tars cannot see, or followed to its end without its answer.
  *  D19. A codex turn interrupted (its log's turn_aborted, then the rest it
  *      comes to) ends the task as completed, or never ends it.
+ *  D20. A task delegated to a grok worker, whose hooks now tell Tars its
+ *      turns, is still said delivered, or answered with the hooks' 4000 byte
+ *      copy, instead of the worker's final answer read from grok's transcript.
  *  D13. Another project's orchestrator that passed allowCrossProject: true is
  *      refused, or its task goes anywhere but the target's terminal (moved
  *      here from run-task-answer-at-start.test.ts, S8, with the run over ACP).
@@ -160,6 +163,7 @@ import { emitAgentStatus } from '../../../../electron/services/agent-events';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
+import { grokTranscriptPath } from '../../../../electron/services/terminal-answer';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
@@ -506,6 +510,42 @@ describe('a task delegated to a codex agent, its turn interrupted', () => {
     rests(dev);
     const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
     expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'all done' });
+  });
+});
+
+describe('a task delegated to a grok agent', () => {
+  const SESSION = '0193f6a2-7c1e-7d3b-9a4e-5f2b8c1d0e7a';
+  const savedGrokHome = process.env.GROK_HOME;
+  afterEach(() => {
+    if (savedGrokHome === undefined) delete process.env.GROK_HOME;
+    else process.env.GROK_HOME = savedGrokHome;
+  });
+
+  it('(D20) is answered with the worker\'s final answer from grok\'s transcript, in full, not "delivered" or the hooks\' copy', async () => {
+    const grokHome = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-grok-home-'));
+    process.env.GROK_HOME = grokHome;
+    orchestrator();
+    const dev = liveAgent('dev', { provider: 'grok', currentSessionId: SESSION });
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    const userPrompt = promptOf(typed[0]);
+    turnBegins(dev, userPrompt);
+    await new Promise((r) => setTimeout(r, 30));
+    const long = `The notes are fine. ${'detail '.repeat(1200)}END`;
+    const file = grokTranscriptPath(dev.projectPath, SESSION, os.homedir())!;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, [
+      JSON.stringify({ role: 'user', message: { content: [{ type: 'text', text: `<timestamp>2026-12-19T10:00:00.000Z</timestamp>\n<user_query>\n${userPrompt}\n</user_query>` }] } }),
+      JSON.stringify({ role: 'assistant', message: { content: [{ type: 'text', text: 'Let me read the notes.' }, { type: 'tool_use', id: 'c1', name: 'Read', input: {} }] } }),
+      JSON.stringify({ role: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'ok' }] } }),
+      JSON.stringify({ role: 'assistant', message: { content: [{ type: 'text', text: long }] } }),
+    ].join('\n') + '\n');
+    dev.lastCleanOutput = long.slice(0, 4000);
+    rests(dev);
+    const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: long });
+    expect(ended.outcome).not.toBe('delivered');
+    expect(ended.result).not.toBe(dev.lastCleanOutput);
   });
 });
 

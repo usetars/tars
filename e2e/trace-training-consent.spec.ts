@@ -124,7 +124,7 @@ test('the training switch: on by default, stamped on each session as it stood, s
     const pass = () => app!.evaluate((_e, d) => process.mainModule!.require(`${d}/services/traces-runtime.js`).traceUploader().runOnce(), dist) as Promise<{ sent: number; failed: number; skipped?: string }>;
     // Training as main holds it (the window has no training switch since 01/12), and a session's own consent.
     const training = () => app!.evaluate((_e, d) => process.mainModule!.require(`${d}/services/traces-runtime.js`).readTraining(), dist) as Promise<{ value: boolean; owed: boolean }>;
-    const localConsent = (id: string) => app!.evaluate((_e, { d, id }) => process.mainModule!.require(`${d}/services/traces-runtime.js`).traceStore().session(id)?.session.consent, { d: dist, id }) as Promise<unknown>;
+    const localConsent = (id: string) => app!.evaluate(async (_e, { d, id }) => (await process.mainModule!.require(`${d}/services/traces-runtime.js`).traceStore().session(id))?.session.consent, { d: dist, id }) as Promise<unknown>;
     const preview = (id: string) => app!.evaluate((_e, { d, id }) => process.mainModule!.require(`${d}/services/traces-runtime.js`).previewUpload(id), { d: dist, id }) as Promise<{ consent?: unknown } | null>;
     const turn = async (what: string) => {
       const answers = () => lines(fakeLog).filter(e => e.answer && e.agent === Q).length;

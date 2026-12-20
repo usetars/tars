@@ -88,7 +88,7 @@ test('a traced session\'s upload preview masks e-mails, phone numbers, home path
     const page: Page = await app.firstWindow();
     const evaluate = <T>(fn: string, arg: Row = {}) => app!.evaluate(({}, { fn, arg, dist }) => {
       const req = process.mainModule!.require;
-      return new Function('req', 'dist', 'arg', fn)(req, dist, arg);
+      return new Function('req', 'dist', 'arg', `return (async () => { ${fn} })();`)(req, dist, arg);
     }, { fn, arg, dist }) as Promise<T>;
     const api = <T>(group: string, name: string, ...args: unknown[]) =>
       page.evaluate(({ group, name, args }) => ((window as unknown as Api).electronAPI[group][name])(...args), { group, name, args }) as Promise<T>;
@@ -101,10 +101,10 @@ test('a traced session\'s upload preview masks e-mails, phone numbers, home path
     const task = `Mail ${EMAIL} (${EMAIL}) or call ${PHONE} about ${OTHER_HOME}/notes.md and ${project}/README.md; ${AUTHOR} wrote it.`;
     await api('agent', 'start', { id: Q, prompt: task });
     await expect.poll(() => fakeEntries().some(e => e.model && e.status === 200), { timeout: 60_000 }).toBe(true);
-    const traceIdOf = `const s = req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q }).sessions; return s.length ? s[0].traceId : null;`;
+    const traceIdOf = `const s = (await req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.q })).sessions; return s.length ? s[0].traceId : null;`;
     await expect.poll(() => evaluate<string | null>(traceIdOf, { q: Q }), { timeout: 30_000 }).toBeTruthy();
     const traceId = (await evaluate<string>(traceIdOf, { q: Q }))!;
-    const requestsOf = `return req(dist + '/services/traces-runtime.js').traceStore().session(arg.id)?.session.requestCount ?? 0;`;
+    const requestsOf = `return (await req(dist + '/services/traces-runtime.js').traceStore().session(arg.id))?.session.requestCount ?? 0;`;
     await expect.poll(() => evaluate<number>(requestsOf, { id: traceId }), { timeout: 30_000 }).toBeGreaterThan(0);
 
     // 2. The preview: the document an upload would send, read in the main process.

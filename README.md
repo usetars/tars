@@ -235,19 +235,20 @@ is required; Node 18 fails at startup.
 
 The distinction matters. The agent that does the work is the one you see,
 with everything it already knows, and it is still there after the task.
-For claude agents, the API-key providers, Qwen Code and the Antigravity CLI the
-orchestrator learns how the task ended, its final answer, and what it cost; for
-codex and opencode, its answer, how it ended, its tokens and its cost (unknown,
-never 0, when its model has no price); for pi and gemini, its answer and how it
-ended, without the cost; for amp and grok, which tell Tars nothing of their
-turns, it learns the task was delivered, and Tars says so rather than inventing
-an answer.
+For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and
+Kilo the orchestrator learns how the task ended, its final answer, and what it
+cost; for codex and opencode, its answer, how it ended, its tokens and its cost
+(unknown, never 0, when its model has no price); for pi and gemini, its answer
+and how it ended, without the cost; for grok, how it ended and its final
+answer, without the cost; for amp, which tells Tars nothing of its turns, it
+learns the task was delivered, and Tars says so rather than inventing an
+answer.
 
 ---
 
 ## Providers
 
-Eight CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Pi, Amp and Qwen Code),
+Nine CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Kilo CLI, Pi, Amp and Qwen Code),
 twelve reached by API key through Claude Code: DeepSeek, Kimi (Moonshot), MiniMax,
 Mimo, NVIDIA, Nous Portal, Ollama Cloud, OpenRouter, Qwen, Venice AI, Zhipu and any OpenAI-compatible
 endpoint you point Tars at yourself, plus Ollama for whatever you run

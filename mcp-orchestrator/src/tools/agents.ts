@@ -538,7 +538,7 @@ export function keepCallerListening(
 const CROSS_PROJECT = "Only when the user, or the task you were given, names that project: true then lets you act on its agent. A worker never sets it: it asks its orchestrator. Without it, another project is refused.";
 
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, kilo (Kilo, the CLI kilo), opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 
@@ -751,6 +751,7 @@ const AGENT_TOOLS: Tool[] = [
       name: z.string().min(1).optional().describe("Its new name"),
       provider: z.string().optional().describe(PROVIDERS),
       model: z.string().nullable().optional().describe("The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).nullable().optional().describe("Reasoning effort; null for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])

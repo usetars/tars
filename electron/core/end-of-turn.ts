@@ -4,10 +4,10 @@ import type { AgentStatus } from '../types';
 /**
  * Providers whose interactive session never leaves `running`.
  *
- * amp and grok have no native hooks and no session log Tars reads, so their
- * status only changes when the process exits: a queue that waits for them to
- * be at rest would never drain. codex's, pi's and opencode's turns are read
- * from their own session log or database and posted as hooks would be
+ * amp has no native hooks and no session log Tars reads, so its status only
+ * changes when the process exits: a queue that waits for it to be at rest
+ * would never drain. codex's, pi's and opencode's turns are read from their
+ * own session log, session file or database and posted as hooks would be
  * (services/codex-sessions.ts, pi-sessions.ts, opencode-sessions.ts), so they
  * do end their turns. Read from the provider's own hook configuration rather
  * than a list written out here, so a provider that gains hooks stops being an
@@ -32,7 +32,7 @@ import type { AgentStatus } from '../types';
  * `queue`. Until every question it draws is measured and recognised.
  */
 export function typedOnlyAtRest(agent: Pick<AgentStatus, 'provider'>): boolean {
-  return agent.provider === 'antigravity';
+  return agent.provider === 'antigravity' || agent.provider === 'kilo';
 }
 
 export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {

@@ -2,7 +2,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
-import { launchSandboxed, recordValues } from './fixture.mjs';
+import { launchSandboxed, recordValues, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -98,7 +98,7 @@ test('each traced request\'s gap splits into its tools\' run, read from codex\'s
     const evaluate = <T>(fn: string, arg: Row = {}) => app!.evaluate(({}, { fn, arg, dist }) => {
       const req = process.mainModule!.require;
       return new Promise((resolve, reject) => setImmediate(() => {
-        try { resolve(new Function('req', 'dist', 'arg', fn)(req, dist, arg)); } catch (err) { reject(err); }
+        try { resolve(new Function('req', 'dist', 'arg', `return (async () => { ${fn} })();`)(req, dist, arg)); } catch (err) { reject(err); }
       }));
     }, { fn, arg, dist }) as Promise<T>;
 
@@ -115,7 +115,7 @@ test('each traced request\'s gap splits into its tools\' run, read from codex\'s
     keep({ setKey });
     expect(setKey.status, `the key: ${JSON.stringify(setKey.body)}`).toBeLessThan(300);
 
-    const traceIdOf = `const s = req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.id }).sessions; return s.length ? s[0].traceId : null;`;
+    const traceIdOf = `const s = (await req(dist + '/services/traces-runtime.js').traceStore().list({ agentId: arg.id })).sessions; return s.length ? s[0].traceId : null;`;
     const sessionOf = `return req(dist + '/services/traces-runtime.js').traceStore().session(arg.id);`;
     const mainRequests = async (traceId: string) => ((await evaluate<{ turns: Array<{ requests: Req[] }> } | null>(sessionOf, { id: traceId }))?.turns ?? [])
       .flatMap(t => t.requests).filter(r => !r.side);
@@ -194,7 +194,7 @@ test('each traced request\'s gap splits into its tools\' run, read from codex\'s
 
     // 4. What leaves, for X's session.
     const traceId = (await evaluate<string>(traceIdOf, { id: X }))!;
-    const exported = await evaluate<string[]>(`return [...req(dist + '/services/trace-export.js').traceExportLines(req(dist + '/services/traces-runtime.js').traceStore(), {})];`);
+    const exported = await exportedLines(app!, dist);
     fs.writeFileSync(test.info().outputPath('trace-export.jsonl'), `${exported.join('\n')}\n`);
     const preview = await evaluate<{ document: { batches: Array<{ body: { requests: Row[] } }> } } | null>(`return req(dist + '/services/traces-runtime.js').previewUpload(arg.id);`, { id: traceId });
     fs.writeFileSync(test.info().outputPath('upload-preview.json'), JSON.stringify(preview, null, 2));

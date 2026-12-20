@@ -293,7 +293,7 @@ async function spawnAgentSessionInSlot(
 
   // Provider env vars: CLAUDE_* tracking vars + ANTHROPIC_BASE_URL /
   // ANTHROPIC_API_KEY for alt providers (OpenRouter, DeepSeek, Moonshot...).
-  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi });
+  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi, secondaryProjectPath: agent.secondaryProjectPath });
 
   const keyRefusal = missingKeyRefusal(agent.provider, providerEnvVars);
   if (keyRefusal) {
@@ -411,7 +411,7 @@ async function spawnAgentSessionInSlot(
   const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
-  // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
+  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags,
   // once what its line needs is read from the CLI (codex's flags), off the
   // main thread.
   await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
@@ -1230,21 +1230,21 @@ function followTask(workerId: string, askerId: string): () => void {
  * whose hooks say both, or whose turns Tars reads and posts as those hooks
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
  * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
- * hooks/antigravity/, 2.0.7), codex from its session log (services/codex-sessions.ts),
- * pi from its session file (services/pi-sessions.ts) and opencode from its
- * database (services/opencode-sessions.ts). amp and grok have no such hook.
+ * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), Kilo's plugin posts both, and codex, pi
+ * and opencode from their own session log, session file or database (services/codex-sessions.ts,
+ * pi-sessions.ts, opencode-sessions.ts). amp has no such hook.
  */
 function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);
 }
 
 /** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity
- *  CLI's. opencode's answer is posted to /api/hooks/output as its turn ends (services/opencode-sessions.ts). */
+ *  CLI's, grok's. opencode's answer is posted to /api/hooks/output as its turn ends (services/opencode-sessions.ts). */
 function transcriptRead(agent: AgentStatus): boolean {
-  return hasClaudeHooks(agent) || agent.provider === 'antigravity';
+  return hasClaudeHooks(agent) || agent.provider === 'antigravity' || agent.provider === 'grok';
 }
 
-/** What the asker is told of a task typed into a CLI whose turns Tars cannot see (amp, grok). */
+/** What the asker is told of a task typed into a CLI whose turns Tars cannot see (amp). */
 function deliveredText(agent: AgentStatus): string {
   return `The task went into ${agent.name || agent.id}'s terminal. Its CLI, ${agent.provider ?? 'this one'}, gives Tars no hook and no session log it reads: Tars cannot see when its turn ends, `
     + 'and reads neither its answer, its tokens nor its cost. Read its terminal, or have it report with send_message to "requester".';
@@ -2212,7 +2212,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
 /** What a restart for new settings waits on, as update_agent's answer says it (core/agent-restart.ts). */
 const WAIT_TEXT: Record<RestartWait, string> = {
   turn: 'its turn ends',
-  permission: 'its permission question is answered and its turn ends',
+  permission: 'its question is answered and its turn ends',
   note: 'what Tars owes it has been typed in',
   background: 'the work it left running in the background has reported back',
   launch: 'its CLI, starting from its last restart, is up',
