@@ -398,7 +398,8 @@ deletes no session.
 - each session keeps its environment: the harness's exact version, read from the binary its terminal started (an npm
   package's own version, else its `--version` asked in a throwaway folder that is its working folder and its home,
   `harness-version.ts`), the harness's own
-  session id (codex's `session-id`), the system's name, version, kernel and architecture, the machine's model, chip,
+  session id (codex's `session-id`, kept raw in the store, the export and the local read API), the system's name,
+  version, kernel and architecture, the machine's model, chip,
   cores and memory, exact, read by each system's own means, Tars's version, the locale, the time zone and its offset,
   and whether it ran on battery (`session-environment.ts`); and the sleeps, wakes and changes of power during it.
   Never the computer's name, the user's, a serial number or an address;
@@ -598,7 +599,7 @@ token means the install is deleted. Each session is uploaded with:
   placeholders numbered within the session (`<SECRET_1>`, `<EMAIL_2>`...), the same numbers in every upload of it
   (kept with the session in the local store), and the session carries `maskingVersion` and `maskCounts` by type. The
   back-office takes both fields before a Tars that sends them ships;
-- projects and endpoints as HMAC keys;
+- projects, endpoints and the harness's own session id as HMAC keys of the install's secret, never raw;
 - who serves the model, comparable across installs (`endpoint-class.ts`, the upload API v1): each session's
   `endpointProvider`, the class of the address approved when it was traced (`openai`, `anthropic`, `openrouter`,
   `google`, `deepseek` for a public API host on Tars's list, `local` for loopback and private networks, `other` for the
@@ -612,11 +613,14 @@ token means the install is deleted. Each session is uploaded with:
   for good (a `422`, a batch or a blob) is never sent without the mark, and never holds the others back (BAC-876): it
   is passed over, the next sessions go, the upload state names it with the back-office's answer (`refused`: status,
   code, `details`), and it is asked again once the session changes or Tars is another version;
-- each session with its environment, its power events, the harness's own session id, its median round trip and its
-  clock offset, what the harness was given, its compactions and how many were left out, and each request with its live count, its round
-  trip, its clock offset, the endpoint's queue and upstream times and its `contextReset`; the back-office takes them
-  before Tars sends them, as for `side`. A harness version over 40 characters or a session id over 128, the back-office's limits, is left out,
-  never cut;
+- each session with its environment, its power events, the harness's own session id as its HMAC-SHA256 key under
+  `nativeSessionId` (hex, 64 characters, of the raw id and the install's secret, never the raw id; the same key for
+  the same session in every send, and unrelated across installations), its median round trip and its clock offset,
+  what the harness was given, its compactions and how many were left out, and each request with its live count, its
+  round trip, its clock offset, the endpoint's queue and upstream times and its `contextReset`; the back-office takes
+  them before Tars sends them, as for `side`. A harness version over 40 characters or a raw session id over 128, the
+  back-office's limits, is left out before keying, never cut and never keyed; the local store, the export and the
+  local read API keep the raw id;
 - a session's `start` and `lostDemand`, a request's `cancel`, `gap` and `toolCalls` (at most 64 per request, and
   only a call whose id is letters, digits and `_ . : -`, 1 to 128 of them: the id is the one string of a call, sent
   unscrubbed, and the back-office caps it at 128; any other is left out whole, never cut; the rest counted in
@@ -1474,7 +1478,6 @@ Everything the app owns lives under `~/.tars` (`DATA_DIR`), except what its agen
 | `rate-limits.json` | quota snapshot of account 1 | `statusline.sh` | deleted when the statusline is disabled |
 | `rate-limits.d/<account>.json` | `{ updatedAt, rate_limits }` per Claude account (`default` or `acct-<6 hex>`, from `TARS_CLAUDE_ACCOUNT`) | `statusline.sh` | temp file + `mv`; any other name writes nothing. Read by `services/claude-accounts/counters.ts`: names and numbers only, a counter older than 30 min counts as unknown when choosing. With the option on, each signed-in account is also read from Claude Code itself (`services/claude-accounts/usage-probe.ts`): `claude -p` over stream-json, with `--setting-sources ""` and `--strict-mcp-config` so that it runs none of the account's hooks and starts none of its MCP servers, answers a `get_usage` control request with the plan's 5 h, weekly and per-model weekly windows, 30 s after start, every 10 min and at each Settings refresh, one account at a time, with the account's own folder and without `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` (which empties the answer). Once it has answered, its input is closed and it exits by itself (0.7 s measured on a throwaway folder), removing the session file, key and `/tmp/cc-socks` socket it registers on start, which a SIGKILL left behind, 144 a day per account; one still there 3 s later is ended with its process group, as one that does not answer in 20 s is. Kept in memory; the newer of the probe and the file wins, and a probe with no reading never hides a file. Claude Code reads its own credential: Tars sends one control request and reads percentages back. `claude:getData` hands the Usage page one pair per account in use (`accountRateLimits`, Settings' order, a window past its reset as null), since only account 1 writes `rate-limits.json` |
 | `token-stats.json` | `{ [sessionId]: { in, out, cost, model, extra, date, provider } }` | `statusline.sh` | temp file + `mv` under a `mkdir` lock that holds its owner's token and is released only by that owner; a lock over 5 s old is taken over by one render at a time, and only while it is still the one judged dead. Anything that is not one JSON object starts again from `{}` |
-| `cli-paths.json` | per-binary overrides | CLI-paths handlers | |
 | `skills-marketplace.json` | `{ skills, fetchedAt }`: the last skills.sh listing | `services/skills-marketplace.ts` | served at once to the Extensions page, fetched again behind it once an hour old; a failed fetch keeps it. Agents can write `~/.tars`, so every entry is checked on the way back as on the way in (`repo` is `owner/name` or `owner/name/skill`, no segment `.`, `..` or starting with `-`), and a file with no valid entry is fetched afresh |
 | `cli-updates.log` (+ `.1`) | one line per CLI update result: time, CLI, outcome, versions, what it said | `services/cli-updater.ts` | append-only, moved to `.1` past 256 KB. A check that changes nothing is written once, a failure every time |
 | `telegram-downloads/` | media Tars's own Telegram bot received, until 2.0.5 | nothing since 2.0.5 | left in place at the bot's removal: the user's files |
@@ -1818,7 +1821,7 @@ E2E: Playwright, `testDir: ./e2e`, one worker, serial: one Electron instance dri
 - **A changed model or effort restarts only the CLIs on the claude binary.** codex, gemini, grok, opencode, kilo, pi and amp take new settings at their next launch.
 - **The `/run-task` status event name does not match what `/wait` listens on.** `emit('status', …)` vs `` `status:${agentId}` ``.
 - **`pi` has no ACP fallback entry.** If the ACP registry has never been reachable, `pi` has no ACP mode at all.
-- **Some of Tars's own files are still written in place.** `templates.json` (after a backup copy), `team-templates.json` and `cli-paths.json`, and the caches and generated files. `agents.json`, `app-settings.json`, `hermes-connection.json` and `projects.json` are written to a temp file and renamed over. Claude's own files, `~/.claude.json`, `~/.claude/settings.json` and `~/.claude/mcp.json`, go through `updateSharedJsonSync`, which also keeps their mode and never writes over a file that is not JSON: `claude-files-writers.test.ts` fails if anything in the main process or the MCP servers writes them another way.
+- **Some of Tars's own files are still written in place.** `templates.json` (after a backup copy), `team-templates.json` and the caches and generated files. `agents.json`, `app-settings.json`, `hermes-connection.json` and `projects.json` are written to a temp file and renamed over. Claude's own files, `~/.claude.json`, `~/.claude/settings.json` and `~/.claude/mcp.json`, go through `updateSharedJsonSync`, which also keeps their mode and never writes over a file that is not JSON: `claude-files-writers.test.ts` fails if anything in the main process or the MCP servers writes them another way.
 - **`agent.output` retains 600 chunks live and 100 on disk.** `/logs` searches only what is retained; there is no persistent log store.
 - **A panel's history reaches back 5,000 lines while it stays mounted, and 2,500 when it comes back**: the Dashboard panel's xterm keeps 5,000 (#313), and a terminal's mirror, which a panel that comes back is handed, keeps 2,500 above the screen (JeanBrasse's choices of 05/10; the mirror kept 1,000 and the panel 10,000). And a cursor parked past the last column (xterm waiting to wrap) comes back on the last column, since no cursor move reaches past it: 2 chunks in 4269 across twelve recordings of Claude Code, the content identical.
 - **The left-fullscreen flag is only watched for the `claude` binary.** Its signature was measured on Claude Code's two renderers; another fullscreen CLI that climbs its frame with `CSI A` in every chunk would be taken for inline, so none is watched. Tars reports the state and sends the program nothing: what a panel does about the wheel is the renderer's decision.

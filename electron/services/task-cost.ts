@@ -356,13 +356,10 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       if ((task.usageTurns ?? 0) > (task.sessionedTurns ?? 0)) missing = false;
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
-    // A grok task whose usage file holds no turn of its own (a fork before its first turn ends, or a file whose turns
-    // are all inherited) is unknown, never 0.
-    if (task.provider === GROK_PROVIDER_ID && fromTranscript && counted.size === 0) {
-      out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
-      continue;
-    }
-    if (!fromTranscript && !fromTurns) {
+    // No transcript at all, or no counted token of its own (a grok fork before its first turn ends, a file whose turns
+    // are all inherited, or a model entry with every counter at zero): unknown, never 0.
+    const totalCounted = Array.from(counted.values()).reduce((sum, c) => sum + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
+    if ((!fromTranscript && !fromTurns) || totalCounted === 0) {
       out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
       continue;
     }

@@ -1253,7 +1253,10 @@ function deliveredText(agent: AgentStatus): string {
 async function terminalUsage(task: TaskWithResult): Promise<Record<string, unknown> | undefined> {
   if (task.source === 'acp') return undefined;
   try {
-    const cost = (await readTaskCosts([task])).get(task.id);
+    const sessions = new Set(task.sessionIds);
+    const tasks = (liveTaskLedger()?.tasks() ?? []).filter((t) => t.id === task.id || t.sessionIds.some((id) => sessions.has(id)));
+    if (!tasks.some((t) => t.id === task.id)) tasks.push(task);
+    const cost = (await readTaskCosts(tasks)).get(task.id);
     if (!cost?.tokens) return undefined;
     return {
       inputTokens: cost.tokens.input, outputTokens: cost.tokens.output,
@@ -2211,7 +2214,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
 /** What a restart for new settings waits on, as update_agent's answer says it (core/agent-restart.ts). */
 const WAIT_TEXT: Record<RestartWait, string> = {
   turn: 'its turn ends',
-  permission: 'its permission question is answered and its turn ends',
+  permission: 'its question is answered and its turn ends',
   note: 'what Tars owes it has been typed in',
   background: 'the work it left running in the background has reported back',
   launch: 'its CLI, starting from its last restart, is up',

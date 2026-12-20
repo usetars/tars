@@ -228,6 +228,18 @@
                   ],
                   "description": "The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."
+                },
                 "effort": {
                   "anyOf": [
                     {
@@ -6645,6 +6657,18 @@
                   ],
                   "description": "The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."
+                },
                 "effort": {
                   "anyOf": [
                     {
@@ -8162,6 +8186,18 @@
                   ],
                   "description": "The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."
                 },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."
+                },
                 "effort": {
                   "anyOf": [
                     {
@@ -9606,6 +9642,18 @@
                     "null"
                   ],
                   "description": "The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."
+                },
+                "endpointId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^ep-[0-9a-f]{6}$"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."
                 },
                 "effort": {
                   "anyOf": [

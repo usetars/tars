@@ -73,6 +73,8 @@ import { EventEmitter } from 'node:events';
  *      `stopped`, `interrupted`.
  *  D17. (W2) A task whose turn writes no text is answered with the previous
  *      task's final message.
+ *  D20. (BAC-1053, Audit #1007) A task followed again after another task ran in
+ *      the same session counts the later task's replies in its own tokens.
  *
  * Added 19/10 (the QA's CLI matrix, gemini as B), before the code:
  *  G1. A gemini agent, whose hooks say when its turn begins (BeforeAgent) and
@@ -254,10 +256,16 @@ function orchestrator(): AgentStatus {
 }
 
 /** The transcript line Claude Code writes for a reply. */
-function reply(agent: AgentStatus, text: string, at = Date.now()) {
+function reply(agent: AgentStatus, text: string, at = Date.now(), usage?: { input: number; output: number }) {
   const file = transcriptPath(agent.projectPath, agent.currentSessionId!, os.homedir());
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, JSON.stringify({ type: 'assistant', timestamp: new Date(at).toISOString(), message: { id: `m-${at}`, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text }] } }) + '\n');
+  fs.appendFileSync(file, JSON.stringify({
+    type: 'assistant', timestamp: new Date(at).toISOString(),
+    message: {
+      id: `m-${at}`, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text }],
+      ...(usage ? { usage: { input_tokens: usage.input, output_tokens: usage.output } } : {}),
+    },
+  }) + '\n');
 }
 
 /** What the CLI's hooks do around a turn: UserPromptSubmit, then the rest it comes to. */
@@ -401,6 +409,32 @@ describe('a task delegated into the agent\'s own terminal', () => {
     expect(task.outcome).toBe('delivered');
     expect(String(task.error)).toMatch(/opencode/);
     expect(String(task.error)).toMatch(/cannot see when its turn ends/);
+  });
+
+  it('(D20) a task keeps its own tokens when another task follows in the same session', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const first = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'first job', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 20));
+    reply(dev, 'first answer', Date.now(), { input: 1000, output: 10 });
+    rests(dev);
+    const one = (await call('GET', `/api/tasks/${first.data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(one).toMatchObject({ outcome: 'completed', result: 'first answer' });
+
+    await new Promise((r) => setTimeout(r, 20));
+    const second = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'second job', answer: 'started' }).answer;
+    await until(() => typed.length === 2);
+    turnBegins(dev, promptOf(typed[1]));
+    await new Promise((r) => setTimeout(r, 20));
+    reply(dev, 'second answer', Date.now(), { input: 2000, output: 20 });
+    rests(dev);
+    const two = (await call('GET', `/api/tasks/${second.data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(two).toMatchObject({ outcome: 'completed', result: 'second answer' });
+
+    const again = (await call('GET', `/api/tasks/${first.data.taskId}`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(again.usage).toMatchObject({ inputTokens: 1000, outputTokens: 10, totalTokens: 1010 });
   });
 });
 

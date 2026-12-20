@@ -214,7 +214,7 @@ describe('cli-paths-handlers', () => {
   });
 
   describe('cliPaths:save', () => {
-    it('saves paths to settings and config file', async () => {
+    it('saves paths to settings and writes no cli-paths.json', async () => {
       await registerHandlers();
 
       const paths = {
@@ -229,12 +229,8 @@ describe('cli-paths-handlers', () => {
       expect(result.success).toBe(true);
       expect(mockSettings.cliPaths).toEqual(paths);
 
-      // Verify config file was written
       const configPath = path.join(tmpDir, '.tars', 'cli-paths.json');
-      expect(fs.existsSync(configPath)).toBe(true);
-      const saved = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
-      expect(saved.claude).toBe('/opt/homebrew/bin/claude');
-      expect(saved.fullPath).toBeDefined();
+      expect(fs.existsSync(configPath)).toBe(false);
     });
 
     it('returns error on failure', async () => {
@@ -261,48 +257,5 @@ describe('cli-paths-handlers', () => {
       expect(result.success).toBe(false);
       expect(result.error).toContain('Settings broken');
     });
-  });
-});
-
-// ── Exported utility function tests ─────────────────────────────────────────
-
-describe('getCLIPathsConfig', () => {
-  it('returns defaults when no config file exists', async () => {
-    const { getCLIPathsConfig } = await import('../../../electron/handlers/cli-paths-handlers');
-    const config = getCLIPathsConfig();
-
-    expect(config.claude).toBe('');
-    expect(config.gh).toBe('');
-    expect(config.node).toBe('');
-    expect(config.fullPath).toBeDefined();
-    expect(typeof config.fullPath).toBe('string');
-  });
-
-  it('reads from config file when present', async () => {
-    const configPath = path.join(tmpDir, '.tars', 'cli-paths.json');
-    fs.writeFileSync(configPath, JSON.stringify({
-      claude: '/usr/local/bin/claude',
-      gh: '/usr/local/bin/gh',
-      node: '/usr/local/bin/node',
-      additionalPaths: [],
-      fullPath: '/usr/local/bin',
-      updatedAt: '2026-01-01',
-    }));
-
-    const { getCLIPathsConfig } = await import('../../../electron/handlers/cli-paths-handlers');
-    const config = getCLIPathsConfig();
-
-    expect(config.claude).toBe('/usr/local/bin/claude');
-    expect(config.fullPath).toBe('/usr/local/bin');
-  });
-});
-
-describe('getFullPath', () => {
-  it('returns a non-empty path string', async () => {
-    const { getFullPath } = await import('../../../electron/handlers/cli-paths-handlers');
-    const fullPath = getFullPath();
-
-    expect(typeof fullPath).toBe('string');
-    expect(fullPath.length).toBeGreaterThan(0);
   });
 });

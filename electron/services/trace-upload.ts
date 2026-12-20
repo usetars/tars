@@ -73,8 +73,8 @@ function startWithin(start: unknown): unknown {
  * leaves the machine (the consent the window records).
  *
  * - **The install** registers once (`POST /v1/installs`) and keeps, in a 0600 file of the private folder, its token
- *   and a secret that never leaves it: projects and endpoints are sent as HMAC keys of that secret, never their
- *   paths or addresses. A new address is a new install.
+ *   and a secret that never leaves it: projects, endpoints and the harness's own session id are sent as HMAC keys of
+ *   that secret, never their paths, addresses or raw ids. A new address is a new install.
  * - **Per session**, as it is now: its document (trace-export.ts), every string scrubbed (trace-scrub.ts), every
  *   message, system prompt and tool set as a blob whose hash is the SHA-256 of the scrubbed canonical JSON. The blobs
  *   the server is missing are sent first (zstd), then one batch of rows whose id is the session's id and its change
@@ -932,6 +932,9 @@ export class TraceUploader {
     // A string over what the back-office takes is left out, never cut (a cut version or session id is another one):
     // the whole batch would be refused for it. A store written before the limits were read may hold one.
     const within = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.length <= max ? v : undefined);
+    // The harness's own session id is a stable id of this computer (codex's conversation id is also its session
+    // file's name): checked raw against the back-office's limit, then sent keyed like the project and the endpoint.
+    const nativeSessionId = within(t.native_session_id, MAX_SESSION_ID_CHARS);
     // Who serves the model, comparable across installs: the class of the address approved when the session was
     // traced, and the host only of a public API on Tars's list (endpoint-class.ts). Neither when no address was kept.
     const endpointClass = endpointClassOf(store.endpointBaseUrlOf(traceId));
@@ -948,8 +951,9 @@ export class TraceUploader {
       // Scrubbed, and measured once scrubbed: within the back office's 16 KiB, the oldest gates dropped if need be. A
       // trial numbers its masks on a copy of the session's numbering: only what is sent takes a number.
       outcome: t.outcome ? outcomeWithin(t.outcome, v => scrubValue(v, ctx, {}, maskSessionFrom(maskSessionRows(mask))), scrub) : undefined,
-      // The harness's own session id, the machine and the system, the power events: each its own line in the notice.
-      nativeSessionId: within(t.native_session_id, MAX_SESSION_ID_CHARS), environment: opt(t.environment as Record<string, unknown>),
+      // The harness's own session id (keyed), the machine and the system, the power events: each its own line in the
+      // notice. A raw id over the limit is left out, never keyed.
+      nativeSessionId: nativeSessionId === undefined ? undefined : key(nativeSessionId), environment: opt(t.environment as Record<string, unknown>),
       events: Array.isArray(t.events) ? t.events : [],
       rttMedianMs: opt(t.rtt_median_ms as number), clockOffsetMs: opt(t.clock_offset_ms as number),
       // What started it (its trigger by kind, never who), its task's queue times and the commit it started from; and
@@ -1071,7 +1075,7 @@ export class TraceUploader {
     return this.deps.build ? this.deps.build({ secret, traceId, seq, maxBatchBytes: this.deps.maxBatchBytes }) : this.buildPayload(secret, traceId, seq);
   }
 
-  /** The secret projects and endpoints are keyed with: the install's, kept from before its registration. */
+  /** The secret projects, endpoints and harness session ids are keyed with: the install's, kept from before its registration. */
   private secret(): string {
     try {
       const held = JSON.parse(fs.readFileSync(this.deps.installFile, 'utf8')) as { secret?: unknown };
