@@ -991,7 +991,7 @@ A CLI reads its model, its effort, its permission flag, its orchestrator restric
 | The agent | What happens |
 |---|---|
 | no CLI running in its terminal | nothing; the next launch reads the new values |
-| on a CLI other than claude (codex, gemini, grok, opencode, pi, amp) | nothing until its next launch: their input field is not one the draft model follows, and all but codex report no end of turn |
+| on a CLI other than claude (codex, gemini, grok, opencode, pi, amp) | nothing until its next launch: their input field is not one the draft model follows, and all but codex, gemini, grok and pi report no end of turn |
 | `running`, or `waiting` on a permission answer | restarted when the turn ends, on the status change that ends it |
 | a note or room message held for it by agent-watch | restarted once that went in (it is bound to the session and would be dropped with it) |
 | work its session left running in the background when the turn ended (a Bash command, a Monitor, an asynchronous Agent) | restarted once that work reported back and the turn it started ended (`pendingBackgroundWork` in `services/agent-truth.ts`, read from the transcript) |
@@ -1236,7 +1236,7 @@ The two remote backends are *additionally* registered as HTTP MCP servers direct
 needsPromptInjection(providerConfigDir) === (resolve(configDir) !== resolve(~/.claude))
 ```
 
-Providers whose config dir is `~/.claude` inherit Claude Code's `SessionStart` hook, so the digest already reaches them. `codex`, `gemini`, `grok`, `opencode`, `pi`, `qwen-code` and `agy` have no such hook; for them `spawnAgentSession` and the window's launcher call `promptMemoryBlock`, which waits for Hermes no longer than every session start does (`HERMES_START_BUDGET_MS`, 1.5 s), and prepends the result, wrapped and bounded (Digest budget, below):
+Providers whose config dir is `~/.claude` inherit Claude Code's `SessionStart` hook, so the digest already reaches them. `codex`, `gemini`, `grok`, `opencode`, `pi`, `qwen-code` and `agy` have no hook that injects context (grok's `SessionStart` fires but adds none); for them `spawnAgentSession` and the window's launcher call `promptMemoryBlock`, which waits for Hermes no longer than every session start does (`HERMES_START_BUDGET_MS`, 1.5 s), and prepends the result, wrapped and bounded (Digest budget, below):
 
 ```
 <project-memory>
