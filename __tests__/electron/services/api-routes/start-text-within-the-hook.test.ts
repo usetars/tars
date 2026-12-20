@@ -1,0 +1,179 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+/**
+ * What a Claude Code session is told at its start reaches it whole (BAC-1048).
+ *
+ * Claude Code caps a hook's additionalContext at 10,000 characters: past it, the text goes to a file, and the model gets
+ * the file's path and the first 2,000 characters (code.claude.com/docs/en/hooks, read on 20/12). Tars's SessionStart hook
+ * hands it the bootstrap and then the project's memory, every note of it: 20 KB to 2.7 MB in nine projects of nine on
+ * 20/12, so each agent read its name and the start of its team's list, and one of nine the "How Tars works" section.
+ *
+ * The ways it fails, written before the code:
+ *  H1. The bootstrap and the memory together, as the hook joins them, pass the cap: a memory of 1,100 notes, a long
+ *      MEMORY.md, long Hermes files, for a worker or an orchestrator.
+ *  H2. The role, the rules or "How Tars works" come after the team: what cuts the text takes them first.
+ *  H3. A large team (40 agents) pushes the bootstrap past the cap, or its agents go with nothing to say how many and
+ *      where to read them; or the orchestrator is among those left out, whom a worker answers.
+ *  H4. A long role (30,000 characters) takes the rules and the team out, or is cut with nothing to say so.
+ *  H5. The rules speak of the team "above" them once it is below.
+ *  H6. The memory's notes left out go with nothing to say how many, and in which folder; or MEMORY.md, which Claude Code
+ *      loads itself, takes the room of what it does not load (the recent activity, Hermes's files).
+ *  H7. memory_read, an agent's own question, is cut: it names no agent_id, and goes on answering everything.
+ *  H8. A small team and a small memory lose anything.
+ *  H9. A session Tars did not start (agent_id is its session's) gets a memory past the cap.
+ *  H10. A CLI with no such hook reads other words than the bootstrap's, or in another order.
+ * On the real app, with the hook itself: e2e/start-text-within-the-hook.spec.ts.
+ */
+
+const h = vi.hoisted(() => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { mkdtempSync } = require('node:fs') as typeof import('node:fs');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { join } = require('node:path') as typeof import('node:path');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { tmpdir } = require('node:os') as typeof import('node:os');
+  return { home: mkdtempSync(join(tmpdir(), 'tars-start-text-')), hermesChars: 0 };
+});
+vi.mock('os', async (original) => {
+  const actual = await original<typeof import('os')>();
+  return { ...actual, default: { ...actual, homedir: () => h.home }, homedir: () => h.home };
+});
+vi.mock('node-pty', () => ({ spawn: vi.fn() }));
+vi.mock('electron', () => ({ app: { getPath: () => h.home, getAppPath: () => process.cwd(), getVersion: () => '0' }, BrowserWindow: { getAllWindows: () => [] } }));
+vi.mock('../../../../electron/services/hermes-config', async (original) => ({
+  ...(await original<typeof import('../../../../electron/services/hermes-config')>()),
+  usableHermesConnection: () => (h.hermesChars ? { mode: 'remote', url: 'http://gateway.local:9119' } : null),
+}));
+vi.mock('../../../../electron/services/hermes-client', async (original) => ({
+  ...(await original<typeof import('../../../../electron/services/hermes-client')>()),
+  fetchHermesMemoryFile: async (_c: unknown, name: string) => ({ success: true, file: { name, content: `HERMES-${name} `.padEnd(h.hermesChars, 'h') } }),
+}));
+
+const { agents } = await import('../../../../electron/core/agent-manager');
+const { bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../../electron/services/agent-guide');
+const { registerMemoryRoutes } = await import('../../../../electron/services/api-routes/memory-routes');
+const { getProvider } = await import('../../../../electron/providers');
+
+const CAP = 10_000;
+const PROJECT = path.join(h.home, 'projects', 'big');
+const memoryDir = path.join(h.home, '.claude', 'projects', PROJECT.replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+const note = (name: string, text: string) => fs.writeFileSync(path.join(memoryDir, name), text);
+
+type Handler = (req: unknown, sendJson: (body: unknown) => void) => Promise<void> | void;
+const routes = new Map<string, Handler>();
+const add = (method: string) => (at: string | RegExp, handler: Handler) => { routes.set(`${method} ${at}`, handler); };
+registerMemoryRoutes({ get: add('GET'), post: add('POST'), put: add('PUT'), delete: add('DELETE') } as never, { getAppSettings: () => ({}) } as never);
+
+/** What GET /api/memory/context answers: to the hook, which names its agent, or to memory_read, which does not. */
+async function memory(agentId: string | null): Promise<string> {
+  const url = new URL(`http://x/api/memory/context?project_path=${encodeURIComponent(PROJECT)}${agentId ? `&agent_id=${agentId}` : ''}`);
+  let body: { context?: string } = {};
+  await routes.get('GET /api/memory/context')!({ url, body: {}, callerAgentId: agentId && agents.has(agentId) ? agentId : undefined }, b => { body = b as typeof body; });
+  return body.context ?? '';
+}
+
+/** As hooks/session-start.sh and hooks/tars-hook.mjs join the two. */
+async function hookText(agentId: string): Promise<string> {
+  const boot = bootstrapText(agents.get(agentId)!);
+  const mem = await memory(agentId);
+  return mem ? `${boot}\n\n${mem}` : boot;
+}
+
+function put(id: string, name: string, more: Record<string, unknown> = {}) {
+  agents.set(id, { id, name, status: 'idle', provider: 'claude', role: 'worker', projectPath: PROJECT, skills: [], output: [], permissionMode: 'bypass', ...more } as never);
+}
+
+beforeEach(() => {
+  agents.clear();
+  h.hermesChars = 0;
+  fs.rmSync(path.join(h.home, '.claude'), { recursive: true, force: true });
+  fs.mkdirSync(memoryDir, { recursive: true });
+  fs.mkdirSync(PROJECT, { recursive: true });
+  put('lead', 'Lead', { role: 'orchestrator' });
+  put('w', 'Writer', { savedPrompt: 'You keep the parser.' });
+});
+
+const bigTeam = () => { for (let i = 0; i < 40; i++) put(`0000${i}-aaaa-4bbb-8ccc-ddddeeeeffff`, `Teammate number ${i}`, { branchName: `feat/some-long-branch-name-${i}`, skills: ['react-best-practices', 'security-review'] }); };
+const bigMemory = () => { note('MEMORY.md', 'INDEX-LINE '.repeat(2000)); for (let i = 0; i < 1100; i++) note(`note_${String(i).padStart(4, '0')}.md`, `NOTE-${i} `.padEnd(4000, 'x')); h.hermesChars = 4000; };
+
+describe('what a Claude Code session is told at its start', () => {
+  it('the cap is the one Claude Code documents', () => { expect(HOOK_TEXT_MAX_CHARS).toBeLessThanOrEqual(CAP); });
+
+  it.each(['w', 'lead'])('H1 to H3. %s: all of it within the cap, its role and rules before its team, in a large project', async (id) => {
+    bigTeam();
+    bigMemory();
+    const text = await hookText(id);
+    expect(text.length).toBeLessThanOrEqual(CAP);
+    const at = (words: string) => { expect(text, words).toContain(words); return text.indexOf(words); };
+    const team = at('## Your team');
+    expect(at(id === 'lead' ? '## Orchestration rules' : '## Working rules')).toBeLessThan(team);
+    expect(at('## How Tars works')).toBeLessThan(team);
+    expect(at('tars_guide gives the details')).toBeLessThan(team);
+    if (id === 'w') {
+      expect(at('You keep the parser.')).toBeLessThan(at('## Working rules'));
+      expect(at('"Lead" (id: lead): orchestrator')).toBeGreaterThan(team);
+    }
+    const listed = (text.match(/^- "Teammate number /gm) ?? []).length;
+    expect(listed).toBeGreaterThan(5);
+    if (listed < 40) expect(text).toContain(`and ${40 - listed} more: list_agents names them all`);
+  });
+
+  it('H4. a role of 30,000 characters is cut, says so, and leaves the rules and the team', async () => {
+    agents.get('w')!.savedPrompt = 'ROLE-START '.padEnd(30_000, 'r');
+    const text = await hookText('w');
+    expect(text.length).toBeLessThanOrEqual(CAP);
+    expect(text).toContain('ROLE-START');
+    expect(text).toMatch(/your role is cut here.*get_agent/i);
+    expect(text).toContain('## Working rules');
+    expect(text).toContain('## How Tars works');
+    expect(text).toContain('"Lead" (id: lead): orchestrator');
+  });
+
+  it('H5. the rules say where the team is', () => {
+    for (const id of ['w', 'lead']) expect(bootstrapText(agents.get(id)!)).not.toMatch(/team above|listed above/i);
+  });
+
+  it('H6. the notes left out are counted, with their folder, and the index Claude Code loads itself takes no room', async () => {
+    bigMemory();
+    h.hermesChars = 300;
+    const text = await hookText('w');
+    const kept = (text.match(/## Project memory: note_/g) ?? []).length;
+    expect(text).toContain(`## Project memory: ${1100 - kept} more files not included here`);
+    expect(text).toContain(memoryDir);
+    expect(text).toContain('HERMES-USER.md');
+    expect(text).not.toContain('INDEX-LINE');
+  });
+
+  it('H7. memory_read, which names no agent, still answers every note', async () => {
+    bigMemory();
+    expect(((await memory(null)).match(/## Project memory: note_/g) ?? []).length).toBe(1100);
+  });
+
+  it('H8. a small team and a small memory are given whole', async () => {
+    note('MEMORY.md', 'INDEX');
+    note('one.md', 'NOTE-ONE');
+    const text = await hookText('w');
+    expect(text).toContain('NOTE-ONE');
+    expect(text).not.toMatch(/more files not included|cut here|list_agents names them all/);
+  });
+
+  it('H9. a session Tars did not start gets a memory within the cap', async () => {
+    bigMemory();
+    const text = await memory('3f2b-a-session-id');
+    expect(text.length).toBeGreaterThan(0);
+    expect(text.length).toBeLessThanOrEqual(CAP);
+  });
+
+  it('H10. a CLI with no such hook reads the same words in the same order', () => {
+    const w = agents.get('w')!;
+    const from = (text: string) => text.slice(text.indexOf('## Your role'));
+    const boot = from(bootstrapText(w));
+    w.provider = 'opencode';
+    const typed = from(guideForPrompt(w, getProvider('opencode').configDir));
+    expect(typed.indexOf('## Working rules')).toBeLessThan(typed.indexOf('## Your team'));
+    expect(typed.slice(typed.indexOf('## Your team'))).toBe(boot.slice(boot.indexOf('## Your team')));
+    expect(typed.slice(0, typed.indexOf('## How Tars works'))).toBe(boot.slice(0, boot.indexOf('## How Tars works')));
+  });
+});
