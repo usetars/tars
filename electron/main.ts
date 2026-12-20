@@ -165,7 +165,7 @@ import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTree
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
 import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
-import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
+import { startPiSessionWatch, piSessionDir, startOmpSessionWatch, ompSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
 import { codexKeyConfig } from './services/cli-keys';
 import { getProvider } from './providers';
@@ -341,6 +341,7 @@ function loadAppSettings(): AppSettings {
       qwencode: '',
       opencode: '',
       pi: '',
+      omp: '',
       gws: '',
       gcloud: '',
       gh: '',
@@ -496,6 +497,7 @@ function initApiServer() {
     systemVersion: () => process.getSystemVersion(),
     locale: () => app.getSystemLocale(),
     packaged: app.isPackaged,
+    appPath: app.getAppPath(),
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
   });
@@ -1001,6 +1003,13 @@ app.whenReady().then(async () => {
     // A turn pi's log says was interrupted: its traced session ties it to the request it cut (trace feature B3).
     interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
     // Each tool call pi logs, for the traced session's gaps (trace feature C1).
+    toolCall: noteToolCall,
+  });
+  // omp's turns, read from its session file (services/pi-sessions.ts, same format as pi's).
+  startOmpSessionWatch({
+    dirOf: (agentId) => ompSessionDir(DATA_DIR, agentId),
+    post: postAsTerminal('omp-sessions'),
+    interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
     toolCall: noteToolCall,
   });
   // agy's permission questions, which no hook of its reports, read from its screen (services/agy-dialogs.ts).

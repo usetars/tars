@@ -57,7 +57,7 @@ describe("the owner's Claude in Chrome switch", () => {
 
   it('2. never for another CLI', () => {
     setChromeActsWithoutAsking(true);
-    for (const cli of ['codex', 'gemini', 'opencode', 'pi', 'qwen', 'grok', '']) expect(chromeLaunchEnv(cli), cli).toEqual({});
+    for (const cli of ['codex', 'gemini', 'opencode', 'pi', 'omp', 'qwen', 'grok', '']) expect(chromeLaunchEnv(cli), cli).toEqual({});
   });
 
   it('3, 9. off by default, and on only for true itself', () => {

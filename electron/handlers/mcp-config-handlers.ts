@@ -7,6 +7,7 @@ import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file'
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
+import { ompAgentDir } from '../providers/omp-provider';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -45,6 +46,8 @@ function getConfigPath(provider: string): string {
       return path.join(os.homedir(), '.opencode', 'mcp.json');
     case 'pi':
       return path.join(os.homedir(), '.pi', 'mcp.json');
+    case 'omp':
+      return path.join(ompAgentDir(), 'mcp.json');
     case 'minimax':
     case 'nvidia':
     case 'nous-portal':
@@ -318,6 +321,7 @@ function listServers(provider: string): McpServer[] {
     case 'grok': return readCodexMcp('grok');
     case 'opencode':
     case 'pi':
+    case 'omp':
     case 'antigravity': return readJsonMcp(provider);
     case 'minimax':
     case 'nvidia':
@@ -339,6 +343,7 @@ function updateServer(provider: string, server: McpServer): void {
     case 'grok': writeCodexMcp('update', server, undefined, 'grok'); break;
     case 'opencode':
     case 'pi':
+    case 'omp':
     case 'antigravity': writeJsonMcp(provider, 'update', server); break;
     case 'minimax':
     case 'nvidia':
@@ -359,6 +364,7 @@ function deleteServer(provider: string, name: string): void {
     case 'grok': writeCodexMcp('delete', undefined, name, 'grok'); break;
     case 'opencode':
     case 'pi':
+    case 'omp':
     case 'antigravity': writeJsonMcp(provider, 'delete', undefined, name); break;
     case 'minimax':
     case 'nvidia':

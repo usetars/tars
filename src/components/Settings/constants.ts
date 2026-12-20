@@ -216,6 +216,7 @@ export const DEFAULT_APP_SETTINGS = {
     opencode: '',
     amp: '',
     pi: '',
+    omp: '',
     gws: '',
     gcloud: '',
     gh: '',

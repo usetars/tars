@@ -78,14 +78,14 @@ describe('a key per CLI, in its agents\' environment', () => {
   it('K2. no other CLI\'s agent gets it', () => {
     const r = withCliKey(settings(), 'codex', { key: KEY });
     if (!r.ok) throw new Error(r.error);
-    for (const provider of ['gemini', 'grok', 'amp', 'opencode', 'pi', 'claude'] as const) {
+    for (const provider of ['gemini', 'grok', 'amp', 'opencode', 'pi', 'omp', 'claude'] as const) {
       const env = getProvider(provider).getPtyEnvVars('a', '/p', [], r.settings);
       expect(Object.values(env), provider).not.toContain(KEY);
     }
   });
 
   it('K3. a CLI with no key gets no variable, and codex keeps its own login', () => {
-    for (const provider of ['codex', 'gemini', 'grok', 'amp', 'opencode', 'pi'] as const) {
+    for (const provider of ['codex', 'gemini', 'grok', 'amp', 'opencode', 'pi', 'omp'] as const) {
       const env = getProvider(provider).getPtyEnvVars('a', '/p', [], settings());
       expect(Object.keys(env).filter((k) => /_(API_KEY|KEY|TOKEN)$/.test(k)), provider).toEqual([]);
     }
@@ -136,6 +136,9 @@ describe('a key per CLI, in its agents\' environment', () => {
     const pi = withCliKey(settings(), 'pi', { key: KEY, envVar: 'ANTHROPIC_API_KEY' });
     if (!pi.ok) throw new Error(pi.error);
     expect(getProvider('pi').getPtyEnvVars('a', '/p', [], pi.settings)).toMatchObject({ ANTHROPIC_API_KEY: KEY });
+    const omp = withCliKey(settings(), 'omp', { key: KEY, envVar: 'DEEPSEEK_API_KEY' });
+    if (!omp.ok) throw new Error(omp.error);
+    expect(getProvider('omp').getPtyEnvVars('a', '/p', [], omp.settings)).toMatchObject({ DEEPSEEK_API_KEY: KEY });
   });
 
   it('K7. what is no key, no variable name, or no CLI of Tars\'s is refused, and nothing is stored', () => {

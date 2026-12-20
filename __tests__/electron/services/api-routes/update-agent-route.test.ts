@@ -478,7 +478,7 @@ describe('an inference endpoint over the API (native traces)', () => {
     const before = recordOf('g');
     const { answer, status } = await update('g', { endpointId: EP.id, model: 'open-coder-1' });
     expect(status).toBe(400);
-    expect(String(answer.error)).toMatch(/claude, codex, pi, qwen-code or opencode/);
+    expect(String(answer.error)).toMatch(/claude, codex, pi, omp, qwen-code or opencode/);
     expect(recordOf('g')).toEqual(before);
   });
 

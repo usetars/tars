@@ -6,6 +6,8 @@ import { endpointLaunchFor, piModelsWithEndpoint, ENDPOINT_TOKEN_VAR, ENDPOINT_P
  * function per harness so a new one plugs in. Measured on 19/11 against the stand-in endpoint: Codex 0.163 through
  * `-c model_providers.*` with wire_api "responses" (it refuses "chat"), Qwen Code 0.25.2 through OPENAI_* and
  * `--auth-type openai`, Pi 1.5.2 through a models.json provider, opencode 1.19.6 through OPENCODE_CONFIG_CONTENT.
+ * omp 19.7.1 takes a provider from Tars's extension (`--extension`, mods/tars-omp-endpoint) and the model and limits
+ * from the environment it sets for that launch.
  *
  * How it fails, written before the code (19/11):
  * 1. A real key appears anywhere in what a harness is given: an argument, a variable, a file. Only the name of the
@@ -31,8 +33,10 @@ import { endpointLaunchFor, piModelsWithEndpoint, ENDPOINT_TOKEN_VAR, ENDPOINT_P
  * 11. Its nonessential traffic is left on: the count_tokens preflight, which Ollama answers 404 (and then degrades).
  * 12. The endpoint's output cap is not passed (CLAUDE_CODE_MAX_OUTPUT_TOKENS), or a context window is said given when
  *     no knob of claude's for it is measured.
- * 13. A model id with metacharacters reaches claude's environment; or gemini, custom-openai, grok, kilo, omp or
+ * 13. A model id with metacharacters reaches claude's environment; or gemini, custom-openai, grok, kilo or
  *     antigravity gets a launch before its own case is written and measured.
+ * 14. omp gets a launch without Tars's extension (there is then no provider to name), names its model twice, or gets
+ *     a real key in its arguments or environment instead of the terminal token's variable name.
  */
 
 const BASE = 'http://127.0.0.1:31417/v1';
@@ -83,17 +87,30 @@ describe('endpoint launches', () => {
     expect(piModelsWithEndpoint(undefined, BASE, ['GLM'])).toMatchObject({ providers: { [ENDPOINT_PROVIDER_ID]: { models: [{ id: 'GLM' }] } } });
   });
 
+  it('14: omp gets the proxy through Tars\'s extension, the token by variable name only, and fails closed without it', () => {
+    expect(endpointLaunchFor('omp', { proxyBase: BASE, model: 'GLM' })).toBeNull();
+    const extensionPath = '/app/mods/tars-omp-endpoint/tars-endpoint.js';
+    const l = endpointLaunchFor('omp', { proxyBase: BASE, model: 'GLM', extensionPath })!;
+    expect(l.args).toEqual(['--offline', '--no-title', '--model', `${ENDPOINT_PROVIDER_ID}/GLM`, '--extension', extensionPath]);
+    expect(l.env).toEqual({ TARS_ENDPOINT_BASE_URL: BASE, TARS_ENDPOINT_MODEL: 'GLM' });
+    expect(l.tokenVars).toEqual([ENDPOINT_TOKEN_VAR]);
+    expect(l.modelArg).toBe(`${ENDPOINT_PROVIDER_ID}/GLM`);
+    expect(l.given).toEqual({ contextWindow: null, outputCap: null, autoCompaction: null });
+    expect(JSON.stringify(l)).not.toMatch(KEYISH);
+  });
+
   it('4: a model id with metacharacters is refused rather than escaped into a config', () => {
     for (const model of ['a"b', "a'b", 'a b', 'a\nb', 'a$b', 'a`b', 'a\\b', '']) {
-      for (const h of ['codex', 'qwen-code', 'pi', 'opencode', 'claude'] as const) {
-        expect(endpointLaunchFor(h, { proxyBase: BASE, model }), `${h} ${JSON.stringify(model)}`).toBeNull();
+      for (const h of ['codex', 'qwen-code', 'pi', 'omp', 'opencode', 'claude'] as const) {
+        const extensionPath = h === 'omp' ? '/app/mods/tars-omp-endpoint/tars-endpoint.js' : undefined;
+        expect(endpointLaunchFor(h, { proxyBase: BASE, model, ...(extensionPath ? { extensionPath } : {}) }), `${h} ${JSON.stringify(model)}`).toBeNull();
       }
     }
     expect(endpointLaunchFor('codex', { proxyBase: BASE, model: 'org/Model-1.5:fp8_x' })).not.toBeNull();
   });
 
   it('7 and 13: only the harnesses whose case is written', () => {
-    for (const h of ['gemini', 'custom-openai', 'grok', 'kilo', 'omp', 'antigravity', 'deepseek', 'ollama']) {
+    for (const h of ['gemini', 'custom-openai', 'grok', 'kilo', 'antigravity', 'deepseek', 'ollama']) {
       expect(endpointLaunchFor(h, { proxyBase: BASE, model: 'GLM' }), h).toBeNull();
     }
   });

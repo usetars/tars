@@ -98,7 +98,7 @@ describe('trace gate', () => {
   });
 
   it('7: an empty list lets every pair through; a list that is not empty, only the pairs it holds', () => {
-    for (const provider of ['qwen-code', 'codex', 'pi', 'opencode', 'claude']) {
+    for (const provider of ['qwen-code', 'codex', 'pi', 'omp', 'opencode', 'claude']) {
       for (const model of ['open-coder-1-q8', 'DeepSeek-V4.1-Flash-1214', 'qwen3-coder-30b']) {
         expect(traceDecision({ ...base, provider, model, pairs: [] }), `${provider} on ${model}`).toEqual({ traced: true, code: 'traced', reason: 'traced' });
       }

@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
-import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { piSessionDir, piSessionFileOf, ompSessionDir, ompSessionFileOf } from '../providers/pi-session-file';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
 
@@ -112,6 +112,19 @@ export function resolveResumeSessionId(
       continue;
     }
 
+    // An omp session is a file of the agent's own session folder too, its header after omp's title slot
+    // (providers/pi-session-file.ts), continued by `omp --session-id <id>`.
+    if (agent.provider === 'omp') {
+      if (!agent.id) continue;
+      try {
+        const dataDir = homeDir === os.homedir() ? DATA_DIR : path.join(homeDir, DATA_DIR_NAME);
+        if (ompSessionFileOf(ompSessionDir(dataDir, agent.id), sessionId)) return sessionId;
+      } catch {
+        // Not an agent id, or an unreadable folder: nothing to resume.
+      }
+      continue;
+    }
+
     // An Antigravity CLI (agy) conversation is kept under agy's own home, whatever the folder it ran in
     // (services/antigravity.ts agyTranscriptPath, which this cannot import either), and continued by
     // `agy --conversation <id>`.
@@ -152,7 +165,7 @@ export function resumeAsksAccount(
   configDir: string | undefined,
   homeDir = os.homedir(),
 ): boolean {
-  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity') return false;
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'omp' || agent.provider === 'antigravity') return false;
   for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
     for (const spelling of spellingsOf(root)) {
       const file = transcriptPath(spelling, sessionId, homeDir);

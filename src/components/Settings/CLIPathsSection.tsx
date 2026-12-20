@@ -33,7 +33,7 @@ const pathListSeparator = () => (typeof window !== 'undefined' && window.electro
 
 const EMPTY_CLI_PATHS: CLIPaths = {
   claude: '', codex: '', gemini: '', antigravity: '', grok: '', qwencode: '', opencode: '',
-  amp: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [],
+  amp: '', pi: '', omp: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [],
 };
 
 export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSectionProps) => {

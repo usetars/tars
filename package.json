@@ -74,6 +74,10 @@
         "to": "mods/tars-state"
       },
       {
+        "from": "mods/tars-omp-endpoint",
+        "to": "mods/tars-omp-endpoint"
+      },
+      {
         "from": "mcp-memory",
         "to": "mcp-memory",
         "filter": [

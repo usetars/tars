@@ -174,7 +174,7 @@ describe('the resume a start with a task decides', () => {
 
   it('never refuses another CLI\'s session, nor a transcript not found (11, 3)', () => {
     fs.writeFileSync(path.join(home, '.claude.json'), claudeJson(NEW));
-    for (const provider of ['codex', 'pi', 'antigravity', 'qwen-code']) expect(resumeAsksAccount({ provider, projectPath: PROJECT }, SID, undefined, home)).toBe(false);
+    for (const provider of ['codex', 'pi', 'omp', 'antigravity', 'qwen-code']) expect(resumeAsksAccount({ provider, projectPath: PROJECT }, SID, undefined, home)).toBe(false);
     expect(resumeAsksAccount({ provider: 'claude', projectPath: '/Users/you/elsewhere' }, SID, undefined, home)).toBe(false);
   });
 });

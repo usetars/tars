@@ -60,6 +60,7 @@ export function AgentOptionsBody(props: {
         { key: 'opencode', label: 'OpenCode' },
         { key: 'amp', label: 'Amp' },
         { key: 'pi', label: 'Pi' },
+        { key: 'omp', label: 'oh-my-pi' },
         { key: 'qwencode', label: 'Qwen Code' },
         { key: 'minimax', label: 'MiniMax' },
       ];

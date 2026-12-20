@@ -8,6 +8,7 @@ import { GeminiProvider } from './gemini-provider';
 import { GrokProvider } from './grok-provider';
 import { OpenCodeProvider } from './opencode-provider';
 import { PiProvider } from './pi-provider';
+import { OmpProvider } from './omp-provider';
 import { OpenRouterProvider } from './openrouter-provider';
 import { DeepSeekProvider } from './deepseek-provider';
 import { MiMoProvider } from './mimo-provider';
@@ -42,6 +43,7 @@ const providers: Record<string, CLIProvider> = {
   grok: new GrokProvider(),
   opencode: new OpenCodeProvider(),
   pi: new PiProvider(),
+  omp: new OmpProvider(),
   openrouter: new OpenRouterProvider(),
   deepseek: new DeepSeekProvider(),
   mimo: new MiMoProvider(),

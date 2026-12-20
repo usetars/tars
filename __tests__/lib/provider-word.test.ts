@@ -25,7 +25,7 @@ describe('providerWord', () => {
   });
 
   it('keeps the plain words the frames write (3)', () => {
-    for (const id of ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'amp', 'local']) {
+    for (const id of ['claude', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'omp', 'amp', 'local']) {
       expect(providerWord(id)).toBe(id);
     }
   });

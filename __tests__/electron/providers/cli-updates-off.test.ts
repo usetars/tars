@@ -146,6 +146,7 @@ const WHERE: Record<string, string> = {
   qwen: 'its settings file of Tars\'s (qwen-code.ts)',
   codex: 'its command line (#913)',
   agy: 'env',
+  omp: 'its settings overlay (omp-provider.ts)',
 };
 
 /** Variables these tests make claims about: an agent's terminal running the suite may hand them down. */

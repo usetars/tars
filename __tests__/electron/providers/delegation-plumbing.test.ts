@@ -4,6 +4,7 @@ import { PiProvider } from '../../../electron/providers/pi-provider';
 import { CodexProvider } from '../../../electron/providers/codex-provider';
 import { GeminiProvider } from '../../../electron/providers/gemini-provider';
 import { GrokProvider } from '../../../electron/providers/grok-provider';
+import { OmpProvider } from '../../../electron/providers/omp-provider';
 
 /**
  * A delegated task reaches a CLI as params.prompt, and the agent's identity
@@ -20,6 +21,7 @@ describe('delegated prompt reaches the CLI', () => {
     ['codex', new CodexProvider()],
     ['gemini', new GeminiProvider()],
     ['grok', new GrokProvider()],
+    ['omp', new OmpProvider()],
   ])('%s carries the prompt', (_name, provider) => {
     const command = provider.buildInteractiveCommand({
       binaryPath: '/usr/local/bin/cli',
@@ -36,6 +38,7 @@ describe('agent identity reaches the orchestrator MCP', () => {
     ['codex', new CodexProvider()],
     ['gemini', new GeminiProvider()],
     ['grok', new GrokProvider()],
+    ['omp', new OmpProvider()],
   ])('%s exports CLAUDE_AGENT_ID and CLAUDE_PROJECT_PATH', (_name, provider) => {
     const env = provider.getPtyEnvVars('agent-42', '/Users/you/project', []);
     expect(env.CLAUDE_AGENT_ID).toBe('agent-42');
@@ -47,6 +50,7 @@ describe('quoting survives an apostrophe in the task', () => {
   it.each([
     ['opencode', new OpenCodeProvider()],
     ['pi', new PiProvider()],
+    ['omp', new OmpProvider()],
   ])('%s escapes it', (_name, provider) => {
     const command = provider.buildInteractiveCommand({
       binaryPath: '/usr/local/bin/cli',

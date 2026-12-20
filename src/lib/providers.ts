@@ -202,6 +202,17 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     defaultModel: 'default',
   },
   {
+    id: 'omp',
+    label: 'oh-my-pi',
+    icon: { type: 'cpu' },
+    accent: 'teal-500',
+    requiresCli: true,
+    models: [
+      { id: 'default', name: 'Default', description: "omp's configured model" },
+    ],
+    defaultModel: 'default',
+  },
+  {
     id: 'openrouter',
     label: 'OpenRouter',
     icon: { type: 'svg-openrouter' },
@@ -439,6 +450,7 @@ export function computeProviderAvailability(
     opencode: !!paths?.opencode,
     amp: !!paths?.amp,
     pi: !!paths?.pi,
+    omp: !!paths?.omp,
     local: true,
     openrouter: viaOpenRouter,
     deepseek: keyed(settings?.deepSeekEnabled, 'deepSeekApiKey') || viaOpenRouter,

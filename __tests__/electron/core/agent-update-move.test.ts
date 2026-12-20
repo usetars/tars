@@ -64,6 +64,7 @@ describe('the model on a move to another CLI', () => {
     ['codex', 'gpt-6-luna', 'opencode'],
     ['qwen-code', 'qwen3-coder-plus', 'pi'],
     ['claude', 'sonnet', 'antigravity'],
+    ['claude', 'sonnet', 'omp'],
   ])('1. %s on %s moved to %s without a model starts on the new CLI\'s own', async (from, model, to) => {
     const agent = agentOn(from, model);
     const moved = await updateAgent({ id: agent.id, provider: to as AgentStatus['provider'] });
