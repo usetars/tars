@@ -176,6 +176,8 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** What its CLI reported for the task, when it ended. */
+  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
 };
 
 /** A task waiting its turn, said for its asker: behind which task, from whom, since when, and how to follow it. */
@@ -215,6 +217,21 @@ function notStartedText(task: TaskView, err: unknown): string | null {
   return null;
 }
 
+/** Tokens and cost of an ended task, or what is unknown. */
+function usageText(task: TaskView): string {
+  const usage = task.usage;
+  const parts = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.cachedReadTokens ?? 0) + (usage?.cachedWriteTokens ?? 0);
+  const total = typeof usage?.totalTokens === "number" && usage.totalTokens > 0 ? usage.totalTokens : parts;
+  const tokens = Number.isFinite(total) && total > 0
+    ? `${total} tokens (${usage?.inputTokens ?? 0} input, ${usage?.outputTokens ?? 0} output)`
+    : "tokens unknown";
+  const cost = usage?.costUSD;
+  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0
+    ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
+    : "cost unknown";
+  return `${tokens} | ${money}`;
+}
+
 /** A delegated task as the ledger keeps it, said for the caller. */
 function taskText(task: TaskView): string {
   if (task.outcome === "queued" || task.outcome === "starting") return queuedText(task);
@@ -224,13 +241,14 @@ function taskText(task: TaskView): string {
       + "it is that agent's work now. Follow it with wait_for_agent and get_agent_output.";
   }
   const head = `Task ${task.id} on agent ${task.agentId}: ${task.outcome}${task.stopReason ? ` (${task.stopReason})` : ""}.`;
+  const withUsage = task.outcome === "running" ? head : `${head} ${usageText(task)}`;
   if (task.outcome === "running") {
     const said = task.checkpoint ? ` Its last checkpoint, at ${task.checkpoint.at}: ${task.checkpoint.line}` : "";
-    return `${head} It is still working: ask task_status again later.${said}`;
+    return `${withUsage} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
-  if (task.error && !task.result) return `${head} ${task.error}`;
-  return task.result ? `${head}\n\n${task.result}` : `${head} It left no answer.`;
+  if (task.error && !task.result) return `${withUsage} ${task.error}`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} It left no answer.`;
 }
 
 /**
