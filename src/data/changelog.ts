@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-19',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
     ],
   },
   {
