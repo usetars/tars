@@ -165,7 +165,7 @@ import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTree
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
 import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
-import { startGrokDialogWatch } from './services/grok-dialogs';
+import { grokPromptEpoch, startGrokDialogWatch } from './services/grok-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
 import { codexKeyConfig } from './services/cli-keys';
@@ -1018,6 +1018,7 @@ app.whenReady().then(async () => {
   startGrokDialogWatch({
     agents: () => agents.values(),
     post: postAsTerminal('grok-dialogs'),
+    promptEpoch: grokPromptEpoch,
     dialogTitle: (agentId) => {
       const agent = agents.get(agentId);
       return grokDialogOnScreen(agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined);
@@ -1101,6 +1102,7 @@ app.whenReady().then(async () => {
   };
   startScreenQuestions({
     agents: () => agents.values(),
+    promptEpoch: grokPromptEpoch,
     ptyOf: (agentId) => {
       const agent = agents.get(agentId);
       return agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;

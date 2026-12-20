@@ -48,6 +48,8 @@ import * as os from 'node:os';
  * 14. a grok card that changed, or is held with its path shortened, gets nothing typed (a shortened card is held
  *     withheld, deny only); the digit alone is typed, never Enter, and the answer is in once the card has gone;
  * 15. only a grok agent waiting on a permission has its card held, with refuseAtDelay set; another CLI is not read.
+ * 16. a second grok card with the same block after a new permission_prompt notification is skipped as the first one,
+ *     leaving the worker waiting without a held question or its timer.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
@@ -368,6 +370,21 @@ describe("a grok worker's permission card, answered by a key", () => {
     const other = vi.fn();
     screenQuestionsPass({ agents: () => [agent({ id: 'q', provider: 'qwen-code' })], ptyOf: () => grokTerminal(GROK_CARD), hold: other, drop } as never);
     expect(other).not.toHaveBeenCalled();
+  });
+
+  it('16. a second grok card with the same block is held again after a new prompt notification', () => {
+    const hold = vi.fn();
+    const t = grokTerminal(GROK_CARD);
+    let epoch = 0;
+    const deps = {
+      agents: () => [{ id: 'gr', provider: 'grok', status: 'waiting', waitingReason: 'permission' }],
+      ptyOf: () => t, promptEpoch: () => epoch, hold, drop: vi.fn(),
+    };
+    screenQuestionsPass(deps as never);
+    epoch += 1;
+    screenQuestionsPass(deps as never);
+    expect(hold).toHaveBeenCalledTimes(2);
+    expect(hold.mock.calls[0][1].toolUseId).not.toBe(hold.mock.calls[1][1].toolUseId);
   });
 
   it('14. a shortened grok card is held withheld, deny only', () => {

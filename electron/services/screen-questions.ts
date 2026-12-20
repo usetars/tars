@@ -152,10 +152,12 @@ export interface ScreenQuestionsDeps {
   holdInput?: (pty: IPty) => InputHold | undefined;
   /** The person's keys dropped because Tars typed an answer meanwhile (N1): the person is told how many. */
   tellDropped?: (agentId: string, count: number) => void;
+  /** How many permission prompts the CLI fired for this agent: grok uses it to tell identical successive cards apart. */
+  promptEpoch?: (agentId: string) => number;
 }
 
 /** The dialog held for each agent, and the dialogs no key could refuse, per agent. */
-const held = new Map<string, string>();
+const held = new Map<string, { block: string; epoch: number }>();
 const stuck = new Map<string, Set<string>>();
 /** The agents an answer is being typed into: their screen moves under the keys, and is no new question. */
 const delivering = new Set<string>();
@@ -167,6 +169,7 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     if (!cli || delivering.has(agent.id)) continue;
     const pty = deps.ptyOf(agent.id);
     const block = pty ? DIALOG_WHOLE[cli](pty) : undefined;
+    const epoch = cli === 'grok' ? deps.promptEpoch?.(agent.id) ?? 0 : 0;
     if (!block) {
       if (held.has(agent.id)) {
         held.delete(agent.id);
@@ -178,14 +181,15 @@ export function screenQuestionsPass(deps: ScreenQuestionsDeps): void {
     // A codex waiting on a permission (codex-sessions.ts posts it, its turn open), or one whose dialog Tars already
     // follows: a dialog that replaced the one held, which codex-sessions does not post again.
     if (!held.has(agent.id) && (agent.status !== 'waiting' || agent.waitingReason !== 'permission')) continue;
-    if (held.get(agent.id) === block || stuck.get(agent.id)?.has(block)) continue;
-    held.set(agent.id, block);
+    const current = held.get(agent.id);
+    if ((current && current.block === block && current.epoch === epoch) || stuck.get(agent.id)?.has(block)) continue;
+    held.set(agent.id, { block, epoch });
     const title = DIALOG_ON_SCREEN[cli](pty) ?? `${cli} asks`;
     console.log(`[screen-questions] ${agent.id}: ${cli}'s dialog held for its orchestrator or the person: ${oneLine(title)}`);
     const cut = DIALOG_CUT[cli](pty);
     deps.hold(agent, {
       tool: cli,
-      toolUseId: `screen-${createHash('sha256').update(block).digest('hex').slice(0, 16)}`,
+      toolUseId: `screen-${createHash('sha256').update(cli === 'grok' ? `${block}\n${epoch}` : block).digest('hex').slice(0, 16)}`,
       fields: { dialog: block },
       waitingOn: { kind: 'permission', text: oneLine(title) },
       ...(cut ? { withheld: true as const, withheldWhy: `dialog: ${cut}`, notAllowedBecause: `nobody saw this ${cli} dialog whole (${cut})` } : {}),

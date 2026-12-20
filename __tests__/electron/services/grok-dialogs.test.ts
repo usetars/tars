@@ -19,6 +19,8 @@ import { GrokDialogWatch, type GrokAgent } from '../../../electron/services/grok
  * 5. A second card right after the first keeps the first one's words.
  * 6. An agent with no session yet is posted for, which the route refuses; its card must be told once it has one.
  * 7. Another CLI's agent is read.
+ * 8. A second card with the same title and the same block, after a new permission_prompt notification, is taken for
+ *    the first one and never told: no running then waiting, and no question held.
  */
 
 function bench(first: Partial<GrokAgent> = {}) {
@@ -26,12 +28,13 @@ function bench(first: Partial<GrokAgent> = {}) {
   const fleet = [agent];
   const posts: Array<Record<string, unknown>> = [];
   let screen: string | undefined;
+  let epoch = 0;
   const watch = new GrokDialogWatch({
-    agents: () => fleet, dialogTitle: () => screen, now: () => 1000,
+    agents: () => fleet, dialogTitle: () => screen, promptEpoch: () => epoch, now: () => 1000,
     // As the hooks route does: the status moves as posted.
     post: async (agentId, { body }) => { posts.push({ agentId, ...body }); agent.status = body.status as string; agent.waitingReason = body.waiting_reason as string | undefined; },
   });
-  return { agent, fleet, posts, watch, show: (s: string | undefined) => { screen = s; } };
+  return { agent, fleet, posts, watch, show: (s: string | undefined) => { screen = s; }, prompt: () => { epoch += 1; } };
 }
 const EDIT = 'Allow Edit to /work/a.txt?';
 const COMMAND = 'Allow Running `date`?';
@@ -88,6 +91,15 @@ describe("a grok permission card", () => {
     b.show(EDIT); await b.watch.tick();
     b.show(COMMAND); await b.watch.tick(); await b.watch.tick();
     expect(b.posts.map(p => [p.status, (p.tool_input as { command?: string } | undefined)?.command])).toEqual([['waiting', EDIT], ['running', undefined], ['waiting', COMMAND]]);
+  });
+
+  it('8. a second card with the same title and block is told when a new prompt arrives', async () => {
+    const b = bench();
+    b.show(EDIT); await b.watch.tick();
+    b.agent.status = 'running'; b.agent.waitingReason = undefined;
+    b.prompt();
+    b.show(EDIT); await b.watch.tick();
+    expect(b.posts.map(p => [p.status, (p.tool_input as { command?: string } | undefined)?.command])).toEqual([['waiting', EDIT], ['running', undefined], ['waiting', EDIT]]);
   });
 
   it('6. waits for the session, then is told', async () => {

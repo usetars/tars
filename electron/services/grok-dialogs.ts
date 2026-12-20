@@ -25,13 +25,27 @@ export interface GrokDialogWatchDeps {
   agents: () => Iterable<GrokAgent>;
   /** The card on the agent's screen, as one line, or undefined. */
   dialogTitle: (agentId: string) => string | undefined;
+  /** How many permission_prompt notifications grok fired for this agent: each one is a new card, even with the same words. */
+  promptEpoch?: (agentId: string) => number;
   post: (agentId: string, post: HookPost) => Promise<void>;
   now: () => number;
 }
 
+const promptEpochs = new Map<string, number>();
+
+/** A permission_prompt notification from grok: a new card on its screen, distinct from an identical one before it. */
+export function noteGrokPermissionPrompt(agentId: string): void {
+  promptEpochs.set(agentId, (promptEpochs.get(agentId) ?? 0) + 1);
+}
+
+/** How many permission_prompt notifications grok fired for this agent so far. */
+export function grokPromptEpoch(agentId: string): number {
+  return promptEpochs.get(agentId) ?? 0;
+}
+
 export class GrokDialogWatch {
-  /** The card told of each agent, and the session it was asked in. */
-  private readonly told = new Map<string, { title: string; sessionId: string }>();
+  /** The card told of each agent, its session, and the prompt notification it came from. */
+  private readonly told = new Map<string, { title: string; sessionId: string; epoch: number }>();
 
   constructor(private readonly deps: GrokDialogWatchDeps) {}
 
@@ -59,9 +73,10 @@ export class GrokDialogWatch {
     if (!sessionId || !(agent.status === 'running' || waiting)) return;
     const told = this.told.get(agent.id);
     const title = this.deps.dialogTitle(agent.id);
+    const epoch = this.deps.promptEpoch?.(agent.id) ?? 0;
     // The card already told is still the one on the screen, answered or not: a key typed into it must not be taken as
     // a new question and told again while grok redraws (unlike agy, grok's card is answered by a key Tars types).
-    if (told && told.title === title) return;
+    if (told && told.title === title && told.epoch === epoch) return;
     if (told) {
       this.told.delete(agent.id);
       await this.post(agent.id, sessionId, { status: 'running' });
@@ -70,7 +85,7 @@ export class GrokDialogWatch {
     await this.post(agent.id, sessionId, {
       status: 'waiting', waiting_reason: 'permission', tool_name: 'grok', tool_input: { command: title }, opened_at: this.deps.now(),
     });
-    this.told.set(agent.id, { title, sessionId });
+    this.told.set(agent.id, { title, sessionId, epoch });
   }
 
   private post(agentId: string, sessionId: string, body: Record<string, unknown>): Promise<void> {
