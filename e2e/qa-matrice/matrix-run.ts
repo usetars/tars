@@ -10,7 +10,7 @@ import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
   buildReport, plain, planCli, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
-  type AgentSpec, type CliEntry, type CliReport, type Matrice, type Seeded, type Update,
+  type AgentSpec, type CliEntry, type CliPlan, type CliReport, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 
 type Electron = typeof import('@playwright/test')._electron;
@@ -193,3 +193,29 @@ export async function waitStarted(
 
 export const startError = (s: unknown): string =>
   (s && typeof s === 'object' && 'error' in s ? String((s as { error?: unknown }).error ?? '') : '');
+
+/** La delegation de la ligne 1 : la consigne au chef, puis les quatre cellules jusqu au vert ou au delai. */
+export async function runDelegation(
+  page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, env: MatrixEnv,
+): Promise<CellCheck[]> {
+  const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+  const R = `R${stamp}`;
+  const D = `D${stamp}`;
+  const prompt = `Use Tars's delegate_task tool to give agent ${plan.worker.id} this task, word for word: "Call send_message with id ${plan.lead.id} and the message ${R}, then answer with the single word ${D}." When it returns, write the answer you got.`;
+  const before = (await api.get(plan.worker.id))?.status ?? '';
+  await api.type(plan.lead.id, prompt);
+  await page.waitForTimeout(800);
+  await api.type(plan.lead.id, '\r');
+  const seen = new Set<string>();
+  const until = Date.now() + env.delegateS * 1000;
+  for (;;) {
+    const workerNow = await api.get(plan.worker.id);
+    const after = workerNow?.status ?? '';
+    if (after) seen.add(after);
+    const leadScreen = await api.screen(plan.lead.id);
+    const workerScreen = await api.screen(plan.worker.id);
+    const cells = evaluateCells({ leadScreen, workerScreen, prompt, before, seen, after, lead: plan.lead, worker: plan.worker, R, D });
+    if (allGreen(cells) || Date.now() >= until) return cells;
+    await page.waitForTimeout(2_000);
+  }
+}
