@@ -16,7 +16,7 @@ import { EventEmitter } from 'node:events';
  * hand: typed in, its turn, until its answer is read.
  *
  * How it fails, written before the code (2026-10-18):
- * 1. (H1) An agent whose CLI tells Tars nothing of its turns (amp, grok,
+ * 1. (H1) An agent whose CLI tells Tars nothing of its turns (amp,
  *    opencode, pi: no end-of-turn hook; codex's turns are read from its
  *    session log since 2.0.4, case 1b) reads busy for ever once its
  *    terminal was handed a task: it stays `running` while its TUI is open,
@@ -250,14 +250,14 @@ afterEach(() => {
 });
 
 describe('what holds an agent, for every CLI (H1)', () => {
-  it('1. a grok worker whose terminal took a task, its TUI open and running, still gets a delegated task: it goes in', async () => {
-    const { terminal } = withCli('gk', 'grok', 'running');
-    const a = call('POST', '/api/agents/gk/run-task', { task: 'TASK-A review', answer: 'started' }, 'orch');
+  it('1. an opencode worker whose terminal took a task, its TUI open and running, still gets a delegated task: it goes in', async () => {
+    const { terminal } = withCli('oc', 'opencode', 'running');
+    const a = call('POST', '/api/agents/oc/run-task', { task: 'TASK-A review', answer: 'started' }, 'orch');
     await later(1500);
     expect(a.answer()?.data, JSON.stringify(a.answer())).toMatchObject({ queued: false, outcome: 'delivered' });
     expect(typedInto(terminal)).toContain('TASK-A');
     // And the next one too: a task its CLI says nothing of does not hold it.
-    const b = call('POST', '/api/agents/gk/run-task', { task: 'TASK-B fix it', answer: 'started' }, 'orch');
+    const b = call('POST', '/api/agents/oc/run-task', { task: 'TASK-B fix it', answer: 'started' }, 'orch');
     await later(1500);
     expect(b.answer()?.data, JSON.stringify(b.answer())).toMatchObject({ queued: false, outcome: 'delivered' });
     expect(typedInto(terminal)).toContain('TASK-B');
@@ -294,10 +294,10 @@ describe('what holds an agent, for every CLI (H1)', () => {
     expect(runs, 'started once the turn ended').toHaveLength(1);
   });
 
-  it('4. a worker\'s note to a grok worker, its TUI open, is typed in: no turn end is waited for that never comes', async () => {
-    const { terminal } = withCli('gk', 'grok', 'running');
+  it('4. a worker\'s note to an opencode worker, its TUI open, is typed in: no turn end is waited for that never comes', async () => {
+    const { terminal } = withCli('oc', 'opencode', 'running');
     member('w1');
-    const n = call('POST', '/api/agents/gk/dispatch', { message: 'NOTE-ONE the notes are in' }, 'w1');
+    const n = call('POST', '/api/agents/oc/dispatch', { message: 'NOTE-ONE the notes are in' }, 'w1');
     await later(3000);
     await n.done;
     expect(n.answer()?.data, JSON.stringify(n.answer())).toMatchObject({ success: true, note: true });
@@ -915,8 +915,8 @@ describe('a note, from whoever sends it (2.0.6, option a)', () => {
 
 describe('a release gate is the orchestrator\'s to hand (G)', () => {
   it('G1. a task handed with gate marks its worker\'s link, one without does not', async () => {
-    const qa = withCli('qa', 'grok', 'idle').agent;
-    const dev = withCli('dev', 'grok', 'idle').agent;
+    const qa = withCli('qa', 'opencode', 'idle').agent;
+    const dev = withCli('dev', 'opencode', 'idle').agent;
     const a = call('POST', '/api/agents/qa/run-task', { task: 'TASK-G run the gate', answer: 'started', gate: true }, 'orch');
     const b = call('POST', '/api/agents/dev/run-task', { task: 'TASK-P a plain task', answer: 'started' }, 'orch');
     await later(1500);
@@ -928,7 +928,7 @@ describe('a release gate is the orchestrator\'s to hand (G)', () => {
   });
 
   it('G2. gate is refused from Tars and from any caller without the orchestrator\'s powers, and when it is not a boolean', async () => {
-    withCli('qa', 'grok', 'idle');
+    withCli('qa', 'opencode', 'idle');
     const internal = call('POST', '/api/agents/qa/run-task', { task: 'TASK-G', answer: 'started', gate: true }, undefined, { internal: true });
     const loose = call('POST', '/api/agents/qa/run-task', { task: 'TASK-G', answer: 'started', gate: 'yes' }, 'orch');
     await Promise.all([internal.done, loose.done]);

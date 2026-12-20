@@ -1518,7 +1518,7 @@ that folder. 200 messages per agent, 14 days, 64 KB of each message's text.
 **Reading never erases.** A read is recorded with the session that made it,
 and each time the agent reads it gets back every message typed into its current
 session, or into its current terminal when there was no session to type it into
-(opencode, amp and grok register none; a session's prompt is typed before its
+(opencode and amp register none; a session's prompt is typed before its
 session registers), and every message not typed yet or dropped, whatever read
 it before. A process of the user's account that took the agent's token (section
 1 says it can) reads the agent's messages, as it could read its terminal; it

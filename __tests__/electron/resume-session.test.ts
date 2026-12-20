@@ -324,3 +324,63 @@ describe('a project reached through a symlink', () => {
     expect(resolveResumeSessionId({ resumableSessionId: SESSION, projectPath: link, worktreePath: worktreeLink }, home)).toBe(SESSION);
   });
 });
+
+/**
+ * A grok agent (2.1.0, grok 2.0.21): grok keeps a session in its own folder, $GROK_HOME/sessions/<the folder it ran in,
+ * URL-encoded>/<id>/ (or a slug and a hash for a long path, the real path in a `.cwd` file beside), with GROK_HOME
+ * ~/.grok when unset (its docs, 17-sessions.md:18-27), or, run by its background service as it is in a terminal,
+ * $GROK_HOME/agent-host/sessions/<id> (measured on 2.0.21), and `grok --resume <id>` continues it (17:105). How it fails:
+ * its id refused because no Claude transcript has it, so a grok agent began anew after every restart; an id resumed
+ * whose session folder is gone; the folder looked for under ~/.grok when GROK_HOME names another; looked for under one
+ * spelling of the folder's name, when a long path is a slug; a grok session taken for a Claude agent's.
+ */
+describe("a grok agent's session", () => {
+  const savedGrokHome = process.env.GROK_HOME;
+  const grokSession = (grokHome: string, cwdDir: string, id: string) => {
+    const dir = path.join(grokHome, 'sessions', cwdDir, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'summary.json'), '{}');
+  };
+  beforeEach(() => {
+    delete process.env.GROK_HOME;
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    fs.rmSync(path.join(home, 'grok-home'), { recursive: true, force: true });
+  });
+  afterEach(() => { if (savedGrokHome === undefined) delete process.env.GROK_HOME; else process.env.GROK_HOME = savedGrokHome; });
+
+  it('resumes a session grok kept under ~/.grok, whatever the name of its folder', () => {
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    grokSession(path.join(home, '.grok'), 'a-long-path-slug-3f9c2a', SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('resumes a session grok 2.0.21 keeps under its background service (agent-host/sessions/<id>, measured)', () => {
+    const dir = path.join(home, '.grok', 'agent-host', 'sessions', SESSION);
+    fs.mkdirSync(dir, { recursive: true });
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('starts fresh when the session folder is gone', () => {
+    fs.mkdirSync(path.join(home, '.grok', 'sessions', encodeURIComponent(PROJECT)), { recursive: true });
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+  });
+
+  it('looks under GROK_HOME when it names a folder, and not under ~/.grok', () => {
+    const grokHome = path.join(home, 'grok-home');
+    process.env.GROK_HOME = grokHome;
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+    grokSession(grokHome, encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('a grok session is no Claude transcript, and a Claude transcript no grok session', () => {
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    writeTranscript(PROJECT, SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+  });
+});
