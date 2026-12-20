@@ -1171,7 +1171,6 @@ work.
 | `~/.tars/templates.json` + `templates.backup.json` | `electron/handlers/template-handlers.ts` | agent templates |
 | `~/.tars/team-templates.json` | `electron/handlers/team-template-handlers.ts` | team blueprints |
 | `~/.tars/projects.json` | `ipc-handlers.ts` (`CUSTOM_PROJECTS_FILE`) | manually added projects |
-| `~/.tars/cli-paths.json` | `electron/handlers/cli-paths-handlers.ts` | resolved binary paths, readable by MCP |
 | `~/.tars/skills-marketplace.json` | `electron/services/skills-marketplace.ts` | the last skills.sh listing, served first; delete it to fetch afresh |
 | `~/.tars/cli-updates.log` + `.1` | `electron/services/cli-updater.ts` | one line per CLI update result; moved to `.1` past 256 KB |
 | `~/.tars/usage-ledger.jsonl` | `electron/services/usage-ledger.ts` | one line per turn; capped 20 000 → trimmed to 12 000 |
@@ -2959,13 +2958,12 @@ and shown as a notification; the folder stays where it was, with what git could 
 additions, then probes the common directories above for
 `claude, codex, gemini, grok, qwencode, opencode, pi, gws, gcloud, gh, node, minimax`.
 A path you set by hand in Settings, AI providers, Program location wins, provided the file exists.
-Results are cached to `~/.tars/cli-paths.json` so MCP servers can read them too.
+Results are cached in memory until the saved paths change or a refresh is asked; no `cli-paths.json` is written.
 Settings, AI providers shows this detection as it opens, says a CLI is ready
 where it found one and asks that very file its version (`src/hooks/useCliDetection.ts`, since 2.0.4),
 and `Find installed apps` looks again.
 
 ```bash
-jq . ~/.tars/cli-paths.json
 zsh -ilc 'echo $PATH' | tr ':' '\n'
 ```
 
