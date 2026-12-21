@@ -205,7 +205,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.on('agent:task', listener);
       return () => ipcRenderer.removeListener('agent:task', listener);
     },
-    onStatus: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null }) => void) => {
+    onStatus: (callback: (event: { type: string; agentId: string; status: string; timestamp: string; waitingReason?: string; permissionAsk?: AgentStatus['permissionAsk'] | null; remoteLink?: AgentStatus['remoteLink'] }) => void) => {
       const listener = (_: unknown, event: { type: string; agentId: string; status: string; timestamp: string }) => callback(event);
       ipcRenderer.on('agent:status', listener);
       return () => ipcRenderer.removeListener('agent:status', listener);
@@ -1203,6 +1203,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // The last error report's answer (2.0.4): for Settings' line beside the switch.
   errorReports: {
     last: () => ipcRenderer.invoke('errorReports:last'),
+  },
+
+  // The owner's remote hosts, where agents may run their CLI over ssh (2.0.7, services/remote-hosts.ts).
+  remoteHosts: {
+    list: () => ipcRenderer.invoke('remoteHosts:list'),
+    set: (host: unknown) => ipcRenderer.invoke('remoteHosts:set', host),
+    remove: (id: string) => ipcRenderer.invoke('remoteHosts:remove', id),
+    onChanged: (callback: (hosts: unknown) => void) => {
+      const listener = (_: unknown, hosts: unknown) => callback(hosts);
+      ipcRenderer.on('remoteHosts:changed', listener);
+      return () => ipcRenderer.removeListener('remoteHosts:changed', listener);
+    },
   },
 
   // Whether Tars keeps the computer awake now, and per which setting (2.0.5, services/keep-awake.ts).

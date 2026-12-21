@@ -12,9 +12,10 @@ import { stopAcpRuns } from '../services/acp/delegate';
 import { dropPermissionAsks } from '../services/permission-asks';
 import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../services/save-worktree-work';
 import { gitRefusal } from './chat-slots';
-import { endBornOf } from './agent-stop';
+import { endBornOf, remoteLeft } from './agent-stop';
 import { folderUsers, userInside } from './worktree-users';
 import { markRemoving } from './worktree-removing';
+import { endRemoteSession } from '../services/remote-agents';
 
 export interface RemovedAgent {
   success: true;
@@ -63,6 +64,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
     ptyProcesses.delete(agent.ptyId);
     // Nullify so pending onExit callbacks won't mutate state
     agent.ptyId = undefined;
+    agent.remoteLink = undefined;
     // Its whole tree, as a stop ends it (pty-manager.ts): the hangup alone left a CLI deaf to it, and its child,
     // running with no agent to name them (the Audit's L4 on #523).
     if (ptyProcess) {
@@ -71,9 +73,13 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
       await endTerminalTree(ptyProcess);
     }
   }
+  // Its CLI on a remote host, which outlives its ssh in tmux (services/remote-agents.ts), and said when the host could
+  // not be reached, as a stop says it (the Audit's L4 on #600).
+  const leftOnHost = agent?.remote ? remoteLeft(await endRemoteSession(agent)) : undefined;
   // What it started outside its terminal, as a stop ends it: once it has left the fleet, nothing would ever
   // name it again (the Audit's Info 2 on #523; Tars's own e2e left 20 `my-cli` orphans that way).
-  const processes = agent ? await endBornOf(agent) : undefined;
+  const born = agent ? await endBornOf(agent) : undefined;
+  const processes = leftOnHost ? { ended: born?.ended ?? [], kept: [...(born?.kept ?? []), leftOnHost], containers: born?.containers ?? [] } : born;
 
   let savedTo: string | undefined;
   // A folder the agent took as it was (a clone, another task's worktree) is not Tars's to delete (BAC-927).
