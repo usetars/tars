@@ -1372,11 +1372,15 @@ export class TraceStore {
     };
     return [...byPath.entries()].map(([p, list]) => {
       const length = Math.max(points, num(list[list.length - 1].idx) + 1);
+      // Each kept version decoded once, the same one at every boundary it spans: decoded at each boundary, a session
+      // of 84 boundaries and 1,041 files read back as 1,386 million characters for 31 million kept, past the main
+      // process's heap (21/12).
+      const decoded = list.map(versionOfRow);
       const versions: Array<StoredVersion | null> = [];
       let at = 0;
       for (let i = 0; i < length; i++) {
         while (at + 1 < list.length && num(list[at + 1].idx) <= i) at++;
-        versions.push(versionOfRow(list[at]));
+        versions.push(decoded[at]);
       }
       return { path: p, versions };
     });

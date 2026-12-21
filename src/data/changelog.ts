@@ -7,6 +7,14 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-21',
+    updates: [
+      'Tars no longer quits about a minute after every start once the branch of a long recorded session is merged. To measure how many of the lines a session wrote were kept, Tars read each file version it had saved again at every step of the session: on one session of 1,041 files and 84 steps, 1.4 billion characters for 31 million saved, past the memory Tars may use. Each saved version is now read once. Nothing else changes in this version.',
+    ],
+  },
+  {
     id: 65,
     version: '2.1.0',
     date: '2026-12-17',
