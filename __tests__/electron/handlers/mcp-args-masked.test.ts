@@ -21,6 +21,10 @@ import * as path from 'node:path';
  *  A8. Secret flags reordered or repeated take the wrong saved value: they pair by flag and occurrence, not position.
  *  A9. An empty secret value is masked: the form would show a value where there is none.
  *  A10. A save carrying both env and args masks keeps both real values.
+ *  A11. Windows' slash flags (/api-key value, /api-key=value) are listed in clear or lost on save or rename, or a real
+ *       path (C:\\..., C:/..., /usr/bin/...) is taken for a flag and masked (the Audit's E1 on #980).
+ *  A12. A word that merely contains key, token, secret or password (--monkey, --tokenizer, --keyspace, --secretary) is
+ *       masked, or a flag that follows a secret flag (--token --verbose) is swallowed as its value (the Audit's F2).
  */
 
 type Answer = {
@@ -39,6 +43,10 @@ const KEY = 'sk-live-0123456789abcdef';
 const TOKEN = 'tok-value-0123456789';
 const SECRET = 'sec-value-0123456789';
 const PASSWORD = 'pw-value-0123456789';
+const WIN_KEY = 'win-key-value-0123456789';
+const WIN_TOKEN = 'win-token-value-0123456789';
+const WIN_PASSWORD = 'win-password-0123456789';
+const WIN_EQ = 'win-eq-value-0123456789';
 const claudeFile = () => path.join(os.homedir(), '.claude', 'mcp.json');
 const codexFile = () => path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'config.toml');
 const list = async (provider: string) => (await handlers.get('mcp:list')!({}, { provider })).servers ?? [];
@@ -66,7 +74,11 @@ beforeEach(() => {
 
 describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %s', (provider) => {
   it('A1. lists the value after a secret flag masked, any case and any secret word; leaves the other args', async () => {
-    const args = ['--api-key', KEY, '--token', TOKEN, '--client-secret', SECRET, '--password', PASSWORD, '--API-KEY', 'upper-value', '--port', '3000', '--verbose'];
+    const args = [
+      '--api-key', KEY, '--token', TOKEN, '--client-secret', SECRET, '--password', PASSWORD, '--API-KEY', 'upper-value',
+      '/api-key', WIN_KEY, '/token', WIN_TOKEN, '/password', WIN_PASSWORD,
+      '--port', '3000', '--verbose',
+    ];
     expect((await update(provider, { args })).success).toBe(true);
     const docs = (await list(provider)).find(s => s.name === 'docs');
     expect(docs?.args).toEqual([
@@ -75,43 +87,49 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
       '--client-secret', SECRET_MASK,
       '--password', SECRET_MASK,
       '--API-KEY', SECRET_MASK,
+      '/api-key', SECRET_MASK,
+      '/token', SECRET_MASK,
+      '/password', SECRET_MASK,
       '--port', '3000', '--verbose',
     ]);
     const json = JSON.stringify(await list(provider));
-    for (const value of [KEY, TOKEN, SECRET, PASSWORD, 'upper-value']) expect(json).not.toContain(value);
+    for (const value of [KEY, TOKEN, SECRET, PASSWORD, 'upper-value', WIN_KEY, WIN_TOKEN, WIN_PASSWORD]) expect(json).not.toContain(value);
   });
 
   it('A2, A9. masks NAME=value whose name is a secret, leaves the other args, and leaves an empty value empty', async () => {
-    const args = [`API_KEY=${KEY}`, `--api-key=${TOKEN}`, `MCP_PASSWORD=${PASSWORD}`, 'FOO=bar', '--region=eu', 'EMPTY_SECRET=', '--token='];
+    const args = [`API_KEY=${KEY}`, `--api-key=${TOKEN}`, `/api-key=${WIN_EQ}`, `MCP_PASSWORD=${PASSWORD}`, 'FOO=bar', '--region=eu', 'EMPTY_SECRET=', '--token=', '/token='];
     expect((await update(provider, { args })).success).toBe(true);
     const docs = (await list(provider)).find(s => s.name === 'docs');
     expect(docs?.args).toEqual([
-      `API_KEY=${SECRET_MASK}`, `--api-key=${SECRET_MASK}`, `MCP_PASSWORD=${SECRET_MASK}`, 'FOO=bar', '--region=eu', 'EMPTY_SECRET=', '--token=',
+      `API_KEY=${SECRET_MASK}`, `--api-key=${SECRET_MASK}`, `/api-key=${SECRET_MASK}`, `MCP_PASSWORD=${SECRET_MASK}`, 'FOO=bar', '--region=eu', 'EMPTY_SECRET=', '--token=', '/token=',
     ]);
     const json = JSON.stringify(await list(provider));
-    for (const value of [KEY, TOKEN, PASSWORD]) expect(json).not.toContain(value);
+    for (const value of [KEY, TOKEN, PASSWORD, WIN_EQ]) expect(json).not.toContain(value);
   });
 
   it('A3. a save of the masks, untouched, keeps every real value and returns none of them', async () => {
-    const args = ['--api-key', KEY, `API_TOKEN=${TOKEN}`, '--port', '3000'];
+    const args = ['--api-key', KEY, '/api-key', WIN_KEY, `API_TOKEN=${TOKEN}`, '--port', '3000'];
     expect((await update(provider, { args })).success).toBe(true);
     const docs = (await list(provider)).find(s => s.name === 'docs')!;
-    expect(docs.args).toEqual(['--api-key', SECRET_MASK, `API_TOKEN=${SECRET_MASK}`, '--port', '3000']);
+    expect(docs.args).toEqual(['--api-key', SECRET_MASK, '/api-key', SECRET_MASK, `API_TOKEN=${SECRET_MASK}`, '--port', '3000']);
     expect((await update(provider, { args: docs.args })).success).toBe(true);
     expect(storedArgs(provider, 'docs')).toEqual(args);
     const text = fileText(provider);
     expect(text).toContain(KEY);
+    expect(text).toContain(WIN_KEY);
     expect(text).toContain(TOKEN);
     expect(text).not.toContain(SECRET_MASK);
     const json = JSON.stringify(await list(provider));
     expect(json).not.toContain(KEY);
+    expect(json).not.toContain(WIN_KEY);
     expect(json).not.toContain(TOKEN);
   });
 
   it('A4. a server renamed with renamedFrom takes its old name\'s real arguments; without it, the mask is refused', async () => {
-    const args = ['--api-key', KEY, `API_TOKEN=${TOKEN}`];
+    const args = ['--api-key', KEY, '/token', WIN_TOKEN, `API_TOKEN=${TOKEN}`];
     expect((await update(provider, { args })).success).toBe(true);
     const masked = (await list(provider)).find(s => s.name === 'docs')!.args;
+    expect(masked).toEqual(['--api-key', SECRET_MASK, '/token', SECRET_MASK, `API_TOKEN=${SECRET_MASK}`]);
     const renamed = await update(provider, { name: 'docs-2', args: masked, renamedFrom: 'docs' });
     expect(renamed.success).toBe(true);
     expect(storedArgs(provider, 'docs-2')).toEqual(args);
@@ -130,9 +148,15 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
       const flag = await update(provider, { args: ['--api-key', edited, '--port', '3000'] });
       expect(flag.success).toBe(false);
       expect(flag.error).toMatch(/--api-key/);
+      const slash = await update(provider, { args: ['/api-key', edited, '--port', '3000'] });
+      expect(slash.success).toBe(false);
+      expect(slash.error).toMatch(/\/api-key/);
       const kv = await update(provider, { args: [`API_KEY=${edited}`] });
       expect(kv.success).toBe(false);
       expect(kv.error).toMatch(/API_KEY/);
+      const slashKv = await update(provider, { args: [`/api-key=${edited}`] });
+      expect(slashKv.success).toBe(false);
+      expect(slashKv.error).toMatch(/\/api-key/);
     }
     expect(fileText(provider)).toBe(before);
   });
@@ -143,9 +167,15 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
     const flag = await update(provider, { args: ['--api-key', SECRET_MASK] });
     expect(flag.success).toBe(false);
     expect(flag.error).toMatch(/--api-key/);
+    const slash = await update(provider, { args: ['/api-key', SECRET_MASK] });
+    expect(slash.success).toBe(false);
+    expect(slash.error).toMatch(/\/api-key/);
     const kv = await update(provider, { args: [`API_TOKEN=${SECRET_MASK}`] });
     expect(kv.success).toBe(false);
     expect(kv.error).toMatch(/API_TOKEN/);
+    const slashKv = await update(provider, { args: [`/api-key=${SECRET_MASK}`] });
+    expect(slashKv.success).toBe(false);
+    expect(slashKv.error).toMatch(/\/api-key/);
     const fresh = await update(provider, { name: 'new-one', args: ['--token', SECRET_MASK] });
     expect(fresh.success).toBe(false);
     expect(fresh.error).toMatch(/--token/);
@@ -162,6 +192,13 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
     expect((await update(provider, { args: ['--api-key', KEY, '--port', '3000'] })).success).toBe(true);
     expect((await update(provider, { args: ['--api-key', 'typed-new', '--port', '4000', '--debug'] })).success).toBe(true);
     expect(storedArgs(provider, 'docs')).toEqual(['--api-key', 'typed-new', '--port', '4000', '--debug']);
+    expect((await update(provider, { args: ['/api-key', 'win-typed-new', '--port', '4000', '--debug'] })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(['/api-key', 'win-typed-new', '--port', '4000', '--debug']);
+    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(['/api-key', SECRET_MASK, '--port', '4000', '--debug']);
+    const paths = ['C:\\Users\\me\\api-key', 'C:/Users/me/api-key', '/usr/bin/api-key', '/Users/me/key'];
+    expect((await update(provider, { args: paths })).success).toBe(true);
+    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(paths);
+    expect(storedArgs(provider, 'docs')).toEqual(paths);
     expect((await update(provider, { args: ['--note', 'a\u2022b', '--port', '3000'] })).success).toBe(true);
     expect(storedArgs(provider, 'docs')).toEqual(['--note', 'a\u2022b', '--port', '3000']);
     expect((await update(provider, { args: ['--api-key', 'a\u2022b'] })).success).toBe(true);
@@ -170,10 +207,10 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
   });
 
   it('A8. secret flags reordered or repeated take their own saved value, not the previous position\'s', async () => {
-    expect((await update(provider, { args: ['--token', TOKEN, '--api-key', KEY] })).success).toBe(true);
-    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(['--token', SECRET_MASK, '--api-key', SECRET_MASK]);
-    expect((await update(provider, { args: ['--api-key', SECRET_MASK, '--token', SECRET_MASK] })).success).toBe(true);
-    expect(storedArgs(provider, 'docs')).toEqual(['--api-key', KEY, '--token', TOKEN]);
+    expect((await update(provider, { args: ['--token', TOKEN, '/api-key', WIN_KEY] })).success).toBe(true);
+    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(['--token', SECRET_MASK, '/api-key', SECRET_MASK]);
+    expect((await update(provider, { args: ['/api-key', SECRET_MASK, '--token', SECRET_MASK] })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(['/api-key', WIN_KEY, '--token', TOKEN]);
     expect((await update(provider, { args: ['--token', 'first-token', '--token', 'second-token'] })).success).toBe(true);
     const masked = (await list(provider)).find(s => s.name === 'docs')!.args;
     expect(masked).toEqual(['--token', SECRET_MASK, '--token', SECRET_MASK]);
@@ -195,5 +232,17 @@ describe.each(['claude', 'codex'])('Settings > MCP, a server\'s arguments, for %
     expect(storedArgs(provider, 'docs')).toEqual(['--api-key', KEY]);
     expect(fileText(provider).split(KEY).length - 1).toBe(2);
     expect(fileText(provider)).not.toContain(SECRET_MASK);
+  });
+
+  it('A12. leaves a word that only contains a secret word, and never swallows a flag as a value', async () => {
+    const args = [
+      '--monkey', 'banana', '--tokenizer', 'words', '--keyspace', 'space', '--secretary', 'desk',
+      '--token', '--verbose', '--password', '-v', '--api-key', '--port', '3000', '/api-key', '/verbose',
+    ];
+    expect((await update(provider, { args })).success).toBe(true);
+    expect((await list(provider)).find(s => s.name === 'docs')?.args).toEqual(args);
+    expect((await update(provider, { args })).success).toBe(true);
+    expect(storedArgs(provider, 'docs')).toEqual(args);
+    expect(JSON.stringify(await list(provider))).not.toContain(SECRET_MASK);
   });
 });
