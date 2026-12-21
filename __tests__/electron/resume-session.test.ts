@@ -31,7 +31,7 @@ import {
  * looked for under today's folder only, when a session resumed days later
  * lives under the day it began; a Claude agent resumed on a codex rollout.
  *
- * A kilo agent (2.1.1): kilo keeps a session as a row of its own SQLite store,
+ * A kilo agent (2.1.2): kilo keeps a session as a row of its own SQLite store,
  * which Tars does not open to check it, and its ids are `ses_` and 26 letters
  * or digits, never a UUID. `kilo -s <id>` on a session kilo no longer has shows
  * "Session not found" and opens on a new conversation (its TUI, read in its
