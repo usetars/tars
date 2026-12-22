@@ -916,6 +916,14 @@ function dropped(agent: AgentStatus, ref: string | undefined): void {
   saveAgents();
 }
 
+/** The answer when a terminal refused a message, gone or holding all it can: until 2.1.2 the caller read it as sent. */
+function takesNoMessage(agent: AgentStatus): Record<string, unknown> {
+  return {
+    error: `${agent.name || agent.id}'s terminal takes no message now: nothing was typed. Send it again once it does.`,
+    code: 'terminal_takes_no_message',
+  };
+}
+
 /** Given up before it went in: off the queue, and its requester told it never ran (the Audit's R2). */
 function givenUp(agent: AgentStatus, ref: string | undefined, at?: number): void {
   if (!ref) return;
@@ -1788,9 +1796,11 @@ async function performDispatchLocked(
     if (outcome === 'refused') {
       dropped(agent, taskRef);
       opts.onDropped?.();
+      sendJson(takesNoMessage(agent), 409);
+      return;
     }
     // A note hands nothing over: the turn in hand stays the handed work, and its end is told its asker (2.0.6).
-    if (outcome !== 'held' && outcome !== 'refused') handedOver(!opts.noteOnly && delivered(agent, taskRef));
+    if (outcome !== 'held') handedOver(!opts.noteOnly && delivered(agent, taskRef));
     // Waiting for the turn, or the run, it was sent to wait out: nobody's field holds it.
     const waitsForTurn = outcome === 'held' && untilRest && holdsMessages(agent);
     if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, opts.sender, Date.now());
@@ -3380,8 +3390,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           untilRest: restHolds,
           note: !!noteBy,
         });
-        if (outcome === 'refused') dropped(agent, taskRef);
-        if (outcome !== 'held' && outcome !== 'refused') handedOver(!noteBy && delivered(agent, taskRef));
+        if (outcome === 'refused') {
+          dropped(agent, taskRef);
+          sendJson(takesNoMessage(agent), 409);
+          return;
+        }
+        if (outcome !== 'held') handedOver(!noteBy && delivered(agent, taskRef));
         const waitsForTurn = outcome === 'held' && restHolds && holdsMessages(agent);
         if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, sender, Date.now());
         sendJson({

@@ -350,7 +350,7 @@ export function askQuestionOnScreen(pty: IPty | undefined): boolean {
   if (!rows) return false;
   const footer = joined(rows);
   if (/\btab\s+to\s+amend\b/i.test(footer) || (runs(pty, 'claude') && rows.some(row => HELD_PEER_MESSAGE.test(row)))) return false;
-  return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
+  return runs(pty, 'claude') && /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
 }
 
 /**

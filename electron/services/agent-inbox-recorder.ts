@@ -54,13 +54,18 @@ export function inboxRecorder(inbox: AgentInbox, deps: RecorderDeps) {
       ...(origin.taskRef ? { taskRef: origin.taskRef } : {}),
       ...(origin.note ? { note: true } : {}),
     });
+    let typed = false;
     return {
-      written: () => inbox.typed(id, deps.sessionOf(origin.agentId), deps.terminalOf(origin.agentId, ptyProcess)),
+      written: () => {
+        typed = true;
+        inbox.typed(id, deps.sessionOf(origin.agentId), deps.terminalOf(origin.agentId, ptyProcess));
+      },
       held: () => inbox.held(id, deps.dialogOn(origin.agentId, ptyProcess) ? 'dialog' : 'field'),
       dropped: (info) => {
         const name = deps.nameOf?.(origin.agentId) || origin.agentId;
         const reason = dropReason(name, info);
-        inbox.ended(id, 'dropped', reason, info?.at);
+        if (typed) inbox.neverSent(id, reason, info?.at);
+        else inbox.ended(id, 'dropped', reason, info?.at);
         // An agent sender is told in its own inbox and, if it has a live terminal, with a note there too. A request
         // with a taskRef is the task ledger's to report; the owner and channels are told by the route that sent it.
         if (origin.sender.kind !== 'agent' || origin.taskRef || origin.sender.id === origin.agentId) return;

@@ -612,9 +612,10 @@ export interface WriteOrigin {
    */
   onHeld?: () => void;
   /**
-   * Called if the message is never written: it was waiting when its terminal
-   * exited, and a terminal that is gone takes nothing. Without this, whoever
-   * recorded the wait would go on saying the message was on its way.
+   * Called once if the message never goes in: it was waiting when its terminal
+   * exited, and a terminal that is gone takes nothing, or a write of it failed.
+   * Without this, whoever recorded the wait would go on saying the message was
+   * on its way. After onWritten when it was pasted and its Enter never written.
    */
   onDropped?: (info?: DropInfo) => void;
   /**
@@ -641,7 +642,7 @@ export interface WriteOrigin {
   mark?: string;
 }
 
-/** What became of a message handed to a terminal. */
+/** What became of a message handed to a terminal. `held` too when its write failed at once: its onDropped comes right after. */
 export type WriteOutcome = 'written' | 'held' | 'refused';
 
 /** A message that has not been written into its terminal yet. */
@@ -652,6 +653,10 @@ interface Waiting {
   heldSince?: number;
   /** Its caller has been told it waits for a person (WriteOrigin.onHeld). */
   toldHeld?: boolean;
+  /** Its caller is still in writeProgrammaticInput: a drop is told once it has its answer (tellDropped). */
+  handing?: boolean;
+  /** It will never go in, and its caller is told so. */
+  dropped?: boolean;
 }
 
 /**
@@ -686,6 +691,8 @@ interface TerminalInput {
   lastWindowAt?: number;
   /** Messages waiting for the field, oldest first. */
   queue: Waiting[];
+  /** The message taken from the queue, from its first write to its Enter: lost with the terminal, as those behind it. */
+  inFlight?: Waiting;
   /** Armed while something is queued and the field is not free. */
   timer?: ReturnType<typeof setTimeout>;
   /** The last thing the panel was told, so it is told only when it changes. */
@@ -833,27 +840,43 @@ export function terminalExited(ptyProcess: pty.IPty): void {
   if (!state) return;
   state.gone = true;
   if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
-  if (state.queue.length > 0) {
+  const dropped = takeUnsent(state);
+  if (dropped.length > 0) {
     const who = state.agentId ?? terminalOwner.get(ptyProcess) ?? 'an agent';
-    console.log(`[pty] ${who}'s terminal exited with ${state.queue.length} message(s) held for it: dropped`);
+    console.log(`[pty] ${who}'s terminal exited with ${dropped.length} message(s) not sent into it: dropped`);
   }
-  const dropped = state.queue;
-  state.queue = [];
   state.held = null;
   announce(ptyProcess, state);
   tellDropped(dropped, 'terminal_exited');
+}
+
+/** Every message a terminal that is gone will never send, taken off it: the one being typed, then those behind it. */
+function takeUnsent(state: TerminalInput): Waiting[] {
+  const unsent = state.inFlight ? [state.inFlight, ...state.queue] : state.queue;
+  state.inFlight = undefined;
+  state.queue = [];
+  return unsent;
 }
 
 /** Each caller whose message a dead terminal will never take is told so. */
 function tellDropped(dropped: Waiting[], cause: DropCause): void {
   const now = Date.now();
   for (const waiting of dropped) {
-    try {
-      // A message held for a person carries when it started waiting: the terminal's end was noticed later.
-      waiting.origin?.onDropped?.({ at: waiting.heldSince ?? now, cause });
-    } catch (err) {
-      console.error('[pty] a dropped message\'s hook failed:', err);
-    }
+    waiting.dropped = true;
+    // A message held for a person carries when it started waiting: the terminal's end was noticed later. A write that
+    // failed did so now.
+    const at = cause === 'write_failed' ? now : waiting.heldSince ?? now;
+    const tell = () => {
+      try {
+        waiting.origin?.onDropped?.({ at, cause });
+      } catch (err) {
+        console.error('[pty] a dropped message\'s hook failed:', err);
+      }
+    };
+    // After its caller has read `held`, as any message dropped while it waits: told inside the call, the caller then
+    // wrote over it (a question marked answered just after it was opened again).
+    if (waiting.handing) setTimeout(tell, 0);
+    else tell();
   }
 }
 
@@ -1203,6 +1226,7 @@ function pump(ptyProcess: pty.IPty): void {
  * would otherwise be submitted with the message, or lost.
  */
 function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): void {
+  state.inFlight = item;
   const refilled = state.draft.refilled;
   if (refilled !== undefined) state.draft = emptyDraft();
   state.held = [];
@@ -1263,6 +1287,7 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
       return;
     }
     write(ptyProcess, state, '\r');
+    state.inFlight = undefined;
     done();
   };
   setTimeout(enter, PROGRAMMATIC_SUBMIT_DELAY_MS);
@@ -1445,17 +1470,19 @@ function writeBody(ptyProcess: pty.IPty, state: TerminalInput, data: string, sen
  * Everything in the window above is scheduled hundreds of milliseconds ahead,
  * and an agent can be killed in that time. A throw there would take down the
  * timer and leave the field owned by nobody, so the terminal is given up on
- * instead and whatever was queued for it stops pretending it is going out.
+ * instead and whatever was queued for it stops pretending it is going out,
+ * the message being typed with it. Nothing is written after a failure: the rest
+ * of a message without its start, or an Enter alone, would send something else.
  */
 function write(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
+  if (state.gone) return;
   try {
     ptyProcess.write(data);
   } catch (err) {
     console.warn('[pty] terminal gone mid-write, dropping what was queued for it:', err);
     state.gone = true;
     state.held = null;
-    const dropped = state.queue;
-    state.queue = [];
+    const dropped = takeUnsent(state);
     if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
     announce(ptyProcess, state);
     tellDropped(dropped, 'write_failed');
@@ -1596,12 +1623,13 @@ export function writeProgrammaticInput(
     if (track) step(track, 'refused');
     return 'refused';
   }
-  const item: Waiting = { data, origin };
+  const item: Waiting = { data, origin, handing: true };
   state.queue.push(item);
   pump(ptyProcess);
+  item.handing = undefined;
   // The pump runs synchronously as far as the write, so the item has left the
-  // queue exactly when it went into the terminal.
-  return state.queue.includes(item) ? 'held' : 'written';
+  // queue exactly when it went into the terminal, or was given up.
+  return state.queue.includes(item) || item.dropped ? 'held' : 'written';
 }
 
 /**

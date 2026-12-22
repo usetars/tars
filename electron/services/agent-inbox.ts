@@ -116,7 +116,7 @@ export function createAgentInbox(deps: InboxDeps) {
         if (line.add && typeof line.add.id === 'string' && typeof line.add.to === 'string' && !byId(line.add.id)) entries.push(line.add);
       } else if ('set' in line) {
         const e = byId(line.id);
-        if (e && !ENDED.has(e.state)) Object.assign(e, line.set);
+        if (e && (!ENDED.has(e.state) || (e.state === 'typed' && line.set.state === 'dropped'))) Object.assign(e, line.set);
       } else if ('read' in line && Array.isArray(line.read)) {
         for (const id of line.read) {
           const e = byId(id);
@@ -168,10 +168,10 @@ export function createAgentInbox(deps: InboxDeps) {
     journalBytes = 0;
   }
 
-  /** Moves an entry forward; nothing moves one that has ended. */
-  function move(id: string, change: (e: InboxEntry) => void): void {
+  /** Moves an entry forward; nothing moves one that has ended, but neverSent, a typed one. */
+  function move(id: string, change: (e: InboxEntry) => void, typedToo = false): void {
     const e = byId(id);
-    if (!e || ENDED.has(e.state)) return;
+    if (!e || (ENDED.has(e.state) && !(typedToo && e.state === 'typed'))) return;
     const before = { ...e };
     change(e);
     const set: Partial<InboxEntry> = {};
@@ -219,6 +219,15 @@ export function createAgentInbox(deps: InboxDeps) {
         e.endedAt = new Date(at ?? now()).toISOString();
         if (reason) e.endedReason = reason;
       });
+    },
+    /** A message pasted into a terminal that was gone before its Enter: typed, and never sent (BAC-909). */
+    neverSent(id: string, reason: string, at?: number): void {
+      if (byId(id)?.state !== 'typed') return;
+      move(id, e => {
+        e.state = 'dropped';
+        e.endedAt = new Date(at ?? now()).toISOString();
+        e.endedReason = reason;
+      }, true);
     },
     /**
      * What the agent reads (its own terminal's token, its current session and terminal): every message typed into that
