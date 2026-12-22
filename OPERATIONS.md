@@ -217,7 +217,7 @@ npm run lint:design     # design guardrail, see below
 
 ## Tests and guardrails
 
-The rules are in CLAUDE.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
+The rules are in AGENTS.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
 proven end to end in the real app, every E2E run leaves an artefact, a unit tested in isolation
 is written failures first, and the vitest suite stays as the regression net. Below, how to prove
 a feature, then the four gates. They do not overlap.
@@ -3290,7 +3290,7 @@ and crash the app. Any other stream error still rethrows.
 `.worktrees/` and `.claude/worktrees/` are agent-created embedded checkouts and are gitignored.
 They are created and removed with `node scripts/worktree.mjs` (`new`, `remove`, `prune`, `status`):
 a floor of 30 GB free, a cap of 20, `node_modules` as an APFS clone, and a cleanup that runs before
-every `new`. CLAUDE.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
+every `new`. AGENTS.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
 The real reason a naive `find . -name '*.test.ts' -not -path './node_modules/*'` returns 1432
 files while `vitest` collects 46 (~31×) is nested `node_modules` the top-level exclude misses:
 166 under `landing/` and 140 in each of the seven `mcp-*/` dirs of the time (six since 2.0.5); the two worktree trees add
@@ -3308,6 +3308,6 @@ and it may hold the only copy of a version never published (see *Which builds ar
 
 `build/` is in `.gitignore` but `build/entitlements.mac.plist` is tracked: do not "clean" it.
 
-`CLAUDE.md` at the repo root carries a block re-written by `next dev`
+`AGENTS.md` at the repo root carries a block re-written by `next dev`
 (`node_modules/next/dist/server/lib/generate-agent-files.js`). Removing it from a diff only
 re-creates the uncommitted change; commit it with your work to keep the tree clean.
