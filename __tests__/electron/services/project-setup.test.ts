@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setupOffer, writeCi, claudeMdSaid, writeClaudeMd, teamOf, acceptedProject, claudeMdTeam } from '../../../electron/services/project-setup';
+import { setupOffer, writeCi, claudeMdSaid, instructionsFileFor, writeClaudeMd, teamOf, acceptedProject, claudeMdTeam } from '../../../electron/services/project-setup';
 import { plannedTeam } from '../../../electron/services/team-deploy';
 import { gitInit } from '../../../electron/services/project-git';
 
@@ -54,6 +54,10 @@ import { gitInit } from '../../../electron/services/project-git';
  * A3. A project with neither is offered a CLAUDE.md, which Codex and Qwen Code do not read, or two files.
  * A4. A CLAUDE.md that is a link to nothing reads as absent, and the yes fails with a raw EEXIST or writes beside it.
  * A5. The refusal, or the file said to be there, names another file than the project's own.
+ * A6. The installed Claude Code is older than 2.1.277, the first that reads an AGENTS.md (2.1.276 reads none, measured):
+ *     the project is offered a file its agents never read. It is offered a CLAUDE.md, as before; and an AGENTS.md
+ *     where the version is that one, a newer one, or not known.
+ * A7. The file offered, the file written and the sentence said of it do not name the same file.
  *
  * P3. The team changed after "See it" keeps the old preview: a different team gives a different content (the window
  *     asks again after "Edit the team").
@@ -198,6 +202,24 @@ describe('the AGENTS.md offer', () => {
     expect((await setupOffer(dir, team)).claudeMd).toMatchObject({ state: 'offer', path: path.join(dir, 'AGENTS.md') });
     expect(await writeClaudeMd(dir, team)).toEqual({ path: path.join(dir, 'AGENTS.md') });
     expect(fs.existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
+  });
+
+  it('A6. an older Claude Code is offered the file it reads; an unknown one, AGENTS.md', () => {
+    for (const older of ['2.1.276', '2.1.99', '2.0.300', '1.9.0']) expect(instructionsFileFor(older), older).toBe('CLAUDE.md');
+    for (const other of ['2.1.277', '2.1.354', '2.2.0', '3.0.0', null, '', '2.1.276-beta.1']) expect(instructionsFileFor(other), String(other)).toBe('AGENTS.md');
+  });
+
+  it('A6, A7. the file offered is the file written and the file said, and never a second one', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }) });
+    const at = path.join(dir, 'CLAUDE.md');
+    const offer = (await setupOffer(dir, team, 'CLAUDE.md')).claudeMd as { state: string; path: string; content: string };
+    expect(offer).toMatchObject({ state: 'offer', path: at });
+    const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
+    expect(written).toEqual({ path: at });
+    expect(fs.readFileSync(at, 'utf8')).toBe(offer.content);
+    expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(false);
+    expect(claudeMdSaid(dir, written).text).toBe('Wrote CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.');
+    expect((await setupOffer(dir, team)).claudeMd).toEqual({ state: 'present', path: at });
   });
 
   it.skipIf(process.platform === 'win32')('A4. a CLAUDE.md that links to nothing is the project\'s: nothing is offered nor written', async () => {

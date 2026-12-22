@@ -127,6 +127,23 @@ export function canSave(panel: { loading: boolean; refused: string | null; conte
   return !panel.loading && !panel.refused && panel.draft !== panel.content;
 }
 
+/** Why a save was not made, in main's own words, or null once it was: the draft then stays unsaved, and says so. */
+export function notSaved(result: { success: boolean; error?: string } | null | undefined): string | null {
+  return result?.success ? null : result?.error ?? 'The file was not saved.';
+}
+
+/**
+ * The box of an instructions file: its path in the project it is in, the innermost one, and that project's folder under
+ * it (frame `Brain · Agents · a project's instructions file · states`); of no project, its path.
+ */
+export function instructionsBox(filePath: string, projects: readonly string[]): { label: string; sub: string } {
+  const file = toSlashes(filePath);
+  const project = projects.filter(p => file.startsWith(toSlashes(p).replace(/\/$/, '') + '/')).sort((a, b) => b.length - a.length)[0];
+  return project
+    ? { label: file.slice(toSlashes(project).replace(/\/$/, '').length + 1), sub: `${KIND_SUB.instructions} · ${pathName(project)}` }
+    : { label: tildePath(filePath), sub: KIND_SUB.instructions };
+}
+
 /**
  * The panel's opens, numbered: an answer to an open that is no longer the latest is dropped, or a slow read of one
  * file would fill the panel of the next with its text, and save write it to that file's path (the Audit's FIX FIRST
@@ -234,18 +251,15 @@ function buildGraph(
 
   });
 
-  // ── Instruction files (CLAUDE.md) ──
-  // Show a clean ~/-prefixed path as label
-  const toShortPath = (fp: string) => tildePath(fp);
-
+  // ── Instruction files (AGENTS.md, CLAUDE.md), one box per file ──
   for (const [filePath, scope] of Object.entries(instructions)) {
-    const label = toShortPath(filePath);
+    const { label, sub } = instructionsBox(filePath, agents.map(a => a.projectPath).filter(Boolean));
     const instrId = `instr:${filePath}`;
     const connectTo = scope === 'global' ? relevantAgents.map(a => a.id) : (scope as string[]);
 
     if (!added.has(instrId)) {
       addNode({
-        id: instrId, label, kind: 'instructions', sub: KIND_SUB.instructions,
+        id: instrId, label, kind: 'instructions', sub,
         meta: { filePath, editable: true },
       });
     }
@@ -355,6 +369,7 @@ export default function AgentKnowledgeGraph() {
   const [panelDraft, setPanelDraft] = useState('');
   // Why the file opened is not read (openedFile): then it is no draft, and nothing is saved over it.
   const [panelRefused, setPanelRefused] = useState<string | null>(null);
+  const [panelUnsaved, setPanelUnsaved] = useState<string | null>(null);
   const opens = useRef(openSequence());
   const [panelLoading, setPanelLoading] = useState(false);
   const [panelTab, setPanelTab] = useState<'write' | 'preview'>('write');
@@ -377,21 +392,18 @@ export default function AgentKnowledgeGraph() {
       const mcpServers = globalMcpServers(mcpResult);
 
       // enrichedClaude is built later after project MCPs are loaded
-      // (placeholder - filled in after CLAUDE.md/MCP discovery below)
+      // (placeholder - filled in after instruction files/MCP discovery below)
       claudeDataRef.current = null; // reset; will be set after discovery
       memoriesRef.current = memories;
 
-      // ── Discover CLAUDE.md instruction files ──
+      // ── Discover the instruction files ──
       const typedAgentsCast = typedAgents as AgentStatus[];
       const uniqueProjectPaths = [...new Set(typedAgentsCast.map(a => a.projectPath).filter(Boolean))];
 
-      // Only include the CLAUDE.md files that are actually loaded per agent:
-      // - ~/.claude/CLAUDE.md  (global Claude config)
-      // - ~/.tars/CLAUDE.md    (global Tars config)
-      // - {projectPath}/CLAUDE.md and {projectPath}/.claude/CLAUDE.md per agent
+      // The files a CLI loads in an agent's project: AGENTS.md and CLAUDE.md, at its root and in its .claude.
       const homeFiles = await window.electronAPI?.fs?.readProjectFiles({
         paths: uniqueProjectPaths,
-        relative: ['CLAUDE.md', '.claude/CLAUDE.md'],
+        relative: ['AGENTS.md', 'CLAUDE.md', '.claude/AGENTS.md', '.claude/CLAUDE.md'],
       }).catch(() => null);
       const claudeMdResult = { output: Object.keys(homeFiles?.files ?? {}).join('\n') };
       const instrFiles: InstructionFiles = {};
@@ -501,6 +513,7 @@ export default function AgentKnowledgeGraph() {
     setPanelLoading(true);
     setPanelTab('preview');
     setPanelRefused(null);
+    setPanelUnsaved(null);
     // The previous file's draft goes with it: it never lands on this one (canSave).
     setPanelContent('');
     setPanelDraft('');
@@ -544,13 +557,12 @@ export default function AgentKnowledgeGraph() {
   const savePanel = useCallback(async () => {
     if (!panelNode?.meta?.filePath || !canSave({ loading: panelLoading, refused: panelRefused, content: panelContent, draft: panelDraft })) return;
     const fp = panelNode.meta.filePath;
-    if (panelNode.kind === 'memory') {
-      await window.electronAPI?.memory?.writeFile(fp, panelDraft);
-    } else {
+    const why = notSaved(await (panelNode.kind === 'memory'
+      ? window.electronAPI?.memory?.writeFile(fp, panelDraft)
       // For instruction files outside ~/.claude/projects/
-      await window.electronAPI?.fs?.writeTextFile({ filePath: fp, content: panelDraft });
-    }
-    setPanelContent(panelDraft);
+      : window.electronAPI?.fs?.writeTextFile({ filePath: fp, content: panelDraft })));
+    setPanelUnsaved(why);
+    if (!why) setPanelContent(panelDraft);
   }, [panelNode, panelDraft, panelRefused, panelLoading, panelContent]);
   const saveable = canSave({ loading: panelLoading, refused: panelRefused, content: panelContent, draft: panelDraft });
 
@@ -893,7 +905,7 @@ export default function AgentKnowledgeGraph() {
           {panelNode.meta?.editable && !panelRefused && (
             <div className="flex items-center justify-between px-4 py-3 border-t border-border shrink-0">
               {saveable && (
-                <span className="text-[10px] text-muted-foreground">Unsaved changes</span>
+                <span className="text-[10px] text-muted-foreground">{panelUnsaved ?? 'Unsaved changes'}</span>
               )}
               <Button
                 size="sm"

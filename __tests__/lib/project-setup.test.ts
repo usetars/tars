@@ -69,6 +69,13 @@ describe('the AGENTS.md offer', () => {
     expect(claudeMdLine({ state: 'present', path: `${P}/.claude/CLAUDE.md` }, P).text).toBe('Has its .claude/CLAUDE.md.');
   });
 
+  it('names the file main offers, and wrote, where an older Claude Code reads only a CLAUDE.md (4)', () => {
+    expect(claudeMdLine({ state: 'offer', path: `${P}/CLAUDE.md`, content: '# harbor' }, P).text)
+      .toBe('A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.');
+    expect(claudeMdDoneLine({ success: true, path: `${P}/CLAUDE.md` }).text).toBe('Wrote CLAUDE.md.');
+    expect(claudeMdDoneLine({ success: true, path: 'C:\\work\\dock\\AGENTS.md' }).text).toBe('Wrote AGENTS.md.');
+  });
+
   it('written says so; refused says main\'s error (4)', () => {
     expect(claudeMdDoneLine({ success: true, path: `${P}/AGENTS.md` })).toEqual({ tone: 'running', text: 'Wrote AGENTS.md.' });
     const error = `The project has an AGENTS.md already: ${P}/AGENTS.md. Tars writes nothing over it.`;

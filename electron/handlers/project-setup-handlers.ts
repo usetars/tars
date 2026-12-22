@@ -13,7 +13,7 @@ import type { AgentPermissionMode } from '../types';
 
 /**
  * What the window offers a project so that the owner's workflow runs there with nothing set up by hand (2.0.7, W3,
- * W5 and W7 of the fresh-install report): its CI workflow and its CLAUDE.md (services/project-setup.ts), and one
+ * W5 and W7 of the fresh-install report): its CI workflow and its AGENTS.md (services/project-setup.ts), and one
  * permission level for its whole team. IPC only, so only the owner, in the window, says yes: no agent's token
  * reaches these, and none has an API route.
  */
@@ -43,13 +43,13 @@ function agentFolders(): string[] {
 const UNKNOWN = 'projectPath is not one of Tars\'s projects: add it on the Projects page first.';
 
 export function registerProjectSetupHandlers(): void {
-  // `members`: the team the window will deploy (2.1.0). Given, the CLAUDE.md offered names it as the deploy will write
+  // `members`: the team the window will deploy (2.1.0). Given, the AGENTS.md offered names it as the deploy will write
   // it, byte for byte (claudeMdTeam, the deploy's own); the window asks again whenever the team changes.
   ipcMain.handle('project:setupOffer', async (_event, projectPath: unknown, members?: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
     const planned = Array.isArray(members) ? plannedTeam(members as TeamTemplateMember[], project) : [];
-    return { success: true, ...(await setupOffer(project, claudeMdTeam(project, agents.values(), planned))) };
+    return { success: true, ...(await setupOffer(project, claudeMdTeam(project, agents.values(), planned), instructionsFileFor(installedClaudeVersion()))) };
   });
 
   ipcMain.handle('project:writeCi', async (_event, projectPath: unknown) => {
@@ -62,7 +62,7 @@ export function registerProjectSetupHandlers(): void {
   ipcMain.handle('project:writeClaudeMd', async (_event, projectPath: unknown) => {
     const project = projectOf(projectPath);
     if (!project) return { success: false, error: UNKNOWN };
-    const written = await writeClaudeMd(project, teamOf(project, agents.values()));
+    const written = await writeClaudeMd(project, teamOf(project, agents.values()), instructionsFileFor(installedClaudeVersion()));
     return 'code' in written ? { success: false, ...written } : { success: true, ...written };
   });
 

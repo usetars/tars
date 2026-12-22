@@ -2,10 +2,11 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { safeGit } from '../utils/safe-git';
 import { localDefault, newWorktree } from './project-worktrees';
+import { versionAtLeast } from './state-mod';
 
 /**
  * What Tars offers a project so that the owner's workflow runs there with nothing set up by hand (2.0.7, W3 and W7
- * of the fresh-install report): a CI workflow for a GitHub project, and a short CLAUDE.md naming its checks and its
+ * of the fresh-install report): a CI workflow for a GitHub project, and a short AGENTS.md naming its checks and its
  * team's areas. Offered in the window and written only on the owner's yes, through IPC alone (handlers/
  * project-setup-handlers.ts): no agent reaches these, and nothing a project has is ever written over.
  *
@@ -33,6 +34,30 @@ const CI_BRANCH = 'chore/ci';
 const CI_FILE = path.join('.github', 'workflows', 'ci.yml');
 
 const exists = (p: string) => fs.existsSync(p);
+
+/**
+ * The project's own instructions file, the first of those a CLI reads there, or undefined (BAC-1071). Any of them, and
+ * nothing is offered: Claude Code reads an AGENTS.md only where no CLAUDE.md nor CLAUDE.local.md is (from 2.1.277;
+ * measured on 2.1.354), so a second file written beside the project's own would hide one of the two. A link that leads
+ * nowhere is the project's too.
+ */
+function instructionsOf(projectPath: string): string | undefined {
+  return ['AGENTS.md', 'CLAUDE.md', path.join('.claude', 'CLAUDE.md'), path.join('.claude', 'AGENTS.md'), 'CLAUDE.local.md']
+    .map(f => path.join(projectPath, f))
+    .find(f => fs.lstatSync(f, { throwIfNoEntry: false }) !== undefined);
+}
+
+export type InstructionsFile = 'AGENTS.md' | 'CLAUDE.md';
+
+/**
+ * The file a project with none is offered: AGENTS.md, which every CLI reads, but for a Claude Code older than 2.1.277,
+ * which reads only a CLAUDE.md (measured on 2.1.276). A version that is not known is taken for a current one: Tars
+ * updates Claude Code itself (cli-updater.ts).
+ */
+export function instructionsFileFor(claudeVersion: string | null): InstructionsFile {
+  return claudeVersion && /^\d+\.\d+\.\d+$/.test(claudeVersion) && !versionAtLeast(claudeVersion, '2.1.277') ? 'CLAUDE.md' : 'AGENTS.md';
+}
+
 const read = (p: string) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
 const git = (cwd: string, args: string[]) => safeGit(cwd, args, { env: { LC_ALL: 'C' }, timeout: 60_000 });
 
@@ -177,13 +202,13 @@ function claudeMd(projectPath: string, team: readonly TeamMember[], branch: stri
   ].join('\n');
 }
 
-/** What the window offers for a project: its CI workflow and its CLAUDE.md, or why not. */
-export async function setupOffer(projectPath: string, team: readonly TeamMember[]): Promise<{ ci: CiOffer; claudeMd: ClaudeMdOffer }> {
-  const file = path.join(projectPath, 'CLAUDE.md');
+/** What the window offers for a project: its CI workflow and its instructions file (`file`, instructionsFileFor), or why not. */
+export async function setupOffer(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ ci: CiOffer; claudeMd: ClaudeMdOffer }> {
+  const has = instructionsOf(projectPath);
   const branch = (await isRepository(projectPath)) ? await localDefault(projectPath) : 'main';
   return {
     ci: await ciOffer(projectPath),
-    claudeMd: exists(file) ? { state: 'present', path: file } : { state: 'offer', path: file, content: claudeMd(projectPath, team, branch) },
+    claudeMd: has ? { state: 'present', path: has } : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
   };
 }
 
@@ -235,7 +260,7 @@ async function takeBack(projectPath: string, worktree: string, file: string): Pr
 
 /**
  * The project a window's call names, if Tars knows it: one of its projects, never the home folder nor a root, so a
- * CLAUDE.md or a commit lands only in a project the user added (the Audit's L2 on #586).
+ * AGENTS.md or a commit lands only in a project the user added (the Audit's L2 on #586).
  */
 export function acceptedProject(value: unknown, knownProjects: readonly string[], home: string): string | undefined {
   if (typeof value !== 'string' || !path.isAbsolute(value)) return undefined;
@@ -244,16 +269,30 @@ export function acceptedProject(value: unknown, knownProjects: readonly string[]
   return knownProjects.some(p => path.resolve(p) === asked) ? asked : undefined;
 }
 
-/** On the owner's yes: the offered CLAUDE.md, at the project's root, never over one it has. */
-export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[]): Promise<{ path: string } | { error: string; code: string }> {
-  const offer = (await setupOffer(projectPath, team)).claudeMd;
-  if (offer.state === 'present') return { error: `The project has a CLAUDE.md already: ${offer.path}. Tars writes nothing over it.`, code: 'exists' };
+/**
+ * On the owner's yes: the offered file, at the project's root, never over an instructions file it has, nor beside
+ * one. Refused, `path` is the file the project has.
+ */
+export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string } | { error: string; code: 'exists'; path: string }> {
+  const offer = (await setupOffer(projectPath, team, file)).claudeMd;
+  if (offer.state === 'present') {
+    const name = path.relative(projectPath, offer.path);
+    return { error: `The project has ${name === 'AGENTS.md' ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path };
+  }
   fs.writeFileSync(offer.path, offer.content, { flag: 'wx' });
   return { path: offer.path };
 }
 
+/** What the first run says of that step: the file written, or the one the project has, by its name. */
+export function claudeMdSaid(projectPath: string, written: Awaited<ReturnType<typeof writeClaudeMd>>): { done: true; text: string } {
+  const name = path.relative(projectPath, written.path);
+  return { done: true, text: 'code' in written
+    ? `It has its ${name} already: nothing was written over it.`
+    : `Wrote ${name}: the checks, each agent's area, and how a change is delivered.` };
+}
+
 /**
- * The team a CLAUDE.md names: the project's agents (teamOf), then the members a deploy will make, as they will be
+ * The team an AGENTS.md names: the project's agents (teamOf), then the members a deploy will make, as they will be
  * named, those already there once. The offer ("See it") and the deploy's own step both take it, so the file shown is
  * the file written, byte for byte (the Audit's NO-MERGE on #888).
  */

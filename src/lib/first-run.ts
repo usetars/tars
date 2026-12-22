@@ -109,7 +109,7 @@ export type SetupStep = 'repository' | 'github' | 'ci' | 'claudeMd';
 type Gh = { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null };
 type Remote = { name: string; github: string | null } | null;
 
-/** What the list is read from: main's readiness (git, remote, gh) and offers (the CI's preview, CLAUDE.md's). */
+/** What the list is read from: main's readiness (git, remote, gh) and offers (the CI's preview, the instructions file's). */
 export interface SetupFacts {
   git: { repository: boolean; hasCommit: boolean; branch?: string | null };
   remote: Remote;
@@ -117,7 +117,8 @@ export interface SetupFacts {
   gh: Gh | null;
   /** The workflow main would write, or why it offers none (or why the folder needs none). */
   ci: { preview: { content: string; checks: string[] } } | { why: string };
-  claudeMd: { exists: boolean; preview?: string };
+  /** `file`, the name of the one main offers: AGENTS.md unless it says another. */
+  claudeMd: { exists: boolean; preview?: string; file?: string };
   /** The folder's last part: the GitHub repository is named after it. */
   folder?: string;
 }
@@ -150,7 +151,7 @@ export function setupItems(f: SetupFacts): SetupLine[] {
     lines.push({ step: 'ci', label: `A CI workflow for GitHub: ${f.ci.preview.checks.join(', ')} on each pull request${into ? ` into ${into}` : ''}.`, checked: true, seeIt: f.ci.preview.content });
   }
   if (!f.claudeMd.exists) {
-    lines.push({ step: 'claudeMd', label: 'A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.', checked: true, seeIt: f.claudeMd.preview });
+    lines.push({ step: 'claudeMd', label: `A short ${f.claudeMd.file ?? 'AGENTS.md'}: the checks, each agent's area, and how a change is delivered.`, checked: true, seeIt: f.claudeMd.preview });
   }
   return lines;
 }

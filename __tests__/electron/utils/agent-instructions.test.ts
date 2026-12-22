@@ -40,7 +40,8 @@ const dataDir = path.join(home, '.tars');
  * so the assertions are against the document that actually leaked.
  */
 let appPath = process.cwd();
-const REPO_CLAUDE_MD = path.join(process.cwd(), 'CLAUDE.md');
+/** The repository's own rules, in whichever of the two files holds them. */
+const REPO_CLAUDE_MD = ['AGENTS.md', 'CLAUDE.md'].map(f => path.join(process.cwd(), f)).find(f => fs.existsSync(f))!;
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/constants')>();

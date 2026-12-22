@@ -37,7 +37,7 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
     ci: ci?.state === 'offer' ? { preview: { content: ci.content, checks: ci.checks } }
       : ci && (ci.state === 'not_a_repository' || ci.state === 'no_remote') && ci.preview ? { preview: ci.preview }
         : { why: ci && 'why' in ci ? ci.why : 'not read yet' },
-    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content } : { exists: true }) : { exists: true },
+    claudeMd: offer ? (offer.claudeMd.state === 'offer' ? { exists: false, preview: offer.claudeMd.content, file: lastPathPart(offer.claudeMd.path) } : { exists: true }) : { exists: true },
     folder: lastPathPart(folder) || folder,
   };
 }
@@ -50,7 +50,7 @@ function factsOf(r: Readiness, offer: Offer | null, folder: string): SetupFacts 
  *
  * It does on its own what it can. The Claude step offers nothing to click until `claude auth status` answers. The
  * folder's setup is one list of the lines it needs (its repository, a private GitHub repository, its CI workflow, its
- * CLAUDE.md), every one ticked, sent with the deploy: main applies it in that order before any member is made, says
+ * AGENTS.md), every one ticked, sent with the deploy: main applies it in that order before any member is made, says
  * each step in one sentence, and gives the CI branch to the orchestrator's first task (teams.deploy's `setup`, #889).
  * GitHub's sign-in runs in a Tars terminal. The team deploys in one click, or from New team after Edit the team.
  */
@@ -82,7 +82,7 @@ export default function FirstRun() {
   const [addError, setAddError] = useState<string | null>(null);
   const [reread, setReread] = useState(0);
   const planned = (editing && edited) || team?.members || [];
-  // The offer is asked for the team the next deploy writes CLAUDE.md with (the Audit on #888): asked again whenever it changes.
+  // The offer is asked for the team the next deploy writes AGENTS.md with (the Audit on #888): asked again whenever it changes.
   const plannedKey = JSON.stringify(planned);
 
   // What the folder has and lacks, read again after a sign-in or a deploy.
@@ -123,7 +123,7 @@ export default function FirstRun() {
   const known = folder && ready?.of === folder ? ready : null;
   const offered = folder && offer?.of === folder ? offer : null;
   const off = unticked.of === folder ? unticked.steps : [];
-  // An offer read for another team keeps its lines, never its CLAUDE.md: "see it" waits for the planned team's.
+  // An offer read for another team keeps its lines, never its AGENTS.md: "see it" waits for the planned team's.
   const stale = !!offered && offered.team !== plannedKey;
   const lines: SetupLine[] = folder && known?.is && offered
     ? setupItems(factsOf(known.is, offered.is, folder))

@@ -61,14 +61,18 @@ function buildSystemPrompt(projectPath) {
   if (projectPath) {
     parts.push(`\nThe user is working in the project at: ${projectPath}`);
 
-    // Try reading CLAUDE.md
-    const claudeMd = path.join(projectPath, 'CLAUDE.md');
-    try {
-      if (fs.existsSync(claudeMd)) {
-        const content = fs.readFileSync(claudeMd, 'utf-8').slice(0, 4000);
-        parts.push(`\nProject instructions (CLAUDE.md):\n${content}`);
-      }
-    } catch { /* ignore */ }
+    // The project's AGENTS.md, then its CLAUDE.md unless it only leads to the first: a link, a copy, or `@AGENTS.md`.
+    let agentsMd = '';
+    for (const name of ['AGENTS.md', 'CLAUDE.md']) {
+      try {
+        const file = path.join(projectPath, name);
+        if (!fs.existsSync(file)) continue;
+        const text = fs.readFileSync(file, 'utf-8');
+        if (agentsMd && (text.trim() === agentsMd.trim() || /^@(\.\/)?AGENTS\.md$/.test(text.trim()))) continue;
+        if (name === 'AGENTS.md') agentsMd = text;
+        parts.push(`\nProject instructions (${name}):\n${text.slice(0, 4000)}`);
+      } catch { /* ignore */ }
+    }
 
     // Try reading README.md
     const readmeMd = path.join(projectPath, 'README.md');

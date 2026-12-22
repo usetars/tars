@@ -2,6 +2,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { classifyInstall, locate } from './cli-updater';
+import { buildFullPath } from '../utils/path-builder';
+import { cliPathDirs } from '../utils/cli-path-dirs';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 
 /**
@@ -72,6 +74,12 @@ export function launchedClaudeVersion(opts: { settingsPath: string | undefined; 
   } catch {
     return null;
   }
+}
+
+/** The claude Tars's agents run, as Settings and Tars's own PATH name it: null when it cannot be told. */
+export function installedClaudeVersion(): string | null {
+  const { cliPaths } = readAppSettingsFromDisk();
+  return launchedClaudeVersion({ settingsPath: cliPaths?.claude, envPath: buildFullPath(cliPathDirs(cliPaths)) });
 }
 
 /** Where the mod ships: beside the bundled MCP servers in a packaged app (extraResources), the repository's root otherwise. */

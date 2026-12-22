@@ -23,7 +23,7 @@ This is how a change is delivered unless the user asks otherwise. In a folder th
 
 - A change goes on its own branch, in its own worktree (the `worktree_new` tool), and is delivered as a pull request into the default branch. A worker never merges it, never commits to the default branch and never pushes to it
 - Each pull request is gated before it is merged: QA runs the project's checks, then the Audit reviews it, each writing its verdict first (MERGE or FIX FIRST) in the project folder's `reports/`, never overwriting an earlier one. They report defects; they never patch them. CI must be green too
-- The checks are the project's own: its `CLAUDE.md` names them; without one, those its CI or its package files run
+- The checks are the project's own: its `AGENTS.md` or `CLAUDE.md` names them; without one, those its CI or its package files run
 - Once the pull request is merged, its worktree goes (`worktree_remove`)
 
 ## Core Principles
