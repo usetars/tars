@@ -25,6 +25,8 @@ export const CHANGELOG: Release[] = [
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
       'An idle Claude Code agent goes to sleep after 30 minutes of rest, as Tars says, and no longer after 31: the reminder Claude Code sends a minute after each turn restarted the count.',
+      'A Codex agent in auto on a model server of your own can now run a command outside its sandbox when the review allows it: your server\'s model now does the review Codex asks for. Codex asked for a model your server does not have, so every such request was refused.',
+      'On macOS and Linux, a Claude agent whose program is named claude.exe, its name in npm\'s package, can now go to sleep, and is reported when it is stuck.',
     ],
   },
   {
