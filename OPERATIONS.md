@@ -3357,4 +3357,6 @@ and it may hold the only copy of a version never published (see *Which builds ar
 `AGENTS.md` at the repo root carries a Next.js block kept as plain text, with no markers
 (`node_modules/next/dist/server/lib/generate-agent-files.js`): `agentRules: false` in
 `next.config.ts` makes `next dev` remove a marked block instead of rewriting it.
-Claude Code before 2.1.277 does not read `AGENTS.md`.
+Claude Code reads `AGENTS.md` in every session from 2.1.281 on. An older one reads `CLAUDE.md`, which this
+repository no longer has, so it works here with none of the repository's rules: always before 2.1.277, and in
+some sessions from 2.1.277 to 2.1.280. Update it before working here (`claude --version`).

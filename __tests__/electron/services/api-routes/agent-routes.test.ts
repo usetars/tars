@@ -422,7 +422,7 @@ describe('agent-routes', () => {
     it('refuses Claude Code in auto mode on an endpoint, by the agent\'s mode or the session\'s, and spawns nothing (BAC-964)', async () => {
       const pty = await import('node-pty');
       vi.mocked(pty.spawn).mockClear();
-      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-0b1093' }));
       const app = makeRouteApp();
       registerAgentRoutes(app, ctx);
       const handler = findHandler(app, 'POST', 'start');
@@ -431,7 +431,7 @@ describe('agent-routes', () => {
       expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
       expect(pty.spawn).not.toHaveBeenCalled();
 
-      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
       const second = vi.fn();
       await handler(makeReq({ params: { id: 'a2' }, body: { prompt: 'work' } }), second, ctx);
       expect(second).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
@@ -439,8 +439,8 @@ describe('agent-routes', () => {
     });
 
     it('still starts bypass mode on an endpoint, and auto for another harness (BAC-964)', async () => {
-      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
-      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'codex', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-0b1093' }));
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'codex', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
       const app = makeRouteApp();
       registerAgentRoutes(app, ctx);
       const handler = findHandler(app, 'POST', 'start');
@@ -630,7 +630,7 @@ describe('agent-routes', () => {
     it('refuses to spawn Claude Code in auto mode on an endpoint, and says why (BAC-964)', async () => {
       const pty = await import('node-pty');
       vi.mocked(pty.spawn).mockClear();
-      agents.set('a1', makeAgent({ id: 'a1', name: 'Worker', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      agents.set('a1', makeAgent({ id: 'a1', name: 'Worker', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-0b1093' }));
       const app = makeRouteApp();
       registerAgentRoutes(app, ctx);
       const handler = findHandler(app, 'POST', 'dispatch');
