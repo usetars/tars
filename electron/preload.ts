@@ -1200,8 +1200,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     send: () => ipcRenderer.invoke('diagnostic:send'),
   },
 
-  // The last error report's answer (2.0.4): for Settings' line beside the switch.
+  // The error reports switch and the last report's answer: for Settings' row and its line.
   errorReports: {
+    get: () => ipcRenderer.invoke('errorReports:get'),
+    set: (on: boolean) => ipcRenderer.invoke('errorReports:set', on),
     last: () => ipcRenderer.invoke('errorReports:last'),
   },
 

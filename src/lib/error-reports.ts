@@ -1,5 +1,5 @@
 /**
- * The renderer's half of error reports. Main's half (#221,
+ * The renderer's half of error reports to Tars Cloud's GlitchTip (BAC-1034). Main's half (#221,
  * electron/services/error-reports) loads @sentry/electron only while
  * `errorReportsEnabled` is on, rebuilds every report from a list of fields,
  * and sends nothing once the setting is off. This one starts the window's SDK
@@ -14,14 +14,11 @@
 import { rendererPlatform } from '@/lib/display-path';
 
 /**
- * Whether this window offers error reports at all: not on a Windows build,
- * whose reports would go to a Sentry project that has not agreed to receive
- * them (main holds the same line in electron/platform/error-reports.ts).
- * There the row is hidden and the SDK
- * never loads.
+ * Whether this window offers error reports at all: every platform, Windows
+ * included (main holds the same line in electron/platform/error-reports.ts).
  */
-export function errorReportsOffered(platform: string = rendererPlatform()): boolean {
-  return platform !== 'win32';
+export function errorReportsOffered(_platform: string = rendererPlatform()): boolean {
+  return true;
 }
 
 let started: Promise<boolean> | null = null;
@@ -51,7 +48,7 @@ export function followErrorReports(enabled: boolean): Promise<boolean> {
   return started;
 }
 
-/** At start: the setting as main has it. No bridge, no answer or no key leaves it off, as it is by default. */
+/** At start: the setting as main has it. No bridge, no answer or no key leaves it off. */
 export async function followErrorReportsSetting(api: { appSettings?: { get(): Promise<unknown> } } | undefined): Promise<boolean> {
   let settings: unknown;
   try {

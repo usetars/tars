@@ -562,9 +562,9 @@ export interface AppSettings {
   /** In server channels, answer only a message that mentions the bot. Direct messages always work. */
   discordRequireMention: boolean;
   /**
-   * Send error reports to Tars's Sentry project: the error, its stack, Tars's
+   * Send error reports to Tars Cloud's GlitchTip: the error, its stack, Tars's
    * version, the system and a random install id, nothing else
-   * (services/error-reports). Off by default; followed live.
+   * (services/error-reports). On by default since BAC-1034; followed live.
    */
   errorReportsEnabled: boolean;
   /**

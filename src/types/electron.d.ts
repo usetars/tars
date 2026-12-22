@@ -148,16 +148,28 @@ export interface LessonSummary {
   phone?: LessonPhone;
 }
 
-/** What "Send a diagnostic" answers: how many samples left and their first and last time (ISO), or why nothing did. */
+/** The error reports switch, as the window reads it (errorReports:get). */
+export interface ErrorReportsState {
+  on: boolean;
+}
+
+/** The answer to turning the error reports switch on or off (errorReports:set). */
+export interface ErrorReportsSetResult {
+  success: boolean;
+  on: boolean;
+  error?: string;
+}
+
 /** The last error report's answer (errorReports:last). */
 export interface ErrorReportsLast {
-  /** When Sentry answered, ISO. */
+  /** When the endpoint answered, ISO. */
   at: string;
-  kind: 'error' | 'handled' | 'agent-tool' | 'abrupt-end' | 'diagnostic';
-  /** Sentry's HTTP status; 0 when none came. */
+  kind: 'error' | 'handled' | 'agent-tool' | 'native-crash' | 'abrupt-end' | 'diagnostic';
+  /** The endpoint's HTTP status; 0 when none came. */
   status: number;
 }
 
+/** What "Send a diagnostic" answers: how many samples left and their first and last time (ISO), or why nothing did. */
 export type DiagnosticAnswer =
   | { sent: true; samples: number; from: string; to: string }
   | { sent: false; reason: string };
@@ -3433,9 +3445,14 @@ export interface ElectronAPI {
   };
 
   errorReports: {
+    /** Whether error reports are on (errorReports:get). */
+    get: () => Promise<ErrorReportsState>;
+    /** Turns error reports on or off and persists the setting (errorReports:set). */
+    set: (on: boolean) => Promise<ErrorReportsSetResult>;
     /**
-     * The last error report sent and Sentry's answer (2.0.4), kept across restarts, or null when none was. `kind` is
-     * error, handled, agent-tool, abrupt-end or diagnostic; `status` is Sentry's HTTP status, 0 when none came.
+     * The last error report sent and the endpoint's answer (2.0.4), kept across restarts, or null when none was.
+     * `kind` is error, handled, agent-tool, native-crash, abrupt-end or diagnostic; `status` is the endpoint's HTTP
+     * status, 0 when none came.
      */
     last: () => Promise<ErrorReportsLast | null>;
   };

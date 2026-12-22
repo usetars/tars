@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { DATA_DIR, privatePath } from '../constants';
-import { ERROR_REPORTS_DSN } from './error-reports';
+import { SENTRY_TRIAGE_DSN } from './error-reports';
 import { fileParkedTask, type HermesUnusable, type KanbanHermes } from './kanban-board';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { quotedUpTo } from '../utils/reveal';
@@ -67,9 +67,9 @@ const MAX_SEEN = 2000;
 
 const SENTRY_API = 'https://de.sentry.io/api/0';
 /** The organisation, by its id: the DSN's host starts with `o` and that id. Sentry's API takes it for the slug. */
-const SENTRY_ORG = new URL(ERROR_REPORTS_DSN).hostname.split('.')[0].slice(1);
+const SENTRY_ORG = new URL(SENTRY_TRIAGE_DSN).hostname.split('.')[0].slice(1);
 /** The project Tars's reports go to: the last part of the DSN is its id. */
-const SENTRY_PROJECT = new URL(ERROR_REPORTS_DSN).pathname.replace(/\//g, '');
+const SENTRY_PROJECT = new URL(SENTRY_TRIAGE_DSN).pathname.replace(/\//g, '');
 const NO_TOKEN = 'no Sentry token in Settings';
 
 /**

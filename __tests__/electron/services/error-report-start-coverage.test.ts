@@ -16,7 +16,7 @@ import * as path from 'node:path';
  *    reach the SDK, or reaches it as unhandled, or reaches it while the reports are off.
  * 5. (F3) An agent tool error does not reach the SDK as its own kind, or does while the reports are off; or the facts
  *    the reports are rebuilt with carry no vocabulary, and every agent tool error is dropped.
- * 6. (F2) A report's answer is not logged with Sentry's status, or not kept; the window cannot read the last one, or
+ * 6. (F2) A report's answer is not logged with the endpoint's status, or not kept; the window cannot read the last one, or
  *    reading it while the reports are off makes the reports' file (an install id the user never asked for).
  * And from the Audit's gate of #474 (M1, written red on 106e1f41, 2026-10-19):
  * 7. (F1) The SDK is handed the logged or captured error itself, its message and its causes' with it: it must be
@@ -33,6 +33,7 @@ vi.mock('@sentry/electron/main', () => {
   return {
     init,
     IPCMode: { Classic: 1, Protocol: 2, Both: 3 },
+    sentryMinidumpIntegration: integration('SentryMinidump'),
     onUncaughtExceptionIntegration: integration('OnUncaughtException'),
     onUnhandledRejectionIntegration: integration('OnUnhandledRejection'),
     linkedErrorsIntegration: integration('LinkedErrors'),
@@ -66,11 +67,13 @@ beforeEach(() => {
   dataDir.path = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-report-start-coverage-'));
   realError = console.error;
   vi.resetModules();
+  vi.stubEnv('DOROTHY_ERROR_REPORTS_DSN', 'http://key@127.0.0.1:9/1');
 });
 afterEach(async () => {
   // The hook is taken off with the reports, whatever a test left.
   console.error = realError;
   (await import('../../../electron/services/error-reports/handled')).setReportSinks(null);
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
 
@@ -179,7 +182,7 @@ describe("the agents' tool errors (F3)", () => {
 });
 
 describe("a report's answer (F2)", () => {
-  it("6. is logged with Sentry's status and kept, and the window reads the last one", async () => {
+  it("6. is logged with the endpoint's status and kept, and the window reads the last one", async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const reports = await start(() => true);
     expect(reports.lastReport()).toBeNull();
