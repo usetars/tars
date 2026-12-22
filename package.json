@@ -23,6 +23,7 @@
     "e2e:guard": "node e2e/check-coverage.mjs",
     "e2e:matrix": "node e2e/matrix.mjs",
     "check:dashes": "node scripts/check-dashes.mjs",
+    "check:changelog": "node scripts/check-changelog.mjs",
     "check:names": "node scripts/check-private-names.mjs",
     "sandbox": "bash scripts/sandbox.sh",
     "build:renderer": "node scripts/build-renderer.mjs",
