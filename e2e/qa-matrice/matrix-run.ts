@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
+  apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
@@ -43,7 +43,7 @@ export function matrixEnv(): MatrixEnv {
     timeoutMin: whole('TARS_CLI_MATRIX_TIMEOUT_MIN', 60),
     // Hors du banc, une variable de travers n'arrete pas la collecte des autres specs.
     apiPort: live ? portDuBanc(explicitPort, apiPort(newInterface ? 31426 : 31425)) : '',
-    claudeToken: (process.env.TARS_CLI_MATRIX_CLAUDE_TOKEN ?? '').trim(),
+    claudeToken: claudeSurEndpoint() ? '' : (process.env.TARS_CLI_MATRIX_CLAUDE_TOKEN ?? '').trim(),
   };
 }
 
@@ -63,7 +63,7 @@ export function reproduceText(entry: CliEntry, env: MatrixEnv): string {
   return [
     `# matrice 2.1.1, CLI ${entry.cli}, ${env.newInterface ? 'nouvelle interface' : 'ancienne interface'}`,
     '# variables : E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=<cli>',
-    '# plus TARS_CLI_MATRIX_ENDPOINT_URL, _ID et _KEY pour codex et qwen-code, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude',
+    '# plus TARS_CLI_MATRIX_ENDPOINT_URL, _ID et _KEY pour codex et qwen-code, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude (ou TARS_CLI_MATRIX_CLAUDE_VIA=endpoint)',
     `E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=${entry.cli} npx playwright test e2e/cli-matrix.live.spec.ts --project=matrix`,
     '',
   ].join('\n');

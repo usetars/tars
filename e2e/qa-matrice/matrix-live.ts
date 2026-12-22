@@ -10,7 +10,8 @@
  * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI ; TARS_CLI_MATRIX_ENDPOINT_URL,
  * TARS_CLI_MATRIX_ENDPOINT_ID et TARS_CLI_MATRIX_ENDPOINT_KEY, sans valeur par defaut, sans lesquelles codex et qwen ne
  * sont pas joues (ecrites dans le bac, jamais dans les artefacts) ; TARS_CLI_MATRIX_CLAUDE_TOKEN, sans lequel claude ne
- * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN) ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
+ * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN), ou TARS_CLI_MATRIX_CLAUDE_VIA=endpoint, qui joue claude sur
+ * l'endpoint et sans compte ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
  * TARS_CLI_MATRIX_API_PORT (jamais celui du Tars installe) ; TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface) ;
  * TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN, TARS_CLI_MATRIX_RELAY_JOURNAL.
  * Une ligne dont une session n'a pas pu etre lue est « illisible » : ni verte ni rouge, et le run echoue.
@@ -45,7 +46,28 @@ export const MATRICE_FILE = path.resolve('e2e', 'qa-matrice', 'matrice.json');
 export function loadMatrice(file = MATRICE_FILE): Matrice {
   const m = JSON.parse(fs.readFileSync(file, 'utf8')) as Matrice;
   if (!Array.isArray(m.clis) || !Array.isArray(m.lignes)) throw new Error(`${file}: clis ou lignes absent`);
+  if (claudeSurEndpoint()) mettreSurEndpoint(m);
   return m;
+}
+
+/** claude se joue sur l'endpoint du banc, sans compte ; sinon sur son abonnement. */
+export function claudeSurEndpoint(): boolean {
+  const via = (process.env.TARS_CLI_MATRIX_CLAUDE_VIA ?? '').trim();
+  if (via && via !== 'endpoint' && via !== 'abonnement') throw new Error(`TARS_CLI_MATRIX_CLAUDE_VIA=${via} : endpoint ou abonnement`);
+  return via === 'endpoint';
+}
+
+/** Le nom du rapport le dit : un vert ne prouve alors ni la connexion par abonnement, ni un modele de Claude. */
+function mettreSurEndpoint(m: Matrice): void {
+  const claude = m.clis.find((c) => c.cli === 'claude');
+  if (!claude) return;
+  claude.nom = `${claude.nom}, sur l'endpoint et sans compte`;
+  for (const x of [claude.lead, claude.worker, ...claude.cas]) {
+    if (!x) continue;
+    x.via = 'endpoint';
+    x.model = m.regles.modeleEndpoint;
+    delete x.effort;
+  }
 }
 
 export type CliDef = { bin: string; provider: string; env: string; pathKey: string };
@@ -178,7 +200,7 @@ export function manqueA(entry: CliEntry, vias: (string | undefined)[]): string {
   if (!resolveBin(entry.cli)) return `binaire ${def.bin} absent (${def.env} ou PATH)`;
   const absentes = vias.includes('endpoint') ? VARIABLES_ENDPOINT.filter((v) => !lue(v)) : [];
   if (absentes.length) return `endpoint non donne au banc (${absentes.join(', ')})`;
-  if (entry.cli === 'claude' && !lue('TARS_CLI_MATRIX_CLAUDE_TOKEN')) return 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
+  if (entry.cli === 'claude' && vias.some((v) => v !== 'endpoint') && !lue('TARS_CLI_MATRIX_CLAUDE_TOKEN')) return 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
   return '';
 }
 
