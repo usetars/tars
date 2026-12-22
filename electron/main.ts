@@ -727,8 +727,8 @@ app.whenReady().then(async () => {
     reportIssue: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}/issues/new`, OPENS_HTTPS, 'the Help menu'); },
   });
   createWindow();
-  watchAgentsLoad(getMainWindow()!);
   uncaught.windowOpened();
+  watchAgentsLoad(getMainWindow()!);
   // Two data folders (core/data-dir-move.ts): which one Tars runs on is said
   // where the user sees it, once per start, and the window can ask for it
   // (app:dataDir). Never from an E2E run, which must put nothing on the screen.
