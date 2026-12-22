@@ -12,9 +12,18 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'Tars no longer gets stuck in a restart loop when a startup task crashes: after three crashes in a row, each within two minutes of starting, it starts in safe mode, leaves four startup tasks off (removing leftover task files, cleaning up old traces, moving old kanban tasks to Hermes, counting Claude usage in advance) and tells you so. They are back once you quit Tars and open it again. A crash while one of these tasks runs leaves that one off at the next start, in the same way. Checking whether a recorded session\'s branch was merged is given up once Tars has stopped in the middle of it five times in a row, and no longer reads its files twice.',
+      'Every agent now knows its role, its team and the delivery rules from its first message. In a large project, a Claude Code agent received only the first lines of that text, and a Codex agent started without a task never received it when you typed to it yourself.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
       'An agent that hands work to another now gets its final answer, never a sentence from before it. When that answer was written a moment after the end of the task, Tars gave back a sentence the other agent had written earlier, such as "I am now running the tests", and marked the task completed. Tars now waits for the answer for up to 3 seconds, then says that it is missing.',
+      'Tars no longer erases your list of agents when it cannot read it at a start, for example after a full disk or a crash in the middle of a write. The file and the tasks waiting for your agents stay as they are, and Tars tells you, with Try again. When it uses the backup instead, it now tells you too, and it also does when the file is gone.',
+      'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
+      'With several Claude accounts, an agent on your second account no longer stops on Claude Code\'s "trust this folder?" question when its project is reached through a link to another folder: its first task now arrives, as on your first account.',
+      'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
+      'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
+      'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
+      'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
     ],
   },
   {

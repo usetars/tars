@@ -85,7 +85,7 @@ test('the real qwen code: created by an orchestrator, it answers a delegated tas
   // The registration a packaged Tars makes (a dev run finds no bundle under its resources).
   fs.mkdirSync(path.join(dir, 'qwen-code'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'qwen-code', 'mcp-servers.json'), JSON.stringify({ 'claude-mgr-orchestrator': { command: process.execPath, args: [path.resolve('mcp-orchestrator', 'dist', 'bundle.js')] } }));
-  const port = apiPort(31413);
+  const port = apiPort(31617);
   const dist = path.resolve('electron', 'dist');
   const values: Record<string, unknown> = { home, qwen: QWEN };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };

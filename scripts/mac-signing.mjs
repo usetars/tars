@@ -104,8 +104,30 @@ export function signingEnv(baseEnv, identity, credentials) {
 }
 
 /**
- * Before anything is built. The keychain profile is asked with `notarytool history`, which needs only the profile
- * and the network.
+ * Whether the Mac's screen is locked, from `ioreg -n Root -d1`: in the session on the console, not in another user's
+ * left open behind it. The key is there only while the screen is locked (measured on 21/12 and 22/12).
+ */
+export function screenLocked(text) {
+  const sessions = String(text).match(/\{[^{}]*\}/g) ?? [];
+  return sessions.some(s => /"kCGSSessionOnConsoleKey"\s*=\s*Yes/.test(s) && /"CGSSessionScreenIsLocked"\s*=\s*Yes/.test(s));
+}
+
+/**
+ * Why notarytool did not answer with the profile. Behind a locked screen it cannot read the keychain and says "No
+ * Keychain password item found", as for a profile never stored: on 20/12 and 21/12 the refusal sent the owner to
+ * store it again when unlocking was enough. ioreg's output names the user, and is never repeated.
+ */
+async function profileRefusal(run, code) {
+  const failed = `notarytool does not answer with the keychain profile "${NOTARY_PROFILE}" (exit ${code})`;
+  const root = await run('ioreg', ['-n', 'Root', '-d1']);
+  if (root.missing || root.code !== 0) return `${failed}, and ioreg does not say whether the screen is locked. If it is, unlock this Mac and run this again; if not, ${OWNER_PROFILE}`;
+  if (screenLocked(root.stdout)) return `${failed} because the screen is locked: unlock this Mac and run this again. The profile does not need to be stored again`;
+  return `${failed}: ${OWNER_PROFILE}`;
+}
+
+/**
+ * Before anything is built. The keychain profile is asked with `notarytool history`, which needs only the profile,
+ * an unlocked screen and the network.
  */
 export async function preflight({ run = defaultRun, env = process.env, platform = process.platform } = {}) {
   if (platform !== 'darwin') throw new Refusal(`a mac release is signed and notarized on macOS only, and this is ${platform}`);
@@ -115,7 +137,7 @@ export async function preflight({ run = defaultRun, env = process.env, platform 
   const credentials = notaryCredentials(env);
   const asked = await run('xcrun', ['notarytool', 'history', '--keychain-profile', NOTARY_PROFILE]);
   if (asked.missing || asked.code !== 0) {
-    throw new Refusal(`notarytool does not answer with the keychain profile "${NOTARY_PROFILE}" (exit ${asked.code}): ${OWNER_PROFILE}`);
+    throw new Refusal(await profileRefusal(run, asked.code));
   }
   return { identity, credentials, env: signingEnv(env, identity, credentials) };
 }

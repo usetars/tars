@@ -7,7 +7,7 @@ vi.setConfig({ testTimeout: 30_000 });
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cannotSymlink } from '../setup/symlink-privilege';
 import { fakeGh } from './fake-gh';
@@ -75,6 +75,12 @@ import {
  *     gh absent;
  * 27. gh runs through execFile with an argv array, on Windows too (gh.exe),
  *     never a shell.
+ * And from the Audit's gate of #988 (22/12), gh's time limit:
+ * 28. gh never answers, asked for the default or told to set it: new waits for
+ *     ever holding .worktrees/.lock, so every other new is refused after two
+ *     minutes; or it stops without saying that gh is why and that nothing was
+ *     created, or without giving the lock back;
+ * 29. status waits for ever the same way.
  *
  * Every repository here is a throwaway one in the temp directory. Free space,
  * the processes' working directories, the clock, npm and gh are handed in, so
@@ -180,6 +186,7 @@ function world(over: WorldOver = {}) {
     lineage: async () => new Set(over.lineage ?? []),
     minFreeGb: 30,
     max: 20,
+    ghTimeoutS: 30,
     log: () => {},
   };
   return { ctx, calls, gitCalls };
@@ -239,6 +246,15 @@ describe('new', () => {
   });
 });
 
+/**
+ * The MCP servers of a new worktree, from the owner's list of 21/12 (BAC-1063). How it fails, written before the code:
+ * D1. a new worktree has neither the servers' node_modules nor their bundles, and the checks that start one time out
+ *     without saying why;
+ * D2. a server's packages come from another lock and nothing reconciles them, or are installed from the network when
+ *     they could be cloned;
+ * D3. a folder git does not track (what is left of mcp-telegram in the main checkout) is taken for a server;
+ * D4. a server's build fails and `new` says the worktree is ready, or does not name the server.
+ */
 describe('dependencies', () => {
   it('clones an installed node_modules at the same lock into a real folder, and runs no npm', async () => {
     const root = makeRepo();
@@ -294,6 +310,54 @@ describe('dependencies', () => {
     const wt = await createWorktree(repo, 'deps-electron', { from: 'main' }, ctx);
 
     expect(calls).toContainEqual(expect.objectContaining({ command: 'npx', args: expect.arrayContaining(['install-electron']), cwd: wt.path }));
+  });
+
+  /** Two servers git tracks, the second installed at another lock, and one it no longer does, left in the main checkout. */
+  function withServers(root: string): void {
+    fs.appendFileSync(path.join(root, '.gitignore'), 'mcp-*/node_modules\nmcp-*/dist\nmcp-gone/\n');
+    for (const [name, installed] of [['mcp-one', '1.0.0'], ['mcp-two', '0.9.0'], ['mcp-gone', '1.0.0']] as const) {
+      fs.mkdirSync(path.join(root, name, 'node_modules', 'left-pad'), { recursive: true });
+      fs.writeFileSync(path.join(root, name, 'package-lock.json'), LOCK('1.0.0'));
+      fs.writeFileSync(path.join(root, name, 'node_modules', 'left-pad', 'index.js'), `// ${name}\n`);
+      fs.writeFileSync(path.join(root, name, 'node_modules', '.package-lock.json'), INSTALLED(installed));
+    }
+    fs.mkdirSync(path.join(root, 'mcp-shared'));
+    fs.writeFileSync(path.join(root, 'mcp-shared', 'package.json'), '{}');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-q', '-m', 'servers');
+  }
+
+  it('D1, D2, D3. gives each MCP server git tracks its own packages, cloned, and builds its bundle', async () => {
+    const root = makeRepo();
+    withServers(root);
+    const { ctx, calls } = world();
+    const repo = await openRepo(root);
+    const wt = await createWorktree(repo, 'servers', { from: 'main' }, ctx);
+
+    for (const name of ['mcp-one', 'mcp-two']) {
+      expect(fs.readFileSync(path.join(wt.path, name, 'node_modules', 'left-pad', 'index.js'), 'utf8')).toBe(`// ${name}\n`);
+    }
+    expect(calls.filter(c => c.command !== 'gh').map(c => [c.command, ...c.args, path.relative(wt.path, c.cwd ?? '')].join(' '))).toEqual([
+      'npm run -s build mcp-one',
+      'npm install --no-audit --no-fund mcp-two',
+      'npm run -s build mcp-two',
+    ]);
+    expect(fs.existsSync(path.join(wt.path, 'mcp-gone'))).toBe(false);
+    expect(wt.deps).toMatch(/2 MCP servers built/);
+  });
+
+  it('D4. refuses to call the worktree ready when a server does not build, and names it', async () => {
+    const root = makeRepo();
+    withServers(root);
+    const { ctx } = world();
+    const runTool = ctx.runTool;
+    ctx.runTool = async (command, args, options = {}) => (args.includes('build') && options.cwd?.endsWith('mcp-one')
+      ? { code: 2, stdout: '', stderr: 'src/index.ts(1,1): error TS1005' }
+      : runTool(command, args, options));
+    const repo = await openRepo(root);
+
+    const message = await refusal(createWorktree(repo, 'broken', { from: 'main' }, ctx));
+    expect(message).toMatch(/mcp-one: src\/index\.ts\(1,1\): error TS1005/);
   });
 
   it('reads an installed tree against a lock', () => {
@@ -801,6 +865,31 @@ describe('gh default repository (BAC-966)', () => {
     const noOrigin = world();
     expect((await status(repo, noOrigin.ctx)).ghDefault).toMatchObject({ ok: false, kind: 'no-origin' });
   });
+
+  for (const [hang, seconds] of [['view', 1], ['set', 5]] as const) {
+    it(`28, 29. a gh that never answers (${hang}) is given up on: new refused, nothing created, the lock given back`, { timeout: 90_000 }, () => {
+      const root = makeRepo();
+      const gh = fakeGh({ defaultRepo: 'Charlie85270/Dorothy', hang });
+      gh.install();
+      try {
+        const env = { ...process.env, TARS_WORKTREE_MIN_FREE_GB: '0', TARS_WORKTREE_MAX: '20', TARS_WORKTREE_GH_TIMEOUT_S: String(seconds) };
+        const tool = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, env, encoding: 'utf8', timeout: 25_000 });
+        const refused = tool('new', 'silent', '--no-deps');
+        expect(refused.status).toBe(1);
+        expect(refused.stderr).toMatch(new RegExp(`gh did not answer in ${seconds} s`));
+        expect(refused.stderr).toMatch(/nothing created/);
+        expect(fs.existsSync(path.join(root, '.worktrees', 'silent'))).toBe(false);
+        expect(fs.existsSync(path.join(root, '.worktrees', '.lock'))).toBe(false);
+        expect(git(root, 'branch', '--list', 'silent')).toBe('');
+        if (hang === 'view') expect(tool('status').stdout).toMatch(/gh default: WRONG: gh did not answer in 1 s/);
+
+        gh.setState({ defaultRepo: 'usetars/tars' });
+        expect(tool('new', 'silent', '--no-deps').status).toBe(0);
+      } finally {
+        gh.uninstall();
+      }
+    });
+  }
 
   it('27. new and status run a real gh executable with an argv array, on Windows too', () => {
     const root = makeRepo();

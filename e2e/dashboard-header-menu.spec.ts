@@ -124,17 +124,19 @@ for (const newInterface of [false, true]) {
       const get = (id: string) => page.evaluate((i) => (window as unknown as Api).electronAPI.agent.get(i), id);
       const panel = page.locator('[data-agent-panel="worker"]');
       const actions = /^(start|stop|wake)\b/;
+      // The menu floats over the page from the panel's button (FloatingPanel), outside the panel.
+      const menuPanel = () => page.getByRole('button', { name: 'clear', exact: true }).locator('..');
       // The menu, open, once its first item is the one the step expects. The window learns of a start, a stop or a
       // sleep a moment after main does: read once, right after main said the CLI runs, it still offered "start
       // claude" (QA, #627's gate, 21/11: main answered at 0.9 s, before the window). The open menu follows the
       // window's state, so its first item is awaited, 10 s at most: a menu that never offers it still fails the step.
       const menu = async (step: string, first: string) => {
         await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
-        const items = panel.locator('[aria-label="Panel actions"] + div button');
+        const items = menuPanel().locator('button');
         await expect(items.first(), `the ${step} menu leads with "${first}"`).toHaveText(first, { timeout: 10_000 });
         seen[`menu-${step}`] = await items.allInnerTexts();
       };
-      const pick = (name: string | RegExp) => panel.getByRole('button', { name, exact: typeof name === 'string' }).click();
+      const pick = (name: string | RegExp) => menuPanel().getByRole('button', { name, exact: typeof name === 'string' }).click();
 
     /** Every agent rested 40 minutes, and the pass that runs every minute, until it puts the worker to sleep. */
     const sleepWorker = async () => {
