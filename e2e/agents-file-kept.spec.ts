@@ -175,7 +175,7 @@ test('tars leaves a list of agents it could not read as it was, says so, and rea
     const folders = await shown(second.app);
     keep({ afterTryAgain: { saved, dialogs, folders: folders.map(f => path.basename(f)), copies: s.copies().length }, secondErrors: second.errors });
     expect(saved).toEqual(['e2e-kept-a', 'e2e-kept-b']);
-    expect(folders, 'the folder opened on the damaged file').toEqual(copies);
+    expect(folders, 'the folder opened on the file to put right, not on its copy').toEqual([s.agentsFile]);
     expect(dialogs, 'still there after Show the file, and not once read').toBe(2);
     expect(s.copies(), 'the same bytes are copied once').toEqual(copies);
     await second.app.close();

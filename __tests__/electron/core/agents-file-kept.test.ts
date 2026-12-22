@@ -22,7 +22,8 @@ import * as path from 'path';
  * G2. an empty list, all agents removed on purpose, is no failure and saves;
  * G3. a good file loads, saves, and nothing is set aside.
  * And while the file is unread:
- * U1. the reason is known, the copy is 0600, holds the bytes read, is never written over and is made once for the same
+ * U1. the reason is known, the file to show is the one to put right, never its copy (Try again would fail again on
+ *     a copy put right), the copy is 0600, holds the bytes read, is never written over and is made once for the same
  *     bytes, launches included;
  * U2. creating an agent is refused, since it could not be saved;
  * U3. Try again on a file put right loads the agents, does once what the launch does for them, and saves work again;
@@ -176,7 +177,7 @@ describe('while agents.json is unread', () => {
     fs.writeFileSync(AGENTS_FILE, cut);
     run();
     const [first] = copies();
-    expect(manager.agentsLoadFailure()).toEqual({ reason: 'is damaged', file: path.join(tmp, first) });
+    expect(manager.agentsLoadFailure()).toEqual({ reason: 'is damaged', file: AGENTS_FILE });
     if (process.platform !== 'win32') expect(fs.statSync(path.join(tmp, first)).mode & 0o777).toBe(0o600);
 
     await start();
