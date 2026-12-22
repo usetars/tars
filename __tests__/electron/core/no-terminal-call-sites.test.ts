@@ -95,7 +95,7 @@ function deps(): IpcHandlerDependencies {
     saveAgents: vi.fn(),
     getAppSettings: () => ({} as AppSettings),
     // The real one, as main.ts hands it.
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, vi.fn(), vi.fn()),
   };
   return new Proxy(fixed, {
     get(target, key: string) {
@@ -167,7 +167,7 @@ describe('a start the machine has no terminal for, through each path', () => {
     agentStatusEmitter.on(`status:${agent.id}`, onStatus);
     agentStatusEmitter.on('fleet-change', onFleet);
     try {
-      await expect(initAgentPty(agent, null, vi.fn(), vi.fn())).rejects.toBeInstanceOf(NoTerminalLeft);
+      await expect(initAgentPty(agent, vi.fn(), vi.fn())).rejects.toBeInstanceOf(NoTerminalLeft);
     } finally {
       agentStatusEmitter.off(`status:${agent.id}`, onStatus);
       agentStatusEmitter.off('fleet-change', onFleet);
@@ -179,9 +179,9 @@ describe('a start the machine has no terminal for, through each path', () => {
 
   it('C3. the next start through initAgentPty that opens a terminal takes the reason away', async () => {
     const agent = restingAgent();
-    await expect(initAgentPty(agent, null, vi.fn(), vi.fn())).rejects.toBeInstanceOf(NoTerminalLeft);
+    await expect(initAgentPty(agent, vi.fn(), vi.fn())).rejects.toBeInstanceOf(NoTerminalLeft);
     refuse.on = false;
-    expect(ptyProcesses.has(await initAgentPty(agent, null, vi.fn(), vi.fn()))).toBe(true);
+    expect(ptyProcesses.has(await initAgentPty(agent, vi.fn(), vi.fn()))).toBe(true);
     expect(agent.error).toBeUndefined();
   });
 

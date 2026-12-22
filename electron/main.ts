@@ -215,9 +215,11 @@ import { createHermesSessionWatch, setHermesSessionWatch } from './services/herm
 import { probeHermes } from './services/hermes-client';
 import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
+import { showEngineEvents } from './host/desktop-events';
+import { emit } from './host/events';
+
 // Utils
 import {
-  setMainWindow as setUtilsMainWindow,
   sendNotification,
   isSuperAgent,
   ensureDataDir,
@@ -243,6 +245,9 @@ for (const stream of [process.stdout, process.stderr]) {
 // On Windows, nothing Tars starts by a bare name is looked up in the folder
 // it is started in, which is often a project's (platform/git-command.ts).
 Object.assign(process.env, currentFolderLookupsOff());
+
+// What the engine announces, shown in this app's windows and notifications, from here until it quits.
+showEngineEvents(getMainWindow);
 
 let appSettings: AppSettings = loadAppSettings();
 
@@ -475,7 +480,6 @@ function createIpcDependencies(): IpcHandlerDependencies {
     saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(
       agent,
-      getMainWindow(),
       handleStatusChangeNotificationWrapper,
       saveAgents
     ),
@@ -485,7 +489,7 @@ function createIpcDependencies(): IpcHandlerDependencies {
     initSlackBot: () => initSlackBot(() => appSettings, (settings) => {
       appSettings = settings;
       saveAppSettingsToFile(settings);
-    }, getMainWindow()),
+    }),
     initDiscordBot: startDiscordBot,
     getSlackApp,
 
@@ -505,7 +509,7 @@ function startDiscordBot() {
   initDiscordBot(() => appSettings, (settings) => {
     appSettings = settings;
     saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  });
 }
 
 // ============== API Server Initialization ==============
@@ -513,7 +517,6 @@ function startDiscordBot() {
 /** The local API on its port: at launch, and again on the window's Retry once it gave the port up. */
 function startTarsApi() {
   startApiServer(
-    getMainWindow(),
     appSettings,
     getSlackApp,
     getSlackResponseChannel(),
@@ -522,7 +525,6 @@ function startTarsApi() {
     sendNotification,
     (agent: AgentStatus) => initAgentPty(
       agent,
-      getMainWindow(),
       handleStatusChangeNotificationWrapper,
       saveAgents
     ),
@@ -552,7 +554,7 @@ function initApiServer() {
     locale: () => app.getSystemLocale(),
     packaged: app.isPackaged,
     queue: oneTaskQueue,
-    emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    emit: (channel, payload) => emit(channel, [payload], 'main'),
     startupSweep: {
       skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
@@ -820,9 +822,6 @@ app.whenReady().then(async () => {
     },
   });
 
-  // Set the main window reference in utils
-  setUtilsMainWindow(getMainWindow());
-
   // Initialize macOS menu bar tray with custom popup panel
   initTray();
 
@@ -891,7 +890,7 @@ app.whenReady().then(async () => {
   initVaultDb();
 
   // Register vault handlers
-  registerVaultHandlers({ getMainWindow });
+  registerVaultHandlers();
   // Each project's reports/ and tools/, what its agents produce.
   registerVaultProjectFilesHandlers();
   // Review: every repository of every project, scanned and searched (services/review-repositories.ts).
@@ -928,7 +927,7 @@ app.whenReady().then(async () => {
   startHermesRelay();
   startRelayRouting({
     agents, ptyProcesses, settings: () => appSettings, saveAgents,
-    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, getMainWindow(), handleStatusChangeNotificationWrapper, saveAgents),
+    initAgentPty: (agent: AgentStatus) => initAgentPty(agent, handleStatusChangeNotificationWrapper, saveAgents),
   });
   onRelayStatus(status => broadcastToAllWindows('hermes:relay:status', status));
   startHermesSessionWatch();
@@ -937,7 +936,7 @@ app.whenReady().then(async () => {
   initSlackBot(() => appSettings, (settings) => {
     appSettings = settings;
     saveAppSettingsToFile(settings);
-  }, getMainWindow());
+  });
   startDiscordBot();
   initApiServer();
   // Delegation reports back on its own from here: an agent that finishes tells
@@ -1368,7 +1367,6 @@ function remakeMainWindow(): void {
   if (win && !win.isDestroyed()) return;
   createWindow();
   watchAgentsLoad(getMainWindow()!);
-  setUtilsMainWindow(getMainWindow());
 }
 
 /** A second launch's hand-over (claimSingleInstance): the window brought forward, made again first if it was closed. */

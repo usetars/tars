@@ -276,7 +276,7 @@ describe('a terminal whose shell is still starting', () => {
     } as AgentStatus;
     agents.set(agent.id, agent);
     // Opened the way a start opens one: agent:get opens none.
-    agent.ptyId = await initAgentPty(agent, null, vi.fn(), vi.fn());
+    agent.ptyId = await initAgentPty(agent, vi.fn(), vi.fn());
 
     const got = await handlers.get('agent:get')!({}, agent.id) as AgentStatus;
 

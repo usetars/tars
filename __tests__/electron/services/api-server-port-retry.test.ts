@@ -91,7 +91,6 @@ function releasePort(): Promise<void> {
 
 function start(): void {
   api.startApiServer(
-    null,
     { notificationsEnabled: true } as never,
     () => null,
     null,

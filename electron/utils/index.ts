@@ -1,18 +1,12 @@
-import { Notification, BrowserWindow } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { execFileHeld } from '../core/held-exec';
+import { notify } from '../host/events';
 import { host } from '../host/host';
 import { AgentStatus } from '../types';
 import { SLACK_CHARACTER_FACES, DATA_DIR, OLD_DATA_DIR } from '../constants';
 import { windowsSoundCommand } from '../platform/sound';
 import { projectName } from '../platform/project-name';
-
-let mainWindow: BrowserWindow | null = null;
-
-export function setMainWindow(window: BrowserWindow | null) {
-  mainWindow = window;
-}
 
 /**
  * The window's own code, served on app://. Inside the archive since the Audit's H2 on #591: the asar integrity fuse
@@ -172,23 +166,8 @@ export function sendNotification(
   console.log(`[notification] title="${title}" soundKey=${soundKey} soundFilePath=${soundFilePath} fileExists=${fileExists} hasCustomSound=${hasCustomSound}`);
   console.log(`[notification] appSettings.notificationSounds=`, JSON.stringify(appSettings?.notificationSounds));
 
-  const notification = new Notification({
-    title,
-    body,
-    silent: hasCustomSound, // silence system sound if we're playing a custom one
-  });
-
-  notification.on('click', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-      if (agentId) {
-        mainWindow.webContents.send('agent:focus', { agentId });
-      }
-    }
-  });
-
-  notification.show();
+  // Silent when Tars plays a sound of the user's own instead of the system's.
+  notify({ title, body, agentId, silent: hasCustomSound });
 
   if (hasCustomSound) {
     playSound(soundFilePath!);

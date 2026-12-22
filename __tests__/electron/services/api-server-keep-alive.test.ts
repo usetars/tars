@@ -79,7 +79,6 @@ async function start(): Promise<void> {
 /** Starts the server on `port`: 'listening', or what it came to instead ('retrying' once the port is taken). */
 function bind(): Promise<string> {
   api.startApiServer(
-    null,
     { notificationsEnabled: false } as never,
     () => null,
     null,

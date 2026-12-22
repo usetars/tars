@@ -1,9 +1,10 @@
-import { ipcMain, BrowserWindow } from 'electron';
+import { ipcMain } from 'electron';
 import * as fs from 'fs';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
 import { getVaultDb, ftsSearch } from '../services/vault-db';
 import { VAULT_DIR } from '../constants';
+import { emit } from '../host/events';
 import { unlinkRetryingSync } from '../platform/rename-replacing';
 import { deleteVaultFolder } from '../services/vault-folder-delete';
 
@@ -38,19 +39,7 @@ export interface VaultAttachment {
   created_at: string;
 }
 
-export interface VaultHandlerDependencies {
-  getMainWindow: () => BrowserWindow | null;
-}
-
-function emitVaultEvent(mainWindow: BrowserWindow | null, event: string, data: unknown) {
-  if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send(event, data);
-  }
-}
-
-export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
-  const { getMainWindow } = deps;
-
+export function registerVaultHandlers(): void {
   // List documents
   ipcMain.handle('vault:listDocuments', async (_event, params?: { folder_id?: string; tags?: string[] }) => {
     try {
@@ -122,7 +111,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       `).run(id, params.title, params.content, params.folder_id || null, params.author, params.agent_id || null, tags, now, now);
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(id) as VaultDocument;
-      emitVaultEvent(getMainWindow(), 'vault:document-created', document);
+      emit('vault:document-created', [document], 'main');
       return { success: true, document };
     } catch (err) {
       console.error('Failed to create vault document:', err);
@@ -170,7 +159,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       db.prepare(`UPDATE documents SET ${updates.join(', ')} WHERE id = ?`).run(...values);
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(params.id) as VaultDocument;
-      emitVaultEvent(getMainWindow(), 'vault:document-updated', document);
+      emit('vault:document-updated', [document], 'main');
       return { success: true, document };
     } catch (err) {
       console.error('Failed to update vault document:', err);
@@ -196,7 +185,7 @@ export function registerVaultHandlers(deps: VaultHandlerDependencies): void {
       }
 
       db.prepare('DELETE FROM documents WHERE id = ?').run(id);
-      emitVaultEvent(getMainWindow(), 'vault:document-deleted', { id });
+      emit('vault:document-deleted', [{ id }], 'main');
       return { success: true };
     } catch (err) {
       console.error('Failed to delete vault document:', err);

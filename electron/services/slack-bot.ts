@@ -10,7 +10,7 @@ import { deliverFromChannel } from './chat-senders';
 import { dropNotice } from './agent-inbox-recorder';
 import { agents, saveAgents, initAgentPty } from '../core/agent-manager';
 import { ptyProcesses } from '../core/pty-manager';
-import { getMainWindow } from '../core/window-manager';
+import { emit } from '../host/events';
 import { getClaudeStats as readClaudeStats } from './claude-service';
 import {
   findAgent, forwardToOrchestrator, listedAgents, priceUsage, projectsReport, startWithTask, statusReport, stopNow,
@@ -44,7 +44,6 @@ export function getSlackResponseThreadTs(): string | null {
 async function initAgentPtyWithCallbacks(agent: AgentStatus): Promise<string> {
   return initAgentPty(
     agent,
-    getMainWindow(),
     (agent: AgentStatus, newStatus: string) => {
       // Simple status change handler - just update the agent
       agent.status = newStatus as AgentStatus['status'];
@@ -101,8 +100,7 @@ function refusal(userId: string | undefined): string {
 
 export function initSlackBot(
   getSettings: () => AppSettings,
-  onSettingsChanged: (settings: AppSettings) => void,
-  mainWindow?: Electron.BrowserWindow | null
+  onSettingsChanged: (settings: AppSettings) => void
 ): void {
   // The settings as they are now, at each event: a save replaces main's object,
   // and the bot kept its own (the audit's lead #19, the Slack side of it).
@@ -150,10 +148,10 @@ export function initSlackBot(
       if (settings.slackChannelId !== event.channel) {
         settings.slackChannelId = event.channel;
         onSettingsChanged(settings);
-        mainWindow?.webContents.send('settings:updated', settingsForWindow(settings));
+        emit('settings:updated', [settingsForWindow(settings)], 'main');
       }
 
-      await handleSlackCommand(text, event.channel, say, settings, mainWindow);
+      await handleSlackCommand(text, event.channel, say, settings);
     });
 
     // Handle direct messages - use 'message' event with subtype filter
@@ -194,10 +192,10 @@ export function initSlackBot(
       if (settings.slackChannelId !== channel) {
         settings.slackChannelId = channel;
         onSettingsChanged(settings);
-        mainWindow?.webContents.send('settings:updated', settingsForWindow(settings));
+        emit('settings:updated', [settingsForWindow(settings)], 'main');
       }
 
-      await sendToSuperAgentFromSlack(channel, msg.text, say, settings, mainWindow);
+      await sendToSuperAgentFromSlack(channel, msg.text, say, settings);
     });
 
     // Log all events for debugging
@@ -362,8 +360,7 @@ export async function handleSlackCommand(
   text: string,
   channel: string,
   say: (msg: string) => Promise<unknown>,
-  appSettings: AppSettings,
-  mainWindow?: Electron.BrowserWindow | null
+  appSettings: AppSettings
 ): Promise<void> {
   const lowerText = text.toLowerCase().trim();
   const command = COMMANDS.find(([matches]) => matches(lowerText));
@@ -373,7 +370,7 @@ export async function handleSlackCommand(
   }
 
   // Default: forward to Super Agent
-  await sendToSuperAgentFromSlack(channel, text, say, appSettings, mainWindow);
+  await sendToSuperAgentFromSlack(channel, text, say, appSettings);
 }
 
 // Send message to Super Agent from Slack
@@ -381,8 +378,7 @@ export async function sendToSuperAgentFromSlack(
   channel: string,
   message: string,
   say: (msg: string) => Promise<unknown>,
-  appSettings: AppSettings,
-  mainWindow?: Electron.BrowserWindow | null
+  appSettings: AppSettings
 ): Promise<void> {
   // The orchestrator the message names with "@project", or the fleet's only
   // one: never the first found, which may be another project's (point E).
