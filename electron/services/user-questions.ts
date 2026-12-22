@@ -14,6 +14,7 @@ import { ptyProcesses, waitsForTurnEnd, writeProgrammaticInput } from '../core/p
 import { cliRunningIn } from '../core/agent-pty';
 import { onRelayReply, onRelayWaited, RELAY_WAITS, receiptFor, relaySend, relayWasSent, tellUser, type RelayReply } from './hermes-relay';
 import { dialogShown } from '../core/agent-launch';
+import { answerBeingRead } from './terminal-answer';
 
 /**
  * ask_user: a project's orchestrator asks the user a question on their Telegram, through their Hermes (the relay,
@@ -31,6 +32,8 @@ import { dialogShown } from '../core/agent-launch';
  *   included), after a line only Tars writes, "Message from the user via Telegram: " (senderLine): the answer alone,
  *   never the question, named by the time it was asked. Into a CLI only: an agent with no CLI running is not typed
  *   into, and the user is told.
+ * - What Tars types about a question, the user's reply included, waits while the final answer of a task the agent just
+ *   ended is read (terminal-answer.ts, answerBeingRead): a few seconds at most.
  * - One open question per agent, 20 a day for the whole fleet, and 4 hours to answer: then the agent is told there was
  *   no answer, by the time it asked, never by its words, and a later reply is refused.
  * - Kept in ~/.tars-private (0600), not in ~/.tars, which every agent can write: a record rewritten there would
@@ -172,6 +175,11 @@ export async function askUser(
 
 /** Tars's own words about a question, into the terminal of the agent that asked: a CLI only, never its shell. */
 function tellAsker(q: Question, words: string): void {
+  const reading = answerBeingRead(q.agentId);
+  if (reading) {
+    void reading.then(() => tellAsker(q, words));
+    return;
+  }
   const agent = agents.get(q.agentId);
   const terminal = agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (agent && cliRunningIn(terminal)) writeProgrammaticInput(terminal!, words, true, { agentId: agent.id, from: 'Tars', sender: { kind: 'tars' } });
@@ -191,6 +199,9 @@ function questionWaited(id: string, refused: string | undefined): void {
 
 /** The user's reply to a question, from the relay, which has checked it answers a message Tars sent. */
 async function answerQuestion(reply: RelayReply, now: number): Promise<void> {
+  // First, before anything is read or recorded: what follows sees the question and its terminal as they are then.
+  const asker = load().find(x => x.id === reply.refId)?.agentId;
+  if (asker) await answerBeingRead(asker);
   expireUserQuestions(now);
   const list = load();
   const q = list.find(x => x.id === reply.refId);

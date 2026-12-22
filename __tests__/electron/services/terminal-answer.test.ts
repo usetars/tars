@@ -1,8 +1,8 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { finalAnswerOf, finalGrokAnswerOf, readFinalAnswer, readFinalAnswerWhenReady } from '../../../electron/services/terminal-answer';
+import { FINAL_ANSWER_WAIT_MS, answerBeingRead, answerToRead, finalAnswerOf, finalGrokAnswerOf, readFinalAnswer, readFinalAnswerWhenReady } from '../../../electron/services/terminal-answer';
 import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/resume-session';
 
 /**
@@ -83,6 +83,15 @@ import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/re
  *     answer though the model has not answered since.
  * 31. The caller is not told that the wait begins, so it holds the agent's
  *     next task meanwhile; or it is told so for an answer already there.
+ *
+ * Added with the Audit's B1 on #1034 (what Tars types about a question cut the
+ * late answer off), before the code:
+ * 32. An answer is said to be read while its task still runs, once it was
+ *     read, or for another agent; or not in the moment between the task's end
+ *     and the first look at its transcript.
+ * 33. The reading fails or never ends: what waits for it waits for ever.
+ * 34. The agent's next task began meanwhile: the end of the first one's
+ *     reading is taken for the end of the next one's.
  */
 
 const T0 = Date.parse('2026-10-18T03:00:00.000Z');
@@ -452,5 +461,46 @@ describe('the final answer after the last action (BAC-1072)', () => {
       expect((await readFinalAnswerWhenReady(task, homeDir, 5_000, () => { waits += 1; })).answer).toBe('Fine.');
       expect(waits).toBe(1);
     });
+  });
+});
+
+describe('whether an agent\'s final answer is being read', () => {
+  it('from the end of its task until it was read, for that agent alone (32)', async () => {
+    let endedAt: number | null = null;
+    const read = answerToRead('a-32', () => endedAt);
+    expect(answerBeingRead('a-32')).toBeUndefined();
+    endedAt = Date.now();
+    const wait = answerBeingRead('a-32');
+    expect(wait).toBeInstanceOf(Promise);
+    expect(answerBeingRead('b-32')).toBeUndefined();
+    read();
+    await wait;
+    expect(answerBeingRead('a-32')).toBeUndefined();
+  });
+
+  it('no longer than its limit, whatever becomes of the reading (33)', async () => {
+    vi.useFakeTimers();
+    try {
+      const endedAt = Date.now();
+      answerToRead('a-33', () => endedAt);
+      let over = false;
+      void answerBeingRead('a-33')!.then(() => { over = true; });
+      await vi.advanceTimersByTimeAsync(FINAL_ANSWER_WAIT_MS);
+      expect(over).toBe(false);
+      await vi.advanceTimersByTimeAsync(3_000);
+      expect(over).toBe(true);
+      expect(answerBeingRead('a-33')).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('the next task\'s own, once it began (34)', () => {
+    const first = answerToRead('a-34', () => Date.now());
+    const second = answerToRead('a-34', () => Date.now());
+    first();
+    expect(answerBeingRead('a-34')).toBeInstanceOf(Promise);
+    second();
+    expect(answerBeingRead('a-34')).toBeUndefined();
   });
 });

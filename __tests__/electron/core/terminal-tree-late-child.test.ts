@@ -35,23 +35,23 @@ import { World } from '../process-world';
  * snapshot, so the race is the same at every run and on every host.
  */
 
-const state = vi.hoisted(() => ({ world: undefined as unknown as { print(): string } }));
+const state = vi.hoisted(() => ({ world: undefined as unknown as { print(args?: unknown): string } }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({ app: { once: vi.fn(), exit: vi.fn() }, BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }) }));
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
-  const answer = (file: string): string => {
+  const answer = (file: string, args?: unknown): string => {
     if (file === 'ps') return state.world.print(args);
     throw new Error(`not in this test: ${file}`);
   };
   return {
     ...actual,
-    execFile: ((file: string, _args: unknown, ...rest: unknown[]) => {
+    execFile: ((file: string, args: unknown, ...rest: unknown[]) => {
       const done = rest.find(r => typeof r === 'function') as (err: Error | null, out?: string, errOut?: string) => void;
-      try { done(null, answer(file), ''); } catch (err) { done(err as Error, '', ''); }
+      try { done(null, answer(file, args), ''); } catch (err) { done(err as Error, '', ''); }
       return {} as never;
     }) as typeof actual.execFile,
-    execFileSync: ((file: string) => answer(file)) as typeof actual.execFileSync,
+    execFileSync: ((file: string, args: unknown) => answer(file, args)) as typeof actual.execFileSync,
   };
 });
 

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, afterAll, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -123,6 +123,19 @@ import { EventEmitter } from 'node:events';
  *      the next one took: a third would go in beside it.
  *  T7. The next task in, the first one is given what the next one left on the
  *      agent (the hooks' copy).
+ *
+ * Added with BAC-1072 beside BAC-1093 (the Audit's B1 on #1034), before the code:
+ *  Q1. The agent's question to the user, kept while Hermes was down, goes at
+ *      last between the end of its task and its final line: Tars types the
+ *      notice there, the notice reads as the next prompt, and the final line,
+ *      written after it, is not the task's: the task ends without an answer.
+ *  Q2. The same with the user's own reply to that question. Or that reply,
+ *      put off, is lost, or typed twice.
+ *  Q3. The final line never comes: what was put off never goes in, or what the
+ *      agent says to it is given as the task's answer.
+ *  Q4. The agent stops while the user's reply is put off: they are told it was
+ *      passed on, and the question closes on an answer nobody read.
+ *  Q5. A notice in the middle of a turn, with no answer to wait for, waits too.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -138,6 +151,8 @@ type Typed = { ptyId: string; data: string; taskRef?: string; sender?: { kind: s
 const typed: Typed[] = [];
 /** What the terminal does with a message: written at once, or refused. */
 let writeOutcome: 'written' | 'refused' = 'written';
+/** What the CLI does with what is typed into it at its prompt, for the tests that need it. */
+let cliTakes: ((data: string) => void) | undefined;
 vi.mock('../../../../electron/core/pty-manager', async (original) => {
   const real = await original<typeof import('../../../../electron/core/pty-manager')>();
   const ledger = await import('../../../../electron/services/task-ledger');
@@ -151,6 +166,7 @@ vi.mock('../../../../electron/core/pty-manager', async (original) => {
       typed.push({ ptyId: pty.id, data, taskRef, sender: origin?.sender });
       origin?.onWritten?.();
       if (origin) ledger.noteHandOff(origin.agentId, { ...ledger.handOffFrom(origin.sender as never), text: data, ref: taskRef });
+      cliTakes?.(data);
       return 'written';
     }),
   };
@@ -182,6 +198,10 @@ import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
 import { FINAL_ANSWER_WAIT_MS, grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { askUser, openQuestionOf, startUserQuestions } from '../../../../electron/services/user-questions';
+import { relayTick, startHermesRelay, stopHermesRelay } from '../../../../electron/services/hermes-relay';
+import { writeHermesConnection } from '../../../../electron/services/hermes-config';
+import { startFakeRelay, type FakeRelay } from '../../../fixtures/fake-tars-relay';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
@@ -192,6 +212,7 @@ beforeEach(() => {
   typed.length = 0;
   acpRuns.length = 0;
   writeOutcome = 'written';
+  cliTakes = undefined;
   agents.clear();
   (ptyProcesses as Map<string, unknown>).clear();
   ledgerDir = fs.mkdtempSync(path.join(tmp, 'ledger-'));
@@ -711,6 +732,118 @@ describe('the next task while an answer is waited for (BAC-1072)', () => {
     expect(next).toMatchObject({ outcome: 'completed', result: 'What the second job says.' });
     await until(() => !oneTaskQueue.busyRun('dev'));
   }, 30_000);
+});
+
+describe('what Tars types about a question while a final answer is waited for (the Audit\'s B1 on #1034)', () => {
+  const FINAL = 'The migration is reversible, and both queries got their index.';
+  const GONE = 'has now been sent to the user';
+  const REPLY = 'Use the staging one.';
+  let hermes: FakeRelay;
+  beforeAll(async () => { hermes = await startFakeRelay(); });
+  afterAll(async () => {
+    stopHermesRelay();
+    await hermes.close();
+  });
+  beforeEach(() => {
+    fs.rmSync(path.join(os.homedir(), '.tars-private'), { recursive: true, force: true });
+    hermes.mode = 'ok';
+    hermes.sends.length = 0;
+    hermes.replies.length = 0;
+    writeHermesConnection({ mode: 'local', localPort: hermes.port, authMode: 'token', token: hermes.token });
+    startHermesRelay({ pollMs: 0 });
+    startUserQuestions({ sweep: false });
+  });
+
+  const typedWith = (words: string) => typed.filter((t) => t.ptyId === 'pty-dev' && t.data.includes(words)).length;
+  const toldTheUser = () => hermes.sends.filter((s) => s.ref.startsWith('notice:')).map((s) => s.text);
+  const taskEnd = async (ref: string) => (await call('GET', `/api/tasks/${ref}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+
+  /** An orchestrator at work on a task another project's gave it, which asked the user, its last words beside an action. */
+  async function atWorkWithAQuestion(mode: FakeRelay['mode']): Promise<{ dev: AgentStatus; ref: string }> {
+    orchestrator().projectPath = path.join(tmp, 'another-project');
+    const dev = liveAgent('dev', { role: 'orchestrator' });
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'check the migration', answer: 'started', allowCrossProject: true }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    hermes.mode = mode;
+    expect(await askUser({ agentId: 'dev', question: 'Which database?' })).toMatchObject({ ok: true, ...(mode === 'ok' ? {} : { queued: true }) });
+    hermes.mode = 'ok';
+    claudeSays(dev, [{ type: 'text', text: 'Let me run the queries before I answer.' }, { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }], 'tool_use');
+    await new Promise((r) => setTimeout(r, 30));
+    // At its prompt, Claude Code writes what is typed there as the prompt of a turn, and answers it.
+    cliTakes = (prompt) => {
+      const file = transcriptPath(dev.projectPath, dev.currentSessionId!, os.homedir());
+      fs.appendFileSync(file, `${JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } })}\n`);
+    };
+    return { dev, ref: String(data.taskId) };
+  }
+  const finalLineIn = (dev: AgentStatus, ms: number) => setTimeout(() => claudeSays(dev, [{ type: 'text', text: FINAL }], 'end_turn', Date.now() + 5), ms);
+
+  it('(Q1) the notice that a kept question has gone leaves the task its answer, and goes in once after it', async () => {
+    const { dev, ref } = await atWorkWithAQuestion('down');
+    rests(dev);
+    await relayTick();
+    expect(hermes.sends.filter((s) => s.kind === 'question')).toHaveLength(1);
+    finalLineIn(dev, 150);
+    expect(await taskEnd(ref)).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: FINAL });
+    await until(() => typedWith(GONE) === 1);
+    await relayTick();
+    await new Promise((r) => setTimeout(r, 100));
+    expect(typedWith(GONE)).toBe(1);
+  }, 30_000);
+
+  it('(Q2) the user\'s reply leaves the task its answer, and goes in once after it', async () => {
+    const { dev, ref } = await atWorkWithAQuestion('ok');
+    rests(dev);
+    hermes.reply({ messageId: hermes.sends.find((s) => s.kind === 'question')!.messageId }, REPLY);
+    const round = relayTick();
+    finalLineIn(dev, 150);
+    expect(await taskEnd(ref)).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: FINAL });
+    await round;
+    await relayTick();
+    expect(typedWith(REPLY)).toBe(1);
+    expect(toldTheUser()).toEqual(['Passed to dev.']);
+    expect(openQuestionOf('dev')).toBeUndefined();
+  }, 30_000);
+
+  it('(Q3) no final line comes: the notice goes in once the wait is over, and what is said to it is not the answer', async () => {
+    const { dev, ref } = await atWorkWithAQuestion('down');
+    const writes = cliTakes!;
+    cliTakes = (prompt) => {
+      writes(prompt);
+      claudeSays(dev, [{ type: 'text', text: 'Good, I wait for their answer.' }], 'end_turn', Date.now() + 5);
+    };
+    const ended = Date.now();
+    rests(dev);
+    await relayTick();
+    await until(() => typedWith(GONE) === 1, FINAL_ANSWER_WAIT_MS + 5_000);
+    expect(Date.now() - ended).toBeGreaterThanOrEqual(FINAL_ANSWER_WAIT_MS - 50);
+    const end = await taskEnd(ref);
+    expect(end.outcome).toBe('completed');
+    expect(end.result).toBeUndefined();
+    expect(typedWith(GONE)).toBe(1);
+  }, 30_000);
+
+  it('(Q4) its agent stopped meanwhile: the user is told their reply did not go in, and the question stays open', async () => {
+    const { dev } = await atWorkWithAQuestion('ok');
+    rests(dev);
+    hermes.reply({ messageId: hermes.sends.find((s) => s.kind === 'question')!.messageId }, REPLY);
+    const round = relayTick();
+    await new Promise((r) => setTimeout(r, 200));
+    (ptyProcesses as Map<string, unknown>).delete('pty-dev');
+    dev.ptyId = undefined;
+    dev.status = 'stopped';
+    await round;
+    expect(typedWith(REPLY)).toBe(0);
+    expect(toldTheUser()).toEqual([expect.stringMatching(/^Not delivered: dev has no session running\./)]);
+    expect(openQuestionOf('dev')).toBeDefined();
+  }, 30_000);
+
+  it('(Q5) in the middle of the turn, with no answer to wait for, the notice goes in at once', async () => {
+    await atWorkWithAQuestion('down');
+    await relayTick();
+    expect(typedWith(GONE)).toBe(1);
+  });
 });
 
 describe('a task from another project', () => {

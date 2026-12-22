@@ -32,11 +32,49 @@ const END_SLACK_MS = 2_000;
 export const FINAL_ANSWER_WAIT_MS = 3_000;
 /** How often the transcripts are looked at meanwhile: read again only when one of them grew. */
 const FINAL_ANSWER_POLL_MS = 100;
+/** The longest what Tars types about a question waits for that answer: the wait, and a follower's own steps. */
+const ANSWER_READ_MAX_MS = FINAL_ANSWER_WAIT_MS + 2_000;
 /** What an answer keeps: a million characters, far past any final message, under the API's 4 MB body. */
 export const ANSWER_MAX = 1_000_000;
 
 /** `endedAt`: when the task ended. A prompt after it opens the next turn, of which nothing is this task's. */
 type Window = { since: number; until: number; endedAt?: number };
+
+/** Each agent's followed task whose final answer is not read yet, and what is told once it is. */
+const toRead = new Map<string, { endedAt: () => number | null; readers: Set<() => void> }>();
+
+/** Says that this task's final answer will be read once it ends (`endedAt`). Returns what says it was, or never will be. */
+export function answerToRead(agentId: string, endedAt: () => number | null): () => void {
+  const entry = { endedAt, readers: new Set<() => void>() };
+  toRead.set(agentId, entry);
+  return () => {
+    // Not the next task's, when it began meanwhile.
+    if (toRead.get(agentId) === entry) toRead.delete(agentId);
+    for (const told of entry.readers) told();
+  };
+}
+
+/**
+ * While the final answer of the task this agent just ended is still to be read, what settles once it was, or
+ * ANSWER_READ_MAX_MS after the end whatever happens; undefined the rest of the time. A message typed there reads as the
+ * prompt after the task, and a final line written after it as that prompt's answer (the Audit's B1 on #1034): what
+ * Tars types about a question waits for it (user-questions.ts).
+ */
+export function answerBeingRead(agentId: string): Promise<void> | undefined {
+  const entry = toRead.get(agentId);
+  const endedAt = entry?.endedAt() ?? null;
+  const left = endedAt === null ? 0 : endedAt + ANSWER_READ_MAX_MS - Date.now();
+  if (!entry || left <= 0) return undefined;
+  return new Promise((resolve) => {
+    const told = () => {
+      clearTimeout(limit);
+      entry.readers.delete(told);
+      resolve();
+    };
+    const limit = setTimeout(told, left);
+    entry.readers.add(told);
+  });
+}
 
 /** What a transcript holds for a task: its answer, and whether the agent wrote anything there for it. */
 export type AnswerRead = { answer: string | null; spoke: boolean };
