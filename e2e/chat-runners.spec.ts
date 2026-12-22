@@ -122,6 +122,7 @@ async function turn(prompt) {
     interrupted = false;
     deaf = prompt.includes('NOESC>>');
     const wake = new Promise((r) => { holdWake = r; });
+    record('holds.jsonl', { sid, prompt });
     while (!interrupted && !fs.existsSync(release)) await Promise.race([sleep(100), wake]);
     holdWake = null;
     // Esc: Claude Code records the interrupt and returns to its prompt, sending no Stop hook.
@@ -258,6 +259,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const launchesFile = path.join(home, 'launches.jsonl');
   const promptsFile = path.join(home, 'prompts.jsonl');
+    const holdsFile = path.join(home, 'holds.jsonl');
   const sessionsFile = path.join(home, 'sessions.jsonl');
   const permissionsFile = path.join(home, 'permissions.jsonl');
   const port = apiPort(31455);
@@ -283,6 +285,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     const runnerOf = async (chatId: string) => (await fleet()).find((a) => a.kind === 'chat' && a.chatId === chatId);
     const launchesOf = (id: string) => lines<Launch>(launchesFile).filter((l) => l.id === id);
     const promptsOf = (id: string) => lines<{ id: string; prompt: string }>(promptsFile).filter((l) => l.id === id).map((l) => l.prompt);
+    const holdsOf = (id: string) => lines<{ id: string; prompt: string }>(holdsFile).filter((l) => l.id === id);
     const contextOf = (id: string) => lines<{ id: string; context: string | null }>(sessionsFile).find((l) => l.id === id)?.context ?? '';
     const atRest = (id: string) => expect.poll(async () => (await agentOf(id))?.status, { timeout: 30_000 }).toMatch(/^(idle|completed)$/);
     const release = (id: string) => fs.writeFileSync(path.join(home, `release-${id}`), '');
@@ -581,6 +584,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     expect(forDeaf.status).toBe(200);
     const refDeaf = String(forDeaf.body.taskRef);
     await expect.poll(() => promptsOf('w1').some((p) => p.includes('NOESC>>')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => holdsOf('w1').some((h) => h.prompt.includes('NOESC>>')), { timeout: 30_000 }).toBe(true);
     await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
     await page.waitForTimeout(500);
     const steerNotTaken = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER-LATER>> once it ends', mode: 'steer', reason: 'stuck in one turn' });
@@ -610,6 +614,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     expect(forC.status).toBe(200);
     const refC = String(forC.body.taskRef);
     await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
+    await expect.poll(() => holdsOf('w1').some((h) => h.prompt.includes('Work for chat C')), { timeout: 30_000 }).toBe(true);
     const chatOfC = { title: startedChat.title, number: startedChat.number };
     const steerByLeadNoReason = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER>> drop that', mode: 'steer' });
     const restartByB = await api('/api/agents/w1/dispatch', runnerB.id, { message: 'RESTART>> mine now', mode: 'restart', reason: 'mine' });

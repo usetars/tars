@@ -337,6 +337,9 @@ describe('a delegated task in hand (N3)', () => {
     rest();
     await later(2_000);
     w.terminal.write.mockClear(); c.terminal.write.mockClear();
+    // A chat's runner hands a task, and another orchestrator queues the next one: a worker may hand neither.
+    c.agent.kind = 'chat';
+    x.agent.role = 'orchestrator';
     const run = call('/api/agents/w/run-task', { task: 'TASK-A review' }, 'c');
     await later(1_500);
     begin(envelope('c', w.agent.requestedBy!.taskRef!));
