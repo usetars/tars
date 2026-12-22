@@ -217,6 +217,17 @@ describe.each(CLIS)('what cannot be read, %s', (cli) => {
   });
 });
 
+it('S3: an agent put to sleep, and one started again on another session, keep the sessions agents.json still names', () => {
+  for (const s of ['une', 'deux', 'trois']) ecrireSession(home, 'claude', s, [{ dit: s }]);
+  ecrireAgents(home, {});
+  fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify({ agents: [
+    { id: 'endormi', resumableSessionId: 'une' }, { id: 'relance', currentSessionId: 'deux', resumableSessionId: 'trois' },
+  ] }));
+  const { par } = lireBac(home);
+  expect(par.get('endormi')?.map((s) => s.id)).toEqual(['une']);
+  expect(par.get('relance')?.map((s) => s.id).sort()).toEqual(['deux', 'trois']);
+});
+
 describe('S10: agents.json', () => {
   it.each([['absent', undefined], ['half written', '{"agents":[{"id"'], ['of another shape', '{"version":4,"flotte":[]}']])('%s, it is named, for every agent', (_nom, contenu) => {
     ecrireSession(home, 'codex', 'sess-1', [{ dit: 'MOT' }]);
