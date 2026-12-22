@@ -2186,3 +2186,62 @@ Measured by:
 - `e2e/traces-native.spec.ts` (the whole chain against a stand-in endpoint on loopback);
 - `__tests__/electron/load-approval-boundary.test.ts` (who reaches the approval and the grants), `services/load-window.test.ts`,
   and `e2e/load-window-approval.spec.ts` (an agent's token, a forged run record and a stale hash, in the real app).
+
+## 15. Linked machines
+
+Written with the code (22/12/2026). `electron/services/machine-link.ts` links a Linux machine to Tars, the first step
+for the agents that will run there (3.0.0, BAC-968 and BAC-881).
+
+**What the link is.** One key per machine, made by Tars (Ed25519, no passphrase) and never the user's own. The private
+half lives in `~/.tars-private/machines/<id>/id_ed25519` (`0600`), with its public half and Tars's own `known_hosts`
+beside it; linked machines are recorded in `~/.tars-private/machines/machines.json` (`0600`) with id, name, address,
+pinned fingerprint, key paths and the time of linking. Nothing is written in the user's own ssh settings: every
+connection Tars makes passes its own key (`-i`) and its own known-hosts file (`UserKnownHostsFile`, with
+`GlobalKnownHostsFile` empty) and runs with `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes`, `IdentityAgent=none`,
+`BatchMode=yes`, `ControlMaster=no`, `ControlPath=none`, no agent forwarding and no X11 forwarding. Every connection is
+an argument list passed to `execFileHeldAsync`, never a shell string; a remote command is an argument list quoted with
+`posixQuote`.
+
+**The line to copy** is `sh -c "$(echo <base64> | base64 -d)"`; it downloads nothing and holds the public key, a
+one-time 16-byte random secret and the short code derived from that secret (the first 8 hex characters of its SHA-256,
+shown uppercase). On the machine it refuses any system but Linux before writing anything, then appends one line to
+`~/.ssh/authorized_keys` with `restrict,pty,port-forwarding,expiry-time="<ten minutes ahead, UTC>"`, the public key and
+the marker `tars-link-<id>`, stores the secret at `~/.tars-link/<id>.secret` (`0600`, in a `0700` folder), and prints
+`account@address`, `code: <code>` and the fingerprint of the machine's own host key. A line works once and for ten
+minutes; a used, expired or cancelled link is forgotten and its local key directory is removed. Pending links live in
+memory only: a restart of Tars forgets an unconfirmed line and removes its key, and the expiry line on the machine
+closes by itself.
+
+**The first connection** reads the machine's host-key fingerprint and changes nothing (`probe`). The user confirms that
+fingerprint; only then does Tars connect with its own key (`inspect`), read the one-time secret, compare it in constant
+time and show the short code. Only after the user confirms both codes match does Tars rewrite the authorized_keys line
+without its expiry, delete the secret on the machine, pin the fingerprint and write Tars's `known_hosts` (`complete`).
+From then on every connection (`connect`, `run`) compares the fingerprint with the pinned one and refuses a different
+one with a sentence the user can read; `StrictHostKeyChecking=yes` against Tars's known-hosts file backs that up. A
+connection cut in the middle leaves the line usable and no half-linked machine; retrying completes.
+
+**Revoking is one act** (`revoke`): it stops the agents on that machine first (the count is given before, so the
+confirmation can name it), removes the key line and the secret on the machine, and deletes the machine record and its
+key directory (private half, public half, known_hosts). A machine that does not answer is revoked on Tars's side at
+once, and the answer says what is left there and gives a copyable line that removes the key line and the secret on the
+machine.
+
+**What it is not.**
+- Not a boundary against the linked machine's account or root: while a link is pending the machine's account can read
+  the secret, and once linked root there can read an agent's environment and transcripts, as on any machine Tars runs
+  agents on. The key is restricted to `pty` and port forwarding, but the account can still run what Tars sends it.
+- Not a secret from the machine: the private half stays on Tars's side, but the public half and the one-time secret
+  are in the line the user pastes there.
+- Not safe to share: anyone who reads the line before it expires can paste it on a Linux machine of their own and
+  obtain the same restricted key for that machine. The link is as sensitive as a temporary invitation; the user
+  confirms the address and the fingerprint before Tars trusts the machine, and a wrong address or fingerprint shows a
+  different machine.
+- Not a general ssh settings manager: Tars never edits the user's own `~/.ssh/config`, `authorized_keys` or keys on
+  its own side, and never uses the user's own key for a linked machine.
+- Not reachable from the local API: only the window's IPC channels (`machineLink:*` in `electron/preload.ts` and
+  `src/types/electron.d.ts`) link, rename or revoke a machine; no `/api/*` route does. The private half and the
+  one-time secret never appear in a log, an error or a command line.
+- Not proven end to end yet: `__tests__/electron/services/machine-link.test.ts` covers thirteen failures (line used
+  twice, expired, cancelled, wrong fingerprint, non-Linux system, cut connection, revoke while agents run, revoke while
+  the machine is away, duplicate names, bad names and addresses, the three-method interface). A real Linux machine and
+  the app's E2E are not run yet; the QA run plan covers them in the VM.
