@@ -6,11 +6,16 @@
  *  V2. A run where nothing was played exits as a success.
  *  V3. A run where a line is green, and others were not played for a reason, is refused.
  *  V4. A sandbox for two CLIs knows the path of one only, or one endpoint model only.
+ *  V5. Kilo, a provider since #1002, is still said to be missing (N1).
+ *  V6. A CLI whose sessions the bench does not read is played: always red, for no fault of Tars (N2).
+ *  V7. A secret copied into the sandbox, or made in it, comes out in a file of the run: not only one of the variables,
+ *      and wherever it stands in values.json (N6). Or what is no secret is hidden, and the files say nothing.
+ *  V8. The bench takes the port of the installed Tars, or one its two proxies take (N7).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { echecDuRun, loadMatrice, planCli, seedSandbox, type CliReport, type Etat } from '../e2e/qa-matrice/matrix-live';
+import { CLI_DEF, apprendreSecrets, echecDuRun, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, seedSandbox, type CliReport, type Etat } from '../e2e/qa-matrice/matrix-live';
 import { nouveauBac } from './fixtures/matrice/bac-factice';
 
 let home = '';
@@ -63,5 +68,69 @@ describe('the sandbox of a CLI with the others', () => {
     const surEndpoint = lu('.tars', 'agents.json').agents.filter((a: { endpointId?: string }) => a.endpointId);
     expect(surEndpoint.length).toBeGreaterThan(0);
     for (const a of surEndpoint) { expect(a.endpointId).toBe(endpoint.id); expect(endpoint.models).toContain(a.model); }
+  });
+});
+
+it('V5: Kilo is a CLI of the bench, and is no longer said to be missing', () => {
+  expect(CLI_DEF.kilo).toMatchObject({ bin: 'kilo', provider: 'kilo', pathKey: 'kilo' });
+  const kilo = loadMatrice().clis.find((c) => c.cli === 'kilo')!;
+  expect(JSON.stringify(kilo)).not.toMatch(/missing|fournisseur absent/);
+});
+
+it.each(['opencode', 'pi', 'grok', 'kilo'])('V6: %s, whose sessions the bench does not read, is not played, and says so', (cli) => {
+  vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}`, '/bin/sh');
+  const plan = planDe(cli);
+  expect(plan.playable).toBe(false);
+  for (const c of plan.cases.filter((x) => [1, 2, 4, 5].includes(x.cas.ligne))) {
+    expect(c.etat).toBe('pas joue');
+    expect(c.raison).toContain('sessions');
+  }
+});
+
+describe('V7: what the files of a run hide', () => {
+  const ecrire = (f: string, v: unknown) => {
+    fs.mkdirSync(path.dirname(path.join(home, f)), { recursive: true });
+    fs.writeFileSync(path.join(home, f), typeof v === 'string' ? v : JSON.stringify(v));
+  };
+  const secrets = {
+    acces: 'acces-codex-0001', rafraichi: 'rafraichi-codex-0002', compte: 'compte-codex-0003', cle: 'cle-openai-0004',
+    qwen: 'cle-qwen-dans-env-0005', fournisseur: 'cle-qwen-fournisseur-0006', tars: 'jeton-tars-0007', endpoint: 'cle-endpoint-0008', claude: 'jeton-claude-0009',
+  };
+  beforeEach(() => {
+    ecrire('.codex/auth.json', { auth_mode: 'chatgpt-abonnement', OPENAI_API_KEY: secrets.cle, tokens: { access_token: secrets.acces, refresh_token: secrets.rafraichi, account_id: secrets.compte } });
+    ecrire('.qwen/settings.json', {
+      env: { DEEPSEEK_API_KEY: secrets.qwen }, model: { name: 'deepseek-chat-modele' },
+      modelProviders: { openai: [{ envKey: 'DEEPSEEK_API_KEY', apiKey: secrets.fournisseur }] },
+    });
+    ecrire('.claude/.credentials.json', { claudeAiOauth: { accessToken: secrets.claude } });
+    ecrire('.tars-private/api-token', `${secrets.tars}\n`);
+    ecrire('.tars-private/settings-secrets.json', { endpointKeys: { 'ep-de-test': secrets.endpoint } });
+    apprendreSecrets(home);
+  });
+  it.each(Object.entries(secrets))('%s', (_nom, valeur) => {
+    expect(redactSecrets(`avant ${valeur} apres`)).toBe('avant <secret> apres');
+    const profond = masquer({ a: [{ b: `x${valeur}y` }], [valeur]: 1, n: 2, nul: null });
+    expect(JSON.stringify(profond)).not.toContain(valeur);
+    expect(profond).toMatchObject({ a: [{ b: 'x<secret>y' }], n: 2, nul: null });
+  });
+  it('the key given to the bench', () => {
+    expect(JSON.stringify(masquer({ cells: [{ detail: 'une-cle-de-test' }] }))).not.toContain('une-cle-de-test');
+  });
+  it('and leaves the rest to be read', () => {
+    const texte = 'chatgpt-abonnement DEEPSEEK_API_KEY deepseek-chat-modele delegate_task';
+    expect(redactSecrets(texte)).toBe(texte);
+  });
+});
+
+describe('V8: the port of the bench', () => {
+  it.each(['31415', '31413', '31414', '31416', '31417', '0', '80', '70000', 'abc', '31425.5'])('%s is refused', (p) => {
+    expect(() => portDuBanc(p, '31426')).toThrow(p);
+  });
+  it('another is taken, and the default when none is given', () => {
+    expect(portDuBanc('31500', '31426')).toBe('31500');
+    expect(portDuBanc('', '31426')).toBe('31426');
+  });
+  it('a default moved onto the installed Tars is refused too', () => {
+    expect(() => portDuBanc('', '31415')).toThrow('31415');
   });
 });
