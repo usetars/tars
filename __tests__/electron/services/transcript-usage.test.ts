@@ -301,7 +301,7 @@ describe('cost per model per day', () => {
    *
    * Prices below are the compiled-in floor this suite runs on (no catalogue in
    * the throwaway HOME). Opus: $5 in, $25 out, $0.50 cache read, $6.25 per 5m
-   * write, $10 per 1h write. Sonnet: $3, $15, $0.30, $3.75, $6.
+   * write, $10 per 1h write. Sonnet 5: $2, $10, $0.20, $2.50, $4.
    */
   const OPUS = 'claude-opus-5';
   const SONNET = 'claude-sonnet-5';
@@ -348,9 +348,9 @@ describe('cost per model per day', () => {
 
   /** What each turn costs, priced by hand. */
   const M1 = 1000 * 5e-6 + 400 * 25e-6 + 2000 * 0.5e-6 + 1000 * 6.25e-6 + 3000 * 10e-6; // 0.05225
-  const M2 = 2000 * 3e-6 + 100 * 15e-6 + 8000 * 6e-6; // 0.0555
+  const M2 = 2000 * 2e-6 + 100 * 10e-6 + 8000 * 4e-6; // 0.037
   const M3 = 500 * 5e-6 + 50 * 25e-6 + 1_000_000 * 0.5e-6; // 0.50375
-  const M4 = 100 * 3e-6 + 10 * 15e-6 + 2000 * 3.75e-6; // 0.00795
+  const M4 = 100 * 2e-6 + 10 * 10e-6 + 2000 * 2.5e-6; // 0.0053
   const M5 = 1_000_000 * 5e-6; // 5, undated
 
   it('gives each day its cost per model, 1h and 5m writes priced apart', async () => {

@@ -232,6 +232,10 @@ function usageText(task: TaskView): string {
   return `${tokens} | ${money}`;
 }
 
+/** An ended task with no answer to give: a finished one owed it, and Tars waited for it (BAC-1072). */
+const noAnswer = (outcome?: string): string => (outcome === "completed"
+  ? "Its final answer is missing: ask the agent for it with send_message." : "It left no answer.");
+
 /** A delegated task as the ledger keeps it, said for the caller. */
 function taskText(task: TaskView): string {
   if (task.outcome === "queued" || task.outcome === "starting") return queuedText(task);
@@ -248,7 +252,7 @@ function taskText(task: TaskView): string {
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
   if (task.error && !task.result) return `${withUsage} ${task.error}`;
-  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} It left no answer.`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} ${noAnswer(task.outcome)}`;
 }
 
 /**
@@ -397,7 +401,7 @@ function runText(run: RunAnswer, modelNote: string): ToolResult {
     ? `\nstill running in the background: ${run.backgroundLeft.join(", ")} (the task ended with its turn; that work goes on in the agent's session)`
     : "";
   return {
-    content: [{ type: "text", text: `${run.text || run.result || "(the agent produced no text)"}\n\n---\n${meta}${why}${left}${modelNote}` }],
+    content: [{ type: "text", text: `${run.text || run.result || (run.outcome === "completed" ? noAnswer(run.outcome) : "(the agent produced no text)")}\n\n---\n${meta}${why}${left}${modelNote}` }],
     isError: !ok,
   };
 }
@@ -669,7 +673,7 @@ const AGENT_TOOLS: Tool[] = [
         if (!task) return text(`No task ${taskId} is known to you.`);
         if (task.agentId && task.agentId !== id) return text(`Task ${task.id} is not "${id}"'s: it is "${task.agentId}"'s. Ask with that agent's id.`);
         if (task.result) return text(`Task ${task.id} (${task.outcome}):\n\n${task.result}`);
-        return text(`Task ${task.id} (${task.outcome}) has no answer${task.outcome === "running" || task.outcome === "queued" || task.outcome === "starting" ? " yet" : ""}.`);
+        return text(`Task ${task.id} (${task.outcome}) has no final answer${task.outcome === "running" || task.outcome === "queued" || task.outcome === "starting" ? " yet" : ""}.`);
       }
       const data = (await apiRequest(`/api/agents/${id}`)) as {
         agent: {
@@ -840,8 +844,8 @@ const AGENT_TOOLS: Tool[] = [
       message: z.string().optional().describe("The message to send to the agent"),
       prompt: z.string().optional().describe("Alias for 'message', use either one"),
       allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
-      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for, but for a restart by its project's orchestrator, with a reason (reason_required without one), which ends that task and tells whoever asked. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
-      reason: z.string().optional().describe("With mode 'restart': why, in one line, kept with the stop"),
+      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for, except for the worker's own project's orchestrator, which may steer or restart it with a reason (reason_required without one): that ends the task it holds and tells whoever asked (a steer as interrupted by the orchestrator and why; a restart as stopped while working on it), and the requests queued behind it stay. Another project's orchestrator stays refused. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
+      reason: z.string().optional().describe("With mode 'restart' or 'steer': why, in one line, kept with the stop or the interrupt; required when the worker's own project's orchestrator cuts another asker's work (reason_required without one)"),
       clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this request. Calling again with the same id is answered with the first call's outcome, and nothing is sent twice. Omitted: one is made for this call."),
     },
     failure: "sending message",

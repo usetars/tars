@@ -322,7 +322,7 @@ describe('what the Discord bot says', () => {
     expect(projects).toContain('👥 Agents: 🐸Rest⚪, 🤖Dune🟢');
   });
 
-  it('prices usage with the table Telegram uses', async () => {
+  it('prices usage as the Usage page does', async () => {
     dc.stats = { modelUsage: { 'claude-opus-4-5-20251101': { inputTokens: 1_000_000, outputTokens: 100_000 } }, totalSessions: 3 };
     await discord({ content: mention('usage'), replies: 1 });
     expect(said()[0]).toContain('💰 **Total Cost:** $7.50');

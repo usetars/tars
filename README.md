@@ -418,7 +418,7 @@ from it.
 | [DESIGN.md](DESIGN.md) | Tokens, type scale, components, and the rules the design lints |
 | [OPERATIONS.md](OPERATIONS.md) | Runbook: build, release, storage, troubleshooting |
 | [ETHOS.md](ETHOS.md) | How decisions get made here |
-| [CLAUDE.md](CLAUDE.md) | Instructions for AI agents working in this repo |
+| [AGENTS.md](AGENTS.md) | Instructions for AI agents working in this repo |
 
 ---
 

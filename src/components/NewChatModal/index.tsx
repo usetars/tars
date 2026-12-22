@@ -435,7 +435,7 @@ export default function NewChatModal({
     () => editedMembers.filter((_, i) => selectedMemberIdx.has(i)),
     [editedMembers, selectedMemberIdx],
   );
-  // The first run's CLAUDE.md preview follows the team this Deploy would deploy.
+  // The first run's AGENTS.md preview follows the team this Deploy would deploy.
   useEffect(() => {
     if (open && mode === 'team') onMembers?.(selectedMembers);
   }, [open, mode, selectedMembers, onMembers]);

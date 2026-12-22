@@ -149,7 +149,7 @@ test('an asleep agent reads asleep since when on its card, its panel, its window
           const req = process.mainModule!.require;
           const { agents } = req(`${dist}/core/agent-manager.js`);
           const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
-          for (const a of agents.values()) { a.statusSince = fortyMinutesAgo; a.lastTurnStartedAt = undefined; a.workHandedAt = undefined; }
+          for (const a of agents.values()) { a.statusSince = a.restSince = fortyMinutesAgo; a.lastTurnStartedAt = undefined; a.workHandedAt = undefined; }
           // Windows has no process table for the pass to read (agent-sleep.ts
           // reads ps: there it refuses every agent). It is
           // handed the one ps shows on macOS for these stand-ins, each CLI its
@@ -205,7 +205,7 @@ test('an asleep agent reads asleep since when on its card, its panel, its window
     await expect(panel).toContainText(/Asleep since \d\d:\d\d\. A key typed here wakes it on its conversation\./);
     // Wake is in the panel's menu since 2.0.5, not its header.
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
-    await expect(panel.getByRole('button', { name: 'wake', exact: true })).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'wake', exact: true })).toBeEnabled();
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
     seen.panel = await text(page, '[data-agent-panel="worker"]');
     await stepShot(page, '03-dashboard-panel-asleep');
@@ -213,7 +213,7 @@ test('an asleep agent reads asleep since when on its card, its panel, its window
     await page.keyboard.type('x');
     await expect(panel).toContainText('Waking: a key typed by you', { timeout: 15_000 });
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
-    await expect(panel.getByRole('button', { name: 'wake · coming back', exact: true })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'wake · coming back', exact: true })).toBeDisabled();
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click();
     seen.panelWaking = await text(page, '[data-agent-panel="worker"]');
     await stepShot(page, '04-dashboard-panel-waking');

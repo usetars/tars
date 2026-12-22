@@ -163,6 +163,9 @@ class WriterScan {
     if (api === 'open' || api === 'openSync') {
       const flags = call.arguments[1];
       if (!flags || (ts.isStringLiteral(flags) && !/[wax+]/.test(flags.text))) return undefined;
+      // A read opened without blocking: O_RDONLY, and of the other flags only these two, which write nothing.
+      const named = flags.getText().match(/\bO_[A-Z]+\b/g) ?? [];
+      if (named.includes('O_RDONLY') && named.every(f => ['O_RDONLY', 'O_NONBLOCK', 'O_NOFOLLOW'].includes(f))) return undefined;
     }
     const target = call.arguments[WRITE_CALLS[api]];
     return target && !ts.isSpreadElement(target) ? target : undefined;
@@ -791,6 +794,19 @@ export function notThese() {
       'electron/a.ts:6 writes ~/.claude/mcp.json',
       'electron/a.ts:8 writes ~/.claude.json',
     ]);
+  });
+
+  it('takes an open for reading as a read, and one that can write as a write', () => {
+    const { violations } = scan({
+      'electron/a.ts': `${header}
+const CONFIG = path.join(os.homedir(), '.claude', 'settings.json');
+export const reads = () => [fs.openSync(CONFIG, 'r'), fs.openSync(CONFIG, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0))];
+export const a = () => fs.openSync(CONFIG, fs.constants.O_RDONLY | fs.constants.O_CREAT);
+export const b = () => fs.openSync(CONFIG, fs.constants.O_WRONLY | fs.constants.O_NONBLOCK);
+export const c = (flags: number) => fs.openSync(CONFIG, flags);
+`,
+    });
+    expect(violations).toEqual([7, 8, 9].map(l => `electron/a.ts:${l} writes ~/.claude/settings.json`));
   });
 
   it('follows constants across modules, named imports of fs, and this.configDir', () => {

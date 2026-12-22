@@ -41,10 +41,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 7. a worker's reply to "requester" reaches the chat that asked; one to the orchestrator's id reaches it (R5);
  * 8. chat B's runner cannot cancel chat C's queued task (not_your_task); Main's orchestrator cannot without a
  *    reason, and can with one, and chat C is told (R6);
- * 9. a steer by Main's orchestrator, or a restart by chat B's runner, of the worker busy with chat C's work is refused,
- *    worker_busy_for_other_chat, naming chat C (PR B's rule, the chat case); the project's orchestrator's restart of it
- *    is refused without a reason, and goes with one: the worker gets its words in a new session, and chat C is told its
- *    work was cut (17/12: a worker held a chat's task for five hours, out of its orchestrator's reach);
+ * 9. a restart by chat B's runner, or a steer by another project's orchestrator, of the worker busy with chat C's work
+ *    is refused, worker_busy_for_other_chat, naming chat C (PR B's rule, the chat case); the worker's own project's
+ *    orchestrator may steer or restart it with a reason (reason_required without one): a steer ends chat C's request
+ *    and tells C who interrupted it and why, in the same session; a restart cuts it, starts a new session, and C is
+ *    told its work was cut (17/12: a worker held a chat's task for five hours, out of its orchestrator's reach);
+ * 9b. that steer when the Esc does not take (BAC-913, the Audit's B1 on #993): it is answered not interrupted and
+ *    waits its turn, chat C's request stays in hand and C is told of no interrupt, then the end of its work, once,
+ *    and only then does the steer's message go in;
  * 10. a chat whose runner was stopped goes on with its conversation, under a new id (--fork-session), not a new one;
  * 11. a chat whose runner's CLI ended by itself goes on with the same session (--resume <its id>);
  * 12. under 2 GB free, a first send answers with the reason and makes no worktree (R7);
@@ -103,6 +107,10 @@ const hook = (name, payload) => spawnSync('/bin/bash', [path.join(HOOKS, name)],
 });
 const line = (o) => fs.appendFileSync(transcript, JSON.stringify(o) + '\n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let interrupted = false;
+let holdWake = null;
+// A hold that takes no Esc, as a CLI whose turn an Esc does not end in time: no interrupt goes on record.
+let deaf = false;
 
 async function turn(prompt) {
   record('prompts.jsonl', { sid, prompt });
@@ -111,7 +119,17 @@ async function turn(prompt) {
   // A turn told to hold runs until the test lets it end.
   if (prompt.includes('HOLD>>')) {
     const release = path.join(process.env.HOME, 'release-' + id);
-    while (!fs.existsSync(release)) await sleep(100);
+    interrupted = false;
+    deaf = prompt.includes('NOESC>>');
+    const wake = new Promise((r) => { holdWake = r; });
+    record('holds.jsonl', { sid, prompt });
+    while (!interrupted && !fs.existsSync(release)) await Promise.race([sleep(100), wake]);
+    holdWake = null;
+    // Esc: Claude Code records the interrupt and returns to its prompt, sending no Stop hook.
+    if (interrupted) {
+      line({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } });
+      return;
+    }
     fs.rmSync(release, { force: true });
   }
   // A turn told to ask runs a permission question through Tars, as the state mod does, until the window answers.
@@ -152,7 +170,12 @@ process.stdin.on('data', (data) => {
     if (piece === '\x1b[200~') { pasting = true; continue; }
     if (piece === '\x1b[201~') { pasting = false; continue; }
     for (const ch of piece) {
-      if (ch === '\r' && !pasting) {
+      if (ch === '\x1b' && piece === '\x1b' && holdWake && deaf) {
+        record('escapes.jsonl', { sid });
+      } else if (ch === '\x1b' && piece === '\x1b' && holdWake) {
+        interrupted = true;
+        holdWake();
+      } else if (ch === '\r' && !pasting) {
         const typed = buffer;
         buffer = '';
         if (typed.trim()) queue = queue.then(() => turn(typed));
@@ -185,10 +208,11 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
   test.setTimeout(420_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-runners-'));
   const project = path.join(home, 'projects', 'demo');
+  const other = path.join(home, 'projects', 'other');
   const origin = path.join(home, 'origin.git');
   const dir = path.join(home, '.tars');
   const bin = path.join(home, 'bin');
-  for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [project, other, dir, bin]) fs.mkdirSync(d, { recursive: true });
 
   // origin's main, and the root on another branch: a runner starts from the first, never from the second.
   const env = { ...process.env, GIT_AUTHOR_NAME: 'e2e', GIT_AUTHOR_EMAIL: 'e2e@example.com', GIT_COMMITTER_NAME: 'e2e', GIT_COMMITTER_EMAIL: 'e2e@example.com' };
@@ -217,6 +241,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     agent('o1', 'Lead', 'orchestrator', { model: 'opus-test', savedPrompt: BRIEF }), agent('w1', 'Worker', 'worker'),
     // Marked in agents.json as a chat's runner, which no chat names (L1).
     agent('x1', 'Marked', 'worker', { kind: 'chat', chatId: 'ed17ed00-0000-4000-8000-000000000002' }),
+    agent('o2', 'Other Lead', 'orchestrator', { projectPath: other }),
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   // chats.json as Tars writes it, with one record an agent edited (the file is in ~/.tars, which agents may
@@ -234,6 +259,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const launchesFile = path.join(home, 'launches.jsonl');
   const promptsFile = path.join(home, 'prompts.jsonl');
+    const holdsFile = path.join(home, 'holds.jsonl');
   const sessionsFile = path.join(home, 'sessions.jsonl');
   const permissionsFile = path.join(home, 'permissions.jsonl');
   const port = apiPort(31455);
@@ -259,6 +285,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     const runnerOf = async (chatId: string) => (await fleet()).find((a) => a.kind === 'chat' && a.chatId === chatId);
     const launchesOf = (id: string) => lines<Launch>(launchesFile).filter((l) => l.id === id);
     const promptsOf = (id: string) => lines<{ id: string; prompt: string }>(promptsFile).filter((l) => l.id === id).map((l) => l.prompt);
+    const holdsOf = (id: string) => lines<{ id: string; prompt: string }>(holdsFile).filter((l) => l.id === id);
     const contextOf = (id: string) => lines<{ id: string; context: string | null }>(sessionsFile).find((l) => l.id === id)?.context ?? '';
     const atRest = (id: string) => expect.poll(async () => (await agentOf(id))?.status, { timeout: 30_000 }).toMatch(/^(idle|completed)$/);
     const release = (id: string) => fs.writeFileSync(path.join(home, `release-${id}`), '');
@@ -504,7 +531,7 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
       const out: Record<string, string> = {};
       for (const id of ids) out[id] = req(`${dist}/core/agent-tokens.js`).mintRunToken(id).token;
       return out;
-    }, { dist, ids: ['o1', 'w1', runnerB.id, runnerC.id] });
+    }, { dist, ids: ['o1', 'w1', runnerB.id, runnerC.id, 'o2'] });
     const api = (route: string, as: string, body: Record<string, unknown>) => fetch(`http://127.0.0.1:${port}${route}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tokens[as]}`, 'X-Tars-Caller-Id': as },
@@ -548,32 +575,81 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     await page.waitForTimeout(1_500);
     expect(promptsOf('w1').some((p) => p.includes('QUEUED>> later'))).toBe(false);
 
-    // 9. The worker busy with chat C's work: Main's orchestrator may not steer it, nor chat B's runner restart it;
-    //    the refusal names chat C (PR B's rule, the chat case; ORCHESTRATOR-PER-CHAT.md 4.3, M1).
+    // 9b. The orchestrator's steer whose Esc does not take: chat C's work goes on, and C hears nothing until its end.
+    await atRest('w1');
+    await atRest(runnerC.id);
+    const toldC = (what: string) => promptsOf(runnerC.id).filter((p) => p.includes(what)).length;
+    const [cutBefore, endedBefore] = [toldC('was interrupted by'), toldC('has finished its turn')];
+    const forDeaf = await api('/api/agents/w1/dispatch', runnerC.id, { message: 'Work an Esc does not stop\nHOLD>> NOESC>> until released' });
+    expect(forDeaf.status).toBe(200);
+    const refDeaf = String(forDeaf.body.taskRef);
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('NOESC>>')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => holdsOf('w1').some((h) => h.prompt.includes('NOESC>>')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
+    await page.waitForTimeout(500);
+    const steerNotTaken = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER-LATER>> once it ends', mode: 'steer', reason: 'stuck in one turn' });
+    await page.waitForTimeout(2_000);
+    const whileItRuns = {
+      escapes: lines<{ id: string }>(path.join(home, 'escapes.jsonl')).filter((e) => e.id === 'w1').length,
+      requestStillThere: (await agentOf('w1'))!.taskQueue?.some((r) => r.ref === refDeaf) ?? false,
+      toldInterrupted: toldC('was interrupted by') - cutBefore,
+      steerTyped: promptsOf('w1').some((p) => p.includes('STEER-LATER>>')),
+    };
+    keep({ forDeaf, steerNotTaken, whileItRuns });
+    expect(steerNotTaken).toMatchObject({ status: 200, body: { interrupted: false, queued: true } });
+    expect(whileItRuns).toEqual({ escapes: 1, requestStillThere: true, toldInterrupted: 0, steerTyped: false });
+    release('w1');
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('STEER-LATER>>')), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => toldC('has finished its turn') - endedBefore, { timeout: 60_000 }).toBe(1);
+    const afterItEnds = { toldInterrupted: toldC('was interrupted by') - cutBefore, toldEnded: toldC('has finished its turn') - endedBefore };
+    keep({ afterItEnds });
+    expect(afterItEnds).toEqual({ toldInterrupted: 0, toldEnded: 1 });
+
+    // 9. The worker busy with chat C's work: chat B's runner may not restart it, nor another project's orchestrator
+    //    steer it; the worker's own project's orchestrator may steer or restart it, with a reason. The steer ends
+    //    chat C's request and tells C who interrupted it and why; a restart cuts it and tells C it was cut.
     await atRest('w1');
     // The hold is off its first line: the note C is sent when it ends quotes that line, and must not hold C.
     const forC = await api('/api/agents/w1/dispatch', runnerC.id, { message: 'Work for chat C\nHOLD>> until released' });
     expect(forC.status).toBe(200);
+    const refC = String(forC.body.taskRef);
     await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
-    const steerByMain = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER>> drop that', mode: 'steer' });
-    const restartByB = await api('/api/agents/w1/dispatch', runnerB.id, { message: 'RESTART>> mine now', mode: 'restart', reason: 'mine' });
-    keep({ forC, steerByMain, restartByB });
+    await expect.poll(() => holdsOf('w1').some((h) => h.prompt.includes('Work for chat C')), { timeout: 30_000 }).toBe(true);
     const chatOfC = { title: startedChat.title, number: startedChat.number };
-    expect(steerByMain).toMatchObject({ status: 409, body: { code: 'worker_busy_for_other_chat', chat: chatOfC } });
+    const steerByLeadNoReason = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER>> drop that', mode: 'steer' });
+    const restartByB = await api('/api/agents/w1/dispatch', runnerB.id, { message: 'RESTART>> mine now', mode: 'restart', reason: 'mine' });
+    const steerByOther = await api('/api/agents/w1/dispatch', 'o2', { message: 'STEER>> not yours', mode: 'steer', reason: 'I run another project', allowCrossProject: true });
+    keep({ forC, steerByLeadNoReason, restartByB, steerByOther });
+    expect(steerByLeadNoReason).toMatchObject({ status: 400, body: { code: 'reason_required' } });
     expect(restartByB).toMatchObject({ status: 409, body: { code: 'worker_busy_for_other_chat', chat: chatOfC } });
-    expect(String(steerByMain.body.error)).toContain(`the chat "${startedChat.title}" (#${startedChat.number})`);
-    // The project's orchestrator may restart it, with a reason: chat C's work is cut, and C is told.
+    expect(steerByOther).toMatchObject({ status: 409, body: { code: 'worker_busy_for_other_chat', chat: chatOfC } });
+    expect(String(restartByB.body.error)).toContain(`the chat "${startedChat.title}" (#${startedChat.number})`);
+    // The project's orchestrator steers it, with a reason: chat C's request ends, C is told, and the worker gets the
+    // message in the same session.
     const w1Before = launchesOf('w1').length;
+    const steerByLead = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER>> drop that', mode: 'steer', reason: 'stuck in one turn since this morning' });
+    keep({ steerByLead });
+    expect(steerByLead).toMatchObject({ status: 200, body: { interrupted: true } });
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('STEER>> drop that')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => promptsOf(runnerC.id).some((p) => p.includes('was interrupted by "Lead" : stuck in one turn since this morning')), { timeout: 30_000 }).toBe(true);
+    expect(toldC('was interrupted by') - cutBefore).toBe(1);
+    expect(launchesOf('w1').length).toBe(w1Before);
+    expect((await agentOf('w1'))!.taskQueue?.some((r) => r.ref === refC) ?? false).toBe(false);
+    await atRest('w1');
+    // The project's orchestrator may restart it too, with a reason: chat C's work is cut, C is told, a new session runs.
+    const forC2 = await api('/api/agents/w1/dispatch', runnerC.id, { message: 'Work for chat C again\nHOLD>> until released' });
+    expect(forC2.status).toBe(200);
+    await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
     const leadNoReason = await api('/api/agents/w1/dispatch', 'o1', { message: 'RELAUNCH>> by the lead', mode: 'restart' });
     const leadRestart = await api('/api/agents/w1/dispatch', 'o1', { message: 'RELAUNCH>> by the lead', mode: 'restart', reason: 'stuck in one turn since this morning' });
-    keep({ leadNoReason, leadRestart });
+    keep({ forC2, leadNoReason, leadRestart });
     expect(leadNoReason).toMatchObject({ status: 400, body: { code: 'reason_required' } });
     expect(leadRestart.status).toBe(200);
     await expect.poll(() => launchesOf('w1').length, { timeout: 30_000 }).toBe(w1Before + 1);
     await expect.poll(() => promptsOf('w1').some((p) => p.includes('RELAUNCH>> by the lead')), { timeout: 30_000 }).toBe(true);
     await expect.poll(() => promptsOf(runnerC.id).some((p) => p.includes('was stopped while working on what you asked of it')), { timeout: 30_000 }).toBe(true);
     await atRest('w1');
-    expect(promptsOf('w1').some((p) => p.includes('STEER>>') || p.includes('RESTART>>'))).toBe(false);
+    expect(promptsOf('w1').some((p) => p.includes('RESTART>> mine now') || p.includes('STEER>> not yours'))).toBe(false);
 
     // 10. Stopped, not asleep: the chat's next send still goes on with its conversation.
     await atRest(runnerC.id);

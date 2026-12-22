@@ -18,7 +18,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *    Telegram) is not said in Tars's words.
  * 4. It takes a call with no question.
  * 5. (the relay, 2026-10-01) A question that waits for Hermes is answered as if it had been asked: the agent must be
- *    told it has not reached the user yet, and goes when Hermes takes it.
+ *    told it has not reached the user yet, and goes when Hermes takes it. (BAC-1093, 2026-12-22) It is told so for
+ *    certain, while Hermes may have sent it and answered too late; or not what to do: go on, or ask another way.
  * 6. (JeanBrasse's rule of 2026-10-01) Its description lets a worker think it may ask the user: only a project's
  *    orchestrator does, through the user's Hermes.
  */
@@ -81,11 +82,11 @@ describe('ask_user', () => {
 
   it('5. a question that waits for Hermes is not said to be asked', async () => {
     const ask = await loadAskUser();
-    mockApiRequest.mockResolvedValueOnce({ success: true, id: 'q-2', expiresAt: '2026-10-01T12:00:00.000Z', queued: true, reason: 'Hermes did not answer. The message waits, and goes when Hermes takes it.' });
+    mockApiRequest.mockResolvedValueOnce({ success: true, id: 'q-2', expiresAt: '2026-10-01T12:00:00.000Z', queued: true, reason: 'Hermes did not answer.' });
     const r = await ask.run({ question: 'Staging or prod?' });
 
-    expect(r.content[0].text).toMatch(/not reached the user yet/);
-    expect(r.content[0].text).toContain('Hermes did not answer.');
+    expect(r.content[0].text).toBe('Tars could not confirm that your question (q-2) reached the user: Hermes did not answer. '
+      + 'Tars keeps trying until 2026-10-01T12:00:00.000Z, and tells you if it goes. Carry on without their answer, or ask them another way.');
     expect(r.content[0].text).not.toMatch(/^Asked the user/);
   });
 

@@ -19,6 +19,7 @@ export interface AgentInboxEntry {
   typedAt?: string;
   typedIntoSession?: string;
   endedAt?: string;
+  endedReason?: string;
   reads: Array<{ at: string; session: string }>;
 }
 
@@ -204,6 +205,8 @@ export interface TaskEntry {
   provider: string | null;
   model: string | null;
   accountId: string | null;
+  /** The inference endpoint it ran on (2.1.2), whose models have no public price; absent on none, and on an older task. */
+  endpointId?: string;
   /** Who handed it over: typed in its window ('terminal'), another agent, Tars, a chat, or a run over ACP. */
   source: 'terminal' | 'agent' | 'tars' | 'telegram' | 'slack' | 'discord' | 'hermes' | 'acp';
   requesterAgentId: string | null;
@@ -352,6 +355,8 @@ export interface AgentTickItem {
   lastActivity: string;
   /** When the current status began (ISO). See AgentStatus.statusSince. */
   statusSince?: string;
+  /** When the current rest began (ISO). See AgentStatus.restSince. */
+  restSince?: string;
   /** Why the sleep pass last left it awake. See AgentStatus.sleepHeld. */
   sleepHeld?: AgentStatus['sleepHeld'];
   /** What a waiting agent waits on. See AgentStatus.waitingOn. */
@@ -891,6 +896,11 @@ export interface AgentStatus {
    *  whenever `status` changes, and when the agent joins the fleet. Not
    *  `lastActivity`, which every repaint of the terminal moves. */
   statusSince?: string;
+  /** When the current rest began (ISO): `idle`, `completed`, or `waiting` on
+   *  the idle prompt. Kept while the agent moves between rest states, cleared
+   *  when it leaves rest. Absent on a record written before it existed: count
+   *  from `statusSince`. */
+  restSince?: string;
   /** Set while `status` is `waiting` on a dialog (a permission or a question),
    *  from the hook that reports it; gone as soon as `status` changes. Not set
    *  for the idle prompt. */
@@ -3120,11 +3130,11 @@ export interface ElectronAPI {
   };
 
   // What a project is offered so that the owner's workflow runs there (electron/services/project-setup.ts): its CI
-  // workflow (committed on chore/ci in a worktree, never pushed) and its CLAUDE.md (never over one it has), written
+  // workflow (committed on chore/ci in a worktree, never pushed) and its AGENTS.md (never over an instructions file it has, nor beside one), written
   // only on the owner's yes; and one permission level for its whole team, applied as agent:update applies it.
   projectSetup?: {
     /**
-     * `members` (2.1.0): the team the window will deploy. Given, the CLAUDE.md offered names it as the deploy writes it,
+     * `members` (2.1.0): the team the window will deploy. Given, the AGENTS.md offered names it as the deploy writes it,
      * byte for byte (the deploy's `setup.claudeMd` builds it the same way); ask again whenever the team changes. Left
      * out, the project's agents alone, as before.
      */
@@ -3139,7 +3149,8 @@ export interface ElectronAPI {
           // repository and publishes it (2.1.0).
           | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
           | { state: 'not_github' | 'unknown_stack'; why: string };
-        claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
+        // `leads`: one line, by which an older Claude Code reads this file the project has (2.1.2).
+        claudeMd: { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
       }
     >;
     writeCi: (projectPath: string) => Promise<{ success: true; branch: string; worktree: string; file: string; pruned: string[] } | { success: false; error: string; code?: string; left?: string[] }>;
@@ -3577,6 +3588,16 @@ export interface ElectronAPI {
     retry: () => Promise<ApiServerState>;
     /** Hears each change of the state. */
     onStateChanged: (callback: (state: ApiServerState) => void) => () => void;
+  };
+  endpointProxy: {
+    /**
+     * The endpoint proxy's state on its loopback port (API_PORT + 2): its phase, the port, the bind attempts made and
+     * their budget, and the last error. The window warns while it retries or after it gave up; no endpoint agent
+     * starts until the phase is listening.
+     */
+    state: () => Promise<EndpointProxyState>;
+    /** Hears each change of the state. */
+    onStateChanged: (callback: (state: EndpointProxyState) => void) => () => void;
   };
 
   // Platform info
@@ -4025,6 +4046,17 @@ export interface ApiServerState {
   nextRetryInMs: number | null;
   listeningSince: number | null;
   holder: { pid: number | null; name: string | null; user: string | null } | null;
+}
+
+/** services/endpoint-proxy.ts EndpointProxyState, as the window reads it. */
+export interface EndpointProxyState {
+  phase: 'stopped' | 'starting' | 'retrying' | 'listening' | 'failed';
+  port: number;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  nextRetryInMs: number | null;
+  listeningSince: number | null;
 }
 
 declare global {

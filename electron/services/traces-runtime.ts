@@ -3,12 +3,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
-import type { AgentStatus, AppSettings, TraceSettings } from '../types';
+import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
+import { isQuitting } from '../core/quit-state';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
-import { startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
+import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
@@ -98,6 +100,11 @@ export interface TracesDeps {
    * loads: a require cycle (a provider loads this module) that types cannot see and that fails at runtime.
    */
   queue?: Pick<OneTaskQueue, 'lookup' | 'busyRun' | 'onEvent'>;
+  /**
+   * The sweep's place in the safe-start record (run-state.ts): whether this launch skips it, said once by `skipped`,
+   * and each sweep's begin and end, the hourly ones too.
+   */
+  startupSweep?: { skip: boolean; begin: () => void; end: () => void; skipped: () => void };
 }
 
 export interface PowerSource {
@@ -1024,28 +1031,58 @@ function changed(): void {
 
 /** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
 let sweeping: 'no' | 'once' | 'again' = 'no';
+let sweepWaiters: Array<() => void> = [];
+/** The sweeps under way, branch checks included: two may overlap, and they are one step of the safe-start record. */
+let sweepsUnderWay = 0;
 
-export function sweepTraces(): void {
+/**
+ * A sweep nobody asked for, by the hour or for a request past the cap: none in a launch that skips the start's, which
+ * would run what that launch was told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
+ */
+function sweepByItself(): void {
+  if (!deps?.startupSweep?.skip) void sweepTraces();
+}
+
+export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
-  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return;
-  if (sweeping !== 'no') { sweeping = 'again'; return; }
+  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return Promise.resolve();
+  if (sweeping !== 'no') {
+    sweeping = 'again';
+    return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
+  }
   const t = traceSettingsOf(deps.getSettings());
-  const over = () => {
-    const more = sweeping === 'again';
-    sweeping = 'no';
-    if (more) sweepTraces();
-  };
+  if (++sweepsUnderWay === 1) deps.startupSweep?.begin();
+  const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
   sweeping = 'once';
-  ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
-    if (r.deleted) changed();
-    // The private list of sessions whose training is off keeps only the sessions the store still holds.
-    pruneAllowed();
-    over();
-  }, (err) => {
-    console.error(`[traces] sweep failed: ${(err as Error).message}`);
-    sweeping = 'no';
+  const swept = new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; resolve(); };
+    ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+      if (r.deleted) changed();
+      // The private list of sessions whose training is off keeps only the sessions the store still holds.
+      pruneAllowed();
+      const more = sweeping === 'again';
+      sweeping = 'no';
+      if (more) {
+        const waiters = sweepWaiters;
+        sweepWaiters = [];
+        void sweepTraces().then(() => { for (const resolve of waiters) resolve(); });
+      } else settleWaiters();
+      finish();
+    }, (err) => {
+      console.error(`[traces] sweep failed: ${(err as Error).message}`);
+      sweeping = 'no';
+      settleWaiters();
+      finish();
+    });
   });
-  finalizeWorkspaces().catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`));
+  const finalized = finalizeWorkspaces()
+    .catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`))
+    .then(() => undefined);
+  return Promise.all([swept, finalized]).then(() => {
+    // stopTracesRuntime starts the count again: a sweep it cut short ends nothing.
+    if (sweepsUnderWay > 0 && --sweepsUnderWay === 0) deps?.startupSweep?.end();
+  });
 }
 
 /** The proxy on its port, and the hourly sweep. Called once at startup. */
@@ -1097,9 +1134,10 @@ export function startTracesRuntime(d: TracesDeps): void {
   chooseGh(d.packaged === true);
   prTimer = setInterval(prWatchPass, prEveryMs());
   prTimer.unref?.();
-  sweepTimer = setInterval(sweepTraces, 3600_000);
+  sweepTimer = setInterval(sweepByItself, 3600_000);
   sweepTimer.unref?.();
-  sweepTraces();
+  if (d.startupSweep?.skip) d.startupSweep.skipped();
+  else void sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
   uploadTimer.unref?.();
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
@@ -1118,14 +1156,14 @@ export function startTracesRuntime(d: TracesDeps): void {
 }
 
 /**
- * The proxy on its port, started with the first terminal of an agent on an endpoint, not at boot: an install with no
- * endpoint binds no port of it (the Audit's I2 on #596).
+ * The proxy on its port. It binds at launch when an approved endpoint exists, and when one is approved in the window
+ * (ensureEndpointProxy): an install with no endpoint binds no port of it (the Audit's I2 on #596). An endpoint terminal
+ * asks for it again, for the start that comes after a give-up.
+ * startEndpointProxy itself keeps one server and one retry schedule across repeated calls.
  */
-let proxyStarted = false;
 function ensureProxy(): void {
   const d = deps;
-  if (proxyStarted || !d) return;
-  proxyStarted = true;
+  if (!d) return;
   try { ensureDropFolder(); } catch { /* made again when an agent drops a key */ }
   startEndpointProxy(ENDPOINT_PROXY_PORT, {
     sessionOf: (token) => sessions.get(token),
@@ -1140,19 +1178,21 @@ function ensureProxy(): void {
     // the answer's tools, after), the turn's start and the previous turn's end. Off the request's path: next tick.
     onRequest: (r) => {
       setImmediate(() => {
+        if (!store) return;
         ask('a turn was not looked for', () => traceStore().opensTurnAt(r.traceId, r.surface, r.body), (opens) => {
           if (opens) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
         });
       });
     },
     record: (rec) => {
+      if (!store) return;
       if (!requestRecorded(rec)) return;
       ask(`a request of ${rec.traceId} was not recorded`, () => traceStore().ingest(rec), (recorded) => {
         if (!recorded) return;
         changed();
         // Its size as it stands, kept by the store: undefined while an older store is counted, which its first sweep does.
         ask('the size of the store was not read', () => traceStore().bytes(), (bytes) => {
-          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepTraces();
+          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepByItself();
         });
       });
     },
@@ -1209,7 +1249,6 @@ function requestRecorded(rec: WireRecord): boolean {
 }
 
 export function stopTracesRuntime(): void {
-  proxyStarted = false;
   stopEndpointProxy();
   unwatchPower?.();
   unwatchPower = null;
@@ -1265,6 +1304,7 @@ export function stopTracesRuntime(): void {
   uploader = null;
   workspace = null;
   sweeping = 'no';
+  sweepsUnderWay = 0;
   // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
   void store?.close();
   store = null;
@@ -1311,6 +1351,66 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
   return launch;
 }
 
+const isApproved = (e: InferenceEndpoint): boolean => e.approved === true && !!e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl;
+
+/**
+ * Binds the endpoint proxy when an approved endpoint exists: at launch (main.ts, initApiServer) and as the window
+ * approves one (handlers/traces-handlers.ts), so that it listens before the first agent on it starts and that start is
+ * not refused. An install with no endpoint binds no port of it.
+ */
+export function ensureEndpointProxy(): void {
+  const d = deps;
+  if (!d) return;
+  if (!(d.getSettings().inferenceEndpoints ?? []).some(isApproved)) return;
+  ensureProxy();
+}
+
+/** The agent, when its harness is pointed at the endpoint proxy. */
+function agentOnProxy(agentId: string | undefined): AgentStatus | null {
+  if (!deps || !agentId) return null;
+  const agent = agentOf(agentId);
+  if (!onEndpoint(agent) || !agent.model) return null;
+  return endpointLaunchFor(String(agent.provider), { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) }) ? agent : null;
+}
+
+/** The refusal of an agent on the proxy while it does not listen: the approval its endpoint lacks, else to try again. */
+function refusalNow(agent: AgentStatus): ModelServersNotReady | null {
+  if (isEndpointProxyListening()) return null;
+  const name = agent.name || agent.id;
+  console.warn(`[endpoint-proxy] ${name} was not started: nothing of Tars's listens on 127.0.0.1:${ENDPOINT_PROXY_PORT} yet, and its token would go to whatever holds that port.`);
+  const e = (deps?.getSettings().inferenceEndpoints ?? []).find(x => x.id === agent.endpointId);
+  return new ModelServersNotReady(e && !isApproved(e) ? notApprovedWords(e.name) : notReadyWords(name));
+}
+
+/**
+ * Before a start ends or opens a terminal: waits for the endpoint proxy as the start waits for the local API, for as
+ * long as endpointProxySettled says, then answers the refusal, or null when the agent may start. The proxy is started
+ * first, so a start after a give-up begins a fresh schedule and waits for it. No token is minted meanwhile. An agent on
+ * no endpoint does not wait.
+ */
+export async function waitForEndpointProxy(agentId: string | undefined): Promise<ModelServersNotReady | null> {
+  const agent = agentOnProxy(agentId);
+  // Quitting, the proxy is stopped for good, and the spawn refuses by itself (core/quit-state.ts).
+  if (!agent || isQuitting()) return null;
+  ensureProxy();
+  await endpointProxySettled();
+  return isQuitting() ? null : refusalNow(agent);
+}
+
+/**
+ * Why an endpoint agent may not start yet, or null when it may (core/agent-pty.ts, beside refuseOnFullDisk, before
+ * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
+ * token of its terminal's, so it must not start while whatever holds that port could receive both. The last guard,
+ * whoever spawns: the starts have waited before it (waitForEndpointProxy). The words are the ones drawn for the
+ * Dashboard's line (frame S2sGq); the port and the attempts are in the log.
+ */
+export function endpointProxyRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const agent = agentOnProxy(agentId);
+  if (!agent) return null;
+  ensureProxy();
+  return refusalNow(agent);
+}
+
 /**
  * At an agent terminal's spawn: its endpoint session, minted, and the variables that carry its token. Empty for an
  * agent on no endpoint. The token is revoked by closeEndpointSession when the terminal exits.
@@ -1346,7 +1446,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     try {
       const start = startOf(agent, note);
       // What it starts from: the instruction files its harness loads now, and what Tars injected into its prompt.
-      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({ ...places, dataDir: DATA_DIR })) : []);
+      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({
+        ...places, dataDir: DATA_DIR,
+      })) : []);
       start.startContext = startContextOf(harness, live.startFiles);
       live.readsHookContext = places?.binary === 'claude';
       const notOpened = (err: unknown) => {
@@ -1372,6 +1474,7 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     // The commit and branch it starts from, in the folder it works in: git through safe-git (execFile, an argv array).
     if (live.traced) {
       void gitOutcome(agent.worktreePath || agent.projectPath).then(({ branch, head }) => {
+        if (!store) return;
         ask('start commit not recorded', () => traceStore().setStart(traceId, { commit: head, branch }), (set) => { if (set) changed(); });
       });
     }
@@ -1409,13 +1512,14 @@ function describeSession(traceId: string, agent: AgentStatus, startedAt: number)
   };
   machine ??= machineFacts(nodeEnvironmentIo(d.systemVersion));
   void machine.then(async (m) => {
+    if (!store) return;
     await traceStore().setEnvironment(traceId, sessionEnvironment(m, own));
     changed();
   }).catch(err => console.error(`[traces] the environment of ${traceId} was not kept: ${(err as Error).message}`));
   const binary = read(() => d.launchedBinary?.(agent));
   if (!binary) return;
   void harnessVersionReader().of(binary).then(async (version) => {
-    if (!version) return;
+    if (!version || !store) return;
     await traceStore().setHarnessVersion(traceId, version);
     changed();
   }).catch(err => console.error(`[traces] the harness version of ${traceId} was not kept: ${(err as Error).message}`));
@@ -1708,7 +1812,7 @@ type Sender =
 
 /** What Tars typed into a traced agent's terminal, and from whom: the turn it opens is attributed to them. */
 export function noteTypedForTraces(origin: { agentId: string; from?: string; sender?: Sender; taskRef?: string } | undefined, text: string): void {
-  if (!origin || !deps || !liveTraceOf(origin.agentId)) return;
+  if (!origin || !deps || !store || !liveTraceOf(origin.agentId)) return;
   const s = origin.sender;
   let author: Exclude<TurnAuthor, 'unknown'> = 'user';
   let detail: string | undefined;

@@ -5,7 +5,7 @@
  * name, starting it on a task or typing the task into its session, stopping
  * it, handing a message to the orchestrator, and reporting the fleet by status
  * and by project. The flows live here once. Each bot keeps its own words (its
- * texts, emoji, price table and command syntax), which is what its users read
+ * texts, emoji and command syntax), which is what its users read
  * and what d1-bots.contract.test.ts holds byte for byte.
  */
 import { typeLaunchTask } from '../core/typed-task';
@@ -17,7 +17,7 @@ import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
 import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import type { CLIProvider } from '../providers/cli-provider';
-import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
+import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type DropInfo, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
 import { recordLaunched } from './agent-inbox-recorder';
 import { cliRunningIn, shellReady, agentPtyEnv } from '../core/agent-pty';
@@ -32,6 +32,7 @@ import { sessionStarted, launchUnlessRunning, launchAbandoned, dialogShown, take
 import { handOffFrom, noteHandOff } from './task-ledger';
 import { guideForPrompt } from './agent-guide';
 import { mcpConfigPathFor } from './mcp-roles';
+import { costOf, knownPricingFor } from './transcript-usage';
 
 /** What a bot needs from the rest of Tars. */
 export interface BotFleet {
@@ -127,13 +128,17 @@ export function projectsReport(
  * fields the bots render are modelled; the rest belongs to the reader that
  * produces it.
  */
+interface ModelTotals {
+  inputTokens?: number;
+  outputTokens?: number;
+  cacheReadInputTokens?: number;
+  cacheCreationInputTokens?: number;
+  costUSD?: number;
+}
 export interface ClaudeUsageStats {
-  modelUsage?: Record<string, {
-    inputTokens?: number;
-    outputTokens?: number;
-    cacheReadInputTokens?: number;
-    cacheCreationInputTokens?: number;
-  }>;
+  modelUsage?: Record<string, ModelTotals>;
+  /** The models a reply of which has no known price; absent when the stats are not the transcripts' reader's. */
+  unpricedModels?: string[];
   totalSessions?: number;
   totalMessages?: number;
   firstSessionDate?: string;
@@ -142,78 +147,68 @@ export interface ClaudeUsageStats {
 /** Claude's usage priced per model, in tokens and dollars, the most expensive model first. */
 export interface PricedUsage {
   cost: number;
+  /** The cost as it is said: "unknown", or "≥" when only part of it is known. */
+  costText: string;
   input: number;
   output: number;
   cacheRead: number;
-  byModel: Array<{ name: string; cost: number }>;
+  byModel: Array<{ name: string; cost: number; costText: string }>;
 }
 
-// Token pricing per million tokens (MTok) - same as frontend
-const MODEL_PRICING: Record<string, { inputPerMTok: number; outputPerMTok: number; cacheHitsPerMTok: number; cache5mWritePerMTok: number }> = {
-  'claude-opus-4-5-20251101': { inputPerMTok: 5, outputPerMTok: 25, cacheHitsPerMTok: 0.50, cache5mWritePerMTok: 6.25 },
-  'claude-opus-4-5': { inputPerMTok: 5, outputPerMTok: 25, cacheHitsPerMTok: 0.50, cache5mWritePerMTok: 6.25 },
-  'claude-opus-4-1-20250501': { inputPerMTok: 15, outputPerMTok: 75, cacheHitsPerMTok: 1.50, cache5mWritePerMTok: 18.75 },
-  'claude-opus-4-1': { inputPerMTok: 15, outputPerMTok: 75, cacheHitsPerMTok: 1.50, cache5mWritePerMTok: 18.75 },
-  'claude-opus-4-20250514': { inputPerMTok: 15, outputPerMTok: 75, cacheHitsPerMTok: 1.50, cache5mWritePerMTok: 18.75 },
-  'claude-opus-4': { inputPerMTok: 15, outputPerMTok: 75, cacheHitsPerMTok: 1.50, cache5mWritePerMTok: 18.75 },
-  'claude-sonnet-4-5-20251022': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.30, cache5mWritePerMTok: 3.75 },
-  'claude-sonnet-4-5': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.30, cache5mWritePerMTok: 3.75 },
-  'claude-sonnet-4-20250514': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.30, cache5mWritePerMTok: 3.75 },
-  'claude-sonnet-4': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.30, cache5mWritePerMTok: 3.75 },
-  'claude-3-7-sonnet-20250219': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.30, cache5mWritePerMTok: 3.75 },
-  'claude-haiku-4-5-20251022': { inputPerMTok: 1, outputPerMTok: 5, cacheHitsPerMTok: 0.10, cache5mWritePerMTok: 1.25 },
-  'claude-haiku-4-5': { inputPerMTok: 1, outputPerMTok: 5, cacheHitsPerMTok: 0.10, cache5mWritePerMTok: 1.25 },
-  'claude-3-5-haiku-20241022': { inputPerMTok: 0.80, outputPerMTok: 4, cacheHitsPerMTok: 0.08, cache5mWritePerMTok: 1 },
-};
-
-/** A model's family, as the price table and the report name it, from any spelling of its id. */
-const FAMILIES: Array<[RegExp, string, string]> = [
-  [/opus-4-5|opus-4\.5/, 'claude-opus-4-5', 'Opus 4.5'],
-  [/opus-4-1|opus-4\.1/, 'claude-opus-4-1', 'Opus 4.1'],
-  [/opus-4|opus4/, 'claude-opus-4', 'Opus 4'],
-  [/sonnet-4-5|sonnet-4\.5/, 'claude-sonnet-4-5', 'Sonnet 4.5'],
-  [/sonnet-4|sonnet4/, 'claude-sonnet-4', 'Sonnet 4'],
-  [/sonnet-3|sonnet3/, 'claude-3-7-sonnet-20250219', 'Sonnet 3.7'],
-  [/haiku-4-5|haiku-4\.5/, 'claude-haiku-4-5', 'Haiku 4.5'],
-  [/haiku-3-5|haiku-3\.5/, 'claude-3-5-haiku-20241022', 'Haiku 3.5'],
+/** A model's family, as the report names it, from any spelling of its id. */
+const FAMILIES: Array<[RegExp, string]> = [
+  [/opus-4-5|opus-4\.5/, 'Opus 4.5'],
+  [/opus-4-1|opus-4\.1/, 'Opus 4.1'],
+  [/opus-4|opus4/, 'Opus 4'],
+  [/sonnet-4-5|sonnet-4\.5/, 'Sonnet 4.5'],
+  [/sonnet-4|sonnet4/, 'Sonnet 4'],
+  [/sonnet-3|sonnet3/, 'Sonnet 3.7'],
+  [/haiku-4-5|haiku-4\.5/, 'Haiku 4.5'],
+  [/haiku-3-5|haiku-3\.5/, 'Haiku 3.5'],
 ];
 const familyOf = (modelId: string) => FAMILIES.find(([pattern]) => pattern.test(modelId.toLowerCase()));
 
-function modelCost(modelId: string, input: number, output: number, cacheRead: number, cacheWrite: number): number {
-  const pricing = MODEL_PRICING[modelId] ?? MODEL_PRICING[familyOf(modelId)?.[1] ?? 'claude-sonnet-4'];
-  return (input / 1_000_000) * pricing.inputPerMTok +
-         (output / 1_000_000) * pricing.outputPerMTok +
-         (cacheRead / 1_000_000) * pricing.cacheHitsPerMTok +
-         (cacheWrite / 1_000_000) * pricing.cache5mWritePerMTok;
-}
+/** A cost as the Usage page writes it (usage-window.ts spendText): unknown when none of it is priced, "≥" when part is. */
+const costText = (cost: number, unknown: boolean) => (unknown ? (cost > 0 ? `≥ $${cost.toFixed(2)}` : 'unknown') : `$${cost.toFixed(2)}`);
 
 /**
- * Claude's usage, priced with the table Telegram's /usage has always used, which
- * Discord's shares. Slack keeps its own, smaller one (slack-bot.ts): putting it on
- * this table would change the numbers it answers.
+ * What one model cost: as the transcripts' reader worked it out, reply by reply, where the stats are its own
+ * (`unpricedModels` says so), else from the totals at the model's own price.
  */
+function modelCost(stats: ClaudeUsageStats, modelId: string, usage: ModelTotals): { cost: number; unknown: boolean } {
+  if (stats.unpricedModels) return { cost: usage.costUSD ?? 0, unknown: stats.unpricedModels.includes(modelId) };
+  const price = knownPricingFor(modelId);
+  if (!price) return { cost: 0, unknown: true };
+  const write = usage.cacheCreationInputTokens || 0;
+  return {
+    cost: costOf(price, {
+      input: usage.inputTokens || 0, output: usage.outputTokens || 0, cacheRead: usage.cacheReadInputTokens || 0,
+      cacheWrite: write, write5m: write, write1h: 0, searches: 0,
+    }),
+    unknown: false,
+  };
+}
+
+/** Claude's usage for the bots' `usage`, at the Usage page's prices: a model with none is unknown, never Sonnet's (BAC-1059). */
 export function priceUsage(stats: ClaudeUsageStats): PricedUsage {
   let cost = 0;
+  let unknown = false;
   let input = 0;
   let output = 0;
   let cacheRead = 0;
-  const byModel: Array<{ name: string; cost: number }> = [];
+  const byModel: PricedUsage['byModel'] = [];
   Object.entries(stats.modelUsage ?? {}).forEach(([modelId, usage]) => {
-    const modelInput = usage.inputTokens || 0;
-    const modelOutput = usage.outputTokens || 0;
-    const modelCacheRead = usage.cacheReadInputTokens || 0;
-    const modelCacheWrite = usage.cacheCreationInputTokens || 0;
-    input += modelInput;
-    output += modelOutput;
-    cacheRead += modelCacheRead;
-    const modelPrice = modelCost(modelId, modelInput, modelOutput, modelCacheRead, modelCacheWrite);
-    cost += modelPrice;
-    byModel.push({ name: familyOf(modelId)?.[2] ?? modelId.split('-').slice(0, 3).join(' '), cost: modelPrice });
+    input += usage.inputTokens || 0;
+    output += usage.outputTokens || 0;
+    cacheRead += usage.cacheReadInputTokens || 0;
+    const of = modelCost(stats, modelId, usage);
+    cost += of.cost;
+    unknown ||= of.unknown;
+    byModel.push({ name: familyOf(modelId)?.[1] ?? modelId.split('-').slice(0, 3).join(' '), cost: of.cost, costText: costText(of.cost, of.unknown) });
   });
   byModel.sort((a, b) => b.cost - a.cost);
-  return { cost, input, output, cacheRead, byModel };
+  return { cost, costText: costText(cost, unknown), input, output, cacheRead, byModel };
 }
-
 
 /**
  * The prompt a CLI starts on, with how Tars works first when the CLI has no
@@ -331,7 +326,7 @@ export type Reply<Outcome, Detail = undefined> = (outcome: Outcome, detail?: Det
  */
 export async function startWithTask(
   fleet: BotFleet, agent: AgentStatus, task: string, from: BotChannel,
-  opts: { resume: boolean; reply: Reply<StartOutcome> },
+  opts: { resume: boolean; reply: Reply<StartOutcome>; onDropped?: (info?: DropInfo) => void },
 ): Promise<void> {
   const permissionMode = agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal');
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
@@ -365,6 +360,7 @@ export async function startWithTask(
     if (cliRunningIn(ptyProcess)) {
       const outcome = writeProgrammaticInput(ptyProcess, task, true, {
         agentId: agent.id, from, sender: { kind: 'channel', channel: from },
+        onDropped: opts.onDropped,
       });
       if (outcome === 'refused') {
         await opts.reply('refused');
@@ -391,6 +387,7 @@ export async function startWithTask(
       agentId: agent.id,
       resumeSessionId: opts.resume || asleep ? consumeResumeSessionId(agent) ?? undefined : undefined,
       binaryPath,
+      workingDir,
       prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)),
       model: agent.model,
       permissionMode,
@@ -465,6 +462,7 @@ export async function forwardToOrchestrator(
     /** Read only for a launch: Telegram writes a file of its own for it. */
     systemPromptFile: () => string | undefined;
     reply: Reply<ForwardOutcome, ForwardDetail>;
+    onDropped?: (info?: DropInfo) => void;
   },
 ): Promise<void> {
   // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
@@ -496,6 +494,7 @@ export async function forwardToOrchestrator(
       const outcome = writeProgrammaticInput(ptyProcess, prompt, true, {
         agentId: orchestrator.id, from, sender: opts.sender ?? { kind: 'channel', channel: from }, task: opts.message,
         onHeld: () => { heldForPerson = true; },
+        onDropped: opts.onDropped,
       });
       // Refused: the terminal holds all it can, and nothing was typed.
       if (outcome === 'refused') {
@@ -524,6 +523,7 @@ export async function forwardToOrchestrator(
       agentId: orchestrator.id,
       resumeSessionId: opts.resume ? consumeResumeSessionId(orchestrator) ?? undefined : undefined,
       binaryPath,
+      workingDir,
       prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)),
       model: orchestrator.model,
       permissionMode: opts.permissionMode,

@@ -224,7 +224,7 @@ test('a stopped agent says stopped, who stopped it, when and why, and still does
   seen.pane = await lineIn(pane, byLead);
   // Start is in the panel's menu since 2.0.5, not its header.
   await pane.getByRole('button', { name: 'Panel actions', exact: true }).click();
-  await expect(pane.getByRole('button', { name: /^start\b/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^start\b/ })).toBeVisible();
   await pane.getByRole('button', { name: 'Panel actions', exact: true }).click();
   // Their terminals say the session is stopped, as an idle one's says idle.
   await expect(page.locator('.xterm-rows').filter({ hasText: '(Session stopped)' })).toHaveCount(2, { timeout: 30_000 });

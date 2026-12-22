@@ -262,7 +262,7 @@ describe('a call past its time fails', () => {
   it.skipIf(skipOnWindows(STAND_IN_REASON))('G12. a git that stops cleanly at its bound, exit 0 and nothing printed, fails the call, as one that hangs does, and none is left running', async () => {
     for (const kind of ['clean', 'hang'] as const) {
       const started = Date.now();
-      const { result, leftRunning } = await withGitStandIn(h.root, kind, () => safeGit(h.repo, ['rev-parse', 'HEAD'], { timeout: 300 })
+      const { result, leftRunning } = await withGitStandIn(h.root, kind, () => safeGit(h.repo, ['rev-parse', 'HEAD'], { timeout: 1_500 })
         .then((r) => `resolved with ${JSON.stringify(r.stdout)}`, (err: { killed?: boolean }) => `failed, killed ${err.killed}`));
       expect(result, kind).toBe('failed, killed true');
       expect(Date.now() - started, `${kind}: returns at its bound`).toBeLessThan(5_000);

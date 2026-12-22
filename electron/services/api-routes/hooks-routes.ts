@@ -8,12 +8,12 @@ import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { scheduleTick } from '../../utils/agents-tick';
 import { oneLine, waitingOnFor, waitingOnFrom } from '../../utils/waiting-on';
-import { isWaitingOnAnswer } from '../../core/waiting';
+import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
-import { dropPermissionAsks, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf } from '../permission-asks';
+import { dropAsksAtTurnEnd, dropPermissionAsks, forgetLateAsk, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf, takeLateAsk } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
 import { chromeActsWithoutAsking, isClaudeInChromeTool } from '../chrome-without-asking';
 import { hasOrchestratorPowers } from '../../core/agent-role';
@@ -21,6 +21,7 @@ import { slotTurnEnded } from '../heavy-slot-runtime';
 import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
 import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
+import { dialogOnScreen } from '../../core/terminal-mirror';
 import { QWEN_PROVIDER_ID } from '../qwen-code';
 
 /** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
@@ -442,6 +443,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       if (source === 'startup' || source === 'resume') {
         const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
         if (terminal) noteSessionStarted(terminal);
+        // Its rest begins with it, a CLI typed by hand in the terminal included (launchIntoTerminal does it for Tars's).
+        if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
       }
       saveAgents();
       // Not a status change, and so no `status:` event (a /wait answers
@@ -533,6 +536,19 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // the stall watch set goes with it (a real StopFailure sets its own below).
     const wasStalled = !!agent.stalledSince;
 
+    // The late word of the question the turn's end just took from Tars (BAC-1092): nothing would ever end that wait.
+    // That question alone, once, with no dialog on the screen. Any other post is a dialog somebody has to answer, at
+    // rest too: background work asks with no new prompt. The agent may read `running` here with no turn begun, when
+    // Tars has just pasted a message (/message, /dispatch).
+    if (status === 'running') forgetLateAsk(agent.id);
+    if (status === 'waiting' && waiting_reason === 'permission'
+      && !dialogOnScreen(agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined)
+      && takeLateAsk(agent.id, session_id, tool_name, tool_input)) {
+      console.log(`[hooks] Ignored a late permission wait for ${agent.id}: its turn ended with that question (${agent.status})`);
+      sendJson({ success: true, ignored: 'late-permission', agent: { id: agent.id, status: agent.status } });
+      return;
+    }
+
     // A question from the CLI itself: a confirmation, a choice, a sign-in
     // prompt, or a permission. The idle prompt is a rest and waits on nobody.
     const waitOnAnswer = status === 'waiting' && !!waiting_reason && waiting_reason !== 'idle';
@@ -540,7 +556,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // The turn ended: a question it left with Tars goes back to its engine,
     // which has moved on, and a later answer allows nothing.
     if (status === 'idle' || status === 'completed' || status === 'error') {
-      dropPermissionAsks(agent.id);
+      dropAsksAtTurnEnd(agent.id, session_id);
       // And a heavy-run lease it took with heavy_slot_take, held by its CLI, goes back with the turn (the Audit's M2
       // on #537): a `tars-slot run` lease is its own process's and stays.
       slotTurnEnded(agent.id);

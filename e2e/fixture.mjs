@@ -714,7 +714,7 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, switches = [], ...options } = {}) {
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, switches = [], onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
@@ -724,6 +724,8 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS, ...switches],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
+  // A spec that listens to the app from its first moment: its start does not wait for the questions below.
+  onLaunch?.(app);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until
@@ -780,6 +782,26 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     );
   }
   return app;
+}
+
+/**
+ * Waits until the main process has registered the ipcMain.handle handler for
+ * `channel`. launchSandboxed can return while whenReady is still awaiting its
+ * imports, before createWindow and registerIpcHandlers run: a spec that wraps
+ * a handler right after launch may read undefined and break the registration.
+ * Polls the main process until the handler exists, for this spec only.
+ */
+export async function waitForIpcHandler(app, channel, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const registered = await app.evaluate(({ ipcMain }, name) => {
+      const handlers = ipcMain._invokeHandlers;
+      return Boolean(handlers && handlers.has(name));
+    }, channel);
+    if (registered) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`ipcMain never registered ${channel}`);
 }
 
 /**

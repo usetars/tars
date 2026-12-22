@@ -23,12 +23,13 @@ const dataDir = path.join(home, '.tars');
 
 /**
  * app.getAppPath() run from a clone IS the repository, which is Nexarion434's case
- * and the whole bug: the repository's own CLAUDE.md really is sitting exactly
+ * and the whole bug: the repository's own rules file really is sitting exactly
  * where the old code looked. Pointed at the real one rather than a stand-in,
  * so the assertions are against the document that actually leaked.
  */
 let appPath = process.cwd();
-const REPO_CLAUDE_MD = path.join(process.cwd(), 'CLAUDE.md');
+/** The repository's own rules, in whichever of the two files holds them. */
+const REPO_CLAUDE_MD = ['AGENTS.md', 'CLAUDE.md'].map(f => path.join(process.cwd(), f)).find(f => fs.existsSync(f))!;
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/constants')>();
@@ -75,7 +76,7 @@ describe('the instructions Tars publishes for its agents', () => {
     expect(written).toContain('Autonomy');
   });
 
-  it('are not the repository rules, though its CLAUDE.md is sitting right there', () => {
+  it('are not the repository rules, though its AGENTS.md is sitting right there', () => {
     // The precondition of the bug, asserted rather than assumed: running from
     // a clone, the file the old code read really is where it looked.
     expect(fs.existsSync(REPO_CLAUDE_MD)).toBe(true);
