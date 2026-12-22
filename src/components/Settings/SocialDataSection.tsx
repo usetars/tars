@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui';
 import type { StatusTone } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
 import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';

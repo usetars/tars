@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, DialogShell, Input } from '@/components/ui';
 import type { TraceSettingsView, UploadState } from '@/types/electron';
 import { Box, Row, Unread } from '@/components/Resources/bits';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { clockOf, dayClockOf, reasonOf } from '@/lib/traces-format';
 import { MASKING_TOO_OLD, deletionLine, refusedCount, refusedRow, runningWord } from '@/lib/upload-words';
 import { flat } from '@/lib/stop-line';

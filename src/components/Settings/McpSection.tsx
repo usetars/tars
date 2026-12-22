@@ -334,8 +334,8 @@ function ToolServerForm({
           {error && <span data-tool-server-error className="text-[12px] text-status-error" title={error.reason}>{error.word}</span>}
           <Button onClick={onCancel} disabled={saving}>Cancel</Button>
           {/* The reason a save waits is the button's tooltip, never a line on the page. */}
-          <Button variant="primary" onClick={handleSave} disabled={!!problem || saving} disabledReason={problem}>
-            {saving ? 'Saving' : editing.mode === 'add' ? 'Add the tool server' : 'Save'}
+          <Button variant="primary" onClick={handleSave} disabledReason={problem} busy={saving} busyLabel="Saving">
+            {editing.mode === 'add' ? 'Add the tool server' : 'Save'}
           </Button>
         </div>
       </div>
@@ -347,7 +347,7 @@ function ToolServerForm({
           footerRight={
             <>
               <Button onClick={() => setConfirmRemove(false)} disabled={removing}>Cancel</Button>
-              <Button variant="danger" onClick={handleRemove} disabled={removing}>{removing ? 'Removing' : 'Remove'}</Button>
+              <Button variant="danger" onClick={handleRemove} busy={removing} busyLabel="Removing">Remove</Button>
             </>
           }
         />

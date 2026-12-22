@@ -315,8 +315,8 @@ export default function CronsPage() {
           footerRight={
             <>
               <Button size="md" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
-              <Button size="md" variant="primary" onClick={save} disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
+              <Button size="md" variant="primary" onClick={save} busy={saving} busyLabel="Saving">
+                Save
               </Button>
             </>
           }

@@ -7,7 +7,7 @@ import { useClaudeAccounts } from '@/hooks/useClaudeAccounts';
 import { DEFAULT_ACCOUNT_ID, MAX_ACCOUNTS, accountNote, allAtLimit, isThreshold, moveInOrder } from '@/lib/claude-accounts';
 import { SettingsCard } from './SettingsCard';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { ClaudeAccountRow, ThresholdFields } from './ClaudeAccountRow';
 import { ClaudeAccountLoginModal } from './ClaudeAccountLoginModal';
 

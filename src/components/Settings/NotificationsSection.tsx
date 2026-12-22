@@ -1,7 +1,7 @@
 import { Dropdown } from '@/components/ui';
 import { lastPathPart } from '@/lib/display-path';
 import { SettingsRow } from './SettingsRow';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import type { AppSettings } from './types';
 
 interface NotificationsSectionProps {

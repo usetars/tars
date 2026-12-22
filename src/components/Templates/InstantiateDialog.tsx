@@ -6,7 +6,7 @@ import type { AgentTemplate } from '@/types/electron';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { Button, DialogShell, Dropdown, Input, Label } from '@/components/ui';
 import type { DropdownOption } from '@/components/ui';
-import { Toggle } from '@/components/Settings/Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { createAgentWithRole } from '@/lib/agent-role';
 import { revealLine, startsWithPromptByDefault, templateFacts } from '@/lib/template-review';
 import { PromptBlock, TemplateFactRows } from './TemplateReview';
@@ -122,8 +122,8 @@ export function InstantiateDialog({ template, onClose, onCreated }: InstantiateD
           <Button variant="ghost" onClick={onClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={handleCreate} disabled={!projectPath || submitting || made}>
-            {submitting ? 'Creating…' : starts ? 'Create and start' : 'Create agent'}
+          <Button variant="primary" onClick={handleCreate} disabled={!projectPath || made} busy={submitting} busyLabel="Creating">
+            {starts ? 'Create and start' : 'Create agent'}
           </Button>
         </>
       }

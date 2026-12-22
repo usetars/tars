@@ -6,7 +6,6 @@ export * from './constants';
 
 // Shared Components
 export { SlackIcon } from './SlackIcon';
-export { Toggle } from './Toggle';
 export { SettingsCard } from './SettingsCard';
 export { SettingsRow } from './SettingsRow';
 export { SettingsBlock } from './SettingsBlock';

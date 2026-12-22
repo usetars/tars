@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Dropdown, SegmentedControl } from '@/components/ui';
-import { Toggle } from './Toggle';
+import { Toggle } from '@/components/ui/Toggle';
 import { SettingsRow } from './SettingsRow';
 import { UpdateRow } from './UpdateRow';
 import { OrphanFolders } from './OrphanFolders';

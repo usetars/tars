@@ -1,7 +1,8 @@
 'use client';
 
 import { forwardRef } from 'react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ButtonHTMLAttributes, MouseEvent, ReactNode } from 'react';
+import { BusyMark } from './Loading';
 import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -43,6 +44,11 @@ const SIZES: Record<Size, string> = {
   icon: 'h-8 w-8 text-[13px]',
 };
 
+const GREYED = 'disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
+
+// Both words of a button that works take the one place, so its width is the wider one's in either state.
+const WORD = 'col-start-1 row-start-1 inline-flex items-center justify-center gap-[inherit]';
+
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
@@ -51,8 +57,21 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   active?: boolean;
   /** Why it is greyed, said in a tooltip on hover and on keyboard focus. Greys it by itself, `disabled` or not. */
   disabledReason?: DisabledReason;
+  /** What it asked for is under way: it shows `busyLabel` and the mark, keeps the focus, and ignores a press. */
+  busy?: boolean;
+  /** The word it shows then, "Saving" for "Save". Pass it at rest too: it holds the button's width. */
+  busyLabel?: string;
   children?: ReactNode;
 }
+
+// Not `disabled` while it works: a disabled button drops the focus, and the keyboard user is back at the top of the page.
+const atWork = <P extends ButtonHTMLAttributes<HTMLButtonElement>>(props: P): P => ({
+  ...props,
+  disabled: undefined,
+  'aria-busy': true,
+  'aria-disabled': true,
+  onClick: (e: MouseEvent<HTMLButtonElement>) => { e.preventDefault(); e.stopPropagation(); },
+});
 
 /**
  * The one button. No inline styles, no shadows, no radius overrides - the
@@ -60,9 +79,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * component files.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', active = false, disabledReason, className = '', children, ...rest }, ref,
+  { variant = 'secondary', size = 'md', active = false, disabledReason, busy = false, busyLabel, className = '', children, ...rest }, ref,
 ) {
-  const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(rest, disabledReason);
+  const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(busy ? atWork(rest) : rest, !busy && disabledReason);
   // `active` painted the box and told a screen reader nothing, so a selected
   // tab and an unselected one read identically. `aria-pressed` is the right
   // default because a button that carries a selected state is usually a toggle,
@@ -79,10 +98,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       data-active={active || undefined}
       {...(saysItsOwnState ? {} : { 'aria-pressed': active })}
-      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer ${busy ? '' : GREYED} ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...control}
     >
-      {children}
+      {busyLabel === undefined ? children : (
+        <span className="inline-grid gap-[inherit]">
+          <span data-word className={`${WORD} ${busy ? 'invisible' : ''}`} aria-hidden={busy || undefined}>{children}</span>
+          <span data-word className={`${WORD} ${busy ? '' : 'invisible'}`} aria-hidden={!busy || undefined}>
+            {busy ? <BusyMark /> : <span className="w-[11px] shrink-0" />}
+            {busyLabel}
+          </span>
+        </span>
+      )}
     </button>
     {tip}
     </>
