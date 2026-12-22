@@ -573,7 +573,7 @@ describe("plan on a provider that has none (the Audit's Low 2 on #407)", () => {
  * 3. agent:start launches a Claude agent already saved in auto on an endpoint.
  */
 describe('Claude Code auto mode on an inference endpoint (BAC-964)', () => {
-  const EP_ID = 'ep-5e1b2e';
+  const EP_ID = 'ep-0b1093';
   const endpoint = {
     id: EP_ID, name: 'Remote host', baseUrl: 'http://192.0.2.10:9000/v1', models: ['deepseek-v4'],
     approved: true, approvedBaseUrl: 'http://192.0.2.10:9000/v1', holdMaxSeconds: 120,

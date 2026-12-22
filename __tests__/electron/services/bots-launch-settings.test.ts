@@ -619,7 +619,7 @@ describe('how Tars works, on the launches the bots make (the Audit\'s M1 on #448
 
 describe('Claude Code auto mode on an inference endpoint, from a bot (BAC-964)', () => {
   it('Slack `start` refuses it before opening a terminal, and says why', async () => {
-    agent({ id: 'agent-w', name: 'Worker', permissionMode: 'auto', endpointId: 'ep-5e1b2e' });
+    agent({ id: 'agent-w', name: 'Worker', permissionMode: 'auto', endpointId: 'ep-0b1093' });
     const said: string[] = [];
 
     await handleSlackCommand('start worker Do the work', 'C1', async (t) => { said.push(t); }, settings);
@@ -630,7 +630,7 @@ describe('Claude Code auto mode on an inference endpoint, from a bot (BAC-964)',
   });
 
   it('a Slack message to the super agent refuses it before opening a terminal, and says why', async () => {
-    agent({ id: 'agent-s', name: 'Super Agent (Orchestrator)', role: 'orchestrator', permissionMode: 'auto', endpointId: 'ep-5e1b2e' });
+    agent({ id: 'agent-s', name: 'Super Agent (Orchestrator)', role: 'orchestrator', permissionMode: 'auto', endpointId: 'ep-0b1093' });
     const said: string[] = [];
 
     await sendToSuperAgentFromSlack('C1', 'what is everyone doing', async (t) => { said.push(t); }, settings);
