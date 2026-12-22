@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { startFakeRelay } from '../__tests__/fixtures/fake-tars-relay';
 
 /**
  * A task's final answer written after the task ended (2.1.2, BAC-1072), in the real app: Claude Code and Qwen Code can
@@ -16,9 +17,12 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * - LATE: a long sentence beside a tool call, the Stop, then the final answer (past 4000 bytes) 900 ms later.
  * - MISSING: the same sentence and call, the Stop, and no final answer at all.
  * - REPORT: a report that ends its turn, a memory note beside a Write, a closing line.
+ * And one more, to another project's orchestrator whose question to the user waited for Hermes (a stand-in):
+ * - ASKED-LATE: as LATE, and Hermes takes the question between the Stop and the final answer, so Tars has a notice to
+ *   type there (the Audit's B1 on #1034). Its answer is the final one, whole, and the notice goes in once, after it.
  * Asserted by each task's id: LATE's answer is the final one, whole, and nothing else; MISSING's has none, said within
  * the limit, and REPORT goes in without waiting for that limit; REPORT's keeps its report and its closing line, without
- * the note. Red before the fix: LATE and MISSING give the sentence. The artefact: values.json (each answer as read, and how long after the Stop it came).
+ * the note. Red before the fix: LATE and MISSING give the sentence; ASKED-LATE gives nothing on 275b37fbcd. The artefact: values.json (each answer as read, and how long after the Stop it came).
  *   npx playwright test e2e/final-answer-late.spec.ts
  */
 
@@ -49,12 +53,14 @@ const dashes = args.indexOf('--');
 const launchPrompt = dashes === -1 ? '' : args.slice(dashes + 1).join(' ');
 record('launches.jsonl', { pid: process.pid, sid, prompt: launchPrompt });
 let busy = false;
+let stopped = false;
 
-async function turn(prompt) {
+async function turn(prompt, written) {
   busy = true;
+  stopped = false;
   record('prompts.jsonl', { sid, prompt });
   hook('user-prompt-submit.sh', { hook_event_name: 'UserPromptSubmit', prompt });
-  line({ type: 'user', message: { role: 'user', content: prompt } });
+  if (!written) line({ type: 'user', message: { role: 'user', content: prompt } });
   let n = 0;
   // One message: each block on a line of its own, its stop_reason on every one.
   const says = (stop, ...content) => {
@@ -75,6 +81,7 @@ async function turn(prompt) {
   await sleep(200);
   record('stops.jsonl', { prompt });
   hook('on-stop.sh', { hook_event_name: 'Stop', stop_hook_active: false, last_assistant_message: SENTENCE });
+  stopped = true;
   if (prompt.includes('LATE>>')) {
     await sleep(LATE_MS);
     says('end_turn', text(FINAL));
@@ -99,7 +106,13 @@ process.stdin.on('data', (data) => {
       if (ch === '\r' && !pasting) {
         const typed = buffer;
         buffer = '';
-        if (typed.trim()) { record('typed.jsonl', { sid, busy, prompt: typed }); queue = queue.then(() => turn(typed)); }
+        if (typed.trim()) {
+          record('typed.jsonl', { sid, busy, prompt: typed });
+          // Its turn over and its last line still to write: what is typed there is written at once, as the next prompt.
+          const early = busy && stopped;
+          if (early) line({ type: 'user', message: { role: 'user', content: typed } });
+          queue = queue.then(() => turn(typed, early));
+        }
       } else buffer += ch;
     }
   }
@@ -116,21 +129,23 @@ test('a final answer written after the end is the one given back, and one that n
   test.setTimeout(240_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-late-answer-'));
   const project = path.join(home, 'projects', 'demo');
+  const other = path.join(home, 'projects', 'other');
   const dir = path.join(home, '.tars');
   const bin = path.join(home, 'bin');
-  for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [project, other, dir, bin]) fs.mkdirSync(d, { recursive: true });
   const cli = path.join(bin, 'claude');
   fs.writeFileSync(cli, `#!${process.execPath}\nconst HOOKS = ${JSON.stringify(HOOKS)};\nconst [REPORT, SENTENCE, FINAL, LATE_MS] = ${JSON.stringify([REPORT, SENTENCE, FINAL, LATE_MS])};\n${STAND_IN}`, { mode: 0o755 });
   const agent = (id: string, name: string, role = 'worker') => ({
     id, name, character: 'robot', provider: 'claude', status: 'idle', role, permissionMode: 'normal',
     projectPath: project, skills: [], cliPath: cli, createdAt: '2026-10-28T08:00:00.000Z', lastActivity: '2026-10-28T08:00:00.000Z',
   });
-  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator'), agent('w', 'Worker')], null, 2));
-  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator'), agent('w', 'Worker'), { ...agent('asker', 'Other Lead', 'orchestrator'), projectPath: other }], null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project, other]));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const port = apiPort(31517);
   const dist = path.resolve('electron', 'dist');
   const seen: Record<string, unknown> = {};
+  const hermes = await startFakeRelay('e2e-hermes-token');
   const app = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' },
   });
@@ -169,6 +184,29 @@ test('a final answer written after the end is the one given back, and one that n
     const nextTypedAfterMs = at('prompts.jsonl', 'REPORT>>') - at('stops.jsonl', 'MISSING>>');
     seen.nextTypedAfterMs = nextTypedAfterMs;
 
+    // ASKED-LATE: its question kept while Hermes is down, and taken between its Stop and its final answer.
+    hermes.mode = 'down';
+    seen.asked = await app.evaluate(async (_e, { dist, port, token }) => {
+      const req = process.mainModule!.require;
+      req(`${dist}/services/hermes-config.js`).writeHermesConnection({ mode: 'local', localPort: port, authMode: 'token', token });
+      return await req(`${dist}/services/user-questions.js`).askUser({ agentId: 'asker', question: 'Which database?' }) as Record<string, unknown>;
+    }, { dist, port: hermes.port, token: hermes.token });
+    const asked = (await api('POST', '/api/agents/asker/run-task', { task: 'ASKED-LATE>> run the tests', answer: 'started', allowCrossProject: true })).taskId;
+    await expect.poll(() => (lines(path.join(home, 'stops.jsonl')) as { prompt: string }[]).some((l) => l.prompt.includes('ASKED-LATE>>')), { timeout: 60_000, intervals: [20] }).toBe(true);
+    await app.evaluate(async (_e, { dist }) => {
+      const asker = process.mainModule!.require(`${dist}/core/agent-manager.js`).agents.get('asker');
+      for (const until = Date.now() + 10_000; asker.status === 'running' && Date.now() < until;) await new Promise((r) => setTimeout(r, 10));
+    }, { dist });
+    hermes.mode = 'ok';
+    await app.evaluate((_e, { dist }) => process.mainModule!.require(`${dist}/services/hermes-relay.js`).relayTick() as Promise<void>, { dist });
+    const askedLate = await answerOf(asked, 'ASKED-LATE>>');
+    seen.askedLate = askedLate;
+    const GONE = 'has now been sent to the user';
+    const gone = () => (lines(path.join(home, 'typed.jsonl')) as { id: string; prompt: string }[]).filter((l) => l.id === 'asker' && l.prompt.includes(GONE)).length;
+    await expect.poll(gone, { timeout: 30_000 }).toBe(1);
+    const noticeAfterStopMs = at('typed.jsonl', GONE) - at('stops.jsonl', 'ASKED-LATE>>');
+    seen.noticeAfterStopMs = noticeAfterStopMs;
+
     expect(late).toMatchObject({ outcome: 'completed', result: FINAL });
     expect(missing.outcome).toBe('completed');
     expect(missing.result).toBeUndefined();
@@ -177,9 +215,14 @@ test('a final answer written after the end is the one given back, and one that n
     // The next task does not wait for that limit.
     expect(nextTypedAfterMs).toBeLessThan(2_500);
     expect(report.result).toBe(`${REPORT}\n\nDone.`);
+    expect(seen.asked).toMatchObject({ ok: true, queued: true });
+    expect(askedLate).toMatchObject({ outcome: 'completed', result: FINAL });
+    expect(noticeAfterStopMs).toBeGreaterThanOrEqual(LATE_MS);
+    expect(gone()).toBe(1);
   } finally {
     recordValues(seen);
     await app.close().catch(() => { /* gone */ });
+    await hermes.close();
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
