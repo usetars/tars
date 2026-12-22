@@ -45,6 +45,7 @@ export const CHANGELOG: Release[] = [
       'A message that could not go into an agent\'s terminal is no longer lost in silence, whether the terminal ended while it waited or Tars could not write into it. Tars says so once, with the time and the reason: to the agent that sent it, if its terminal is open, or to you, for a message from Telegram, Slack or Discord. A Codex agent that quotes a Claude Code question no longer reads as asking it.',
       'An agent no longer stays stuck waiting for a permission after its turn ended, with every message to it held behind a question that was no longer there. And when a real question holds a message for more than two minutes, Tars tells you once, if notifications are on.',
       'Your Telegram through Hermes no longer goes silent until Tars is restarted when Hermes cuts the connection in the middle of an answer: what waits goes a few seconds later, and your replies are read again.',
+      'On macOS, the window that opens with Tars\'s .dmg now has Tars\'s light background, with a dark arrow from Tars to Applications, instead of a grey window with a dashed arrow.',
     ],
   },
   {

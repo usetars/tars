@@ -141,14 +141,20 @@
     },
     "dmg": {
       "title": "Tars",
+      "background": "build/dmg-background.png",
+      "window": {
+        "width": 660,
+        "height": 372
+      },
+      "iconSize": 96,
       "contents": [
         {
-          "x": 130,
-          "y": 220
+          "x": 172,
+          "y": 174
         },
         {
-          "x": 410,
-          "y": 220,
+          "x": 488,
+          "y": 174,
           "type": "link",
           "path": "/Applications"
         }
