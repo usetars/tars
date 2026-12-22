@@ -98,7 +98,10 @@ export interface TracesDeps {
    * loads: a require cycle (a provider loads this module) that types cannot see and that fails at runtime.
    */
   queue?: Pick<OneTaskQueue, 'lookup' | 'busyRun' | 'onEvent'>;
-  /** The startup sweep's place in the safe-start record: skip it, mark it in progress, clear it, or note it skipped. */
+  /**
+   * The sweep's place in the safe-start record (run-state.ts): whether this launch skips it, said once by `skipped`,
+   * and each sweep's begin and end, the hourly ones too.
+   */
   startupSweep?: { skip: boolean; begin: () => void; end: () => void; skipped: () => void };
 }
 
@@ -1027,6 +1030,16 @@ function changed(): void {
 /** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
 let sweeping: 'no' | 'once' | 'again' = 'no';
 let sweepWaiters: Array<() => void> = [];
+/** The sweeps under way, branch checks included: two may overlap, and they are one step of the safe-start record. */
+let sweepsUnderWay = 0;
+
+/**
+ * A sweep nobody asked for, by the hour or for a request past the cap: none in a launch that skips the start's, which
+ * would run what that launch was told to leave out. The user's own (the traces' settings saved) calls sweepTraces.
+ */
+function sweepByItself(): void {
+  if (!deps?.startupSweep?.skip) void sweepTraces();
+}
 
 export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
@@ -1036,6 +1049,7 @@ export function sweepTraces(): Promise<void> {
     return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
   }
   const t = traceSettingsOf(deps.getSettings());
+  if (++sweepsUnderWay === 1) deps.startupSweep?.begin();
   const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
   sweeping = 'once';
   const swept = new Promise<void>((resolve) => {
@@ -1063,7 +1077,10 @@ export function sweepTraces(): Promise<void> {
   const finalized = finalizeWorkspaces()
     .catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`))
     .then(() => undefined);
-  return Promise.all([swept, finalized]).then(() => undefined);
+  return Promise.all([swept, finalized]).then(() => {
+    // stopTracesRuntime starts the count again: a sweep it cut short ends nothing.
+    if (sweepsUnderWay > 0 && --sweepsUnderWay === 0) deps?.startupSweep?.end();
+  });
 }
 
 /** The proxy on its port, and the hourly sweep. Called once at startup. */
@@ -1115,14 +1132,10 @@ export function startTracesRuntime(d: TracesDeps): void {
   chooseGh(d.packaged === true);
   prTimer = setInterval(prWatchPass, prEveryMs());
   prTimer.unref?.();
-  sweepTimer = setInterval(sweepTraces, 3600_000);
+  sweepTimer = setInterval(sweepByItself, 3600_000);
   sweepTimer.unref?.();
-  const startup = d.startupSweep;
-  if (startup?.skip) startup.skipped();
-  else if (startup) {
-    startup.begin();
-    void sweepTraces().finally(startup.end);
-  } else sweepTraces();
+  if (d.startupSweep?.skip) d.startupSweep.skipped();
+  else void sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
   uploadTimer.unref?.();
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).
@@ -1175,7 +1188,7 @@ function ensureProxy(): void {
         changed();
         // Its size as it stands, kept by the store: undefined while an older store is counted, which its first sweep does.
         ask('the size of the store was not read', () => traceStore().bytes(), (bytes) => {
-          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepTraces();
+          if (bytes !== undefined && bytes > traceSettingsOf(d.getSettings()).capBytes) sweepByItself();
         });
       });
     },
@@ -1288,6 +1301,7 @@ export function stopTracesRuntime(): void {
   uploader = null;
   workspace = null;
   sweeping = 'no';
+  sweepsUnderWay = 0;
   // What was asked before is done first, then its thread closes the file (flushTraces waited for it at a quit).
   void store?.close();
   store = null;

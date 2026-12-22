@@ -159,7 +159,7 @@ import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
 import { cliRunningIn } from './core/agent-pty';
-import { beginRun, noteSkipped, noteStep, recordHeld, type PreviousRun } from './services/run-state';
+import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -253,15 +253,10 @@ let stopTmpRetention: () => void = () => undefined;
 let previousRun: PreviousRun | null = null;
 let startupSafeMode = false;
 const startupSkipped: string[] = [];
-const STARTUP_STEP_LABELS: Record<string, string> = {
-  'run-token-sweep': 'run token cleanup',
-  'traces-sweep': 'trace cleanup',
-  'claude-stats': 'Claude usage scan',
-  'kanban-migrate': 'kanban migration',
-};
 
-function startupStepLabel(name: string): string {
-  return STARTUP_STEP_LABELS[name] ?? name;
+/** Whether this launch leaves a heavy startup step out: every one in safe mode, else those the last launch died in. */
+function skipsStartupStep(name: string): boolean {
+  return startupSafeMode || previousRun?.diedInSteps.includes(name) === true;
 }
 
 function markStartupStepSkipped(name: string): void {
@@ -278,10 +273,10 @@ function maybeKillInStartupStep(name: string): void {
 
 /**
  * Runs one heavy startup step in the safe-start record: skipped in safe mode or after the last launch died in it,
- * noted while it runs and cleared after. A failure is logged, never a reason to abort the launch.
+ * on the record while it runs (services/run-state.ts). A failure is logged, never a reason to abort the launch.
  */
 function runStartupStep(name: string, work: () => unknown): void {
-  if (startupSafeMode || previousRun?.diedInStep === name) {
+  if (skipsStartupStep(name)) {
     markStartupStepSkipped(name);
     return;
   }
@@ -291,15 +286,15 @@ function runStartupStep(name: string, work: () => unknown): void {
   try {
     result = work();
   } catch (err) {
-    noteStep(null);
+    endStep(name);
     console.error(`[startup] ${name} failed:`, err);
     return;
   }
   if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
     void Promise.resolve(result)
       .catch(err => console.error(`[startup] ${name} failed:`, err))
-      .finally(() => noteStep(null));
-  } else noteStep(null);
+      .finally(() => endStep(name));
+  } else endStep(name);
 }
 let recovery: { flush: () => void } | null = null;
 // Off unless the user turned them on; followed live (services/error-reports).
@@ -550,12 +545,14 @@ function initApiServer() {
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
     startupSweep: {
-      skip: startupSafeMode || previousRun?.diedInStep === 'traces-sweep',
+      skip: skipsStartupStep('traces-sweep'),
       begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
-      end: () => noteStep(null),
+      end: () => endStep('traces-sweep'),
       skipped: () => markStartupStepSkipped('traces-sweep'),
     },
   });
+  // The names the board shows, whether or not the migration below is skipped.
+  setKanbanAgentDirectory(id => agents.get(id));
   runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
   // Sentry's new errors, as parked tasks on the board of the project named in
   // Settings, told to its orchestrator. Does nothing until the token, the
@@ -574,7 +571,6 @@ function initApiServer() {
  * backup. Whatever Hermes did not take is tried again at the next launch.
  */
 function moveLocalKanbanToHermes(): Promise<void> {
-  setKanbanAgentDirectory(id => agents.get(id));
   const hermes = hermesKanban();
   if (!hermes) return Promise.resolve();
   if ('unusable' in hermes) {
@@ -1301,14 +1297,10 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
-  if (startupSkipped.length) {
-    const labels = startupSkipped.map(startupStepLabel).join(', ');
-    const title = startupSafeMode ? 'Tars: safe mode' : 'Tars: startup step skipped';
-    const body = startupSafeMode
-      ? `Skipped after 3 short crashes in a row: ${labels}. Tars leaves safe mode after a launch that stays open.`
-      : `Skipped after the last launch stopped during it: ${labels}.`;
+  const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
+  if (notice) {
     console.log(`[startup] ${startupSafeMode ? 'safe mode' : 'step skipped'}: ${startupSkipped.join(', ')}`);
-    sendNotification(title, body, undefined, appSettings);
+    sendNotification(notice.title, notice.body, undefined, appSettings);
   }
   console.log('App initialization complete');
 });

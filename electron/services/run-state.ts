@@ -30,13 +30,15 @@ import { writeSecretFileSync } from '../utils/secret-file';
  * the first. win32 holds the single-instance lock: a second Tars ends before
  * it gets here, so a live pid there is always a reused one.
  *
- * Safe start (BAC-1057): a normal quit and an update handover call endRun(), so
- * cleanExit is true; a reboot since the last write is told by the machine's boot
+ * Safe start (BAC-1057): a quit calls endRun(), an update's too, so cleanExit is
+ * true; a reboot since the last write is told by the machine's boot
  * time (bootedAt) being later than lastWriteAt, whoever holds the old pid. Three
  * unclean runs in a row shorter than two minutes put the next launch in safe
- * mode. The heavy startup step in progress is kept in `step` while it runs and
- * cleared after; a launch that died in it is told so by diedInStep, and skips
- * that step. skippedSteps names what the current launch skipped.
+ * mode. The heavy startup steps under way are kept in `steps`, each until its
+ * own end, since they overlap (the traces sweep runs on while the kanban
+ * migration starts and ends); the launch after one that died in some is told of
+ * them all by diedInSteps, and skips them. skippedSteps names what the current
+ * launch skipped.
  */
 
 export const RUN_STATE_FILE = privatePath('run-state.json');
@@ -60,11 +62,11 @@ export interface PreviousRun {
   resumedAndCrashedAgain: boolean;
   /** The version of Tars that ran, `2.0.2`; null for a record written before 2.0.3. */
   version: string | null;
-  /** The last run died while this heavy startup step was in progress; null when none was. */
-  diedInStep: string | null;
-  /** This launch skips heavy startup steps: three short crashes in a row, or a held run reset it. */
+  /** The heavy startup steps that were under way when the last run died; none when none was, or when it did not crash. */
+  diedInSteps: string[];
+  /** This launch skips every heavy startup step: three short crashes in a row. */
   safeMode: boolean;
-  /** Short unclean runs in a row, this launch included. */
+  /** Short unclean runs in a row, up to the last one. */
   shortCrashes: number;
   /** The machine booted after the last run's last write: that run did not crash. */
   rebooted: boolean;
@@ -82,12 +84,12 @@ interface RunRecord {
   cleanExit: boolean;
   resumed: string[];
   working: WorkingRecord[];
-  /** Short unclean runs in a row, this launch included. */
+  /** Short unclean runs in a row before this one. */
   shortCrashes: number;
   /** The heavy startup steps are skipped for this launch. */
   safeMode: boolean;
-  /** The heavy startup step in progress, cleared when it ends. */
-  step?: string;
+  /** The heavy startup steps under way, each taken off when it ends. */
+  steps: string[];
   /** The heavy startup steps skipped by this launch. */
   skippedSteps: string[];
 }
@@ -114,7 +116,7 @@ const SHORT_CRASH_MS = 120_000;
 /** This many short crashes in a row put the next launch in safe mode. */
 const SAFE_MODE_AFTER = 3;
 const STEP_MAX = 64;
-const SKIPPED_MAX = 20;
+const STEPS_MAX = 20;
 const TASK_MAX = 200;
 
 /** Working, for a restart: in a turn, or stopped mid-turn at a permission prompt or a question. */
@@ -135,6 +137,11 @@ function write(opts: Options): void {
   }
 }
 
+/** The step names of a record, as they may be read back: strings of a sane length, not too many. */
+function stepsIn(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= STEP_MAX).slice(0, STEPS_MAX) : [];
+}
+
 function read(file: string): RunRecord | null {
   try {
     const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as Partial<RunRecord> | null;
@@ -153,10 +160,8 @@ function read(file: string): RunRecord | null {
         : [],
       shortCrashes: Number.isInteger(parsed.shortCrashes) && parsed.shortCrashes! >= 0 && parsed.shortCrashes! <= 1000 ? parsed.shortCrashes! : 0,
       safeMode: parsed.safeMode === true,
-      ...(typeof parsed.step === 'string' && parsed.step.length > 0 && parsed.step.length <= STEP_MAX ? { step: parsed.step } : {}),
-      skippedSteps: Array.isArray(parsed.skippedSteps)
-        ? parsed.skippedSteps.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= STEP_MAX).slice(0, SKIPPED_MAX)
-        : [],
+      steps: stepsIn(parsed.steps),
+      skippedSteps: stepsIn(parsed.skippedSteps),
     };
   } catch {
     return null;
@@ -200,11 +205,11 @@ export function beginRun(opts: Options = {}): PreviousRun | null {
   const shortCrash = crashed && previous!.lastWriteAt - previous!.startedAt < SHORT_CRASH_MS;
   const shortCrashes = shortCrash ? Math.min(1000, previous!.shortCrashes + 1) : 0;
   const safeMode = shortCrashes >= SAFE_MODE_AFTER;
-  const diedInStep = crashed ? (previous!.step ?? null) : null;
+  const diedInSteps = crashed ? previous!.steps : [];
   current = {
     version: 1, ...(opts.appVersion ? { appVersion: opts.appVersion } : {}),
     pid: opts.pid ?? process.pid, startedAt: now, lastWriteAt: now, cleanExit: false, resumed: [], working: [],
-    shortCrashes, safeMode, skippedSteps: [],
+    shortCrashes, safeMode, steps: [], skippedSteps: [],
   };
   const ownStart = (opts.startOf ?? processStartOf)(current.pid);
   if (ownStart) current.processStart = ownStart;
@@ -216,7 +221,7 @@ export function beginRun(opts: Options = {}): PreviousRun | null {
     working: previous.working,
     resumedAndCrashedAgain: previous.resumed.length > 0 && previous.lastWriteAt - previous.startedAt < RESUME_LOOP_MS,
     version: previous.appVersion ?? null,
-    diedInStep,
+    diedInSteps,
     safeMode,
     shortCrashes,
     rebooted,
@@ -262,19 +267,49 @@ export function recordHeld(opts: Options = {}): void {
   write(opts);
 }
 
-/** The heavy startup step in progress; null clears it once the step ends. */
-export function noteStep(step: string | null, opts: Options = {}): void {
+/** A heavy startup step begins: on the record until its own end (endStep), whatever begins or ends meanwhile. */
+export function noteStep(step: string, opts: Options = {}): void {
   if (!current) return;
-  if (step === null) delete current.step;
-  else if (step.length > 0 && step.length <= STEP_MAX) current.step = step;
+  if (step.length === 0 || step.length > STEP_MAX || current.steps.includes(step) || current.steps.length >= STEPS_MAX) return;
+  current.steps.push(step);
+  write(opts);
+}
+
+/** That step has ended, done or failed. */
+export function endStep(step: string, opts: Options = {}): void {
+  if (!current || !current.steps.includes(step)) return;
+  current.steps = current.steps.filter(s => s !== step);
   write(opts);
 }
 
 /** Records a heavy startup step this launch skipped. */
 export function noteSkipped(step: string, opts: Options = {}): void {
   if (!current) return;
-  if (step.length === 0 || step.length > STEP_MAX || current.skippedSteps.includes(step)) return;
-  if (current.skippedSteps.length >= SKIPPED_MAX) return;
+  if (step.length === 0 || step.length > STEP_MAX || current.skippedSteps.includes(step) || current.skippedSteps.length >= STEPS_MAX) return;
   current.skippedSteps.push(step);
   write(opts);
+}
+
+const STEP_LABELS: Record<string, string> = {
+  'run-token-sweep': 'run token cleanup',
+  'traces-sweep': 'trace cleanup',
+  'kanban-migrate': 'kanban migration',
+  'claude-stats': 'Claude usage scan',
+};
+
+/** What the user is told of the steps this launch skipped, and why; null when it skipped none. */
+export function startNotice(start: { safeMode: boolean; shortCrashes: number; skipped: string[] }): { title: string; body: string } | null {
+  if (!start.skipped.length) return null;
+  const labels = start.skipped.map(s => STEP_LABELS[s] ?? s).join(', ');
+  const one = start.skipped.length === 1;
+  if (start.safeMode) {
+    return {
+      title: 'Tars: safe mode',
+      body: `Tars stopped ${start.shortCrashes} times in a row just after starting. Skipped this time: ${labels}. ${one ? 'It runs' : 'They run'} again at the next start, once Tars stays open for two minutes or you quit it.`,
+    };
+  }
+  return {
+    title: 'Tars: startup step skipped',
+    body: `Tars stopped while ${one ? 'this' : 'these'} ran: ${labels}. ${one ? 'It is skipped this time and runs' : 'They are skipped this time and run'} again at the next start.`,
+  };
 }

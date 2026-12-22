@@ -12,7 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
-      'Tars no longer gets stuck in a restart loop when a startup check crashes: after three short crashes in a row it starts in safe mode, skips its heavy startup checks and tells you what it skipped, and leaves safe mode by itself after a launch that stays open. A crash during one startup step now skips that step at the next launch. Checking whether a session\'s branch was merged or deleted now counts its tries before it runs and stops after a fixed number with a readable reason, and reading its files no longer decodes them twice.',
+      'Tars no longer gets stuck in a restart loop when a startup check crashes: after three crashes in a row, each within two minutes of starting, it starts in safe mode, skips its heavy startup checks and tells you what it skipped. The next start is a normal one, once Tars has stayed open for two minutes or you have quit it. A crash while one of these checks runs now skips that check at the next start. Checking whether a recorded session\'s branch was merged is given up once Tars has stopped in the middle of it five times in a row, and no longer reads its files twice.',
     ],
   },
   {
