@@ -78,7 +78,7 @@ DOROTHY_STATUS_EVERY_MS  # under DOROTHY_E2E only: how often a status is set aga
 DOROTHY_SLEEP_AFTER_MS   # under DOROTHY_E2E only: an agent's rest before it is put to sleep (2 s at least; else 30 minutes, services/agent-sleep.ts)
 DOROTHY_HERMES_SESSION_EVERY_MS # under DOROTHY_E2E only: how often Tars asks its Hermes session (200 ms at least; else every 30 minutes)
 DOROTHY_WAITS_MINUTE_MS  # under DOROTHY_E2E only: a minute of the waits' clock (200 ms at least; else 60 s): a held message's 3, a message behind work's 10, and the 30 of the digest that tells its sender (services/waits-digest.ts)
-DOROTHY_API_RETRY_MS     # under DOROTHY_E2E only: each delay between the local API's bind attempts (200 ms at least; else 1 s growing to 30 s, about 90 s in all, services/api-server.ts)
+DOROTHY_API_RETRY_MS     # under DOROTHY_E2E only: each delay between the bind attempts of the local API and of the endpoint proxy (200 ms at least; else 1 s growing to 30 s, about 90 s in all, services/port-retry.ts)
 DOROTHY_MEMORY_GUARD_EVERY_MS # under DOROTHY_E2E only: how often each project's MEMORY.md is read against what Claude Code loads (200 ms at least; else every 5 minutes, services/memory-guard.ts)
 DOROTHY_PR_EVERY_MS   # under DOROTHY_E2E only: how often the pull requests of ended traced sessions are read (200 ms at least; else every 5 minutes, services/traces-runtime.ts)
 DOROTHY_E2E_GH        # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): the absolute path of a stand-in gh, which every gh read of a test build runs: the pull requests of ended traced sessions (services/github-watch.ts testGhOf) and the load window's question whether a repository is public (handlers/load-handlers.ts); else gh on the PATH
@@ -248,7 +248,7 @@ Pencil traps that will cost you an afternoon:
 4. **The vitest suite stays the regression net.** Nobody deletes tests to comply. A test that only restates a constant or asserts a mock call may go during the cleanup, with QA's agreement, in the same PR as the code it covered
 5. **A test is shown to bite**, E2E specs included: the old build or a mutant turns it red (negative witness, mutation bench)
 
-Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it moves `next dev` (3100) and every suite's API port together. Unset, nothing moves.
+Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. Each also needs a worktree of its own: Next locks the folder, and a second `next dev` in the same one stops at once, whatever its port.
 
 Nothing is complete until all of these pass. Run them from the repo root on Node 22:
 
@@ -305,7 +305,10 @@ node scripts/worktree.mjs prune --dry-run      # what the cleanup would remove, 
   changes, then fetches and fast-forwards it, and starts the worktree from that fresh `origin/main`:
   Tars shows each agent the branch of the folder it works in. Its `node_modules` is an APFS
   clone of an installed one (9.8 s and about 65 MB of real space for 1.2 GB, measured 01/10),
-  reconciled by `npm install` when the lock differs. Never a symlink: `next dev` refuses one
+  reconciled by `npm install` when the lock differs. Never a symlink: `next dev` refuses one.
+  The six `mcp-*` servers get theirs the same way, and their bundles are built. It needs `gh` signed
+  in to an account: it makes `usetars/tars` gh's default repository, and refuses a `gh` that is
+  missing or has not answered in 30 s
 - **`remove`** refuses a dirty worktree (commit, or `--save` to keep the work on `wip/<name>`), one
   any process works in (your own shell excepted, for `remove` only), a locked one, one with a
   rebase, merge, cherry-pick or bisect in progress, the worktree of one of Tars's own agents

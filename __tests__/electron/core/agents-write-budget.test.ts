@@ -11,6 +11,7 @@ import * as path from 'path';
  *
  * Every way it can fail, written before the code:
  * B1. A status beat of an agent (running, waiting, idle) writes agents.json at once, whole.
+ *     So does the minute's sleep pass, whose reason (sleepHeld) carries the time it was last true (the Audit of #996).
  * B2. A terminal chunk is a reason to write agents.json; the output travels in agents.json.
  * B3. The backup is written again at every save, not only when what a restart reads back changes.
  * B4. A save with nothing new writes.
@@ -124,6 +125,18 @@ describe('a status beat', () => {
     a1.status = 'idle';
     a1.lastCleanOutput = 'the answer';
     manager.saveAgents();
+    manager.saveAgents();
+
+    expect(writes('agents.json')).toBe(0);
+    expect(writes('agents.backup.json')).toBe(0);
+  });
+
+  it('B1. nor is the time the sleep pass last held an agent awake, which moves every minute', () => {
+    manager.agents.set('a1', agent('a1', { sleepHeld: { why: 'busy', at: '2026-12-18T12:00:00.000Z' } }) as never);
+    manager.saveAgents();
+    resetCounts();
+
+    manager.agents.get('a1')!.sleepHeld = { why: 'busy', at: '2026-12-18T12:01:00.000Z' };
     manager.saveAgents();
 
     expect(writes('agents.json')).toBe(0);

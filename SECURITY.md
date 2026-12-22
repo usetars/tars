@@ -180,7 +180,7 @@ Whether to close the first two in code is the owner's decision.
 
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
-- **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
+- **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review; on an inference endpoint, the endpoint's own model does that review of what the agent asks to run out of its sandbox), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
 - **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Kilo:** auto and bypass are `--auto`; plan is `--agent plan`; in normal, `KILO_PERMISSION` makes `edit` and `bash` ask. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
 - **Memory through Tars:** `/api/memory/write` takes the project from the caller's own token and refuses another project and the shared memories (Hermes, gbrain, Honcho), which is what lets `memory_write` into Qwen Code's auto list. It does not stop a Claude Code agent writing gbrain or Honcho through their own servers (§5), nor an agent with a shell writing any project's memory folder (§1).
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
@@ -1774,7 +1774,8 @@ traces, opt-in, for an external trace reader. This adds one outbound flow, two c
 
 The harness never talks to the endpoint directly. It talks to Tars's endpoint proxy on loopback
 (`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
-other address.
+other address. No terminal of such an agent opens while the proxy does not listen (`endpointProxyRefusal`, before its
+tokens are minted): until 2.1.2, a program holding that port received the terminal's token and the agent's prompts.
 
 **The user's ChatGPT connectors stay out of it** (BAC-1047). Signed in with ChatGPT, codex gives every session the
 account's connectors (Gmail, GitHub, ChatGPT Space), whatever provider its model runs on. Until 2.1.0 an agent on an

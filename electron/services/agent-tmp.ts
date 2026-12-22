@@ -69,6 +69,11 @@ export function agentCodexDbDir(agentId: string | undefined, root = TMP_ROOT): s
   return db;
 }
 
+/** The model catalogue given to a codex in auto on an endpoint, in the agent's own codex folder. */
+export function agentCodexCatalogFile(agentId: string | undefined, root = TMP_ROOT): string {
+  return path.join(agentCodexDbDir(agentId, root), 'model-catalog.json');
+}
+
 /**
  * The same, or nothing when the folder cannot be made (a full disk, a file in
  * its way): the CLI then starts with the temporary folder it would have had,

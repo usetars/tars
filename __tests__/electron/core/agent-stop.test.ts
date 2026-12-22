@@ -32,6 +32,7 @@ import * as fs from 'node:fs';
  *    new terminal with the same birth tag, and the same stop then ends it.
  * 11. (the Audit's L2) What the stop ended and kept outside the terminal is
  *    only logged: not on the record, not in what whoever asked is told.
+ * 12. (the Audit's B1 on #996) A stopped agent keeps why the sleep pass last left it awake, and the API serves it.
  *
  * Each "terminal" here is a real process group where node-pty's shell would
  * be: a bash leader that relays SIGHUP to its job, a job that ignores SIGHUP
@@ -137,6 +138,12 @@ describe('stopping an agent', () => {
     expect(agent.currentSessionId).toBeUndefined();
     expect(agent.currentTask).toBeUndefined();
     expect(agent.ptyId).toBeUndefined();
+  });
+
+  it('12. forgets why the sleep pass last left it awake', async () => {
+    const agent = { ...runningAgent(), sleepHeld: { why: 'not-at-rest', at: '2026-10-01T00:00:00.000Z' } } as AgentStatus;
+    await stopAgent(agent, { by: 'you' }, { save: vi.fn(), announce: vi.fn() });
+    expect(agent.sleepHeld).toBeUndefined();
   });
 
   posixGroups('4. stays stopped when its terminal exits afterwards, with an error code or not', async () => {

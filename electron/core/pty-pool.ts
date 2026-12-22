@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import { execFileSync } from 'child_process';
+import { ModelServersNotReady } from './model-servers';
 
 /**
  * The machine's PTY pool: how many terminals are open, out of how many it allows, and how many Tars holds (2.0.6,
@@ -156,7 +157,7 @@ export function explainSpawnFailure(err: unknown, pool: PtyPool | null, platform
 
 /** What the local API answers for an error its routes threw. */
 export function apiAnswerForError(err: unknown): { status: number; body: Record<string, string> } {
-  if (err instanceof NoTerminalLeft) return { status: 503, body: { error: err.message, code: err.code } };
+  if (err instanceof NoTerminalLeft || err instanceof ModelServersNotReady) return { status: 503, body: { error: err.message, code: err.code } };
   return { status: 500, body: { error: 'Internal server error' } };
 }
 
