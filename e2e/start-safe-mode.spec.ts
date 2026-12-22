@@ -74,14 +74,11 @@ function seedTraces(home: string, project: string, sessions: number): void {
 /** A launch, and all the main process prints from its first moment: listened to before the fixture's own questions to the app, which its start does not wait for. */
 async function launchListened(home: string, env: Record<string, string>): Promise<{ app: Awaited<ReturnType<typeof launchSandboxed>>; said: () => string }> {
   let out = '';
-  const listened = {
-    launch: async (options: Parameters<typeof electron.launch>[0]) => {
-      const app = await electron.launch(options);
-      app.process().stdout?.on('data', (chunk) => { out += String(chunk); });
-      return app;
-    },
-  };
-  return { app: await launchSandboxed(listened as typeof electron, home, { env }), said: () => out };
+  const app = await launchSandboxed(electron, home, {
+    env,
+    onLaunch: (started: Awaited<ReturnType<typeof launchSandboxed>>) => { started.process().stdout?.on('data', (chunk) => { out += String(chunk); }); },
+  });
+  return { app, said: () => out };
 }
 
 async function launchUntilKilled(home: string, step: string): Promise<void> {
