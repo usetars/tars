@@ -3,7 +3,7 @@ import * as path from 'path';
 
 /**
  * A file Tars could not read, set aside beside it before anything is written over it: one rule and one name for every
- * store that keeps its file as it was (agents.json since 2.0.7). Not for the stores that move a broken file aside and
+ * store that keeps its file as it was (agents.json since 2.1.2). Not for the stores that move a broken file aside and
  * carry on with a fresh one (agent-inbox.ts, settings-secrets.ts).
  *
  * - `bytes` exactly as read, at 0600, under `<file name>.unreadable-<ISO time, ':' and '.' as '-'>` beside `file`: the
@@ -24,12 +24,22 @@ export function setAsideCopy(file: string, bytes: Buffer, now: Date = new Date()
   const base = `${file}.unreadable-${now.toISOString().replace(/[:.]/g, '-')}`;
   for (let n = 1; ; n += 1) {
     const copy = n === 1 ? base : `${base}-${n}`;
+    let fd: number;
     try {
-      fs.writeFileSync(copy, bytes, { flag: 'wx', mode: 0o600 });
-      return copy;
+      fd = fs.openSync(copy, 'wx', 0o600);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      continue;
     }
+    try {
+      fs.writeFileSync(fd, bytes);
+    } catch (err) {
+      fs.closeSync(fd);
+      fs.rmSync(copy, { force: true }); // The piece just made here, on a full disk: never taken for the copy.
+      throw err;
+    }
+    fs.closeSync(fd);
+    return copy;
   }
 }
 

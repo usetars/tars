@@ -543,6 +543,15 @@ function persistable(agent: AgentStatus): AgentStatus {
   } as unknown as AgentStatus;
 }
 
+/** Whether an entry of the list is no agent: the file is damaged. The log names its place and name, never what it holds. */
+function holdsNoAgent(list: unknown[]): boolean {
+  const at = list.findIndex(entry => !entry || typeof entry !== 'object' || typeof (entry as { id?: unknown }).id === 'object');
+  if (at < 0) return false;
+  const name = (list[at] as { name?: unknown } | null)?.name;
+  console.error(`[agents] entry ${at + 1} of ${list.length} is no agent${typeof name === 'string' ? `: ${quoted(name)}` : ''}`);
+  return true;
+}
+
 function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number } | null {
   let parsed: unknown;
   try {
@@ -550,9 +559,9 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
   } catch {
     return null;
   }
-  if (Array.isArray(parsed)) return { agents: parsed as AgentStatus[], version: 1 };       // v1: bare array
+  if (Array.isArray(parsed)) return holdsNoAgent(parsed) ? null : { agents: parsed as AgentStatus[], version: 1 };       // v1: bare array
   const file = parsed as Partial<AgentsFile>;
-  if (!Array.isArray(file?.agents)) return null;
+  if (!Array.isArray(file?.agents) || holdsNoAgent(file.agents)) return null;
   return { agents: file.agents, version: typeof file.version === 'number' ? file.version : 1 };
 }
 
@@ -863,9 +872,9 @@ export function loadAgents() {
       return;
     }
   }
-  const unread = raw ? 'is damaged' : 'is missing, and its backup could not be read';
+  const fail = () => failLoad(raw ? 'is damaged' : 'is missing, and its backup could not be read', damaged ?? (raw ? AGENTS_FILE : backupFile()));
   if (!file) {
-    failLoad(unread, damaged ?? (raw ? AGENTS_FILE : backupFile()));
+    fail();
     return;
   }
 
@@ -954,7 +963,7 @@ export function loadAgents() {
   } catch (err) {
     console.error('[agents] an entry could not be read:', err);
     backupUse = null;
-    failLoad(unread, damaged ?? (raw ? keepCopy(raw) ?? AGENTS_FILE : backupFile()));
+    fail();
     return;
   }
   for (const agent of read) agents.set(agent.id, agent);
