@@ -79,6 +79,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
 import { START_NOTE_MS } from '../core/session-start';
+import { codexInstructionNames } from '../providers/codex-cli';
 
 export interface StartContextFile { path: string; sha256: string | null }
 export interface StartContext { sha256: string; files: StartContextFile[] }
@@ -489,7 +490,8 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
       const codexHome = cliRoot('CODEX_HOME', ['.codex'], home, env);
       const config = codexConfig(codexHome, home);
       return [
-        ...projectFiles(cwd, ['AGENTS.override.md', 'AGENTS.md', ...config.fallbacks], upToRepo, true),
+        // The names Tars starts it with (codexInstructionArgs), else its config's alone.
+        ...projectFiles(cwd, ['AGENTS.override.md', 'AGENTS.md', ...(codexInstructionNames(codexHome.dir, cwd) ?? config.fallbacks)], upToRepo, true),
         ...projectSkills(cwd, upToRepo, ['.agents/skills', '.codex/skills']),
         ...upToFirst(under(codexHome, ['AGENTS.override.md', 'AGENTS.md'])),
         // Its own skills too: the embedded ones it writes into skills/.system at its start.

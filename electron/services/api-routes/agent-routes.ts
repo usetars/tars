@@ -429,6 +429,7 @@ async function spawnAgentSessionInSlot(
       resumeSessionId,
       forkSession,
       binaryPath,
+      workingDir: rawWorkingDir,
       prompt: taskPrompt,
       model: resolvedModel && resolvedModel !== 'default' ? resolvedModel : undefined,
       permissionMode: effectiveMode,

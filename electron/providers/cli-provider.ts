@@ -32,6 +32,8 @@ export interface InteractiveCommandParams {
   /** The agent it launches: a CLI whose settings Tars writes for each agent (Qwen Code) writes them again for this launch. */
   agentId?: string;
   binaryPath: string;
+  /** The folder the session starts in, whose own CLI settings a launch must not override (BAC-1071). */
+  workingDir?: string;
   prompt: string;
   model?: string;
   verbose?: boolean;

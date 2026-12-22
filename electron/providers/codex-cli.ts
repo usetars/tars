@@ -348,6 +348,60 @@ export function codexWithoutConnectors(binaryPath: string, cliDirs: string[] = [
   return knows ? ['-c', 'features.apps=false', ...(refusesOldName.has(key) ? [] : OLD_NAME_OFF)] : [];
 }
 
+const CODEX_DOC_NAMES = 'project_doc_fallback_filenames';
+const CODEX_DOC_BYTES = 'project_doc_max_bytes';
+
+/**
+ * What the configs codex reads for a session in `cwd` say of a project's instruction files, the last one that says it
+ * winning, as codex takes them: the machine's, the user's, then the project's own from the repository's root down to
+ * `cwd`. Null when one is there and Tars cannot read it.
+ */
+function codexDocSettings(codexHomeDir: string, cwd: string | undefined): { names: string[]; bytes: boolean } | null {
+  const inProject: string[] = [];
+  for (let d = cwd; d; d = path.dirname(d)) {
+    inProject.unshift(path.join(d, '.codex'));
+    if (fs.existsSync(path.join(d, '.git'))) break;
+    // No repository above: codex reads the session's own folder alone.
+    if (path.dirname(d) === d) { inProject.splice(0, inProject.length - 1); break; }
+  }
+  const said = { names: [] as string[], bytes: false };
+  for (const dir of [...(process.platform === 'win32' ? [] : ['/etc/codex']), codexHomeDir, ...inProject]) {
+    try {
+      const config = parseToml(fs.readFileSync(path.join(dir, 'config.toml'), 'utf-8'));
+      const names = config[CODEX_DOC_NAMES];
+      if (Array.isArray(names)) said.names = names.filter((n): n is string => typeof n === 'string' && n.length > 0);
+      if (config[CODEX_DOC_BYTES] !== undefined) said.bytes = true;
+    } catch (err) {
+      if (!['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')) return null;
+    }
+  }
+  return said;
+}
+
+/**
+ * The names an agent's codex reads a project's rules under, after AGENTS.md, one file per folder: the user's own, then
+ * CLAUDE.md, or a project whose rules are in a CLAUDE.md alone gives codex none of them (BAC-1071; measured on 0.178.0).
+ * Null when a config cannot be read: codex then keeps its own.
+ */
+export function codexInstructionNames(codexHomeDir: string, cwd: string | undefined): string[] | null {
+  const said = codexDocSettings(codexHomeDir, cwd);
+  return said && (said.names.includes('CLAUDE.md') ? said.names : [...said.names, 'CLAUDE.md']);
+}
+
+/**
+ * The arguments that give codex those names, and room for a file past the 32 KiB where it cuts a project's rules by
+ * default, for this run only. A list or a limit the user set stays: the list gets our name after theirs, since one on
+ * the command line replaces it whole. JSON's strings are TOML's.
+ */
+export function codexInstructionArgs(codexHomeDir: string, cwd: string | undefined): string[] {
+  const said = codexDocSettings(codexHomeDir, cwd);
+  if (!said) return [];
+  return [
+    ...(said.names.includes('CLAUDE.md') ? [] : ['-c', `${CODEX_DOC_NAMES}=${JSON.stringify([...said.names, 'CLAUDE.md'])}`]),
+    ...(said.bytes ? [] : ['-c', `${CODEX_DOC_BYTES}=${128 * 1024}`]),
+  ];
+}
+
 /**
  * The `-c` value that runs codex on the databases of `dir` (services/agent-tmp.ts, agentCodexDbDir): the path as a
  * TOML basic string, which a JSON string is, so a Windows path's backslashes reach codex whole. Codex 0.163 takes

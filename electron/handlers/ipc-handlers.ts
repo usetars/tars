@@ -867,6 +867,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       resumeSessionId: resumeSessionId ?? undefined,
       forkSession,
       binaryPath,
+      workingDir: agent.worktreePath || agent.projectPath,
       prompt: promptWithMemory,
       model: resolvedModel,
       verbose: appSettingsForCommand.verboseModeEnabled,

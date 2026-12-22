@@ -246,7 +246,7 @@ describe('each harness\'s files (C5, C6, C7)', () => {
     write(path.join(project, 'AGENTS.md'), 'root');
     write(path.join(home, 'code', 'AGENTS.md'), 'above the repository');
     expect(ctxOf('codex', sub).files.map(f => f.path)).toEqual([
-      'repo:AGENTS.override.md', 'repo:AGENTS.md',
+      'repo:AGENTS.override.md', 'repo:AGENTS.md', 'repo:CLAUDE.md',
       'repo:../AGENTS.md',
       'user:~/.codex/AGENTS.override.md', 'user:~/.codex/AGENTS.md',
     ]);
@@ -472,6 +472,13 @@ describe('codex\'s config.toml, and one file per folder (C16, C17, C20)', () => 
     expect(files).toContainEqual({ path: 'user:~/.codex/config.toml#model_instructions_file', sha256: sha('base instructions') });
     expect(files).toContainEqual({ path: 'user:~/.codex/config.toml#developer_instructions', sha256: sha(Buffer.from('Be careful.', 'utf8')) });
     for (const f of files) expect(f.path.includes(root), f.path).toBe(false);
+  });
+
+  it('codex reads a CLAUDE.md where there is no AGENTS.md, since Tars tells it to at each launch (BAC-1071)', () => {
+    write(path.join(project, 'CLAUDE.md'), 'claude rules');
+    expect(entry('codex', 'repo:CLAUDE.md')).toEqual({ path: 'repo:CLAUDE.md', sha256: sha('claude rules') });
+    write(path.join(project, 'AGENTS.md'), 'rules');
+    expect(labels('codex')).not.toContain('repo:CLAUDE.md');
   });
 
   it('a config.toml that is not TOML is unreadable', () => {
