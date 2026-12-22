@@ -107,7 +107,7 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
     await snoozeRow.click();
     await expect.soft(snooze).toBeVisible();
     await actions.getByRole('menuitem', { name: 'Rename', exact: true }).hover();
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(600);
     keep({ elsewhere: { choices: await snooze.count(), actions: await actions.count() } });
     // 12.
     await snoozeRow.click();
