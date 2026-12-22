@@ -186,4 +186,19 @@ describe('changelog lines', () => {
     expect(checkLine(`a${control}b`)).toMatch(/control/);
     expect(checkLine(`a${hidden}b`)).toMatch(/hidden/);
   });
+
+  it('10. every npm run command in the changelog docs exists in package.json', () => {
+    const root = path.resolve(__dirname, '../..');
+    const scripts = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).scripts as Record<string, string>;
+    const lines = ['AGENTS.md', 'OPERATIONS.md'].flatMap(file =>
+      fs.readFileSync(path.join(root, file), 'utf8').split('\n').filter(line => /changelog/i.test(line)),
+    );
+    const commands = new Set<string>();
+    for (const line of lines) {
+      for (const match of line.matchAll(/npm run ([a-z0-9:_-]+)/g)) commands.add(match[1]);
+    }
+
+    expect([...commands]).toEqual(expect.arrayContaining(['changelog:gather', 'check:changelog']));
+    for (const command of commands) expect(scripts[command], command).toBeDefined();
+  });
 });

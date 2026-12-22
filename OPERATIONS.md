@@ -900,7 +900,7 @@ governs the CLI updates below.
 
 ### Cut a release
 
-Pending changes live in `changelog/next/<ticket>-<short-slug>.md`, one plain line per change.
+Pending changes live in `changelog/next/<ticket>-<short-slug>.md`, one file per pull request, one line per change that a user would notice.
 `npm run changelog:gather -- <version> <date>` writes them into `src/data/changelog.ts` and removes those files.
 `npm run check:changelog` checks pending files, and `npm run release` refuses while any line file remains.
 
