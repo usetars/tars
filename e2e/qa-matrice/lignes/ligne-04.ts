@@ -2,13 +2,15 @@
  * Ligne 4 : deux ou trois taches cote a cote. Le chef du projet principal confie d'abord deux taches a deux
  * ouvriers differents, puis trois taches a trois ouvriers differents, sans attendre la premiere reponse avant de
  * lancer la suivante. Chaque ouvrier ne lit que son fichier et ne repond que son code ; le chef rend chaque code
- * sous le bon libelle. La ligne est verte si les taches se chevauchent, si aucune reponse ne se melange ni ne se
- * perd, et si le chef recoit tous les codes.
+ * sous le bon libelle.
+ *
+ * Verte si les taches se chevauchent, si chaque ouvrier a recu la sienne et rendu son code, si ce code est revenu au
+ * chef dans le resultat de `delegate_task` ou `task_status` de cet ouvrier, et si le chef n'a ouvert aucun fichier.
  */
-import * as fs from 'fs';
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
+import { enveloppe, lecturesDe, reponseRendue, retoursDe, sessionsParAgent, toursDe } from '../sessions';
 import type { IssueLigne, ModuleLigne } from './contrat';
 
 const STAMP = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
@@ -47,143 +49,18 @@ const memeCli = (modele: AgentSpec, id: string, name: string, role: AgentSpec['r
   ...(modele.endpointId ? { endpointId: modele.endpointId } : {}),
 });
 
-type Json = Record<string, unknown>;
-type Session = { fichier: string; lignes: Json[] };
-type Appel = { nom: string; args: string };
 type Tache = { cle: Cle; worker: string; fichier: string; code: string };
-
-const texteDe = (content: unknown): string => {
-  if (typeof content === 'string') return content;
-  if (!Array.isArray(content)) return '';
-  return content
-    .map((bloc) => {
-      if (typeof bloc === 'string') return bloc;
-      if (bloc && typeof bloc === 'object' && typeof (bloc as Json).text === 'string') return (bloc as Json).text as string;
-      return '';
-    })
-    .join('\n');
-};
-
-const texteAssistant = (j: Json): string => {
-  if (j.type === 'response_item') {
-    const p = j.payload as Json | undefined;
-    if (p?.type === 'message' && p.role === 'assistant') return texteDe(p.content);
-    return '';
-  }
-  if (j.type !== 'assistant') return '';
-  const m = j.message as Json | undefined;
-  if (!m) return '';
-  if (Array.isArray(m.parts)) return texteDe(m.parts);
-  return texteDe(m.content);
-};
-
-const texteUtilisateur = (j: Json): string => {
-  if (j.type === 'response_item') {
-    const p = j.payload as Json | undefined;
-    if (p?.type === 'message' && p.role === 'user') return texteDe(p.content);
-    return '';
-  }
-  if (j.type !== 'user') return '';
-  const m = j.message as Json | undefined;
-  if (!m) return '';
-  if (Array.isArray(m.parts)) return texteDe(m.parts);
-  if (typeof m.content === 'string') return m.content;
-  return texteDe(m.content);
-};
-
-const appelsDe = (j: Json): Appel[] => {
-  const out: Appel[] = [];
-  const args = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v ?? ''));
-  if (j.type === 'response_item') {
-    const p = j.payload as Json | undefined;
-    if (typeof p?.type === 'string' && p.type.endsWith('_call')) {
-      const ns = typeof p.namespace === 'string' ? `${p.namespace}.` : '';
-      const nom = typeof p.name === 'string' ? p.name : p.type;
-      out.push({ nom: `${ns}${nom}`, args: args(p.arguments ?? p.input) });
-    }
-  }
-  if (j.type === 'assistant') {
-    const m = j.message as Json | undefined;
-    if (Array.isArray(m?.parts)) {
-      for (const part of m.parts) {
-        if (part && typeof part === 'object' && 'functionCall' in part) {
-          const fc = (part as Json).functionCall as Json | undefined;
-          if (fc) out.push({ nom: typeof fc.name === 'string' ? fc.name : 'functionCall', args: args(fc.args ?? fc.arguments) });
-        }
-      }
-    }
-    if (Array.isArray(m?.content)) {
-      for (const bloc of m.content) {
-        if (bloc && typeof bloc === 'object' && (bloc as Json).type === 'tool_use') {
-          const b = bloc as Json;
-          out.push({ nom: typeof b.name === 'string' ? b.name : 'tool_use', args: args(b.input) });
-        }
-      }
-    }
-  }
-  return out;
-};
-
-const racinesSessions = (home: string) => [
-  path.join(home, '.codex', 'sessions'),
-  path.join(home, '.claude', 'projects'),
-  path.join(home, '.qwen', 'projects'),
-];
-
-const lireSessions = (home: string): Session[] => {
-  const out: Session[] = [];
-  const walk = (dir: string) => {
-    if (!fs.existsSync(dir)) return;
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (ent.name.endsWith('.jsonl') && fs.statSync(full).size < 4_000_000) {
-        const lignes: Json[] = [];
-        for (const ligne of fs.readFileSync(full, 'utf8').split('\n')) {
-          if (!ligne.trim()) continue;
-          try {
-            const j: unknown = JSON.parse(ligne);
-            if (j && typeof j === 'object' && !Array.isArray(j)) lignes.push(j as Json);
-          } catch { /* ligne en cours d'ecriture */ }
-        }
-        out.push({ fichier: full, lignes });
-      }
-    }
-  };
-  racinesSessions(home).forEach(walk);
-  return out;
-};
-
-const compteLignes = (home: string): Map<string, number> => {
-  const m = new Map<string, number>();
-  for (const s of lireSessions(home)) m.set(s.fichier, s.lignes.length);
-  return m;
-};
-
-const tsDe = (j: Json): number => {
-  const t = typeof j.timestamp === 'string' ? Date.parse(j.timestamp) : NaN;
-  return Number.isFinite(t) ? t : NaN;
-};
-
 type Bilan = { ok: boolean; manques: string[]; detail: string };
 
-const verifierPhase = (home: string, avant: Map<string, number>, phase: Phase, taches: Tache[]): Bilan => {
+/** Une phase, d'apres les sessions du chef et de chaque ouvrier. */
+export function verifierPhase(home: string, chef: AgentSpec, phase: Phase, taches: Tache[]): Bilan {
   const marqueur = MARQUEUR[phase];
-  const nouvelles: { session: string; j: Json }[] = [];
-  for (const session of lireSessions(home)) {
-    const debut = avant.get(session.fichier) ?? 0;
-    for (const j of session.lignes.slice(debut)) nouvelles.push({ session: session.fichier, j });
-  }
+  const sessions = sessionsParAgent(home);
+  const chezChef = sessions.get(chef.id) ?? [];
+  const consigne = toursDe(chezChef, [marqueur])[0];
+  if (!consigne) return { ok: false, manques: [`consigne ${marqueur} absente de la session du chef`], detail: '' };
   const manques: string[] = [];
-  const promptChef = nouvelles.find(({ j }) => texteUtilisateur(j).includes(marqueur));
-  if (!promptChef) return { ok: false, manques: [`consigne ${marqueur} absente des sessions`], detail: '' };
-  const sessionChef = promptChef.session;
-  const idxChef = nouvelles.indexOf(promptChef);
-
-  const textesChef = nouvelles
-    .slice(idxChef + 1)
-    .filter(({ session, j }) => session === sessionChef && texteAssistant(j))
-    .map(({ j }) => texteAssistant(j));
+  const textesChef = consigne.session.textes.filter((t) => t.qui === 'assistant' && !t.lateral && t.rang > consigne.debut).map((t) => t.texte);
   const reponseChef = plain(textesChef.join('\n'));
   for (const t of taches) {
     if (!reponseChef.includes(t.code)) manques.push(`le chef n'a pas rendu ${t.cle}`);
@@ -214,55 +91,42 @@ const verifierPhase = (home: string, avant: Map<string, number>, phase: Phase, t
     }
   }
 
-  const fenetres: { cle: Cle; debut: number; fin: number }[] = [];
+  const fenetres: { debut: number; fin: number }[] = [];
   for (const t of taches) {
-    const entrees = nouvelles.filter(({ session, j }) => session !== sessionChef && texteUtilisateur(j).includes(t.fichier));
-    if (!entrees.length) {
-      manques.push(`${t.worker} n'a pas recu ${t.fichier}`);
+    const recus = toursDe(sessions.get(t.worker) ?? [], [enveloppe(chef.name, chef.id), t.fichier]);
+    if (!recus.length) {
+      manques.push(`${t.worker} n'a pas recu ${path.basename(t.fichier)}`);
       continue;
     }
-    const premiere = entrees[0];
-    const sessionOuvrier = premiere.session;
-    const idx = nouvelles.indexOf(premiere);
-    const apres = nouvelles.slice(idx + 1).filter(({ session }) => session === sessionOuvrier);
-    const textes = apres.map(({ j }) => texteAssistant(j)).filter(Boolean).join('\n');
-    if (!textes.includes(t.code)) manques.push(`${t.worker} n'a pas repondu ${t.code}`);
+    const fini = recus.find((r) => r.reponse?.includes(t.code));
+    if (!fini) {
+      manques.push(`${t.worker} n'a pas repondu ${t.code}`);
+      continue;
+    }
     for (const autre of taches) {
-      if (autre.cle !== t.cle && textes.includes(autre.code)) manques.push(`${t.worker} a repondu ${autre.code}`);
+      if (autre.cle !== t.cle && fini.reponse?.includes(autre.code)) manques.push(`${t.worker} a repondu ${autre.code}`);
     }
-    const tsDebut = tsDe(premiere.j);
-    let tsFin = NaN;
-    for (const { j } of apres) {
-      if (texteAssistant(j)) {
-        const ts = tsDe(j);
-        if (Number.isFinite(ts)) tsFin = ts;
-      }
+    if (!retoursDe(chezChef, t.worker, consigne.debut).some((r) => reponseRendue(r.texte, fini.reponse ?? ''))) {
+      manques.push(`reponse de ${t.worker} pas revenue au chef par delegate_task ou task_status`);
     }
-    if (!Number.isFinite(tsDebut) || !Number.isFinite(tsFin)) manques.push(`horodatage manquant pour ${t.worker}`);
-    else fenetres.push({ cle: t.cle, debut: tsDebut, fin: tsFin });
+    if (Number.isFinite(fini.tsDebut) && Number.isFinite(fini.tsReponse)) fenetres.push({ debut: fini.tsDebut, fin: fini.tsReponse });
+    else manques.push(`horodatage manquant pour ${t.worker}`);
   }
-  if (fenetres.length === taches.length) {
-    const debutMax = Math.max(...fenetres.map((f) => f.debut));
-    const finMin = Math.min(...fenetres.map((f) => f.fin));
-    if (!(debutMax < finMin)) manques.push('les taches ne se chevauchent pas');
+  if (fenetres.length === taches.length && !(Math.max(...fenetres.map((f) => f.debut)) < Math.min(...fenetres.map((f) => f.fin)))) {
+    manques.push('les taches ne se chevauchent pas');
   }
 
-  const appelsChef = nouvelles
-    .slice(idxChef + 1)
-    .filter(({ session }) => session === sessionChef)
-    .flatMap(({ j }) => appelsDe(j));
+  const lus = lecturesDe(chezChef, taches.map((t) => path.basename(t.fichier)), taches.map((t) => t.code));
+  if (lus.length) manques.push(`le chef a ouvert un fichier lui-meme (${lus[0].nom})`);
+
+  const appels = chezChef.flatMap((s) => s.appels).filter((a) => a.nom === 'delegate_task' && !a.lateral && a.rang > consigne.debut);
   for (const t of taches) {
-    const vu = appelsChef.some((a) => {
-      const nom = a.nom.toLowerCase();
-      const delegue = nom.includes('delegate_task') || nom.includes('start_agent') || a.args.includes('delegate_task') || a.args.includes('start_agent');
-      return delegue && a.args.includes(t.worker) && a.args.includes(t.fichier);
-    });
-    if (!vu) manques.push(`aucun delegate_task du chef vers ${t.worker}`);
+    if (!appels.some((a) => a.args.id === t.worker)) manques.push(`aucun delegate_task du chef vers ${t.worker}`);
   }
 
   const detail = plain(`chef: ${(reponseAvecCodes || reponseChef).slice(-150)}`).slice(0, 400);
   return { ok: manques.length === 0, manques, detail };
-};
+}
 
 export const ligne04: ModuleLigne = {
   numero: 4,
@@ -324,13 +188,12 @@ export const ligne04: ModuleLigne = {
     };
     const jouerPhase = async (phase: Phase): Promise<Bilan> => {
       const ts = tachesDe(phase);
-      const avant = compteLignes(ctx.home);
       await ctx.envoyer(chef.id, promptPhase(phase, ts));
       const until = Date.now() + ctx.env.delegateS * 1000;
       let bilan: Bilan = { ok: false, manques: [`${MARQUEUR[phase]} sans fin`], detail: '' };
       for (;;) {
-        bilan = verifierPhase(ctx.home, avant, phase, ts);
-        if (bilan.ok || Date.now() >= until) break;
+        bilan = verifierPhase(ctx.home, chef, phase, ts);
+        if (bilan.ok || Date.now() >= until || bilan.manques.some((m) => m.startsWith('le chef a ouvert'))) break;
         await ctx.page.waitForTimeout(2_000);
       }
       return bilan;

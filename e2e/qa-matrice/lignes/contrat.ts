@@ -10,7 +10,11 @@
  */
 import type { Page } from '@playwright/test';
 import type { AgentSpec, CliEntry, CliPlan, Etat, Matrice } from '../matrix-live';
-import type { AgentView, CellCheck, CellInput, MatrixEnv } from '../matrix-run';
+import type { AgentView, MatrixEnv } from '../matrix-run';
+
+export type CellName = 'delegate.reaches' | 'delegate.answer' | 'turn' | 'reply';
+/** Une cellule de la ligne 1, pour un couple chef et ouvrier. */
+export type CellCheck = { couple: string; name: CellName; green: boolean; detail: string };
 
 export type LigneApi = {
   get(id: string): Promise<AgentView | null>;
@@ -31,9 +35,7 @@ export type LigneContexte = {
   projet: string;
   /** Tous les agents semes dans le bac, par id : plan.lead, plan.worker et ceux de preparer(). */
   agents: Record<string, AgentSpec>;
-  /** Le texte de toutes les sessions JSONL des CLI du bac (codex, claude, qwen). */
-  transcript(): string;
-  /** L'ecran d'un agent, sans codes couleur. */
+  /** L'ecran d'un agent, sans codes couleur : pour le detail d'un rouge, jamais comme preuve (../sessions.ts en donne). */
   ecran(id: string): Promise<string>;
   /** L'etat d'un agent : idle, running, stopped, error, ou vide s'il est introuvable. */
   etat(id: string): Promise<string>;
@@ -41,8 +43,6 @@ export type LigneContexte = {
   envoyer(id: string, texte: string): Promise<void>;
   /** Attend qu'une condition soit vraie, un regard toutes les 2 s ; vrai si atteinte avant le delai. */
   attendre(condition: () => Promise<boolean> | boolean, delaiMs: number): Promise<boolean>;
-  /** Les quatre cellules de la ligne 1 (la tache atteint l'ouvrier, sa reponse revient, le tour se voit, le message arrive). */
-  cellules(i: CellInput): CellCheck[];
   /** Le modele qui a vraiment repondu, lu dans les journaux des CLI ou du relais, jamais dans la configuration. */
   modeleRepondu(): string;
 };

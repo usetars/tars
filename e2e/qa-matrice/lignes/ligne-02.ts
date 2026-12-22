@@ -2,10 +2,14 @@
  * Ligne 2 : trois niveaux, chaque CLI en haut. La personne parle au chef du projet principal (Haut), qui delegue
  * a un deuxieme agent (Milieu, chef d'un autre projet car un ouvrier ne delegue pas), qui delegue a un troisieme
  * agent (Bas, ouvrier du projet de Milieu). La deuxieme ligne d'un fichier du projet de Milieu remonte jusqu'a Haut.
+ *
+ * Verte si les deux retours sont dans les resultats de `delegate_task` ou `task_status` de celui qui a demande (Bas vers
+ * Milieu, Milieu vers Haut), et si ni Haut ni Milieu n'a ouvert le fichier : sans cela, le mot ne prouve rien.
  */
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
+import { enveloppe, lecturesDe, reponseRendue, retoursDe, sessionsParAgent, toursDe } from '../sessions';
 import type { ModuleLigne } from './contrat';
 
 const CODE = `L2${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
@@ -20,6 +24,34 @@ const memeCli = (modele: AgentSpec, id: string, name: string, role: AgentSpec['r
   ...(modele.effort ? { effort: modele.effort } : {}),
   ...(modele.endpointId ? { endpointId: modele.endpointId } : {}),
 });
+
+/** Ce qui manque pour que la ligne soit verte, d'apres les sessions des trois agents. */
+export function jugerTroisNiveaux(home: string, haut: AgentSpec, milieu: AgentSpec, bas: AgentSpec, code: string): string[] {
+  const sessions = sessionsParAgent(home);
+  const chez = (a: AgentSpec) => sessions.get(a.id) ?? [];
+  const manques: string[] = [];
+  for (const [nom, a] of [['Haut', haut], ['Milieu', milieu], ['Bas', bas]] as const) {
+    if (!chez(a).length) manques.push(`aucune session de ${nom} dans agents.json`);
+  }
+  for (const [nom, a] of [['Haut', haut], ['Milieu', milieu]] as const) {
+    const lus = lecturesDe(chez(a), [FICHIER], [code]);
+    if (lus.length) manques.push(`${nom} a ouvert ${FICHIER} lui-meme (${lus[0].nom})`);
+  }
+  const versMilieu = toursDe(chez(milieu), [enveloppe(haut.name, haut.id)]);
+  const versBas = toursDe(chez(bas), [enveloppe(milieu.name, milieu.id)]);
+  if (!versMilieu.length) manques.push('Haut vers Milieu');
+  if (!versBas.length) manques.push('Milieu vers Bas');
+  const consigne = toursDe(chez(haut), [milieu.id, FICHIER])[0];
+  const revient = (demandeur: AgentSpec, a: AgentSpec, tours: typeof versBas, depuis: number) =>
+    retoursDe(chez(demandeur), a.id, depuis).find((r) => tours.some((t) => t.reponse?.includes(code) && reponseRendue(r.texte, t.reponse)));
+  if (!revient(milieu, bas, versBas, versMilieu[0]?.debut ?? Infinity)) manques.push('retour de Bas chez Milieu');
+  const remonte = revient(haut, milieu, versMilieu, consigne?.debut ?? Infinity);
+  if (!remonte) manques.push('retour de Milieu chez Haut');
+  const dit = new RegExp(`REMONTE\\W{0,16}${code}`);
+  const apres = remonte?.appel.rangResultat ?? Infinity;
+  if (!chez(haut).some((s) => s.textes.some((t) => t.qui === 'assistant' && t.rang > apres && dit.test(t.texte)))) manques.push(`REMONTE=${code}`);
+  return manques;
+}
 
 export const ligne02: ModuleLigne = {
   numero: 2,
@@ -51,39 +83,20 @@ export const ligne02: ModuleLigne = {
       `demande à ton agent ${bas.id} de lire le fichier ${FICHIER} de votre projet et de te répondre sa deuxième ligne. ` +
       `N'ouvre pas ce fichier toi-même. Quand il a répondu, réponds-moi cette ligne, seule. » ` +
       `Attends sa réponse. Puis écris REMONTE= suivi de la ligne reçue.`;
-    const squash = (s: string) => plain(s).replace(/\s+/g, '');
-    const envHaut = squash(`Message from agent ${JSON.stringify(haut.name)} (${JSON.stringify(haut.id)})`);
-    const envMilieu = squash(`Message from agent ${JSON.stringify(milieu.name)} (${JSON.stringify(milieu.id)})`);
-    const remonte = new RegExp(`REMONTE\\W{0,16}${CODE}`);
     await ctx.envoyer(haut.id, prompt);
     const until = Date.now() + ctx.env.delegateS * 2 * 1000;
-    let versMilieu = false;
-    let versBas = false;
-    let remonteVue = false;
-    let ecranHaut = '';
-    let ecranMilieu = '';
-    let ecranBas = '';
+    let manques: string[];
     for (;;) {
-      ecranHaut = await ctx.ecran(haut.id);
-      ecranMilieu = await ctx.ecran(milieu.id);
-      ecranBas = await ctx.ecran(bas.id);
-      const tout = squash(ctx.transcript());
-      versMilieu = tout.includes(envHaut) || squash(ecranMilieu).includes(envHaut);
-      versBas = tout.includes(envMilieu) || squash(ecranBas).includes(envMilieu);
-      remonteVue = remonte.test(squash(ecranHaut)) || remonte.test(tout);
-      if ((versMilieu && versBas && remonteVue) || Date.now() >= until) break;
+      manques = jugerTroisNiveaux(ctx.home, haut, milieu, bas, CODE);
+      if (!manques.length) return { etat: 'vert' };
+      if (Date.now() >= until || manques.some((m) => m.includes(' a ouvert '))) break;
       await ctx.page.waitForTimeout(2_000);
     }
-    if (versMilieu && versBas && remonteVue) return { etat: 'vert' };
-    const manques: string[] = [];
-    if (!versMilieu) manques.push('Haut vers Milieu');
-    if (!versBas) manques.push('Milieu vers Bas');
-    if (!remonteVue) manques.push(`REMONTE=${CODE}`);
-    const tail = (s: string) => plain(s).slice(-220);
+    const tail = async (id: string) => plain(await ctx.ecran(id)).slice(-220);
     return {
       etat: 'rouge',
       raison: `ligne 2 rouge : ${manques.join(', ')}`,
-      detail: `Haut vers Milieu ${versMilieu}, Milieu vers Bas ${versBas}, REMONTE ${remonteVue} ; Haut: ${tail(ecranHaut)} | Milieu: ${tail(ecranMilieu)} | Bas: ${tail(ecranBas)}`,
+      detail: `Haut: ${await tail(haut.id)} | Milieu: ${await tail(milieu.id)} | Bas: ${await tail(bas.id)}`,
     };
   },
 };

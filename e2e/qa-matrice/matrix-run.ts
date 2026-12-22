@@ -12,7 +12,8 @@ import {
   buildReport, plain, planCli, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type Matrice, type Seeded, type Update,
 } from './matrix-live';
-import { ligneDe, lignesOutillees, modeleQuiARepondu, type LigneContexte, type ModuleLigne } from './lignes';
+import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
+import { lireSessions, sessionsParAgent } from './sessions';
 
 type Electron = typeof import('@playwright/test')._electron;
 
@@ -54,70 +55,6 @@ export function selectedClis(matrice: Matrice, filter: string): CliEntry[] {
     throw new Error(`TARS_CLI_MATRIX_CLI=${name} n est pas dans e2e/qa-matrice/matrice.json (connus : ${known})`);
   }
   return found;
-}
-
-/** Le texte d un ecran sans aucun espace : une ligne repliee par le terminal reste reconnue. */
-export function squash(text: string): string {
-  return plain(text).replace(/\s+/g, '');
-}
-
-/** Retire de l ecran du chef l echo de sa consigne : R et D n y comptent pas comme reponses. */
-export function stripEcho(screen: string, prompt: string, R: string, D: string): string {
-  let out = squash(screen);
-  const echo = squash(prompt);
-  if (echo) out = out.split(echo).join('');
-  return out.split(squash(`the message ${R}`)).join('').split(squash(`the single word ${D}`)).join('');
-}
-
-export type CellName = 'delegate.reaches' | 'delegate.answer' | 'turn' | 'reply';
-export type CellCheck = { name: CellName; green: boolean; detail: string };
-
-export type CellInput = {
-  leadScreen: string; workerScreen: string; prompt: string;
-  before: string; seen: Set<string>; after: string;
-  lead: AgentSpec; worker: AgentSpec; R: string; D: string;
-  transcript?: string;
-};
-
-/** Les quatre cellules de la ligne 1 : la tache atteint l ouvrier, sa reponse revient au chef, son tour se voit, son message arrive. */
-export function evaluateCells(i: CellInput): CellCheck[] {
-  const lead = stripEcho(i.leadScreen, i.prompt, i.R, i.D);
-  const worker = squash(i.workerScreen);
-  const leadEnv = squash(`Message from agent ${JSON.stringify(i.lead.name)} (${JSON.stringify(i.lead.id)})`);
-  const workerEnv = squash(`Message from agent ${JSON.stringify(i.worker.name)} (${JSON.stringify(i.worker.id)})`);
-  const atWorker = worker.indexOf(leadEnv);
-  const screenReaches = atWorker >= 0 && worker.slice(atWorker).includes(i.R);
-  const tr = squash(i.transcript ?? '');
-  const atWorkerTr = tr.indexOf(leadEnv);
-  const reachesTr = atWorkerTr >= 0 && tr.slice(atWorkerTr).includes(i.R);
-  const reaches = screenReaches || reachesTr;
-  const answer = lead.includes(i.D);
-  const turn = i.before !== 'running' && i.seen.has('running') && i.after !== 'running';
-  const atLead = lead.indexOf(workerEnv);
-  const screenReply = atLead >= 0 && lead.slice(atLead).includes(i.R);
-  const atLeadTr = tr.indexOf(workerEnv);
-  const replyTr = atLeadTr >= 0 && tr.slice(atLeadTr).includes(i.R);
-  const reply = screenReply || replyTr;
-  const tail = (s: string) => plain(s).slice(-180);
-  return [
-    { name: 'delegate.reaches', green: reaches, detail: `${reachesTr && !screenReaches ? 'transcript ouvrier' : 'ecran ouvrier'}: ${tail(i.workerScreen)}` },
-    { name: 'delegate.answer', green: answer, detail: `ecran chef: ${tail(i.leadScreen)}` },
-    { name: 'turn', green: turn, detail: `avant ${i.before}, vu ${[...i.seen].filter(Boolean).join('/')}, apres ${i.after}` },
-    { name: 'reply', green: reply, detail: `${replyTr && !screenReply ? 'transcript chef' : 'ecran chef'}: ${tail(i.leadScreen)}` },
-  ];
-}
-
-export const allGreen = (cells: CellCheck[]): boolean => cells.every((c) => c.green);
-
-/** La mise a jour des deux cas de la ligne 1 d une CLI : vert si les quatre cellules le sont, rouge avec la cause sinon. */
-export function lineUpdate(cells: CellCheck[]): Update {
-  const reds = cells.filter((c) => !c.green);
-  if (!reds.length) return { etat: 'vert' };
-  return {
-    etat: 'rouge',
-    raison: `ligne 1 rouge : ${reds.map((c) => c.name).join(', ')}`,
-    detail: reds.map((c) => `${c.name}: ${c.detail}`).join(' | '),
-  };
 }
 
 /** La commande qui rejoue ce run, avec les noms des variables et jamais leurs valeurs. */
@@ -250,47 +187,14 @@ export async function writeDiagnostics(
   fs.writeFileSync(path.join(out, 'screens.txt'), redactSecrets(lines.join('\n')));
   const codexConfig = path.join(home, '.codex', 'config.toml');
   if (fs.existsSync(codexConfig)) fs.writeFileSync(path.join(out, 'codex-config.toml'), redactSecrets(fs.readFileSync(codexConfig, 'utf8')));
-  const roots = [path.join(home, '.codex', 'sessions'), path.join(home, '.claude', 'projects'), path.join(home, '.qwen', 'projects')];
-  const sessions: string[] = [];
-  const walk = (dir: string) => {
-    if (!fs.existsSync(dir) || sessions.length >= 4) return;
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (ent.name.endsWith('.jsonl') && fs.statSync(full).size < 800_000) sessions.push(full);
-    }
-  };
-  roots.forEach(walk);
-  for (const file of sessions.slice(-4)) {
-    const name = `${path.basename(path.dirname(file))}-${path.basename(file)}`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    fs.writeFileSync(path.join(out, `session-${name}`), redactSecrets(fs.readFileSync(file, 'utf8')));
-  }
-}
-
-/** Le texte des sessions des CLI du bac (codex, claude, qwen), lu pour ce que leur TUI ne garde pas a l ecran. */
-export function transcriptText(home: string): string {
-  const roots = [path.join(home, '.codex', 'sessions'), path.join(home, '.claude', 'projects'), path.join(home, '.qwen', 'projects')];
-  const texts: string[] = [];
-  const visit = (v: unknown) => {
-    if (typeof v === 'string') texts.push(v);
-    else if (Array.isArray(v)) v.forEach(visit);
-    else if (v && typeof v === 'object') Object.values(v as Record<string, unknown>).forEach(visit);
-  };
-  const walk = (dir: string) => {
-    if (!fs.existsSync(dir)) return;
-    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
-      const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (ent.name.endsWith('.jsonl') && fs.statSync(full).size < 2_000_000) {
-        for (const line of fs.readFileSync(full, 'utf8').split('\n')) {
-          if (!line.trim()) continue;
-          try { visit(JSON.parse(line)); } catch { /* ligne en cours d ecriture */ }
-        }
-      }
-    }
-  };
-  roots.forEach(walk);
-  return texts.join('\n');
+  // Chaque session, et l'agent a qui agents.json la donne : de quoi rejuger une ligne hors ligne.
+  const agentDe = new Map([...sessionsParAgent(home)].flatMap(([agent, siennes]) => siennes.map((x) => [x.fichier, agent] as const)));
+  const index = lireSessions(home).map((x, i) => {
+    const fichier = `session-${i + 1}-${agentDe.get(x.fichier) ?? 'sans-agent'}.jsonl`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    fs.writeFileSync(path.join(out, fichier), redactSecrets(fs.readFileSync(x.fichier, 'utf8')));
+    return { fichier, session: x.id, cli: x.cli, agent: agentDe.get(x.fichier) ?? null };
+  });
+  fs.writeFileSync(path.join(out, 'sessions.json'), JSON.stringify(index, null, 2));
 }
 
 type Preparation = { agents: AgentSpec[]; projets: string[]; fichiers: Record<string, string> };
@@ -321,12 +225,10 @@ const contexteLigne = (
   env: MatrixEnv, home: string, agents: Record<string, AgentSpec>,
 ): LigneContexte => ({
   numero, page, api, plan, entry, env, home, projet: plan.project, agents,
-  transcript: () => transcriptText(home),
   ecran: (id) => api.screen(id),
   etat: async (id) => (await api.get(id))?.status ?? '',
   envoyer: async (id, texte) => { await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
   attendre: (condition, delaiMs) => attendre(page, condition, delaiMs),
-  cellules: (i) => evaluateCells(i),
   modeleRepondu: () => modeleQuiARepondu(home),
 });
 
