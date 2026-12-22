@@ -14,6 +14,8 @@ export const CHANGELOG: Release[] = [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
+      'A Codex agent in auto on a model server of your own can now run a command outside its sandbox when the review allows it: your server\'s model now does the review Codex asks for. Codex asked for a model your server does not have, so every such request was refused.',
+      'On macOS and Linux, a Claude agent whose program is named claude.exe, its name in npm\'s package, can now go to sleep, and is reported when it is stuck.',
     ],
   },
   {

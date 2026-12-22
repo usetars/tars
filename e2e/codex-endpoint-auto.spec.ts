@@ -119,7 +119,7 @@ test('a codex agent on an endpoint starts in every mode, and in auto the endpoin
     inferenceEndpoints: [{ id: EP, name: 'Remote host', baseUrl: remote.baseUrl, models: [MODEL], approved: true, approvedBaseUrl: remote.baseUrl, holdMaxSeconds: 10 }],
   }, null, 2));
 
-  const port = apiPort(31987);
+  const port = apiPort(31977);
   const dist = path.resolve('electron', 'dist');
   const asked = (arg: string) => execFileSync(bin, [arg], { encoding: 'utf8', timeout: 20_000, env: { ...process.env, HOME: home, CODEX_HOME: codexHome } });
   const reviews = /^\s*--approve-for-me/m.test(asked('--help'));

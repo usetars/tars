@@ -290,9 +290,12 @@ Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PO
 token as its key. Measured on 19/11 against a stand-in endpoint, a tool call each:
 - **codex 0.163:** a model provider of Tars's on the command line, Responses only, since it refuses `wire_api = "chat"`
   at load. The user's `config.toml` is not touched. `e2e/codex-real-endpoint.spec.ts` runs the real codex on two
-  endpoints at once (`TARS_HARNESS_CODEX` names its binary; skipped without one). On an inference endpoint, a Codex
-  agent in auto mode has its escalations refused (codex's automatic review asks for a model the endpoint does not
-  serve); use normal mode, where its questions are answered by its lead or by the person at its terminal. It starts
+  endpoints at once (`TARS_HARNESS_CODEX` names its binary; skipped without one). In auto, codex reviews what an agent
+  asks to run out of its sandbox with a model of its own, `codex-auto-review`, which an endpoint does not serve. Tars
+  hands it a catalogue that lists the endpoint's model alone (`-c model_catalog_json=`, a file in the agent's own
+  folder), so that model does the review. Only in auto, and only to a codex that has `--approve-for-me`: one older than
+  0.147 has no such review, and would refuse the catalogue and stop at launch. `e2e/codex-endpoint-auto.spec.ts` runs a
+  real codex in the three modes. A codex agent on an endpoint starts
   without the connectors of the user's ChatGPT account (`-c features.apps=false`): codex hands them whole to a model it
   does not know, some 80,000 tokens of every first request. A codex that does not know the feature (`codex features
   list`) starts without the option. `e2e/codex-endpoint-no-connectors.spec.ts` shows it on the real codex.

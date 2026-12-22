@@ -41,7 +41,6 @@ export interface EndpointLaunch {
   env: Record<string, string>;
   tokenVars: string[];
   model?: string;
-  modelCatalogFile?: string;
   modelArg?: string;
   files?: string[];
   given: GivenContext;
@@ -71,6 +70,7 @@ export interface CodexModelCatalogEntry {
   apply_patch_tool_type: null;
   web_search_tool_type: string;
   truncation_policy: { mode: 'bytes'; limit: number };
+  supports_parallel_tool_calls: boolean;
   supports_image_detail_original: boolean;
   context_window: number;
   max_context_window: number;
@@ -114,7 +114,7 @@ export function limitsError(contextWindow: unknown, maxOutputTokens: unknown): s
   return null;
 }
 
-export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; modelCatalogFile?: string; contextWindow?: number; maxOutputTokens?: number }): EndpointLaunch | null {
+export function endpointLaunchFor(harness: string, o: { proxyBase: string; model: string; contextWindow?: number; maxOutputTokens?: number }): EndpointLaunch | null {
   if (!SAFE_MODEL.test(o.model ?? '')) return null;
   const p = ENDPOINT_PROVIDER_ID;
   const { contextWindow: cw, outputCap: out } = usableLimits(o.contextWindow, o.maxOutputTokens);
@@ -130,10 +130,6 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
           // endpoint pauses.
           '-c', `model_providers.${p}.stream_idle_timeout_ms=3900000`,
           '-c', `model_provider="${p}"`,
-          // Codex 0.178 chooses its automatic approval reviewer from its model catalogue. The endpoint's
-          // own catalogue carries the endpoint model alone, so the review falls back to it instead of
-          // asking the endpoint for codex-auto-review.
-          ...(o.modelCatalogFile ? ['-c', `model_catalog_json=${JSON.stringify(o.modelCatalogFile)}`] : []),
           // The endpoint's real limits (measured on 0.163, 27/11): without a window codex takes 258,400 tokens for a
           // model it does not know; with one it compacts on its own near it. Its cap stays its own: no
           // max_output_tokens goes on the wire.
@@ -143,7 +139,6 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
         env: {},
         tokenVars: [ENDPOINT_TOKEN_VAR],
         model: o.model,
-        ...(o.modelCatalogFile ? { modelCatalogFile: o.modelCatalogFile } : {}),
         given: { contextWindow: cw, outputCap: out, autoCompaction: 'on' },
       };
     case 'qwen-code':
@@ -242,6 +237,10 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
  * The model catalogue Codex 0.178 reads from `model_catalog_json`: one ModelInfo for the endpoint model, with the
  * required fields and the same synthetic fallback values Codex uses for an unknown model. Keeping the catalogue to
  * that single entry makes `select_review_model` fall back to the endpoint model when `codex-auto-review` is absent.
+ *
+ * A codex refuses a catalogue that lacks a field it requires, and stops at launch. 0.147, the first with the automatic
+ * review, requires `supports_parallel_tool_calls`, which 0.148 dropped and ignores: false is what 0.147 gives a model it
+ * does not know. 0.146 and older require more, and are given none (codex-provider.ts, reviewCatalogArgs).
  */
 export function codexModelCatalog(model: string, contextWindow?: number | null): { models: CodexModelCatalogEntry[] } {
   if (!SAFE_MODEL.test(model)) throw new Error('Invalid model id for the Codex model catalogue');
@@ -271,6 +270,7 @@ export function codexModelCatalog(model: string, contextWindow?: number | null):
       apply_patch_tool_type: null,
       web_search_tool_type: 'text',
       truncation_policy: { mode: 'bytes', limit: 10_000 },
+      supports_parallel_tool_calls: false,
       supports_image_detail_original: false,
       context_window: window,
       max_context_window: window,

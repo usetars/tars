@@ -69,7 +69,7 @@ export function agentCodexDbDir(agentId: string | undefined, root = TMP_ROOT): s
   return db;
 }
 
-/** The model catalogue file given to Codex on an endpoint, in the agent's own Codex folder. */
+/** The model catalogue given to a codex in auto on an endpoint, in the agent's own codex folder. */
 export function agentCodexCatalogFile(agentId: string | undefined, root = TMP_ROOT): string {
   return path.join(agentCodexDbDir(agentId, root), 'model-catalog.json');
 }
