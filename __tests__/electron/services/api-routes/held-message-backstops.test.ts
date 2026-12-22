@@ -27,6 +27,8 @@ import { EventEmitter } from 'node:events';
  * 14. (the per-task requester link, PR A of ORCHESTRATOR-PER-CHAT.md v2.2, written before the code, 07/10) Two agents
  *     message one busy worker: the second's send overwrites the first's link (`recordRequester`), and the first's
  *     result goes to the second; or the sender line Tars types carries no task id, so the turn cannot be told apart.
+ * 15. (BAC-909, after the Audit of #998) The write into the terminal fails: the agent reads running, or the caller of a
+ *     dispatch hears nothing, or hears it twice. And the next message, which that terminal refuses, is answered as sent.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -195,16 +197,16 @@ describe('a held message, and the status of the agent it is for', () => {
   });
 });
 
-describe('the caller of a dispatch', () => {
-  const dispatchHeard = async (heard: string[]) => {
-    const worker = agents.get('worker')!;
-    await performDispatch(worker, {
-      message: 'the triage note', from: 'Tars', sender: { kind: 'tars' },
-      onWritten: () => heard.push(`written, the agent ${worker.status}`),
-      onDropped: () => heard.push(`dropped, the agent ${worker.status}`),
-    }, ctx, () => undefined);
-  };
+const dispatchHeard = async (heard: string[]) => {
+  const worker = agents.get('worker')!;
+  await performDispatch(worker, {
+    message: 'the triage note', from: 'Tars', sender: { kind: 'tars' },
+    onWritten: () => heard.push(`written, the agent ${worker.status}`),
+    onDropped: () => heard.push(`dropped, the agent ${worker.status}`),
+  }, ctx, () => undefined);
+};
 
+describe('the caller of a dispatch', () => {
   it('12. hears its message went in once it is in, the agent then working', async () => {
     agents.get('worker')!.status = 'idle';
     const heard: string[] = [];
@@ -223,6 +225,38 @@ describe('the caller of a dispatch', () => {
     await dispatchHeard(heard);
     terminalExited(terminal as never);
     expect(heard).toEqual(['dropped, the agent idle']);
+  });
+});
+
+describe('a terminal that takes no write any more', () => {
+  const breaks = () => { terminal.write = () => { throw new Error('EIO: terminal gone'); }; };
+
+  it('15. the caller of a dispatch hears it was dropped, once, and the agent never read working', async () => {
+    agents.get('worker')!.status = 'idle';
+    const heard: string[] = [];
+    breaks();
+    await dispatchHeard(heard);
+    vi.advanceTimersByTime(1000);
+    terminalExited(terminal as never);
+    vi.advanceTimersByTime(1000);
+    expect(heard).toEqual(['dropped, the agent idle']);
+  });
+
+  it.each(['message', 'dispatch'])('15. /%s: the request is given up, and the next one is answered as not taken', async (route) => {
+    const worker = agents.get('worker')!;
+    worker.status = 'idle';
+    breaks();
+    const first = await call('POST', `/api/agents/worker/${route}`, { message: 'run the gate' }, 'orch');
+    vi.advanceTimersByTime(1000);
+    expect(first?.data.held).toBe(true);
+    expect(worker.status).toBe('idle');
+    expect(worker.taskQueue ?? []).toEqual([]);
+
+    const next = await call('POST', `/api/agents/worker/${route}`, { message: 'and the lint' }, 'orch');
+    expect(next?.status).toBe(409);
+    expect(String(next?.data.error)).toMatch(/1212-Backend's terminal takes no message now: nothing was typed/);
+    expect(worker.status).toBe('idle');
+    expect(worker.taskQueue ?? []).toEqual([]);
   });
 });
 

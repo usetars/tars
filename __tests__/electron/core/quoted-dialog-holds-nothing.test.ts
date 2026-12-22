@@ -27,11 +27,15 @@ import * as os from 'node:os';
  *  Q6. The same when that row quotes "to always deliver" or "Esc to cancel": Claude's dialog footer is Claude's alone.
  *  Q7. agy's permission question drawn as the last rows of another CLI's terminal is taken for agy's dialog: every
  *      message to that other CLI is held. The agy gate must bite.
+ *
+ * Added after the Audit and QA of #998, written before the fix:
+ *  Q8. A codex agent at rest whose last rows quote Claude's AskUserQuestion footer reads as asking it: askQuestionOnScreen
+ *      takes it for Claude's own question. The footer must be Claude's terminal's alone.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogOnScreen, agyDialogOnScreen, dialogOnScreen } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogOnScreen, agyDialogOnScreen, askQuestionOnScreen, dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import type { IPty } from 'node-pty';
 
 function mirrored(rows: string[], cli: string): IPty {
@@ -184,5 +188,19 @@ describe('a dialog quoted in a conversation holds nothing', () => {
     const pty = mirrored(AGY_QUESTION, 'codex');
     expect(agyDialogOnScreen(pty)).toBeUndefined();
     expect(dialogOnScreen(pty)).toBe(false);
+  });
+
+  it('Q8: a codex agent at rest quoting Claude\'s AskUserQuestion footer is no question of Claude\'s', () => {
+    const codex = mirrored(CODEX_QUOTING('Enter to select · ↑/↓ to navigate · Esc to cancel'), 'codex');
+    expect(askQuestionOnScreen(codex)).toBe(false);
+    const claude = mirrored([
+      ' ▐▛███▜▌   Claude Code v2.1.347',
+      '',
+      '☐ Which colour?',
+      '  1. Blue',
+      '  2. Green',
+      'Enter to select · ↑/↓ to navigate · Esc to cancel',
+    ], 'claude');
+    expect(askQuestionOnScreen(claude)).toBe(true);
   });
 });

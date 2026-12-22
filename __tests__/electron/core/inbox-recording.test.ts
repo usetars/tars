@@ -41,6 +41,19 @@ import { inboxRecorder } from '../../../electron/services/agent-inbox-recorder';
  * R11. A message held when its terminal exits is dropped with no reason: its inbox entry does not say why, the
  *      sending agent is not told in words it can act on, or the held message is typed into the target's next
  *      terminal.
+ *
+ * Added after the Audit and QA of #998, written before the fix:
+ * R12. A write that fails on the message being typed (it has left the queue, and the terminal is gone) loses it with
+ *      no reason: its inbox entry stays waiting or reads typed, its sender is not told, or is told twice (at the
+ *      failure, then at the terminal's exit). Whichever write failed: the body, or the Enter that sends it.
+ * R13. The messages queued behind it are lost with it, their senders not told; or told twice.
+ * R14. The caller is told dropped before it has the answer of its call, and then takes the message as in: a question
+ *      marked answered over the one just reopened, an agent marked working. Or the answer says `written`.
+ * R15. After the failed write Tars goes on writing: the rest of the message, or its Enter, which would send what a
+ *      person has in the field.
+ * R16. The terminal ends between the paste and its Enter: the message was never sent, and nobody is told.
+ * R17. The fix delays `onWritten` to the Enter: the callers that read it as soon as the call returns (the kanban's
+ *      note, a queued task's turn) take a message that went in for one that did not, and send it again.
  */
 
 let dir: string;
@@ -243,6 +256,114 @@ describe('R8. a refused write', () => {
     terminalExited(t.pty);
     expect(writeProgrammaticInput(t.pty, 'too late', true, { agentId: 'w', from: 'Lead', sender: fromLead })).toBe('refused');
     expect(inbox.list('w')[0].state).toBe('refused');
+  });
+});
+
+describe('R12 to R17. a write that fails on the message being typed', () => {
+  const NOON = Date.UTC(2026, 11, 19, 12, 0);
+  const NOT_WRITTEN = /not delivered: Tars could not write to Worker's terminal at 12:00 UTC/i;
+  const count = (text: string, what: RegExp) => (text.match(new RegExp(what.source, 'gi')) ?? []).length;
+
+  /** A worker's terminal whose writes fail once `fails` says so, and its lead's, which works. */
+  function terminals(fails: (data: string) => boolean) {
+    vi.setSystemTime(NOON);
+    const target = makeTerminal();
+    const lead = makeTerminal();
+    live.set('lead', lead);
+    resetTerminalInput(target.pty);
+    resetTerminalInput(lead.pty);
+    const attempts: string[] = [];
+    const write = (target.pty as { write: (data: string) => void }).write;
+    (target.pty as { write: (data: string) => void }).write = (data: string) => {
+      attempts.push(data);
+      if (fails(data)) throw new Error('terminal gone');
+      write(data);
+    };
+    return { target, attempts, told: () => lead.written.join('') };
+  }
+  function send(target: ReturnType<typeof makeTerminal>, text: string) {
+    const heard: string[] = [];
+    const outcome = writeProgrammaticInput(target.pty, text, true, {
+      agentId: 'w', from: 'Lead', sender: fromLead,
+      onWritten: () => heard.push('written'), onDropped: info => heard.push(`dropped ${info?.cause}`),
+    });
+    return { outcome, heard, atReturn: [...heard] };
+  }
+
+  it('R12, R14: the body fails: dropped with the reason, its sender told once, its caller after its answer', () => {
+    const { target, told } = terminals(() => true);
+    const sent = send(target, 'lost in the write');
+    expect(sent.outcome).toBe('held');
+    expect(sent.atReturn, 'told before the call answered').toEqual([]);
+    vi.advanceTimersByTime(1000);
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    expect(sent.heard).toEqual(['dropped write_failed']);
+    const [entry] = inbox.list('w');
+    expect(entry).toMatchObject({ text: 'lost in the write', state: 'dropped', endedAt: new Date(NOON).toISOString() });
+    expect(entry.endedReason).toMatch(NOT_WRITTEN);
+    expect(count(told(), NOT_WRITTEN)).toBe(1);
+  });
+
+  it('R12: the final Enter fails: a message pasted and never sent is not left as typed', () => {
+    const { target, told } = terminals(data => data === '\r');
+    const sent = send(target, 'pasted, never sent');
+    vi.advanceTimersByTime(PROGRAMMATIC_SUBMIT_DELAY_MS * 4);
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    expect(target.written.join('')).toContain('pasted, never sent');
+    expect(sent.heard).toEqual(['written', 'dropped write_failed']);
+    const [entry] = inbox.list('w');
+    expect(entry.state).toBe('dropped');
+    expect(entry.endedReason).toMatch(NOT_WRITTEN);
+    expect(count(told(), NOT_WRITTEN)).toBe(1);
+  });
+
+  it('R13, R15: those behind it are told too, once each, and nothing more is written, no Enter above all', () => {
+    let broken = false;
+    const { target, attempts, told } = terminals(() => broken);
+    for (const ch of 'x') writeHumanInput(target.pty, ch);
+    const sent = ['first held', 'second held', 'third held'].map(text => send(target, text));
+    expect(sent.map(s => s.outcome)).toEqual(['held', 'held', 'held']);
+    vi.advanceTimersByTime(30_000);
+    writeHumanInput(target.pty, '\r');
+    broken = true;
+    attempts.length = 0;
+    vi.advanceTimersByTime(30_000);
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    expect(attempts, 'written into after the failure').toHaveLength(1);
+    expect(sent.map(s => s.heard)).toEqual(Array(3).fill(['dropped write_failed']));
+    expect(inbox.list('w').map(e => e.state)).toEqual(['dropped', 'dropped', 'dropped']);
+    expect(count(told(), NOT_WRITTEN)).toBe(3);
+  });
+
+  it('R16: the terminal ends between the paste and its Enter: told once, as its end', () => {
+    const { target, told } = terminals(() => false);
+    const sent = send(target, 'pasted, then the end');
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    expect(target.written).not.toContain('\r');
+    expect(sent.heard).toEqual(['written', 'dropped terminal_exited']);
+    expect(inbox.list('w')[0].state).toBe('dropped');
+    expect(count(told(), /not delivered: Worker's terminal ended at/)).toBe(1);
+  });
+
+  it('R17: a message that goes in is said written before its call returns, and nothing else is said', () => {
+    const { target, told } = terminals(() => false);
+    const sent = send(target, 'goes in');
+    expect(sent.outcome).toBe('written');
+    expect(sent.atReturn).toEqual(['written']);
+    vi.advanceTimersByTime(30_000);
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+    expect(sent.heard).toEqual(['written']);
+    expect(inbox.list('w')[0].state).toBe('typed');
+    expect(told()).toBe('');
   });
 });
 
