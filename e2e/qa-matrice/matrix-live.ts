@@ -13,16 +13,17 @@
  * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN) ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
  * TARS_CLI_MATRIX_API_PORT (jamais celui du Tars installe) ; TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface) ;
  * TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN, TARS_CLI_MATRIX_RELAY_JOURNAL.
+ * Une ligne dont une session n'a pas pu etre lue est « illisible » : ni verte ni rouge, et le run echoue.
  * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { sessionsLues } from './sessions';
+import { fichiersDeSession, lireBac, sessionsLues } from './sessions';
 
 export type Role = 'lead' | 'worker';
-export type Etat = 'vert' | 'rouge' | 'pas joue';
+export type Etat = 'vert' | 'rouge' | 'illisible' | 'pas joue';
 export type Cas = {
   id: string; ligne: number; role: Role; via: string; model?: string; effort?: string;
   statut: string; raison?: string; provider?: string; requires?: string; preuve?: string;
@@ -317,7 +318,7 @@ export type CoupleState = { chef: string; ouvrier: string; etat: Etat; raison: s
 export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[]; couples?: CoupleState[] };
 export type Update = { etat: Etat; raison?: string; detail?: string };
 
-/** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge ou pas joue avec sa raison. */
+/** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge, illisible ou pas joue avec sa raison. */
 export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}, modeles: Record<number, string> = {}): CliReport {
   const byLine = new Map<number, CaseState[]>();
   for (const c of plan.cases) {
@@ -333,36 +334,50 @@ export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<str
   const lignes: LineState[] = matrice.lignes.map(({ ligne, titre }) => {
     const cas = byLine.get(ligne) ?? [];
     const modeleRepondu = modeles[ligne] ?? '';
-    const rouges = cas.filter((c) => c.etat === 'rouge');
-    if (rouges.length) return { ligne, titre, etat: 'rouge', raison: uniq(rouges.map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
-    if (cas.length > 0 && cas.every((c) => c.etat === 'vert')) return { ligne, titre, etat: 'vert', raison: '', modeleRepondu, cas };
-    return { ligne, titre, etat: 'pas joue', raison: uniq(cas.filter((c) => c.etat === 'pas joue').map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
+    const etat: Etat = (['rouge', 'illisible'] as const).find((e) => cas.some((c) => c.etat === e))
+      ?? (cas.length > 0 && cas.every((c) => c.etat === 'vert') ? 'vert' : 'pas joue');
+    return { ligne, titre, etat, raison: uniq(cas.filter((c) => c.etat === etat).map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
   });
-  const etat: Etat = lignes.some((l) => l.etat === 'rouge') ? 'rouge' : lignes.some((l) => l.etat === 'vert') ? 'vert' : 'pas joue';
+  const etat: Etat = (['rouge', 'illisible', 'vert'] as const).find((e) => lignes.some((l) => l.etat === e)) ?? 'pas joue';
   const raison = etat === 'pas joue' ? (uniq(lignes.map((l) => l.raison))[0] ?? '') : '';
   return { cli: plan.entry.cli, nom: plan.entry.nom, etat, raison, lignes };
 }
 
-/** Pourquoi ce run ne passe pas, ou vide : une ligne rouge, ou rien de joue. A lire une fois les artefacts ecrits. */
+/** Pourquoi ce run ne passe pas, ou vide : une ligne rouge ou illisible, ou rien de joue. A lire une fois les artefacts ecrits. */
 export function echecDuRun(r: CliReport): string {
-  const rouges = r.lignes.filter((l) => l.etat === 'rouge');
-  if (rouges.length) return `${r.cli} : ${rouges.map((l) => `L${l.ligne} rouge (${l.raison})`).join(' ; ')}`;
+  const fautes = r.lignes.filter((l) => l.etat === 'rouge' || l.etat === 'illisible');
+  if (fautes.length) return `${r.cli} : ${fautes.map((l) => `L${l.ligne} ${l.etat} (${l.raison})`).join(' ; ')}`;
   if (!r.lignes.some((l) => l.etat === 'vert')) return `${r.cli} : rien n'a ete joue (${r.raison || 'sans raison'})`;
   return '';
 }
 
-const counts = (r: CliReport) => ({
-  vert: r.lignes.filter((l) => l.etat === 'vert').length,
-  rouge: r.lignes.filter((l) => l.etat === 'rouge').length,
-  pasJoue: r.lignes.filter((l) => l.etat === 'pas joue').length,
-});
+const compte = (reports: CliReport[]): string => (['vert', 'rouge', 'illisible', 'pas joue'] as const)
+  .map((e) => `${reports.flatMap((r) => r.lignes).filter((l) => l.etat === e).length} ${e}`).join(', ');
 
-/** Le resume texte court : une ligne par CLI, puis les plages de lignes de meme etat. */
-export function renderSummary(reports: CliReport[]): string {
-  const out = [`matrice 2.1.1, ${reports.length} CLI(s)`];
+/**
+ * Les CLI que ce run ne verifie pas, et pourquoi : celles de ses rapports et de ses couples, et `clis`, toutes celles
+ * qu'on attendait. `sinon` : la raison d'une CLI attendue dont rien ne parle.
+ */
+function nonVerifiees(reports: CliReport[], clis: string[], sinon: string): string[] {
+  const couples = reports.flatMap((r) => r.couples ?? []);
+  return uniq([...reports.map((r) => r.cli), ...couples.flatMap((k) => [k.chef, k.ouvrier]), ...clis]).flatMap((cli) => {
+    const r = reports.find((x) => x.cli === cli);
+    if (r && r.etat !== 'pas joue') return [];
+    const couple = couples.find((k) => k.etat === 'pas joue' && (k.chef === cli || k.ouvrier === cli));
+    const raison = r?.raison || couple?.raison || (r ? 'sans raison' : clis.includes(cli) ? sinon : '');
+    return raison ? [`${cli} (${raison})`] : [];
+  });
+}
+
+/** Le resume texte court : ce qui n'est pas verifie, le total, puis une ligne par CLI et les plages de lignes de meme etat. */
+export function renderSummary(reports: CliReport[], clis: string[] = [], sinon = ''): string {
+  const jouees = reports.filter((r) => r.etat !== 'pas joue').length;
+  const out = [
+    `NON VÉRIFIÉ : ${nonVerifiees(reports, clis, sinon).join(' ; ') || 'aucune CLI'}`,
+    `matrice 2.1.1, total : ${jouees} CLI jouee(s) sur ${uniq([...reports.map((r) => r.cli), ...clis]).length}, ${compte(reports)}`,
+  ];
   for (const r of reports) {
-    const c = counts(r);
-    out.push(`${r.cli} (${r.nom}) : ${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue`);
+    out.push(`${r.cli} (${r.nom}) : ${compte([r])}`);
     for (let i = 0; i < r.lignes.length;) {
       let j = i;
       while (j + 1 < r.lignes.length && r.lignes[j + 1].etat === r.lignes[i].etat && r.lignes[j + 1].raison === r.lignes[i].raison) j++;
@@ -376,12 +391,44 @@ export function renderSummary(reports: CliReport[]): string {
   return `${out.join('\n')}\n`;
 }
 
+/**
+ * Le total du run entier, `summary.txt` a la racine de son dossier : relu a chaque CLI dans le matrix.json de chacune,
+ * car un test qui echoue relance le processus et sa memoire avec lui.
+ */
+export function ecrireTotal(racine: string, clis: string[], filtre: string): void {
+  const reports = fs.readdirSync(racine, { withFileTypes: true }).filter((e) => e.isDirectory())
+    .map((e) => path.join(racine, e.name, 'matrix.json')).filter((f) => fs.existsSync(f))
+    .flatMap((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as CliReport[]);
+  const sinon = filtre ? `non demandee, TARS_CLI_MATRIX_CLI=${filtre}` : 'pas de rapport dans ce run';
+  fs.writeFileSync(path.join(racine, 'summary.txt'), redactSecrets(renderSummary(reports, clis, sinon)));
+}
+
+/** Garde tous les fichiers de session du bac et agents.json, secrets masques, ceux que le banc n'a pas su lire compris. */
+export function copierSessions(home: string, out: string): void {
+  fs.mkdirSync(out, { recursive: true });
+  const copier = (de: string, vers: string) => fs.writeFileSync(path.join(out, vers), redactSecrets(fs.readFileSync(de, 'utf8')));
+  const agentsJson = path.join(home, '.tars', 'agents.json');
+  if (fs.existsSync(agentsJson)) copier(agentsJson, 'agents.json');
+  const { sessions, par, anomalies } = lireBac(home);
+  const agentDe = new Map([...par].flatMap(([agent, siennes]) => siennes.map((x) => [x.fichier, agent] as const)));
+  const index = fichiersDeSession(home).map(({ fichier, cli }, i) => {
+    const agent = agentDe.get(fichier) ?? null;
+    const source = path.relative(home, fichier);
+    const copie = `session-${i + 1}-${agent ?? 'sans-agent'}.jsonl`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    copier(fichier, copie);
+    return {
+      fichier: copie, source, session: sessions.find((x) => x.fichier === fichier)?.id ?? '', cli, agent,
+      anomalies: anomalies.filter((a) => a.fichier === source).map((a) => a.cause),
+    };
+  });
+  fs.writeFileSync(path.join(out, 'sessions.json'), JSON.stringify(index, null, 2));
+}
+
 /** Le tableau lisible : un tableau par CLI et par ligne. */
 export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {}): string {
   const out = ['# Matrice 2.1.1, banc live', '', `Cas lus dans e2e/qa-matrice/matrice.json.${meta.date ? ` Run du ${meta.date}.` : ''}`, ''];
   for (const r of reports) {
-    const c = counts(r);
-    out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Modele repondu | Raison |', '|---|---|---|---|---|');
+    out.push(`## ${r.cli} (${r.nom})`, '', `${compte([r])}.`, '', '| Ligne | Titre | Etat | Modele repondu | Raison |', '|---|---|---|---|---|');
     for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${(l.modeleRepondu || 'non prouve').replace(/\|/g, '\\|')} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
     out.push('');
     if (r.couples?.length) {

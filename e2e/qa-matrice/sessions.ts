@@ -7,6 +7,8 @@
  * - Elle appartient a l'agent que `.tars/agents.json` lui donne (`currentSessionId`, `resumableSessionId`). Une session
  *   que deux agents reclament n'est a personne.
  * - Un appel et son resultat vont ensemble par leur identifiant.
+ * - Ce qui n'a pas pu etre lu est note (`Bac.anomalies`), avec la cause et le fichier : une ligne jugee la-dessus est
+ *   « illisible », jamais verte ni rouge.
  *
  * Tests : __tests__/e2e-matrice-sessions.test.ts. Aucun import de Playwright ici.
  */
@@ -49,7 +51,11 @@ export type Appel = {
   echec: boolean;
 };
 
-export type Session = { id: string; cli: CliLue; fichier: string; textes: Texte[]; appels: Appel[] };
+export type Session = {
+  id: string; cli: CliLue; fichier: string; textes: Texte[]; appels: Appel[];
+  /** Ce que le banc n'a pas su y lire. */
+  anomalies: string[];
+};
 
 type Json = Record<string, unknown>;
 const objet = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -78,7 +84,11 @@ const nomEtServeur = (nom: string, espace = ''): { serveur: string; nom: string 
 class Lecture {
   textes: Texte[] = [];
   appels: Appel[] = [];
-  private parId = new Map<string, Appel>();
+  anomalies: string[] = [];
+  /** Les lignes qui portent un message, et celles dont la forme est connue. */
+  porteuses = 0;
+  connues = 0;
+  private parId = new Map<string, { appel: Appel; sources: Set<string> }>();
   private place = 0;
   lateral = false;
   ts = NaN;
@@ -89,18 +99,19 @@ class Lecture {
     if (texte.trim()) this.textes.push({ rang: this.rang(), qui, texte, enCours, lateral: this.lateral, ts: this.ts });
   }
 
-  appel(id: string, nom: string, arguments_: unknown, espace = ''): Appel {
+  /** `source` : codex ecrit un meme appel sous deux formes, avec un seul identifiant ; deux fois la meme est une repetition. */
+  appel(id: string, nom: string, arguments_: unknown, espace = '', source = 'appel'): void {
     const connu = this.parId.get(id);
-    if (connu) return connu;
+    if (connu && !connu.sources.has(source)) { connu.sources.add(source); return; }
+    if (connu) this.anomalies.push(`identifiant d'appel repete (${id})`);
     const a: Appel = { rang: this.rang(), id, ...nomEtServeur(nom, espace), ...argsDe(arguments_), lateral: this.lateral, echec: false };
     this.appels.push(a);
-    if (id) this.parId.set(id, a);
-    return a;
+    if (id) this.parId.set(id, { appel: a, sources: new Set([source]) });
   }
 
   resultat(id: string, texte: string, echec: boolean): void {
-    const a = this.parId.get(id);
-    if (!a) return;
+    const a = this.parId.get(id)?.appel;
+    if (!a) { this.anomalies.push(`resultat sans appel (${id || 'sans identifiant'})`); return; }
     a.resultat = texte;
     a.rangResultat = this.rang();
     a.echec = a.echec || echec;
@@ -116,11 +127,13 @@ const lireCodex = (l: Lecture, j: Json): void => {
     if (item.type !== 'McpToolCall') return;
     const id = chaine(item.id);
     const r = objet(item.result);
-    l.appel(id, chaine(item.tool), item.arguments, `mcp__${chaine(item.server)}`);
+    l.appel(id, chaine(item.tool), item.arguments, `mcp__${chaine(item.server)}`, 'item');
     l.resultat(id, texteDe(r.content), r.isError === true);
     return;
   }
   if (j.type !== 'response_item') return;
+  l.porteuses++;
+  if (/^(message|reasoning)$|_(call|output)$/.test(type)) l.connues++;
   if (type === 'message') {
     if (p.role === 'user') l.texte('utilisateur', texteDe(p.content));
     if (p.role === 'assistant') l.texte('assistant', texteDe(p.content));
@@ -161,7 +174,7 @@ const lireClaude = (l: Lecture, j: Json): void => {
   const m = objet(j.message);
   // Ecrit par la CLI elle-meme (une erreur d'API), pas par le modele.
   if (j.type === 'assistant' && m.model === '<synthetic>') return;
-  if (j.type === 'user' && j.isMeta === true) return;
+  if (j.type === 'user' && (j.isMeta === true || j.isCompactSummary === true)) return;
   if (typeof m.content === 'string') { l.texte(j.type === 'user' ? 'utilisateur' : 'assistant', m.content); return; }
   for (const brut of liste(m.content)) {
     const b = objet(brut);
@@ -171,14 +184,20 @@ const lireClaude = (l: Lecture, j: Json): void => {
   }
 };
 
-const lireFichier = (fichier: string): Session | undefined => {
+/** Une session, ou rien si le fichier est vide. `racine` : la CLI dont c'est le dossier, quand aucune ligne ne la dit. */
+const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
   const l = new Lecture();
   let id = '';
   let cli: CliLue | undefined;
-  for (const ligne of fs.readFileSync(fichier, 'utf8').split('\n')) {
+  const lignes = fs.readFileSync(fichier, 'utf8').split('\n');
+  if (!lignes.some((x) => x.trim())) return undefined;
+  for (const [n, ligne] of lignes.entries()) {
     if (!ligne.trim()) continue;
     let j: Json;
-    try { j = objet(JSON.parse(ligne)); } catch { continue; /* ligne en cours d'ecriture */ }
+    try { j = objet(JSON.parse(ligne)); } catch {
+      l.anomalies.push(n === lignes.length - 1 ? 'derniere ligne ecrite a moitie' : `ligne ${n + 1} illisible (JSON invalide)`);
+      continue;
+    }
     if (j.type === 'session_meta') {
       cli = 'codex';
       const p = objet(j.payload);
@@ -188,36 +207,63 @@ const lireFichier = (fichier: string): Session | undefined => {
     if (cli === 'codex') { lireCodex(l, j); continue; }
     l.lateral = j.isSidechain === true;
     id = chaine(j.sessionId) || id;
-    if (j.type !== 'user' && j.type !== 'assistant' && j.type !== 'tool_result' && j.type !== 'attachment') continue;
-    if (Array.isArray(objet(j.message).parts)) { cli = 'qwen-code'; lireQwen(l, j); }
+    const { parts, content } = objet(j.message);
+    const lue = ['user', 'assistant', 'tool_result', 'attachment'].includes(chaine(j.type));
+    if (lue || j.message) l.porteuses++;
+    if (!lue) continue;
+    if (Array.isArray(parts) || Array.isArray(content) || typeof content === 'string' || j.attachment) l.connues++;
+    if (Array.isArray(parts)) { cli = 'qwen-code'; lireQwen(l, j); }
     else { cli = cli ?? 'claude'; lireClaude(l, j); }
   }
-  return cli && id ? { id, cli, fichier, textes: l.textes, appels: l.appels } : undefined;
+  if (!id || (l.porteuses > 0 && l.connues === 0)) l.anomalies.unshift('format de session inconnu');
+  return { id, cli: cli ?? racine, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies };
 };
 
-/** Toutes les sessions des CLI du bac. */
-export function lireSessions(home: string): Session[] {
-  const out: Session[] = [];
-  const walk = (dir: string) => {
+const RACINES: Record<CliLue, string[]> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'] };
+
+/** Tous les fichiers de session du bac, lisibles ou non. */
+export function fichiersDeSession(home: string): { fichier: string; cli: CliLue }[] {
+  const out: { fichier: string; cli: CliLue }[] = [];
+  const walk = (dir: string, cli: CliLue) => {
     if (!fs.existsSync(dir)) return;
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, ent.name);
-      if (ent.isDirectory()) walk(full);
-      else if (ent.name.endsWith('.jsonl')) { const s = lireFichier(full); if (s) out.push(s); }
+      if (ent.isDirectory()) walk(full, cli);
+      else if (ent.name.endsWith('.jsonl')) out.push({ fichier: full, cli });
     }
   };
-  for (const racine of [['.codex', 'sessions'], ['.claude', 'projects'], ['.qwen', 'projects']]) walk(path.join(home, ...racine));
+  for (const cli of CLIS_LUES) walk(path.join(home, ...RACINES[cli]), cli);
   return out;
 }
 
-/** Les sessions de chaque agent, d'apres le seul `.tars/agents.json` du bac. */
-export function sessionsParAgent(home: string): Map<string, Session[]> {
+/** Toutes les sessions des CLI du bac. */
+export const lireSessions = (home: string): Session[] =>
+  fichiersDeSession(home).map(({ fichier, cli }) => lireFichier(fichier, cli)).filter((s): s is Session => !!s);
+
+/** Ce que le banc n'a pas su lire : la cause, le fichier depuis le bac, et l'agent quand on le connait. */
+export type Anomalie = { cause: string; fichier: string; agent?: string };
+/** Ce que le bac dit de ses agents : leurs sessions, d'apres le seul `.tars/agents.json`, et ce qui n'a pas pu etre lu. */
+export type Bac = { sessions: Session[]; par: Map<string, Session[]>; anomalies: Anomalie[] };
+
+/** Les agents de `.tars/agents.json`, ou rien s'il manque, est ecrit a moitie ou n'a pas la forme connue. */
+const lireAgents = (fichier: string): unknown[] | undefined => {
+  try {
+    const lus: unknown = JSON.parse(fs.readFileSync(fichier, 'utf8'));
+    const agents = Array.isArray(lus) ? lus : objet(lus).agents;
+    return Array.isArray(agents) ? agents : undefined;
+  } catch { return undefined; }
+};
+
+/** Lit le bac. `codes` : les mots de la ligne, qu'une session sans agent ne doit pas porter. */
+export function lireBac(home: string, codes: string[] = []): Bac {
   const out = new Map<string, Session[]>();
-  let lus: unknown;
-  try { lus = JSON.parse(fs.readFileSync(path.join(home, '.tars', 'agents.json'), 'utf8')); } catch { return out; }
+  const anomalies: Anomalie[] = [];
+  const agentsJson = path.join('.tars', 'agents.json');
+  const agents = lireAgents(path.join(home, agentsJson));
+  if (!agents) anomalies.push({ cause: 'agents.json absent ou illisible', fichier: agentsJson });
   const agentDe = new Map<string, string>();
   const disputees = new Set<string>();
-  for (const brut of Array.isArray(lus) ? lus : liste(objet(lus).agents)) {
+  for (const brut of agents ?? []) {
     const a = objet(brut);
     for (const s of new Set([chaine(a.currentSessionId), chaine(a.resumableSessionId)])) {
       if (!s) continue;
@@ -225,12 +271,28 @@ export function sessionsParAgent(home: string): Map<string, Session[]> {
       agentDe.set(s, chaine(a.id));
     }
   }
-  for (const s of lireSessions(home)) {
+  const sessions = lireSessions(home);
+  for (const s of sessions) {
     const agent = disputees.has(s.id) ? undefined : agentDe.get(s.id);
     if (agent) out.set(agent, [...(out.get(agent) ?? []), s]);
+    const causes = [...s.anomalies, ...formesInconnues(s)];
+    if (!agent && agents && codes.length) {
+      const brut = fs.readFileSync(s.fichier, 'utf8');
+      if (codes.some((c) => brut.includes(c))) causes.push('session sans agent dans agents.json, qui porte un mot de la ligne');
+    }
+    anomalies.push(...causes.map((cause) => ({ cause, fichier: path.relative(home, s.fichier), agent })));
   }
-  return out;
+  return { sessions, par: out, anomalies };
 }
+
+/** Les sessions de chaque agent, d'apres le seul `.tars/agents.json` du bac. */
+export const sessionsParAgent = (home: string): Map<string, Session[]> => lireBac(home).par;
+
+/** Ce qui n'a pas pu etre lu et touche ces agents : leurs sessions, et les fichiers dont on ne sait pas a qui ils sont. */
+export const anomaliesDe = (bac: Pick<Bac, 'anomalies'>, agents: string[]): Anomalie[] =>
+  bac.anomalies.filter((a) => !a.agent || agents.includes(a.agent));
+
+export const direAnomalies = (xs: Anomalie[]): string => [...new Set(xs.map((a) => `${a.cause} dans ${a.fichier}`))].join(' ; ');
 
 /** Comment Tars annonce l'agent qui ecrit : le debut de tout message livre dans un terminal. */
 export const enveloppe = (nom: string, id: string): string => `Message from agent ${JSON.stringify(nom)} (${JSON.stringify(id)})`;
@@ -276,21 +338,31 @@ export type Retour = { appel: Appel; texte: string };
 
 const estTars = (a: Appel): boolean => a.serveur === SERVEUR_TARS;
 
+/** Ce que `delegate_task` rend d'une tache finie, et ce qu'il dit d'une tache qui ne l'est pas (mcp-orchestrator/src/tools/agents.ts). */
+const DELEGUE_FINIE = /^([\s\S]*)\n---\n[^\n]*\btask [\w-]+/;
+const DELEGUE_EN_COURS = /(?:^|\n)Task (?:\S+ is (?:still running|queued|going into)\b|\S+: )/;
+
+/** Un resultat de `delegate_task` qui n'a aucune des formes connues : ni une reponse, ni une attente. */
+const formesInconnues = (s: Session): string[] =>
+  s.appels.filter((a) => estTars(a) && a.nom === 'delegate_task' && !a.echec && a.resultat !== undefined
+    && !DELEGUE_FINIE.test(a.resultat) && !DELEGUE_EN_COURS.test(a.resultat))
+    .map((a) => `resultat de delegate_task de forme inconnue (${a.id})`);
+
 /**
- * Les reponses que `delegate_task` et `task_status` ont rendues pour cet agent. Une tache encore en cours, un appel en
- * echec, la tache d'un autre agent ou un autre outil n'en rendent aucune.
+ * Les reponses que `delegate_task` et `task_status` ont rendues pour cet agent, vides quand Tars dit qu'il n'y en a pas.
+ * Une tache encore en cours, un appel en echec, la tache d'un autre agent ou un autre outil n'en rendent aucune.
  */
 export function retoursDe(sessions: Session[], agent: string, depuis = 0): Retour[] {
   const out: Retour[] = [];
   for (const appel of sessions.flatMap((s) => s.appels)) {
     if (!estTars(appel) || appel.lateral || appel.echec || appel.resultat === undefined || appel.rang <= depuis) continue;
     if (appel.nom === 'delegate_task' && appel.args.id === agent) {
-      const m = /^([\s\S]*)\n---\n[^\n]*\btask [\w-]+/.exec(appel.resultat);
+      const m = DELEGUE_FINIE.exec(appel.resultat);
       if (m) out.push({ appel, texte: m[1].trim() });
     }
     if (appel.nom === 'task_status') {
-      const m = /(?:^|\n)Task \S+ on agent (\S+): completed\b[^\n]*\n\n([\s\S]+)$/.exec(appel.resultat);
-      if (m && m[1] === agent) out.push({ appel, texte: m[2].trim() });
+      const m = /(?:^|\n)Task \S+ on agent (\S+): completed\b[^\n]*(?:\n\n([\s\S]+))?$/.exec(appel.resultat);
+      if (m && m[1] === agent) out.push({ appel, texte: (m[2] ?? '').trim() });
     }
   }
   return out;
@@ -302,6 +374,15 @@ const lignesDe = (s: string): string[] => s.split('\n').map((l) => l.trim()).fil
 export function reponseRendue(rendu: string, finale: string): boolean {
   const f = lignesDe(finale);
   return f.length > 0 && lignesDe(rendu).slice(-f.length).join('\n') === f.join('\n');
+}
+
+/**
+ * Les retours d'une tache finie qui ne sont la reponse finale d'aucun tour de cet ouvrier. Un seul suffit au rouge, meme
+ * suivi du bon : un chef qui redemande avec `task_status` cachait le defaut du 20/12.
+ */
+export function retoursFaux(retours: Retour[], ouvrier: Session[]): Retour[] {
+  const finales = toursDe(ouvrier, []).map((t) => t.reponse ?? '');
+  return retours.filter((r) => !finales.some((f) => reponseRendue(r.texte, f)));
 }
 
 /** Des outils qui citent un fichier sans jamais l'ouvrir. */

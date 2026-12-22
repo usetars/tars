@@ -4,12 +4,14 @@
  * agent (Bas, ouvrier du projet de Milieu). La deuxieme ligne d'un fichier du projet de Milieu remonte jusqu'a Haut.
  *
  * Verte si les deux retours sont dans les resultats de `delegate_task` ou `task_status` de celui qui a demande (Bas vers
- * Milieu, Milieu vers Haut), et si ni Haut ni Milieu n'a ouvert le fichier : sans cela, le mot ne prouve rien.
+ * Milieu, Milieu vers Haut), si aucun retour fini n'a rendu autre chose, et si ni Haut ni Milieu n'a ouvert le fichier :
+ * sans cela, le mot ne prouve rien. « Illisible » si le banc n'a pas su lire une session des trois.
  */
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
-import { enveloppe, lecturesDe, reponseRendue, retoursDe, sessionsParAgent, toursDe } from '../sessions';
+import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, reponseRendue, retoursDe, retoursFaux, toursDe } from '../sessions';
+import type { Bac } from '../sessions';
 import type { ModuleLigne } from './contrat';
 
 const CODE = `L2${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`.toUpperCase();
@@ -26,8 +28,7 @@ const memeCli = (modele: AgentSpec, id: string, name: string, role: AgentSpec['r
 });
 
 /** Ce qui manque pour que la ligne soit verte, d'apres les sessions des trois agents. */
-export function jugerTroisNiveaux(home: string, haut: AgentSpec, milieu: AgentSpec, bas: AgentSpec, code: string): string[] {
-  const sessions = sessionsParAgent(home);
+export function jugerTroisNiveaux({ par: sessions }: Bac, haut: AgentSpec, milieu: AgentSpec, bas: AgentSpec, code: string): string[] {
   const chez = (a: AgentSpec) => sessions.get(a.id) ?? [];
   const manques: string[] = [];
   for (const [nom, a] of [['Haut', haut], ['Milieu', milieu], ['Bas', bas]] as const) {
@@ -44,8 +45,12 @@ export function jugerTroisNiveaux(home: string, haut: AgentSpec, milieu: AgentSp
   const consigne = toursDe(chez(haut), [milieu.id, FICHIER])[0];
   const revient = (demandeur: AgentSpec, a: AgentSpec, tours: typeof versBas, depuis: number) =>
     retoursDe(chez(demandeur), a.id, depuis).find((r) => tours.some((t) => t.reponse?.includes(code) && reponseRendue(r.texte, t.reponse)));
-  if (!revient(milieu, bas, versBas, versMilieu[0]?.debut ?? Infinity)) manques.push('retour de Bas chez Milieu');
-  const remonte = revient(haut, milieu, versMilieu, consigne?.debut ?? Infinity);
+  const depuisMilieu = versMilieu[0]?.debut ?? Infinity;
+  const depuisHaut = consigne?.debut ?? Infinity;
+  if (retoursFaux(retoursDe(chez(milieu), bas.id, depuisMilieu), chez(bas)).length) manques.push('Tars a rendu autre chose que la reponse de Bas');
+  if (retoursFaux(retoursDe(chez(haut), milieu.id, depuisHaut), chez(milieu)).length) manques.push('Tars a rendu autre chose que la reponse de Milieu');
+  if (!revient(milieu, bas, versBas, depuisMilieu)) manques.push('retour de Bas chez Milieu');
+  const remonte = revient(haut, milieu, versMilieu, depuisHaut);
   if (!remonte) manques.push('retour de Milieu chez Haut');
   const dit = new RegExp(`REMONTE\\W{0,16}${code}`);
   const apres = remonte?.appel.rangResultat ?? Infinity;
@@ -86,12 +91,16 @@ export const ligne02: ModuleLigne = {
     await ctx.envoyer(haut.id, prompt);
     const until = Date.now() + ctx.env.delegateS * 2 * 1000;
     let manques: string[];
+    let mal: string;
     for (;;) {
-      manques = jugerTroisNiveaux(ctx.home, haut, milieu, bas, CODE);
-      if (!manques.length) return { etat: 'vert' };
+      const bac = lireBac(ctx.home, [CODE]);
+      manques = jugerTroisNiveaux(bac, haut, milieu, bas, CODE);
+      mal = direAnomalies(anomaliesDe(bac, [haut.id, milieu.id, bas.id]));
+      if (!manques.length && !mal) return { etat: 'vert' };
       if (Date.now() >= until || manques.some((m) => m.includes(' a ouvert '))) break;
       await ctx.page.waitForTimeout(2_000);
     }
+    if (mal) return { etat: 'illisible', raison: `ligne 2 illisible : ${mal}`, detail: manques.join(', ') };
     const tail = async (id: string) => plain(await ctx.ecran(id)).slice(-220);
     return {
       etat: 'rouge',

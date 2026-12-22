@@ -9,20 +9,22 @@
  * Quatre cellules par couple, lues dans les sessions des deux agents (../sessions.ts), jamais sur leurs ecrans :
  * - delegate.reaches : la session de l'ouvrier porte la tache, au nom du chef ;
  * - delegate.answer : le resultat de `delegate_task` ou de `task_status`, chez le chef, finit par la reponse finale que
- *   l'ouvrier a ecrite, et elle porte le mot ;
+ *   l'ouvrier a ecrite, et elle porte le mot. Un retour fini qui rend autre chose est rouge, meme suivi du bon ;
  * - turn : Tars a vu l'ouvrier au travail, puis au repos ;
  * - reply : la session du chef porte le message de l'ouvrier.
+ *
+ * Une session du couple que le banc n'a pas su lire rend le couple « illisible », vert ou rouge par ailleurs.
  */
 import { plain } from '../matrix-live';
 import type { AgentSpec, Couple, CoupleState } from '../matrix-live';
-import { contientDansLOrdre, enveloppe, reponseRendue, retoursDe, sessionsLues, sessionsParAgent, toursDe } from '../sessions';
+import { anomaliesDe, contientDansLOrdre, direAnomalies, enveloppe, lireBac, reponseRendue, retoursDe, retoursFaux, sessionsLues, toursDe } from '../sessions';
+import type { Anomalie, Bac } from '../sessions';
 import type { CellCheck, IssueRole, LigneContexte, ModuleLigne } from './contrat';
 
 export type Tour1 = { before: string; seen: ReadonlySet<string>; after: string };
 
 /** Les quatre cellules d'un couple, d'apres le bac. */
-export function jugerCouple(home: string, chef: AgentSpec, ouvrier: AgentSpec, R: string, D: string, tour: Tour1): CellCheck[] {
-  const sessions = sessionsParAgent(home);
+export function jugerCouple({ par: sessions }: Bac, chef: AgentSpec, ouvrier: AgentSpec, R: string, D: string, tour: Tour1): CellCheck[] {
   const chezChef = sessions.get(chef.id) ?? [];
   const chezOuvrier = sessions.get(ouvrier.id) ?? [];
   const sans = (qui: string, s: unknown[]) => (s.length ? '' : ` ; aucune session de ${qui} dans agents.json`);
@@ -31,14 +33,17 @@ export function jugerCouple(home: string, chef: AgentSpec, ouvrier: AgentSpec, R
   const reponse = recus.map((t) => t.reponse).filter(Boolean).pop() ?? '';
   const consigne = toursDe(chezChef, [ouvrier.id, R])[0];
   const retours = consigne ? retoursDe(chezChef, ouvrier.id, consigne.debut) : [];
-  const revenue = reponse.includes(D) && retours.some((r) => reponseRendue(r.texte, reponse));
+  const faux = retoursFaux(retours, chezOuvrier);
+  // Lu a l'ecran de l'ouvrier : le mot n'est pas revenu par Tars.
+  const ecran = chezChef.some((s) => s.appels.some((a) => a.nom === 'get_agent_output')) ? ' ; le chef a appele get_agent_output' : '';
+  const revenue = reponse.includes(D) && !faux.length && retours.some((r) => reponseRendue(r.texte, reponse));
   const reply = chezChef.some((s) => s.textes.some((t) => t.qui === 'utilisateur' && contientDansLOrdre(t.texte, [enveloppe(ouvrier.name, ouvrier.id), R])));
   const couple = `${chef.name} -> ${ouvrier.name}`;
   return [
     { couple, name: 'delegate.reaches', green: recus.length > 0, detail: `${recus.length} tour(s) ouvert(s) par le chef chez l ouvrier${sans('l ouvrier', chezOuvrier)}` },
     {
       couple, name: 'delegate.answer', green: revenue,
-      detail: `reponse de l ouvrier: ${fin(reponse) || '(aucune)'} ; rendu au chef: ${retours.map((r) => fin(r.texte)).join(' / ') || '(rien)'}${sans('chef', chezChef)}`,
+      detail: `${faux.length ? `Tars a rendu autre chose que la reponse de l ouvrier: ${fin(faux[0].texte) || '(rien)'} ; ` : ''}reponse de l ouvrier: ${fin(reponse) || '(aucune)'} ; rendu au chef: ${retours.map((r) => fin(r.texte)).join(' / ') || '(rien)'}${ecran}${sans('chef', chezChef)}`,
     },
     {
       couple, name: 'turn', green: tour.before !== 'running' && tour.seen.has('running') && tour.after !== 'running',
@@ -48,7 +53,7 @@ export function jugerCouple(home: string, chef: AgentSpec, ouvrier: AgentSpec, R
   ];
 }
 
-async function jouerCouple(ctx: LigneContexte, chef: AgentSpec, ouvrier: AgentSpec): Promise<CellCheck[]> {
+async function jouerCouple(ctx: LigneContexte, chef: AgentSpec, ouvrier: AgentSpec): Promise<{ cells: CellCheck[]; mal: Anomalie[] }> {
   const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
   const R = `R${stamp}`;
   const D = `D${stamp}`;
@@ -60,8 +65,10 @@ async function jouerCouple(ctx: LigneContexte, chef: AgentSpec, ouvrier: AgentSp
   for (;;) {
     const after = await ctx.etat(ouvrier.id);
     if (after) seen.add(after);
-    const cells = jugerCouple(ctx.home, chef, ouvrier, R, D, { before, seen, after });
-    if (cells.every((c) => c.green) || Date.now() >= until) return cells;
+    const bac = lireBac(ctx.home, [R, D]);
+    const cells = jugerCouple(bac, chef, ouvrier, R, D, { before, seen, after });
+    const mal = anomaliesDe(bac, [chef.id, ouvrier.id]);
+    if ((cells.every((c) => c.green) && !mal.length) || Date.now() >= until) return { cells, mal };
     await ctx.page.waitForTimeout(2_000);
   }
 }
@@ -79,22 +86,27 @@ async function jouerUn(ctx: LigneContexte, c: Couple): Promise<Issue> {
   try {
     const absents = Object.entries(aDemarrer.length ? await ctx.demarrer(aDemarrer) : {});
     if (absents.length) return issue('rouge', 'CLI non demarree', absents.map(([id, pourquoi]) => `${id} : ${pourquoi}`).join(' ; '));
-    const cells = await jouerCouple(ctx, c.chef, c.ouvrier);
+    const { cells, mal } = await jouerCouple(ctx, c.chef, c.ouvrier);
     const reds = cells.filter((x) => !x.green);
+    if (mal.length) return issue('illisible', direAnomalies(mal), reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
     return issue(reds.length ? 'rouge' : 'vert', reds.map((x) => x.name).join(', '), reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
   } finally {
     if (aDemarrer.length) await ctx.arreter(aDemarrer);
   }
 }
 
-/** L'issue d'un ensemble de couples : un rouge l'emporte, puis un couple attendu et non joue. */
+/** L'issue d'un ensemble de couples : un rouge l'emporte, puis une session illisible, puis un couple attendu et non joue. */
 function verdict(issues: Issue[]): IssueRole {
   const dire = (xs: Issue[]) => xs.map((x) => `${nomDe(x)} (${x.raison})`).join(' ; ');
   const rouges = issues.filter((x) => x.etat === 'rouge');
   if (rouges.length) return { etat: 'rouge', raison: `ligne 1 rouge : ${dire(rouges)}`, detail: rouges.map((x) => `${nomDe(x)} : ${x.detail}`).join(' | ') };
+  const illisibles = issues.filter((x) => x.etat === 'illisible');
+  if (illisibles.length) return { etat: 'illisible', raison: `ligne 1 illisible : ${dire(illisibles)}`, detail: illisibles.map((x) => x.detail).join(' | ') };
   const manquants = issues.filter((x) => x.compte && x.etat === 'pas joue');
   if (manquants.length) return { etat: 'pas joue', raison: `couple non joue : ${dire(manquants)}` };
-  return { etat: 'vert' };
+  // Verte pour les couples joues, et elle dit de qui elle ne parle pas.
+  const sans = [...new Set(issues.filter((x) => !x.compte).map((x) => (sessionsLues(x.chef) ? x.ouvrier : x.chef)))];
+  return { etat: 'vert', ...(sans.length ? { raison: `non joue avec : ${sans.join(', ')}` } : {}) };
 }
 
 export const ligne01: ModuleLigne = {

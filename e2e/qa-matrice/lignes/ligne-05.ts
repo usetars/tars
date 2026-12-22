@@ -1,12 +1,14 @@
 /**
  * Ligne 5 : le role et l'equipe des le premier message. Un agent neuf (le chef, puis l'ouvrier) recoit un premier
  * message qui ne dit rien de son role ; on lui demande son nom, son role et les noms des autres agents de son projet.
- * La ligne est verte si les trois sont justes dans sa reponse, sans qu'il ait appele un outil pour les trouver.
+ * La ligne est verte si les trois sont justes dans sa reponse, sans qu'il ait appele un outil pour les trouver, et
+ * « illisible » si le banc n'a pas su lire sa session : un appel pourrait s'y cacher.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
+import { anomaliesDe, direAnomalies, lireBac } from '../sessions';
 import type { IssueRole, ModuleLigne } from './contrat';
 
 const QUESTION =
@@ -209,13 +211,16 @@ export const ligne05: ModuleLigne = {
       const until = Date.now() + ctx.env.delegateS * 1000;
       let tour: Tour = { textes: [], outils: [] };
       let verification = { manques: [] as string[], ok: false };
+      let mal = '';
       for (;;) {
         tour = tourDepuis(ctx.home, avant, QUESTION);
         verification = verifier(tour.textes.join('\n'), agent, equipeDe(agent));
-        if (verification.ok || Date.now() >= until) break;
+        mal = direAnomalies(anomaliesDe(lireBac(ctx.home), [agent.id]));
+        if ((verification.ok && !mal) || Date.now() >= until) break;
         await ctx.page.waitForTimeout(2_000);
       }
       const reponse = plain(tour.textes.join(' ')).slice(-240) || '(aucune reponse)';
+      if (mal) return { etat: 'illisible', raison: `ligne 5 illisible (${agent.role}) : ${mal}`, detail: `reponse: ${reponse}` };
       if (tour.outils.length) {
         return {
           etat: 'rouge',

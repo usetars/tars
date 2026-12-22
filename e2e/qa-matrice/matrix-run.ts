@@ -9,11 +9,10 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  apprendreSecrets, buildReport, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
+  apprendreSecrets, buildReport, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
-import { lireSessions, sessionsParAgent } from './sessions';
 
 type Electron = typeof import('@playwright/test')._electron;
 
@@ -70,9 +69,9 @@ export function reproduceText(entry: CliEntry, env: MatrixEnv): string {
   ].join('\n');
 }
 
-/** Les artefacts du run : values.json (le tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt. */
+/** Les artefacts d'une CLI : values.json (le tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt ; et le total du run. */
 export function writeArtifacts(
-  testInfo: TestInfo, report: CliReport, entry: CliEntry, env: MatrixEnv, cells: CellCheck[],
+  testInfo: TestInfo, report: CliReport, entry: CliEntry, matrice: Matrice, env: MatrixEnv, cells: CellCheck[],
 ): void {
   const out = testInfo.outputPath();
   fs.mkdirSync(out, { recursive: true });
@@ -87,6 +86,7 @@ export function writeArtifacts(
   fs.writeFileSync(path.join(out, 'matrix.md'), redactSecrets(markdown));
   fs.writeFileSync(path.join(out, 'summary.txt'), redactSecrets(summary));
   fs.writeFileSync(path.join(out, 'reproduce.txt'), reproduceText(entry, env));
+  ecrireTotal(testInfo.project.outputDir, matrice.clis.map((c) => c.cli), env.cli);
 }
 
 const MCP_DIRS = ['mcp-kanban', 'mcp-memory', 'mcp-orchestrator', 'mcp-socialdata', 'mcp-vault', 'mcp-x'];
@@ -203,7 +203,7 @@ export async function waitReady(
   }
 }
 
-/** Ce qu'il faut pour lire un rouge : les ecrans entiers, les etats, config.toml de codex et ses sessions. */
+/** Ce qu'il faut pour lire un rouge ou un illisible : les ecrans entiers, les etats, config.toml de codex, toutes les sessions et agents.json. */
 export async function writeDiagnostics(
   testInfo: TestInfo, home: string, api: ReturnType<typeof agentView>, ids: string[],
 ): Promise<void> {
@@ -219,14 +219,7 @@ export async function writeDiagnostics(
   fs.writeFileSync(path.join(out, 'screens.txt'), redactSecrets(lines.join('\n')));
   const codexConfig = path.join(home, '.codex', 'config.toml');
   if (fs.existsSync(codexConfig)) fs.writeFileSync(path.join(out, 'codex-config.toml'), redactSecrets(fs.readFileSync(codexConfig, 'utf8')));
-  // Chaque session, et l'agent a qui agents.json la donne : de quoi rejuger une ligne hors ligne.
-  const agentDe = new Map([...sessionsParAgent(home)].flatMap(([agent, siennes]) => siennes.map((x) => [x.fichier, agent] as const)));
-  const index = lireSessions(home).map((x, i) => {
-    const fichier = `session-${i + 1}-${agentDe.get(x.fichier) ?? 'sans-agent'}.jsonl`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    fs.writeFileSync(path.join(out, fichier), redactSecrets(fs.readFileSync(x.fichier, 'utf8')));
-    return { fichier, session: x.id, cli: x.cli, agent: agentDe.get(x.fichier) ?? null };
-  });
-  fs.writeFileSync(path.join(out, 'sessions.json'), JSON.stringify(index, null, 2));
+  copierSessions(home, out);
 }
 
 type Preparation = { agents: AgentSpec[]; projets: string[]; fichiers: Record<string, string> };
@@ -290,7 +283,7 @@ export async function runCli(
   const plan = planCli(entry, matrice, home, new Set(lignes));
   if (!plan.playable) {
     const report = buildReport(plan, matrice, {});
-    try { writeArtifacts(testInfo, report, entry, env, []); return report; }
+    try { writeArtifacts(testInfo, report, entry, matrice, env, []); return report; }
     finally { await removeHome(home); }
   }
   const prep = preparerLignes(plan, matrice, home, modules);
@@ -344,7 +337,7 @@ export async function runCli(
     apprendreSecrets(home);
     await writeDiagnostics(testInfo, home, api, ids);
     const report = { ...buildReport(plan, matrice, updates, modeles), couples };
-    writeArtifacts(testInfo, report, entry, env, cells);
+    writeArtifacts(testInfo, report, entry, matrice, env, cells);
     await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
     return report;
   } catch (err) {
@@ -353,7 +346,8 @@ export async function runCli(
     const update: Update = { etat: 'rouge', raison: 'banc interrompu', detail };
     const tous = Object.fromEntries(plan.cases.filter((c) => c.etat === 'a jouer').map((c) => [c.cas.id, update]));
     const failed = { ...buildReport(plan, matrice, { ...updates, ...tous }, modeles), couples };
-    writeArtifacts(testInfo, failed, entry, env, cells);
+    writeArtifacts(testInfo, failed, entry, matrice, env, cells);
+    copierSessions(home, testInfo.outputPath());
     throw err;
   } finally {
     if (seeded) restoreCodexAuth(seeded);

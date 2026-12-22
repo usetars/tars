@@ -18,9 +18,15 @@ import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
  * Les lignes 1, 2 et 4 ne sont vertes que si la reponse finale de l'ouvrier est dans le resultat de `delegate_task` ou de
  * `task_status`, chez l'agent qui l'a demandee : lue dans leurs sessions (qa-matrice/sessions.ts), jamais a l'ecran.
  *
- * Le test echoue sur une ligne rouge, et quand rien n'a ete joue, une fois les artefacts ecrits : values.json,
- * matrix.json, matrix.md, summary.txt, reproduce.txt, screens.txt, sessions.json et une copie de chaque session, dans le
- * dossier de sortie de Playwright, les secrets du bac remplaces par <secret>.
+ * Une ligne dont le banc n'a pas su lire une session est « illisible », avec la cause et le fichier : ni verte ni rouge.
+ *
+ * Le test echoue sur une ligne rouge ou illisible, et quand rien n'a ete joue, une fois les artefacts ecrits : values.json,
+ * matrix.json, matrix.md, summary.txt, reproduce.txt, screens.txt, agents.json, sessions.json et une copie de chaque session,
+ * dans le dossier de sortie de Playwright, les secrets du bac remplaces par <secret>. Le summary.txt a la racine de ce
+ * dossier est celui du run entier ; sa premiere ligne nomme les CLI que le run n'a pas verifiees, meme quand il passe.
+ *
+ * Ne jamais joindre une capture, une trace (app-trace.zip, trace.zip) ou screens.txt a une PR sans l'avoir regardee : rien
+ * n'y masque le nom ou l'adresse du compte qu'une CLI affiche.
  */
 
 const env = matrixEnv();
@@ -38,7 +44,7 @@ for (const entry of entries) {
     expect(report.cli, 'la CLI du rapport').toBe(entry.cli);
     expect(report.lignes.map((l) => l.ligne), 'toutes les lignes de la matrice').toEqual(matrice.lignes.map((l) => l.ligne));
     for (const ligne of report.lignes) {
-      if (ligne.etat === 'pas joue') expect(ligne.raison.trim(), `${entry.cli} L${ligne.ligne} : raison`).not.toBe('');
+      if (ligne.etat !== 'vert') expect(ligne.raison.trim(), `${entry.cli} L${ligne.ligne} : raison`).not.toBe('');
       const forced = ligne.cas.some((c) => {
         const cas = entry.cas.find((x) => x.id === c.id);
         return cas ? neverGreen(cas, entry) : false;
@@ -49,7 +55,7 @@ for (const entry of entries) {
     // Sans CLI choisie, une CLI injouable sur cette machine est sautee avec sa raison ; le dernier test veut qu'une au moins ait joue.
     if (report.etat === 'pas joue' && !env.cli) test.skip(true, echecDuRun(report));
     jouees++;
-    expect(echecDuRun(report), 'aucune ligne rouge, et au moins une ligne jouee').toBe('');
+    expect(echecDuRun(report), 'aucune ligne rouge ou illisible, et au moins une ligne jouee').toBe('');
   });
 }
 

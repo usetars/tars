@@ -5,12 +5,14 @@
  * sous le bon libelle.
  *
  * Verte si les taches se chevauchent, si chaque ouvrier a recu la sienne et rendu son code, si ce code est revenu au
- * chef dans le resultat de `delegate_task` ou `task_status` de cet ouvrier, et si le chef n'a ouvert aucun fichier.
+ * chef dans le resultat de `delegate_task` ou `task_status` de cet ouvrier, sans qu'un retour fini ait rendu autre chose,
+ * et si le chef n'a ouvert aucun fichier. « Illisible » si le banc n'a pas su lire une session du chef ou d'un ouvrier.
  */
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
-import { enveloppe, lecturesDe, reponseRendue, retoursDe, sessionsParAgent, toursDe } from '../sessions';
+import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, reponseRendue, retoursDe, retoursFaux, toursDe } from '../sessions';
+import type { Bac } from '../sessions';
 import type { IssueLigne, ModuleLigne } from './contrat';
 
 const STAMP = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
@@ -50,12 +52,11 @@ const memeCli = (modele: AgentSpec, id: string, name: string, role: AgentSpec['r
 });
 
 type Tache = { cle: Cle; worker: string; fichier: string; code: string };
-type Bilan = { ok: boolean; manques: string[]; detail: string };
+type Bilan = { ok: boolean; manques: string[]; detail: string; mal?: string };
 
 /** Une phase, d'apres les sessions du chef et de chaque ouvrier. */
-export function verifierPhase(home: string, chef: AgentSpec, phase: Phase, taches: Tache[]): Bilan {
+export function verifierPhase({ par: sessions }: Bac, chef: AgentSpec, phase: Phase, taches: Tache[]): Bilan {
   const marqueur = MARQUEUR[phase];
-  const sessions = sessionsParAgent(home);
   const chezChef = sessions.get(chef.id) ?? [];
   const consigne = toursDe(chezChef, [marqueur])[0];
   if (!consigne) return { ok: false, manques: [`consigne ${marqueur} absente de la session du chef`], detail: '' };
@@ -93,7 +94,10 @@ export function verifierPhase(home: string, chef: AgentSpec, phase: Phase, tache
 
   const fenetres: { debut: number; fin: number }[] = [];
   for (const t of taches) {
-    const recus = toursDe(sessions.get(t.worker) ?? [], [enveloppe(chef.name, chef.id), t.fichier]);
+    const chezLui = sessions.get(t.worker) ?? [];
+    const retours = retoursDe(chezChef, t.worker, consigne.debut);
+    if (retoursFaux(retours, chezLui).length) manques.push(`Tars a rendu autre chose que la reponse de ${t.worker}`);
+    const recus = toursDe(chezLui, [enveloppe(chef.name, chef.id), t.fichier]);
     if (!recus.length) {
       manques.push(`${t.worker} n'a pas recu ${path.basename(t.fichier)}`);
       continue;
@@ -106,7 +110,7 @@ export function verifierPhase(home: string, chef: AgentSpec, phase: Phase, tache
     for (const autre of taches) {
       if (autre.cle !== t.cle && fini.reponse?.includes(autre.code)) manques.push(`${t.worker} a repondu ${autre.code}`);
     }
-    if (!retoursDe(chezChef, t.worker, consigne.debut).some((r) => reponseRendue(r.texte, fini.reponse ?? ''))) {
+    if (!retours.some((r) => reponseRendue(r.texte, fini.reponse ?? ''))) {
       manques.push(`reponse de ${t.worker} pas revenue au chef par delegate_task ou task_status`);
     }
     if (Number.isFinite(fini.tsDebut) && Number.isFinite(fini.tsReponse)) fenetres.push({ debut: fini.tsDebut, fin: fini.tsReponse });
@@ -192,18 +196,23 @@ export const ligne04: ModuleLigne = {
       const until = Date.now() + ctx.env.delegateS * 1000;
       let bilan: Bilan = { ok: false, manques: [`${MARQUEUR[phase]} sans fin`], detail: '' };
       for (;;) {
-        bilan = verifierPhase(ctx.home, chef, phase, ts);
-        if (bilan.ok || Date.now() >= until || bilan.manques.some((m) => m.startsWith('le chef a ouvert'))) break;
+        const bac = lireBac(ctx.home, ts.map((t) => t.code));
+        const mal = direAnomalies(anomaliesDe(bac, [chef.id, ...ts.map((t) => t.worker)]));
+        bilan = { ...verifierPhase(bac, chef, phase, ts), mal };
+        if ((bilan.ok && !mal) || Date.now() >= until || bilan.manques.some((m) => m.startsWith('le chef a ouvert'))) break;
         await ctx.page.waitForTimeout(2_000);
       }
       return bilan;
     };
+    const illisible = (b: Bilan): IssueLigne => ({ etat: 'illisible', raison: `ligne 4 illisible : ${b.mal}`, detail: b.manques.join(', ') });
     const p1 = await jouerPhase('p1');
+    if (p1.mal) return illisible(p1);
     if (!p1.ok) {
       return { etat: 'rouge', raison: `ligne 4 rouge (deux tâches) : ${p1.manques.join(', ')}`, detail: p1.detail };
     }
     await attendreCalme(12_000);
     const p2 = await jouerPhase('p2');
+    if (p2.mal) return illisible(p2);
     if (!p2.ok) {
       return { etat: 'rouge', raison: `ligne 4 rouge (trois tâches) : ${p2.manques.join(', ')}`, detail: p2.detail };
     }
