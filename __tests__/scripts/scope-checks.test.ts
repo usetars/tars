@@ -45,7 +45,7 @@ describe('changes that cannot reach a rendered surface', () => {
     ['several MCP servers at once', ['mcp-vault/src/index.ts', 'mcp-x/src/tools/post.ts']],
     ['the shell hooks', ['hooks/session-start.sh', 'hooks/on-stop.sh']],
     ['build tooling', ['scripts/sandbox.sh', 'scripts/scope-checks.mjs']],
-    ['documentation', ['README.md', 'SPECS.md', 'CLAUDE.md']],
+    ['documentation', ['README.md', 'SPECS.md', 'AGENTS.md']],
     ['agent prompt text', ['electron/resources/super-agent-instructions.md']],
     ['CI configuration', ['.github/workflows/ci.yml']],
     ['the landing site', ['landing/src/app/page.tsx']],
