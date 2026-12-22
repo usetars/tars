@@ -25,6 +25,8 @@ export const CHANGELOG: Release[] = [
       'With several Claude accounts, an agent on your second account no longer stops on Claude Code\'s "trust this folder?" question when its project is reached through a link to another folder: its first task now arrives, as on your first account.',
       'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
+      'An agent now knows at once when its question to you on Telegram could not be sent, and why. It was told the question had been asked, and learned otherwise 4 hours later. Tars keeps trying, and tells the agent if the question goes after all.',
+      'A Telegram message put to wait while another one was being sent is no longer lost.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
       'An idle Claude Code agent goes to sleep after 30 minutes of rest, as Tars says, and no longer after 31: the reminder Claude Code sends a minute after each turn restarted the count.',

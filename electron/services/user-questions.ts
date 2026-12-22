@@ -12,7 +12,7 @@ import { chatTag } from './chat-addressing';
 import { agents } from '../core/agent-manager';
 import { ptyProcesses, waitsForTurnEnd, writeProgrammaticInput } from '../core/pty-manager';
 import { cliRunningIn } from '../core/agent-pty';
-import { onRelayReply, receiptFor, relaySend, relayWasSent, tellUser, type RelayReply } from './hermes-relay';
+import { onRelayReply, onRelayWaited, RELAY_WAITS, receiptFor, relaySend, relayWasSent, tellUser, type RelayReply } from './hermes-relay';
 import { dialogShown } from '../core/agent-launch';
 
 /**
@@ -23,7 +23,8 @@ import { dialogShown } from '../core/agent-launch';
  *   ask the user, and passes the answer on.
  * - A question is recorded (id, agent, time, expiry) and sent through the relay as plain text under the agent's and
  *   the project's names, every line of the agent's words quoted, so none can pass for Tars's own, and every secret
- *   masked. Hermes down: it waits, the agent is told it has not gone, and it goes when Hermes takes it.
+ *   masked. Hermes down: it waits, the agent is told so at once, by the tool it asked with, and again, once, when Hermes
+ *   takes it after all or refuses it.
  * - The user answers with Telegram's "reply" on that very message. The tars-relay plugin keeps it from Hermes's model,
  *   and Tars takes it only as a reply to a message on its own list of what it sent (hermes-relay.ts).
  * - The answer is typed into the asking agent's terminal through the writer every message takes (its dialog guard
@@ -165,8 +166,27 @@ export async function askUser(
   }
   const expiresAt = new Date(record.expiresAt).toISOString();
   return sent.state === 'queued'
-    ? { ok: true, id: record.id, expiresAt, queued: true, reason: sent.reason }
+    ? { ok: true, id: record.id, expiresAt, queued: true, reason: sent.reason.replace(RELAY_WAITS, '') }
     : { ok: true, id: record.id, expiresAt };
+}
+
+/** Tars's own words about a question, into the terminal of the agent that asked: a CLI only, never its shell. */
+function tellAsker(q: Question, words: string): void {
+  const agent = agents.get(q.agentId);
+  const terminal = agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+  if (agent && cliRunningIn(terminal)) writeProgrammaticInput(terminal!, words, true, { agentId: agent.id, from: 'Tars', sender: { kind: 'tars' } });
+}
+
+/** A question whose agent was told it had not gone (BAC-1093): it has now, or the plugin refused it, which closes it. */
+function questionWaited(id: string, refused: string | undefined): void {
+  const list = load();
+  const q = list.find(x => x.id === id && x.state === 'open');
+  if (!q) return;
+  const asked = `Your question asked at ${twoZones(q.askedAt)}`;
+  if (refused) save(list.filter(x => x.id !== id), Date.now());
+  tellAsker(q, refused
+    ? `${asked} did not reach the user: ${refused}. Carry on without their answer, or ask again.`
+    : `${asked} has now been sent to the user. If they answer, it is typed here. If you no longer need it, tell them so when it comes.`);
 }
 
 /** The user's reply to a question, from the relay, which has checked it answers a message Tars sent. */
@@ -254,14 +274,9 @@ export function expireUserQuestions(now: number = Date.now()): void {
   const due = list.filter(q => q.state === 'open' && q.expiresAt <= now);
   if (due.length === 0) return;
   for (const q of due) {
-    const agent = agents.get(q.agentId);
-    const terminal = agent?.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
-    if (agent && cliRunningIn(terminal)) {
-      const words = relayWasSent(`question:${q.id}`)
-        ? `The user did not answer your question asked at ${twoZones(q.askedAt)} within 4 hours. Carry on without their answer, or ask again.`
-        : `Your question asked at ${twoZones(q.askedAt)} could not reach the user: Hermes did not take it within 4 hours. Carry on without their answer, or ask again.`;
-      writeProgrammaticInput(terminal!, words, true, { agentId: agent.id, from: 'Tars', sender: { kind: 'tars' } });
-    }
+    tellAsker(q, relayWasSent(`question:${q.id}`)
+      ? `The user did not answer your question asked at ${twoZones(q.askedAt)} within 4 hours. Carry on without their answer, or ask again.`
+      : `Your question asked at ${twoZones(q.askedAt)} could not reach the user: Hermes did not take it within 4 hours. Carry on without their answer, or ask again.`);
   }
   const ids = new Set(due.map(q => q.id));
   save(list.map(q => (ids.has(q.id) ? { ...q, state: 'expired' as const } : q)), now);
@@ -275,6 +290,7 @@ let sweep: NodeJS.Timeout | undefined;
  */
 export function startUserQuestions(opts: { sweep?: boolean } = {}): void {
   onRelayReply('question', answerQuestion);
+  onRelayWaited('question', questionWaited);
   if (opts.sweep === false || sweep) return;
   sweep = setInterval(() => expireUserQuestions(), 60_000);
   sweep.unref?.();
