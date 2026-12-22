@@ -182,10 +182,12 @@ describe('what a Claude Code session is told at its start', () => {
     const folder = fs.mkdtempSync(path.join(h.home, 'lessons-'));
     let at = Date.parse('2026-11-01T08:00:00Z');
     const store = createLessons({ file: path.join(folder, 'lessons.json'), correctorsFile: path.join(folder, 'c.json'), now: () => at, tripwireKey: () => Buffer.alloc(32, 7), names: () => ({ privateNames: [], fleetNames: [] }), writeDelayMs: 0 });
+    const word = (n: number) => 'bdfgklmnpr'[n % 10] + 'aeiou'[Math.floor(n / 10) % 5] + 'lmnprstvxz'[Math.floor(n / 50) % 10] + 'aeiou'[Math.floor(n / 500) % 5];
+    // Each lesson with words of its own: one that shares four fifths of another's is the same (lesson-text.ts, sameLesson).
     for (let i = 0; i < 30; i++) {
       at += 24 * 3_600_000;
       const made = store.record({
-        text: `Rule ${'abcdefghijklmnopqrstuvwxyzABCD'[i]}: ${'keep the branch and its checks in order '.repeat(6)}`.slice(0, 250).trim(), projectPath: PROJECT, source: 'reviewer',
+        text: `Rule for ${Array.from({ length: 40 }, (_, w) => word(i * 40 + w)).join(' ')}.`, projectPath: PROJECT, source: 'reviewer',
         learnedBy: { agentId: `r${i}`, agentName: `R${i}`, role: 'worker' }, correctedBy: { kind: 'agent', agentId: 'audit', agentName: 'Audit', via: 'message' },
         correction: { ref: `in-${i}-x`, quote: 'Check the branch first.', deliveredAt: new Date(at).toISOString() },
       });

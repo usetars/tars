@@ -488,7 +488,8 @@ function teamSection(agent: AgentStatus, max: number): string {
 /** The rules that go with the agent's role: the orchestration rules go with the orchestrator's powers (core/agent-role.ts). */
 function roleRules(agent: AgentStatus): string {
   const lines: string[] = [];
-  if (hasOrchestratorPowers(agent)) {
+  const orchestrates = hasOrchestratorPowers(agent);
+  if (orchestrates) {
     lines.push(
       `## Orchestration rules`,
       `- Delegate to your project's team: the agents listed below, and those you create in it with create_agent. Another project's agents only when the user, or the task you were given, names that project: then hand the work to that project's orchestrator with allowCrossProject: true. Otherwise the API refuses.`,
