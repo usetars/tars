@@ -38,6 +38,8 @@ import * as path from 'node:path';
  *      folder, where agy keeps no transcript; or no answer is read at all.
  *  A10b. A reply written in the second the task began is lost (agy writes `created_at` to the second, Tars counts the
  *      task from its millisecond), or a reply of the task before, written in that same second, is taken for it.
+ *  A10c. (BAC-1072) An earlier `PLANNER_RESPONSE` longer than the last is taken for the final answer, instead of the
+ *      last reply the model wrote after its last tool step.
  *  A11. The agent's identity is missing from the CLI's environment, which its MCP servers and hooks read.
  *  A12. Tars's agents read as a CLI with no end of turn (every queue behind them waits for ever).
  */
@@ -234,6 +236,20 @@ describe('the antigravity provider', () => {
     ].join('\n'));
     const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T09:00:00.700Z'), endedAt: Date.parse('2026-12-10T09:00:00.900Z'), provider: 'antigravity' };
     expect(await readFinalAnswer(task, home())).toBe('Quick: no issue in parser.ts.');
+  });
+
+  it('A10c. the last reply wins over an earlier, longer PLANNER_RESPONSE (BAC-1072)', async () => {
+    const file = agyTranscriptPath(ID, home());
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const line = (o: Record<string, unknown>) => JSON.stringify({ status: 'DONE', ...o });
+    const narration = 'Let me read every file of the project before answering the review question. '.repeat(3);
+    fs.writeFileSync(file, [
+      line({ step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', created_at: '2026-12-10T09:00:00Z', content: '<USER_REQUEST>\nreview it\n</USER_REQUEST>' }),
+      line({ step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-10T09:00:03Z', content: narration }),
+      line({ step_index: 2, source: 'MODEL', type: 'PLANNER_RESPONSE', created_at: '2026-12-10T09:00:09Z', content: 'Fine.' }),
+    ].join('\n'));
+    const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T08:59:59Z'), endedAt: Date.parse('2026-12-10T09:00:10Z'), provider: 'antigravity' };
+    expect(await readFinalAnswer(task, home())).toBe('Fine.');
   });
 
   it('A11. the agent\'s identity in the CLI\'s environment, nothing of Claude\'s updater', () => {

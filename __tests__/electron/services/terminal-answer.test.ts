@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { finalAnswerOf, readFinalAnswer } from '../../../electron/services/terminal-answer';
+import { finalAnswerOf, finalGrokAnswerOf, readFinalAnswer } from '../../../electron/services/terminal-answer';
 import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/resume-session';
 
 /**
@@ -47,6 +47,23 @@ import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/re
  * 15. an answer past what is kept is cut without saying so;
  * 16. two messages as long as each other: the earlier is taken, and what the
  *     agent wrote last is lost.
+ *
+ * Added with BAC-1072 (a delegated task returns its final answer, or says it
+ * is missing), before the code:
+ * 17. Claude Code: a message written with `stop_reason: "tool_use"` (narration
+ *     beside a tool call) is returned instead of the later message with
+ *     `stop_reason: "end_turn"`.
+ * 18. Claude Code: the final message is shorter than an earlier narration:
+ *     the longest message wins instead of the final one.
+ * 19. Qwen Code writes no `stop_reason`: a message carrying a `functionCall`
+ *     part is taken for the final answer instead of the text-only message
+ *     after the last tool call.
+ * 20. The final answer is absent (only tool-call messages, or no text after
+ *     the last tool call): an earlier narration is returned instead of null.
+ * 21. The final answer is split over several final messages: only the longest
+ *     is kept, or the earlier part is dropped.
+ * 22. Grok: a text-only narration before a tool call is longer than the final
+ *     answer, and wins.
  */
 
 const T0 = Date.parse('2026-10-18T03:00:00.000Z');
@@ -59,6 +76,20 @@ const user = (s: number, text: string, extra: Record<string, unknown> = {}) => J
 });
 const text = (t: string) => ({ type: 'text', text: t });
 const window = { since: T0, until: T0 + 60_000 };
+const claude = (s: number, id: string, content: unknown[], stopReason: string) => JSON.stringify({
+  type: 'assistant', timestamp: at(s), message: { id, role: 'assistant', model: 'claude-opus-5', stop_reason: stopReason, content },
+});
+const qwen = (s: number, parts: unknown[]) => JSON.stringify({
+  type: 'assistant', timestamp: at(s), message: { role: 'assistant', parts },
+});
+const grokPrompt = (textValue: string) => JSON.stringify({
+  role: 'user', message: { content: [{ type: 'text', text: `<timestamp>2026-10-18T03:00:00.000Z</timestamp>\n<user_query>\n${textValue}\n</user_query>` }] },
+});
+const grokAssistant = (textValue: string) => JSON.stringify({ role: 'assistant', message: { content: [{ type: 'text', text: textValue }] } });
+const grokToolTurn = (narration: string) => JSON.stringify({
+  role: 'assistant', message: { content: [{ type: 'text', text: narration }, { type: 'tool_use', id: 'c1', name: 'Read', input: {} }] },
+});
+const grokToolResult = () => JSON.stringify({ role: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'c1', content: 'ok' }] } });
 
 describe('the report of a task, and what follows it (the DB brief fix-answer-per-task-2810.md)', () => {
   const REPORT = `## Report\n\nPR #658 updated: the migration is reversible, and the two queries got their index. ${'Detail. '.repeat(40)}`;
@@ -206,5 +237,96 @@ describe('the final answer of a task, read from its sessions\' transcripts', () 
     const homeDir = home();
     expect(await readFinalAnswer({ sessionIds: ['nope'], projectPath: path.join(homeDir, 'p'), worktreePath: null, startedAt: T0, endedAt: T0 + 1 }, homeDir)).toBeNull();
     expect(await readFinalAnswer({ sessionIds: [], projectPath: null, worktreePath: null, startedAt: T0, endedAt: null }, homeDir)).toBeNull();
+  });
+});
+
+describe('the final answer after the last action (BAC-1072)', () => {
+  const NARRATION = 'Let me inspect every file of the project and check the migration before I answer the question. '.repeat(3);
+
+  it('Claude Code (17, 18): the end_turn message wins over a longer tool_use narration', () => {
+    const lines = [
+      user(1, 'review the migration'),
+      claude(2, 'm1', [text(NARRATION)], 'tool_use'),
+      claude(3, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use'),
+      user(4, 'ok', { toolUseResult: {} }),
+      claude(5, 'm2', [text('The migration is fine.')], 'end_turn'),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe('The migration is fine.');
+  });
+
+  it('Claude Code (17): a final answer longer than the narration is still the final one', () => {
+    const final = `The migration is fine. ${'Detail. '.repeat(30)}`;
+    const lines = [
+      claude(2, 'm1', [text('Reading the files.')], 'tool_use'),
+      claude(3, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use'),
+      user(4, 'ok', { toolUseResult: {} }),
+      claude(5, 'm2', [text(final)], 'end_turn'),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe(final);
+  });
+
+  it('Claude Code (20): no end_turn message means no final answer, never the tool_use narration', () => {
+    const lines = [
+      claude(2, 'm1', [text(NARRATION)], 'tool_use'),
+      claude(3, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use'),
+      user(4, 'ok', { toolUseResult: {} }),
+    ];
+    expect(finalAnswerOf(lines, window)).toBeNull();
+  });
+
+  it('Claude Code (21): several final messages are joined in order, not cut at the longest', () => {
+    const lines = [
+      claude(2, 'm1', [text('Reading.')], 'tool_use'),
+      claude(3, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use'),
+      user(4, 'ok', { toolUseResult: {} }),
+      claude(5, 'm2', [text('First part.')], 'end_turn'),
+      claude(6, 'm3', [text('Second part is longer than the first.')], 'end_turn'),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe('First part.\n\nSecond part is longer than the first.');
+  });
+
+  it('Qwen Code (19): a functionCall message is never final, even when its text is the longest', () => {
+    const lines = [
+      qwen(2, [{ text: NARRATION }, { functionCall: { name: 'read_file', args: { path: 'a' } } }]),
+      qwen(3, [{ functionCall: { name: 'read_file', args: { path: 'b' } } }]),
+      qwen(4, [{ text: 'Both files are fine.' }]),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe('Both files are fine.');
+  });
+
+  it('Qwen Code (20): only tool-call messages means no final answer', () => {
+    const lines = [
+      qwen(2, [{ text: NARRATION }, { functionCall: { name: 'read_file', args: { path: 'a' } } }]),
+      qwen(3, [{ functionCall: { name: 'read_file', args: { path: 'b' } } }]),
+    ];
+    expect(finalAnswerOf(lines, window)).toBeNull();
+  });
+
+  it('Qwen Code (19): a text-only narration before a later tool call is dropped', () => {
+    const lines = [
+      qwen(2, [{ text: NARRATION }]),
+      qwen(3, [{ text: 'Reading now.' }, { functionCall: { name: 'read_file', args: { path: 'a' } } }]),
+      qwen(4, [{ text: 'Fine.' }]),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe('Fine.');
+  });
+
+  it('Qwen Code (21): several final text-only messages are joined in order', () => {
+    const lines = [
+      qwen(2, [{ text: 'First part.' }]),
+      qwen(3, [{ text: 'Second part is longer than the first.' }]),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe('First part.\n\nSecond part is longer than the first.');
+  });
+
+  it('Grok (22): a text-only narration before a tool call does not beat the final answer', () => {
+    const lines = [
+      grokPrompt('review the notes'),
+      grokAssistant(NARRATION),
+      grokToolTurn('Let me read the notes.'),
+      grokToolResult(),
+      grokAssistant('The notes are fine.'),
+    ];
+    expect(finalGrokAnswerOf(lines, { text: 'review the notes' })).toBe('The notes are fine.');
   });
 });

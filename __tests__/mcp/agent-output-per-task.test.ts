@@ -12,6 +12,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  * O4 (L1) a caller Tars withholds the answers from (not the asker, the agent, its project's orchestrator or Tars)
  *    is given the hooks' copy instead, or "No clean output captured yet", rather than told they are not its to read;
  * O5 (Info 1) a task id of another agent's task is answered as this agent's.
+ * O6 (BAC-1072) a task that left no final answer is said missing by both get_agent_output and task_status,
+ *    never answered with an earlier sentence.
+ * O7 (BAC-1072) for a task with an answer, task_status and get_agent_output give the same answer.
  * The real tool, its calls to Tars answered by a stand-in.
  */
 
@@ -60,6 +63,23 @@ describe('get_agent_output', () => {
     expect(out.content[0].text).toContain('The second answer.');
     expect(out.content[0].text).toContain('t-0000bbbb');
     expect(out.content[0].text).not.toMatch(/No clean output/);
+  });
+
+  it('O6 (BAC-1072): a task with no final answer is said missing by both tools', async () => {
+    TASKS['t-0000cccc'] = { task: { id: 't-0000cccc', agentId: 'w', outcome: 'completed', stopReason: 'end_turn' } };
+    const output = await (await tool('get_agent_output'))({ id: 'w', taskId: 't-0000cccc' }) as Result;
+    const status = await (await tool('task_status'))({ taskId: 't-0000cccc' }) as Result;
+    expect(output.content[0].text).toMatch(/no final answer|final answer is missing/i);
+    expect(status.content[0].text).toMatch(/no final answer|final answer is missing/i);
+    expect(output.content[0].text).not.toContain(REPORT);
+    expect(status.content[0].text).not.toContain(REPORT);
+  });
+
+  it('O7 (BAC-1072): both tools give the same answer for a task that has one', async () => {
+    const output = await (await tool('get_agent_output'))({ id: 'w', taskId: 't-0000aaaa' }) as Result;
+    const status = await (await tool('task_status'))({ taskId: 't-0000aaaa' }) as Result;
+    expect(output.content[0].text).toContain(REPORT);
+    expect(status.content[0].text).toContain(REPORT);
   });
 });
 

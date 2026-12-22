@@ -107,6 +107,14 @@ import { EventEmitter } from 'node:events';
  *      its id (GET /api/tasks/:id).
  *  R3. (the Audit's L3 on the train) Another project's orchestrator reads it
  *      by its id: the orchestrator's powers are its own project's only.
+ *
+ * Added with BAC-1072 (the final answer after the last action), before the code:
+ *  T1. The final transcript line is written just after the task ended:
+ *      runInTerminal reads once, finds no final answer, and the task ends
+ *      without it.
+ *  T2. No final answer is in the transcript (only a tool_use narration): the
+ *      hooks' lastCleanOutput copy of that narration is returned as the answer
+ *      instead of saying the final answer is missing.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -165,7 +173,7 @@ import { emitAgentStatus } from '../../../../electron/services/agent-events';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
-import { grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { FINAL_ANSWER_WAIT_MS, grokTranscriptPath } from '../../../../electron/services/terminal-answer';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
@@ -265,6 +273,17 @@ function reply(agent: AgentStatus, text: string, at = Date.now(), usage?: { inpu
       id: `m-${at}`, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text }],
       ...(usage ? { usage: { input_tokens: usage.input, output_tokens: usage.output } } : {}),
     },
+  }) + '\n');
+}
+
+let saidSeq = 0;
+/** A Claude Code assistant message with its stop_reason, as the CLI writes it (BAC-1072). */
+function claudeSays(agent: AgentStatus, content: unknown[], stopReason: string, at = Date.now(), id = `m-${at}-${++saidSeq}`) {
+  const file = transcriptPath(agent.projectPath, agent.currentSessionId!, os.homedir());
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify({
+    type: 'assistant', timestamp: new Date(at).toISOString(),
+    message: { id, role: 'assistant', model: 'claude-opus-5', stop_reason: stopReason, content },
   }) + '\n');
 }
 
@@ -581,6 +600,52 @@ describe('a task delegated to a grok agent', () => {
     expect(ended.outcome).not.toBe('delivered');
     expect(ended.result).not.toBe(dev.lastCleanOutput);
   });
+});
+
+describe('a task\'s final answer after the last action (BAC-1072)', () => {
+  it('(T1) waits for a final line written just after the task ended', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const narrationId = `m-narr-${++saidSeq}`;
+    claudeSays(dev, [{ type: 'text', text: 'Let me read the notes, and check every detail before I answer this task.' }], 'tool_use', Date.now(), narrationId);
+    claudeSays(dev, [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use', Date.now(), narrationId);
+    // The task ends before the CLI has written its final line (the race behind BAC-1072).
+    rests(dev);
+    const late = setTimeout(() => {
+      claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn', Date.now() + 5);
+    }, 150);
+    const ended = (await call('GET', `/api/tasks/${ref}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    clearTimeout(late);
+    expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'The notes are fine.' });
+  });
+
+  it('(T2) says the final answer is missing instead of returning the stale lastCleanOutput', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const narration = 'Let me read the notes, and check every detail before I answer this task.';
+    claudeSays(dev, [{ type: 'text', text: narration }], 'tool_use');
+    dev.lastCleanOutput = narration;
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    try {
+      rests(dev);
+      await vi.advanceTimersByTimeAsync(FINAL_ANSWER_WAIT_MS + 2_000);
+      const ended = (await call('GET', `/api/tasks/${ref}?wait=5`, 'lead').answer).data.task as Record<string, unknown>;
+      expect(ended.outcome).toBe('completed');
+      expect(ended.result).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
 });
 
 describe('a task from another project', () => {
