@@ -25,8 +25,10 @@ import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/serv
  *  7. A blob two sessions share goes with the first one deleted; or one only a deleted session used stays for ever.
  *  8. The size of a request recorded is still read by going over a table: the plan of any query of that path scans one
  *     (2.1.0 had two: the SUM, and the count of a turn's requests, with no index on the turn).
- *  9. The size leaves out most of the file: 2.1.0 counted neither the links from each request to its messages nor their
- *     two indexes (423 MB counted for a file of 2,008 MB), so a file could pass its cap several times over.
+ *  9. What the size leaves out of the file is written nowhere: 2.1.0 counted neither the links from each request to its
+ *     messages nor their two indexes (423 MB counted for a file of 2,008 MB). This case first asked for them in the
+ *     size; since BAC-1113 it asks for the opposite, because counted they bring the cap several times sooner and delete
+ *     sessions 2.1.1 kept (trace-store-cap.test.ts). Their weight is still written, and is what the file is short of.
  * 10. The size put right makes a store of 2.1.0 pass its cap at the update, and its sessions are deleted.
  * 11. A store that has the indexes put on by hand on 20/12 (two, then five) does not open, loses one of them (a 2.1.0 put
  *     back would freeze again), or counts otherwise than a store that has none.
@@ -72,12 +74,12 @@ function session(traceId: string, shared: unknown[] = []): void {
   store.endTrace(traceId, clock);
 }
 
-/** The size by going over every row, as 2.1.0 read it, with what each request's links weigh where that is written. */
+/** The size by going over every row, as 2.1.0 and 2.1.1 read it. */
 function summed(at = file): number {
   const db = new Database(at, { readonly: true });
   try {
     const one = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
-    return one('SELECT COALESCE(SUM(stored), 0) AS n FROM blobs') + one('SELECT COALESCE(SUM(512 + COALESCE(link_bytes, 0)), 0) AS n FROM requests')
+    return one('SELECT COALESCE(SUM(stored), 0) AS n FROM blobs') + 512 * one('SELECT COUNT(*) AS n FROM requests')
       + one('SELECT COALESCE(SUM(length(CAST(tool_call_id AS BLOB)) + length(CAST(part_json AS BLOB))), 0) AS n FROM tool_calls')
       + one('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions');
   } finally { db.close(); }
@@ -262,7 +264,7 @@ describe("the trace store's size, kept as it is written", () => {
     expect(scans).toEqual([]);
   });
 
-  it('9: counts what a long session weighs in the file, its links and their indexes included', () => {
+  it('9: leaves out what the links of a long session weigh, which is written and accounts for the rest of the file', () => {
     store.openTrace(meta('long'));
     const before = { file: inFile(), counted: store.bytes()! };
     // An agent's history, resent whole on every request: 400 short messages are 80,000 links.
@@ -271,9 +273,13 @@ describe("the trace store's size, kept as it is written", () => {
     const grew = inFile() - before.file;
     const counted = store.bytes()! - before.counted;
     expect(grew).toBeGreaterThan(10 * 1024 * 1024);
-    expect(counted / grew, `${counted} counted for ${grew} in the file`).toBeGreaterThan(0.8);
-    expect(counted / grew, `${counted} counted for ${grew} in the file`).toBeLessThan(1.2);
+    const db = new Database(file, { readonly: true });
+    const links = (db.prepare('SELECT SUM(link_bytes) AS n FROM requests').get() as { n: number }).n;
+    db.close();
     expect(store.bytes()).toBe(summed());
+    expect(counted / grew, `${counted} counted for ${grew} in the file`).toBeLessThan(0.2);
+    expect((counted + links) / grew, `${counted} counted and ${links} of links for ${grew} in the file`).toBeGreaterThan(0.8);
+    expect((counted + links) / grew, `${counted} counted and ${links} of links for ${grew} in the file`).toBeLessThan(1.2);
     expect(store.list({ traceId: 'long' }).sessions[0].bytes, "the session's own size").toBe(counted);
   }, 120_000);
 
