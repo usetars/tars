@@ -320,18 +320,32 @@ describe('the run record', () => {
     expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual([]);
   });
 
-  it('25. the user is told how many times Tars stopped, what is skipped, and how it ends', () => {
-    expect(startNotice({ safeMode: true, shortCrashes: 5, skipped: ['run-token-sweep', 'traces-sweep'] })).toEqual({
-      title: 'Tars: safe mode',
-      body: 'Tars stopped 5 times in a row just after starting. Skipped this time: run token cleanup, trace cleanup. They run again at the next start, once Tars stays open for two minutes or you quit it.',
-    });
-    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: ['traces-sweep'] })).toEqual({
+  const OFF = 'That is off until you quit Tars and open it again.';
+  it.each([
+    ['run-token-sweep', `Tars stopped while it removed leftover task files. ${OFF}`],
+    ['traces-sweep', `Tars stopped while it cleaned up old traces. ${OFF} Recording is not affected.`],
+    ['kanban-migrate', `Tars stopped while it moved old kanban tasks to Hermes. ${OFF}`],
+    ['claude-stats', `Tars stopped while it counted Claude usage in advance. ${OFF}`],
+  ])('25. one step skipped, %s: what is off, and until when', (step, body) => {
+    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: [step] })).toEqual({ title: 'Tars: startup step skipped', body });
+  });
+
+  it('25. several steps skipped after one crash: each is named', () => {
+    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: ['traces-sweep', 'claude-stats'] })).toEqual({
       title: 'Tars: startup step skipped',
-      body: 'Tars stopped while this ran: trace cleanup. It is skipped this time and runs again at the next start.',
+      body: `Tars stopped while it cleaned up old traces, counted Claude usage in advance. ${OFF} Recording is not affected.`,
     });
-    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: ['traces-sweep', 'claude-stats'] })!.body)
-      .toBe('Tars stopped while these ran: trace cleanup, Claude usage scan. They are skipped this time and run again at the next start.');
-    expect(startNotice({ safeMode: false, shortCrashes: 0, skipped: [] }), 'nothing skipped, nothing said').toBeNull();
+  });
+
+  it('25. safe mode: how many times Tars really stopped, what is off, and until when', () => {
+    expect(startNotice({ safeMode: true, shortCrashes: 5, skipped: ['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats'] })).toEqual({
+      title: 'Tars: safe mode',
+      body: 'Tars stopped 5 times in a row just after starting. Off until you quit Tars and open it again: removing leftover task files, cleaning up old traces, moving old kanban tasks to Hermes, counting Claude usage in advance. Recording is not affected.',
+    });
+  });
+
+  it('25. nothing skipped, nothing said', () => {
+    expect(startNotice({ safeMode: false, shortCrashes: 0, skipped: [] })).toBeNull();
   });
 
   it('21. the startup steps skipped for a launch are recorded, then cleared by the next launch', () => {

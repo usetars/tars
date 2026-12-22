@@ -25,6 +25,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    the next launch starts it again, on the session that killed the last one.
  * 2. A launch that skips the kanban migration shows an agent's id on the board
  *    in place of its name.
+ * 3. (HQ's condition, 22/12.) The user is not told what is off nor until when,
+ *    or the launch that skipped the sweep does not stay open.
  */
 
 const ADA = 'eeee5555-0000-4000-8000-0000000000a7';
@@ -67,6 +69,13 @@ function seedTraces(home: string, project: string, sessions: number): void {
   const due = execFileSync(process.execPath, [path.resolve('__tests__', 'fixtures', 'start-safe', 'seed.cjs'), path.resolve('electron', 'dist'),
     path.join(home, '.tars', 'traces', 'traces.db'), project, 'feat/x', git(project, 'rev-parse', 'HEAD'), String(sessions)], { encoding: 'utf8' });
   expect(Number(due), 'sessions due a check').toBe(sessions);
+}
+
+/** What the main process prints from now on: each notification's title as it is sent, and the startup notice in full. */
+function printed(app: Awaited<ReturnType<typeof launchSandboxed>>): () => string {
+  let out = '';
+  app.process().stdout?.on('data', (chunk) => { out += String(chunk); });
+  return () => out;
 }
 
 async function launchUntilKilled(home: string, step: string): Promise<void> {
@@ -118,6 +127,7 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
   const app = await launchSandboxed(electron, home, {
     env: envFor(home, { DOROTHY_E2E_START_HOLD_MS: '20000' }),
   });
+  const said = printed(app);
   let during: RunState = {};
   let afterHold: RunState = {};
   try {
@@ -127,6 +137,8 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
     await expect.poll(() => readRunState(home).skippedSteps, { timeout: 30_000 })
       .toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
     during = readRunState(home);
+    await expect.poll(said, { timeout: 60_000 }).toContain('[startup] Tars: safe mode. Tars stopped 3 times in a row just after starting. Off until you quit Tars and open it again: removing leftover task files, cleaning up old traces, moving old kanban tasks to Hermes, counting Claude usage in advance. Recording is not affected.');
+    expect(said(), 'sent as a notification').toContain('[notification] title="Tars: safe mode"');
     expect(during).toMatchObject({ safeMode: true, shortCrashes: 3 });
     expect(during.steps ?? []).toEqual([]);
     // The board still says who holds a task: its agents' names are not part of the migration that is skipped.
@@ -173,7 +185,7 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
   const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
   fs.writeFileSync(path.join(slow, 'git'), `#!/bin/sh\ncase " $* " in *" merge-base "*) echo check >> '${checks}'; sleep 8;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
   const checked = () => (fs.existsSync(checks) ? fs.readFileSync(checks, 'utf8').split('\n').filter(Boolean).length : 0);
-  const launch = () => launchSandboxed(electron, home, { env: envFor(home, { PATH: `${slow}${path.delimiter}${sandboxPath(home)}` }) });
+  const launch = (extra: Record<string, string> = {}) => launchSandboxed(electron, home, { env: envFor(home, { ...extra, PATH: `${slow}${path.delimiter}${sandboxPath(home)}` }) });
 
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
@@ -194,18 +206,25 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
     app = null;
     expect.soft(killed.steps ?? [], 'the sweep under way is on the record').toContain('traces-sweep');
 
-    // The next launch: it skips the sweep, and says so on its record; no branch is checked.
+    // The next launch: it skips the sweep, tells the user, checks no branch, and stays open.
     const before = checked();
-    app = await launch();
+    app = await launch({ DOROTHY_E2E_START_HOLD_MS: '20000' });
+    const said = printed(app);
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(10_000);
+    const told = '[startup] Tars: startup step skipped. Tars stopped while it cleaned up old traces. That is off until you quit Tars and open it again. Recording is not affected.';
+    await expect.soft.poll(said, { timeout: 30_000, message: 'what the user is told' }).toContain(told);
+    expect.soft(said(), 'sent as a notification').toContain('[notification] title="Tars: startup step skipped"');
+    // Open for the time that makes a start a good one, and then some: longer than a branch check takes to begin.
+    await expect.poll(() => readRunState(home).shortCrashes, { timeout: 60_000, message: 'the launch holds' }).toBe(0);
+    await page.waitForTimeout(5000);
+    expect(app.process().exitCode, 'Tars stays open').toBeNull();
     const next = readRunState(home);
-    keep({ nextLaunch: next, checksInNextLaunch: checked() - before });
+    keep({ nextLaunch: next, checksInNextLaunch: checked() - before, notice: said().split('\n').filter(l => l.startsWith('[startup] Tars:')) });
     expect.soft(next.skippedSteps, 'what the next launch skipped').toContain('traces-sweep');
     expect.soft(next.skippedSteps, 'the migration had ended').not.toContain('kanban-migrate');
     expect.soft(checked() - before, 'branches checked by the next launch').toBe(0);
-    expect(next).toMatchObject({ safeMode: false, shortCrashes: 1 });
+    expect(next.safeMode).toBe(false);
     await app.close();
     app = null;
 
