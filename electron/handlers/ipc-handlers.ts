@@ -63,6 +63,7 @@ import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
 import { promptMemoryBlock, needsPromptInjection, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
+import { QWEN_PROVIDER_ID } from '../services/qwen-code';
 import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
 import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
@@ -799,9 +800,11 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       : undefined;
 
     // CLIs without Claude's SessionStart hook get the project's memory in the
-    // prompt instead - otherwise those agents start knowing nothing.
+    // prompt instead - otherwise those agents start knowing nothing. Qwen Code,
+    // started without a task, has it all from its own (services/qwen-code.ts).
+    const toldByItsHook = cliProvider.id === QWEN_PROVIDER_ID && !prompt.trim();
     let memory = '';
-    if (needsPromptInjection(cliProvider.configDir)) {
+    if (needsPromptInjection(cliProvider.configDir) && !toldByItsHook) {
       try {
         // Bounded (promptMemoryBlock): it goes in the command line.
         memory = await promptMemoryBlock({
@@ -822,7 +825,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // other CLI started a turn nobody asked for (the Audit's N1 on #448). They
     // are owed to the first message Tars types into that session instead
     // (oweToFirstMessage, below).
-    const preamble = [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
+    const preamble = toldByItsHook ? '' : [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
     let promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
 
     // Which conversation to continue. Without a word from the caller, the usual
@@ -2393,6 +2396,8 @@ function registerUpdateHandlers(): void {
     return downloadUpdate();
   });
 
+  // An update that goes through quits Tars, and its quit marks the run as ended (before-quit). Never here: an install
+  // that fails without a throw leaves Tars running, and a crash after it would read as a quit.
   ipcMain.handle('app:quitAndInstall', async () => quitAndInstall());
 
   // The update's download page, from Settings and the update banner: an https: page and nothing else.

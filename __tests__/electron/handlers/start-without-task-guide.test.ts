@@ -48,6 +48,15 @@ import { EventEmitter } from 'node:events';
  *    prompt's start: a CLI whose hooks report the prompt (gemini's BeforeAgent,
  *    its first 200 bytes) never shows whose task the turn is, nor its id, and
  *    the task is filed as nobody's, its asker answered 404.
+ * 13. (22/12, the first request of a real Qwen Code 0.25.2, written before the fix) Qwen Code, started without a task,
+ *    reads what its SessionStart hook answers: the role, the rules and the team are in its system prompt already, and
+ *    the first message, typed by a person or by Tars, carries them a second time.
+ * 14. (the same day) a lead on Qwen Code, told once by its hook, is not told how to have tasks run at once on a CLI that
+ *    makes its calls one at a time; or a lead on Claude Code, which does not, is.
+ * 15. (the Audit's B1 on #1014, second refusal, written before the fix) Qwen Code is started with a task that is lost on
+ *    its way, and its hook was told nothing because the command held the text: the task sent again, or a conversation
+ *    begun by /clear, has no role, no team and no rules. Until Tars knows which of the two arrived, both give it: a start
+ *    with a task has it twice (BAC-1079), never not at all.
  *
  * And the guide route (the Audit's L-A on #448): GET /api/guide?topic=project-folder
  * says why a project's folder could not be made, and so does the section
@@ -129,11 +138,13 @@ import { resetAgentRestarts } from '../../../electron/core/agent-restart';
 import { resetLaunches } from '../../../electron/core/agent-launch';
 import { resetAgentWatch } from '../../../electron/services/agent-watch';
 import { registerAgentRoutes } from '../../../electron/services/api-routes/agent-routes';
-import { agentGuideSection } from '../../../electron/services/agent-guide';
+import { registerMemoryRoutes } from '../../../electron/services/api-routes/memory-routes';
+import { agentGuideSection, bootstrapText } from '../../../electron/services/agent-guide';
 import { readCodexFlags } from '../../../electron/providers/codex-cli';
 import { projectFilesDir } from '../../../electron/utils/project-files';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
+import { spawn } from 'node-pty';
 
 // The launch these hold is darwin and linux's: a line typed into the shell. On
 // a Windows host they read it as linux; the win32 launch replaces the shell by
@@ -233,12 +244,14 @@ function routes(): RouteApp {
     put(pattern, handler) { this.add('PUT', pattern, handler); },
     delete(pattern, handler) { this.add('DELETE', pattern, handler); },
   };
-  registerAgentRoutes(app, {
+  const ctx = {
     mainWindow: null, appSettings: {} as AppSettings, getAppSettings: () => ({} as AppSettings),
     getTelegramBot: () => null, getSlackApp: () => null, slackResponseChannel: null, slackResponseThreadTs: null,
     handleStatusChangeNotificationCallback: vi.fn(), sendNotificationCallback: vi.fn(),
     initAgentPtyCallback: vi.fn(async () => 'unused'), agentStatusEmitter: new EventEmitter(),
-  } as unknown as RouteContext);
+  } as unknown as RouteContext;
+  registerAgentRoutes(app, ctx);
+  registerMemoryRoutes(app, ctx);
   return app;
 }
 
@@ -271,6 +284,20 @@ async function guide(topic: string, callerAgentId?: string): Promise<Record<stri
     raw: { headers: {}, on: () => {} }, res: {}, params: {}, callerAgentId,
   } as unknown as RouteRequest, (json) => { answer = json as Record<string, unknown>; }, {} as RouteContext);
   return answer;
+}
+
+/** What the agent's SessionStart hook is answered, the two reads of hooks/session-start.sh and hooks/tars-hook.mjs. */
+async function hookAnswer(agentId: string): Promise<string> {
+  const app = routes();
+  const said: string[] = [];
+  for (const at of [`/api/agents/${agentId}/bootstrap`, `/api/memory/context?agent_id=${agentId}&project_path=${encodeURIComponent(project)}`]) {
+    const url = new URL(`http://localhost${at}`);
+    const route = app.routes.find(r => r.method === 'GET' && (typeof r.pattern === 'string' ? r.pattern === url.pathname : r.pattern.test(url.pathname)))!;
+    await route.handler({
+      method: 'GET', pathname: url.pathname, url, body: {}, raw: { headers: {}, on: () => {} }, res: {}, params: { id: agentId }, callerAgentId: agentId,
+    } as unknown as RouteRequest, (json) => { said.push((json as { context: string }).context); }, {} as RouteContext);
+  }
+  return said.filter(Boolean).join('\n\n');
 }
 
 /** A file where the project's folder goes: mkdir fails as on a full disk, the path absolute and fine. */
@@ -432,6 +459,53 @@ describe('a start that carries a task, and a claude agent', () => {
     const first = typedInto(terminal);
     expect(first).toContain('FIRST>> rebase onto main');
     expect(count(first)).toBe(0);
+  });
+});
+
+describe('Qwen Code, whose own SessionStart hook tells it too (13 to 15)', () => {
+  const qwen = { provider: 'qwen-code' } as const;
+  const told = (text: string) => [count(text), count(text, MEMORY)];
+
+  it('started without a task: from its hook, neither in its command nor with its first message (13)', async () => {
+    const { agent, terminal, command } = await startedFromWindow('', qwen);
+    expect(told(await hookAnswer(agent.id))).toEqual([1, 1]);
+    // Its hooks register its session before it counts as up, as claude's do.
+    agent.sessionRegisteredAt = new Date().toISOString();
+    expect(await dispatch(agent.id, 'FIRST>> rebase onto main')).toMatchObject({ success: true, mode: 'message' });
+    const first = typedInto(terminal);
+    expect(first).toContain('FIRST>> rebase onto main');
+    expect(told(command + first)).toEqual([0, 0]);
+    expect(first).not.toContain('Message from Tars: ');
+  });
+
+  // Twice, a known defect (BAC-1079): the command's copy may be lost, and nothing says so in time.
+  it('started with a task from the window that is lost: its hook has told it, and tells it again after /clear (15)', async () => {
+    const { agent, terminal, command } = await startedFromWindow('WINDOW>> read the guide', qwen);
+    expect(told(command)).toEqual([1, 1]);
+    expect(told(await hookAnswer(agent.id))).toEqual([1, 1]);
+    // No turn begins: the task never arrived, and Tars asks for it again. The session it goes into was told by its hook.
+    await vi.advanceTimersByTimeAsync(11 * 60_000);
+    expect(agent).toMatchObject({ status: 'error', error: expect.stringContaining('send the task again') });
+    agent.sessionRegisteredAt = new Date().toISOString();
+    await dispatch(agent.id, 'AGAIN>> read the guide');
+    expect(typedInto(terminal)).toContain('AGAIN>> read the guide');
+    expect(told(await hookAnswer(agent.id))).toEqual([1, 1]);
+  });
+
+  it('started by the local API for a delegated task that is lost: the same (15)', async () => {
+    const agent = agentAtRest(qwen);
+    expect(await dispatch(agent.id, 'API>> rebase onto main')).toMatchObject({ success: true, mode: 'start' });
+    const command = commandOf((vi.mocked(spawn).mock.lastCall![1] as string[]).join(' '));
+    expect(command).toContain('API>> rebase onto main');
+    expect(told(command)).toEqual([1, 1]);
+    expect(told(await hookAnswer(agent.id))).toEqual([1, 1]);
+    expect(told(await hookAnswer(agent.id))).toEqual([1, 1]);
+  });
+
+  it('a lead\'s bootstrap says how to have tasks run at once, and a claude lead\'s does not (14)', () => {
+    const line = 'If your CLI makes its tool calls one at a time';
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'qwen-code' }))).toContain(line);
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'claude' }))).not.toContain(line);
   });
 });
 
