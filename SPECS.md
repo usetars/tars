@@ -295,7 +295,8 @@ first three attempts, about 3 s, or when the next one is due, waits for it (`wai
 Tars whose previous run still holds both ports loses none; later it is refused, before the terminal the agent has is
 ended, with the reason on the agent and, for the local API, `503 model_servers_not_ready`; a task or a message that
 waited its turn fails with the same reason. An agent stopped or deleted while its start waits, for the proxy or for the
-local API, is not started (`watchEnds`, `core/agent-stop.ts`). After the last attempt, the
+local API, is not started (`watchEnds`, `core/agent-stop.ts`); started again after that stop, it opens its own terminal
+once the first start is over (`initAgentPty`). After the last attempt, the
 next start of such an agent begins the schedule again and waits the same way (2.1.2, BAC-922). Measured on 19/11 against a stand-in
 endpoint, a tool call each:
 - **codex 0.163:** a model provider of Tars's on the command line, Responses only, since it refuses `wire_api = "chat"`

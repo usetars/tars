@@ -956,7 +956,7 @@ function cleanKeyFragments(): void {
  * Every caller gets it whether or not it knows to ask, and a caller that arrives
  * while a live PTY already exists is handed that one rather than a second.
  */
-const ptyInitLocks = new Map<string, Promise<string>>();
+const ptyInitLocks = new Map<string, { run: Promise<string>; ended: () => string | undefined }>();
 
 
 /**
@@ -1283,11 +1283,18 @@ export async function initAgentPty(
   saveAgentsCallback: () => void
 ): Promise<string> {
   const inFlight = ptyInitLocks.get(agent.id);
-  if (inFlight) return inFlight;
+  if (inFlight && !inFlight.ended()) return inFlight.run;
 
-  const run = initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback);
+  const ended = watchEnds(agent);
+  const open = () => initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
+  // Asked after a stop that ended the one in flight, a start is not refused with it: it opens its own once that one is
+  // over, or takes the terminal it opened all the same (the Audit's B2 on #995).
+  const run = inFlight
+    ? inFlight.run.catch(() => undefined).then((opened) => (opened && ptyProcesses.has(opened) ? opened : open()))
+    : open();
   // Cleared however it ends, so a failed spawn does not wedge the agent.
-  ptyInitLocks.set(agent.id, run);
+  const lock = { run, ended };
+  ptyInitLocks.set(agent.id, lock);
   try {
     return await run;
   } catch (err) {
@@ -1295,7 +1302,7 @@ export async function initAgentPty(
     markNoTerminal(agent, err, saveAgentsCallback);
     throw err;
   } finally {
-    if (ptyInitLocks.get(agent.id) === run) ptyInitLocks.delete(agent.id);
+    if (ptyInitLocks.get(agent.id) === lock) ptyInitLocks.delete(agent.id);
   }
 }
 
@@ -1447,9 +1454,9 @@ async function initAgentPtyLocked(
   agent: AgentStatus,
   mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
-  saveAgentsCallback: () => void
+  saveAgentsCallback: () => void,
+  endedMeanwhile: () => string | undefined,
 ): Promise<string> {
-  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
