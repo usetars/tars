@@ -4,7 +4,7 @@ import { ImportDialog } from '../../src/components/Templates/ImportDialog';
 import { InstantiateDialog } from '../../src/components/Templates/InstantiateDialog';
 import { TemplatesManagerDialog } from '../../src/components/Templates/TemplatesManagerDialog';
 import { FactRow, PromptBlock, TemplateFactRows } from '../../src/components/Templates/TemplateReview';
-import { Toggle } from '../../src/components/Settings/Toggle';
+import { Toggle } from '../../src/components/ui/Toggle';
 import { Button, DialogShell, Dropdown, Input } from '../../src/components/ui';
 import { reviewTemplateFile, templateFacts } from '../../src/lib/template-review';
 import type { AgentTemplate } from '../../src/types/electron';
