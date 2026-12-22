@@ -15,9 +15,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. a letter typed with a modifier is taken for a row's key;
  * 6. Delete is not last, or not in the error colour;
  * 7. a press outside does not close it;
- * 8. an uncaught error in the page.
+ * 8. an uncaught error in the page;
+ * 9. Snooze's choices take the menu's place instead of opening beside it, cover its words, or leave the window at its
+ *    right edge (4.04 of design/b/shell-home.pen);
+ * 10. the right arrow does not open them from the keyboard, or the left one does not come back to Snooze;
+ * 11. going to another row leaves them open;
+ * 12. a press on a choice is taken for a press outside: the menu closes and nothing is snoozed.
  * Arrows, Home, End, Tab and Escape are hand-made-menus-keyboard.spec.ts's.
- * Red on the build before (153ff41b9e): 1, 3 and 4.
+ * Red on the build before (153ff41b9e): 1, 3 and 4; 9 to 11 on the build before the choices opened beside.
  * The artefact: values.json and a screenshot of each menu.
  * Reproduce: npx playwright test e2e/menu-keys.spec.ts --retries=0
  */
@@ -80,8 +85,37 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
     await openByKey(dots, actions);
     await page.keyboard.press('s');
     const snooze = page.getByRole('menu', { name: 'Snooze until', exact: true });
-    keep({ snoozes: await snooze.waitFor({ timeout: 3_000 }).then(() => focusedRow(), () => null) });
+    keep({ snoozes: await snooze.waitFor({ timeout: 3_000 }).then(() => focusedRow().then(row => row?.split('\n')[0]), () => null) });
+    // 9 and 10.
+    const snoozeRow = actions.getByRole('menuitem', { name: 'Snooze', exact: true });
+    const boxes = async () => {
+      const [menu, choices, word] = await Promise.all([actions.boundingBox(), snooze.boundingBox(), snoozeRow.locator('span').first().boundingBox()]);
+      return menu && choices && word && {
+        beside: choices.x > word.x + 60 && choices.x + choices.width > menu.x + menu.width,
+        inTheWindow: choices.x >= 0 && choices.x + choices.width <= 1200 && choices.y >= 0 && choices.y + choices.height <= 800,
+      };
+    };
+    keep({ choices: await boxes(), time: /^For an hour\s+\d{1,2}:\d{2}$/.test(await snooze.getByRole('menuitem').first().innerText().catch(() => '')) });
+    await stepShot(page, 'snooze');
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(200);
+    keep({ left: { choices: await snooze.count(), row: (await focusedRow())?.split('\n')[0] } });
+    await page.keyboard.press('ArrowRight');
+    keep({ right: await snooze.waitFor({ timeout: 3_000 }).then(() => focusedRow().then(row => row?.split('\n')[0]), () => null) });
+    // 11.
     await page.keyboard.press('Escape');
+    await snoozeRow.click();
+    await expect.soft(snooze).toBeVisible();
+    await actions.getByRole('menuitem', { name: 'Rename', exact: true }).hover();
+    await page.waitForTimeout(200);
+    keep({ elsewhere: { choices: await snooze.count(), actions: await actions.count() } });
+    // 12.
+    await snoozeRow.click();
+    await snooze.getByRole('menuitem', { name: 'For an hour', exact: true }).click();
+    const snoozedUntil = () => JSON.parse(fs.readFileSync(path.join(dir, 'chats.json'), 'utf8')).chats[0].snoozedUntil as string | null;
+    keep({ pressed: await expect.poll(snoozedUntil, { timeout: 5_000 }).not.toBeNull().then(() => true, () => false), menusLeft: await actions.count() + await snooze.count() });
+    const folded = sidebar.getByRole('button', { name: /^Snoozed/ });
+    if (await folded.getAttribute('aria-expanded') !== 'true') await folded.click();
 
     // 4: opened with the mouse.
     await dots.click({ force: true });
@@ -103,7 +137,9 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
     expect.soft(rows.at(-1)).toEqual({ text: 'Delete ⌫', ink: error });
     expect.soft(rows.filter(r => r.ink === error)).toHaveLength(1);
     expect(seen).toMatchObject({
-      openAfterControlR: 1, m: 'Make it the inbox', renames: 'Chat 01', snoozes: 'For an hour', asksFirst: true, chatsLeft: 1, u: 'Usage', openAfterPressOutside: 0,
+      openAfterControlR: 1, m: 'Make it the inbox', renames: 'Chat 01', snoozes: 'For an hour',
+      choices: { beside: true, inTheWindow: true }, time: true, left: { choices: 0, row: 'Snooze' }, right: 'For an hour',
+      elsewhere: { choices: 0, actions: 1 }, pressed: true, menusLeft: 0, asksFirst: true, chatsLeft: 1, u: 'Usage', openAfterPressOutside: 0,
     });
     // 8.
     expect(errors).toEqual([]);
