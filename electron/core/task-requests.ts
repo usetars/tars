@@ -81,6 +81,10 @@ export function newTaskRef(): string {
   return `t-${randomBytes(4).toString('hex')}`;
 }
 
+export function isTaskRef(value: unknown): value is string {
+  return typeof value === 'string' && /^t-[0-9a-f]{8}$/.test(value);
+}
+
 /**
  * Each request's first line, by its id, for the note that says which task
  * ended (the Audit's Low after 1.9.5). In memory only: a request is saved with

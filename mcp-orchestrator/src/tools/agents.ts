@@ -14,6 +14,7 @@ const CANCEL_REFUSALS: Record<string, string> = {
   not_your_task: "another chat asked for it, and only that chat, or the project's orchestrator with a reason, may cancel it",
   reason_required: "cancelling a task another chat asked for needs a reason, which that chat is told",
   already_delivered: "it is already in the agent's terminal, where it cannot be taken back: stop the agent to end it",
+  already_ended: "it has ended, and nothing of it is left to cancel: read its answer with task_status",
   already_started: "it has started, and no longer waits in the agent's queue: stop the agent to end it",
 };
 
@@ -1058,7 +1059,7 @@ const AGENT_TOOLS: Tool[] = [
     name: "task_status",
     description: "Read a task you delegated, as Tars's ledger keeps it, after a restart too (a task still waiting its turn is kept, its agent's queue paused until it is resumed): queued behind the agent's work in hand (which task, from whom, since when), running, or how it ended and what the agent answered. By its taskId (delegate_task names it) or by the clientRequestId it was sent with.",
     schema: {
-      taskId: z.string().optional().describe("The task's id"),
+      taskId: z.string().optional().describe("The task's id, short (t-xxxxxxxx) or long"),
       clientRequestId: z.string().optional().describe("The clientRequestId the delegation was sent with"),
     },
     failure: "reading the task",
