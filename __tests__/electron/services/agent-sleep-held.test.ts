@@ -48,6 +48,7 @@ vi.mock('../../../electron/services/bus-store', () => ({ waitingDeliveries: vi.f
 vi.mock('../../../electron/services/user-questions', () => ({ openQuestionOf: vi.fn(() => undefined) }));
 vi.mock('../../../electron/services/stall-watch', () => ({
   cliProcess: vi.fn(() => ({ pid: 4100 })),
+  mcpServersFor: vi.fn(() => []),
   readProcesses: vi.fn(async () => []),
   signOfLife: vi.fn(() => false),
   toolAtWork: vi.fn(() => false),
