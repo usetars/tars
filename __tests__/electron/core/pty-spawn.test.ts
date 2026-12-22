@@ -18,6 +18,8 @@ import * as fs from 'node:fs';
  *     And from the Audit's L2 on #553 (29/10): told by number alone, a character device listed before whose number
  *     node-pty reuses for its stray master keeps that master open. P5b frees such a number (/dev/null) just before
  *     the real spawn.
+ *     Linux's forkpty opens only the terminal's own master, which takes the freed number: P5 excludes that master
+ *     from the leftover it looks for, and P5b asserts no other master remains (its stray-master case is macOS's).
  * And from the Audit's M1 on #553 (29/10):
  * P6. A spawn that fails after node-pty opened its PTYs (posix_spawn refused: an argument past ARG_MAX, as a long
  *     task prompt on a CLI's command line can be) leaves them open for good: 2 masters per failed start, measured.
@@ -85,30 +87,40 @@ describe.skipIf(!unix)('a terminal opened through pty-spawn', () => {
     const dir = fs.openSync('/dev', 'r');
     fs.closeSync(dir);
     const t = spawnPty('/bin/cat', [], { cols: 80, rows: 24 }) as Term;
-    const ptc = majorOf(fs.fstatSync(t._fd).rdev);
-    const masters = [...charFds()].filter(([, rdev]) => majorOf(rdev) === ptc).map(([fd]) => fd);
-    expect(masters, 'a master left behind in a reused number').not.toContain(dir);
-    const done = exited(t);
-    t.kill();
-    await done;
+    try {
+      const ptc = majorOf(fs.fstatSync(t._fd).rdev);
+      const masters = [...charFds()].filter(([, rdev]) => majorOf(rdev) === ptc).map(([fd]) => fd);
+      // On Linux forkpty opens one master, and it takes the freed number: that is the terminal's own master, not a
+      // leftover. On macOS node-pty's first spare takes it, and closeLeftovers must close it.
+      expect(masters.filter(fd => fd !== t._fd), 'a master left behind in a reused number').not.toContain(dir);
+      expect(masters, 'only the terminal\'s own master is open').toEqual([t._fd]);
+    } finally {
+      const done = exited(t);
+      t.kill();
+      await done;
+    }
   }, 30_000);
 
   it('P5b. a character device listed before, whose number node-pty reuses, does not keep the stray master', async () => {
     const real = await vi.importActual<typeof import('node-pty')>('node-pty');
     // /dev/null is open when spawnPty lists the fds, and closed inside the spawn, right before node-pty opens its
-    // first master: that master takes its number, with another device.
+    // first master: on macOS that master takes its number as a stray, which closeLeftovers must close; on Linux
+    // forkpty opens only the terminal's own master, in that number, and no stray exists.
     const freed = fs.openSync('/dev/null', 'r');
     vi.resetModules();
     vi.doMock('node-pty', () => ({ ...real, spawn: (...args: Parameters<typeof real.spawn>) => { fs.closeSync(freed); return real.spawn(...args); } }));
     try {
       const { spawnPty } = await import('../../../electron/core/pty-spawn');
       const t = spawnPty('/bin/cat', [], { cols: 80, rows: 24 }) as Term;
-      const ptc = majorOf(fs.fstatSync(t._fd).rdev);
-      const masters = [...charFds()].filter(([, rdev]) => majorOf(rdev) === ptc).map(([fd]) => fd);
-      expect(masters, 'only the terminal\'s own master is open').toEqual([t._fd]);
-      const done = exited(t);
-      t.kill();
-      await done;
+      try {
+        const ptc = majorOf(fs.fstatSync(t._fd).rdev);
+        const masters = [...charFds()].filter(([, rdev]) => majorOf(rdev) === ptc).map(([fd]) => fd);
+        expect(masters, 'only the terminal\'s own master is open').toEqual([t._fd]);
+      } finally {
+        const done = exited(t);
+        t.kill();
+        await done;
+      }
     } finally {
       vi.doUnmock('node-pty');
       vi.resetModules();

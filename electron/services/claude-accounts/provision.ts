@@ -37,6 +37,8 @@ import { accountsRoot } from './registry';
  *   with "No, exit" preselected); and, for the project being launched, its
  *   whole projects[] entry: trust, and the approvals of its .mcp.json servers
  *   and CLAUDE.md imports, which would otherwise ask again in every account.
+ *   Under the folder's real path too when Tars saved a link to it, since that
+ *   is the entry Claude Code reads (BAC-1060).
  *   Onboarding is marked done. The entry of ~/.tars too, which every agent is
  *   handed with --add-dir: an account that does not trust it asks about it.
  *
@@ -251,8 +253,9 @@ function mirrorClaudeJson(configDir: string, home: string, projectPath: string |
     }
     const sources = source?.projects && typeof source.projects === 'object' ? source.projects as Record<string, unknown> : {};
     // The folder Tars hands every agent too (--add-dir): trusted in account 1 (ensureProjectTrusted), and asked
-    // about at every start of an account that does not know it.
-    for (const folder of [...(projectPath ? [projectPath] : []), ...trustSpellings(DATA_DIR)]) {
+    // about at every start of an account that does not know it. Each under the spellings ensureProjectTrusted wrote:
+    // Claude Code reads the real path's, and a project behind a link asked at every start without it (BAC-1060).
+    for (const folder of [...(projectPath ? trustSpellings(projectPath) : []), ...trustSpellings(DATA_DIR)]) {
       const entry = sources[folder];
       if (!entry || typeof entry !== 'object') continue;
       const projects = next.projects && typeof next.projects === 'object' ? { ...(next.projects as Record<string, unknown>) } : {};

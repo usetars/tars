@@ -15,6 +15,11 @@ export const CHANGELOG: Release[] = [
       'Every agent now knows its role, its team and the delivery rules from its first message. In a large project, a Claude Code agent received only the first lines of that text, and a Codex agent started without a task never received it when you typed to it yourself.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
+      'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
+      'With several Claude accounts, an agent on your second account no longer stops on Claude Code\'s "trust this folder?" question when its project is reached through a link to another folder: its first task now arrives, as on your first account.',
+      'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
+      'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
+      'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
     ],
   },
   {

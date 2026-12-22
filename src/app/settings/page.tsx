@@ -79,7 +79,13 @@ function SettingsPageInner() {
   // Deep-link: `?section=` names a page or one of its blocks (every sub-page id of 2.1.0 still lands).
   useEffect(() => {
     const named = settingsTarget(sectionParam);
-    if (!named || (named.block && !settingsSectionOffered(named.block))) return;
+    if (!named || (named.block && !settingsSectionOffered(named.block))) {
+      // Going elsewhere (no section, or one this window does not know or offer) forgets a link still waiting for the
+      // settings to be read: once they are drawn, the page never pulls back to where that link pointed (BAC-1058).
+      setScrollTo(null);
+      setTarget(t => (t.block === null ? t : { block: null, seq: t.seq + 1 }));
+      return;
+    }
     setActivePage(named.page);
     setScrollTo(named.block);
     setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
@@ -121,15 +127,17 @@ function SettingsPageInner() {
   } = useSettings();
 
   // A block a link or a search named: scrolled to once its page has drawn it (the page's entrance is 150 ms), on
-  // another page or on the one already open, then forgotten.
+  // another page or on the one already open, then forgotten. Never before the settings are read: until then no page is
+  // drawn, and a block forgotten there left its link on the top of its page, or on AI providers' list (BAC-1058).
+  const drawn = !loading && !(error && !settings);
   useEffect(() => {
-    if (!scrollTo) return;
+    if (!scrollTo || !drawn) return;
     const timer = setTimeout(() => {
       document.getElementById(`settings-block-${scrollTo}`)?.scrollIntoView({ block: 'start' });
       setScrollTo(null);
     }, 200);
     return () => clearTimeout(timer);
-  }, [scrollTo, activePage]);
+  }, [scrollTo, activePage, drawn]);
 
   const renderBlock = (block: SettingsSection) => {
     switch (block) {

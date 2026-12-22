@@ -63,11 +63,12 @@ import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
-import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart } from '../../core/task-requests';
+import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
-import { interruptTurn } from '../bus-delivery';
+import { INTERRUPT_CONFIRM_MS, INTERRUPT_SLACK_MS, interruptTurn } from '../bus-delivery';
+import { endSteeredWork, noteSteer, steerOf } from '../steer-cut';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { createWaitsDigest, WAITS_MINUTE_MS } from '../waits-digest';
 import { scheduleTick } from '../../utils/agents-tick';
@@ -1467,13 +1468,18 @@ async function runInTerminal(
       const outcome = ended?.outcome === 'running' || !ended ? 'stopped' : ended.outcome;
       // Or its CLI's own log said the turn was interrupted, which stopped its task (codex: task-watch.ts).
       if (!interrupted && outcome === 'stopped' && ended && (turnInterruptedAt(agent.id) ?? -Infinity) >= ended.startedAt) interrupted = true;
+      // Or its project's orchestrator steered the agent off it, which ended the task (steer-cut.ts): by whom and why goes with its end.
+      const cutAt = lastInterruptAt(agent);
+      const steer = outcome === 'stopped' && ended && cutAt !== undefined && cutAt >= ended.startedAt ? steerOf(agent.id, cutAt) : undefined;
+      if (steer) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
       const result = (ended && transcriptRead(agent) ? await readFinalAnswer({ ...ended, configDir: accountFolderOf(ended.accountId) }) : null)
         ?? agent.lastCleanOutput ?? undefined;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
-      if ((outcome === 'error' && agent.error) || backgroundLeft.length) {
-        noteRunEnd(taskId, { ...(outcome === 'error' && agent.error ? { error: agent.error } : {}), backgroundLeft });
+      const error = steer ? `interrupted by ${envelopeValue(steer.by)}: ${steer.reason}` : outcome === 'error' && agent.error ? agent.error : undefined;
+      if (error || backgroundLeft.length) {
+        noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
       }
       ledger?.terminalEnded(taskId, { ...(result ? { result } : {}), stopReason });
       const done = ledger?.task(taskId);
@@ -1484,7 +1490,7 @@ async function runInTerminal(
           ok: outcome === 'completed', started: true, taskId, outcome, stopReason,
           ...(result ? { text: result } : {}), ...(usage ? { usage } : {}),
           ...(backgroundLeft.length ? { backgroundLeft } : {}),
-          ...(outcome === 'error' && agent.error ? { error: agent.error } : {}),
+          ...(error ? { error } : {}),
           ...(asked ? { model: asked } : {}),
           ...(taskRestarts.get(taskId) ? { restartedAfterStop: taskRestarts.get(taskId) } : {}),
           ...(taskNewConversations.get(taskId) ? { newConversation: taskNewConversations.get(taskId) } : {}),
@@ -2980,8 +2986,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       // Never across another asker's work: it would cut it (core/task-requests.ts). Its own project's orchestrator may
-      // restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
-      const cutByLead = mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, asker ? agents.get(asker) : undefined);
+      // steer or restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
+      const lead = asker ? agents.get(asker) : undefined;
+      const cutByLead = (mode === 'steer' && !mayInterrupt(agent, asker) && projectLeadMaySteer(agent, lead))
+        || (mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, lead));
       if (!cutByLead && ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker)))) {
         // Another chat's work, by its name: no chat cuts another's (ORCHESTRATOR-PER-CHAT.md 4.3, M1).
         const otherChat = chatOfAsker(cutWorkOf(agent, asker, mode));
@@ -2996,15 +3004,22 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const by = senderName(agent, req);
+      let through: { byId: string; by: string; reason: string } | undefined;
       if (cutByLead) {
         const leadReason = stopReasonOf(reason);
         if (!leadReason) {
-          send({ error: `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`, code: 'reason_required' }, 400);
+          send({
+            error: mode === 'steer'
+              ? `${name} holds another asker's work, which a steer interrupts: say in one line why, as reason. The asker is told it was interrupted.`
+              : `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`,
+            code: 'reason_required',
+          }, 400);
           return;
         }
-        const cut = cutWorkOf(agent, asker, 'restart');
+        const cut = cutWorkOf(agent, asker, mode);
         const chat = chatOfAsker(cut);
-        console.log(`[dispatch] ${by} restarts ${name}, cutting ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+        console.log(`[dispatch] ${by} ${mode === 'steer' ? 'steers' : 'restarts'} ${name}, through ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+        if (mode === 'steer' && asker) through = { byId: asker, by, reason: leadReason };
       }
       if (mode === 'restart' && agent.status !== 'stopped') {
         await stopAgent(agent, { by, reason: stopReasonOf(reason) ?? `restarted by ${by} with a new message` }, { save: saveAgents, announce: announceAgent });
@@ -3014,8 +3029,16 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       let interrupted: boolean | undefined;
       const pty = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
       if (mode === 'steer' && agent.status === 'running' && pty && cliRunningIn(pty) && !dialogShown(agent, pty)) {
+        // Another asker's work: its request ends, and its asker is told, only once the interrupt is on record. Until
+        // then nothing changed: the work goes on, and its own end is told (steer-cut.ts).
+        if (through) noteSteer(agent, through, { slackMs: INTERRUPT_SLACK_MS, withinMs: INTERRUPT_CONFIRM_MS });
         interrupted = await interruptTurn(agent, pty);
+        if (interrupted && through) endSteeredWork(agent);
+      } else if (through) {
+        // No turn Tars may put an Esc into (a dialog, a rest): never typed into the other asker's turn.
+        interrupted = false;
       }
+      let notTyped = false;
       await performDispatch(agent, {
         message, model, permissionMode, from: by, sender: senderOf(agent, req), mark: markFor(agent, req),
         untilRest: mode === 'queue' || interrupted === false,
@@ -3026,7 +3049,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         // After the wait: a sender refused 409 typed nothing and takes no link.
         // A note hands nothing over: nobody's request.
         onAccepted: () => (note ? undefined : requestFor(agent, req, message)),
-      }, ctx, interrupted === undefined ? send : (data, status) => send(status && status >= 300 ? data : { ...(data as object), interrupted }, status));
+        onDropped: () => { notTyped = true; },
+      }, ctx, interrupted === undefined ? send : (data, status) => {
+        // The turn was cut and its asker told: a message its terminal then refused is said so, never as sent.
+        if (interrupted && notTyped) {
+          send({ error: `${name}'s turn was interrupted, but its terminal took no message: nothing was typed. Send it again.`, code: 'not_typed', interrupted }, 409);
+          return;
+        }
+        send({ ...(data as object), interrupted }, status);
+      });
     });
   });
 
