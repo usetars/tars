@@ -143,7 +143,11 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
   }
 
   // What a 2.1.1 leaves in Tars's folder, beside the agents and settings below: its instructions, under its one name.
-  if (from !== 'a new install') fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# Tars Agent Instructions\n\nThe text of 2.1.1.\n');
+  // And an AGENTS.md of the user's own, which is not Tars's rules.
+  if (from !== 'a new install') {
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# Tars Agent Instructions\n\nThe text of 2.1.1.\n');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Notes of my own\n\nNot the rules of Tars.\n');
+  }
   const server = await recorder();
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
@@ -232,7 +236,7 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
       // Claude Code puts a block of its own (its environment) after what the hook said.
       const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>|\n?<\/qwen:session-start-context>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
-      const rules = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(dir, name)).find(f => fs.existsSync(f)) ?? 'none';
+      const rules = path.join(dir, 'CLAUDE.md');
       const toldAt = start.indexOf(`Tars's working rules are in ${rules}: read it before you start.`);
       Object.assign(said, { rulesFile: path.relative(home, rules), toldToReadIt: toldAt >= 0, aboveItsRole: toldAt >= 0 && toldAt < start.indexOf('## Your role') });
       const missing = {

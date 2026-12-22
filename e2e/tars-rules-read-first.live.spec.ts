@@ -173,7 +173,7 @@ for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, proce
       await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
       const key = await page.evaluate(k => (window as unknown as Api).electronAPI.endpoints.setKey('ep-0c1048', k), KEY) as { ok?: boolean };
       expect(key.ok, 'the key is set').toBe(true);
-      const rules = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(dir, name)).find(f => fs.existsSync(f))!;
+      const rules = path.join(dir, 'CLAUDE.md');
       values.rulesFile = path.relative(home, rules);
       await page.evaluate(prompt => { void (window as unknown as Api).electronAPI.agent.start({ id: 'ada', prompt }); }, TASK);
       const screen = () => app!.evaluate((_e, dist) => {

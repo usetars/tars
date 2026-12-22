@@ -11,16 +11,16 @@ import * as path from 'node:path';
  * The ways it fails, written before the code:
  *  R1. The start text of a codex, Qwen Code or Kilo agent does not name the file, or names it after its role and its rules, or
  *      only when Tars gives it a task (`identity: false`), or only to a worker.
- *  R2. It names a file that is not there: CLAUDE.md once Tars writes AGENTS.md, AGENTS.md before it does, or either when
- *      the folder has none. Or a path that is not absolute.
+ *  R2. It names an AGENTS.md the user keeps in Tars's folder, which Tars never writes and leaves alone, as Tars's rules:
+ *      beside CLAUDE.md, or alone. Or it names CLAUDE.md when it is not there. Or a path that is not absolute.
  *  R3. The rule on stopping a process, which protects the other agents, is not there in full for an agent that reads no
  *      further.
  *  R4. A CLI that was not measured is told so too, or Claude Code's own text changes.
  *  R5. Qwen Code, which reads QWEN.md and AGENTS.md, is not told of a project's CLAUDE.md when that is all it has; or is
  *      told of it beside one of the others; or codex is told of it, which reads it by its own setting.
  *  R6. An agent in a worktree is told of the project's file instead of its own folder's.
- *  R7. A project with both an AGENTS.md and a CLAUDE.md: codex and Qwen Code, which read the first only, are not told of
- *      the second; or are told of it when it says the same, a link to the first (either way) or the one line @AGENTS.md.
+ *  R7. A project with both an AGENTS.md and a CLAUDE.md: codex, Qwen Code or Kilo, which read the first only, is not told
+ *      of the second; or is told of it when it says the same, a link to the first (either way) or the one line @AGENTS.md.
  *  R8. Qwen Code has its start text from its hook in a conversation begun by /clear: the line is not in it; or it takes
  *      the hook's text past the 10,000 characters Claude Code lets through, which the same bootstrap is held to.
  */
@@ -70,13 +70,14 @@ describe('where Tars\'s rules are, for a CLI that reads nothing in its folder', 
       expect(text.slice(0, text.indexOf('## Your role'))).toMatch(/read it before you start/);
     });
 
-    it(`R2. ${cli}: AGENTS.md when it is there, and no file that is not`, () => {
+    it(`R2. ${cli}: Tars's CLAUDE.md, never an AGENTS.md of the user's, and no file that is not there`, () => {
       put(path.join(TARS, 'AGENTS.md'));
-      expect(told(cli)).toContain(path.join(TARS, 'AGENTS.md'));
-      expect(told(cli)).not.toContain(path.join(TARS, 'CLAUDE.md'));
-      fs.rmSync(path.join(TARS, 'AGENTS.md'));
+      expect(told(cli)).toContain(`Tars's working rules are in ${path.join(TARS, 'CLAUDE.md')}: read it before you start.`);
+      expect(told(cli)).not.toContain(path.join(TARS, 'AGENTS.md'));
       fs.rmSync(path.join(TARS, 'CLAUDE.md'));
-      expect(told(cli)).not.toMatch(/read it before you start/);
+      expect(told(cli), 'the user\'s file alone').not.toMatch(/AGENTS\.md|read it before you start/);
+      fs.rmSync(path.join(TARS, 'AGENTS.md'));
+      expect(told(cli), 'no file').not.toMatch(/read it before you start/);
     });
 
     it(`R3. ${cli}: how a process is stopped, in full, with or without the file`, () => {
@@ -103,21 +104,20 @@ describe('where Tars\'s rules are, for a CLI that reads nothing in its folder', 
     expect(told('qwen-code')).not.toContain(own);
   });
 
-  it('R7. a project with both files: codex and Qwen Code are told of its CLAUDE.md, unless it says the same', () => {
+  it('R7. a project with both files: codex, Qwen Code and Kilo are told of its CLAUDE.md, unless it says the same', () => {
     const [own, theirs] = ['CLAUDE.md', 'AGENTS.md'].map(name => path.join(PROJECT, name));
     put(theirs);
     fs.writeFileSync(own, 'other rules\n');
-    for (const cli of ['codex', 'qwen-code']) expect(told(cli), cli).toContain(`This project has rules of its own in ${own}`);
-    expect(told('kilo')).not.toContain(own);
+    for (const cli of ['codex', 'qwen-code', 'kilo']) expect(told(cli), cli).toContain(`This project has rules of its own in ${own}`);
     fs.writeFileSync(own, '\n@AGENTS.md\n');
-    for (const cli of ['codex', 'qwen-code']) expect(told(cli), `${cli}, one line`).not.toContain(own);
+    for (const cli of ['codex', 'qwen-code', 'kilo']) expect(told(cli), `${cli}, one line`).not.toContain(own);
     // Windows makes a link for an administrator only.
     for (const [link, target] of process.platform === 'win32' ? [] : [[own, theirs], [theirs, own]]) {
       fs.rmSync(own, { force: true });
       fs.rmSync(theirs, { force: true });
       put(target);
       fs.symlinkSync(path.basename(target), link);
-      for (const cli of ['codex', 'qwen-code']) expect(told(cli), `${cli}, a link`).not.toContain(own);
+      for (const cli of ['codex', 'qwen-code', 'kilo']) expect(told(cli), `${cli}, a link`).not.toContain(own);
     }
   });
 
