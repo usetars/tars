@@ -24,14 +24,20 @@
  *      a session of nobody that carries the word (L2 of the audit of #1000).
  * S11. A sound session is called unreadable: codex's item beside its call, under one id; the last line, half written; a
  *      session with no message yet.
+ * S13. A session kept in a base with others (opencode, kilo) is mixed with them, or read as if its CLI's own added text,
+ *      or its thinking, had been said; or one broken row hides the rest unsaid.
+ * S14. A session of opencode, which Tars does not know, is given to the wrong agent of its folder, or to one of another
+ *      folder; or two agents were typed the same words and both get it; or one the bench never typed to gets one.
+ * S15. What a sub-agent of the CLI did is not held against the agent that started it, or passes for its answer.
  * S12. A finished return that is not the worker's final answer goes unseen beside one that is, or an unfinished one is
  *      counted as wrong (L1 of the audit).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
-import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireSession, enveloppeDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { copierSessions } from '../e2e/qa-matrice/matrix-live';
+import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, noterEnvoi, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
+import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireEnBase, ecrireSession, enveloppeDe, nouveauBac, ouvrir, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -126,6 +132,116 @@ describe.each(CLIS)('%s', (cli) => {
       { appelle: 'shell', args: { command: 'ls' }, rend: 'autre' },
     ])];
     expect(lecturesDe(s, ['mot.txt'], ['MOT']).map((a) => a.args.file_path ?? a.args.command)).toEqual(['/bac/mot.txt', 'cat *.txt']);
+  });
+});
+
+describe.each(['opencode', 'kilo'] as const)('a base of sessions, %s', (cli) => {
+  const deux = () => {
+    ecrireEnBase(home, cli, 'ses_a', [
+      { recoit: `${enveloppeDe('Chef', 'c')}lis mot.txt` }, { dit: 'Je lis.' }, { appelle: 'bash', args: { command: 'cat mot.txt' }, rend: 'LU' },
+      delegue('w', rendu('RENDU')), delegue('w', 'Not delegated: refused', true), { appelle: 'bash', args: { command: 'pwd' } }, { dit: 'FINI' },
+    ]);
+    ecrireEnBase(home, cli, 'ses_b', [{ recoit: 'autre' }, { dit: 'AUTRE' }]);
+  };
+
+  it('S13: each session has its own messages, calls and results, and nothing the CLI added', () => {
+    deux();
+    const [a, b] = lireSessions(home);
+    expect([a.cli, a.id, b.id]).toEqual([cli, 'ses_a', 'ses_b']);
+    expect(a.textes.map((t) => [t.qui, t.texte])).toEqual([['utilisateur', expect.stringContaining('mot.txt')], ['assistant', 'Je lis.'], ['assistant', 'FINI']]);
+    expect(b.textes.map((t) => t.texte)).toEqual(['autre', 'AUTRE']);
+    expect(a.appels.map((x) => [x.serveur, x.nom, x.resultat, x.echec])).toEqual([
+      ['', 'bash', 'LU', false], [ORCHESTRATEUR, 'delegate_task', rendu('RENDU'), false], [ORCHESTRATEUR, 'delegate_task', 'Not delegated: refused', true], ['', 'bash', undefined, false],
+    ]);
+    expect(retoursDe([a], 'w').map((r) => reponseRendue(r.texte, 'RENDU'))).toEqual([true]);
+    expect(toursDe([a], [enveloppe('Chef', 'c'), 'mot.txt'])).toMatchObject([{ reponse: 'FINI', tsDebut: expect.any(Number), tsReponse: expect.any(Number) }]);
+    expect([...a.anomalies, ...b.anomalies]).toEqual([]);
+  });
+
+  it('S13: a broken row is named, with its agent, and the rest is read', () => {
+    deux();
+    const db = ouvrir(home, cli);
+    db.prepare("UPDATE part SET data = '{\"type\":\"tex' WHERE data LIKE '%AUTRE%'").run();
+    db.close();
+    ecrireAgents(home, { a: 'ses_a', b: 'ses_b' });
+    const bac = lireBac(home);
+    expect(anomaliesDe(bac, ['a'])).toEqual([]);
+    expect(direAnomalies(anomaliesDe(bac, ['b']))).toMatch(new RegExp(`JSON.*${cli}\\.db`));
+  });
+
+  it('S13: a base that is none is named', () => {
+    deux();
+    ecrireAgents(home, {});
+    fs.rmSync(path.join(home, '.local', 'share', cli), { recursive: true });
+    fs.mkdirSync(path.join(home, '.local', 'share', cli), { recursive: true });
+    fs.writeFileSync(path.join(home, '.local', 'share', cli, `${cli}.db`), 'not a base, and longer than a header of SQLite would be, by far, to be sure of it: 100 bytes');
+    expect(direAnomalies(lireBac(home).anomalies)).toMatch(/base illisible/);
+  });
+
+  it('S15: a sub-agent\'s calls are its mother\'s, and its words are not', () => {
+    ecrireEnBase(home, cli, 'ses_a', [{ recoit: 'consigne' }, { dit: 'MIEN' }]);
+    ecrireEnBase(home, cli, 'ses_fille', [{ recoit: 'consigne' }, { appelle: 'read', args: { filePath: 'mot.txt' }, rend: 'MOT' }, { dit: 'SIEN' }], { mere: 'ses_a' });
+    ecrireAgents(home, { a: 'ses_a' });
+    const { par, anomalies } = lireBac(home, ['MOT']);
+    const siennes = par.get('a') ?? [];
+    expect(anomalies).toEqual([]);
+    expect(lecturesDe(siennes, ['mot.txt'], ['MOT'])).toHaveLength(1);
+    expect(toursDe(siennes, ['consigne']).map((t) => t.reponse)).toEqual(['MIEN']);
+  });
+
+  it('V12: a run keeps one file per session, with its agent', () => {
+    deux();
+    ecrireAgents(home, { a: 'ses_a' });
+    const out = path.join(home, 'sortie');
+    copierSessions(home, out);
+    const index = JSON.parse(fs.readFileSync(path.join(out, 'sessions.json'), 'utf8')) as { fichier: string; session: string; agent: string | null }[];
+    expect(index.map((x) => [x.session, x.agent])).toEqual([['ses_a', 'a'], ['ses_b', null]]);
+    expect(fs.readFileSync(path.join(out, index[0].fichier), 'utf8')).toContain('FINI');
+    expect(fs.readFileSync(path.join(out, index[0].fichier), 'utf8')).not.toContain('AUTRE');
+  });
+});
+
+describe('S14: whose session of opencode it is', () => {
+  const T = Date.UTC(2026, 11, 22, 9, 0, 0);
+  const agents = (ids: Record<string, string>) => {
+    for (const d of new Set(Object.values(ids))) fs.mkdirSync(path.join(home, d), { recursive: true });
+    ecrireAgents(home, Object.fromEntries(Object.keys(ids).map((id) => [id, undefined])), Object.fromEntries(Object.entries(ids).map(([id, d]) => [id, { provider: 'opencode', projectPath: path.join(home, d) }])));
+  };
+  const session = (id: string, texte: string, a: number, dossier: string) => ecrireEnBase(home, 'opencode', id, [{ a, recoit: texte }, { a: a + 1, dit: 'MOT' }], { dossier: path.join(home, dossier) });
+  const deQui = () => Object.fromEntries([...lireBac(home).par].map(([agent, s]) => [agent, s.map((x) => x.id)]));
+
+  it('the agent of its folder the bench typed its first message to', () => {
+    agents({ un: 'p', deux: 'p', ailleurs: 'q' });
+    noterEnvoi(home, 'un', 'fais ceci', T);
+    noterEnvoi(home, 'deux', 'fais cela', T);
+    noterEnvoi(home, 'ailleurs', 'fais ceci', T + 1);
+    session('ses_1', 'fais  ceci\n', T + 10, 'p');
+    session('ses_2', 'fais cela', T + 11, 'p');
+    session('ses_3', 'fais ceci', T + 12, 'q');
+    expect(deQui()).toEqual({ un: ['ses_1'], deux: ['ses_2'], ailleurs: ['ses_3'] });
+  });
+  it('the same words typed to two, one after the other: each its own', () => {
+    agents({ un: 'p', deux: 'p' });
+    noterEnvoi(home, 'un', 'qui es-tu', T);
+    noterEnvoi(home, 'deux', 'qui es-tu', T + 100);
+    session('ses_1', 'qui es-tu', T + 10, 'p');
+    session('ses_2', 'qui es-tu', T + 110, 'p');
+    expect(deQui()).toEqual({ un: ['ses_1'], deux: ['ses_2'] });
+  });
+  it('nobody\'s when the bench typed no such thing before it, and the line that needs it says so', () => {
+    agents({ un: 'p' });
+    noterEnvoi(home, 'un', 'fais ceci', T + 50);
+    session('ses_1', 'fais ceci', T, 'p');
+    session('ses_2', 'une phrase autour de : fais ceci', T + 60, 'p');
+    expect(deQui()).toEqual({});
+    expect(lireBac(home, ['MOT']).anomalies.map((a) => a.cause)).toEqual([expect.stringContaining('sans agent'), expect.stringContaining('sans agent')]);
+  });
+  it('never an agent on another CLI', () => {
+    fs.mkdirSync(path.join(home, 'p'));
+    ecrireAgents(home, { un: undefined }, { un: { provider: 'pi', projectPath: path.join(home, 'p') } });
+    noterEnvoi(home, 'un', 'fais ceci', T);
+    session('ses_1', 'fais ceci', T + 10, 'p');
+    expect(deQui()).toEqual({});
   });
 });
 

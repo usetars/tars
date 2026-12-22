@@ -1,12 +1,15 @@
 /**
  * A sandbox home as the live matrix leaves one, for its unit tests: `.tars/agents.json` and one session file per agent,
- * in the format of codex, claude or qwen, as read in the runs of 20/12 (qa-matrice's report). No CLI is started.
+ * in the format of codex, claude or qwen, as read in the runs of 20/12 (qa-matrice's report), or one SQLite base for all
+ * those of opencode, and of kilo, its fork (the columns and the parts that opencode 1.19.6 writes). No CLI is started.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-export type CliFactice = 'codex' | 'claude' | 'qwen-code';
+export type CliFactice = 'codex' | 'claude' | 'qwen-code' | 'opencode' | 'kilo';
+/** Those whose sessions are rows of a base. */
+export const EN_BASE: readonly CliFactice[] = ['opencode', 'kilo'];
 
 export type Pas = { /** When it happened, epoch ms; else one second after the line before. */ a?: number } & (
   | { recoit: string; enCours?: boolean }
@@ -28,14 +31,17 @@ export function nouveauBac(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'matrice-factice-'));
 }
 
-export function ecrireAgents(home: string, sessions: Record<string, string | undefined>): void {
+/** `details`: what else agents.json says of an agent. */
+export function ecrireAgents(home: string, sessions: Record<string, string | undefined>, details: Record<string, Record<string, unknown>> = {}): void {
   fs.mkdirSync(path.join(home, '.tars'), { recursive: true });
-  const agents = Object.entries(sessions).map(([id, s]) => ({ id, ...(s ? { currentSessionId: s, resumableSessionId: s } : {}) }));
+  const agents = Object.entries(sessions).map(([id, s]) => ({ id, ...details[id], ...(s ? { currentSessionId: s, resumableSessionId: s } : {}) }));
   fs.writeFileSync(path.join(home, '.tars', 'agents.json'), JSON.stringify({ version: 3, agents }));
 }
 
 let horloge = Date.UTC(2026, 11, 22, 10, 0, 0);
 let suite = 0;
+/** The next second of the fake clock: when the bench types something. */
+export const instantSuivant = (): number => (horloge += 1000);
 
 const lignesCodex = (session: string, pas: Pas[], ts: (p?: Pas) => string): unknown[] => {
   let courant: Pas | undefined;
@@ -105,15 +111,56 @@ const lignesQwen = (session: string, pas: Pas[], ts: (p?: Pas) => string): unkno
   return out;
 };
 
-const DOSSIERS: Record<CliFactice, string[]> = {
+type Base = { exec(sql: string): void; prepare(sql: string): { run(...p: unknown[]): unknown }; close(): void };
+export const baseDe = (home: string, cli: string): string => path.join(home, '.local', 'share', cli, `${cli}.db`);
+/** The base of opencode or of kilo, its tables made when it is new. */
+export function ouvrir(home: string, cli: string): Base {
+  fs.mkdirSync(path.dirname(baseDe(home, cli)), { recursive: true });
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as unknown as { DatabaseSync: new (f: string) => Base };
+  const db = new DatabaseSync(baseDe(home, cli));
+  db.exec(`PRAGMA journal_mode = WAL;
+    CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT NOT NULL, time_created INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS message (id TEXT PRIMARY KEY, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT NOT NULL, session_id TEXT NOT NULL, time_created INTEGER NOT NULL, data TEXT NOT NULL);`);
+  return db;
+}
+
+/** One session of a base, written again whole. */
+export function ecrireEnBase(home: string, cli: CliFactice, session: string, pas: Pas[], o: { dossier?: string; mere?: string } = {}): string {
+  const db = ouvrir(home, cli);
+  for (const [table, colonne] of [['part', 'session_id'], ['message', 'session_id'], ['session', 'id']]) db.prepare(`DELETE FROM ${table} WHERE ${colonne} = ?`).run(session);
+  const ordre = () => String(++suite).padStart(8, '0');
+  const debut = pas[0]?.a ?? instantSuivant();
+  db.prepare('INSERT INTO session VALUES (?, ?, ?, ?)').run(session, o.mere ?? null, o.dossier ?? home, debut);
+  const message = (role: string, a: number, parts: unknown[]) => {
+    const id = `msg_${ordre()}`;
+    db.prepare('INSERT INTO message VALUES (?, ?, ?, ?)').run(id, session, a, JSON.stringify({ role, time: { created: a, completed: a } }));
+    for (const p of parts) db.prepare('INSERT INTO part VALUES (?, ?, ?, ?, ?)').run(`prt_${ordre()}`, id, session, a, JSON.stringify(p));
+  };
+  for (const p of pas) {
+    const a = p.a ?? instantSuivant();
+    if ('recoit' in p) message('user', a, [{ type: 'text', text: p.recoit }, { type: 'text', synthetic: true, text: 'added by the CLI: MOT' }]);
+    else if ('dit' in p) message('assistant', a, [{ type: 'step-start' }, { type: 'reasoning', text: 'MOT ?' }, { type: 'text', text: p.dit, time: { start: a, end: a } }, { type: 'step-finish', reason: 'stop' }]);
+    else {
+      const state = p.rend === undefined ? { status: 'running', input: p.args } : p.echec ? { status: 'error', input: p.args, error: p.rend } : { status: 'completed', input: p.args, output: p.rend };
+      message('assistant', a, [{ type: 'tool', callID: `call_${++suite}`, tool: p.serveur ? `${p.serveur}_${p.appelle}` : p.appelle, state }]);
+    }
+  }
+  db.close();
+  return baseDe(home, cli);
+}
+
+const DOSSIERS: Partial<Record<CliFactice, string[]>> = {
   codex: ['.codex', 'sessions', '2026', '12', '22'], claude: ['.claude', 'projects', '-bac'], 'qwen-code': ['.qwen', 'projects', '-bac', 'chats'],
 };
 
 /** Writes one session. Its file is numbered, never named after the session: nothing may be read from a file's name. */
-export function ecrireSession(home: string, cli: CliFactice, session: string, pas: Pas[], fichier = `s${++suite}`): string {
+export function ecrireSession(home: string, cli: CliFactice, session: string, pas: Pas[], fichier = `s${++suite}`, dossier?: string): string {
+  const racine = DOSSIERS[cli];
+  if (!racine) return ecrireEnBase(home, cli, session, pas, { dossier });
   const ts = (p?: Pas) => new Date(p?.a ?? (horloge += 1000)).toISOString();
-  const lignes = { codex: lignesCodex, claude: lignesClaude, 'qwen-code': lignesQwen }[cli](session, pas, ts);
-  const dir = path.join(home, ...DOSSIERS[cli]);
+  const lignes = (cli === 'codex' ? lignesCodex : cli === 'claude' ? lignesClaude : lignesQwen)(session, pas, ts);
+  const dir = path.join(home, ...racine);
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${fichier}.jsonl`);
   fs.writeFileSync(file, `${lignes.map((j) => JSON.stringify(j)).join('\n')}\n`);
@@ -121,7 +168,7 @@ export function ecrireSession(home: string, cli: CliFactice, session: string, pa
 }
 
 /** Where an agent of a Scene has its session. */
-export const fichierDe = (home: string, agent: AgentFactice): string => path.join(home, ...DOSSIERS[agent.provider as CliFactice], `f-${agent.id}.jsonl`);
+export const fichierDe = (home: string, agent: AgentFactice): string => path.join(home, ...(DOSSIERS[agent.provider as CliFactice] ?? []), `f-${agent.id}.jsonl`);
 
 /** A line that is no JSON, inside a session: not the half line a CLI may be writing at its end. */
 export function abimer(fichier: string): void {
@@ -143,20 +190,25 @@ export function poserRunQwen(home: string, change: (texte: string) => string = (
   for (const f of ['chef', 'ouvrier', 'milieu', 'bas']) fs.writeFileSync(path.join(chats, `${f}.jsonl`), change(fs.readFileSync(path.join(source, `${f}.jsonl`), 'utf8')));
 }
 
-export type AgentFactice = { id: string; name: string; provider: string };
+export type AgentFactice = { id: string; name: string; provider: string; project?: string };
 
 /** What each agent of a fake run did, added to as the run goes and written out as their CLIs' sessions. */
 export class Scene {
-  private agents = new Map<string, { cli: CliFactice; pas: Pas[] }>();
+  private agents = new Map<string, { cli: CliFactice; pas: Pas[]; project?: string }>();
 
   constructor(private home: string) {}
 
   fait(agent: AgentFactice, pas: Pas[]): void {
-    const connu = this.agents.get(agent.id) ?? { cli: agent.provider as CliFactice, pas: [] };
+    const connu = this.agents.get(agent.id) ?? { cli: agent.provider as CliFactice, pas: [], project: agent.project };
     connu.pas.push(...pas);
     this.agents.set(agent.id, connu);
-    for (const [id, a] of this.agents) ecrireSession(this.home, a.cli, `sess-${id}`, a.pas, `f-${id}`);
-    ecrireAgents(this.home, Object.fromEntries([...this.agents.keys()].map((id) => [id, `sess-${id}`])));
+    // A base keeps the sessions of all: only the one that moved is written again.
+    for (const [id, a] of this.agents) if (id === agent.id || !EN_BASE.includes(a.cli)) ecrireSession(this.home, a.cli, `sess-${id}`, a.pas, `f-${id}`, a.project);
+    // Tars never learns the session of an agent on opencode.
+    ecrireAgents(
+      this.home, Object.fromEntries([...this.agents].map(([id, a]) => [id, a.cli === 'opencode' ? undefined : `sess-${id}`])),
+      Object.fromEntries([...this.agents].map(([id, a]) => [id, { provider: a.cli, projectPath: a.project }])),
+    );
   }
 
   /** What such an agent's screen shows: everything said in its terminal. */

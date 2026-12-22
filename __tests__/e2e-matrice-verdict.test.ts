@@ -199,7 +199,7 @@ it('V5: Kilo is a CLI of the bench, and is no longer said to be missing', () => 
   expect(JSON.stringify(kilo)).not.toMatch(/missing|fournisseur absent/);
 });
 
-it.each(['opencode', 'pi', 'grok', 'kilo'])('V6: %s, whose sessions the bench does not read, is not played, and says so', (cli) => {
+it.each(['pi', 'grok'])('V6: %s, whose sessions the bench does not read, is not played, and says so', (cli) => {
   vi.stubEnv(`TARS_CLI_MATRIX_${cli.toUpperCase()}`, '/bin/sh');
   const plan = planDe(cli);
   expect(plan.playable).toBe(false);

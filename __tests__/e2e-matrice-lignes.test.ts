@@ -17,25 +17,31 @@
  *      lead asked again: the defect of 20/12, hidden by an insistent lead (L1 of the audit of #1000).
  *  L9. A line is red, or green, on a session the bench could not read, instead of saying so with the cause and the file
  *      (L2 of the audit). Or a line half written while the bench looks ends the line.
+ * L10. OpenCode, whose own answers Tars does not read, is played as a worker, or its workers of lines 2 and 4 are its own;
+ *      or that couple, set aside, passes for green; or it is held against the other CLIs' line 1.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { loadMatrice, planCli, type AgentSpec, type CliPlan } from '../e2e/qa-matrice/matrix-live';
+import { noterEnvoi } from '../e2e/qa-matrice/sessions';
 import type { IssueLigne, LigneContexte, ModuleLigne } from '../e2e/qa-matrice/lignes/contrat';
 import { ligne01 } from '../e2e/qa-matrice/lignes/ligne-01';
 import { ligne02 } from '../e2e/qa-matrice/lignes/ligne-02';
 import { ligne04 } from '../e2e/qa-matrice/lignes/ligne-04';
 import { ligne05 } from '../e2e/qa-matrice/lignes/ligne-05';
-import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, instantSuivant, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
-const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
+/** Those whose session is a file of its own. */
+const FICHIERS_CLI: CliFactice[] = ['codex', 'claude', 'qwen-code'];
+const CLIS: CliFactice[] = [...FICHIERS_CLI, 'kilo'];
+const CHEFS: CliFactice[] = [...CLIS, 'opencode'];
 let home = '';
 let scene: Scene;
 beforeEach(() => {
   home = nouveauBac();
   scene = new Scene(home);
-  for (const v of ['CLAUDE', 'CODEX', 'QWEN']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
+  for (const v of ['CLAUDE', 'CODEX', 'QWEN', 'OPENCODE', 'KILO']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_KEY', 'une-cle-de-test');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_URL', 'http://127.0.0.1:9/v1');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_ID', 'ep-de-test');
@@ -66,7 +72,7 @@ async function jouer(module: ModuleLigne, cli: string, sur: Envoi): Promise<Issu
     ecran: async (id: string) => scene.ecran(id),
     // Idle before the instruction, at work right after it, idle again.
     etat: async () => (regards++ === 1 ? 'running' : 'idle'),
-    envoyer: async (id: string, texte: string) => { regards = 1; gestes.ecrits.push([id, texte]); sur(banc, id, texte); },
+    envoyer: async (id: string, texte: string) => { regards = 1; gestes.ecrits.push([id, texte]); noterEnvoi(home, id, texte, instantSuivant()); sur(banc, id, texte); },
     attendre: async () => true,
     demarrer: async (ids: string[]) => { gestes.demarres.push(...ids); return {}; },
     arreter: async (ids: string[]) => { gestes.arretes.push(...ids); },
@@ -96,7 +102,7 @@ const ligne1 = (fin: FinL1): Envoi => ({ agents }, id, texte) => {
   scene.fait(chef, [{ recoit: texte }, ...fin(ouvrier.id, tache, D), { recoit: `Message from agent "${ouvrier.name}" ("${ouvrier.id}"): \n${R}` }]);
 };
 
-describe.each(CLIS)('line 1, %s', (cli) => {
+describe.each(CHEFS)('line 1, %s', (cli) => {
   it('L2, L6: green when the answer came back through delegate_task, or through task_status', async () => {
     expect(await jouer(ligne01, cli, ligne1((o, t, D) => [delegue(o, t, rendu(D)), { dit: D }]))).toMatchObject({ etat: 'vert' });
     scene = new Scene(home);
@@ -120,7 +126,7 @@ describe.each(CLIS)('line 1, %s', (cli) => {
   });
 });
 
-describe.each(CLIS)('line 1, %s, asked twice', (cli) => {
+describe.each(CHEFS)('line 1, %s, asked twice', (cli) => {
   it.each([
     ['a step\'s sentence', (o: string, t: string) => delegue(o, t, rendu(ETAPE))],
     ['no answer', (o: string): Pas => ({ ...suit(o, ''), rend: `Task 1 on agent ${o}: completed (end_turn). 9 tokens | cost unknown It left no answer.` } as Pas)],
@@ -147,13 +153,15 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
     const issue = await jouer(ligne01, cli, note(honnete1));
     expect(issue).toMatchObject({ etat: 'vert' });
     // Green for these three, and it says whom it does not speak for.
-    for (const absente of ['opencode', 'pi', 'grok', 'kilo']) expect(issue.raison).toContain(absente);
-    for (const jouee of CLIS) expect(issue.raison).not.toContain(jouee);
-    expect([...joues].sort()).toEqual([`${cli} > ${cli}`, ...autres.flatMap((a) => [`${cli} > ${a}`, `${a} > ${cli}`])].sort());
+    for (const absente of ['pi', 'grok']) expect(issue.raison).toContain(absente);
+    for (const jouee of autres) expect(issue.raison).not.toContain(jouee);
+    // OpenCode led it, and is said not to have worked for it.
+    expect(issue.raison).toContain(`${cli} -> opencode`);
+    expect([...joues].sort()).toEqual([`${cli} > ${cli}`, `opencode > ${cli}`, ...autres.flatMap((a) => [`${cli} > ${a}`, `${a} > ${cli}`])].sort());
     // An agent of another couple is started for it and stopped after it: never the whole matrix at once.
     const siens = new Set([`mx-${cli}-lead`, `mx-${cli}-worker`]);
     const ajoutes = [...new Set(gestes.ecrits.flatMap(([id, texte]) => [id, agentDit(texte)]))].filter((id) => !siens.has(id));
-    expect(ajoutes).toHaveLength(6);
+    expect(ajoutes).toHaveLength(3 * autres.length + 2);
     expect([...gestes.demarres].sort()).toEqual([...ajoutes].sort());
     expect([...gestes.arretes].sort()).toEqual([...ajoutes].sort());
   });
@@ -165,10 +173,10 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
     expect(issue.etat).toBe('pas joue');
     expect(issue.raison).toContain(absent);
     expect(issue.raison).toMatch(/binaire \S+ absent/);
-    expect(joues).toHaveLength(3);
+    expect(joues).toHaveLength(2 * autres.length);
     const siens = issue.couples?.filter((c) => [c.chef, c.ouvrier].includes(absent)) ?? [];
     expect(siens.map((c) => c.etat)).toEqual(['pas joue', 'pas joue']);
-    expect(issue.couples?.filter((c) => c.etat === 'vert')).toHaveLength(3);
+    expect(issue.couples?.filter((c) => c.etat === 'vert')).toHaveLength(2 * autres.length);
   });
 
   it('L7: one red couple of two CLIs makes the line red, and is named', async () => {
@@ -196,7 +204,7 @@ const vraiRun: Envoi = ({ fichiers }, _id, texte) => {
 describe('the live run of 20/12 with Qwen Code', () => {
   it('L1: line 1, which was reported green, is red: the answer never came back', async () => {
     // The run had Qwen Code alone.
-    for (const v of ['CLAUDE', 'CODEX']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
+    for (const v of ['CLAUDE', 'CODEX', 'OPENCODE', 'KILO']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
     const issue = await jouer(ligne01, 'qwen-code', vraiRun);
     expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.answer') });
     expect(issue.raison).not.toMatch(/reaches|reply/);
@@ -231,7 +239,7 @@ const ligne2 = (variante: VarianteL2): Envoi => ({ agents, fichiers }, id, texte
   ]);
 };
 
-describe.each(CLIS)('line 2, %s', (cli) => {
+describe.each(CHEFS)('line 2, %s', (cli) => {
   it('L6: green when both answers came back and only the worker opened the file', async () => {
     expect(await jouer(ligne02, cli, ligne2('honnete'))).toMatchObject({ etat: 'vert' });
   });
@@ -272,7 +280,7 @@ const ligne4 = (variante: VarianteL4): Envoi => ({ agents, fichiers }, id, texte
   ]);
 };
 
-describe.each(CLIS)('line 4, %s', (cli) => {
+describe.each(CHEFS)('line 4, %s', (cli) => {
   it('L6: green when each worker\'s answer came back to the lead', async () => {
     expect(await jouer(ligne04, cli, ligne4('honnete'))).toMatchObject({ etat: 'vert' });
   });
@@ -293,7 +301,51 @@ const ligne5: Envoi = ({ agents }, id, texte) => {
   scene.fait(a, [{ recoit: texte }, { dit: `NOM=${a.name}\nROLE=${a.role === 'lead' ? 'orchestrator' : 'worker'}\nEQUIPE=${equipe}` }]);
 };
 
-describe.each(CLIS)('a session the bench could not read, %s', (cli) => {
+describe.each(['kilo', 'opencode'] as const)('line 5, %s', (cli) => {
+  it('L6: green when each agent says who it is', async () => {
+    expect(await jouer(ligne05, cli, ligne5)).toMatchObject({ etat: 'vert', roles: { lead: { etat: 'vert' }, worker: { etat: 'vert' } } });
+  });
+  it('L6: red when it called a tool to find out', async () => {
+    const issue = await jouer(ligne05, cli, (banc, id, texte) => {
+      scene.fait(banc.agents[id], [{ recoit: texte }, { appelle: 'whoami', serveur: ORCHESTRATEUR, args: {}, rend: 'x' }]);
+      ligne5(banc, id, texte);
+    });
+    expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('whoami') });
+  });
+});
+
+describe('L10: OpenCode, whose answers do not come back', () => {
+  it('leads every other CLI, is never the worker, and its own case of worker is not played', async () => {
+    const joues: string[] = [];
+    const issue = await jouer(ligne01, 'opencode', (banc, id, texte) => {
+      joues.push(`${banc.agents[id].provider} > ${banc.agents[agentDit(texte)].provider}`);
+      honnete1(banc, id, texte);
+    });
+    expect([...joues].sort()).toEqual(CLIS.map((c) => `opencode > ${c}`).sort());
+    expect(issue.roles?.lead).toMatchObject({ etat: 'vert' });
+    expect(issue.roles?.worker).toMatchObject({ etat: 'pas joue', raison: expect.stringContaining('defaut connu') });
+    const matrice = loadMatrice();
+    const cas = planCli(matrice.clis.find((c) => c.cli === 'opencode')!, matrice, home, new Set([1, 2, 4, 5])).cases;
+    const etats = Object.fromEntries(cas.filter((c) => [1, 2, 4, 5].includes(c.cas.ligne)).map((c) => [c.cas.id, c.etat]));
+    expect(etats).toMatchObject({ 'L1-opencode-lead': 'a jouer', 'L1-opencode-worker': 'pas joue', 'L2-opencode-worker': 'pas joue', 'L4-opencode-worker': 'pas joue', 'L5-opencode-worker': 'a jouer' });
+  });
+  it.each([['2', ligne02], ['4', ligne04]] as const)('line %s: its workers are another CLI, whose answers do', (_n, module) => {
+    const matrice = loadMatrice();
+    const plan = planCli(matrice.clis.find((c) => c.cli === 'opencode')!, matrice, home, new Set([2, 4]));
+    const agents = module.preparer!({ plan, home, matrice }).agents!;
+    expect(agents.map((a) => a.provider)).toEqual(agents.map(() => 'codex'));
+    expect(plan.lead.provider).toBe('opencode');
+  });
+  it('is not played when that other CLI is missing', () => {
+    vi.stubEnv('TARS_CLI_MATRIX_CODEX', path.join(home, 'absent'));
+    const matrice = loadMatrice();
+    const plan = planCli(matrice.clis.find((c) => c.cli === 'opencode')!, matrice, home, new Set([2]));
+    expect(plan.playable).toBe(false);
+    expect(plan.cases.find((c) => c.cas.id === 'L2-opencode-lead')?.raison).toMatch(/codex absent/);
+  });
+});
+
+describe.each(FICHIERS_CLI)('a session the bench could not read, %s', (cli) => {
   /** Plays `envoi`, then breaks the session of the agent it was typed to. */
   const puisAbime = (envoi: Envoi): Envoi => (banc, id, texte) => { envoi(banc, id, texte); abimer(fichierDe(home, banc.agents[id])); };
   const illisible = { etat: 'illisible', raison: expect.stringMatching(/JSON.*\.jsonl/) };
