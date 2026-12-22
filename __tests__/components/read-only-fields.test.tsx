@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  * (XFApe) in design/tars-redesign.pen, rows `row Gateway URL · Local` (kjeqD)
  * and the webhook URL (B85KKr): a read-only field has the panel's `surface`
  * fill (`--card`) where an editable one has, since direction B (#755), the
- * page's `bg` (`--background`), both in the strong line (`--border-accent`),
+ * page's `bg` (`--background`), both in the field's own line (`--field`, 3.0.0),
  * its value in `text-secondary` and the default cursor. On focus, by click or
  * by keyboard, it takes the accent border every field takes: fields draw no
  * focus outline, so that border is the only sign one holds the focus. The Local Gateway URL row says how to type one, "Derived from the
@@ -195,7 +195,7 @@ function look(element: ReactElement): { rest: Look; focused: Look; keyboard: Loo
 }
 
 const noop = () => {};
-const READ_ONLY_LOOK = { background: 'var(--card)', color: 'var(--text-secondary)', cursor: 'default', border: 'var(--border-accent)' };
+const READ_ONLY_LOOK = { background: 'var(--card)', color: 'var(--text-secondary)', cursor: 'default', border: 'var(--field)' };
 /** Focused, it keeps the read-only fill, text and cursor, and takes the accent border every field takes. */
 const FOCUSED_READ_ONLY_LOOK = { ...READ_ONLY_LOOK, border: 'var(--primary)' };
 
@@ -250,7 +250,7 @@ describe('a read-only field reads as read-only', () => {
     expect(rest.background).toBe('var(--background)');
     expect(rest.color).toBe('var(--foreground)');
     expect(rest.cursor).toBeUndefined();
-    expect(rest.border).toBe('var(--border-accent)');
+    expect(rest.border).toBe('var(--field)');
     expect(focused.border).toBe('var(--primary)');
     expect(keyboard.border).toBe('var(--primary)');
   });
