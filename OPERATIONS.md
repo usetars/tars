@@ -1811,7 +1811,8 @@ report):
   instructions (`agent-instructions.md`, `~/.tars/CLAUDE.md`): each piece on its own branch; the worker delivers a
   pull request and never merges; QA gates it, then the Audit, each a verdict first (MERGE or FIX FIRST) in the
   project folder's `reports/`, never overwriting an earlier one, never patching; CI green (`gh pr checks`); only
-  then the merge, by HQ as CLAUDE.md Workflow Rule 2 sets it.
+  then the merge, by the orchestrator or by the user when they said so. In this repository, the merge follows
+  rule 2 of `AGENTS.md`: HQ merges once QA and the Audit are green on the exact head, and no team agent merges.
 - **The built-in Full Project Team** tells each member its part: the developers their area, a PR and never a merge;
   QA and the Audit that they are the gates. No member has a branch of its own any more. The models are the user's
   defaults: the orchestrator at high effort, the others at their CLI's own (opus at max for every new user's
