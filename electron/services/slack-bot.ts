@@ -335,7 +335,7 @@ async function startCommand(text: string, say: Say, appSettings: AppSettings): P
     // A new conversation each time: unlike Telegram, Slack never resumes one.
     await startWithTask(fleetFor(appSettings), agent, task, 'Slack', {
       resume: false,
-      onDropped: info => say(dropNotice(agent.name || agent.id, info)),
+      onDropped: info => say(dropNotice(agent.name || agent.id, info)).catch(err => console.error('[slack] could not say a message was not delivered:', err)),
       reply: outcome => {
         if (outcome === 'no-terminal') return say(':x: Failed to initialize agent terminal.');
         if (outcome === 'refused') return say(`:x: ${agent.name} has too many messages waiting for its terminal.`);
@@ -466,7 +466,7 @@ export async function sendToSuperAgentFromSlack(
             if (outcome === 'typed') return say(':crown: Super Agent is processing...');
             return say(':crown: Super Agent is processing your request...');
           },
-          onDropped: info => say(dropNotice(superAgent.name || superAgent.id, info)),
+          onDropped: info => say(dropNotice(superAgent.name || superAgent.id, info)).catch(err => console.error('[slack] could not say a message was not delivered:', err)),
         });
       },
     });

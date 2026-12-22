@@ -864,12 +864,9 @@ function takeUnsent(state: TerminalInput): Waiting[] {
 
 /** Each caller whose message a dead terminal will never take is told so. */
 function tellDropped(dropped: Waiting[], cause: DropCause): void {
-  const now = Date.now();
+  const at = Date.now();
   for (const waiting of dropped) {
     waiting.dropped = true;
-    // A message held for a person carries when it started waiting: the terminal's end was noticed later. A write that
-    // failed did so now.
-    const at = cause === 'write_failed' ? now : waiting.heldSince ?? now;
     const tell = () => {
       try {
         waiting.origin?.onDropped?.({ at, cause });
