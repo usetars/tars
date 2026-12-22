@@ -23,6 +23,10 @@ export const CHANGELOG: Release[] = [
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
+      'A Grok agent now asks its orchestrator for permission, as a Codex or Claude Code agent does: the request shows as waiting with the question, and the orchestrator or you can allow or deny it. A refusal stops the Grok turn; with no answer by the delay, Tars refuses it and tells the orchestrator. Tars never allows a Grok call by itself.',
+      'Grok agents now report their tokens and cost: Tars reads Grok\'s own usage file for each turn, prices it from the model catalogue, and says the cost is unknown when the model has no listed price or the account is on a subscription, instead of showing 0.',
+      'Grok agents at rest are now put to sleep and wake on their own conversation, and Tars reads their MCP servers from their Grok home.',
+      'A Grok key set in Settings now goes under XAI_API_KEY, the variable Grok 2.0.21 reads, instead of GROK_API_KEY, which it never reads. If you chose GROK_API_KEY yourself, it stays as you chose it.',
     ],
   },
   {

@@ -59,9 +59,11 @@ export const CLI_KEYS: readonly CliKeySpec[] = [
     withoutKey: 'The keys its own settings or the shell hold; with none, its requests are refused.',
   },
   {
-    id: 'grok', label: 'Grok CLI', provider: 'grok', envVar: 'GROK_API_KEY', choices: ['GROK_API_KEY', 'XAI_API_KEY'],
-    measured: 'Not installed here: from grok-cli\'s documentation (GROK_API_KEY). Unmeasured.',
-    withoutKey: 'The key in ~/.grok/user-settings.json, or it asks for one in the agent\'s terminal.',
+    // Default XAI_API_KEY: grok 2.0.21 (public 1.0.112) sends XAI_API_KEY as its key and never reads GROK_API_KEY.
+    // GROK_API_KEY stays a choice so a user who picked it keeps it.
+    id: 'grok', label: 'Grok CLI', provider: 'grok', envVar: 'XAI_API_KEY', choices: ['GROK_API_KEY', 'XAI_API_KEY'],
+    measured: 'grok 2.0.21 (public 1.0.112, commit 87734434fd21), Linux build on the PC against a loopback stand-in of xAI\'s API (22/12): it sends XAI_API_KEY as its key (Authorization: Bearer), takes GROK_CODE_XAI_API_KEY too (its older name, which XAI_API_KEY wins over), and never reads GROK_API_KEY: with that one alone it makes no request and says it is not signed in. Its documentation: a signed-in session (grok login) wins over XAI_API_KEY.',
+    withoutKey: 'Its own sign-in, `grok login`. With none, it says it is not signed in and sends nothing.',
   },
   {
     id: 'amp', label: 'Amp', provider: 'amp', envVar: 'AMP_API_KEY', fixed: true, choices: [],
