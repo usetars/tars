@@ -2244,4 +2244,4 @@ machine.
 - Not proven end to end yet: `__tests__/electron/services/machine-link.test.ts` covers thirteen failures (line used
   twice, expired, cancelled, wrong fingerprint, non-Linux system, cut connection, revoke while agents run, revoke while
   the machine is away, duplicate names, bad names and addresses, the three-method interface). A real Linux machine and
-  the app's E2E are not run yet; the QA run plan covers them in the VM.
+  the app's E2E are not run yet.
