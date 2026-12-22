@@ -32,7 +32,7 @@ const TOOLS: { key: BinaryKey; label: string }[] = [
 const pathListSeparator = () => (typeof window !== 'undefined' && window.electronAPI?.platform === 'win32' ? ';' : ':');
 
 const EMPTY_CLI_PATHS: CLIPaths = {
-  claude: '', codex: '', gemini: '', antigravity: '', grok: '', qwencode: '', opencode: '',
+  claude: '', codex: '', gemini: '', antigravity: '', grok: '', qwencode: '', opencode: '', kilo: '',
   amp: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [],
 };
 

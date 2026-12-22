@@ -45,6 +45,11 @@ import type { StartContext } from './start-context';
  *   files and lines, and the share of its added lines that survive; the file versions kept to count that stay here,
  *   local only, counted against the cap and deleted with the session.
  *
+ * - **Size** (P0 of 20/12): kept in `store_totals` by the store's own triggers, in the transaction of each write, never
+ *   summed: at 2 GB a sum read the whole table, for each request. What 2.1.0 wrote is counted once, a piece at a time.
+ * - **Thread**: every call here is synchronous, so in Tars the store lives in a worker thread of its own
+ *   (trace-db.ts), which alone opens the file: nothing of it runs on the main thread.
+ *
  * Every write here comes after the response has reached the harness: ingest() never throws to its caller.
  */
 
@@ -615,7 +620,76 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   ['traces', 'compactions_omitted', 'INTEGER'],
   // A store made before the training stamp (trace feature A5) gets its column; its sessions then read false.
   ['traces', 'training', 'INTEGER'],
+  // What a request's links to its messages, its history keys and its parameters weigh; none on a request 2.1.0 wrote.
+  ['requests', 'link_bytes', 'INTEGER'],
 ];
+
+/** Per request, what the cap counts on top of its blobs: the rows themselves. */
+const ROW_BYTES = 512;
+
+/**
+ * What the store's size is made of, per table: the bytes a row counts for (`X` is the row). A request counts its row and
+ * what its links to its messages weigh (`link_bytes`); one 2.1.0 wrote has none said, and counts as it did then, so an
+ * update takes no store past its cap (the orchestrator's rule of 20/12: it deletes no session).
+ */
+const COUNTED: Readonly<Record<string, string>> = {
+  blobs: 'X.stored',
+  requests: `(${ROW_BYTES} + COALESCE(X.link_bytes, 0))`,
+  tool_calls: '(length(CAST(X.tool_call_id AS BLOB)) + length(CAST(X.part_json AS BLOB)))',
+  workspace_versions: 'COALESCE(length(X.data), 0)',
+};
+
+/**
+ * The store's size and counts, one row per table, moved by triggers with the rows themselves: in the same transaction,
+ * so a write cut short moves neither, and whatever writes, an older Tars included. `scanned` and `upto` say what is
+ * counted while the rows of an older store are read (scanTotals): those up to `scanned`, and those after `upto`, the
+ * last one when the count began. A row between the two is left to the count: its place may be taken again meanwhile.
+ *
+ * A file version is written with INSERT OR REPLACE, which fires no delete trigger for the row it takes the place of
+ * (recursive_triggers is off): that row is taken out before the insert.
+ */
+const TOTALS_SCHEMA = `
+CREATE TABLE IF NOT EXISTS store_totals (src TEXT PRIMARY KEY, bytes INTEGER NOT NULL, n INTEGER NOT NULL, scanned INTEGER NOT NULL, upto INTEGER NOT NULL);
+${Object.entries(COUNTED).map(([table, bytes]) => {
+    const moves = (event: string, row: 'NEW' | 'OLD', sign: '+' | '-') => `CREATE TRIGGER IF NOT EXISTS ${table}_total_${event.split(' ')[0].toLowerCase()}_${row.toLowerCase()} ${event} ON ${table} BEGIN
+  UPDATE store_totals SET bytes = bytes ${sign} ${bytes.replaceAll('X.', `${row}.`)}, n = n ${sign} 1 WHERE src = '${table}' AND (${row}.rowid <= scanned OR ${row}.rowid > upto);
+END;`;
+    return `INSERT OR IGNORE INTO store_totals (src, bytes, n, scanned, upto) VALUES ('${table}', 0, 0, 0, COALESCE((SELECT MAX(rowid) FROM ${table}), 0));
+${moves('AFTER INSERT', 'NEW', '+')}
+${moves('AFTER DELETE', 'OLD', '-')}`;
+  }).join('\n')}
+CREATE TRIGGER IF NOT EXISTS tool_calls_total_changed AFTER UPDATE OF part_json ON tool_calls BEGIN
+  UPDATE store_totals SET bytes = bytes + length(CAST(NEW.part_json AS BLOB)) - length(CAST(OLD.part_json AS BLOB)) WHERE src = 'tool_calls' AND (NEW.rowid <= scanned OR NEW.rowid > upto);
+END;
+CREATE TRIGGER IF NOT EXISTS workspace_versions_total_replaced BEFORE INSERT ON workspace_versions BEGIN
+  UPDATE store_totals SET (bytes, n) = (SELECT bytes - COALESCE(length(v.data), 0), n - 1 FROM workspace_versions v
+      WHERE v.trace_id = NEW.trace_id AND v.idx = NEW.idx AND v.path = NEW.path)
+    WHERE src = 'workspace_versions' AND EXISTS (SELECT 1 FROM workspace_versions v
+      WHERE v.trace_id = NEW.trace_id AND v.idx = NEW.idx AND v.path = NEW.path AND (v.rowid <= scanned OR v.rowid > upto));
+END;
+`;
+
+/**
+ * Read by key on every request or deletion, where 2.1.0 went over every request: a turn's requests, and whether a
+ * deleted session's system prompt or tools are still another's.
+ *
+ * A store of 2.1.0 may hold five indexes put on by hand on 20/12 to ease its freeze: `requests_turn` (the one below),
+ * `blobs_stored`, `tool_calls_bytes`, `workspace_versions_bytes` and `traces_project_bytes`. All five stay, on purpose:
+ * the first and the last are read here (a turn's requests, the sizes by project), and the other three, which nothing
+ * here reads, are what keeps 2.1.0 from freezing again if it is put back. They cost a few MB, and their upkeep is this
+ * thread's, never the main one's. None is needed: a store without them reads and counts the same.
+ */
+const INDEXES = `
+CREATE INDEX IF NOT EXISTS requests_turn ON requests(turn_id, side);
+CREATE INDEX IF NOT EXISTS requests_system ON requests(system_hash);
+CREATE INDEX IF NOT EXISTS requests_tools ON requests(tools_hash);
+`;
+
+/**
+ * What one link from a request to a message weighs in the file: its row and its two indexes, each holding the message's
+ * hash or the request's id (measured on 20/12, 2.1.0 counted none: 423 MB counted for a file of 2,008 MB).
+ */
+const LINK_BYTES = 235;
 
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
@@ -649,8 +723,8 @@ function capped(list: TraceCompaction[], omitted: number): { list: TraceCompacti
   return { list: sorted.slice(sorted.length - MAX_COMPACTIONS), omitted: omitted + sorted.length - MAX_COMPACTIONS };
 }
 
-/** Per request, what the cap counts on top of its blobs: the rows themselves. */
-const ROW_BYTES = 512;
+/** The rows of an older store counted at a time (scanTotals). */
+export const SCAN_ROWS = 2000;
 /** How long a typed input may wait for the request that carries it. */
 const TYPED_INPUT_WINDOW_MS = 6 * 3600_000;
 
@@ -670,6 +744,9 @@ function decompress(codec: string, data: Buffer): Buffer {
 
 const norm = (s: string): string => s.replace(/\s+/g, ' ').trim();
 const id = (prefix: string): string => `${prefix}${Date.now().toString(36)}${randomBytes(6).toString('hex')}`;
+
+/** Another program holds the store: the same call again may go through. */
+export const isLocked = (err: unknown): boolean => /^SQLITE_(BUSY|LOCKED)/.test(String((err as { code?: unknown } | null)?.code ?? ''));
 
 type Row = Record<string, unknown>;
 const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
@@ -855,6 +932,40 @@ export class TraceStore {
       if (!has) this.db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
     }
     this.db.exec(TOOL_CALLS_SCHEMA);
+    this.db.exec(INDEXES);
+    // In one transaction: the count of an older store's rows begins where its triggers do.
+    this.db.transaction(() => { this.db.exec(TOTALS_SCHEMA); }).immediate();
+  }
+
+  /** How long a write waits for another program that holds the store (better-sqlite3's 5 s unless said). */
+  waitForLock(ms: number): void {
+    this.db.pragma(`busy_timeout = ${Math.max(0, Math.floor(ms))}`);
+  }
+
+  /**
+   * The store's size as the cap counts it, kept as it is written: undefined while the rows of a store 2.1.0 wrote are
+   * not all counted yet (scanTotals), never a part of it.
+   */
+  bytes(): number | undefined {
+    const t = this.db.prepare('SELECT SUM(bytes) AS bytes, MIN(scanned >= upto) AS whole FROM store_totals').get() as { bytes: number; whole: number };
+    return t.whole === 1 ? t.bytes : undefined;
+  }
+
+  /**
+   * Counts the next `rows` rows of a store an older Tars wrote: true once all are. Each piece is its own transaction and
+   * keeps how far it got, so a quit loses nothing, and what is written or deleted meanwhile is counted once
+   * (store_totals' triggers).
+   */
+  scanTotals(rows: number): boolean {
+    return this.db.transaction(() => {
+      const next = this.db.prepare('SELECT src, scanned, upto FROM store_totals WHERE scanned < upto LIMIT 1').get() as { src: string; scanned: number; upto: number } | undefined;
+      if (!next) return true;
+      const to = Math.min(next.upto, next.scanned + rows);
+      const part = this.db.prepare(`SELECT COUNT(*) AS n, COALESCE(SUM(${COUNTED[next.src].replaceAll('X.', 'x.')}), 0) AS bytes FROM ${next.src} x WHERE x.rowid > ? AND x.rowid <= ?`)
+        .get(next.scanned, to) as { n: number; bytes: number };
+      this.db.prepare('UPDATE store_totals SET bytes = bytes + ?, n = n + ?, scanned = ? WHERE src = ?').run(part.bytes, part.n, to, next.src);
+      return !this.db.prepare('SELECT 1 FROM store_totals WHERE scanned < upto').get();
+    }).immediate();
   }
 
   close(): void {
@@ -879,6 +990,21 @@ export class TraceStore {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(m.traceId, m.projectPath, m.agentId, m.agentName ?? null, m.harness,
       m.harnessVersion ?? null, m.endpointId, m.endpointName ?? null, m.endpointBaseUrl ?? null, m.model, m.startedAt, this.nextSeq(),
       m.training === undefined ? null : m.training ? 1 : 0);
+  }
+
+  /**
+   * A session opened with what started it and what its harness was given, at once. The session that had its task before
+   * is linked to it: it reads the link on its last turn (trace feature B3), so its change sequence moves too.
+   */
+  openSession(m: TraceMeta, start: TraceStart, given: GivenContext): void {
+    this.db.transaction(() => {
+      this.openTrace(m);
+      const before = start.taskRef ? this.sessionsWithRef(start.taskRef, m.traceId) : [];
+      const from = before[before.length - 1];
+      this.setStart(m.traceId, from ? { ...start, redelegatedFrom: from, ...(start.trigger !== 'wake' ? { trigger: 'redelegation' } : {}) } : start);
+      if (from) this.touch(from);
+      this.setContextGiven(m.traceId, given);
+    }).immediate();
   }
 
   /**
@@ -947,7 +1073,7 @@ export class TraceStore {
       const kept = capped(list, num(row.compactions_omitted));
       this.db.prepare('UPDATE traces SET compactions_json = ?, compactions_omitted = ?, updated_seq = ? WHERE trace_id = ?')
         .run(JSON.stringify(kept.list), kept.omitted, this.nextSeq(), traceId);
-    })();
+    }).immediate();
   }
 
   /** A session's column set, with a new change sequence, only when its value changes. */
@@ -956,7 +1082,7 @@ export class TraceStore {
       const row = this.db.prepare(`SELECT ${column} AS v FROM traces WHERE trace_id = ?`).get(traceId) as Row | undefined;
       if (!row || row.v === value) return;
       this.db.prepare(`UPDATE traces SET ${column} = ?, updated_seq = ? WHERE trace_id = ?`).run(value, this.nextSeq(), traceId);
-    })();
+    }).immediate();
   }
 
   /** A power event, on a session still open: a change, so it is sent again. An ended session takes none. */
@@ -966,11 +1092,16 @@ export class TraceStore {
       if (!row) return;
       const events = [...(jsonOf<TraceEvent[]>(row.events_json) ?? []), { at: event.at, kind: event.kind }];
       this.db.prepare('UPDATE traces SET events_json = ?, updated_seq = ? WHERE trace_id = ?').run(JSON.stringify(events), this.nextSeq(), traceId);
-    })();
+    }).immediate();
   }
 
   hasTrace(traceId: string): boolean {
     return !!this.db.prepare('SELECT 1 FROM traces WHERE trace_id = ?').get(traceId);
+  }
+
+  /** Those of these sessions the store does not hold. */
+  missing(traceIds: string[]): string[] {
+    return traceIds.filter(id => !this.hasTrace(id));
   }
 
   /** The session ended (its terminal exited): its status from its last turn, and what Tars knows of the outcome. */
@@ -983,7 +1114,7 @@ export class TraceStore {
       // The end writes a whole outcome: the gates already linked to the session's turns go back into it, budgeted
       // against what the end wrote (the Audit's M1 at a3047a696).
       this.refreshGates(traceId);
-    })();
+    }).immediate();
   }
 
   /**
@@ -1025,6 +1156,29 @@ export class TraceStore {
   /** Fields of the outcome, merged into what it holds (a pull request's end, a link to another session). */
   mergeOutcome(traceId: string, patch: Partial<TraceOutcome>): boolean {
     return this.changeJson<TraceOutcome>(traceId, 'outcome_json', current => ({ ...(current ?? {}), ...patch }));
+  }
+
+  /** In this session's outcome, the task `taskId` also ran in `alsoIn`. Bounded again: a link adds weight to it. */
+  linkTask(traceId: string, taskId: string, alsoIn: string): boolean {
+    const row = this.db.prepare('SELECT outcome_json FROM traces WHERE trace_id = ?').get(traceId) as { outcome_json?: string | null } | undefined;
+    const outcome = jsonOf<TraceOutcome>(row?.outcome_json);
+    if (!outcome?.tasks) return false;
+    const link = (t: TraceTask): TraceTask => (t.id === taskId ? { ...t, alsoIn: [...new Set([...(t.alsoIn ?? []), alsoIn])] } : t);
+    const bounded = boundOutcomeTasks({ ...outcome, tasks: outcome.tasks.map(link), ...(outcome.task ? { task: link(outcome.task) } : {}) });
+    return this.mergeOutcome(traceId, { ...bounded, tasks: bounded.tasks ?? [] });
+  }
+
+  /**
+   * The end of a pull request, into the sessions ended since `since` whose branch it was: in a project of its
+   * repository, on its branch, started before it was merged or closed. How many sessions took one.
+   */
+  applyPrStates(states: Array<{ number: number; state: 'merged' | 'closed'; branch: string; at: number; projects: string[] }>, since: number): number {
+    let written = 0;
+    for (const s of this.awaitingPullRequest(since)) {
+      const pr = states.filter(p => p.projects.includes(s.projectPath) && p.branch === s.branch && p.at >= s.startedAt).sort((a, b) => b.at - a.at)[0];
+      if (pr && this.mergeOutcome(s.traceId, { pr: { number: pr.number, state: pr.state, at: pr.at } })) written++;
+    }
+    return written;
   }
 
   /** An intervention, kept with its session (trace feature B3): its change sequence moves, so it is sent again. */
@@ -1146,7 +1300,7 @@ export class TraceStore {
         ON CONFLICT(trace_id) DO UPDATE SET uploaded_seq = MAX(uploaded_seq, excluded.uploaded_seq), uploaded_at = excluded.uploaded_at`).run(traceId, seq, at, traceId);
       // Taken now: no longer refused.
       this.db.prepare('DELETE FROM upload_refusals WHERE trace_id = ?').run(traceId);
-    })();
+    }).immediate();
   }
 
   /**
@@ -1224,7 +1378,7 @@ export class TraceStore {
   keepMaskNumbers(traceId: string, rows: MaskNumber[]): void {
     if (!rows.length || !this.hasTrace(traceId)) return;
     const put = this.db.prepare('INSERT OR IGNORE INTO mask_numbers (trace_id, type, key_hash, n) VALUES (?, ?, ?, ?)');
-    this.db.transaction(() => { for (const r of rows) put.run(traceId, r.type, r.keyHash, r.n); })();
+    this.db.transaction(() => { for (const r of rows) put.run(traceId, r.type, r.keyHash, r.n); }).immediate();
   }
 
   /** The project folder a session was recorded in, if there is such a session. */
@@ -1247,7 +1401,7 @@ export class TraceStore {
     this.db.transaction(() => {
       this.db.prepare('DELETE FROM uploads').run();
       this.db.prepare('UPDATE tombstones SET owed = 0 WHERE owed = 1').run();
-    })();
+    }).immediate();
   }
 
   /**
@@ -1291,6 +1445,20 @@ export class TraceStore {
       .get(since ?? Number.MIN_SAFE_INTEGER) as { n: number; at: number | null };
     const pending = this.db.prepare('SELECT COUNT(*) AS n FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.updated_seq > COALESCE(u.uploaded_seq, 0)').get() as { n: number };
     return { sent: sent.n, pending: pending.n, lastAt: sent.at ?? undefined };
+  }
+
+  /**
+   * What the window's share state reads, in one answer: the counts, every session with a change not sent and the models
+   * of its requests, and the sessions refused.
+   */
+  uploadView(clientVersion: string, since?: number): {
+    counts: ReturnType<TraceStore['uploadCounts']>; refused: ReturnType<TraceStore['refusedSessions']>;
+    queue: Array<ReturnType<TraceStore['uploadQueue']>[number] & { requests: Array<{ asked?: string; served?: string }> }>;
+  } {
+    return {
+      counts: this.uploadCounts(since), refused: this.refusedSessions(clientVersion, Number.MAX_SAFE_INTEGER),
+      queue: this.uploadQueue(Number.MAX_SAFE_INTEGER, { since }).map(q => ({ ...q, requests: this.requestModels(q.traceId) })),
+    };
   }
 
   /**
@@ -1372,11 +1540,15 @@ export class TraceStore {
     };
     return [...byPath.entries()].map(([p, list]) => {
       const length = Math.max(points, num(list[list.length - 1].idx) + 1);
+      // Each kept version decoded once, the same one at every boundary it spans: decoded at each boundary, a session
+      // of 84 boundaries and 1,041 files read back as 1,386 million characters for 31 million kept, past the main
+      // process's heap (21/12).
+      const decoded = list.map(versionOfRow);
       const versions: Array<StoredVersion | null> = [];
       let at = 0;
       for (let i = 0; i < length; i++) {
         while (at + 1 < list.length && num(list[at + 1].idx) <= i) at++;
-        versions.push(versionOfRow(list[at]));
+        versions.push(decoded[at]);
       }
       return { path: p, versions };
     });
@@ -1413,7 +1585,7 @@ export class TraceStore {
       }
       if (moved) this.db.prepare('UPDATE traces SET updated_seq = ? WHERE trace_id = ?').run(this.nextSeq(), traceId);
       return moved;
-    })();
+    }).immediate();
   }
 
   /**
@@ -1522,6 +1694,19 @@ export class TraceStore {
     return [...moved];
   }
 
+  /**
+   * A verdict and the turns it covers, with the gates of every session that moved, at once: whether anything changed.
+   */
+  recordVerdict(v: Parameters<TraceStore['putVerdict']>[0], links: Array<{ traceId: string; startedAt: number }>): boolean {
+    return this.db.transaction(() => {
+      const put = this.putVerdict(v);
+      const moved = this.setVerdictLinks(put.id, links);
+      let any = put.changed || moved.length > 0;
+      for (const traceId of new Set([...moved, ...(put.changed ? this.verdictTraces(put.id) : [])])) any = this.refreshGates(traceId) || any;
+      return any;
+    }).immediate();
+  }
+
   /** The sessions a verdict covers now. */
   verdictTraces(verdictId: number): string[] {
     return (this.db.prepare('SELECT DISTINCT trace_id FROM verdict_links WHERE verdict_id = ?').all(verdictId) as Row[]).map(r => String(r.trace_id));
@@ -1581,7 +1766,7 @@ export class TraceStore {
 
   /** Runs `fn` in one transaction of the store. */
   inTransaction<T>(fn: () => T): T {
-    return this.db.transaction(fn)();
+    return this.db.transaction(fn).immediate();
   }
 
   /** A file renamed whole at a boundary (the same blob under another path): its lines are followed through it. */
@@ -1667,11 +1852,22 @@ export class TraceStore {
     return true;
   }
 
-  /** One request and its response, into the store. Never throws. */
-  ingest(rec: WireRecord): string | undefined {
+  /** One line's word on a tool call (addToolCall), onto the session of its agent it happened in: whether it added to it. */
+  noteToolCall(agentId: string, part: ToolCallPart): boolean {
+    const traceId = this.traceForToolCall(agentId, part);
+    return !!traceId && this.addToolCall(traceId, part);
+  }
+
+  /**
+   * One request and its response, into the store. Never throws, but when another program holds the store and the caller
+   * asks to be told (`locked`), to try again: the request was lost there. The lock is taken before anything is read: a
+   * transaction that reads first is refused at once, whatever it may wait.
+   */
+  ingest(rec: WireRecord, o: { locked?: 'throw' } = {}): string | undefined {
     try {
-      return this.db.transaction(() => this.ingestNow(rec))();
+      return this.db.transaction(() => this.ingestNow(rec)).immediate();
     } catch (err) {
+      if (o.locked === 'throw' && isLocked(err)) throw err;
       console.error(`[traces] a request of ${rec.traceId} was not recorded: ${(err as Error).message}`);
       return undefined;
     }
@@ -1728,6 +1924,7 @@ export class TraceStore {
     const seqRow = this.db.prepare('SELECT COUNT(*) AS n FROM requests WHERE turn_id IS ? AND side = ?').get(turnId ?? null, side ? 1 : 0) as { n: number };
     const requestId = id('treq_');
     let added = 0;
+    let links = 0;
     let newMessages = 0;
     const dropped = this.bodiesDropped;
     let toolsHash: string | undefined;
@@ -1740,11 +1937,13 @@ export class TraceStore {
         if (b.added) newMessages++;
         added += b.added;
         link.run(requestId, i, b.hash, 'input');
+        links++;
       });
       if (resp.output !== null) {
         const b = this.putBlob(resp.output);
         added += b.added;
         link.run(requestId, req.input.length, b.hash, 'output');
+        links++;
       }
     } else if (req?.tools) {
       toolsHash = hashOf(req.tools);
@@ -1755,6 +1954,9 @@ export class TraceStore {
       for (const b of Array.isArray(last?.content) ? last!.content as Row[] : []) if (b.type === 'tool_result' && b.is_error === true) toolErrors++;
     }
 
+    const params = req ? JSON.stringify(req.params) : null;
+    const keys = !side && req ? JSON.stringify(historyKeys(req.input).map(c => c.key)) : null;
+    const linkBytes = links * LINK_BYTES + (keys?.length ?? 0) + (params ? Buffer.byteLength(params) : 0);
     const total = rec.endedAt - rec.startedAt;
     const cutByCaller = rec.cancel?.by === 'harness' || rec.cancel?.by === 'tars';
     // TTFT measures the model (the owner's decision of 26/11): a stream's first token, never its first byte, which
@@ -1765,10 +1967,10 @@ export class TraceStore {
     this.db.prepare(`INSERT INTO requests (request_id, upstream_request_id, trace_id, turn_id, seq, side, surface, model_requested,
       model_served, params_json, system_hash, tools_hash, started_at, ttft_ms, total_ms, tokens_in, tokens_cached, tokens_out, status, error,
       finish_reason, streamed, req_bytes, resp_bytes, new_messages, attempts, held_ms, bodies_dropped, live_sessions,
-      rtt_ms, clock_offset_ms, queue_ms, upstream_ms, cancel_json, context_reset_json, history_keys)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      rtt_ms, clock_offset_ms, queue_ms, upstream_ms, cancel_json, context_reset_json, history_keys, link_bytes)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       requestId, rec.upstreamRequestId ?? null, rec.traceId, turnId ?? null, seqRow.n, side ? 1 : 0, rec.surface, req?.model ?? null,
-      resp.modelServed ?? null, req ? JSON.stringify(req.params) : null, systemHash ?? null, toolsHash ?? null, rec.startedAt,
+      resp.modelServed ?? null, params, systemHash ?? null, toolsHash ?? null, rec.startedAt,
       ttft, total, resp.usage.input, resp.usage.cached, resp.usage.output,
       // A request the harness or Tars cut is no error of the endpoint's: its cancel says what happened. One the
       // endpoint or the proxy cut keeps its error (trace feature B3).
@@ -1776,7 +1978,7 @@ export class TraceStore {
       newMessages, rec.attempts, rec.heldMs, dropped ? 1 : 0, typeof rec.liveSessions === 'number' ? rec.liveSessions : null,
       rec.timing?.rttMs ?? null, rec.timing?.clockOffsetMs ?? null, rec.timing?.queueMs ?? null, rec.timing?.upstreamMs ?? null,
       rec.cancel ? JSON.stringify(rec.cancel) : null, reset ? JSON.stringify(reset) : null,
-      !side && req ? JSON.stringify(historyKeys(req.input).map(c => c.key)) : null);
+      keys, linkBytes);
     // The harness's own session id: the first it sent stays (a resumed session keeps the id it began with).
     if (rec.nativeSessionId) {
       this.db.prepare('UPDATE traces SET native_session_id = ? WHERE trace_id = ? AND native_session_id IS NULL').run(rec.nativeSessionId, rec.traceId);
@@ -1808,7 +2010,7 @@ export class TraceStore {
       tokens_cached = tokens_cached + ?, tokens_out = tokens_out + ?, mixed = ?, unknown_turns = ?, main_system_hash = ?,
       last_end_at = CASE WHEN ? THEN last_end_at ELSE ? END, bytes = bytes + ?, updated_seq = ? WHERE trace_id = ?`).run(
       heldOnly ? 0 : 1, turnCount, resp.usage.input, resp.usage.cached, resp.usage.output, mixed ? 1 : 0, unknownTurns, mainSystem ?? null,
-      side ? 1 : 0, rec.endedAt, added + ROW_BYTES, this.nextSeq(), rec.traceId);
+      side ? 1 : 0, rec.endedAt, added + ROW_BYTES + linkBytes, this.nextSeq(), rec.traceId);
     // A compaction or a truncation the wire saw, until the harness's log names it (applyHarnessCompactions).
     if (reset && reset.kind !== 'new') {
       const list = jsonOf<TraceCompaction[]>(trace.compactions_json) ?? [];
@@ -2042,25 +2244,26 @@ export class TraceStore {
   }
 
   /**
-   * The store's size (its blobs, a fixed cost per request for the rows, and the tool calls' rows by what they hold), counts, and per project the sessions and
-   * the bytes they wrote first. A blob shared by two projects counts for the one that wrote it.
+   * The store's size (bytes()), counts, and per project the sessions and the bytes they wrote first. A blob shared by
+   * two projects counts for the one that wrote it.
    */
   stats(): { bytes: number; sessions: number; requests: number; blobs: number; oldest?: number; bodiesDropped: boolean; byProject: Array<{ projectPath: string; sessions: number; bytes: number }> } {
-    const b = this.db.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(stored), 0) AS s FROM blobs').get() as { n: number; s: number };
+    // An older store's rows counted to the last first: its size is never said in part.
+    while (!this.scanTotals(SCAN_ROWS)) { /* the next piece */ }
+    const counts = new Map((this.db.prepare('SELECT src, n FROM store_totals').all() as Array<{ src: string; n: number }>).map(r => [r.src, r.n]));
     const t = this.db.prepare('SELECT COUNT(*) AS n, MIN(started_at) AS oldest FROM traces').get() as { n: number; oldest: number | null };
-    const r = this.db.prepare('SELECT COUNT(*) AS n FROM requests').get() as { n: number };
-    // The tool calls' rows, by what they hold (trace feature C1): as toolCallRowBytes counts them for their session.
-    const c = this.db.prepare('SELECT COALESCE(SUM(length(CAST(tool_call_id AS BLOB)) + length(CAST(part_json AS BLOB))), 0) AS s FROM tool_calls').get() as { s: number };
-    // The file versions kept to measure survival count against the cap too.
-    const kept = (this.db.prepare('SELECT COALESCE(SUM(length(data)), 0) AS n FROM workspace_versions').get() as { n: number }).n;
     const byProject = this.db.prepare('SELECT project_path AS projectPath, COUNT(*) AS sessions, COALESCE(SUM(bytes), 0) AS bytes FROM traces GROUP BY project_path ORDER BY project_path').all() as Array<{ projectPath: string; sessions: number; bytes: number }>;
-    return { bytes: b.s + r.n * ROW_BYTES + c.s + kept, sessions: t.n, requests: r.n, blobs: b.n, oldest: t.oldest ?? undefined, bodiesDropped: this.bodiesDropped, byProject };
+    return { bytes: this.bytes() ?? 0, sessions: t.n, requests: counts.get('requests') ?? 0, blobs: counts.get('blobs') ?? 0, oldest: t.oldest ?? undefined, bodiesDropped: this.bodiesDropped, byProject };
   }
 
-  private dropOrphanBlobs(): void {
-    this.db.prepare(`DELETE FROM blobs WHERE hash NOT IN (SELECT message_hash FROM request_messages)
-      AND hash NOT IN (SELECT system_hash FROM requests WHERE system_hash IS NOT NULL)
-      AND hash NOT IN (SELECT tools_hash FROM requests WHERE tools_hash IS NOT NULL)`).run();
+  /**
+   * The blobs a deleted session used and nothing else does now, each looked up by its hash: 2.1.0 read every link of the
+   * store for each deletion.
+   */
+  private dropUnused(hashes: string[]): void {
+    const drop = this.db.prepare(`DELETE FROM blobs WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM request_messages WHERE message_hash = blobs.hash)
+      AND NOT EXISTS (SELECT 1 FROM requests WHERE system_hash = blobs.hash) AND NOT EXISTS (SELECT 1 FROM requests WHERE tools_hash = blobs.hash)`);
+    for (const h of hashes) drop.run(h);
   }
 
   /**
@@ -2070,6 +2273,9 @@ export class TraceStore {
   private deleteTraces(ids: string[], reason: TraceDeletionReason, at: number): number {
     let deleted = 0;
     for (const traceId of ids) {
+      const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
+        UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
+        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
       const sent = !!this.db.prepare('SELECT 1 FROM uploads WHERE trace_id = ?').get(traceId);
       this.db.prepare('DELETE FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)').run(traceId);
       this.db.prepare('DELETE FROM requests WHERE trace_id = ?').run(traceId);
@@ -2087,6 +2293,7 @@ export class TraceStore {
           .run(traceId, reason, at, sent && reason !== 'cap' ? 1 : 0);
       }
       deleted += gone;
+      this.dropUnused(used);
     }
     return deleted;
   }
@@ -2094,17 +2301,18 @@ export class TraceStore {
   /** Deletes the sessions named, or every session a filter selects; what they alone used goes with them. */
   remove(sel: { traceIds: string[] } | { filter: TraceFilter }, now = Date.now()): { deleted: number; bytesFreed: number } {
     return this.db.transaction(() => {
-      const before = this.stats().bytes;
-      let ids: string[];
-      if ('traceIds' in sel) ids = Array.isArray(sel.traceIds) ? sel.traceIds.filter(x => typeof x === 'string') : [];
-      else {
-        const w = this.where(sel.filter ?? {});
-        ids = (this.db.prepare(`SELECT trace_id FROM traces WHERE ${w.sql}`).all(...w.args) as Row[]).map(r => String(r.trace_id));
-      }
-      const deleted = this.deleteTraces(ids, 'user', now);
-      this.dropOrphanBlobs();
-      return { deleted, bytesFreed: Math.max(0, before - this.stats().bytes) };
-    })();
+      while (!this.scanTotals(SCAN_ROWS)) { /* the size first: what it frees is said */ }
+      const before = this.bytes() ?? 0;
+      const deleted = this.deleteTraces(this.selected(sel), 'user', now);
+      return { deleted, bytesFreed: Math.max(0, before - (this.bytes() ?? 0)) };
+    }).immediate();
+  }
+
+  /** The sessions a deletion names or selects. */
+  selected(sel: { traceIds: string[] } | { filter: TraceFilter }): string[] {
+    if ('traceIds' in sel) return Array.isArray(sel.traceIds) ? sel.traceIds.filter(x => typeof x === 'string') : [];
+    const w = this.where(sel.filter ?? {});
+    return (this.db.prepare(`SELECT trace_id FROM traces WHERE ${w.sql}`).all(...w.args) as Row[]).map(r => String(r.trace_id));
   }
 
   /**
@@ -2112,19 +2320,30 @@ export class TraceStore {
    * tombstones past TOMBSTONE_DAYS go, but for those still owed to the back-office.
    */
   sweep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean } {
+    while (!this.scanTotals(SCAN_ROWS)) { /* the size first: the cap is held on the whole of it */ }
+    let deleted = 0;
+    for (;;) {
+      const step = this.sweepStep(o);
+      deleted += step.deleted;
+      if (!step.more) return { deleted, bodiesDropped: step.bodiesDropped };
+    }
+  }
+
+  /**
+   * One piece of a sweep: one session at most, in its own transaction, so that what else waits for the store goes in
+   * between two. `more` until there is nothing left to delete. A size not whole yet holds no cap: only retention runs.
+   */
+  sweepStep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean; more: boolean } {
     return this.db.transaction(() => {
-      const expired = (this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ?')
-        .all(o.now - o.retentionDays * 86_400_000) as Row[]).map(r => String(r.trace_id));
-      let deleted = this.deleteTraces(expired, 'retention', o.now);
-      this.dropOrphanBlobs();
-      const candidates = (this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL ORDER BY started_at ASC').all() as Row[]).map(r => String(r.trace_id));
-      while (this.stats().bytes > o.capBytes && candidates.length) {
-        deleted += this.deleteTraces([candidates.shift()!], 'cap', o.now);
-        this.dropOrphanBlobs();
-      }
+      const size = this.bytes();
+      const expired = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
+      const over = size !== undefined && size > o.capBytes;
+      const oldest = !expired && over ? this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL ORDER BY started_at ASC LIMIT 1').get() as Row | undefined : undefined;
+      const next = expired ?? oldest;
+      if (next) return { deleted: this.deleteTraces([String(next.trace_id)], expired ? 'retention' : 'cap', o.now), bodiesDropped: this.bodiesDropped, more: true };
       this.db.prepare('DELETE FROM tombstones WHERE owed = 0 AND at < ?').run(o.now - TOMBSTONE_DAYS * 86_400_000);
-      this.bodiesDropped = this.stats().bytes > o.capBytes;
-      return { deleted, bodiesDropped: this.bodiesDropped };
-    })();
+      if (size !== undefined) this.bodiesDropped = over;
+      return { deleted: 0, bodiesDropped: this.bodiesDropped, more: false };
+    }).immediate();
   }
 }

@@ -745,8 +745,9 @@ export async function memoryStatus(opts: {
 /**
  * Providers whose config dir is ~/.claude inherit Claude Code's SessionStart
  * hook, so the digest already reaches them. The others (codex, gemini, grok,
- * opencode, pi) have no such hook: for them the digest has to travel in the
- * prompt, otherwise those agents start with no memory at all.
+ * opencode, pi) have no SessionStart hook that injects context (grok's own
+ * fires but adds none): for them the digest has to travel in the prompt,
+ * otherwise those agents start with no memory at all.
  */
 export function needsPromptInjection(providerConfigDir: string): boolean {
   return path.resolve(providerConfigDir) !== path.resolve(path.join(os.homedir(), '.claude'));
