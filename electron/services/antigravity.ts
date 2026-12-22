@@ -205,11 +205,13 @@ const AGY_EFFORT_SUFFIX = /-(?:low|medium|high|xhigh|max)$/i;
 
 /**
  * A reply's price, from the model catalogue's Google entry (models.dev), its effort taken off the slug; null when
- * the catalogue does not know the model. Never another model's rate: an unknown price is
- * said to be unknown.
+ * the catalogue does not know the model. Never another model's rate: an unknown price is said to be unknown. agy
+ * leaves out the `-preview` Google lists a model under until its final release (`gemini-3.1-pro-preview`): that
+ * name is asked last, for the same model.
  */
 export function agyPricing(model: string): Pricing | null {
-  const live = priceFor(model.replace(AGY_EFFORT_SUFFIX, ''), 'gemini');
+  const id = model.replace(AGY_EFFORT_SUFFIX, '');
+  const live = priceFor(id, 'gemini') ?? priceFor(`${id}-preview`, 'gemini');
   if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
   // A cached read at the input's rate when the catalogue gives none: agy reports no cache writes.
   const cacheRead = live.cache_read ?? live.input;
