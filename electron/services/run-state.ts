@@ -290,26 +290,30 @@ export function noteSkipped(step: string, opts: Options = {}): void {
   write(opts);
 }
 
-const STEP_LABELS: Record<string, string> = {
-  'run-token-sweep': 'run token cleanup',
-  'traces-sweep': 'trace cleanup',
-  'kanban-migrate': 'kanban migration',
-  'claude-stats': 'Claude usage scan',
+/** Each heavy startup step in the user's words: what Tars was doing when it stopped, and what is off. */
+const STEP_WORDS: Record<string, { was: string; off: string }> = {
+  'run-token-sweep': { was: 'removed leftover task files', off: 'removing leftover task files' },
+  'traces-sweep': { was: 'cleaned up old traces', off: 'cleaning up old traces' },
+  'kanban-migrate': { was: 'moved old kanban tasks to Hermes', off: 'moving old kanban tasks to Hermes' },
+  'claude-stats': { was: 'counted Claude usage in advance', off: 'counting Claude usage in advance' },
 };
 
-/** What the user is told of the steps this launch skipped, and why; null when it skipped none. */
+/**
+ * What the user is told of the steps this launch skipped: what is off, and until when; null when it skipped none.
+ * "Until you quit Tars and open it again" holds in both cases: a quit ends safe mode, whatever the run's length.
+ */
 export function startNotice(start: { safeMode: boolean; shortCrashes: number; skipped: string[] }): { title: string; body: string } | null {
   if (!start.skipped.length) return null;
-  const labels = start.skipped.map(s => STEP_LABELS[s] ?? s).join(', ');
-  const one = start.skipped.length === 1;
+  const words = (form: 'was' | 'off') => start.skipped.map(s => STEP_WORDS[s]?.[form] ?? s).join(', ');
+  const traces = start.skipped.includes('traces-sweep') ? ' Recording is not affected.' : '';
   if (start.safeMode) {
     return {
       title: 'Tars: safe mode',
-      body: `Tars stopped ${start.shortCrashes} times in a row just after starting. Skipped this time: ${labels}. ${one ? 'It runs' : 'They run'} again at the next start, once Tars stays open for two minutes or you quit it.`,
+      body: `Tars stopped ${start.shortCrashes} times in a row just after starting. Off until you quit Tars and open it again: ${words('off')}.${traces}`,
     };
   }
   return {
     title: 'Tars: startup step skipped',
-    body: `Tars stopped while ${one ? 'this' : 'these'} ran: ${labels}. ${one ? 'It is skipped this time and runs' : 'They are skipped this time and run'} again at the next start.`,
+    body: `Tars stopped while it ${words('was')}. That is off until you quit Tars and open it again.${traces}`,
   };
 }

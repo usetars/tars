@@ -1299,7 +1299,7 @@ app.whenReady().then(async () => {
 
   const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
   if (notice) {
-    console.log(`[startup] ${startupSafeMode ? 'safe mode' : 'step skipped'}: ${startupSkipped.join(', ')}`);
+    console.log(`[startup] ${notice.title}. ${notice.body}`);
     sendNotification(notice.title, notice.body, undefined, appSettings);
   }
   console.log('App initialization complete');
