@@ -104,14 +104,14 @@ components:
     border: "1px solid {status-error}"
   field:
     height: 40
-    background: "{bg}"
-    border: "1px solid {field}"
-    focus-border: "{accent}"
+    background: transparent
+    border-bottom: "1px solid {field}"
+    focus-border-bottom: "2px solid {accent}"
     text: 15
   field-read-only:
     background: "{surface}"
-    border: "1px solid {field}"
-    focus-border: "{accent}"
+    border-bottom: "1px solid {field}"
+    focus-border-bottom: "2px solid {accent}"
     text: "{text-secondary}"
     cursor: default
   chip:
@@ -201,7 +201,7 @@ re-exported to Tailwind through `@theme inline`.
 
 | Token | Dark | Light | CSS variable(s) | Used for |
 |---|---|---|---|---|
-| `bg` | `#0E0E0D` | `#FBFAF7` | `--background`, `--bg-primary`, `--input` | The page, a field's fill |
+| `bg` | `#0E0E0D` | `#FBFAF7` | `--background`, `--bg-primary`, `--input` | The page, a textarea's fill |
 | `surface` | `#161615` | `#F3F0EA` | `--card`, `--popover`, `--bg-secondary`, `--bg-elevated` | Cards, menus, dialogs, the composer, a terminal's head |
 | `surface-raised` | `#1F1E1C` | `#EAE6DE` | `--secondary`, `--muted`, `--bg-tertiary` | An off toggle, hover |
 | `term-bg` | `#0A0A09` | `#F3F0EA` | `--term-bg` | The terminal, a command to approve |
@@ -403,19 +403,21 @@ the page: its reason is in its tooltip only. Frames: rows 1 to 6 of
 
 ### Fields: `ui/Field`
 `Label`, `Input`, `PasswordInput`, `Select`, `Textarea` and `FieldError`. 40px
-tall (32 `compact`, in dense tables), the page's own `bg` as fill, a 1px
-`field` outline, the value at 15, `field` → `accent` on focus.
+tall (32 `compact`, in dense tables), no fill and no box: a 1px line under the
+value in `field`, 2px in `accent` on focus, the value at 15. A pixel of padding
+is kept for the second one, so the value does not move. `Textarea` alone stays a
+box, on `bg` in the same line, since its value runs over several lines.
 The label sits 8 above, 13.5/500 in `text-secondary`. Pass `error` and the
-border goes `danger`; pair it with a `FieldError` caption (one short 12.5px line
+line goes `danger`; pair it with a `FieldError` caption (one short 12.5px line
 of red text under the field), never a tooltip. Disabled is the browser's own
 state at 40% opacity; why it is disabled is said in a tooltip and nowhere else,
 as for a button. Read-only (`readOnly` on `Input`, `PasswordInput` or
 `Textarea`) reads as read-only: the `surface` fill, the value in
 `text-secondary` and the default cursor; the text stays selectable, and on focus
-it takes the accent border like any field. `Select` never takes it, since the
+it takes the accent line like any field. `Select` never takes it, since the
 browser matches `:read-only` on it. Frames: rows 10 to 12 of
-`design/b/components.pen`, which draw the field underlined, with no box: the box
-goes with that change.
+`design/b/components.pen`. A raw `<input>` outside `ui/` keeps the box of
+`globals.css` until its screen moves to `Input`.
 
 ### Chips: `ui/Chip`
 A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen
@@ -427,14 +429,17 @@ label on the raised fill in 11.5 mono. Frame: `B · New agent`, the CLI chips.
 The themed replacement for `<select>`. A native select renders its popup through
 the OS and ignores the palette entirely, so every model picker looked like a
 stock macOS menu; this draws the list itself on `surface` with a `border`, a
-lucide `check` on the selected row, and an optional right-aligned hint (price
-per million, model id). Closes on outside mousedown and on Escape. The panel is
+lucide `check` at the right of the current row, which is the tint with its ink,
+and an optional right-aligned hint (price per million, model id). The row under
+the pointer or the keys is on `surface-raised`. Closes on outside mousedown and on Escape. The panel is
 as wide as its own content, at least as wide as the trigger and at most 24rem:
 sized to the trigger alone it left the model picker in a team's member grid too
 narrow to read a model name in, and uncapped a long label would widen the page.
-Its trigger is the same box as `ui/Field` (`B · New agent`): 40 tall, or 32 in a
-dense row (`size="sm"`), on `bg` in the `field` line, the primary edge while open,
-its chevron 16 (14 when small).
+Its trigger is underlined as a field is: 40 tall, or 32 in a dense row
+(`size="sm"`), the line 2px in `accent` on keyboard focus and while the list is
+open, its chevron 16 (14 when small). `ui/MenuPicker`, for a row of controls such
+as the composer's, has no line: words and a chevron, on `surface-raised` while
+open, over the same list. Frames: rows 13 and 14 of `design/b/components.pen`.
 
 ### Pager: `ui/Pager`
 Under a table that holds more rows than a page: the rows a page (a small

@@ -16,7 +16,7 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
  * (XFApe) in design/tars-redesign.pen, rows `row Gateway URL · Local` (kjeqD)
  * and the webhook URL (B85KKr): a read-only field has the panel's `surface`
  * fill (`--card`) where an editable one has, since direction B (#755), the
- * page's `bg` (`--background`), both in the field's own line (`--field`, 3.0.0),
+ * page's own, and since 3.0.0 no fill at all (`transparent`), both underlined in the field's own line (`--field`),
  * its value in `text-secondary` and the default cursor. On focus, by click or
  * by keyboard, it takes the accent border every field takes: fields draw no
  * focus outline, so that border is the only sign one holds the focus. The Local Gateway URL row says how to type one, "Derived from the
@@ -233,7 +233,7 @@ describe('a read-only field reads as read-only', () => {
 
   it('a disabled Input keeps its own look, not the read-only one (3)', () => {
     const { rest } = look(<Input disabled value="off" onChange={noop} />);
-    expect(rest.background).toBe('var(--background)');
+    expect(rest.background).toBe('transparent');
     expect(rest.color).toBe('var(--foreground)');
     expect(rest.cursor).toBe('not-allowed');
     expect(rest.opacity).toBe('40%');
@@ -241,13 +241,13 @@ describe('a read-only field reads as read-only', () => {
 
   it('a disabled read-only Input keeps the disabled look too (3)', () => {
     const { rest } = look(<Input disabled readOnly value="off" onChange={noop} />);
-    expect(rest.background).toBe('var(--background)');
+    expect(rest.background).toBe('transparent');
     expect(rest.cursor).toBe('not-allowed');
   });
 
-  it('an editable Input keeps the field fill, its text and its focus border (4)', () => {
+  it('an editable Input keeps no fill, its text and its focus border (4)', () => {
     const { rest, focused, keyboard } = look(<Input value="http://100.64.0.7:9119" onChange={noop} />);
-    expect(rest.background).toBe('var(--background)');
+    expect(rest.background).toBe('transparent');
     expect(rest.color).toBe('var(--foreground)');
     expect(rest.cursor).toBeUndefined();
     expect(rest.border).toBe('var(--field)');
@@ -258,7 +258,7 @@ describe('a read-only field reads as read-only', () => {
   it('a Select never takes the read-only look, though it always matches :read-only (5)', () => {
     const { rest, focused, classes } = look(<Select value="a" onChange={noop}><option value="a">A</option></Select>);
     expect(classes.some(c => c.startsWith('read-only:'))).toBe(false);
-    expect(rest.background).toBe('var(--background)');
+    expect(rest.background).toBe('transparent');
     expect(rest.color).toBe('var(--foreground)');
     expect(focused.border).toBe('var(--primary)');
   });

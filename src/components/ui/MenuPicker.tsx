@@ -30,12 +30,14 @@ export interface MenuPickerOption<T extends string = string> {
  *
  * Borderless at rest, like the model picker in Claude's composer: it names a
  * property of the message rather than acting on it, so it does not carry the
- * weight of the button beside it. Open is a box, a lifted surface with a
- * darker border, and never the accent: in the composer, orange is send.
+ * weight of the button beside it. Open is a box, the raised surface with no
+ * line, and never the accent: in the composer, orange is send. (Row 14 of `C ·
+ * The pieces, every state`, design/b/components.pen, but for its hover, on the
+ * raised surface too: the composer's card is already on the surface.)
  */
 export function pickerTriggerClass(open: boolean): string {
-  return `inline-flex items-center gap-1.5 h-8 px-2 max-w-[260px] shrink-0 border text-xs font-medium text-foreground transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-    open ? 'bg-secondary border-border-accent' : 'border-transparent hover:bg-secondary'
+  return `inline-flex items-center gap-1.5 h-8 px-2 max-w-[260px] shrink-0 border border-transparent text-[13px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+    open ? 'bg-secondary text-foreground' : 'text-text-secondary hover:text-foreground hover:bg-secondary'
   }`;
 }
 
@@ -230,23 +232,23 @@ export function MenuPicker<T extends string = string>({
                 onMouseEnter={e => { if (!pointer.current) pointer.current = { x: e.screenX, y: e.screenY }; }}
                 onMouseMove={e => { if (pointerMoved(e) && !o.disabled && i !== active) setActive(i); }}
                 onClick={() => commit(o)}
-                // One fill, the row Enter picks. The current choice is marked by
-                // its check, as the frame draws it: when both carried the fill,
-                // two rows looked highlighted and the keys could not tell which
-                // one Enter would take.
+                // Two fills that never look alike: the raised one is the row
+                // Enter picks, the tint with its ink and its check the current
+                // choice (row 14).
+                data-active={i === active || undefined}
                 className={`w-full h-8 pl-2.5 pr-2 flex items-center gap-2 text-left transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                  i === active ? 'bg-secondary' : ''
+                  o.value === value ? 'bg-accent-dim text-accent-ink' : i === active ? 'bg-secondary' : ''
                 }`}
               >
                 <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">{o.leading}</span>
-                <span className={`text-xs font-medium truncate ${o.dim ? 'text-text-muted' : 'text-foreground'} ${mono ? 'font-mono' : ''}`}>
+                <span className={`text-[13px] truncate ${o.value === value ? '' : o.dim ? 'text-text-muted' : 'text-foreground'} ${mono ? 'font-mono' : ''}`}>
                   {o.label}
                 </span>
                 {o.detail && <span className="font-mono text-[10.5px] text-text-muted truncate">{o.detail}</span>}
                 <span className="flex-1 min-w-3" />
                 {o.state && <span className={`text-[11px] shrink-0 ${o.stateClass ?? 'text-text-muted'}`}>{o.state}</span>}
                 <span className="w-3.5 h-3.5 shrink-0 flex items-center justify-center">
-                  {o.value === value && <Check className="w-3.5 h-3.5 text-foreground" />}
+                  {o.value === value && <Check className="w-3.5 h-3.5" />}
                 </span>
               </button>
             </Fragment>
