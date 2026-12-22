@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { RUN_STATE_FILE, beginRun, endRun, isWorking, recordResumed, recordRun } from '../../../electron/services/run-state';
+import { RUN_STATE_FILE, beginRun, endRun, isWorking, noteSkipped, noteStep, recordHeld, recordResumed, recordRun } from '../../../electron/services/run-state';
 import { PRIVATE_DIR } from '../../../electron/constants';
 import { hasPosixModes } from '../../setup/platform-limits';
 
@@ -40,6 +40,12 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * 16. win32 reads a live pid as another Tars: the lock ends a second Tars before it reads the record, so there it is
  *     always a reused pid.
  * 17. The record does not keep when this run's process started, so the next launch cannot compare.
+ * Added before the safe-start fix (BAC-1057, 22/12):
+ * 18. Three unclean runs in a row, each shorter than two minutes, do not put the next launch in safe mode.
+ * 19. A launch that held two minutes, a clean quit, an update handover or a reboot since the last write counts as a crash.
+ * 20. The heavy startup step in progress is not kept, or a previous run that died in it is not reported to the next launch.
+ * 21. The startup steps skipped in safe mode, or after a crash during one, are not recorded for the launch.
+ * 22. Safe-mode fields in a damaged record are not sanitized.
  */
 
 let file: string;
@@ -233,5 +239,73 @@ describe('the run record', () => {
     beginRun(opts());
     recordRun([agent('w', 'running', { currentTask: 'y'.repeat(500) })], opts());
     expect(beginRun(opts())!.working[0].task).toHaveLength(200);
+  });
+
+  it('18. three short unclean runs in a row put the next launch in safe mode, and a held launch leaves it', () => {
+    beginRun(opts());
+    clock += 10_000;
+    expect(beginRun(opts()), 'after one short crash').toMatchObject({ safeMode: false, shortCrashes: 1 });
+    clock += 10_000;
+    expect(beginRun(opts()), 'after two short crashes').toMatchObject({ safeMode: false, shortCrashes: 2 });
+    clock += 10_000;
+    expect(beginRun(opts()), 'after three short crashes').toMatchObject({ safeMode: true, shortCrashes: 3 });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ safeMode: true, shortCrashes: 3 });
+
+    clock += 120_000;
+    recordHeld(opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')), 'a launch that held two minutes').toMatchObject({ safeMode: false, shortCrashes: 0 });
+    clock += 10_000;
+    expect(beginRun(opts()), 'the next launch after a held one').toMatchObject({ safeMode: false, shortCrashes: 0 });
+  });
+
+  it('19. a clean quit, an update handover and a reboot since the last write are not short crashes', () => {
+    beginRun(opts());
+    clock += 10_000;
+    beginRun(opts());
+    clock += 10_000;
+    endRun(opts());
+    clock += 10_000;
+    expect(beginRun(opts()), 'a clean quit or an update handover').toBeNull();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ safeMode: false, shortCrashes: 0 });
+
+    fs.writeFileSync(file, JSON.stringify({
+      version: 1, pid: 4242, startedAt: T0, lastWriteAt: T0 + 10_000, cleanExit: false, resumed: [], working: [],
+      shortCrashes: 2, safeMode: false, step: 'traces-sweep', skippedSteps: [],
+    }));
+    clock = T0 + 60_000;
+    expect(beginRun({ ...opts(), bootedAt: T0 + 30_000 }), 'a reboot since the last write').toMatchObject({
+      safeMode: false, shortCrashes: 0, diedInStep: null, rebooted: true,
+    });
+  });
+
+  it('20. the current heavy startup step is kept while it runs, cleared after, and reported when the run died in it', () => {
+    beginRun(opts());
+    noteStep('traces-sweep', opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBe('traces-sweep');
+    noteStep(null, opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBeUndefined();
+
+    noteStep('traces-sweep', opts());
+    clock += 10_000;
+    expect(beginRun(opts())).toMatchObject({ diedInStep: 'traces-sweep', safeMode: false });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBeUndefined();
+  });
+
+  it('21. the startup steps skipped for a launch are recorded, then cleared by the next launch', () => {
+    beginRun(opts());
+    noteSkipped('traces-sweep', opts());
+    noteSkipped('run-token-sweep', opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).skippedSteps).toEqual(['traces-sweep', 'run-token-sweep']);
+    clock += 10_000;
+    beginRun(opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).skippedSteps).toEqual([]);
+  });
+
+  it('22. safe-mode fields in a damaged record are sanitized', () => {
+    fs.writeFileSync(file, JSON.stringify({
+      version: 1, pid: 4242, startedAt: T0, lastWriteAt: T0, cleanExit: false, resumed: [], working: [],
+      shortCrashes: -4, safeMode: 'yes', step: 'x'.repeat(100), skippedSteps: ['ok', 7, 'x'.repeat(100)],
+    }));
+    expect(beginRun(opts())).toMatchObject({ safeMode: false, shortCrashes: 1, diedInStep: null });
   });
 });

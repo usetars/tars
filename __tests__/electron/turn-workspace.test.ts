@@ -1,9 +1,9 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { TraceStore, type TraceOutcome } from '../../electron/services/trace-store';
+import { FINAL_MAX_TRIES, TraceStore, type TraceOutcome } from '../../electron/services/trace-store';
 import { safeGit } from '../../electron/utils/safe-git';
 import { TraceUploader } from '../../electron/services/trace-upload';
 import { sessionDocument } from '../../electron/services/trace-export';
@@ -53,6 +53,11 @@ import { turnStats, survival, WorkspaceRecorder, type PathHistory } from '../../
  * 20. A file version kept once is decoded again, as a copy of its own, at every boundary it spans: a session of 84
  *     boundaries and 1,041 files read back as 1,386 million characters for 31 million kept, and its measure at the
  *     merge of its branch took the main process past its 4 GB heap, at that sweep and at every launch after it.
+ * Added before the safe-start fix (BAC-1057, 22/12):
+ * 21. A final check that dies inside finalize is not counted before the measure, so the same session is tried again
+ *     at once.
+ * 22. After FINAL_MAX_TRIES checks without a result, the session stays in line as waiting or never with no reason.
+ * 23. finalize reads a session's file histories twice, once for itself and once for writeSurvival.
  */
 
 const H = (versions: Array<string | null | undefined>, p = 'f.txt'): PathHistory => ({ path: p, versions });
@@ -329,6 +334,48 @@ describe('the recorder', () => {
     expect(store.workspaceToFinalize(10, T + 20_000), 'asked again at once').toEqual([]);
     expect(store.workspaceToFinalize(10, T + 2 * 3_600_000).map(s => s.traceId), 'asked again later').toEqual(['tr-1']);
     expect(store.workspaceToFinalize(10, T + 15 * 86_400_000), 'past its age').toEqual([]);
+  });
+
+  it('21: a check is counted and pushed forward before finalize runs', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    let release!: () => void;
+    rec.finalize = () => new Promise((resolve) => { release = () => resolve('open'); });
+    const due = rec.finalizeDue(() => repo, 10, T + 10_000);
+    await new Promise(r => setTimeout(r, 20));
+    const row = store.workspaceFinal('tr-1')!;
+    expect(row).toMatchObject({ state: 'waiting', tries: 1 });
+    expect(row.nextAt).toBeGreaterThan(T + 10_000);
+    expect(store.workspaceToFinalize(10, T + 10_000 + 1_000), 'asked again at once after a check in flight').toEqual([]);
+    release();
+    await due;
+  });
+
+  it('22: after FINAL_MAX_TRIES checks without a result, the session is never with a readable reason', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    rec.finalize = async () => 'open';
+    let now = T + 10_000;
+    for (let i = 0; i < FINAL_MAX_TRIES; i++) {
+      await rec.finalizeDue(() => repo, 10, now);
+      const row = store.workspaceFinal('tr-1')!;
+      now = row.nextAt + 1;
+    }
+    const row = store.workspaceFinal('tr-1')!;
+    expect(row.state).toBe('never');
+    expect(row.reason).toMatch(/still open/i);
+    expect(store.workspaceToFinalize(10, now + 86_400_000)).toEqual([]);
+  });
+
+  it('23: finalize reads a session\'s file histories once', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    git('commit', '-q', '-am', 'c2');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '-m', 'merge', 'feat/x');
+    const spy = vi.spyOn(store, 'workspaceHistories');
+    expect(await rec.finalize('tr-1', repo)).toBe('merged');
+    expect(spy).toHaveBeenCalledTimes(1);
   });
 
   it('16: a file a later turn renames without a change keeps its lines on a real repository', async () => {
