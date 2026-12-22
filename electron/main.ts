@@ -125,7 +125,8 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { flushAgents, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { watchAgentsLoad } from './core/agents-load-notice';
 import {
   setupMcpOrchestrator,
   setupMemoryBackends,
@@ -726,6 +727,7 @@ app.whenReady().then(async () => {
     reportIssue: () => { openExternalUrl(`https://github.com/${GITHUB_REPO}/issues/new`, OPENS_HTTPS, 'the Help menu'); },
   });
   createWindow();
+  watchAgentsLoad(getMainWindow()!);
   uncaught.windowOpened();
   // Two data folders (core/data-dir-move.ts): which one Tars runs on is said
   // where the user sees it, once per start, and the window can ask for it
@@ -903,6 +905,11 @@ app.whenReady().then(async () => {
   endRequestsAtLaunch(agents.values(), new Set(previousRun && !previousRun.resumedAndCrashedAgain
     ? previousRun.working.map((w) => w.agentId) : []), keptQueueRefs());
   saveAgents();
+  // The same for the agents "Try again" reads after a load that failed (core/agents-load-notice.ts): none was resumed.
+  onAgentsLoadedLate(() => {
+    endRequestsAtLaunch(agents.values(), new Set(), keptQueueRefs());
+    saveAgents();
+  });
   // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
   // told what waits; kept from now on at each change.
   const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
@@ -1263,6 +1270,7 @@ function remakeMainWindow(): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) return;
   createWindow();
+  watchAgentsLoad(getMainWindow()!);
   setUtilsMainWindow(getMainWindow());
 }
 

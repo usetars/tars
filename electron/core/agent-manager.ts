@@ -15,6 +15,7 @@ import { dropRejectedTails, keysHandedToClaude, maskKeyFragments } from './key-f
 import { ensureDataDir, sendNotification } from '../utils';
 import { isSkillName } from '../utils/skill-name';
 import { quoted } from '../utils/reveal';
+import { setAsideCopy } from '../utils/set-aside';
 import { hasOrchestratorPowers, rolesOnLoad } from './agent-role';
 import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
@@ -621,6 +622,7 @@ export function flushAgents(): void {
 
 function writeAgents(when: 'on-change' | 'now'): void {
   try {
+    // Before the load, and after one that failed: never over an agents.json Tars has not read.
     if (!agentsLoaded) {
       console.log('Skipping save - agents not loaded yet');
       return;
@@ -760,39 +762,105 @@ export function stopAgentAutosave(): void {
   flushTimer = null;
 }
 
-export function loadAgents() {
+/**
+ * Why Tars could not read its agents at the last load, and where the copy of agents.json is: null when it could
+ * (BAC-1089). While it is set nothing is saved over the file (writeAgents) and no agent is created (agentsRefusal);
+ * the window says so and offers to try again (core/agents-load-notice.ts).
+ */
+export interface AgentsLoadFailure { reason: string; copy?: string }
+let loadFailure: AgentsLoadFailure | null = null;
+let onLateLoad: (() => void) | undefined;
+
+export function agentsLoadFailure(): AgentsLoadFailure | null {
+  return loadFailure;
+}
+
+/** Why no agent can be created now, or null: it could not be saved. */
+export function agentsRefusal(): string | null {
+  return loadFailure && `Tars could not read your agents: agents.json ${loadFailure.reason}. A new one could not be saved, so none is created until they can be read.`;
+}
+
+/** What the launch does for the agents it reads, for those retryAgentsLoad reads after it. */
+export function onAgentsLoadedLate(step: () => void): void {
+  onLateLoad = step;
+}
+
+/** agents.json read again after a load that failed: null once it is read. */
+export function retryAgentsLoad(): AgentsLoadFailure | null {
+  if (!loadFailure) return null;
+  loadAgents();
+  if (!loadFailure) onLateLoad?.();
+  return loadFailure;
+}
+
+function failLoad(reason: string, raw?: Buffer): void {
+  const copy = raw && keepCopy(raw);
+  loadFailure = { reason, ...(copy ? { copy } : {}) };
+  console.error(`[agents] agents.json ${reason}: nothing is saved over it until it can be read${copy ? `; a copy is kept at ${copy}` : ''}`);
+}
+
+/** agents.json as it was read, beside it (utils/set-aside.ts), or undefined when no copy could be made. */
+function keepCopy(raw: Buffer): string | undefined {
   try {
-    if (!fs.existsSync(AGENTS_FILE)) {
+    return setAsideCopy(AGENTS_FILE, raw);
+  } catch (err) {
+    console.error('[agents] no copy of agents.json could be made:', err);
+    return undefined;
+  }
+}
+
+/** A file's bytes, undefined when there is none. Any other failure is thrown: the file is there. */
+function bytesOf(file: string): Buffer | undefined {
+  try {
+    return fs.readFileSync(file);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw err;
+  }
+}
+
+/** Reads the agents, all of them or none. A load that fails leaves agentsLoaded false, and says why (failLoad). */
+export function loadAgents() {
+  agentsLoaded = false;
+  loadFailure = null;
+  let raw: Buffer | undefined;
+  try {
+    raw = bytesOf(AGENTS_FILE);
+  } catch (err) {
+    failLoad(`could not be opened (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})`);
+    return;
+  }
+
+  let file = raw ? parseAgentsFile(raw.toString('utf-8')) : null;
+  // Gone, damaged or empty: the backup's agents, when it holds some.
+  if (!file || file.agents.length === 0) {
+    let backup: ReturnType<typeof parseAgentsFile> = null;
+    try {
+      const bytes = bytesOf(backupFile());
+      backup = bytes ? parseAgentsFile(bytes.toString('utf-8')) : { agents: [], version: AGENTS_SCHEMA_VERSION };
+    } catch { /* there, and not readable: null, as a damaged one */ }
+    if (backup && backup.agents.length > 0) {
+      // The next save writes them over the damaged file: never before it is copied.
+      if (raw && !file && !keepCopy(raw)) {
+        failLoad('is damaged, and could not be copied');
+        return;
+      }
+      console.warn(`agents.json unusable - restoring ${backup.agents.length} agents from backup`);
+      file = backup;
+    } else if (!raw && backup) {
       console.log('No agents file found, starting fresh');
       agentsLoaded = true;
       return;
     }
+  }
+  const unread = raw ? 'is damaged' : 'is missing, and its backup could not be read';
+  if (!file) {
+    failLoad(unread, raw);
+    return;
+  }
 
-    const data = fs.readFileSync(AGENTS_FILE, 'utf-8');
-    let file = parseAgentsFile(data);
-
-    // Unparseable or empty: fall back to the backup rather than carrying on
-    // with an empty map, which the next save would then write over the file.
-    if (!file || file.agents.length === 0) {
-      const backup = backupFile();
-      if (fs.existsSync(backup)) {
-        const restored = parseAgentsFile(fs.readFileSync(backup, 'utf-8'));
-        if (restored && restored.agents.length > 0) {
-          console.warn(`agents.json unusable - restoring ${restored.agents.length} agents from backup`);
-          file = restored;
-        }
-      }
-    }
-
-    if (!file) {
-      // Keep the unreadable file for inspection instead of silently replacing it.
-      try {
-        fs.copyFileSync(AGENTS_FILE, `${AGENTS_FILE}.corrupt`);
-      } catch { /* best effort */ }
-      console.error('agents.json could not be parsed; kept a copy at agents.json.corrupt');
-      agentsLoaded = true;
-      return;
-    }
+  const read: AgentStatus[] = [];
+  try {
     const agentsArray = file.agents;
 
     for (const agent of rolesOnLoad(agentsArray, file.version)) {
@@ -871,18 +939,20 @@ export function loadAgents() {
         agent.createdAt = agent.lastActivity || new Date().toISOString();
       }
 
-      agents.set(agent.id, agent);
+      read.push(agent);
     }
-
-    console.log(`Loaded ${agents.size} agents from disk`);
-    agentsLoaded = true;
-    if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
-    // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
-    flushAgentOutputs();
   } catch (err) {
-    console.error('Failed to load agents:', err);
-    agentsLoaded = true;
+    console.error('[agents] an entry could not be read:', err);
+    failLoad(unread, raw);
+    return;
   }
+  for (const agent of read) agents.set(agent.id, agent);
+
+  console.log(`Loaded ${agents.size} agents from disk`);
+  agentsLoaded = true;
+  if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
+  // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
+  flushAgentOutputs();
 }
 
 /**

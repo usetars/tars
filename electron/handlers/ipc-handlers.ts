@@ -56,7 +56,7 @@ import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
-import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } from '../core/agent-manager';
+import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal } from '../core/agent-manager';
 import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
@@ -336,6 +336,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   };
   // The one creation of an agent from the window: agent:create, and every member of teams:deploy (first-run-handlers.ts).
   const createAgentFromConfig = async (config: AgentCreateConfig) => {
+    // Before anything is made for it (BAC-1089).
+    const unread = agentsRefusal();
+    if (unread) throw new Error(unread);
     const id = uuidv4();
     // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
     const notOffered = notOfferedRefusal(config.provider);

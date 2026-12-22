@@ -1230,6 +1230,13 @@ Autosave flushes every **30 s** when dirty (`FLUSH_INTERVAL_MS`), plus once on `
 Only the last 100 output chunks per agent are persisted (400 are retained in memory,
 `OUTPUT_RETAIN`), and `running` is written back as `idle`: a restored agent is never live.
 
+When Tars cannot read the file at a start (damaged, refused, one entry it cannot take), it saves nothing
+over it, refuses new agents, and says so on each load of the window: "Tars could not read your agents",
+with **Try again**. A damaged file is also copied to `agents.json.unreadable-<time>` beside it, and when the
+backup holds agents, they are loaded instead and the window says nothing: the log does. Put the file right,
+then Try again; no restart is needed. A 2.1.1 or older put back on such a file does not have this guard: it
+writes an empty list over it, so copy `agents.json` elsewhere before going back.
+
 If the fleet comes back empty:
 
 ```bash
