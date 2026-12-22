@@ -76,8 +76,8 @@ export function SidebarList({ agents, added, query, tarsCurrent, selectedChat, s
   const working = chats?.length ? workingLine(limit) : null;
 
   const rowOf = (row: SidebarRow) => (row.kind === 'agent'
-    ? <AgentRow key={row.key} row={row} />
-    : <ChatRow key={row.key} row={row} current={row.chat.id === selectedChat} at={at} onDeleted={setDeleted} />);
+    ? <AgentRow key={row.id} row={row} />
+    : <ChatRow key={row.id} row={row} current={row.chat.id === selectedChat} at={at} onDeleted={setDeleted} />);
   const away = (name: string, rows: ChatRowData[]) => rows.length > 0 && <FoldedSection name={name} count={rows.length}>{rows.map(rowOf)}</FoldedSection>;
 
   return (
