@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const SLACK = 1;
 /** The width each menu is drawn at: at least that for the two sized by their rows, exactly for the others. */
 const WIDTHS: Record<string, { least: number; most?: number }> = {
-  'chat-actions': { least: 196, most: 196 }, 'chat-snooze': { least: 180, most: 180 }, 'project-filter': { least: 160 },
+  'chat-actions': { least: 200, most: 200 }, 'chat-snooze': { least: 200, most: 200 }, 'project-filter': { least: 200 },
   more: { least: 224, most: 224 }, 'panel-actions': { least: 190 },
 };
 type Box = { name: string; scrolls: boolean; h: number; w: number; sh: number; sw: number };
