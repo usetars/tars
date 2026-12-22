@@ -13,6 +13,7 @@ export const CHANGELOG: Release[] = [
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
       'Every agent now knows its role, its team and the delivery rules from its first message. In a large project, a Claude Code agent received only the first lines of that text, and a Codex agent started without a task never received it when you typed to it yourself.',
+      'A Qwen Code agent no longer reads its role, its team and its project\'s memory twice at each start.',
     ],
   },
   {

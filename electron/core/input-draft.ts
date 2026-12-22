@@ -340,8 +340,10 @@ export function feedDraftSubmitting(d: Draft, data: string): { draft: Draft; sub
 
 /** A line a CLI runs rather than sends to its model: a slash command (a path has a second slash), or a shell one. */
 const COMMAND = /^(?:\/[\w:-]*(?:\s|$)|!)/;
-/** Ends in a file or a skill being named: the CLIs list what fits under it, and an Enter there picks one. */
-const PICKING = /(?:^|\s)[@$]\S*$/;
+/** Ends in a file or a skill being named (a price, "$5", is neither): the CLIs list what fits under it, and an Enter there picks one. */
+const PICKING = /(?:^|\s)(?:@|\$(?!\d))\S*$/;
+/** Keys that take text back and that the draft does not follow: Ctrl+U, Ctrl+K, Ctrl+W, Alt+Backspace. */
+const ERASES = ['\x15', '\x0b', '\x17', '\x1b\x7f'];
 
 /**
  * Where, in this chunk, an Enter sends the CLI's model a message a person typed, and what brings the caret to the
@@ -349,7 +351,8 @@ const PICKING = /(?:^|\s)[@$]\S*$/;
  * command, picks from a list, or answers a menu: arrows alone, or one character ("1", "y").
  *
  * `typed` is what was typed and pasted since the last message, for a field the draft model lost track of (a long
- * paste): the caller keeps it from one chunk to the next, and it is not followed as a draft is.
+ * paste): the caller keeps it from one chunk to the next, and it is not followed as a draft is. Text taken back there
+ * may be all of it: only what is typed after counts, or the next message does, never an Enter on an empty field.
  */
 export function messageEnter(d: Draft, typed: string, data: string): { typed: string; at?: number; toEnd: string } {
   let draft = d;
@@ -366,6 +369,7 @@ export function messageEnter(d: Draft, typed: string, data: string): { typed: st
         typed = '';
       }
     } else if (t.k === 'clear') typed = '';
+    else if (t.k === 'backspace' || t.k === 'delete' || (t.k === 'other' && ERASES.some(key => data.includes(key)))) typed = COMMAND.test(typed) ? typed : '';
     else if (t.k === 'text' || t.k === 'paste') typed += t.s;
     draft = apply(draft, t);
   }

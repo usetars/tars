@@ -22,6 +22,7 @@ import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
 import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
 import { QWEN_PROVIDER_ID } from '../qwen-code';
+import { promptTaken } from '../start-context';
 
 /** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
 const turnIsOver = (agent: AgentStatus): boolean => agent.status === 'idle' || agent.status === 'completed' || agent.status === 'error'
@@ -512,7 +513,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // alone cannot tell which, so the draft model hedges until something
       // settles it. This is that something.
       const ptyProcess = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
-      if (ptyProcess) noteSubmitted(ptyProcess);
+      const stillOwed = ptyProcess ? noteSubmitted(ptyProcess) : false;
+      // What it starts on went in with this turn, or an earlier one (services/start-context.ts).
+      if (!stillOwed) promptTaken(agent.id);
     }
 
     // Qwen Code goes on using tools once its turn is over (its automatic memory, measured on 0.25.2): the hook after each

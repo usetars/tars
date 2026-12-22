@@ -17,6 +17,7 @@ import { bootstrapTaken, HOOK_TEXT_MAX_CHARS } from '../agent-guide';
 import { getProvider } from '../../providers';
 import { usableHermesConnection } from '../hermes-config';
 import { noteHookInjection } from '../traces-runtime';
+import { inItsPrompt } from '../start-context';
 import { isOverseerHermesSession } from '../overseer-store';
 import { spellingsOf } from '../../utils/resume-session';
 import { agents } from '../../core/agent-manager';
@@ -102,10 +103,14 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
       // The hook names its agent, or its session when Tars did not start it, and says the bootstrap and this in one
       // text, which its CLI cuts past a size; memory_read names none, and is answered everything.
       const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
-      const context = req.url.searchParams.get('agent_id') === null ? await assembleDigest(ask) : await hookMemory({
+      // Claude Code loads its project's MEMORY.md itself, on every account (its projects folder is one).
+      const claude = !needsPromptInjection(getProvider(agent?.provider).configDir);
+      const hook = req.url.searchParams.get('agent_id') !== null;
+      // Its prompt has it already (services/start-context.ts): once.
+      if (hook && agent && !claude && inItsPrompt(agent.id, 'memory')) { sendJson({ context: '' }); return; }
+      const context = !hook ? await assembleDigest(ask) : await hookMemory({
         ...ask, max: HOOK_TEXT_MAX_CHARS, taken: agent ? bootstrapTaken(agent) : 0,
-        // Claude Code loads its project's MEMORY.md itself, on every account (its projects folder is one).
-        withoutIndex: !needsPromptInjection(getProvider(agent?.provider).configDir),
+        withoutIndex: claude,
       });
       // Part of what the agent's session starts from, served to its own hook (services/start-context.ts).
       if (req.callerAgentId && context.trim()) noteHookInjection(req.callerAgentId, 'memory', context);

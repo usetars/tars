@@ -11,11 +11,13 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
 
 /**
  * What the model of a real Claude Code, a real Codex and a real Qwen Code is told with the first message their owner
- * types (BAC-1048, BAC-1054): the first request of each, as it leaves the CLI, read on a server of this file.
+ * types, or the task it is started with (BAC-1048, BAC-1054): the first request of each, as it leaves the CLI, read on a
+ * server of this file.
  *
  * The real app on a sandbox HOME, two projects, each with an orchestrator, a worker and ten teammates, and 300 memory
  * notes (750 KB). Each agent is started from the window with no task, then a person types in its terminal, keys and all,
- * twice. No account, no real key, no network: the server answers "ok" to the three APIs.
+ * twice. In a third project, each CLI is started with a task: once from the window, once by a delegation (run-task). No
+ * account, no real key, no network: the server answers "ok" to the three APIs.
  *
  * The ways it fails, written before the run:
  * 1. The first request does not hold the agent's role whole, each of its teammates, or the delivery rules whole.
@@ -24,6 +26,9 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * 3. What the person typed is not in that request, or is not what opens their message.
  * 4. The conversation holds the start text twice: with the second message again (Codex), or from the hook and in the
  *    first message too (Qwen Code, 22/12).
+ * 5. Started with a task, from the window or by a delegation, it holds the start text twice, in the command and from the
+ *    hook (Qwen Code, the Audit's B1 on #1014), or not at all.
+ * 6. A conversation Qwen Code begins later in the same terminal (/clear) starts without it: its hook stayed silent.
  * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
  * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
  *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
@@ -49,7 +54,7 @@ const DELIVERY: Record<string, string[]> = {
 };
 
 type Hit = { url: string; body: Record<string, unknown> & { tools?: unknown[] }; raw: string };
-type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
+type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown>; stop(id: string): Promise<unknown> } } };
 
 /** The Messages API, the Responses API and chat completions, each answering "ok"; every request is kept whole. */
 async function recorder() {
@@ -113,20 +118,20 @@ function textsOf(value: unknown): string[] {
   return value && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : [];
 }
 
-test('the first message typed into a real claude, codex and qwen reaches the model with the role, the team and the delivery rules whole', async () => {
+test('the first message typed into a real claude, codex and qwen, or the task it starts with, reaches the model with the role, the team and the delivery rules whole, once', async () => {
   test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1');
   test.skip(process.platform === 'win32', 'macOS and Linux');
   const present = Object.entries(BINS).filter(([, bin]) => bin && fs.existsSync(bin)).map(([cli]) => cli);
   test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN');
-  test.setTimeout(12 * 60_000);
+  test.setTimeout(18 * 60_000);
 
   const out = test.info().outputPath();
   fs.mkdirSync(path.join(out, 'requests'), { recursive: true });
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-start-context-')));
   const dir = path.join(home, '.tars');
-  const [alpha, beta] = ['alpha', 'beta'].map(name => path.join(home, 'projects', name));
-  for (const d of [alpha, beta, dir, path.join(home, '.claude'), path.join(home, '.codex')]) fs.mkdirSync(d, { recursive: true });
-  for (const p of [alpha, beta]) {
+  const [alpha, beta, gamma] = ['alpha', 'beta', 'gamma'].map(name => path.join(home, 'projects', name));
+  for (const d of [alpha, beta, gamma, dir, path.join(home, '.claude'), path.join(home, '.codex')]) fs.mkdirSync(d, { recursive: true });
+  for (const p of [alpha, beta, gamma]) {
     execFileSync('git', ['init', '-q', p]);
     const memory = path.join(home, '.claude', 'projects', p.replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
     fs.mkdirSync(memory, { recursive: true });
@@ -153,16 +158,27 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
     { id: 'bbbb2222-0000-4000-8000-000000001054', name: 'Bruno', cli: 'claude', role: 'orchestrator', project: beta },
     { id: 'bbbb3333-0000-4000-8000-000000001054', name: 'Berta', cli: 'qwen-code', role: 'worker', project: beta },
   ];
+  /** The agents started with a task: from the window, or by a delegation of Lead's. */
+  const tasked = [
+    { id: 'dddd1111-0000-4000-8000-000000001048', name: 'Gina', cli: 'claude', by: 'window' },
+    { id: 'dddd2222-0000-4000-8000-000000001048', name: 'Gus', cli: 'codex', by: 'window' },
+    { id: 'dddd3333-0000-4000-8000-000000001048', name: 'Gwen', cli: 'qwen-code', by: 'window' },
+    { id: 'eeee1111-0000-4000-8000-000000001048', name: 'Hana', cli: 'claude', by: 'delegation' },
+    { id: 'eeee2222-0000-4000-8000-000000001048', name: 'Hugo', cli: 'codex', by: 'delegation' },
+    { id: 'eeee3333-0000-4000-8000-000000001048', name: 'Hope', cli: 'qwen-code', by: 'delegation' },
+  ].map(t => ({ ...t, role: 'worker', project: gamma }));
+  const lead = agent('ffff1111-0000-4000-8000-000000001048', 'Lead', gamma, { role: 'orchestrator' });
   const crew = [alpha, beta].flatMap((p, n) => Array.from({ length: 10 }, (_, i) => agent(`cccc${n}000-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`, `Teammate ${n}-${i}`, p)));
   const all = [
-    ...typed.map(t => agent(t.id, t.name, t.project, {
+    ...[...typed, ...tasked].map(t => agent(t.id, t.name, t.project, {
       role: t.role, provider: t.cli, savedPrompt: roleOf(t.name), ...(BINS[t.cli] ? { cliPath: BINS[t.cli] } : {}),
       ...(t.cli === 'qwen-code' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
     })),
     ...crew,
+    lead,
   ];
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(all, null, 2));
-  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([alpha, beta]));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([alpha, beta, gamma]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
@@ -195,6 +211,37 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       return ((req(`${dist}/core/terminal-mirror.js`).terminalText(pty) ?? []) as string[]).filter(l => l.trim()).join('\n');
     }, { dist: DIST, id });
 
+    /** The turn's own request: the CLIs ask for a title or a summary too, with no tools. */
+    const requestWith = (words: string) => server.hits.find(h => (h.body.tools?.length ?? 0) > 0 && h.raw.includes(words));
+    const timesTold = (name: string, hit?: Hit) => (hit ? textsOf(hit.body).join('\n').split(`ROLE-OF-${name} starts here.`).length - 1 : null);
+    /** What the agent's first request holds of its start text, recorded and checked (1, 2, 4, 5). */
+    const readFirst = (who: { id: string; name: string; cli: string; role: string; project: string }, hit: Hit, said: Record<string, unknown>) => {
+      fs.writeFileSync(path.join(out, 'requests', `${who.name}-${who.cli}-${who.role}.json`), JSON.stringify(hit.body, null, 1));
+      const texts = textsOf(hit.body);
+      // Claude Code has it from Tars's SessionStart hook, the others in their command or with their first message.
+      const opening = who.cli === 'claude' ? '# Tars agent identity' : '[Tars: you are agent "';
+      const holder = texts.find(t => t.includes(opening)) ?? '';
+      // Claude Code puts a block of its own (its environment) after what the hook said.
+      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>/)[0];
+      const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
+      const missing = {
+        role: start.includes(roleOf(who.name)) ? [] : ['the role'],
+        team: mates.filter(m => !start.includes(`"${m.name}" (id: ${m.id})`)).map(m => m.name),
+        delivery: DELIVERY[who.role].filter(rule => !start.includes(rule)),
+        guide: start.includes('tars_guide gives the details') ? [] : ['the pointer to tars_guide'],
+      };
+      const persisted = who.cli === 'claude' && texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity'));
+      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, timesInTheFirstRequest: timesTold(who.name, hit), persistedToAFile: persisted, requestBytes: Buffer.byteLength(hit.raw) });
+      recordValues(values);
+      expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
+      expect.soft(said.timesInTheFirstRequest, `4, 5: ${who.name} (${who.cli}), its role in its first request`).toBe(1);
+      if (who.cli === 'claude') {
+        expect.soft(persisted, `1: ${who.name}, put in a file`).toBe(false);
+        expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
+      }
+      return holder;
+    };
+
     for (const who of typed.filter(t => present.includes(t.cli))) {
       const said: Record<string, unknown> = { cli: who.cli, role: who.role };
       (values.agents as Record<string, unknown>)[who.name] = said;
@@ -217,8 +264,6 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
         await page.waitForTimeout(600);
         await page.keyboard.press('Enter');
       };
-      /** The turn's own request: the CLIs ask for a title or a summary too, with no tools. */
-      const requestWith = (words: string) => server.hits.find(h => (h.body.tools?.length ?? 0) > 0 && h.raw.includes(words));
       const first = `hello ${who.name}, are you there?`;
       await types(first);
       await expect.poll(() => !!requestWith(first), { timeout: 60_000, message: `${who.name} (${who.cli}): the first message reaches the model` }).toBe(true).catch(() => {});
@@ -228,31 +273,8 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       recordValues(values);
       expect.soft(!!hit, `${who.name} (${who.cli}): the first message reaches the model`).toBe(true);
       if (!hit) continue;
-      fs.writeFileSync(path.join(out, 'requests', `${who.name}-${who.cli}-${who.role}.json`), JSON.stringify(hit.body, null, 1));
-
-      const texts = textsOf(hit.body);
-      // Claude Code and Qwen Code have it from Tars's SessionStart hook, Codex with the person's first message.
-      const byHook = who.cli !== 'codex';
-      const opening = byHook ? '# Tars agent identity' : '[Tars: you are agent "';
-      const holder = texts.find(t => t.includes(opening)) ?? '';
-      // Claude Code puts a block of its own (its environment) after what the hook said, and Qwen Code its closing tag.
-      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>|\n?<\/qwen:session-start-context>/)[0];
-      const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
-      const missing = {
-        role: start.includes(roleOf(who.name)) ? [] : ['the role'],
-        team: mates.filter(m => !start.includes(`"${m.name}" (id: ${m.id})`)).map(m => m.name),
-        delivery: DELIVERY[who.role].filter(rule => !start.includes(rule)),
-        guide: start.includes('tars_guide gives the details') ? [] : ['the pointer to tars_guide'],
-      };
-      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: who.cli === 'claude' && texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
-      recordValues(values);
-      expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
-      if (who.cli === 'claude') {
-        expect.soft(said.persistedToAFile, `1: ${who.name}, put in a file`).toBe(false);
-        expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
-      } else if (!byHook) {
-        expect.soft(holder.startsWith(first), `3: ${who.name}, the person's words open their message`).toBe(true);
-      }
+      const holder = readFirst(who, hit, said);
+      if (who.cli !== 'claude') expect.soft(holder.startsWith(first), `3: ${who.name}, the person's words open their message`).toBe(true);
 
       // The second message, once the first is answered.
       await page.waitForTimeout(3000);
@@ -260,9 +282,43 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       await types(second);
       await expect.poll(() => !!requestWith(second), { timeout: 60_000, message: `${who.name}: the second message reaches the model` }).toBe(true).catch(() => {});
       const next = requestWith(second);
-      said.timesInTheSecondRequest = next ? textsOf(next.body).join('\n').split(`ROLE-OF-${who.name} starts here.`).length - 1 : null;
+      said.timesInTheSecondRequest = timesTold(who.name, next);
       recordValues(values);
       expect.soft(said.timesInTheSecondRequest, `4: ${who.name}, its role in the conversation after the second message`).toBe(1);
+      if (who.cli !== 'qwen-code') continue;
+
+      // A new conversation in the same terminal: its hook speaks.
+      await page.waitForTimeout(3000);
+      await types('/clear');
+      await page.waitForTimeout(5000);
+      const third = `once more, ${who.name}, from the start?`;
+      await types(third);
+      await expect.poll(() => !!requestWith(third), { timeout: 60_000, message: `${who.name}: the message after /clear reaches the model` }).toBe(true).catch(() => {});
+      said.timesAfterClear = timesTold(who.name, requestWith(third));
+      said.screenAfterClear = (await screen(who.id)).split('\n').slice(-14);
+      recordValues(values);
+      expect.soft(said.timesAfterClear, `6: ${who.name}, its role in the conversation begun by /clear`).toBe(1);
+    }
+
+    const token = await opened.evaluate((_e, { dist, id }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintAgentToken(id) as string, { dist: DIST, id: lead.id });
+    for (const who of tasked.filter(t => present.includes(t.cli))) {
+      const said: Record<string, unknown> = { cli: who.cli, role: who.role, startedBy: who.by };
+      (values.agents as Record<string, unknown>)[who.name] = said;
+      const words = `a task for ${who.name}: answer ok`;
+      if (who.by === 'window') await page.evaluate(({ id, prompt }) => { void (window as unknown as Api).electronAPI.agent.start({ id, prompt }); }, { id: who.id, prompt: words });
+      else {
+        const answer = await fetch(`http://127.0.0.1:${apiPort(32048)}/api/agents/${who.id}/run-task`, {
+          method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ task: words, answer: 'started' }),
+        });
+        said.handed = { status: answer.status, body: await answer.json().catch(() => null) };
+      }
+      await expect.poll(() => !!requestWith(words), { timeout: 90_000, message: `${who.name} (${who.cli}): its task reaches the model` }).toBe(true).catch(() => {});
+      said.screen = (await screen(who.id)).split('\n').slice(-14);
+      const hit = requestWith(words);
+      recordValues(values);
+      expect.soft(!!hit, `${who.name} (${who.cli}): its task reaches the model`).toBe(true);
+      if (hit) readFirst(who, hit, said);
+      await page.evaluate(id => (window as unknown as Api).electronAPI.agent.stop(id), who.id).catch(() => {});
     }
   } finally {
     recordValues(values);

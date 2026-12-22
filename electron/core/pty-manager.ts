@@ -958,14 +958,17 @@ function sendWithOwed(ptyProcess: pty.IPty, state: TerminalInput, keys: { before
  *
  * An Enter on a line beginning with `/` may run a command, may open a dialog,
  * and the keys alone cannot tell which. The hook can: a prompt was submitted,
- * so the field did empty, and the model stops having to hedge.
+ * so the field did empty, and the model stops having to hedge. Answers whether
+ * what the CLI is owed (oweToFirstMessage) was not in it, and waits still.
  */
-export function noteSubmitted(ptyProcess: pty.IPty): void {
+export function noteSubmitted(ptyProcess: pty.IPty): boolean {
+  const owed = owedToFirstMessage.has(ptyProcess);
   const state = inputOf(ptyProcess);
   state.draft = confirmSubmitted(state.draft);
   state.textTyped = !!state.draft.text;
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
+  return owed;
 }
 
 /**
