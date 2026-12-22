@@ -16,8 +16,8 @@ import { orchestratorToolFlags, workerPeerFlags } from '../../../electron/provid
  * 1. A worker's claude starts with its inbox open: a post from any other process of the user's reaches it, and
  *    between two sessions in bypass with no review at all (measured on 2.1.332).
  * 2. A worker keeps ListAgents and SendMessage, the tools that list and reach the other sessions.
- * 3. An orchestrator loses its channel, or is handed a setting the user did not choose: nothing of the kind is on its
- *    line, and its own settings decide.
+ * 3. An orchestrator loses its channel: nothing of the kind is on its line, and its own settings decide. (The one
+ *    setting it does get, BAC-1071, is of its instruction files: claude-instruction-files.test.ts.)
  * 4. The setting is written into a file of the user's (~/.claude/settings.json) rather than a source Tars owns: it
  *    rides on the command line, and building one writes nothing under ~/.claude.
  * 5. The setting's JSON is split or altered on its way to claude: by the shell on macOS and Linux, by the closed
@@ -74,12 +74,12 @@ describe('every provider that runs the claude binary', () => {
       const worker = wordsOf(provider.buildInteractiveCommand({ ...params, orchestratorMode: false }));
       const at = worker.indexOf('--settings');
       expect(at, `${provider.id} starts a worker with its inbox open`).toBeGreaterThan(0);
-      expect(worker[at + 1], `${provider.id}: the setting altered on its way`).toBe(SETTING);
+      expect(JSON.parse(worker[at + 1]), `${provider.id}: the setting altered on its way`).toMatchObject({ crossSessionInbound: 'refuse' });
       expect(worker, `${provider.id} leaves a worker ListAgents`).toContain('ListAgents');
       expect(worker, `${provider.id} leaves a worker SendMessage`).toContain('SendMessage');
 
       const orchestrator = wordsOf(provider.buildInteractiveCommand({ ...params, orchestratorMode: true }));
-      expect(orchestrator, `${provider.id} hands an orchestrator a setting`).not.toContain('--settings');
+      expect(orchestrator.join(' '), `${provider.id} shuts an orchestrator's door`).not.toContain('crossSessionInbound');
       expect(orchestrator, `${provider.id} takes an orchestrator's ListAgents`).not.toContain('ListAgents');
     }
   });
