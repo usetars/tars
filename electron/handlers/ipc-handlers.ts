@@ -132,7 +132,7 @@ export interface IpcHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
   saveAppSettings: (settings: AppSettings) => void;
-  /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
+  /** The settings written, or a throw saying why (app-settings.ts writeAppSettings). */
   writeAppSettings: (settings: AppSettings) => void;
   saveAgents: () => void;
   initAgentPty: (agent: AgentStatus) => Promise<string>;

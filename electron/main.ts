@@ -196,20 +196,18 @@ import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from 
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
-import { sentryTokenOutOf, settingsToSave } from './services/sentry-token';
-import { SECRETS_FILE, migrateSecrets, readSecrets, saveSettingsSplit } from './services/settings-secrets';
-import { approvalsAsHeld } from './services/endpoint-approvals';
+import { getAppSettings, loadAppSettings, onAppSettingsChange, saveAppSettings, setAppSettings, writeAppSettings } from './services/app-settings';
+import { SECRETS_FILE } from './services/settings-secrets';
 import { loadChromeSwitch } from './services/chrome-without-asking';
 import { loadLeadsSwitch, onDecision } from './services/lead-answers';
 import { dropPermissionAsks, endPermissionAsks, holdPermissionAsk, permissionHoldMs, PERMISSION_POLL_MS, setPermissionNotices } from './services/permission-asks';
 import { startScreenQuestions } from './services/screen-questions';
-import { retireTelegramBot, withoutRetiredSettings } from './services/telegram-retired';
 import { agentStatusEmitter, emitAgentStatus } from './services/agent-events';
 import { createKeepAwake } from './services/keep-awake';
 import { endAcpRunsOnQuit, agentsRunningOverAcp } from './services/acp/delegate';
 import { retentionLog, startTmpRetention } from './services/agent-tmp';
 import { sweepRunTokenFolders } from './services/acp/run-token-file';
-import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
+import { ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from './utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
@@ -253,10 +251,10 @@ showEngineEvents(getMainWindow);
 // And what the engine asks of the person at it, over this window.
 setMainWindow(getMainWindow);
 
-let appSettings: AppSettings = loadAppSettings();
+loadAppSettings();
 
 /** The computer kept awake while an agent works, per keepAwake (services/keep-awake.ts). */
-const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: () => appSettings, agents: () => agents.values() });
+const keepAwake = createKeepAwake({ blocker: powerSaveBlocker, settings: getAppSettings, agents: () => agents.values() });
 
 function startKeepAwake(): void {
   // Every status change the fleet announces, and every 30 s for a path that announces none.
@@ -318,13 +316,15 @@ let recovery: { flush: () => void } | null = null;
 // (services/health/monitor.ts): before any of them is registered.
 timeIpcHandlers(ipcMain as unknown as Parameters<typeof timeIpcHandlers>[0]);
 
-const errorReports = startErrorReports(() => appSettings.errorReportsEnabled === true, process.platform, {
+const errorReports = startErrorReports(() => getAppSettings().errorReportsEnabled === true, process.platform, {
   onFatalError: uncaught.onFatalError,
   // What an agent tool error may name (2.0.4): Tars's own tools and the CLIs it runs.
   vocabulary: { tools: new Set(Object.keys(TOOL_TOPIC)), clis: new Set(getAllProviders().map(provider => provider.id)) },
   channels: ipcChannels.known(),
   guardRenderer: guardRendererBridge,
 });
+// Both follow the settings, whoever changes them.
+onAppSettingsChange(() => { void errorReports.sync(); keepAwake.sync(); });
 
 /** The health samples, ~/.tars, on this machine only (services/health/samples.ts). */
 const HEALTH_FILE = dataPath('health-samples.jsonl');
@@ -340,126 +340,13 @@ function memoryGuardEveryMs(): number {
   return process.env.DOROTHY_E2E === '1' && Number.isFinite(asked) && asked >= 200 ? asked : 5 * 60_000;
 }
 
-function loadAppSettings(): AppSettings {
-  const defaults: AppSettings = {
-    notificationsEnabled: true,
-    notifyOnWaiting: true,
-    notifyOnComplete: true,
-    notifyOnStop: true,
-    notifyOnError: true,
-    hermesRelayEnabled: false,
-    slackEnabled: false,
-    slackBotToken: '',
-    slackAppToken: '',
-    slackSigningSecret: '',
-    slackChannelId: '',
-    slackAllowedUserIds: [],
-    discordEnabled: false,
-    discordBotToken: '',
-    discordChannelId: '',
-    discordAllowedUserIds: [],
-    discordRequireMention: true,
-    errorReportsEnabled: false,
-    sentryAuthToken: '',
-    sentryTriageProject: '',
-    jiraEnabled: false,
-    jiraDomain: '',
-    jiraEmail: '',
-    jiraApiToken: '',
-    socialDataEnabled: false,
-    socialDataApiKey: '',
-    xPostingEnabled: false,
-    xApiKey: '',
-    xApiSecret: '',
-    xAccessToken: '',
-    xAccessTokenSecret: '',
-    tasmaniaEnabled: false,
-    tasmaniaServerPath: '',
-    gwsEnabled: false,
-    gwsSkillsInstalled: false,
-    verboseModeEnabled: false,
-    // statusLineEnabled is deliberately absent. It used to default to false,
-    // two lines above a check reading `!== false` and a comment saying it
-    // defaults to true for new users, so for everyone who had never touched
-    // the switch the app took the disable branch on every launch and deleted
-    // `statusLine` out of ~/.claude/settings.json. Absent means unchosen, and
-    // unchosen means Tars leaves that file alone.
-    chromeEnabled: false,
-    autoCheckUpdates: true,
-    autoStartAgentsOnLaunch: true,
-    newInterface: false,
-    chatsReadEachOther: false,
-    opencodeEnabled: false,
-    opencodeDefaultModel: '',
-    ampEnabled: false,
-    ampDefaultModel: '',
-    cliPaths: {
-      amp: '',
-      antigravity: '',
-      claude: '',
-      codex: '',
-      gemini: '',
-      grok: '',
-      qwencode: '',
-      opencode: '',
-      kilo: '',
-      pi: '',
-      gws: '',
-      gcloud: '',
-      gh: '',
-      node: '',
-      minimax: '',
-      additionalPaths: [],
-    },
-  };
-  // Every key out of ~/.tars before anything reads one (services/settings-secrets.ts),
-  // then what a 2.0.4 left of Tars's own Telegram bot (services/telegram-retired.ts).
-  migrateSecrets();
-  retireTelegramBot();
-  try {
-    if (fs.existsSync(APP_SETTINGS_FILE)) {
-      const saved = JSON.parse(fs.readFileSync(APP_SETTINGS_FILE, 'utf-8'));
-      // The Sentry token is kept in ~/.tars-private (services/sentry-token.ts),
-      // and so are the other secrets (settings-secrets.json).
-      // The switch is on only for the boolean true: the file is in ~/.tars,
-      // which every agent can write, and "false" or 1 would read as on to a
-      // page that tests it for truth (the Audit's L1 on #360).
-      // So is the owner's approval of each endpoint (services/endpoint-approvals.ts): the file alone approves none.
-      return approvalsAsHeld({ ...defaults, ...sentryTokenOutOf(saved), ...readSecrets(), newInterface: saved.newInterface === true, chatsReadEachOther: saved.chatsReadEachOther === true }, { atBoot: true });
-    }
-  } catch (err) {
-    console.error(`Failed to load app settings: ${describeSecretFileError(err)}`);
-  }
-  return { ...defaults, ...sentryTokenOutOf({}), ...readSecrets() };
-}
-
-/**
- * The settings written, or a throw saying why. For a caller that must not hold in memory what is not on disk (the
- * traces' and endpoints' settings, traces-handlers.ts: a consent to upload set in memory and never written was
- * answered ok, the Audit's L2 on #599).
- */
-function writeAppSettingsFile(settings: AppSettings): void {
-  ensureDataDir();
-  // 0600 and atomic. The secrets go to ~/.tars-private (settings-secrets.json,
-  // and the Sentry token's own file), the rest to app-settings.json.
-  saveSettingsSplit(withoutRetiredSettings(settingsToSave(settings)) as AppSettings);
-}
-
-function saveAppSettingsToFile(settings: AppSettings) {
-  try {
-    writeAppSettingsFile(settings);
-  } catch (err) {
-    console.error('Failed to save app settings:', err);
-  }
-}
-
 // ============== Notification Handler Wrapper ==============
 
 function handleStatusChangeNotificationWrapper(agent: AgentStatus, newStatus: string) {
   handleStatusChangeNotification(
     agent,
     newStatus,
-    appSettings,
+    getAppSettings(),
     sendNotification,
   );
 }
@@ -476,10 +363,10 @@ function createIpcDependencies(): IpcHandlerDependencies {
     pluginPtyProcesses,
 
     // Functions
-    getAppSettings: () => appSettings,
-    setAppSettings: (settings: AppSettings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
-    saveAppSettings: saveAppSettingsToFile,
-    writeAppSettings: writeAppSettingsFile,
+    getAppSettings,
+    setAppSettings,
+    saveAppSettings,
+    writeAppSettings,
     saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(
       agent,
@@ -489,10 +376,7 @@ function createIpcDependencies(): IpcHandlerDependencies {
     handleStatusChangeNotification: handleStatusChangeNotificationWrapper,
     isSuperAgent,
     getMcpOrchestratorPath,
-    initSlackBot: () => initSlackBot(() => appSettings, (settings) => {
-      appSettings = settings;
-      saveAppSettingsToFile(settings);
-    }),
+    initSlackBot: startSlackBot,
     initDiscordBot: startDiscordBot,
     getSlackApp,
 
@@ -507,12 +391,20 @@ function createIpcDependencies(): IpcHandlerDependencies {
   };
 }
 
-/** The Discord bot on the settings as they are now; the channel it detects is saved like Slack's. */
+/** A bot's own change of the settings: the channel it was last spoken to in. */
+function keepBotSettings(settings: AppSettings) {
+  setAppSettings(settings);
+  saveAppSettings(settings);
+}
+
+/** The Slack bot on the settings as they are now. */
+function startSlackBot() {
+  initSlackBot(getAppSettings, keepBotSettings);
+}
+
+/** The Discord bot, the same way. */
 function startDiscordBot() {
-  initDiscordBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  });
+  initDiscordBot(getAppSettings, keepBotSettings);
 }
 
 // ============== API Server Initialization ==============
@@ -520,7 +412,7 @@ function startDiscordBot() {
 /** The local API on its port: at launch, and again on the window's Retry once it gave the port up. */
 function startTarsApi() {
   startApiServer(
-    appSettings,
+    getAppSettings(),
     getSlackApp,
     getSlackResponseChannel(),
     getSlackResponseThreadTs(),
@@ -531,7 +423,7 @@ function startTarsApi() {
       handleStatusChangeNotificationWrapper,
       saveAgents
     ),
-    () => appSettings
+    getAppSettings
   );
 }
 
@@ -546,12 +438,12 @@ function initApiServer() {
   // an approved endpoint exists and an install with no endpoint binds no port of it. Traces are written only for
   // the projects and agents the user opted in.
   startTracesRuntime({
-    getSettings: () => appSettings,
-    setSettings: (settings) => { appSettings = settings; },
-    writeSettings: writeAppSettingsFile,
+    getSettings: getAppSettings,
+    setSettings: setAppSettings,
+    writeSettings: writeAppSettings,
     getAgent: (id) => agents.get(id),
     clientVersion: app.getVersion(),
-    launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(appSettings),
+    launchedBinary: (agent) => agent.cliPath || getProvider(agent.provider).resolveBinaryPath(getAppSettings()),
     power: powerMonitor,
     systemVersion: () => process.getSystemVersion(),
     locale: () => app.getSystemLocale(),
@@ -573,7 +465,7 @@ function initApiServer() {
   // Settings, told to its orchestrator. Does nothing until the token, the
   // project, error reports and Hermes are all there (services/error-triage.ts).
   startErrorTriage({
-    settings: () => appSettings, hermes: hermesKanban, tell: tellOrchestratorAsTars,
+    settings: getAppSettings, hermes: hermesKanban, tell: tellOrchestratorAsTars,
     relay: { enabled: relayEnabled, send: relaySend, wasSent: relayWasSent, onReply: onRelayReply, tellUser },
     onFleetChange: listener => agentStatusEmitter.on('fleet-change', listener),
   });
@@ -687,9 +579,9 @@ app.whenReady().then(async () => {
     // an absent setting as "off" turned that refresh into a deletion in
     // another program's configuration file, once per launch, for anyone who
     // had never opened that switch.
-    if (appSettings.statusLineEnabled === true) {
+    if (getAppSettings().statusLineEnabled === true) {
       enableStatusLine();
-    } else if (appSettings.statusLineEnabled === false) {
+    } else if (getAppSettings().statusLineEnabled === false) {
       disableStatusLine();
     }
   } catch {
@@ -723,7 +615,7 @@ app.whenReady().then(async () => {
       if (lead) tellLeadRefused(lead.id, worker, atTerminal);
       sendNotification(`${worker.name || worker.id}: ${atTerminal ? 'a question waits in its terminal' : 'a permission question refused'}`,
         atTerminal ? `Nobody answered it in time: it waits for you in the agent's terminal: ${subject.slice(0, 160)}`
-          : `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, appSettings);
+          : `Nobody answered it in time, so Tars refused it: ${subject.slice(0, 160)}`, worker.id, getAppSettings());
     },
   });
   onDecision((entry) => broadcastToAllWindows('agent:permissionDecided', entry));
@@ -817,10 +709,10 @@ app.whenReady().then(async () => {
   installDesktopShell({
     getMainWindow,
     explanation: {
-      explained: () => appSettings.closeToTrayExplained === true,
+      explained: () => getAppSettings().closeToTrayExplained === true,
       markExplained: () => {
-        appSettings = { ...appSettings, closeToTrayExplained: true };
-        saveAppSettingsToFile(appSettings);
+        setAppSettings({ ...getAppSettings(), closeToTrayExplained: true });
+        saveAppSettings(getAppSettings());
       },
     },
   });
@@ -839,9 +731,9 @@ app.whenReady().then(async () => {
   registerDesktopRequests({ getMainWindow });
   registerMcpOrchestratorHandlers();
   registerCLIPathsHandlers({
-    getAppSettings: () => appSettings,
-    setAppSettings: (settings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
-    saveAppSettings: saveAppSettingsToFile,
+    getAppSettings,
+    setAppSettings,
+    saveAppSettings,
   });
 
   // Register agent template handlers (no deps, self-contained)
@@ -849,9 +741,9 @@ app.whenReady().then(async () => {
   registerTeamTemplateHandlers();
   registerProjectSetupHandlers();
   registerHermesHandlers();
-  registerDiscordHandlers({ getAppSettings: () => appSettings });
+  registerDiscordHandlers({ getAppSettings });
   const claudeAccounts = registerClaudeAccountsHandlers({
-    getAppSettings: () => appSettings,
+    getAppSettings,
     agents,
     saveAgents,
     loginPtys: pluginPtyProcesses,
@@ -884,7 +776,7 @@ app.whenReady().then(async () => {
   registerBusHandlers();
   // The chats' records, and the migration that makes each project's
   // orchestrator's conversation its chat #1, Main (handlers/chat-handlers.ts).
-  registerChatHandlers({ agents, chatsShown: () => appSettings.newInterface === true });
+  registerChatHandlers({ agents, chatsShown: () => getAppSettings().newInterface === true });
 
   // The overseer's watch timer: an unprompted briefing reaches the Chat page
   // through the same broadcast channel every other live update uses.
@@ -912,7 +804,7 @@ app.whenReady().then(async () => {
   // that looks like an agent being steered at once, unless the owner turned it off, and every project's week on the
   // owner's day; on the phone only through the owner's own Hermes relay, never with a refused token or private name.
   const lessonDelivery: LessonDeliveryDeps = {
-    settings: () => appSettings,
+    settings: getAppSettings,
     relayOn: relayEnabled,
     broadcast: broadcastToAllWindows,
     tellUser: (text, projectPath) => tellUser(text, projectPath),
@@ -930,17 +822,14 @@ app.whenReady().then(async () => {
   // (services/telegram-retired.ts). hermesRelayEnabled is read by nothing.
   startHermesRelay();
   startRelayRouting({
-    agents, ptyProcesses, settings: () => appSettings, saveAgents,
+    agents, ptyProcesses, settings: getAppSettings, saveAgents,
     initAgentPty: (agent: AgentStatus) => initAgentPty(agent, handleStatusChangeNotificationWrapper, saveAgents),
   });
   onRelayStatus(status => broadcastToAllWindows('hermes:relay:status', status));
   startHermesSessionWatch();
 
   // Initialize services
-  initSlackBot(() => appSettings, (settings) => {
-    appSettings = settings;
-    saveAppSettingsToFile(settings);
-  });
+  startSlackBot();
   startDiscordBot();
   initApiServer();
   // Delegation reports back on its own from here: an agent that finishes tells
@@ -1039,7 +928,7 @@ app.whenReady().then(async () => {
   // passes, and the window's read of who holds it and who waits.
   installSlotShims();
   startHeavySlot({
-    getAppSettings: () => appSettings,
+    getAppSettings,
     // Told once when the holder is its project's orchestrator: as the holder.
     tellOrchestrator: (projectPath, text, unless) => (unless && inboxAgentOf(projectPath, agents.values())?.id === unless
       ? Promise.resolve('self') : tellOrchestratorAsTars(projectPath, text)),
@@ -1148,11 +1037,11 @@ app.whenReady().then(async () => {
       const agent = agents.get(agentId);
       if (!agent) return undefined;
       return codexSignInGap({
-        binaryPath: agent.cliPath || getProvider(agent.provider).resolveBinaryPath(appSettings),
+        binaryPath: agent.cliPath || getProvider(agent.provider).resolveBinaryPath(getAppSettings()),
         home: codexHome(),
-        keyed: codexKeyConfig(appSettings).length > 0,
+        keyed: codexKeyConfig(getAppSettings()).length > 0,
         shellHome: () => loginShellCodexHome(),
-        cliDirs: cliPathDirs(appSettings.cliPaths),
+        cliDirs: cliPathDirs(getAppSettings().cliPaths),
       });
     },
     notSignedIn: (agentId, text) => {
@@ -1186,7 +1075,7 @@ app.whenReady().then(async () => {
     },
     hold: (worker, question, opts) => {
       const agent = agents.get(worker.id);
-      if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(appSettings), PERMISSION_POLL_MS, opts).catch(() => undefined);
+      if (agent) void holdPermissionAsk(agent, question, askChanged, permissionHoldMs(getAppSettings()), PERMISSION_POLL_MS, opts).catch(() => undefined);
     },
     drop: (agentId) => dropPermissionAsks(agentId),
     // Nothing from the window goes into its terminal while the answer is typed (the Audit's M3 on #926).
@@ -1195,7 +1084,7 @@ app.whenReady().then(async () => {
     tellDropped: (agentId, count) => {
       const agent = agents.get(agentId);
       sendNotification(`${agent?.name || agentId}: ${count} key${count === 1 ? '' : 's'} not sent`,
-        'The keys you typed while an answer was being typed into its dialog were not sent: the dialog was answered.', agentId, appSettings);
+        'The keys you typed while an answer was being typed into its dialog were not sent: the dialog was answered.', agentId, getAppSettings());
     },
   });
   // Each agent's temporary folder, which a boot does not empty, kept to 7 days
@@ -1241,7 +1130,7 @@ app.whenReady().then(async () => {
       `${name} is waiting for your answer`,
       `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
       agentId,
-      appSettings,
+      getAppSettings(),
     );
   });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
@@ -1302,9 +1191,9 @@ app.whenReady().then(async () => {
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
-  void setupMcpOrchestrator(appSettings).catch(err =>
+  void setupMcpOrchestrator(getAppSettings()).catch(err =>
     console.error('MCP registration failed:', err));
-  setupMemoryBackends(appSettings);
+  setupMemoryBackends(getAppSettings());
   await configureStatusHooks();
   removeLegacyHookLogs();
 
@@ -1323,7 +1212,7 @@ app.whenReady().then(async () => {
   // off stops the next check, and turning it on starts one within half an hour,
   // without a restart. It is the one switch for these and the CLIs' below.
   const check = () => {
-    if (appSettings.autoCheckUpdates === false || !checksForUpdates({ sandbox: SANDBOX_BUILD })) return;
+    if (getAppSettings().autoCheckUpdates === false || !checksForUpdates({ sandbox: SANDBOX_BUILD })) return;
     checkForUpdates().catch((err) => {
       console.error('Auto-update check failed:', err);
     });
@@ -1337,7 +1226,7 @@ app.whenReady().then(async () => {
   // claude and Amp, when at least one agent runs them, 5 s after launch and
   // every half hour, logged to ~/.tars/cli-updates.log. Under the same
   // switch. See services/cli-updater.ts.
-  startCliUpdates(() => appSettings, () => [...agents.values()].map(agent => agent.provider));
+  startCliUpdates(getAppSettings, () => [...agents.values()].map(agent => agent.provider));
 
   // PRs merged and changes requested in the agents' repositories, read with
   // `gh` while the reports go out (the relay is on), for the user's event reports.
@@ -1346,7 +1235,7 @@ app.whenReady().then(async () => {
   const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
   if (notice) {
     console.log(`[startup] ${notice.title}. ${notice.body}`);
-    sendNotification(notice.title, notice.body, undefined, appSettings);
+    sendNotification(notice.title, notice.body, undefined, getAppSettings());
   }
   console.log('App initialization complete');
 });
@@ -1518,5 +1407,3 @@ app.on('certificate-error', (event, webContents, url, error, certificate, callba
     callback(false);
   }
 });
-
-export { appSettings };
