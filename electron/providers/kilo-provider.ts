@@ -20,7 +20,7 @@ import { safeEffort } from './cli-provider';
 import { KILO_SESSION_ID } from './kilo-cli';
 
 /**
- * Kilo CLI (`kilo`, kilo 7.9.0, `@kilocode/cli`), a fork of OpenCode (2.1.1, BAC-906).
+ * Kilo CLI (`kilo`, kilo 7.9.0, `@kilocode/cli`), a fork of OpenCode (2.1.2, BAC-906).
  *
  * Read in its own code, the JavaScript its binary embeds, and measured without a model on 17/12
  * (reports/kilo-full-plan.md): every switch is a `KILO_` variable (no `OPENCODE_` one is read), its config folder is

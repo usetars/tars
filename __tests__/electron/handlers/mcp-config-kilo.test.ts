@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 /**
- * Settings > MCP and Kilo CLI (2.1.1). Kilo is a fork of OpenCode: its
+ * Settings > MCP and Kilo CLI (2.1.2). Kilo is a fork of OpenCode: its
  * servers live in its own config folder (~/.config/kilo), which Tars never
  * writes. Tars's agents get Tars's servers from KILO_CONFIG_CONTENT at launch
  * (electron/providers/kilo-provider.ts), so Settings > MCP must refuse Kilo

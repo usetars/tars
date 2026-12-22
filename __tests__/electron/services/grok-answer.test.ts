@@ -7,7 +7,7 @@ import { finalGrokAnswerOf, grokTranscriptPath, readFinalAnswer } from '../../..
 
 /**
  * A Grok worker's final answer for a task delegated into its terminal, read
- * from Grok's own session transcript (2.1.1, BAC-906). Grok writes one JSONL
+ * from Grok's own session transcript (2.1.2, BAC-906). Grok writes one JSONL
  * file per session, without timestamps, so the task is told by its prompt and
  * its task id; the hooks' lastCleanOutput is cut at 4000 bytes.
  *
