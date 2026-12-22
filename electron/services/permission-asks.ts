@@ -563,10 +563,46 @@ export function answerPermission(agentId: string, decision: PermissionDecision, 
 
 /** The question held for this agent ends: its session or its turn did, it was stopped or deleted. */
 export function dropPermissionAsks(agentId: string): void {
+  endedWithTurn.delete(agentId);
   const decided = kept.get(agentId);
   if (decided) { clearTimeout(decided.timer); kept.delete(agentId); }
   const entry = held.get(agentId);
   if (entry) close(agents.get(agentId), entry, { decision: 'ask' }, 'the end of its session or turn, its own dialog, a stop or a removal');
+}
+
+/**
+ * The question a turn's end took from Tars, for the few seconds its shell hook may still speak of it (BAC-1092): the
+ * mod's Stop drops the question, the mod then hands it back to Claude Code, whose shell hook posts a dialog that never
+ * stays, and no post ever ends that wait. Every message to the agent waited behind it, for hours.
+ */
+const endedWithTurn = new Map<string, { sessionId: string; tool: string; fields: Record<string, string>; at: number }>();
+/** How long after the turn's end its hook may still post: its curl gives up after 3 s (hooks/permission-request.sh). */
+const LATE_ASK_MS = 5_000;
+
+/** The turn of `sessionId` ended: its question is dropped, and kept in mind for its own late post (takeLateAsk). */
+export function dropAsksAtTurnEnd(agentId: string, sessionId: string): void {
+  const entry = held.get(agentId);
+  dropPermissionAsks(agentId);
+  if (entry) endedWithTurn.set(agentId, { sessionId, tool: entry.tool, fields: entry.whole.fields, at: Date.now() });
+}
+
+/** A turn began: a permission post from now on is about it. */
+export function forgetLateAsk(agentId: string): void {
+  endedWithTurn.delete(agentId);
+}
+
+/**
+ * Whether this permission post is the late word of the question the turn's end just dropped, once: the same session,
+ * the same tool, and what the hook sends of the call (each field cut) the start of what Tars held. Anything else is a
+ * question somebody has to answer.
+ */
+export function takeLateAsk(agentId: string, sessionId: string, tool: unknown, input: unknown): boolean {
+  const late = endedWithTurn.get(agentId);
+  if (!late || Date.now() - late.at > LATE_ASK_MS || late.sessionId !== sessionId || late.tool !== tool) return false;
+  const sent = Object.entries(input && typeof input === 'object' ? input : {});
+  if (sent.some(([field, text]) => typeof text === 'string' && field in late.fields && !late.fields[field].startsWith(text))) return false;
+  endedWithTurn.delete(agentId);
+  return true;
 }
 
 /** The quit: every question goes back to its engine. */
@@ -580,4 +616,5 @@ export function resetPermissionAsks(): void {
   for (const entry of kept.values()) clearTimeout(entry.timer);
   held.clear();
   kept.clear();
+  endedWithTurn.clear();
 }

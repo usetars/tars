@@ -268,7 +268,9 @@ is not built. No suite takes the ports of the installed Tars (31415 to 31417): `
 
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
-200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
+waits behind a dialog before the notification, a whole number of ms, 200 at least, else 2 minutes;
+`e2e/late-permission-wait.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show

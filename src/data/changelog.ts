@@ -37,6 +37,7 @@ export const CHANGELOG: Release[] = [
       'Quitting Tars no longer sends the jobs of an agent\'s terminal two hangup signals: a CLI that handles the hangup and starts a process in its handler is no longer ended by a second hangup, leaving that process running after Tars quits.',
       'Codex, Qwen Code and Kilo agents are now told where Tars\'s working rules are and to read them before they start: none of these programs opens that file by itself.',
       'A message that could not go into an agent\'s terminal is no longer lost in silence, whether the terminal ended while it waited or Tars could not write into it. Tars says so once, with the time and the reason: to the agent that sent it, if its terminal is open, or to you, for a message from Telegram, Slack or Discord. A Codex agent that quotes a Claude Code question no longer reads as asking it.',
+      'An agent no longer stays stuck waiting for a permission after its turn ended, with every message to it held behind a question that was no longer there. And when a real question holds a message for more than two minutes, Tars tells you once, if notifications are on.',
     ],
   },
   {
