@@ -28,7 +28,7 @@ import {
  *     own file from `~` or from its variable when it points outside the home (`user:~/.codex/AGENTS.md`,
  *     `user:$CODEX_HOME/AGENTS.md`), `tars:` and what Tars has the CLI read or injects (`tars:CLAUDE.md`,
  *     `tars:agent-guide`). Written with `/` on every system, so one file hashes alike on each.
- * C5. A harness's list misses a file it reads at its start (claude's AGENTS.md, read since 2.1.277 in a project with no
+ * C5. A harness's list misses a file it reads at its start (claude's AGENTS.md, read since 2.1.281 in a project with no
  *     CLAUDE.md, and the one its user's CLAUDE.md imports: BAC-1071): claude's CLAUDE.md and CLAUDE.local.md in the session's
  *     folder and above it, .claude/CLAUDE.md, the user's CLAUDE.md in its config folder (CLAUDE_CONFIG_DIR when set),
  *     ~/.tars/CLAUDE.md when Tars has it read (CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD), the file of
@@ -105,7 +105,7 @@ import {
  *      nor CLAUDE.md is there; skills and skill under ~/.opencode and $OPENCODE_CONFIG_DIR; $OPENCODE_CONFIG_DIR's
  *      AGENTS.md, which replaces the config folder's; a config's skills.paths and skills.urls, listed `unresolved`
  *      as its instructions are. ~/.opencode/AGENTS.md is not read (measured) and not listed.
- * C28. (the Audit of #1015) claude's list names an AGENTS.md that this Claude does not read: older than 2.1.277; the
+ * C28. (the Audit of #1015) claude's list names an AGENTS.md that this Claude does not read: older than 2.1.281; the
  *      user's own `instructionFiles` is `claude-md` or `managed-only`, under the name this version knows it by; or nothing on its line asks for both and a CLAUDE.md, a
  *      .claude/CLAUDE.md or a CLAUDE.local.md is in the folder or above it (the user's own does not count). The one of its config folder is read only when a CLAUDE.md imports
  *      it. One it does read is missing: a CLAUDE.md that imports it, the option on Tars's own line, a version not known.
@@ -148,10 +148,10 @@ describe('the AGENTS.md this Claude Code reads (C28)', () => {
   const chose = (instructionFiles: string, name = 'cc-plugin-agents-md@builtin') =>
     write(path.join(home, '.claude', 'settings.json'), JSON.stringify({ pluginConfigs: { [name]: { options: { instructionFiles } } } }));
 
-  it('none for one older than 2.1.277; the project\'s for that one, a newer one and one not known', () => {
+  it('none for one older than 2.1.281; the project\'s for that one, a newer one and one not known', () => {
     write(path.join(project, 'AGENTS.md'), 'a');
-    for (const old of ['2.1.276', '2.0.300']) expect(named(old), old).toEqual([]);
-    for (const v of ['2.1.277', '2.1.354', null, undefined]) expect(named(v), String(v)).toEqual(PROJECT);
+    for (const old of ['2.1.280', '2.1.277', '2.1.276', '2.0.300']) expect(named(old), old).toEqual([]);
+    for (const v of ['2.1.281', '2.1.354', null, undefined]) expect(named(v), String(v)).toEqual(PROJECT);
   });
 
   it('with nothing asked on its line, only where no CLAUDE.md is, in the folder or above it', () => {
@@ -290,7 +290,7 @@ describe('each harness\'s files (C5, C6, C7)', () => {
       'user:~/.claude/CLAUDE.md',
       'tars:CLAUDE.md',
     ]);
-    // BAC-1071: a project whose rules are its AGENTS.md alone (Claude Code 2.1.277 and later reads it), here and above.
+    // BAC-1071: a project whose rules are its AGENTS.md alone (Claude Code 2.1.281 and later reads it), here and above.
     write(path.join(project, 'AGENTS.md'), 'rules');
     write(path.join(home, 'code', 'AGENTS.md'), 'above, in AGENTS.md');
     const files = ctxOf('claude', project, env, BOTH).files;

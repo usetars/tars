@@ -483,13 +483,13 @@ function claudeImports(file: string, home: string): string[] {
 }
 
 /**
- * Whether this Claude Code reads a project's AGENTS.md by itself (its documentation, memory.md; measured on 2.1.276 and
- * 2.1.354): from 2.1.277, as `instructionFiles` says, on its command line or in its config folder's settings, under the
+ * Whether this Claude Code reads a project's AGENTS.md by itself (its documentation, memory.md; measured on 2.1.277,
+ * 2.1.280 and 2.1.354): from 2.1.281, as `instructionFiles` says, on its command line or in its config folder's settings, under the
  * names this version knows; else only where no CLAUDE.md, .claude/CLAUDE.md nor CLAUDE.local.md is, in the folder or
  * above it, the user's own not counted.
  */
 function claudeReadsAgentsMd(p: StartPlaces, config: Root): boolean {
-  if (olderThan(p.claudeVersion, '2.1.277')) return false;
+  if (olderThan(p.claudeVersion, '2.1.281')) return false;
   // Before the prompt, which comes after `--` and may say anything.
   const line = (Array.isArray(p.args) ? p.args.join(' ') : p.args ?? '').split(' -- ')[0];
   let choice: unknown = /\binstructionFiles\W+([\w-]+)/.exec(line)?.[1];

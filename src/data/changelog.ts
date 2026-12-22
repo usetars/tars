@@ -13,7 +13,7 @@ export const CHANGELOG: Release[] = [
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
       'Tars now writes a project\'s instructions in AGENTS.md, the file Claude Code, Codex and Qwen Code all read. A project that has an AGENTS.md or a CLAUDE.md keeps it as it is, and Tars offers nothing more, but for a one-line CLAUDE.md when your Claude Code is too old to read the AGENTS.md. The Brain page names each of these files by its project, opens and saves both, and says so when a save was refused.',
-      'An agent no longer misses its project\'s rules because of the file they are in. Claude Code, from 2.1.277, now reads both files when a project has the two, where it left out AGENTS.md; Codex reads a CLAUDE.md when there is no AGENTS.md, and no longer cuts a file at 32 KB. A choice you made in your own Claude Code or Codex settings is kept.',
+      'An agent no longer misses its project\'s rules because of the file they are in. Claude Code, from 2.1.281, now reads both files when a project has the two, where it left out AGENTS.md; Codex reads a CLAUDE.md when there is no AGENTS.md, and no longer cuts a file at 32 KB. A choice you made in your own Claude Code or Codex settings is kept.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
     ],
