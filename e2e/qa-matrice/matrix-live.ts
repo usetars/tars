@@ -239,6 +239,14 @@ export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<str
   return { cli: plan.entry.cli, nom: plan.entry.nom, etat, raison, lignes };
 }
 
+/** Pourquoi ce run ne passe pas, ou vide : une ligne rouge, ou rien de joue. A lire une fois les artefacts ecrits. */
+export function echecDuRun(r: CliReport): string {
+  const rouges = r.lignes.filter((l) => l.etat === 'rouge');
+  if (rouges.length) return `${r.cli} : ${rouges.map((l) => `L${l.ligne} rouge (${l.raison})`).join(' ; ')}`;
+  if (!r.lignes.some((l) => l.etat === 'vert')) return `${r.cli} : rien n'a ete joue (${r.raison || 'sans raison'})`;
+  return '';
+}
+
 const counts = (r: CliReport) => ({
   vert: r.lignes.filter((l) => l.etat === 'vert').length,
   rouge: r.lignes.filter((l) => l.etat === 'rouge').length,

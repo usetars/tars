@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron } from '@playwright/test';
-import { loadMatrice, neverGreen } from './qa-matrice/matrix-live';
+import { echecDuRun, loadMatrice, neverGreen } from './qa-matrice/matrix-live';
 import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
 
 /**
@@ -16,6 +16,9 @@ const env = matrixEnv();
 const matrice = loadMatrice();
 const entries = env.live ? selectedClis(matrice, env.cli) : matrice.clis.slice(0, 1);
 
+/** Combien de CLI ont ete jouees, quand le run les prend toutes. */
+let jouees = 0;
+
 for (const entry of entries) {
   test(`live: matrice 2.1.1, ${entry.cli} (chef et ouvrier)`, async ({}, testInfo) => {
     test.skip(!env.live, 'live: TARS_CLI_MATRIX_LIVE=1 (vraies CLI, vrais modeles)');
@@ -31,5 +34,16 @@ for (const entry of entries) {
       });
       if (forced) expect(ligne.etat, `${entry.cli} L${ligne.ligne} : jamais vert`).toBe('pas joue');
     }
+    // Les artefacts sont ecrits par runCli, vert ou rouge : le verdict vient apres eux.
+    // Sans CLI choisie, une CLI injouable sur cette machine est sautee avec sa raison ; le dernier test veut qu'une au moins ait joue.
+    if (report.etat === 'pas joue' && !env.cli) test.skip(true, echecDuRun(report));
+    jouees++;
+    expect(echecDuRun(report), 'aucune ligne rouge, et au moins une ligne jouee').toBe('');
   });
 }
+
+test('live: matrice 2.1.1, au moins une CLI a joue', () => {
+  test.skip(!env.live || !!env.cli, 'live, sans TARS_CLI_MATRIX_CLI : une CLI choisie repond deja d\'elle-meme');
+  // Un echec plus haut relance le processus et remet ce compte a zero : le run est deja rouge.
+  expect(jouees, 'CLI jouees').toBeGreaterThan(0);
+});
