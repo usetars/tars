@@ -10,7 +10,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * What main sends is sent as main sends it. The first download is the real updater's, which refuses in a build that is
  * not packaged; the next ones are answered by a stand-in of its two calls, since no test installs a release. How it can fail:
  * 1. an update opens a window over the page, or a click on the line opens one instead of starting the download;
- * 2. a download that fails stays on "Downloading" for good (the build before: nothing read the refusal);
+ * 2. a download that fails stays on "Downloading" for good (2.1.1, 2.1.2 and the build before: nothing read the refusal,
+ *    which the first test here shows red on that build, through its window);
  * 3. the percentage or the bar does not follow, or the half-hourly check puts the line back to "Update to x";
  * 4. the reason is Electron's own words;
  * 5. Settings and the sidebar say two different things of one update;
@@ -27,8 +28,8 @@ const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 type Held = { resolve: (value?: unknown) => void; reject: (error: Error) => void };
 type Main = typeof globalThis & { held?: Held; opened?: string[] };
 
-test('an update is one line of the sidebar: it starts, stops with its reason, resumes, restarts, and says why it could not', async () => {
-  test.setTimeout(240_000);
+/** The app on an empty fleet, its page on the Kanban, and main's word that a version is out. */
+async function openTars(port: number) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-update-'));
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
@@ -37,25 +38,53 @@ test('an update is one line of the sidebar: it starts, stops with its reason, re
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 
   const app = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31722), DOROTHY_E2E: '1' },
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(port), DOROTHY_E2E: '1' },
   });
+  const page = await app.firstWindow();
+  await page.setViewportSize({ width: 1200, height: 800 });
+  await page.goto(`${DEV_URL}/kanban`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+  const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+  await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
+  const send = (channel: string, payload?: unknown) => app.evaluate(({ BrowserWindow }, [name, value]) => {
+    for (const w of BrowserWindow.getAllWindows()) w.webContents.send(name as string, value);
+  }, [channel, payload] as const);
+  const offer = (version: string, more: Record<string, unknown> = {}) =>
+    send('app:update-available', { currentVersion: '3.0.0', latestVersion: version, releaseNotes: 'Notes.', hasUpdate: true, ...more });
+  const end = async () => { await app.close().catch(() => {}); await removeHome(home); };
+  return { app, page, sidebar, send, offer, end };
+}
+
+test('a download that fails is no longer downloading, and says why', async () => {
+  test.setTimeout(180_000);
+  const { page, sidebar, offer, end } = await openTars(31724);
+  const said: Record<string, unknown> = {};
+  try {
+    await offer('9.9.9');
+    await sidebar.getByRole('button', { name: 'Update to 9.9.9', exact: true }).click({ timeout: 15_000 });
+    // The build before opened a window here, whose button starts the download: followed too, so that this test reads the
+    // download's end on that build, and not that the window is gone.
+    const inWindow = page.getByRole('button', { name: 'Download Update', exact: true });
+    if (await inWindow.waitFor({ timeout: 3_000 }).then(() => true, () => false)) await inWindow.click();
+    await page.waitForTimeout(6_000);
+    said.stillDownloading = await page.getByText(/^Downloading/).filter({ visible: true }).count();
+    said.reason = await page.getByText('Please check update first').filter({ visible: true }).count();
+    recordValues(said);
+    await stepShot(page, 'download-failed');
+    expect(said).toEqual({ stillDownloading: 0, reason: 1 });
+  } finally {
+    await end();
+  }
+});
+
+test('an update is one line of the sidebar: it starts, stops with its reason, resumes, restarts, and says why it could not', async () => {
+  test.setTimeout(240_000);
+  const { app, page, sidebar, send, offer, end } = await openTars(31722);
   const pageErrors: string[] = [];
   const said: Record<string, unknown> = {};
   try {
-    const page = await app.firstWindow();
     page.on('pageerror', e => pageErrors.push(String(e)));
-    await page.setViewportSize({ width: 1200, height: 800 });
-    await page.goto(`${DEV_URL}/kanban`, { waitUntil: 'domcontentloaded' });
-    await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
-    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     const line = sidebar.getByRole('region', { name: 'Update', exact: true });
-    await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
-
-    const send = (channel: string, payload?: unknown) => app.evaluate(({ BrowserWindow }, [name, value]) => {
-      for (const w of BrowserWindow.getAllWindows()) w.webContents.send(name as string, value);
-    }, [channel, payload] as const);
-    const offer = (version: string, more: Record<string, unknown> = {}) =>
-      send('app:update-available', { currentVersion: '3.0.0', latestVersion: version, releaseNotes: 'Notes.', hasUpdate: true, ...more });
     const settle = (how: 'resolve' | 'reject', message = '') => app.evaluate((_electron, [name, text]) => {
       const { held } = globalThis as Main;
       if (name === 'reject') held?.reject(new Error(text)); else held?.resolve();
@@ -164,7 +193,6 @@ test('an update is one line of the sidebar: it starts, stops with its reason, re
     recordValues(said);
     expect(pageErrors, 'no uncaught page error').toEqual([]);
   } finally {
-    await app.close().catch(() => {});
-    await removeHome(home);
+    await end();
   }
 });
