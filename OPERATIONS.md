@@ -57,8 +57,9 @@ Since Electron 44 the `electron` package has no install script: its binary is do
 something asks for it (`require('electron')`, `npx electron`, Playwright's launch), into
 `node_modules/electron/dist`. `npx install-electron` fetches it ahead of time, which a first E2E run wants.
 The six MCP servers under `mcp-*/` have **their own** `package.json` and are installed
-separately by the build scripts (`cd mcp-memory && npm install && npm run build`, ×6). You do
-not need them installed to run `npm run dev` or `npm test`.
+separately by the build scripts (`cd mcp-memory && npm install && npm run build`, ×6). `npm run dev`
+does without them; `npm test` and the E2E specs that start a server need its packages and its
+`dist/bundle.js`, which `node scripts/worktree.mjs new` prepares in each worktree it makes.
 
 ---
 
@@ -259,7 +260,11 @@ or a mock:
    renderer) or a mutant, and see it red.
 
 Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it
-moves `next dev` (3100) and every suite's API port together. Unset, nothing moves.
+moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. Each also needs
+a worktree of its own: Next locks the folder, and a second `next dev` in the same one stops at
+once, whatever its port. Before its first spec a run looks at what the specs asked for need
+(`e2e/preflight.mjs`) and refuses, naming it, a port already taken or an MCP server's bundle that
+is not built. No suite takes the ports of the installed Tars (31415 to 31417): `apiPort` refuses them.
 
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
@@ -755,7 +760,9 @@ module that fails to load is fixed in its signature, never by restoring a key.
 How a release is signed (`scripts/mac-signing.mjs`, called by `npm run release`):
 
 - **before anything is built**, the preflight: an identity and notary credentials that answer
-  (`notarytool history --keychain-profile Tars`), or the release stops there. It hands the build
+  (`notarytool history --keychain-profile Tars`), or the release stops there. Behind a locked
+  screen notarytool cannot read the keychain: the refusal then says to unlock the Mac and run it
+  again, and speaks of storing the profile only when the screen is unlocked. It hands the build
   `CSC_NAME` and `APPLE_KEYCHAIN_PROFILE`, and none of what would sign or notarize otherwise: no
   `APPLE_ID` or password, no `APPLE_API_KEY` (it would win over the profile), no `CSC_LINK` or
   `CSC_KEY_PASSWORD` (a certificate file instead of the identity chosen);
@@ -3299,6 +3306,10 @@ only 234. The top-level `-not -path './node_modules/*'` is not enough: you must 
 ```bash
 find . -name '*.test.ts' -not -path '*/node_modules/*' -not -path './.worktrees/*' -not -path './.claude/*'
 ```
+
+`node scripts/worktree.mjs new` needs `gh` signed in to an account (`gh auth status`): it checks that gh's default repository
+is `usetars/tars` and sets it when it is not. A `gh` that is missing, or has not answered in 30 s
+(`TARS_WORKTREE_GH_TIMEOUT_S`), refuses the `new`: nothing is created and the lock is given back.
 
 Also gitignored and safe to delete: `.next/`, `out/`, `electron/dist/`,
 `mcp-*/dist`, `mcp-*/node_modules`, `e2e/report/`, `test-results/`, `design/exports/`,
