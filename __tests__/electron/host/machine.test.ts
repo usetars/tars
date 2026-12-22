@@ -9,8 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  * request the host answers, timed for the health samples.
  *
  * Every way it can fail, written before the code (2026-12-22):
- *  1. A request is not timed, its channel is not among those a report may name, or it is counted twice. Those of the
- *     desktop app itself included.
+ *  1. A request is not timed, or its channel is not among those a report may name. Those of the desktop app itself
+ *     included.
  *  2. The blocker or the power source is a copy: what wraps Electron's own afterwards (the E2E specs) is not reached,
  *     or a listener given to one is never removed from the other.
  *  3. The page shown is asked of a destroyed window, and throws; or of no window.
@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 describe('the desktop app', () => {
-  it('1: every request it answers is timed once, and its channel known', async () => {
+  it('1: every request it answers is timed, and its channel known', async () => {
     electronHost.handle('t:asked', () => 1);
     registerDesktopRequests({ getMainWindow: () => null });
 
