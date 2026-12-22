@@ -275,8 +275,8 @@ export const HermesSection = () => {
   };
 
   const checkAgain = (
-    <Button size="sm" onClick={handleTestGateway} disabled={gatewayTesting}>
-      <RotateCw className="w-3.5 h-3.5" />{gatewayTesting ? 'Checking' : 'Check again'}
+    <Button size="sm" onClick={handleTestGateway} busy={gatewayTesting} busyLabel="Checking">
+      <RotateCw className="w-3.5 h-3.5" />Check again
     </Button>
   );
 
@@ -336,8 +336,8 @@ export const HermesSection = () => {
                 onKeyDown={e => { if (e.key === 'Enter') handleSignIn(); }}
                 placeholder="password"
               />
-              <Button variant="primary" onClick={handleSignIn} disabled={signingIn || !username.trim() || !password}>
-                {signingIn ? 'Signing in' : 'Sign in'}
+              <Button variant="primary" onClick={handleSignIn} disabled={!username.trim() || !password} busy={signingIn} busyLabel="Signing in">
+                Sign in
               </Button>
             </div>
           }

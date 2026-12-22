@@ -56,6 +56,35 @@ export function useLoadingStage(loading: boolean): 'idle' | 'quiet' | 'mark' | '
 const STEP_MS = 110;
 const CELLS = 16;
 
+function useFilling(cells: number): number {
+  const [filled, setFilled] = useState(0);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined'
+      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => setFilled(n => (n + 1) % (cells + 1)), STEP_MS);
+    return () => clearInterval(id);
+  }, [cells]);
+
+  return filled;
+}
+
+/**
+ * The mark of a control at work, beside its word: nine squares of 3 with gaps of 1, in the word's own colour, since the
+ * accent does not show on a primary button. It fills at the mark's own step. (`spinner` in the loading cells of rows 1
+ * and 2, design/b/components.pen.)
+ */
+export function BusyMark() {
+  const filled = useFilling(9);
+  return (
+    <span aria-hidden className="inline-grid shrink-0 gap-px grid-cols-[repeat(3,3px)] grid-rows-[repeat(3,3px)]">
+      {Array.from({ length: 9 }).map((_, i) => (
+        <span key={i} className={`bg-current transition-opacity duration-150 ${i < filled ? '' : 'opacity-30'}`} />
+      ))}
+    </span>
+  );
+}
+
 export function BrandSpinner({
   size = 30,
   className = '',
@@ -73,14 +102,7 @@ export function BrandSpinner({
   // starts again. Driven here rather than in CSS because every square holds its
   // state until the reset, and sixteen cells sharing one keyframe cannot each
   // hold a different amount of it.
-  const [filled, setFilled] = useState(0);
-
-  useEffect(() => {
-    if (typeof window !== 'undefined'
-      && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const id = setInterval(() => setFilled(n => (n + 1) % (CELLS + 1)), STEP_MS);
-    return () => clearInterval(id);
-  }, []);
+  const filled = useFilling(CELLS);
 
   // 4 cells and 3 gaps, gap a quarter of a cell, so the mark keeps its
   // proportions at every size instead of the gaps swallowing a small one.

@@ -106,7 +106,7 @@ let mods: {
   Section: typeof import('../../src/components/Settings/ClaudeAccountsSection');
   Row: typeof import('../../src/components/Settings/ClaudeAccountRow');
   SettingsRow: typeof import('../../src/components/Settings/SettingsRow');
-  Toggle: typeof import('../../src/components/Settings/Toggle');
+  Toggle: typeof import('../../src/components/ui/Toggle');
   Login: typeof import('../../src/components/Settings/ClaudeAccountLoginModal');
   ui: typeof import('../../src/components/ui');
 };
@@ -119,7 +119,7 @@ beforeEach(async () => {
     Section: await import('../../src/components/Settings/ClaudeAccountsSection'),
     Row: await import('../../src/components/Settings/ClaudeAccountRow'),
     SettingsRow: await import('../../src/components/Settings/SettingsRow'),
-    Toggle: await import('../../src/components/Settings/Toggle'),
+    Toggle: await import('../../src/components/ui/Toggle'),
     Login: await import('../../src/components/Settings/ClaudeAccountLoginModal'),
     ui: await import('../../src/components/ui'),
   };

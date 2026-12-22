@@ -97,8 +97,8 @@ export function ImportDialog({ onClose, onImport }: ImportDialogProps) {
       footerRight={
         <>
           <Button variant="ghost" onClick={onClose} disabled={submitting}>Cancel</Button>
-          <Button variant="primary" onClick={handleSubmit} disabled={!accepted || submitting}>
-            {submitting ? 'Importing…' : importButtonLabel(accepted?.templates.length ?? 0)}
+          <Button variant="primary" onClick={handleSubmit} disabled={!accepted} busy={submitting} busyLabel="Importing">
+            {importButtonLabel(accepted?.templates.length ?? 0)}
           </Button>
         </>
       }

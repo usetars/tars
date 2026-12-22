@@ -9,7 +9,7 @@ import { usePathname } from 'next/navigation';
 import NewShell from '@/components/NewShell/NewShell';
 import { useOpenPageFromMain } from '@/hooks/useOpenPageFromMain';
 import { Splash } from '@/components/Splash';
-import { Button, BrandSpinner } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { followErrorReportsSetting } from '@/lib/error-reports';
 
 /** Strip HTML tags and collapse whitespace so release notes render as plain text. */
@@ -306,8 +306,7 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
               )}
 
               {/* The label carries what the icon used to say, so the download
-                  and restart glyphs are gone; the spinners stay because they
-                  report progress, not the action. */}
+                  and restart glyphs are gone. */}
               <div className="flex gap-2">
                 {updateFlowState === 'available' && (
                   <Button variant="primary" className="flex-1" onClick={handleDownloadUpdate}>
@@ -316,9 +315,8 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
 
                 {updateFlowState === 'downloading' && (
-                  <Button variant="primary" className="flex-1" disabled>
-                    <BrandSpinner size={14} />
-                    Downloading
+                  <Button variant="primary" className="flex-1" busy busyLabel="Downloading">
+                    Download Update
                   </Button>
                 )}
 
@@ -329,9 +327,8 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
 
                 {updateFlowState === 'restarting' && (
-                  <Button variant="primary" className="flex-1" disabled>
-                    <BrandSpinner size={14} />
-                    Restarting
+                  <Button variant="primary" className="flex-1" busy busyLabel="Restarting">
+                    Restart to Apply
                   </Button>
                 )}
 

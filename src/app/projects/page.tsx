@@ -619,11 +619,13 @@ export default function ProjectsPage() {
                   <Button
                     size="md"
                     className="flex-1"
-                    disabled={!hasElectron || terminalOpening}
+                    disabled={!hasElectron}
+                    busy={terminalOpening}
+                    busyLabel="Opening"
                     onClick={() => openProjectTerminal(selectedProject.path)}
                     title="Open a terminal in this folder"
                   >
-                    {terminalOpening ? 'Opening…' : 'Terminal'}
+                    Terminal
                   </Button>
                   {hasElectron && (
                     <Button
