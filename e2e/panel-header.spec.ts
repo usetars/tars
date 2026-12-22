@@ -85,17 +85,19 @@ test("an agent's panel header: its session, no history, and fullscreen in one pr
   await stepShot(page, '01-header-at-rest');
 
   // Its menu: start or stop first, clear and hide from this board, no fullscreen.
-  // The menu opens inside the header, so the header's own button is the one
-  // fullscreen control it may hold.
+  // The menu floats over the page from the header's button (FloatingPanel), so
+  // the header's own button is the one fullscreen control it may hold.
   await h.getByRole('button', { name: 'Panel actions' }).click();
-  await expect(h.getByRole('button', { name: /^(start|stop)\b/ })).toHaveCount(1);
-  await expect(h.getByRole('button', { name: 'clear', exact: true })).toBeVisible();
-  await expect(h.getByRole('button', { name: 'hide from this board', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(start|stop)\b/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'clear', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'hide from this board', exact: true })).toBeVisible();
+  const panelMenu = page.getByRole('button', { name: 'clear', exact: true }).locator('..');
+  await expect(panelMenu.getByRole('button', { name: /fullscreen/i })).toHaveCount(0);
   await expect(h.getByRole('button', { name: /fullscreen/i })).toHaveCount(1);
   await stepShot(page, '02-menu-at-rest');
   // Closed by its own button: Escape would go to the terminal, and type into the agent.
   await h.getByRole('button', { name: 'Panel actions' }).click();
-  await expect(h.getByRole('button', { name: 'clear', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'clear', exact: true })).toHaveCount(0);
 
   // One press fills the window; the button turns to take it back.
   await fs1.click();
@@ -105,12 +107,12 @@ test("an agent's panel header: its session, no history, and fullscreen in one pr
   await stepShot(page, '03-fullscreen');
   const full = header('Orchestrator');
   await full.getByRole('button', { name: 'Panel actions' }).click();
-  await expect(full.getByRole('button', { name: 'clear', exact: true })).toBeVisible();
-  await expect(full.getByRole('button', { name: 'hide from this board', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'clear', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'hide from this board', exact: true })).toHaveCount(0);
   await expect(full.getByRole('button', { name: /fullscreen/i })).toHaveCount(1);
   await stepShot(page, '04-menu-in-fullscreen');
   await full.getByRole('button', { name: 'Panel actions' }).click();
-  await expect(full.getByRole('button', { name: 'clear', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'clear', exact: true })).toHaveCount(0);
 
   await exit.click();
   await expect(page.getByRole('button', { name: 'Exit fullscreen', exact: true })).toHaveCount(0);

@@ -27,7 +27,7 @@ import { isElectron } from '@/hooks/useElectron';
 import { usePluginsDatabase, type Plugin, type Marketplace } from '@/lib/plugins-database';
 import { createXtermOptions, useTerminalTheme, TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
 import { disposeTerminalSafely, stopWheelTyping, stripTerminalReplies } from '@/lib/terminal';
-import { BrandSpinner, Button, DialogShell, ErrorState, LoadingPanel } from '@/components/ui';
+import { BrandSpinner, Button, DialogShell, ErrorState, FloatingPanel, LoadingPanel } from '@/components/ui';
 // Import xterm CSS
 import 'xterm/css/xterm.css';
 
@@ -192,6 +192,10 @@ export default function PluginsTab() {
   const [showCategoryDropdown, setShowCategoryDropdown] = useState(false);
   const [showMarketplaceDropdown, setShowMarketplaceDropdown] = useState(false);
   const [showAuthorDropdown, setShowAuthorDropdown] = useState(false);
+  // Each filter's box: its menu floats over the page from there (FloatingPanel), never inside it.
+  const categoryRef = useRef<HTMLDivElement>(null);
+  const marketplaceRef = useRef<HTMLDivElement>(null);
+  const authorRef = useRef<HTMLDivElement>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [copiedPlugin, setCopiedPlugin] = useState<string | null>(null);
   const [showToast, setShowToast] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
@@ -627,7 +631,7 @@ export default function PluginsTab() {
         </div>
 
         {/* Category Filter */}
-        <div className="relative">
+        <div ref={categoryRef} className="relative">
           <button
             onClick={() => {
               setShowCategoryDropdown(!showCategoryDropdown);
@@ -642,14 +646,9 @@ export default function PluginsTab() {
           </button>
 
           {showCategoryDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowCategoryDropdown(false)} />}
-          <AnimatePresence>
-            {showCategoryDropdown && (
-              <motion.div
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 5 }}
-                className="absolute top-full mt-2 right-0 w-48 bg-card border border-border rounded-none z-20 py-2 max-h-80 overflow-y-auto"
-              >
+          {showCategoryDropdown && (
+            <FloatingPanel anchor={categoryRef} align="right" gap={8} fitAnchor={false} takeFocus cap={320} onLeave={() => setShowCategoryDropdown(false)} className="w-48 bg-card border border-border rounded-none py-2 overflow-y-auto">
+              <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => {
                     setSelectedCategory(null);
@@ -678,12 +677,12 @@ export default function PluginsTab() {
                   );
                 })}
               </motion.div>
-            )}
-          </AnimatePresence>
+            </FloatingPanel>
+          )}
         </div>
 
         {/* Marketplace Filter */}
-        <div className="relative">
+        <div ref={marketplaceRef} className="relative">
           <button
             onClick={() => {
               setShowMarketplaceDropdown(!showMarketplaceDropdown);
@@ -698,14 +697,9 @@ export default function PluginsTab() {
           </button>
 
           {showMarketplaceDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowMarketplaceDropdown(false)} />}
-          <AnimatePresence>
-            {showMarketplaceDropdown && (
-              <motion.div
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 5 }}
-                className="absolute top-full mt-2 right-0 w-56 bg-card border border-border rounded-none z-20 py-2"
-              >
+          {showMarketplaceDropdown && (
+            <FloatingPanel anchor={marketplaceRef} align="right" gap={8} fitAnchor={false} takeFocus onLeave={() => setShowMarketplaceDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
+              <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => { setSelectedMarketplace(null); setShowMarketplaceDropdown(false); }}
                   className={`w-full text-left px-4 py-2 text-sm hover:bg-secondary ${!selectedMarketplace ? 'text-foreground' : 'text-muted-foreground'}`}
@@ -723,12 +717,12 @@ export default function PluginsTab() {
                   </button>
                 ))}
               </motion.div>
-            )}
-          </AnimatePresence>
+            </FloatingPanel>
+          )}
         </div>
 
         {/* Author Filter */}
-        <div className="relative">
+        <div ref={authorRef} className="relative">
           <button
             onClick={() => {
               setShowAuthorDropdown(!showAuthorDropdown);
@@ -743,14 +737,9 @@ export default function PluginsTab() {
           </button>
 
           {showAuthorDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowAuthorDropdown(false)} />}
-          <AnimatePresence>
-            {showAuthorDropdown && (
-              <motion.div
-                initial={{ opacity: 0, y: 5 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 5 }}
-                className="absolute top-full mt-2 right-0 w-56 bg-card border border-border rounded-none z-20 py-2 max-h-80 overflow-y-auto"
-              >
+          {showAuthorDropdown && (
+            <FloatingPanel anchor={authorRef} align="right" gap={8} fitAnchor={false} takeFocus cap={320} onLeave={() => setShowAuthorDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
+              <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => { setSelectedAuthor(null); setShowAuthorDropdown(false); }}
                   className={`w-full text-left px-4 py-2 text-sm hover:bg-secondary ${!selectedAuthor ? 'text-foreground' : 'text-muted-foreground'}`}
@@ -767,8 +756,8 @@ export default function PluginsTab() {
                   </button>
                 ))}
               </motion.div>
-            )}
-          </AnimatePresence>
+            </FloatingPanel>
+          )}
         </div>
       </div>
 
