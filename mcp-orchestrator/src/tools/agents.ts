@@ -232,6 +232,10 @@ function usageText(task: TaskView): string {
   return `${tokens} | ${money}`;
 }
 
+/** An ended task with no answer to give: a finished one owed it, and Tars waited for it (BAC-1072). */
+const noAnswer = (outcome?: string): string => (outcome === "completed"
+  ? "Its final answer is missing: ask the agent for it with send_message." : "It left no answer.");
+
 /** A delegated task as the ledger keeps it, said for the caller. */
 function taskText(task: TaskView): string {
   if (task.outcome === "queued" || task.outcome === "starting") return queuedText(task);
@@ -248,7 +252,7 @@ function taskText(task: TaskView): string {
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
   if (task.error && !task.result) return `${withUsage} ${task.error}`;
-  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} Its final answer is missing.`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} ${noAnswer(task.outcome)}`;
 }
 
 /**
@@ -397,7 +401,7 @@ function runText(run: RunAnswer, modelNote: string): ToolResult {
     ? `\nstill running in the background: ${run.backgroundLeft.join(", ")} (the task ended with its turn; that work goes on in the agent's session)`
     : "";
   return {
-    content: [{ type: "text", text: `${run.text || run.result || "(the agent produced no text)"}\n\n---\n${meta}${why}${left}${modelNote}` }],
+    content: [{ type: "text", text: `${run.text || run.result || (run.outcome === "completed" ? noAnswer(run.outcome) : "(the agent produced no text)")}\n\n---\n${meta}${why}${left}${modelNote}` }],
     isError: !ok,
   };
 }

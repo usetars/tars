@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
+      'An agent that hands work to another now gets its final answer, never a sentence from before it. When that answer was written a moment after the end of the task, Tars gave back a sentence the other agent had written earlier, such as "I am now running the tests", and marked the task completed. Tars now waits for the answer for up to 3 seconds, then says that it is missing.',
     ],
   },
   {

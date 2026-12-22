@@ -49,7 +49,7 @@ export type CodexEvent =
   | { kind: 'user'; text: string }
   /** A message codex wrote in the turn (an `AgentMessage` item): its answer is the turn's report (reportOf). */
   | { kind: 'agent'; text: string }
-  /** A tool call in the turn (`response_item` `function_call`): narration written before it is not the final answer. */
+  /** A tool call in the turn: what codex wrote before it is no final answer (BAC-1072). */
   | { kind: 'tool' }
   | { kind: 'turn_complete'; turnId: string; message: string | null; error: string | null }
   | { kind: 'turn_aborted'; turnId: string };
@@ -91,8 +91,8 @@ export function codexEventOfEntry(entry: unknown): CodexEvent | null {
     return { kind: 'session', id, cwd: p.cwd, subagent, at: Number.isFinite(at) ? at : 0, ...(forkedFrom ? { forkedFrom } : {}) };
   }
   if (type === 'response_item') {
-    const kind = typeof p.type === 'string' ? p.type : '';
-    return kind === 'function_call' || kind === 'custom_tool_call' || kind === 'local_shell_call' ? { kind: 'tool' } : null;
+    // function_call, custom_tool_call, local_shell_call, web_search_call...
+    return typeof p.type === 'string' && p.type.endsWith('_call') ? { kind: 'tool' } : null;
   }
   if (type !== 'event_msg') return null;
   if (p.type === 'task_started') return { kind: 'turn_started', turnId: typeof p.turn_id === 'string' ? p.turn_id : '' };

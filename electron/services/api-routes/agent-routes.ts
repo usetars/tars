@@ -58,7 +58,7 @@ import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
 import { readTaskCosts } from '../task-cost';
-import { FINAL_ANSWER_WAIT_MS, readFinalAnswerWhenReady } from '../terminal-answer';
+import { readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
@@ -1468,17 +1468,12 @@ async function runInTerminal(
       // Or its CLI's own log said the turn was interrupted, which stopped its task (codex: task-watch.ts).
       if (!interrupted && outcome === 'stopped' && ended && (turnInterruptedAt(agent.id) ?? -Infinity) >= ended.startedAt) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
-      // A transcript Tars reads (Claude Code, Qwen Code, Antigravity, Grok): wait a bounded time for the last line,
-      // and never fall back to the hooks' copy, which may be a sentence written before the last action (BAC-1072).
-      const result = transcriptRead(agent)
-        ? (ended
-          ? await readFinalAnswerWhenReady(
-            { ...ended, configDir: accountFolderOf(ended.accountId) },
-            undefined,
-            outcome === 'completed' && !interrupted ? FINAL_ANSWER_WAIT_MS : 0,
-          )
-          : null)
-        : agent.lastCleanOutput ?? null;
+      // A finished task's final answer is waited for a moment, then missing: never a sentence from before the agent's
+      // last action (BAC-1072). The hooks' copy is for a CLI, or a folder, whose transcript Tars does not read.
+      const read = ended && transcriptRead(agent) ? { ...ended, configDir: accountFolderOf(ended.accountId) } : null;
+      const found: AnswerRead = !read ? { answer: null, spoke: false }
+        : stopReason === 'end_turn' ? await readFinalAnswerWhenReady(read) : { answer: await readFinalAnswer(read, undefined, true), spoke: false };
+      const result = found.answer ?? (found.spoke ? undefined : agent.lastCleanOutput) ?? undefined;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
       if ((outcome === 'error' && agent.error) || backgroundLeft.length) {
