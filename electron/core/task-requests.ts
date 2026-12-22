@@ -290,7 +290,7 @@ export function requestStartsSession(worker: RequestWorker, ref: string): void {
 }
 
 /** Why a worker's requests ended without being done: told to each requester. */
-export type RequestsEndedWhy = 'stopped' | 'deleted' | 'restart' | 'given-up' | 'cut' | 'steered';
+export type RequestsEndedWhy = 'stopped' | 'deleted' | 'restart' | 'given-up' | 'not-written' | 'cut' | 'steered';
 
 /**
  * For a request steered off by the worker's project's orchestrator: who interrupted it, and the one-line reason. For one
@@ -345,10 +345,13 @@ export function endWorkerRequests(
   return ended;
 }
 
-/** A held message given up before it went in (its terminal ended): off the queue, its requester told (the Audit's R2). */
-export function requestGivenUp(worker: RequestWorker, ref: string, at?: number): void {
+/**
+ * A message given up before it went in, its terminal ended or the write into it failed: off the queue, its requester
+ * told (the Audit's R2).
+ */
+export function requestGivenUp(worker: RequestWorker, ref: string, at?: number, why: 'given-up' | 'not-written' = 'given-up'): void {
   const request = worker.taskQueue?.find(r => r.ref === ref);
   if (!request) return;
   requestDropped(worker, ref);
-  requestsEnded?.(worker, [request], 'given-up', { at });
+  requestsEnded?.(worker, [request], why, { at });
 }

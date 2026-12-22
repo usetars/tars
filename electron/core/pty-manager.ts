@@ -1311,9 +1311,9 @@ function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: 
     }
     before?.();
     write(ptyProcess, state, '\r');
-    state.inFlight = undefined;
     const held = state.held ?? [];
     state.held = null;
+    state.inFlight = undefined;
     state.lastWriteAt = Date.now();
     for (const data of held) {
       state.draft = feedDraft(state.draft, data);

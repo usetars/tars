@@ -105,7 +105,7 @@ type News = {
   taskRef?: string;
   /** The first line of a task that has no request id (a delegated run over ACP), for the note to name it. */
   title?: string;
-  /** For a request given up when its terminal ended: when it was dropped, epoch ms. */
+  /** For a request given up when its terminal ended, or the write into it failed: when it was dropped, epoch ms. */
   droppedAt?: number;
 };
 
@@ -999,6 +999,7 @@ function describeNews(news: News, to: string): string {
     if (news.reason === 'not-taken') return 'never ran what you asked of it: its CLI never took the message Tars typed in, no turn began on it, and it is back at its prompt. Nothing was retried; ask again if it is still needed';
     const why = news.reason === 'stopped' ? 'it was stopped before it ran it'
       : news.reason === 'restart' ? 'Tars stopped before it ran it'
+      : news.reason === 'not-written' ? `Tars could not write it into its terminal${news.droppedAt !== undefined ? ` at ${twoZones(news.droppedAt)}` : ''}`
       : news.droppedAt !== undefined
         ? `it was waiting behind text typed in its field, and its terminal ended at ${twoZones(news.droppedAt)} before it could go in`
         : 'it was waiting behind text typed in its field, and its terminal ended before it could go in';

@@ -933,9 +933,9 @@ function takesNoMessage(agent: AgentStatus): Record<string, unknown> {
 }
 
 /** Given up before it went in: off the queue, and its requester told it never ran (the Audit's R2). */
-function givenUp(agent: AgentStatus, ref: string | undefined, at?: number): void {
+function givenUp(agent: AgentStatus, ref: string | undefined, info?: DropInfo): void {
   if (!ref) return;
-  requestGivenUp(agent, ref, at);
+  requestGivenUp(agent, ref, info?.at, info?.cause === 'write_failed' ? 'not-written' : 'given-up');
   saveAgents();
 }
 
@@ -1801,7 +1801,7 @@ async function performDispatchLocked(
       // Both: the agent reads working once the message is in (#314), and the
       // caller hears it went in or was given up (#292).
       onWritten: () => { handedOver(!opts.noteOnly && delivered(agent, taskRef)); opts.onWritten?.(); },
-      onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info?.at); opts.onDropped?.(info); },
+      onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); opts.onDropped?.(info); },
       // Cancelled before it went in (task-routes.ts): whoever cancelled it tells the asker.
       onWithdrawn: () => { cancelRetell?.(); opts.onWithdrawn?.(); },
       taskRef: taskRef ?? opts.taskId,
@@ -3417,7 +3417,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           from: senderName(agent, req),
           sender,
           onWritten: () => handedOver(!noteBy && delivered(agent, taskRef)),
-          onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info?.at); },
+          onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); },
           onWithdrawn: () => cancelRetell?.(),
           taskRef,
           mark: markFor(agent, req),
