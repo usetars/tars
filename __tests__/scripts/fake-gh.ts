@@ -56,6 +56,8 @@ export type FakeGhState = {
   annotatedTags?: boolean;
   /** The default repository `repo set-default --view` reports; absent: none is set. */
   defaultRepo?: string | null;
+  /** `repo set-default` never answers in a test's time (a minute): when asked for the default (`view`), or to set it. */
+  hang?: 'view' | 'set';
 };
 
 const SCRIPT = `
@@ -73,6 +75,7 @@ const option = name => { const i = args.indexOf(name); return i === -1 ? undefin
 const [cmd, sub] = args;
 if (cmd === 'repo' && sub === 'set-default') {
   if (state.offline) outage();
+  if (state.hang === (args.includes('--view') ? 'view' : 'set')) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);
   if (args.includes('--view')) {
     if (state.defaultRepo) { process.stdout.write(state.defaultRepo + '\\n'); process.exit(0); }
     process.stderr.write('no default repository set\\n');

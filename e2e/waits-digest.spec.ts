@@ -171,7 +171,7 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
       autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { additionalPaths: [bin] }, newInterface,
     }));
-    const port = apiPort(newInterface ? 31400 : 31416);
+    const port = apiPort(newInterface ? 31400 : 31611);
     const dist = path.resolve('electron', 'dist');
     const values: Record<string, unknown> = { newInterface, minuteMs: MINUTE_MS, runSeconds: RUN_S };
     const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
