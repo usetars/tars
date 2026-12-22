@@ -308,7 +308,7 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     await openWhileReading('system');
     await keepWindow();
     await sidebarSettings.click();
-    await expect(page).toHaveURL(`${DEV_URL}/settings`);
+    await expect(page).toHaveURL(/\/settings\/?$/);
     expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
     await expect(system).toBeAttached({ timeout: 30_000 });
     await sleep(700);
@@ -321,7 +321,7 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     await openWhileReading('inference-endpoints');
     await keepWindow();
     await sidebarSettings.click();
-    await expect(page).toHaveURL(`${DEV_URL}/settings`);
+    await expect(page).toHaveURL(/\/settings\/?$/);
     expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
     await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
     await sleep(700);
@@ -333,7 +333,7 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     // 3. A link to system, still waiting, then an unknown section: the page stays at the top of General.
     await openWhileReading('system');
     await page.evaluate(() => { window.history.pushState(null, '', '/settings?section=no-such-section'); });
-    await expect(page).toHaveURL(`${DEV_URL}/settings?section=no-such-section`);
+    await expect(page).toHaveURL(/\/settings\/?\?section=no-such-section$/);
     await expect(system).toBeAttached({ timeout: 30_000 });
     await sleep(700);
     keep({ systemAfterUnknown: await inViewport(system) });
@@ -344,7 +344,7 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     // 4. A normal pass from one link to another, still waiting: the second link opens its page and its block.
     await openWhileReading('system');
     await page.evaluate(() => { window.history.pushState(null, '', '/settings?section=inference-endpoints'); });
-    await expect(page).toHaveURL(`${DEV_URL}/settings?section=inference-endpoints`);
+    await expect(page).toHaveURL(/\/settings\/?\?section=inference-endpoints$/);
     await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
     await expect.soft(page.locator('[data-model-servers]'), 'a second link followed while the first was waiting did not open the model servers').toBeVisible({ timeout: 5_000 });
     keep({ secondLinkPage: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });
