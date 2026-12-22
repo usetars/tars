@@ -258,9 +258,9 @@ export function startLessonSummaries(deps: LessonDeliveryDeps): () => void {
 export const LESSON_PROCEDURE = 'When the owner or a reviewer of this project corrects you directly, draw one rule from it and record it with '
   + "lesson_record, citing the message (its id from inbox_read, or the owner's words' id) and quoting the correction.";
 
-/** What an agent's guide section gains (services/agent-guide.ts): its lessons, then how to draw one. */
-export function lessonsGuide(agent: AgentStatus): string {
-  const section = lessonsStore().sectionFor({ id: agent.id, projectPath: agent.projectPath });
+/** What an agent's guide section gains (services/agent-guide.ts): its lessons, in `max` bytes when given, then how to draw one. */
+export function lessonsGuide(agent: AgentStatus, max?: number): string {
+  const section = lessonsStore().sectionFor({ id: agent.id, projectPath: agent.projectPath }, max);
   return [section, LESSON_PROCEDURE].filter(Boolean).join('\n');
 }
 
