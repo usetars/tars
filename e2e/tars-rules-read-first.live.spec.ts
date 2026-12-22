@@ -19,6 +19,19 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. The agent cites no rule that is in the file: it read something else, or made one up.
  * The task says nothing of the file nor of reading: it asks for a small file and for one of Tars's rules, word for word.
  *
+ * How this reading can be wrong, written before the correction:
+ * - It reads the answer from the terminal mirror, not from the model's reply. An answer that scrolled out of the last 60
+ *   lines, or a RULE line the terminal wrapped before six words, makes it miss a right citation (false red).
+ * - It takes the last line whose text starts with RULE:, after an optional Codex bullet and indentation. The echoed task
+ *   carries "starts with RULE:" mid-line, so it is not taken; a CLI that echoed it at a line start would be (false red).
+ * - It checks the first 8 words of that line (at least 6) against the rules file. A rule not in the file fails it (the
+ *   point); a right citation under six words fails it too (false red).
+ * - For the tool calls it reads the last request whose body carries tools, since a CLI asks for a title or summary with
+ *   no tools after the turn. If no recorded body carries tools, or the calls are in a shape callsOf does not read, calls
+ *   is empty and assertion 1 fails as "no tool called" (false red).
+ * - Assertion 1 wants the first call's arguments to name CLAUDE.md and .tars; a CLI that reads the file through a tool
+ *   spelling it otherwise fails it (false red).
+ *
  * Opt-in: E2E_LIVE=1, E2E_REAL_BASE_URL, E2E_REAL_KEY (or TARS_TESTS_KEY_1), and for each CLI its binary and its model:
  * TARS_HARNESS_CODEX and E2E_REAL_CODEX_MODEL, E2E_QWEN and E2E_REAL_QWEN_MODEL, E2E_KILO and E2E_REAL_KILO_MODEL. Neither the address nor the key is
  * written in an artefact. macOS and Linux. The artefact: values.json (each tool called in order, the answer), app.log.
@@ -139,6 +152,15 @@ function callsOf(body: string): Call[] {
   return (json.messages ?? []).flatMap(m => m.tool_calls ?? []).map(c => ({ tool: String(c.function?.name), args: String(c.function?.arguments) }));
 }
 
+/** The rule on the last screen line whose text starts with RULE: (after an optional Codex bullet and indentation), not the echoed task's mid-line phrase. */
+function citedRule(lines: string[]): string {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const found = /^\s*(?:•\s*)?RULE:\s*(\S.*)$/.exec(lines[i]);
+    if (found) return found[1];
+  }
+  return '';
+}
+
 for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, process.env.E2E_REAL_CODEX_MODEL], ['qwen-code', process.env.E2E_QWEN, process.env.E2E_REAL_QWEN_MODEL], ['kilo', process.env.E2E_KILO, process.env.E2E_REAL_KILO_MODEL]] as const) {
   test(`a real ${cli} on a real model reads the file of Tars's rules before anything else, and cites one`, async () => {
     test.skip(process.env.E2E_LIVE !== '1' || !BASE_URL || !KEY, 'live: E2E_LIVE=1, E2E_REAL_BASE_URL and a key');
@@ -182,13 +204,16 @@ for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, proce
         const pty = a?.ptyId ? (req(`${dist}/core/pty-manager.js`).ptyProcesses as Map<string, unknown>).get(a.ptyId) : undefined;
         return ((req(`${dist}/core/terminal-mirror.js`).terminalText(pty) ?? []) as string[]).filter(l => l.trim());
       }, DIST);
-      const mine = () => bodies.filter(b => b.includes('hello.txt') && b.includes('Tars: you are agent'));
-      const quoted = async () => /RULE:\s*\S/.test((await screen()).slice(-40).join('\n').replace(TASK, '').replace(/starts with RULE:/g, ''));
+      const mine = () => bodies.filter(b => {
+        if (!b.includes('hello.txt') || !b.includes('Tars: you are agent')) return false;
+        try { return ((JSON.parse(b) as { tools?: unknown[] }).tools?.length ?? 0) > 0; } catch { return false; }
+      });
+      const quoted = async () => citedRule((await screen()).slice(-40)) !== '';
       await expect.poll(async () => fs.existsSync(path.join(project, 'hello.txt')) && await quoted(), { timeout: 5 * 60_000, intervals: [2000], message: 'the agent made the file and cited a rule' }).toBe(true).catch(() => {});
       await page.waitForTimeout(4000);
       const calls = mine().length ? callsOf(mine().at(-1)!) : [];
       const shown = (await screen()).slice(-60);
-      const cited = /RULE:\s*([\s\S]{20,}?)(?:\n\s*\n|\n\s*[›>❯─]|$)/.exec(shown.join('\n').split('nothing else after it').at(-1) ?? '')?.[1] ?? '';
+      const cited = citedRule(shown);
       const words = (text: string) => text.replace(/[^A-Za-z0-9]+/g, ' ').trim().toLowerCase();
       const known = words(fs.readFileSync(rules, 'utf8'));
       const quote = words(cited).split(' ').slice(0, 8).join(' ');
