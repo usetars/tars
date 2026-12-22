@@ -122,7 +122,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     const w = new World();
     agentTerminal(w);
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 1_000);
+    await endTerminalTree(terminalOf(SHELL), 1_000, false);
     expect(world.alive(LATE), 'the command started during the read').toBe(false);
     expect([SHELL, CLI].filter(pid => world.alive(pid))).toEqual([]);
     expectNothingLeftStopped();
@@ -138,7 +138,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     use(w, platform);
     ptyProcesses.set('agent', terminalOf(SHELL));
     quickPtyProcesses.set('panel', terminalOf(QUICK));
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
     expect(world.alive(LATE), 'the command started during the read').toBe(false);
     expect([SHELL, CLI, QUICK, QUICK_JOB].filter(pid => world.alive(pid))).toEqual([]);
     expect(world.alive(NOHUP), 'a job left with nohup in the user\'s panel').toBe(true);
@@ -152,7 +152,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     const w = new World();
     agentTerminal(w, { ignores: ['SIGHUP', 'SIGTERM'] });
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 300);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
     expect(world.alive(LATE), 'the deaf command started during the read').toBe(false);
     expectNothingLeftStopped();
   });
@@ -165,7 +165,7 @@ describe.each(['darwin', 'linux'] as const)('on %s, a CLI that goes on', (platfo
     w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
     w.add(CLI, SHELL, CLI, { onContinue: () => w.add(ONE_MORE, CLI, ONE_MORE) });
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 1_000);
+    await endTerminalTree(terminalOf(SHELL), 1_000, false);
     expect(world.alive(ONE_MORE), 'a command started as the CLI went on').toBe(false);
     expect(world.alive(CLI)).toBe(false);
   });
@@ -178,7 +178,7 @@ describe.each(['darwin', 'linux'] as const)('on %s, one hangup per group', (plat
     w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
     w.add(CLI, SHELL, CLI, { ignores: ['SIGHUP'] });
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 300);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
     expect(world.received.filter(r => r.pid === CLI && r.sig === 'SIGHUP'), 'hangups the CLI got').toHaveLength(1);
     expect(world.received.filter(r => r.pid === SHELL && r.sig === 'SIGHUP'), 'hangups the shell got').toHaveLength(1);
     expect(world.alive(CLI), 'the job that ignored the hangup outlived its grace').toBe(false);
@@ -222,7 +222,7 @@ describe.each(['darwin', 'linux'] as const)('on %s, a terminal whose root is the
     use(w, platform);
     ptyProcesses.set('a', terminalOf(SHELL));
     ptyProcesses.set('b', terminalOf(OTHER_SHELL));
-    const ending = endAllTerminals(300);
+    const ending = endAllTerminals(300, () => false);
     expect(w.received.filter(r => r.pid === OTHER_SHELL && r.sig === 'SIGHUP'), 'the other root was not signalled while the stubborn command held the quit').toHaveLength(1);
     expect(world.alive(SHELL), 'the shell whose command ignores the hangup').toBe(true);
     await ending;
@@ -237,7 +237,7 @@ describe('on win32', () => {
     const w = new World();
     agentTerminal(w);
     use(w, 'win32');
-    await endTerminalTree(terminalOf(SHELL), 300);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
     expect(world.signals.filter(s => s.target < 0 && s.sig !== 'SIGKILL')).toEqual([]);
     expect(world.signals.filter(s => s.sig === 'SIGSTOP' || s.sig === 'SIGCONT')).toEqual([]);
   });

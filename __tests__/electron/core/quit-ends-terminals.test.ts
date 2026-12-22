@@ -172,7 +172,7 @@ posixGroups('the quit, for the agents\' terminals', () => {
     await settle(t);
     const began = Date.now();
 
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
 
     expect(Date.now() - began).toBeLessThan(2_500);
     expect(alive(t.job()), 'the CLI outlived the quit').toBe(false);
@@ -187,7 +187,7 @@ posixGroups('the quit, for the agents\' terminals', () => {
     await settle(t);
     const began = Date.now();
 
-    await endAllTerminals(5_000);
+    await endAllTerminals(5_000, () => false);
 
     expect(Date.now() - began, 'waited the whole grace').toBeLessThan(2_000);
     expect(alive(t.job())).toBe(false);
@@ -200,7 +200,7 @@ posixGroups('the quit, for the agents\' terminals', () => {
     let delivered = false;
     t.pty.onExit(() => { delivered = true; });
 
-    await endAllTerminals(3_000);
+    await endAllTerminals(3_000, () => false);
 
     expect(delivered).toBe(true);
   });
@@ -212,7 +212,7 @@ posixGroups('the quit, for the agents\' terminals', () => {
     started.push(bystander);
     await settle(t);
 
-    await endAllTerminals(500);
+    await endAllTerminals(500, () => false);
 
     expect(alive(bystander.pid!)).toBe(true);
   });
@@ -230,7 +230,7 @@ posixGroups('the maps the quit empties (QA E9, gate of #235)', () => {
     await settle(skill);
     await settle(login);
 
-    await endAllTerminals(500);
+    await endAllTerminals(500, () => false);
 
     for (const t of [skill, login]) {
       expect(alive(t.job()), 'a runner deaf to the hangup outlived the quit').toBe(false);
@@ -257,7 +257,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     ptyProcesses.set('pty-slow', t.pty);
     await settle(t);
 
-    await endAllTerminals(1_500);
+    await endAllTerminals(1_500, () => false);
 
     expect(t.done(), 'SIGKILLed before it had written what it writes on exit').toBe(true);
   });
@@ -267,7 +267,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     ptyProcesses.set('pty-late', t.pty);
     await settle(t);
 
-    await endAllTerminals(800);
+    await endAllTerminals(800, () => false);
 
     expect(t.late(), 'the late child was never started').toBeGreaterThan(0);
     expect(alive(t.late()), 'what the CLI started after the hangup outlived the quit').toBe(false);
@@ -281,7 +281,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
       ptyProcesses.set(`pty-orphaning-${round}`, t.pty);
       await settle(t);
 
-      await endAllTerminals(800);
+      await endAllTerminals(800, () => false);
 
       expect(t.late(), 'the late child was never started').toBeGreaterThan(0);
       expect(alive(t.job()), 'the CLI did not exit on the hangup').toBe(false);
@@ -296,7 +296,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     let delivered = false;
     t.pty.onExit(() => { delivered = true; });
 
-    await endAllTerminals(3_000);
+    await endAllTerminals(3_000, () => false);
 
     expect(delivered).toBe(true);
   });
@@ -306,7 +306,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     quickPtyProcesses.set('shell-1', t.pty);
     await settle(t);
 
-    await endAllTerminals(500);
+    await endAllTerminals(500, () => false);
 
     expect(alive(t.job()), "the user's nohup job was killed").toBe(true);
     expect(alive(t.leader.pid!), 'the shell outlived the quit').toBe(false);
@@ -320,7 +320,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     await new Promise(r => setTimeout(r, 200));
     expect(alive(t.leader.pid!), 'the fixture shell is not deaf').toBe(true);
 
-    await endAllTerminals(500);
+    await endAllTerminals(500, () => false);
 
     expect(alive(t.leader.pid!), 'a shell that ignores the hangup outlived the quit').toBe(false);
     expect(alive(t.job()), "the user's job was killed with its shell").toBe(true);
@@ -331,7 +331,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     ptyProcesses.set('pty-disowned', t.pty);
     await settle(t);
 
-    await endAllTerminals(500);
+    await endAllTerminals(500, () => false);
 
     expect(alive(t.job())).toBe(false);
   });
@@ -342,7 +342,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     await settle(t);
     ps.reads = 0;
 
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
 
     // One read before the hangup, one a pause during the grace, a few for the SIGKILL.
     expect(ps.reads).toBeLessThanOrEqual(Math.ceil(1_000 / QUIT_POLL_MS) + 6);
@@ -353,7 +353,7 @@ posixGroups('the quit, after the Audit\'s gate', () => {
     ptyProcesses.set('pty-sync', t.pty);
     await settle(t);
 
-    const ending = endAllTerminals(3_000);
+    const ending = endAllTerminals(3_000, () => false);
     // Something synchronous right after, as the delegated runs' grace is.
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 700);
     const jobAfterBlock = alive(t.job());

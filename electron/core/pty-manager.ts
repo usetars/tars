@@ -76,7 +76,7 @@ const FIRST_READ_MS = 1_000;
  * left alone, or node-pty's waitpid would hold the quit on it for good (the
  * Audit's gate of #235).
  */
-export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootIsCli?: (t: pty.IPty) => boolean | undefined): Promise<void> {
+export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootIsCli: (t: pty.IPty) => boolean | undefined): Promise<void> {
   beginQuit();
   // Each agent's session told first: the quit ends its terminal (trace feature B3).
   for (const terminal of ptyProcesses.values()) {
@@ -100,7 +100,7 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootI
   // Skill and plugin runners (npx, a shell -c) have no interactive shell to
   // relay a second hangup either: only an agent terminal's shell root waits
   // for its jobs.
-  await endTerminals(trees, shells, graceMs, { waitForExits: true, rootIsCli: t => !agents.has(t) || rootIsCli?.(t) === true });
+  await endTerminals(trees, shells, graceMs, { waitForExits: true, rootIsCli: t => !agents.has(t) || rootIsCli(t) === true });
   console.log(`Ended ${count} terminal(s) on quit`);
 }
 
@@ -112,7 +112,7 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootI
  * 30/09 a stopped QA's bench ignored SIGTERM, when a stop sent the hangup and
  * nothing more. The caller takes the terminal out of its map first.
  */
-export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS, rootIsCli: boolean = false): Promise<void> {
+export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS, rootIsCli: boolean): Promise<void> {
   // The app goes on: node-pty delivers the exit whenever it comes, which only
   // the quit has to wait for.
   await endTerminals([terminal], [], graceMs, { waitForExits: false, rootIsCli: () => rootIsCli });
@@ -124,7 +124,7 @@ export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERM
  * sent before the first await, so a caller that does something synchronous
  * next has both graces at once.
  */
-async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean; rootIsCli?: (t: pty.IPty) => boolean }): Promise<void> {
+async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean; rootIsCli: (t: pty.IPty) => boolean }): Promise<void> {
   const terminals = [...trees, ...shells];
   // Only a terminal Tars started is a tree to end: its process is a child of
   // this one (node-pty's shell, or what spawn-helper executes in its place).
@@ -155,7 +155,7 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
     terminal,
     tree: new ProcessTree([terminal.pid]),
     rootGroup: first?.find(row => row.pid === terminal.pid)?.pgid ?? terminal.pid,
-    deferRoot: opts.rootIsCli?.(terminal) !== true,
+    deferRoot: opts.rootIsCli(terminal) !== true,
     hung: false,
   })) : [];
   for (const h of heldTrees) h.tree.grow(first);
