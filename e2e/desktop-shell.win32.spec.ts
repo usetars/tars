@@ -255,7 +255,7 @@ test.describe('the Windows desktop shell', () => {
     };
     const isDark = () => page.evaluate(() => document.documentElement.classList.contains('dark'));
     const settings = await openCard('Settings');
-    await expect(settings.locator('[data-settings-row]', { hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    await expect(settings.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
     const row = settings.locator('[data-settings-row]')
       .filter({ has: page.locator('[data-settings-label]', { hasText: 'Window colors' }) });
     await expect(row, 'one theme row in Settings, General').toHaveCount(1);

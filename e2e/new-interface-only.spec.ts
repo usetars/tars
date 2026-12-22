@@ -111,7 +111,7 @@ async function openMorePage(page: Page, label: string): Promise<Locator> {
 /** Settings, opened from More, at General, which it opens on. */
 async function openGeneral(page: Page): Promise<Locator> {
   const card = await openMorePage(page, 'Settings');
-  await expect(card.locator('[data-settings-row]', { hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+  await expect(card.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
   return card;
 }
 
