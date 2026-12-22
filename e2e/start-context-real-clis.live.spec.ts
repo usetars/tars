@@ -206,9 +206,9 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
         if (now !== shown) { shown = now; since = Date.now(); }
         await page.waitForTimeout(300);
       }
-      // The Dashboard shows one project at a time.
-      await page.getByText(path.basename(who.project), { exact: true }).first().click();
       const panel = page.locator(`[data-agent-panel="${who.id}"]`);
+      // The Dashboard shows one project at a time, and a click on the tab already open closes it.
+      if (!await panel.count()) await page.getByText(path.basename(who.project), { exact: true }).first().click();
       await panel.scrollIntoViewIfNeeded();
       const types = async (words: string) => {
         await panel.locator('.xterm-screen').click();
