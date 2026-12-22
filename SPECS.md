@@ -53,7 +53,8 @@ orchestrator agent's CLI
                 (UserPromptSubmit), ended by the rest that ends it or an
                 interrupt in the transcript; then the final message read in
                 full from the transcript (services/terminal-answer.ts), waited
-                for up to 3 s when it is not written yet, then said missing, tokens
+                for up to 3 s when it is not written yet, then said missing (the
+                agent's next task goes in meanwhile), tokens
                 and cost from the session (services/task-cost.ts)
 ```
 

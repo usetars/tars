@@ -149,19 +149,25 @@ export function finalAnswerOf(lines: Iterable<string>, window: Window): string |
  * the second, so the task is opened in the file by its prompt: the first prompt written in or after the second the
  * task began, the replies after it in the file being the task's (a reply of the task before, written in that same
  * second, comes before it). Without that prompt, the replies from that second on. The model is asked again only once
- * its tools ran (its Stop says NO_TOOL_CALL): the final answer is its last reply, with no tool step after it.
+ * its tools ran (its Stop says NO_TOOL_CALL): the final answer is its last reply, with no tool step after it. A prompt
+ * from the second the task ended, or later, opens the next one, typed in while this answer is waited for.
  */
 function agyAnswerReader(window: Window): AnswerReader {
   const messages: string[] = [];
   const fromSecond = Math.floor(window.since / 1000) * 1000;
   let opened = false;
   let atWork = false;
+  let over = false;
   const early: string[] = [];
   return {
     line(line: string): void {
       const step = agyStep(line);
-      if (!step || step.at < fromSecond || step.at > window.until) return;
+      if (over || !step || step.at < fromSecond || step.at > window.until) return;
       if (step.kind === 'prompt') {
+        if (window.endedAt !== undefined && (step.at > window.endedAt || (opened && step.at >= Math.floor(window.endedAt / 1000) * 1000))) {
+          over = true;
+          return;
+        }
         opened = true;
         atWork = false;
         return;
@@ -412,16 +418,22 @@ export async function readFinalAnswer(task: AnsweredTask, homeDir = os.homedir()
 /**
  * A finished task's final answer, waited for up to `waitMs` when it is not in its transcript yet: Claude Code and Qwen
  * Code write it there a moment after the Stop that ends the task (BAC-1072). `answer` null and `spoke` true: it is
- * missing. `spoke` false: Tars reads no transcript of this task at all.
+ * missing. `spoke` false: Tars reads no transcript of this task at all. `onWait`: told once, when it is not there and
+ * the wait begins, so that nothing else of the agent's waits with it.
  */
-export async function readFinalAnswerWhenReady(task: AnsweredTask, homeDir = os.homedir(), waitMs = FINAL_ANSWER_WAIT_MS): Promise<AnswerRead> {
+export async function readFinalAnswerWhenReady(task: AnsweredTask, homeDir = os.homedir(), waitMs = FINAL_ANSWER_WAIT_MS, onWait?: () => void): Promise<AnswerRead> {
   const files = transcriptsOf(task, homeDir);
   const sizes = () => files.map((file) => fs.statSync(file, { throwIfNoEntry: false })?.size ?? -1).join();
   const deadline = Date.now() + waitMs;
+  let waiting = false;
   for (;;) {
     const read = sizes();
     const found = await readAnswer(task, files, false);
     if (found.answer !== null) return found;
+    if (!waiting) {
+      waiting = true;
+      onWait?.();
+    }
     // A transcript can be large: read again only once one of them grew.
     do {
       const left = deadline - Date.now();
