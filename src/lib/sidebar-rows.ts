@@ -14,7 +14,8 @@ import { getProviderDef, providerWord } from './providers';
  */
 
 interface RowBase {
-  key: string;
+  /** One per row, across both kinds. Not `key`: a row is spread into what draws it, and React refuses a key there. */
+  id: string;
   title: string;
   /** The line under the title. */
   sub: string;
@@ -99,7 +100,7 @@ export function sidebarList({ chats, agents, added, now }: {
     const state = away && doing !== 'asks' ? 'rest' : doing;
     return {
       kind: 'chat',
-      key: `chat:${chat.id}`,
+      id: `chat:${chat.id}`,
       chat,
       projectPath: pathOf(chat.projectPath),
       title: isMain && chat.title === 'Main' && chat.runner?.name ? chat.runner.name : chat.title,
@@ -114,7 +115,7 @@ export function sidebarList({ chats, agents, added, now }: {
     const state = stateOf(agent);
     return {
       kind: 'agent',
-      key: `agent:${agent.id}`,
+      id: `agent:${agent.id}`,
       agentId: agent.id,
       projectPath: pathOf(agent.projectPath),
       title: agent.name || agent.id,

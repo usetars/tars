@@ -86,7 +86,7 @@ test('the chat list from the records: sections, a new chat, rename, pin, snooze,
     const names = async (where: Locator) => (await where.allInnerTexts()).map(t => t.trim().split('\n')[0].trim());
     const actions = async (title: string) => {
       const button = sidebar.getByRole('button', { name: `Actions for ${title}`, exact: true });
-      const row = sidebar.locator('[data-chat-row]').filter({ has: button });
+      const row = sidebar.locator('[data-chat-row]').filter({ has: page.getByRole('button', { name: `Actions for ${title}`, exact: true }) });
       await expect(row).toHaveCount(1);
       await row.hover();
       await button.click();
