@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. lead delegates a SLOW task to dev, then a second SLOW one: dev's panel shows the banner, from Project Lead, with the
  *    first task's first line and "1 waiting", and the list it opens names the second task and who gave it; the list
  *    closes again. A banner 560 px wide or more says "Task from" (the frames' wide layout: its width is the pane's, the
- *    padding not taken off), and stop task is drawn as the panel header's stop: 11 px, not in the main ink;
+ *    padding not taken off), and Stop task is a small button of the app, 32 tall at 13 px (3.0.0, 4.28 of design/b/shell-home.pen);
  * 2. stop task ends that task only: the turn is interrupted and the session stays. Then the banner is the second task's
  *    own: its first line, from Project Lead, since the time that task went in; and no banner shows the first task;
  * 3. stop task on the second, once its turn runs: the banner goes.
@@ -211,15 +211,10 @@ test(`the banner above an agent's terminal shows its task, who gave it, what wai
     if ((seen.bannerWidth as number) >= 560) {
       await expect.soft(banner.getByText('Task', { exact: true }), 'a banner 560 px wide or more says "Task from"').toBeVisible();
     }
-    // stop task as the panel header draws its stop: 11 px, and not in the main ink the task's first line is in.
+    // Stop task, a small button of the app.
     const stopButton = banner.getByRole('button', { name: 'stop task' });
-    seen.stopTask = await stopButton.evaluate((el) => {
-      const line = el.closest('[data-task-banner]')?.querySelector('p[title]');
-      return { fontSize: getComputedStyle(el).fontSize, color: getComputedStyle(el).color, lineColor: line ? getComputedStyle(line).color : null };
-    }).catch(() => null);
-    const stopStyle = seen.stopTask as { fontSize: string; color: string; lineColor: string | null } | null;
-    expect.soft(stopStyle?.fontSize, 'stop task at 11 px, as the header\'s stop').toBe('11px');
-    expect.soft(stopStyle && stopStyle.color !== stopStyle.lineColor, 'stop task in the grey of the header\'s stop, not the main ink').toBe(true);
+    seen.stopTask = await stopButton.evaluate((el) => ({ fontSize: getComputedStyle(el).fontSize, height: (el as HTMLElement).offsetHeight, words: (el as HTMLElement).innerText.trim() })).catch(() => null);
+    expect.soft(seen.stopTask).toEqual({ fontSize: '13px', height: 32, words: 'Stop task' });
     keep({ seen, devSession });
 
     // 2. stop task: that task only. The turn ends, the session stays, the waiting task goes in.
