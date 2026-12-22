@@ -23,6 +23,14 @@ import { World } from '../process-world';
  *    from ps (its end is #358's taskkill).
  * 8. (added with the code, for the mutant that hangs up the shells alone) Continued, the CLI starts one command more
  *    before its shell's hangup reaches it, which the shell relays only once it runs again: that command is left.
+ * 9. A job that survives its first hangup gets a second one: the tree signals its group, and its shell relays its
+ *    own hangup to the same group. It is one hangup per group.
+ * 10. A terminal whose root is the CLI itself (an API-started agent, a skill or a plugin runner) is thawed without its
+ *     hangup: it starts one command more as it goes on (B1 of the Audit on #1028).
+ * 11. Such a CLI root gets its hangup before the first await, not at the end of the grace, even when its command
+ *     ignores it.
+ * 12. Two terminals at the quit: a command that ignores the hangup holds back its own shell only; the other root is
+ *     signalled without waiting for it.
  * The processes are a table in memory (process-world.ts): what is born during a read is born right after its
  * snapshot, so the race is the same at every run and on every host.
  */
@@ -57,6 +65,10 @@ const QUICK = 80_101;
 const QUICK_JOB = 80_102;
 const NOHUP = 80_103;
 const ONE_MORE = 80_004;
+const CLI_ROOT = 80_201;
+const CLI_JOB = 80_202;
+const OTHER_SHELL = 80_203;
+const OTHER_ONE_MORE = 80_204;
 
 /** An agent's terminal: its shell, the CLI the shell runs as a job, and a command the CLI starts during the first read. */
 function agentTerminal(world: World, late: { ignores?: string[] } = {}): void {
@@ -110,7 +122,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     const w = new World();
     agentTerminal(w);
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 1_000);
+    await endTerminalTree(terminalOf(SHELL), 1_000, false);
     expect(world.alive(LATE), 'the command started during the read').toBe(false);
     expect([SHELL, CLI].filter(pid => world.alive(pid))).toEqual([]);
     expectNothingLeftStopped();
@@ -126,7 +138,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     use(w, platform);
     ptyProcesses.set('agent', terminalOf(SHELL));
     quickPtyProcesses.set('panel', terminalOf(QUICK));
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
     expect(world.alive(LATE), 'the command started during the read').toBe(false);
     expect([SHELL, CLI, QUICK, QUICK_JOB].filter(pid => world.alive(pid))).toEqual([]);
     expect(world.alive(NOHUP), 'a job left with nohup in the user\'s panel').toBe(true);
@@ -140,7 +152,7 @@ describe.each(['darwin', 'linux'] as const)('on %s', (platform) => {
     const w = new World();
     agentTerminal(w, { ignores: ['SIGHUP', 'SIGTERM'] });
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 300);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
     expect(world.alive(LATE), 'the deaf command started during the read').toBe(false);
     expectNothingLeftStopped();
   });
@@ -153,9 +165,70 @@ describe.each(['darwin', 'linux'] as const)('on %s, a CLI that goes on', (platfo
     w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
     w.add(CLI, SHELL, CLI, { onContinue: () => w.add(ONE_MORE, CLI, ONE_MORE) });
     use(w, platform);
-    await endTerminalTree(terminalOf(SHELL), 1_000);
+    await endTerminalTree(terminalOf(SHELL), 1_000, false);
     expect(world.alive(ONE_MORE), 'a command started as the CLI went on').toBe(false);
     expect(world.alive(CLI)).toBe(false);
+  });
+});
+
+describe.each(['darwin', 'linux'] as const)('on %s, one hangup per group', (platform) => {
+  it('9. a job that survives the first hangup gets one, not a second relayed by its shell', async () => {
+    const w = new World();
+    w.add(process.pid, 1, TARS_GROUP);
+    w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
+    w.add(CLI, SHELL, CLI, { ignores: ['SIGHUP'] });
+    use(w, platform);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
+    expect(world.received.filter(r => r.pid === CLI && r.sig === 'SIGHUP'), 'hangups the CLI got').toHaveLength(1);
+    expect(world.received.filter(r => r.pid === SHELL && r.sig === 'SIGHUP'), 'hangups the shell got').toHaveLength(1);
+    expect(world.alive(CLI), 'the job that ignored the hangup outlived its grace').toBe(false);
+  });
+});
+
+describe.each(['darwin', 'linux'] as const)('on %s, a terminal whose root is the CLI', (platform) => {
+  it('10. a CLI root is hung up while frozen: a command it would start as it goes on is never born', async () => {
+    const w = new World();
+    w.add(process.pid, 1, TARS_GROUP);
+    w.add(CLI_ROOT, process.pid, CLI_ROOT, { onContinue: () => w.add(OTHER_ONE_MORE, CLI_ROOT, OTHER_ONE_MORE) });
+    w.add(CLI_JOB, CLI_ROOT, CLI_JOB);
+    use(w, platform);
+    await endTerminalTree(terminalOf(CLI_ROOT), 1_000, true);
+    expect(w.procs.has(OTHER_ONE_MORE), 'a command started as the CLI went on').toBe(false);
+    expect([CLI_ROOT, CLI_JOB].filter(pid => world.alive(pid))).toEqual([]);
+    expectNothingLeftStopped();
+    expectTarsAndInitSpared();
+  });
+
+  it('11. a CLI root gets its hangup before the first await, even when its command ignores it', async () => {
+    const w = new World();
+    w.add(process.pid, 1, TARS_GROUP);
+    w.add(CLI_ROOT, process.pid, CLI_ROOT, { ignores: ['SIGHUP'] });
+    w.add(CLI_JOB, CLI_ROOT, CLI_JOB, { ignores: ['SIGHUP'] });
+    use(w, platform);
+    const ending = endTerminalTree(terminalOf(CLI_ROOT), 300, true);
+    expect(w.received.filter(r => r.pid === CLI_ROOT && r.sig === 'SIGHUP'), 'the CLI got its hangup before the first await').toHaveLength(1);
+    await ending;
+    expect([CLI_ROOT, CLI_JOB].filter(pid => world.alive(pid))).toEqual([]);
+    expectNothingLeftStopped();
+    expectTarsAndInitSpared();
+  });
+
+  it('12. two terminals at the quit: a command that ignores the hangup holds back its own shell only', async () => {
+    const w = new World();
+    w.add(process.pid, 1, TARS_GROUP);
+    w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
+    w.add(CLI, SHELL, CLI, { ignores: ['SIGHUP'] });
+    w.add(OTHER_SHELL, process.pid, OTHER_SHELL);
+    use(w, platform);
+    ptyProcesses.set('a', terminalOf(SHELL));
+    ptyProcesses.set('b', terminalOf(OTHER_SHELL));
+    const ending = endAllTerminals(300, () => false);
+    expect(w.received.filter(r => r.pid === OTHER_SHELL && r.sig === 'SIGHUP'), 'the other root was not signalled while the stubborn command held the quit').toHaveLength(1);
+    expect(world.alive(SHELL), 'the shell whose command ignores the hangup').toBe(true);
+    await ending;
+    expect([SHELL, CLI, OTHER_SHELL].filter(pid => world.alive(pid))).toEqual([]);
+    expectNothingLeftStopped();
+    expectTarsAndInitSpared();
   });
 });
 
@@ -164,7 +237,7 @@ describe('on win32', () => {
     const w = new World();
     agentTerminal(w);
     use(w, 'win32');
-    await endTerminalTree(terminalOf(SHELL), 300);
+    await endTerminalTree(terminalOf(SHELL), 300, false);
     expect(world.signals.filter(s => s.target < 0 && s.sig !== 'SIGKILL')).toEqual([]);
     expect(world.signals.filter(s => s.sig === 'SIGSTOP' || s.sig === 'SIGCONT')).toEqual([]);
   });

@@ -101,7 +101,7 @@ describe.runIf(onWindows)('an agent terminal ended on Windows', () => {
 
   it('2, 4. a stop ends the shell and everything under it', async () => {
     const t = await terminal();
-    await endTerminalTree(t.pty);
+    await endTerminalTree(t.pty, undefined, false);
     expect(await until(() => !alive(t.shell.pid!) && !alive(t.hidden))).toBe(true);
   });
 
@@ -110,7 +110,7 @@ describe.runIf(onWindows)('an agent terminal ended on Windows', () => {
     ptyProcesses.set('a', ts[0].pty);
     skillPtyProcesses.set('s', ts[1].pty);
     pluginPtyProcesses.set('p', ts[2].pty);
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
     for (const t of ts) expect(await until(() => !alive(t.shell.pid!) && !alive(t.hidden))).toBe(true);
   });
 
@@ -118,7 +118,7 @@ describe.runIf(onWindows)('an agent terminal ended on Windows', () => {
     const t = await terminal();
     // The shell has exited as far as node-pty knows, and its id names a live process with a child.
     (t.pty as unknown as { _agent: { exitCode?: number } })._agent.exitCode = 0;
-    await endTerminalTree(t.pty);
+    await endTerminalTree(t.pty, undefined, false);
     await new Promise(r => setTimeout(r, 500));
     expect(alive(t.hidden)).toBe(true);
   });
@@ -126,7 +126,7 @@ describe.runIf(onWindows)('an agent terminal ended on Windows', () => {
   it("6. leaves the jobs of the user's own shell panel at quit", async () => {
     const t = await terminal();
     quickPtyProcesses.set('q', t.pty);
-    await endAllTerminals(1_000);
+    await endAllTerminals(1_000, () => false);
     expect(await until(() => !alive(t.shell.pid!))).toBe(true);
     expect(alive(t.hidden)).toBe(true);
   });

@@ -59,9 +59,13 @@ const FIRST_READ_MS = 1_000;
  *   no exit is its agent's news;
  * - each agent, skill and plugin terminal's process tree is read while the
  *   parents that tie it together live (ProcessTree, as for the ACP runs), and
- *   every shell gets its hangup, both before this first gives the event loop
+ *   each job group gets one hangup, before this first gives the event loop
  *   back: a caller that does something synchronous next (the delegated runs'
- *   own grace) has both graces run at once;
+ *   own grace) has both graces run at once. A shell is hung up once its jobs
+ *   are gone, so it does not relay a second hangup to them; a root that is
+ *   the CLI itself (or a skill or plugin runner, with no interactive shell)
+ *   gets its hangup while frozen, with the other groups, so it takes it
+ *   before it can start anything more;
  * - the event loop turns, a pause at a time, until every exit was delivered
  *   and nothing of those trees is left, at most `graceMs`; then whatever is
  *   left in them gets SIGKILL.
@@ -72,7 +76,7 @@ const FIRST_READ_MS = 1_000;
  * left alone, or node-pty's waitpid would hold the quit on it for good (the
  * Audit's gate of #235).
  */
-export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
+export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootIsCli: (t: pty.IPty) => boolean | undefined): Promise<void> {
   beginQuit();
   // Each agent's session told first: the quit ends its terminal (trace feature B3).
   for (const terminal of ptyProcesses.values()) {
@@ -80,7 +84,8 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Prom
     if (owner) noteTarsEnding(owner, 'quit');
   }
   const agentMaps = [ptyProcesses, skillPtyProcesses, pluginPtyProcesses];
-  const trees = agentMaps.flatMap(map => [...map.values()]);
+  const agents = new Set(ptyProcesses.values());
+  const trees = [...agents, ...skillPtyProcesses.values(), ...pluginPtyProcesses.values()];
   const shells = [...quickPtyProcesses.values()];
   for (const map of [...agentMaps, quickPtyProcesses]) map.clear();
   const count = trees.length + shells.length;
@@ -92,7 +97,10 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Prom
     once: (event, listener) => app.once(event, listener),
     exit: code => app.exit(code),
   });
-  await endTerminals(trees, shells, graceMs, { waitForExits: true });
+  // Skill and plugin runners (npx, a shell -c) have no interactive shell to
+  // relay a second hangup either: only an agent terminal's shell root waits
+  // for its jobs.
+  await endTerminals(trees, shells, graceMs, { waitForExits: true, rootIsCli: t => !agents.has(t) || rootIsCli(t) === true });
   console.log(`Ended ${count} terminal(s) on quit`);
 }
 
@@ -104,18 +112,19 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Prom
  * 30/09 a stopped QA's bench ignored SIGTERM, when a stop sent the hangup and
  * nothing more. The caller takes the terminal out of its map first.
  */
-export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
+export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS, rootIsCli: boolean): Promise<void> {
   // The app goes on: node-pty delivers the exit whenever it comes, which only
   // the quit has to wait for.
-  await endTerminals([terminal], [], graceMs, { waitForExits: false });
+  await endTerminals([terminal], [], graceMs, { waitForExits: false, rootIsCli: () => rootIsCli });
 }
 
 /**
  * The agent terminals' trees end, SIGKILL after the grace; the user's shells
- * get the hangup only (see endAllTerminals). Synchronous up to the hangups, so
- * a caller that does something synchronous next has both graces at once.
+ * get the hangup only (see endAllTerminals). The hangup to each job group is
+ * sent before the first await, so a caller that does something synchronous
+ * next has both graces at once.
  */
-async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean }): Promise<void> {
+async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean; rootIsCli: (t: pty.IPty) => boolean }): Promise<void> {
   const terminals = [...trees, ...shells];
   // Only a terminal Tars started is a tree to end: its process is a child of
   // this one (node-pty's shell, or what spawn-helper executes in its place).
@@ -130,34 +139,77 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
   };
   const first = trees.length ? readBeforeHangup() : undefined;
   const ours = trees.map(t => t.pid).filter(pid => first?.some(row => row.pid === pid && row.ppid === process.pid));
-  const tree = new ProcessTree(ours);
-  if (ours.length) tree.grow(first);
   // Held still while read again (ProcessTree.freeze), as a delegated run's
   // stop is: a command the CLI started during that first read was in no
   // read, and once the CLI died at the hangup its shell relays, it was left
   // under launchd, tied to the terminal by nothing (the follow-up of the
   // QA's B1 on #358). Windows has no process groups to hold, nor ps to read.
   const held = ours.length > 0 && process.platform !== 'win32';
-  if (held) tree.freeze(readBeforeHangup);
+  // One tree per terminal, decided on its own: a shell root is hung up only
+  // once the jobs of its own terminal are gone, and a root that is the CLI
+  // (or a skill or plugin runner, with no interactive shell) is hung up while
+  // frozen with the other groups: thawed without its hangup, a CLI starts one
+  // command more before the next hangup can reach it (B1 of the Audit on #1028).
+  type HeldTree = { terminal: pty.IPty; tree: ProcessTree; rootGroup: number; deferRoot: boolean; hung: boolean };
+  const heldTrees: HeldTree[] = held ? trees.filter(t => ours.includes(t.pid)).map(terminal => ({
+    terminal,
+    tree: new ProcessTree([terminal.pid]),
+    rootGroup: first?.find(row => row.pid === terminal.pid)?.pgid ?? terminal.pid,
+    deferRoot: opts.rootIsCli(terminal) !== true,
+    hung: false,
+  })) : [];
+  for (const h of heldTrees) h.tree.grow(first);
+  for (const h of heldTrees) h.tree.freeze(readBeforeHangup);
+  const nonRootTargets = (h: HeldTree) => h.tree.targets.filter(group => group !== h.rootGroup);
+  const signalGroups = (groups: Iterable<number>, sig: NodeJS.Signals) => {
+    for (const group of groups) {
+      try { process.kill(-group, sig); } catch { /* the group is gone */ }
+    }
+  };
+  type Table = Parameters<ProcessTree['anyLeft']>[0];
+  const anyNonRootLeft = (h: HeldTree, table: Table) => {
+    const groups = new Set(nonRootTargets(h));
+    if (groups.size === 0) return false;
+    if (!table) return [...groups].some(group => { try { process.kill(-group, 0); return true; } catch { return false; } });
+    return table.some(row => groups.has(row.pgid) && !row.zombie);
+  };
   const ended = new Set<pty.IPty>();
   const exited = terminals.map(t => new Promise<void>(resolve => {
     const done = () => { ended.add(t); resolve(); };
     try { t.onExit(done); } catch { done(); }
   }));
+  const exitOf = new Map<pty.IPty, Promise<void>>();
+  terminals.forEach((t, i) => exitOf.set(t, exited[i]));
+  const hupRoot = (h: HeldTree, table: Table) => {
+    if (h.hung) return;
+    h.hung = true;
+    if (ended.has(h.terminal)) return;
+    // The root was Tars's child when its tree was read: once a read no longer
+    // shows it so, it is gone or its number is another process's, and it is
+    // not signalled (N1 of the Audit on #1028).
+    if (table && !table.some(row => row.pid === h.terminal.pid && row.ppid === process.pid)) return;
+    try { endTerminal(h.terminal); } catch { /* already gone */ }
+  };
   // win32: no ps, and no hangup for a shell to relay. Each agent terminal's
   // tree is ended while its shell still runs, then its console closed; the
   // user's own shells keep their jobs, as elsewhere.
   if (process.platform === 'win32') await Promise.all(trees.map(endTreeBeforeConsole));
+  const heldSet = new Set(heldTrees.map(h => h.terminal));
   for (const t of terminals) {
+    if (heldSet.has(t)) continue;
     try { endTerminal(t); } catch { /* already gone */ }
   }
-  // The hangup to every group of the trees, still held, and then they go on:
-  // each process takes it as it continues, before it can start anything more.
-  // A command in a group of its own, which no shell relays the hangup to,
-  // used to wait for the SIGKILL.
+  // One hangup per group: each job group gets it directly, still held, and
+  // then the jobs go on, taking it before they can start anything more. The
+  // root shells are hung up only once their jobs are gone: a shell relays its
+  // hangup to its jobs, and sending both would give a job two hangups and
+  // orphan what it started in the first one (quit-ends-terminals, case 8). A
+  // root that is the CLI gets its hangup with the other groups, so it takes
+  // it before it can start one command more.
   if (held) {
-    tree.signal('SIGHUP');
-    tree.signal('SIGCONT');
+    for (const h of heldTrees) signalGroups(h.deferRoot ? nonRootTargets(h) : h.tree.targets, 'SIGHUP');
+    for (const h of heldTrees) if (h.deferRoot && nonRootTargets(h).length === 0) hupRoot(h, undefined);
+    for (const h of heldTrees) h.tree.signal('SIGCONT');
   }
   // A stop with no tree of Tars's own to watch: the hangup is all there is to do.
   if (!opts.waitForExits && ours.length === 0) return;
@@ -172,18 +224,36 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
   // gone, is still the terminal's (ProcessTree, sessions). Judged on the
   // groups known before, the tree looked empty and the quit returned with it
   // running (case 13 of quit-ends-terminals.test.ts).
+  let lastTable: Table = undefined;
   const anyLeftOfTree = async () => {
     const table = ours.length ? await processTable() : undefined;
-    tree.grow(table);
-    return tree.anyLeft(table);
+    lastTable = table;
+    for (const h of heldTrees) h.tree.grow(table);
+    return heldTrees.some(h => h.tree.anyLeft(table));
   };
   while (Date.now() < deadline) {
     await pause(Math.min(QUIT_POLL_MS, Math.max(1, deadline - Date.now())));
-    if ((exitsIn || !opts.waitForExits) && !(await anyLeftOfTree())) break;
+    const treeLeft = await anyLeftOfTree();
+    for (const h of heldTrees) if (h.deferRoot && !h.hung && !anyNonRootLeft(h, lastTable)) hupRoot(h, lastTable);
+    if ((exitsIn || !opts.waitForExits) && !treeLeft) break;
   }
 
-  const treesLeft = await anyLeftOfTree();
-  if (treesLeft) tree.signal('SIGKILL');
+  let treesLeft = await anyLeftOfTree();
+  if (held && treesLeft) {
+    // What is left at the grace is a job that ignored the hangup: SIGKILL it
+    // first, then hang up the shell, so the shell's relay finds it gone. A
+    // shell that ignores the hangup is SIGKILLed below.
+    const waited: HeldTree[] = [];
+    for (const h of heldTrees) {
+      if (!h.deferRoot || h.hung) continue;
+      if (anyNonRootLeft(h, lastTable)) signalGroups(nonRootTargets(h), 'SIGKILL');
+      hupRoot(h, lastTable);
+      waited.push(h);
+    }
+    if (waited.length) await Promise.race([Promise.all(waited.map(h => exitOf.get(h.terminal)!)), pause(300)]);
+    treesLeft = await anyLeftOfTree();
+  }
+  if (treesLeft) for (const h of heldTrees) h.tree.signal('SIGKILL');
   const stubbornShells = shells.filter(t => !ended.has(t));
   for (const t of stubbornShells) {
     try { process.kill(t.pid, 'SIGKILL'); } catch { /* gone */ }
@@ -192,7 +262,12 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
     // Until they are gone, and the leaders' exits delivered, while the event
     // loop still runs: half a second at most, SIGKILL is not refused.
     const until = Date.now() + 500;
-    while (Date.now() < until && tree.anyLeft(await processTable())) await pause();
+    while (Date.now() < until) {
+      const table = await processTable();
+      for (const h of heldTrees) h.tree.grow(table);
+      if (!heldTrees.some(h => h.tree.anyLeft(table))) break;
+      await pause();
+    }
     if (opts.waitForExits) await Promise.race([allExited, pause(300)]);
   }
 }

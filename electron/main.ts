@@ -161,7 +161,7 @@ import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
-import { cliRunningIn } from './core/agent-pty';
+import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
@@ -1376,7 +1376,7 @@ app.on('before-quit', (event) => {
     // tree read and its hangup sent before endAllTerminals first yields. The
     // delegated runs' grace below is synchronous, so the two graces run at
     // once instead of one after the other.
-    const terminals = endAllTerminals();
+    const terminals = endAllTerminals(undefined, terminalIsTheCli);
     // The commands Tars started outside the terminals get SIGTERM, then SIGKILL after their grace
     // (END_GRACE_MS, core/version-probe.ts): git removes its index.lock in between. Waited on with the terminals.
     let commandsEnded: Promise<void> = Promise.resolve();
