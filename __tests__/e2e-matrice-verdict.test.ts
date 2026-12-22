@@ -17,11 +17,14 @@
  * V11. A run that passes does not say what it did not verify: claude without its token, a CLI that was not asked for;
  *      and nothing gives the whole run's count, one file per CLI being all there is.
  * V12. The session nobody could read is the one the run does not keep; or agents.json is not kept, or a secret in them.
+ * V13. claude asked to run on the endpoint runs on a subscription, or the other way round; or it is not played for want of
+ *      a token it does not use; or its report does not say which of the two was proved; or a mistyped value is taken for no.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
+import { matrixEnv } from '../e2e/qa-matrice/matrix-run';
 import { abimer, ecrireAgents, ecrireSession, nouveauBac } from './fixtures/matrice/bac-factice';
 
 let home = '';
@@ -151,6 +154,42 @@ describe('the sandbox of a CLI with the others', () => {
     const surEndpoint = lu('.tars', 'agents.json').agents.filter((a: { endpointId?: string }) => a.endpointId);
     expect(surEndpoint.length).toBeGreaterThan(0);
     for (const a of surEndpoint) { expect(a.endpointId).toBe(endpoint.id); expect(endpoint.models).toContain(a.model); }
+  });
+});
+
+describe('V13: claude on the endpoint, without an account', () => {
+  const agentsClaude = (plan: ReturnType<typeof planDe>) => [plan.lead, plan.worker, ...plan.couples.flatMap((c) => [c.chef, c.ouvrier])].filter((a) => a.provider === 'claude');
+  it('takes the endpoint and its model, everywhere, and needs no token', () => {
+    vi.stubEnv('TARS_CLI_MATRIX_CLAUDE_VIA', 'endpoint');
+    vi.stubEnv('TARS_CLI_MATRIX_CLAUDE_TOKEN', '');
+    for (const cli of ['claude', 'codex']) {
+      const plan = planDe(cli);
+      expect(plan.playable, cli).toBe(true);
+      const avecCodex = plan.couples.filter((c) => [c.cliChef, c.cliOuvrier].sort().join() === 'claude,codex');
+      expect(avecCodex.map((c) => c.raison), cli).toEqual(['', '']);
+      for (const a of agentsClaude(plan)) expect(a).toMatchObject({ endpointId: 'ep-de-test', model: loadMatrice().regles.modeleEndpoint });
+    }
+    expect(planDe('claude').entry.nom).toMatch(/endpoint/);
+  });
+  it('is not played without the endpoint, and names what is missing', () => {
+    vi.stubEnv('TARS_CLI_MATRIX_CLAUDE_VIA', 'endpoint');
+    vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_KEY', '');
+    const plan = planDe('claude');
+    expect(plan.playable).toBe(false);
+    expect(plan.cases.find((c) => c.cas.ligne === 1)?.raison).toContain('TARS_CLI_MATRIX_ENDPOINT_KEY');
+  });
+  it('never hands the application the subscription as well', () => {
+    expect(matrixEnv().claudeToken).toBe('un-jeton-de-test');
+    vi.stubEnv('TARS_CLI_MATRIX_CLAUDE_VIA', 'endpoint');
+    expect(matrixEnv().claudeToken).toBe('');
+  });
+  it('unasked, stays on its subscription', () => {
+    for (const a of agentsClaude(planDe('claude'))) { expect(a.endpointId).toBeUndefined(); expect(a.model).toMatch(/^claude-/); }
+    expect(planDe('claude').entry.nom).not.toMatch(/endpoint/);
+  });
+  it('a value that is not known is refused', () => {
+    vi.stubEnv('TARS_CLI_MATRIX_CLAUDE_VIA', 'endpont');
+    expect(() => loadMatrice()).toThrow('endpont');
   });
 });
 
