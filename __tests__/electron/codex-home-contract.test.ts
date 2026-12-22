@@ -25,6 +25,9 @@ import * as path from 'node:path';
  *    codex terminal reads it against the project's, and fs:read-project-files drops the root for not being absolute.
  * 6. CODEX_HOME points at a credentials folder (~/.ssh, ~/.config): fs:read-project-files adds it as a root and hands
  *    its files to the window, although SECURITY.md guarantees none is read.
+ * 7. CODEX_HOME points at Tars's own stores (~/.tars, ~/.tars-private), or at a subfolder or key file inside one,
+ *    directly or through a link: fs:read-project-files adds it as a root and hands the window Tars's records, keys and
+ *    vault, although DATA_DIR is deliberately not a root here.
  */
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
@@ -54,6 +57,7 @@ vi.mock('electron', () => ({
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
 import { codexHome } from '../../../electron/providers/codex-cli';
 import type { AgentStatus } from '../../../electron/types';
+import { DATA_DIR, PRIVATE_DIR } from '../../electron/constants';
 
 const agents = new Map<string, AgentStatus>();
 
@@ -90,6 +94,19 @@ const readProject = async (base: string, rel: string): Promise<Record<string, st
   const answer = await handlers.get('fs:read-project-files')!({}, { paths: [base], relative: [rel] }) as { files: Record<string, string> };
   return answer.files;
 };
+
+/** Writes `rel` under `dir`, returning a cleanup that puts the file back. */
+function insideStore(dir: string, rel: string, content: string): () => void {
+  const file = path.join(dir, rel);
+  const existed = fs.existsSync(file);
+  const prior = existed ? fs.readFileSync(file) : undefined;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content);
+  return () => {
+    if (existed) fs.writeFileSync(file, prior!);
+    else fs.rmSync(file, { force: true });
+  };
+}
 
 beforeEach(() => {
   handlers.clear();
@@ -247,6 +264,73 @@ describe('ipc-handlers fs:read-project-files, codex', () => {
       fs.rmSync(path.join(config, 'hosts.yml'), { force: true });
       if (!sshExisted) fs.rmSync(ssh, { recursive: true, force: true });
       if (!configExisted) fs.rmSync(config, { recursive: true, force: true });
+    }
+  });
+
+  it('7. CODEX_HOME in Tars\'s data or private store, or a key file inside: fs:read-project-files reads nothing', async () => {
+    const record = 'data-record.json';
+    const keyRel = path.join('endpoint-keys', 'endpoint-test.key');
+    const privateRel = 'private-record.txt';
+    const cleanRecord = insideStore(DATA_DIR, record, '{"agents":true}');
+    const cleanKey = insideStore(DATA_DIR, keyRel, 'sk-tars-endpoint');
+    const cleanPrivate = insideStore(PRIVATE_DIR, privateRel, 'private');
+    try {
+      const keyDir = path.join(DATA_DIR, 'endpoint-keys');
+      const keyFile = path.join(DATA_DIR, keyRel);
+      for (const [dir, file] of [
+        [DATA_DIR, record],
+        [keyDir, 'endpoint-test.key'],
+        [keyFile, ''],
+        [PRIVATE_DIR, privateRel],
+      ] as const) {
+        process.env.CODEX_HOME = dir;
+        expect(await readProject(dir, file), dir).toEqual({});
+      }
+    } finally {
+      cleanRecord();
+      cleanKey();
+      cleanPrivate();
+    }
+  });
+
+  it('8. CODEX_HOME is a link to Tars\'s data, ~/.ssh, the home or the filesystem root: every one is refused', async () => {
+    const cleanRecord = insideStore(DATA_DIR, 'link-target.json', '{"agents":true}');
+    const ssh = path.join(home, '.ssh');
+    const sshExisted = fs.existsSync(ssh);
+    const sshConfig = path.join(ssh, 'config');
+    const sshConfigExisted = fs.existsSync(sshConfig);
+    const sshConfigPrior = sshConfigExisted ? fs.readFileSync(sshConfig) : undefined;
+    fs.mkdirSync(ssh, { recursive: true });
+    fs.writeFileSync(sshConfig, 'Host github.com');
+    const linkBox = tempDir('tars-codex-links-');
+    const linkDir = (to: string, name: string) => {
+      const at = path.join(linkBox, name);
+      fs.symlinkSync(to, at, 'junction');
+      return at;
+    };
+    try {
+      const tarsLink = linkDir(DATA_DIR, 'tars-link');
+      const sshLink = linkDir(ssh, 'ssh-link');
+      const homeLink = linkDir(home, 'home-link');
+      const rootLink = linkDir(path.parse(home).root, 'root-link');
+      const allowed = tempDir('tars-codex-allowed-');
+      fs.symlinkSync(DATA_DIR, path.join(allowed, 'to-tars'), 'junction');
+      for (const [root, rel] of [
+        [tarsLink, 'link-target.json'],
+        [sshLink, 'config'],
+        [homeLink, '.ssh/config'],
+        [homeLink, '.tars/link-target.json'],
+        [rootLink, path.relative(path.parse(home).root, path.join(DATA_DIR, 'link-target.json'))],
+        [allowed, 'to-tars/link-target.json'],
+      ] as const) {
+        process.env.CODEX_HOME = root;
+        expect(await readProject(root, rel), root).toEqual({});
+      }
+    } finally {
+      cleanRecord();
+      if (sshConfigExisted) fs.writeFileSync(sshConfig, sshConfigPrior!);
+      else fs.rmSync(sshConfig, { force: true });
+      if (!sshExisted) fs.rmSync(ssh, { recursive: true, force: true });
     }
   });
 });
