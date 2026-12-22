@@ -4,10 +4,12 @@ import type { AgentStatus } from '../types';
 /**
  * Providers whose interactive session never leaves `running`.
  *
- * amp, opencode and pi have no native hooks, so their status only
- * changes when the process exits (codex's turns are read from its session log
- * since 2.0.4, services/codex-sessions.ts): a queue that waits for them to be at rest
- * would never drain. Read from the provider's own hook configuration rather
+ * amp has no native hooks and no session log Tars reads, so its status only
+ * changes when the process exits: a queue that waits for it to be at rest
+ * would never drain. codex's, pi's and opencode's turns are read from their
+ * own session log, session file or database and posted as hooks would be
+ * (services/codex-sessions.ts, pi-sessions.ts, opencode-sessions.ts), so they
+ * do end their turns. Read from the provider's own hook configuration rather
  * than a list written out here, so a provider that gains hooks stops being an
  * exception on the day it gains them, not on the day someone remembers.
  *
@@ -45,7 +47,7 @@ export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {
 export function hasEndOfTurn(agent: Pick<AgentStatus, 'provider'>): boolean {
   try {
     const hooks = getProvider(agent.provider).getHookConfig();
-    // Or its turns reach Tars by another way: codex's session log (2.0.4).
+    // Or its turns reach Tars by another way: codex's session log, pi's session file or opencode's database.
     return hooks.supportsNativeHooks || hooks.turnsReported === true;
   } catch {
     return false;

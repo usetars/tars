@@ -4,6 +4,7 @@ import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { opencodeDbPath, opencodeSessionOf } from '../providers/opencode-cli';
 import { KILO_SESSION_ID } from '../providers/kilo-cli';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
@@ -108,6 +109,15 @@ export function resolveResumeSessionId(
       continue;
     }
 
+    // opencode: Tars knows its session by a UUID made from opencode's id (providers/opencode-cli.ts), and opencode
+    // resumes by its own: given back as opencode's id, when its database still has it in the agent's folder.
+    if (agent.provider === 'opencode') {
+      const folders = [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p);
+      const own = opencodeSessionOf(sessionId, folders, opencodeDbPath(process.env, homeDir));
+      if (own) return own;
+      continue;
+    }
+
     // A pi session is a file of the agent's own session folder, whose header names it (providers/pi-session-file.ts),
     // continued by `pi --session <file>`. Only this agent's folder: another's sessions are another agent's.
     if (agent.provider === 'pi') {
@@ -176,7 +186,7 @@ export function resumeAsksAccount(
   configDir: string | undefined,
   homeDir = os.homedir(),
 ): boolean {
-  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity' || agent.provider === 'kilo') return false;
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity' || agent.provider === 'opencode' || agent.provider === 'kilo') return false;
   for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
     for (const spelling of spellingsOf(root)) {
       const file = transcriptPath(spelling, sessionId, homeDir);
