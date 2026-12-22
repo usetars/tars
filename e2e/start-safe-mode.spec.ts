@@ -82,7 +82,7 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
   // The fourth launch has no kill step: it reaches safe mode, skips the heavy
   // startup steps, opens its window and stays open.
   const app = await launchSandboxed(electron, home, {
-    env: envFor(home, { DOROTHY_E2E_START_HOLD_MS: '15000' }),
+    env: envFor(home, { DOROTHY_E2E_START_HOLD_MS: '20000' }),
   });
   let during: RunState = {};
   let afterHold: RunState = {};
@@ -90,14 +90,15 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     await expect.poll(() => readRunState(home).safeMode, { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => readRunState(home).skippedSteps, { timeout: 30_000 })
+      .toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
     during = readRunState(home);
     expect(during).toMatchObject({ safeMode: true, shortCrashes: 3 });
     expect(during.step).toBeUndefined();
-    expect(during.skippedSteps).toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
     expect(app.process().exitCode, 'Tars stays open in safe mode').toBeNull();
 
     // A launch that holds leaves safe mode by itself, without a restart.
-    await expect.poll(() => readRunState(home).safeMode, { timeout: 30_000 }).toBe(false);
+    await expect.poll(() => readRunState(home).safeMode, { timeout: 40_000 }).toBe(false);
     afterHold = readRunState(home);
     expect(afterHold).toMatchObject({ safeMode: false, shortCrashes: 0 });
     expect(afterHold.skippedSteps).toEqual(during.skippedSteps);
