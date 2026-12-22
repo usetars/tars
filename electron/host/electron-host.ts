@@ -1,5 +1,17 @@
-import { app, safeStorage } from 'electron';
+import { app, clipboard, dialog, ipcMain, safeStorage, shell, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import type { EngineHost } from './engine-host';
+
+let mainWindow: () => BrowserWindow | null = () => null;
+
+/** The window whose page is the owner's, and which every dialog is over. Given by main.ts as it loads. */
+export function setMainWindow(get: () => BrowserWindow | null): void {
+  mainWindow = get;
+}
+
+function openMainWindow(): BrowserWindow | null {
+  const win = mainWindow();
+  return win && !win.isDestroyed() ? win : null;
+}
 
 /** What onQuit was given and the quit has not run yet. */
 const atQuit: (() => void | Promise<void>)[] = [];
@@ -42,4 +54,51 @@ export const electronHost: EngineHost = {
     if (atQuit.push(fn) === 1) app.once('will-quit', runAtQuit);
   },
   quit: () => app.quit(),
+
+  // Electron's own event is the caller, passed as it came. Read at each call: main.ts times what is registered here.
+  handle: (channel, answer) => ipcMain.handle(channel, answer as unknown as Parameters<typeof ipcMain.handle>[1]),
+  fromOwner(caller) {
+    const { sender, senderFrame } = caller as unknown as IpcMainInvokeEvent;
+    const win = openMainWindow();
+    // Its top frame too: a subframe shares the window's web contents (the Audit's I-1 at fdd82ca3d).
+    return !!win && sender === win.webContents && senderFrame === win.webContents.mainFrame;
+  },
+
+  async pickFiles({ title, folder, several, filters }) {
+    const options: Electron.OpenDialogOptions = {
+      ...(title ? { title } : {}),
+      properties: [folder ? 'openDirectory' : 'openFile', ...(several ? ['multiSelections' as const] : [])],
+      ...(filters ? { filters: filters.map(f => ({ name: f.name, extensions: [...f.extensions] })) } : {}),
+    };
+    const win = openMainWindow();
+    const { canceled, filePaths } = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
+    return canceled || filePaths.length === 0 ? null : filePaths;
+  },
+  async pickSaveFile(suggested) {
+    const win = openMainWindow();
+    const options = { defaultPath: suggested };
+    const { canceled, filePath } = await (win ? dialog.showSaveDialog(win, options) : dialog.showSaveDialog(options));
+    return canceled || !filePath ? null : filePath;
+  },
+  async showMessage({ message, detail, buttons }) {
+    const options: Electron.MessageBoxOptions = {
+      type: 'info', message, detail, buttons: [...buttons], defaultId: 0, cancelId: buttons.length - 1, noLink: true,
+    };
+    const win = openMainWindow();
+    return (await (win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options))).response;
+  },
+
+  copyText(text) {
+    clipboard.writeText(text);
+    return true;
+  },
+  openInBrowser: href => shell.openExternal(href),
+  openPath: path => shell.openPath(path),
+  async showInFolder(path) {
+    shell.showItemInFolder(path);
+    return '';
+  },
+  trash: path => shell.trashItem(path),
+
+  errorReportsSdk: () => import('@sentry/electron/main'),
 };

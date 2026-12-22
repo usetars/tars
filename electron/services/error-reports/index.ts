@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as path from 'path';
 import { DATA_DIR } from '../../constants';
+import type { ErrorReportsSdk } from '../../host/engine-host';
 import { host } from '../../host/host';
 import { ReportBudget } from './budget';
 import { errorReportOptions } from './options';
@@ -119,7 +120,7 @@ export interface ErrorReports {
 export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Platform = process.platform, wiring: ErrorReportWiring = {}): ErrorReports {
   const file = path.join(DATA_DIR, 'error-reports.json');
   let starting: Promise<void> | undefined;
-  let sentryOf: typeof import('@sentry/electron/main') | undefined;
+  let sentryOf: ErrorReportsSdk | undefined;
   let budgetOf: ReportBudget | undefined;
   const preAdmitted = new Set<string>();
   const healthPayloads = new Map<string, Record<string, unknown>>();
@@ -129,7 +130,9 @@ export function startErrorReports(isEnabled: () => boolean, platform: NodeJS.Pla
     if (!errorReportsAvailable(platform) || !isEnabled()) return Promise.resolve();
     starting = (async () => {
       try {
-        const sentry = await import('@sentry/electron/main');
+        const sentry = await host().errorReportsSdk();
+        // Nothing to send with here: sendHealth says that Sentry could not be reached.
+        if (!sentry) return;
         const budget = new ReportBudget(file);
         budgetOf = budget;
         sentry.init({

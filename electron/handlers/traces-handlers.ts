@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { ipcMain, dialog, BrowserWindow } from 'electron';
+import { host } from '../host/host';
 import type { AppSettings, TraceSettings } from '../types';
 import { agents } from '../core/agent-manager';
 import {
@@ -78,9 +78,9 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   const view = (id: string) => views().find(v => v.id === id);
   const tell = (channel: string, payload?: unknown) => broadcastToAllWindows(channel, payload);
 
-  ipcMain.handle('endpoints:list', () => views());
+  host().handle('endpoints:list', () => views());
 
-  ipcMain.handle('endpoints:save', (_e, input: unknown) => {
+  host().handle('endpoints:save', (_e, input: unknown) => {
     const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
     const r = saveEndpoint(deps.getAppSettings(), {
       id: typeof i.id === 'string' ? i.id : undefined, name: typeof i.name === 'string' ? i.name : undefined,
@@ -113,7 +113,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ok: true, endpoint: view(r.endpoint.id) };
   });
 
-  ipcMain.handle('endpoints:approve', (_e, id: unknown, seen: unknown) => {
+  host().handle('endpoints:approve', (_e, id: unknown, seen: unknown) => {
     // What the window showed: approved only if it is still what the endpoint holds (approveEndpoint).
     const r = approveEndpoint(deps.getAppSettings(), String(id), seen && typeof seen === 'object' ? seen as { baseUrl?: unknown; extraHeaders?: unknown } : undefined);
     if (!r.ok) return r;
@@ -128,7 +128,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ok: true, endpoint: view(r.endpoint.id) };
   });
 
-  ipcMain.handle('endpoints:setKey', (_e, id: unknown, key: unknown) => {
+  host().handle('endpoints:setKey', (_e, id: unknown, key: unknown) => {
     const r = setEndpointKey(deps.getAppSettings(), String(id), key === null ? null : typeof key === 'string' ? key : '');
     if (!r.ok) return r;
     const unsaved = apply(r.settings);
@@ -136,7 +136,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ok: true };
   });
 
-  ipcMain.handle('endpoints:remove', (_e, id: unknown) => {
+  host().handle('endpoints:remove', (_e, id: unknown) => {
     const r = removeEndpoint(deps.getAppSettings(), String(id), [...agents.values()]);
     if (!r.ok) return r;
     // A revoke of sharing: it applies first, then is written (holdRevoke).
@@ -147,7 +147,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { ok: true, ...(held ? { unsaved: held } : {}) };
   });
 
-  ipcMain.handle('endpoints:refreshModels', async (_e, id: unknown) => {
+  host().handle('endpoints:refreshModels', async (_e, id: unknown) => {
     const r = await readModels(deps.getAppSettings(), String(id));
     // Only what the probe owns, onto the settings as they are now (the Audit's M1 on #596).
     const unsaved = apply(applyEndpointPatch(deps.getAppSettings(), String(id), r.patch, r.probed));
@@ -155,19 +155,19 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return r.ok ? { ok: true, models: r.models } : { ok: false, error: r.error };
   });
 
-  ipcMain.handle('endpoints:check', async (_e, id: unknown) => {
+  host().handle('endpoints:check', async (_e, id: unknown) => {
     const r = await checkHealth(deps.getAppSettings(), String(id));
     // The health is what the probe read, said whether or not its patch could be kept.
     apply(applyEndpointPatch(deps.getAppSettings(), String(id), r.patch, r.probed));
     return r.health;
   });
 
-  ipcMain.handle('endpoints:harnesses', () => HARNESS_SUPPORT.map(h => ({ ...h })));
-  ipcMain.handle('endpoints:waits', () => endpointWaits());
+  host().handle('endpoints:harnesses', () => HARNESS_SUPPORT.map(h => ({ ...h })));
+  host().handle('endpoints:waits', () => endpointWaits());
 
-  ipcMain.handle('traces:settings', () => traceSettingsOf(deps.getAppSettings()));
+  host().handle('traces:settings', () => traceSettingsOf(deps.getAppSettings()));
 
-  ipcMain.handle('traces:setSettings', (_e, patch: unknown) => {
+  host().handle('traces:setSettings', (_e, patch: unknown) => {
     const p = (patch && typeof patch === 'object' ? patch : {}) as Partial<TraceSettings>;
     const current = traceSettingsOf(deps.getAppSettings());
     const next: TraceSettings = { ...current };
@@ -275,15 +275,15 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { harness: o.harness.trim().slice(0, 80), models: o.models.trim().slice(0, 200), ...(typeof o.note === 'string' && o.note ? { note: o.note.slice(0, 200) } : {}) };
   };
   const same = samePair;
-  ipcMain.handle('traces:pairs', () => pairsView());
-  ipcMain.handle('traces:addPair', (_e, raw: unknown) => {
+  host().handle('traces:pairs', () => pairsView());
+  host().handle('traces:addPair', (_e, raw: unknown) => {
     const pair = pairOf(raw);
     if (!pair) return { ok: false, error: 'A pair is a harness (or *) and a model glob (or *).' };
     const pairs = traceSettingsOf(deps.getAppSettings()).pairs;
     if (pairs.some(p => same(p, pair))) return { ok: true, ...pairsView() };
     return setPairs([...pairs, pair]);
   });
-  ipcMain.handle('traces:removePair', (_e, raw: unknown) => {
+  host().handle('traces:removePair', (_e, raw: unknown) => {
     const pair = pairOf(raw);
     if (!pair) return { ok: false, error: 'A pair is a harness and a model glob.' };
     // A revoke while other pairs stay (it applies first, then is written); the last one removed widens to every pair,
@@ -291,15 +291,13 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return setPairs(traceSettingsOf(deps.getAppSettings()).pairs.filter(p => !same(p, pair)));
   });
   // A list of pairs from a JSON file the owner picks (an array of { harness, models, note? }), added to the list.
-  ipcMain.handle('traces:importPairs', async () => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    const options = { properties: ['openFile' as const], filters: [{ name: 'JSON', extensions: ['json'] }] };
-    const chosen = await (win ? dialog.showOpenDialog(win, options) : dialog.showOpenDialog(options));
-    if (chosen.canceled || !chosen.filePaths[0]) return { ok: false, error: 'Cancelled.', cancelled: true };
+  host().handle('traces:importPairs', async () => {
+    const [chosen] = await host().pickFiles({ filters: [{ name: 'JSON', extensions: ['json'] }] }) ?? [];
+    if (!chosen) return { ok: false, error: 'Cancelled.', cancelled: true };
     let raw: unknown;
     try {
-      if (fs.statSync(chosen.filePaths[0]).size > 1024 * 1024) return { ok: false, error: 'The file is over 1 MiB.' };
-      raw = JSON.parse(fs.readFileSync(chosen.filePaths[0], 'utf8'));
+      if (fs.statSync(chosen).size > 1024 * 1024) return { ok: false, error: 'The file is over 1 MiB.' };
+      raw = JSON.parse(fs.readFileSync(chosen, 'utf8'));
     } catch (err) {
       return { ok: false, error: `Not a JSON file: ${(err as Error).message}` };
     }
@@ -320,24 +318,24 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // answer that carries the upload state takes it from here (the Audit's I-2 on #599).
   // Training's own note rides with it: a "no" Tars could not write, or its list of trainable sessions not saved.
   const uploadState = () => whenAnswered(traceUploader().state(), state => ({ ...state, ...uploadPersistence(), ...trainingNote() }));
-  ipcMain.handle('traces:uploadState', () => uploadState());
+  host().handle('traces:uploadState', () => uploadState());
   // The user gives up a deletion an old back-office never confirmed: its install is forgotten, and what was recorded
   // before the deletion is still never sent.
-  ipcMain.handle('traces:ackDeletionCleared', () => { traceUploader().ackDeletionCleared(); return { ok: true }; });
-  ipcMain.handle('traces:abandonDeletion', () => {
+  host().handle('traces:ackDeletionCleared', () => { traceUploader().ackDeletionCleared(); return { ok: true }; });
+  host().handle('traces:abandonDeletion', () => {
     const r = traceUploader().abandonDeletion();
     if (!r.ok) return r;
     tell('traces:changed');
     return whenAnswered(uploadState(), state => ({ ok: true, state }));
   });
-  ipcMain.handle('traces:deleteEverywhere', async () => {
+  host().handle('traces:deleteEverywhere', async () => {
     const r = await traceUploader().deleteEverywhere();
     tell('traces:changed');
     // Still deleting there: asked again by itself, at the time the back-office gave (BAC-876).
     followDeletion();
     return r;
   });
-  ipcMain.handle('traces:giveUploadConsent', () => {
+  host().handle('traces:giveUploadConsent', () => {
     const t = traceSettingsOf(deps.getAppSettings());
     if (!t.uploadUrl) return { ok: false, error: 'Set the back-office address first.' };
     if (traceUploader().isDeletionOwed()) return { ok: false, error: 'The deletion of what was shared is not confirmed yet: delete again, or give it up.' };
@@ -364,7 +362,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // The switch turned off: sharing taken back at once, and training with it (withdrawUploadConsent). Nothing is
   // deleted: what was sent stays at the back-office until "delete everything", and the install stays, so the
   // training's no reaches it. Off when it is off already changes nothing.
-  ipcMain.handle('traces:stopSharing', () => {
+  host().handle('traces:stopSharing', () => {
     if (traceSettingsOf(deps.getAppSettings()).uploadConsentAt || uploadConsentAt()) withdrawUploadConsent();
     return whenAnswered(uploadState(), state => ({ ok: true, state }));
   });
@@ -372,7 +370,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
   // Whether a session of this harness and model on this endpoint is recorded, and why not: the window asks rather
   // than copy the rule (trace-gate.ts). No project and no agent decides it since the two switches (18/12):
   // `projectOptedIn` says true for a window that still reads it.
-  ipcMain.handle('traces:offer', (_e, raw: unknown) => {
+  host().handle('traces:offer', (_e, raw: unknown) => {
     const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
     const d = traceDecision(gateInputOf(deps.getAppSettings(), {
       harness: typeof o.provider === 'string' ? o.provider : undefined, model: typeof o.model === 'string' ? o.model : undefined,
@@ -381,30 +379,29 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return { offered: d.traced, code: d.code, reason: d.reason, projectOptedIn: true };
   });
 
-  ipcMain.handle('traces:stats', () => {
+  host().handle('traces:stats', () => {
     const t = traceSettingsOf(deps.getAppSettings());
     return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
   });
 
-  ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
-  ipcMain.handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));
-  ipcMain.handle('traces:requestMessages', (_e, requestId: unknown) => {
+  host().handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));
+  host().handle('traces:session', (_e, traceId: unknown) => traceStore().session(String(traceId)));
+  host().handle('traces:requestMessages', (_e, requestId: unknown) => {
     return whenAnswered(traceStore().requestMessages(String(requestId)), r => (r ? { system: r.system, tools: r.tools, input: r.input, output: r.output } : null));
   });
 
-  ipcMain.handle('traces:exportTo', async (_e, filter: unknown) => {
-    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0];
-    const chosen = await (win ? dialog.showSaveDialog(win, { defaultPath: `tars-traces-${new Date().toISOString().slice(0, 10)}.jsonl` }) : dialog.showSaveDialog({ defaultPath: 'tars-traces.jsonl' }));
-    if (chosen.canceled || !chosen.filePath) return { ok: false, error: 'Cancelled.', cancelled: true };
+  host().handle('traces:exportTo', async (_e, filter: unknown) => {
+    const chosen = await host().pickSaveFile(`tars-traces-${new Date().toISOString().slice(0, 10)}.jsonl`);
+    if (!chosen) return { ok: false, error: 'Cancelled.', cancelled: true };
     try {
-      const { sessions } = await traceStore().exportTo(chosen.filePath, cleanFilter(filter));
-      return { ok: true, path: chosen.filePath, sessions };
+      const { sessions } = await traceStore().exportTo(chosen, cleanFilter(filter));
+      return { ok: true, path: chosen, sessions };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }
   });
 
-  ipcMain.handle('traces:remove', (_e, sel: unknown) => {
+  host().handle('traces:remove', (_e, sel: unknown) => {
     const s = (sel && typeof sel === 'object' ? sel : {}) as { traceIds?: unknown; filter?: unknown };
     const r = Array.isArray(s.traceIds)
       ? traceStore().remove({ traceIds: s.traceIds.filter((x): x is string => typeof x === 'string') })
@@ -412,16 +409,16 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     return whenAnswered(r, (gone) => { tell('traces:changed'); return gone; });
   });
 
-  ipcMain.handle('traces:readerToken', () => readerTokenStatus());
+  host().handle('traces:readerToken', () => readerTokenStatus());
   // Ok only once the old token opens nothing and its file says no token (the Audit's L1 at 1e9571eab).
-  ipcMain.handle('traces:rotateReaderToken', () => {
+  host().handle('traces:rotateReaderToken', () => {
     try {
       return { token: rotateReaderToken() };
     } catch (err) {
       return { ok: false, error: (err as Error).message };
     }
   });
-  ipcMain.handle('traces:revokeReaderToken', () => {
+  host().handle('traces:revokeReaderToken', () => {
     try {
       revokeReaderToken();
       return { ok: true };

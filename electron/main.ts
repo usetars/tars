@@ -216,6 +216,8 @@ import { probeHermes } from './services/hermes-client';
 import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
 import { showEngineEvents } from './host/desktop-events';
+import { registerDesktopRequests } from './host/desktop-requests';
+import { setMainWindow } from './host/electron-host';
 import { emit } from './host/events';
 
 // Utils
@@ -248,6 +250,8 @@ Object.assign(process.env, currentFolderLookupsOff());
 
 // What the engine announces, shown in this app's windows and notifications, from here until it quits.
 showEngineEvents(getMainWindow);
+// And what the engine asks of the person at it, over this window.
+setMainWindow(getMainWindow);
 
 let appSettings: AppSettings = loadAppSettings();
 
@@ -472,7 +476,6 @@ function createIpcDependencies(): IpcHandlerDependencies {
     pluginPtyProcesses,
 
     // Functions
-    getMainWindow,
     getAppSettings: () => appSettings,
     setAppSettings: (settings: AppSettings) => { appSettings = settings; void errorReports.sync(); keepAwake.sync(); },
     saveAppSettings: saveAppSettingsToFile,
@@ -833,6 +836,7 @@ app.whenReady().then(async () => {
   // Register all IPC handlers
   const deps = createIpcDependencies();
   registerIpcHandlers(deps);
+  registerDesktopRequests({ getMainWindow });
   registerMcpOrchestratorHandlers();
   registerCLIPathsHandlers({
     getAppSettings: () => appSettings,
