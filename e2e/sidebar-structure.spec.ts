@@ -211,6 +211,7 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
     expect(box.x >= 0 && box.x + box.width <= 1200 && box.y >= 0 && box.y + box.height <= 800, `the question is in the window: ${JSON.stringify(box)}`).toBe(true);
     seen.outOfTheQuestion = await inside(long.locator('button, h1, h2, h3'), box);
     expect(seen.outOfTheQuestion).toEqual([]);
+    expect(await long.evaluate(el => [el, ...el.querySelectorAll('*')].filter(d => d.scrollWidth > d.clientWidth + 1 && getComputedStyle(d).display !== 'inline').map(d => d.tagName)), 'its words stay in it').toEqual([]);
     await stepShot(page, '08-long-name-delete-asks');
     await page.keyboard.press('Escape');
 

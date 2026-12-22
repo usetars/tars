@@ -11,7 +11,8 @@ import { sectionOf } from '@/lib/chat-sections';
 import { snoozeUntil, type SnoozeChoice } from '@/lib/chat-snooze';
 import { deletedNotice, type DeletedNotice } from '@/lib/chat-deleted';
 import { agentHref } from '@/lib/open-agent';
-import type { AgentRowData, ChatRowData, RowState } from '@/lib/sidebar-rows';
+import type { RowState } from '@/lib/project-counts';
+import type { AgentRowData, ChatRowData } from '@/lib/sidebar-rows';
 import { changeChat, isChatError, projectNameOf } from '@/hooks/useChats';
 
 /**
@@ -227,7 +228,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
             onBlur={() => setRenaming(false)}
             className="w-full h-8 bg-transparent border-b-2 border-primary text-[14.5px] text-foreground outline-none"
           />
-          <p className="mt-1 font-mono text-[11.5px] text-text-muted">{name} #{chat.number}</p>
+          <p className="mt-1 truncate font-mono text-[11.5px] text-text-muted">{name} #{chat.number}</p>
         </div>
       ) : (
         <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen)}>
@@ -271,7 +272,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
 
       {asking && (
         <DeleteQuestion
-          title={`Delete ${name} #${chat.number}, ${title}?`}
+          title={<span className="line-clamp-3 [overflow-wrap:anywhere]">Delete {name} #{chat.number}, {title}?</span>}
           onCancel={() => setAsking(false)}
           onDelete={() => void remove()}
         />
@@ -279,9 +280,9 @@ export function ChatRow({ row, current, at, onDeleted }: {
 
       {refused && (
         <div role="alert" className="pl-[29px] pr-3 pt-2 pb-2.5 flex flex-col gap-1">
-          <p className="text-[13.5px] leading-[1.4] text-danger">{refused.reason}</p>
+          <p className="text-[13.5px] leading-[1.4] text-danger [overflow-wrap:anywhere]">{refused.reason}</p>
           {refused.tasks?.map(item => (
-            <p key={`${item.workerId}-${item.ref ?? 'link'}`} className="font-mono text-[11.5px] text-text-muted">{workLine(item)}</p>
+            <p key={`${item.workerId}-${item.ref ?? 'link'}`} className="font-mono text-[11.5px] text-text-muted [overflow-wrap:anywhere]">{workLine(item)}</p>
           ))}
         </div>
       )}

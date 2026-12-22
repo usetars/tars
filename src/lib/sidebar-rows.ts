@@ -3,6 +3,7 @@ import { shortModel } from '@/components/Chat/team-view';
 import { projectNameOf } from '@/hooks/useChats';
 import { sectionOf } from './chat-sections';
 import { snoozeLabel } from './chat-snooze';
+import { pathOf, stateOf, type RowState } from './project-counts';
 import { getProviderDef, providerWord } from './providers';
 
 /**
@@ -11,8 +12,6 @@ import { getProviderDef, providerWord } from './providers';
  * under the orchestrator's name. An agent that runs a chat is that chat's row. A pinned, snoozed or settled chat is
  * under its own head and nowhere else. The order never follows who works: rows would move under the pointer.
  */
-
-export type RowState = 'working' | 'asks' | 'error' | 'waking' | 'asleep' | 'stopped' | 'rest';
 
 interface RowBase {
   key: string;
@@ -77,22 +76,7 @@ export function agentLine(agent: Named & Pick<AgentStatus, 'branchName'>): strin
   return [cli, modelWord(agent), agent.branchName].filter(Boolean).join(' · ');
 }
 
-function stateOf(status: AgentStatus['status'] | undefined, waking: boolean): RowState {
-  if (waking) return 'waking';
-  switch (status) {
-    case 'running': return 'working';
-    case 'waiting': return 'asks';
-    case 'error': return 'error';
-    case 'asleep': return 'asleep';
-    case 'stopped': return 'stopped';
-    default: return 'rest';
-  }
-}
-
 const said = (state: RowState, since: string | undefined, now: number) => (state === 'rest' ? ago(since, now) : WORDS[state]);
-
-/** One path for a folder, however it was saved. */
-const pathOf = (path: string) => path.replace(/[\\/]+$/, '') || path;
 
 export function sidebarList({ chats, agents, added, now }: {
   chats: readonly ChatView[];
@@ -110,7 +94,9 @@ export function sidebarList({ chats, agents, added, now }: {
     const place = sectionOf(chat, now);
     const elsewhere = place === 'Pinned' || place === 'Snoozed' || place === 'Settled';
     const away = place === 'Snoozed' || place === 'Settled';
-    const state = away ? 'rest' : stateOf(agent?.status ?? chat.runner?.status, !!(agent?.waking ?? chat.runner?.waking));
+    const doing = agent ? stateOf(agent) : chat.runner ? stateOf({ ...chat.runner, permissionAsk: chat.runner.permissionAsk ?? undefined }) : 'rest';
+    // Put away, a chat still says that it asks something, and nothing else of what it does.
+    const state = away && doing !== 'asks' ? 'rest' : doing;
     return {
       kind: 'chat',
       key: `chat:${chat.id}`,
@@ -121,11 +107,11 @@ export function sidebarList({ chats, agents, added, now }: {
         : isMain && agent ? agentLine(agent)
           : agent ? `chat · ${modelWord(agent)}` : 'chat',
       state,
-      word: place === 'Snoozed' ? snoozeLabel(chat.snoozedUntil, new Date(now)) ?? '' : said(state, chat.lastActivityAt, now),
+      word: place === 'Snoozed' && state === 'rest' ? snoozeLabel(chat.snoozedUntil, new Date(now)) ?? '' : said(state, chat.lastActivityAt, now),
     };
   };
   const agentRow = (agent: AgentStatus): AgentRowData => {
-    const state = stateOf(agent.status, !!agent.waking);
+    const state = stateOf(agent);
     return {
       kind: 'agent',
       key: `agent:${agent.id}`,

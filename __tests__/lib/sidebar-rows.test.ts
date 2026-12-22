@@ -102,6 +102,11 @@ describe('sidebarList', () => {
     expect(away({ settledAt: before(5) }, { ...r, status: 'running' })).toEqual([['rest', '1h']]);
   });
 
+  it('says that a chat wakes when the fleet does not know its runner (9)', () => {
+    const [row] = list([chat({ runnerId: 'r', runner: { ...runner(agent({ id: 'r' }))!, waking: true } })], []).projects[0].rows;
+    expect([row.state, row.word]).toEqual(['waking', 'waking']);
+  });
+
   it('lists projects by name: those with an agent or a chat, even one put away, and those the user added (4, 7, 8)', () => {
     const got = list(
       [chat({ projectPath: '/p/pier', settledAt: before(5) })],
