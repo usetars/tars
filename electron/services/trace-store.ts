@@ -577,7 +577,8 @@ CREATE TABLE IF NOT EXISTS verdict_links (
   verdict_id INTEGER NOT NULL, trace_id TEXT NOT NULL, turn_started_at INTEGER NOT NULL, PRIMARY KEY (verdict_id, trace_id, turn_started_at)
 );
 CREATE TABLE IF NOT EXISTS workspace_final (
-  trace_id TEXT PRIMARY KEY, state TEXT NOT NULL, checked_at INTEGER NOT NULL, next_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0
+  trace_id TEXT PRIMARY KEY, state TEXT NOT NULL, checked_at INTEGER NOT NULL, next_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0,
+  reason TEXT, unfinished INTEGER NOT NULL DEFAULT 0
 );
 `;
 
@@ -622,6 +623,10 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   ['traces', 'training', 'INTEGER'],
   // What a request's links to its messages, its history keys and its parameters weigh; none on a request 2.1.0 wrote.
   ['requests', 'link_bytes', 'INTEGER'],
+  // Why a session's branch is not checked again (state 'never'), and its checks begun in a row that never ended: none
+  // for the rows of 2.1.1, whose tries all ended.
+  ['workspace_final', 'reason', 'TEXT'],
+  ['workspace_final', 'unfinished', 'INTEGER'],
 ];
 
 /** Per request, what the cap counts on top of its blobs: the rows themselves. */
@@ -693,6 +698,11 @@ const LINK_BYTES = 235;
 
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
+/** After this many checks begun in a row that never ended (Tars died in them), a session's branch is not checked again. */
+export const FINAL_MAX_TRIES = 5;
+
+/** How long after its nth check a session's branch is checked again: an hour, doubling to a day. */
+const finalCheckDelay = (tries: number) => Math.min(86_400_000, 3_600_000 * 2 ** (tries - 1));
 
 /** The file versions one session keeps to measure survival, at most: past it a version keeps its id, not its text. */
 const WORKSPACE_KEPT_BYTES = 64 * 1024 * 1024;
@@ -1607,17 +1617,46 @@ export class TraceStore {
   }
 
   /**
-   * What a check of a session's branch found: measured ('done'), never measurable ('never': on the default branch, no
-   * branch), or to ask again ('waiting': still open, or git could not tell), an hour on, doubling to a day.
+   * The last branch check of a session, when there was one.
+   */
+  workspaceFinal(traceId: string): { state: string; checkedAt: number; nextAt: number; tries: number; unfinished: number; reason: string | null } | undefined {
+    const r = this.db.prepare('SELECT state, checked_at, next_at, tries, unfinished, reason FROM workspace_final WHERE trace_id = ?').get(traceId) as Row | undefined;
+    if (!r) return undefined;
+    return { state: String(r.state), checkedAt: num(r.checked_at), nextAt: num(r.next_at), tries: num(r.tries), unfinished: num(r.unfinished), reason: optStr(r.reason) ?? null };
+  }
+
+  /**
+   * A check is about to run: counted, and its next turn pushed forward, before it does, so a process that dies in it
+   * leaves both on disk and the next launch does not pick the same session up at once. False, and the session never
+   * checked again, once FINAL_MAX_TRIES checks in a row began and never ended. A check that ends, whatever it found,
+   * takes its own off that count (noteFinalCheck): `tries` counts them all, and only spaces them.
+   */
+  beginFinalCheck(traceId: string, now: number): boolean {
+    const old = this.workspaceFinal(traceId);
+    if (old && old.unfinished >= FINAL_MAX_TRIES) {
+      this.db.prepare(`UPDATE workspace_final SET state = 'never', checked_at = ?, reason = ? WHERE trace_id = ?`)
+        .run(now, `the check did not finish, ${old.unfinished} times in a row`, traceId);
+      return false;
+    }
+    this.db.prepare(`INSERT INTO workspace_final (trace_id, state, checked_at, next_at, tries, unfinished, reason) VALUES (?, 'waiting', ?, ?, ?, ?, NULL)
+      ON CONFLICT(trace_id) DO UPDATE SET state = 'waiting', checked_at = excluded.checked_at, next_at = excluded.next_at, tries = excluded.tries, unfinished = excluded.unfinished, reason = NULL`)
+      .run(traceId, now, now + finalCheckDelay((old?.tries ?? 0) + 1), (old?.tries ?? 0) + 1, (old?.unfinished ?? 0) + 1);
+    return true;
+  }
+
+  /**
+   * What a check of a session's branch found, once beginFinalCheck counted it: measured ('done'), never measurable
+   * ('never': on the default branch, no branch), or to ask again ('waiting': still open, or git could not tell), an
+   * hour on, doubling to a day, until the session is WORKSPACE_FINAL_DAYS old (workspaceToFinalize).
    */
   noteFinalCheck(traceId: string, result: string, now: number): void {
+    const tries = Math.max(1, this.workspaceFinal(traceId)?.tries ?? 1);
     const state = result === 'merged' || result === 'deleted' || result === 'done' ? 'done'
       : result === 'default-branch' || result === 'no-branch' ? 'never' : 'waiting';
-    const tries = ((this.db.prepare('SELECT tries FROM workspace_final WHERE trace_id = ?').get(traceId) as { tries?: number } | undefined)?.tries ?? 0) + 1;
-    const next = now + Math.min(86_400_000, 3_600_000 * 2 ** (tries - 1));
-    this.db.prepare(`INSERT INTO workspace_final (trace_id, state, checked_at, next_at, tries) VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(trace_id) DO UPDATE SET state = excluded.state, checked_at = excluded.checked_at, next_at = excluded.next_at, tries = excluded.tries`)
-      .run(traceId, state, now, next, tries);
+    const reason = result === 'default-branch' ? 'the branch is the default branch' : result === 'no-branch' ? 'the session has no branch' : null;
+    this.db.prepare(`INSERT INTO workspace_final (trace_id, state, checked_at, next_at, tries, unfinished, reason) VALUES (?, ?, ?, ?, ?, 0, ?)
+      ON CONFLICT(trace_id) DO UPDATE SET state = excluded.state, checked_at = excluded.checked_at, next_at = excluded.next_at, tries = excluded.tries, unfinished = 0, reason = excluded.reason`)
+      .run(traceId, state, now, now + finalCheckDelay(tries), tries, reason);
   }
 
   /**
