@@ -36,10 +36,12 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
   }]);
   write('projects.json', [project]);
   write('app-settings.json', { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' });
-  write('chats.json', { version: 1, numbers: { [project]: 1 }, chats: [{
-    id: 'chat-01', projectPath: project, number: 1, title: 'Chat 01', titleSource: 'user', runnerId: null, sessionIds: [], pinned: false,
-    snoozedUntil: null, settledAt: null, inbox: false, createdAt: at, updatedAt: at, lastActivityAt: at,
-  }] });
+  // Chat 02 is the project's inbox: the only chat of a project always is, and one that is has no "Make it the inbox".
+  const chat = (number: number, inbox: boolean) => ({
+    id: `chat-0${number}`, projectPath: project, number, title: `Chat 0${number}`, titleSource: 'user', runnerId: null, sessionIds: [], pinned: false,
+    snoozedUntil: null, settledAt: null, inbox, createdAt: at, updatedAt: at, lastActivityAt: at,
+  });
+  write('chats.json', { version: 1, numbers: { [project]: 2 }, chats: [chat(1, false), chat(2, true)] });
   const seen: Record<string, unknown> = {};
   const errors: string[] = [];
   const app = await launchSandboxed(electron, home, {
@@ -103,7 +105,7 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
     expect.soft(rows.at(-1)).toEqual({ text: 'Delete ⌫', ink: error });
     expect.soft(rows.filter(r => r.ink === error)).toHaveLength(1);
     expect(seen).toMatchObject({
-      openAfterControlR: 1, m: 'Make it the inbox', renames: 'Chat 01', snoozes: 'For an hour', asksFirst: true, chatsLeft: 1, u: 'Usage', openAfterPressOutside: 0,
+      openAfterControlR: 1, m: 'Make it the inbox', renames: 'Chat 01', snoozes: 'For an hour', asksFirst: true, chatsLeft: 2, u: 'Usage', openAfterPressOutside: 0,
     });
     // 8.
     expect(errors).toEqual([]);
