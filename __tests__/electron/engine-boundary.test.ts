@@ -17,7 +17,9 @@ import { describe, expect, it } from 'vitest';
  *  5. A file has moved and stays on the list, which would let it go back: the list must match what is found.
  *  6. The list grows: STILL_TO_MOVE_AT_MOST only goes down.
  *  7. An engine file reads Electron without importing it: `process.resourcesPath`, ELECTRON_RUN_AS_NODE.
- *  8. The reader itself misses one of the forms above, or takes a comment or a text for one: the last tests give it
+ *  8. An engine file sends to a window it was handed, with no import to show for it: what happens is announced through
+ *     host/events.ts, which every client hears, and never sent to one window.
+ *  9. The reader itself misses one of the forms above, or takes a comment or a text for one: the last tests give it
  *     each of them.
  */
 
@@ -28,6 +30,7 @@ const WINDOW_SIDE = new Set([
   'main.ts',
   'preload.ts',
   'uncaught.ts',
+  'host/desktop-events.ts',
   'host/electron-host.ts',
   'host/install.ts',
   'core/agents-load-notice.ts',
@@ -46,14 +49,11 @@ const WINDOW_SIDE = new Set([
 ]);
 
 /**
- * Engine files not moved yet, with what each still takes. E1b takes the events and the notifications (BrowserWindow,
- * Notification, getMainWindow); E1c the rest. Never add to it: a new need goes through the host.
+ * Engine files not moved yet, with what each still takes: the dialogs, the requests of the window and the rest of what
+ * is E1c's. Never add to it: a new need goes through the host, an event through host/events.ts.
  */
 const STILL_TO_MOVE: Record<string, string[]> = {
-  'core/agent-manager.ts': ['BrowserWindow', 'Notification'],
   'core/agent-remove.ts': ['Notification'],
-  'core/installer-pty.ts': ['BrowserWindow'],
-  'core/pty-manager.ts': ['BrowserWindow'],
   'handlers/agent-queue-handlers.ts': ['ipcMain'],
   'handlers/bus-handlers.ts': ['ipcMain'],
   'handlers/chat-handlers.ts': ['ipcMain'],
@@ -78,29 +78,26 @@ const STILL_TO_MOVE: Record<string, string[]> = {
   'handlers/team-template-handlers.ts': ['ipcMain'],
   'handlers/template-handlers.ts': ['ipcMain'],
   'handlers/traces-handlers.ts': ['BrowserWindow', 'dialog', 'ipcMain'],
-  'handlers/vault-handlers.ts': ['BrowserWindow', 'ipcMain'],
+  'handlers/vault-handlers.ts': ['ipcMain'],
   'handlers/vault-project-files-handlers.ts': ['ipcMain', 'shell'],
-  'services/api-routes/types.ts': ['BrowserWindow'],
-  'services/api-server.ts': ['BrowserWindow'],
-  'services/discord-bot.ts': ['core/window-manager.ts'],
   // Sentry's SDK for Electron, loaded only when the reports are on.
   'services/error-reports/index.ts': ['import(@sentry/electron/main)'],
   'services/mcp-orchestrator.ts': ['ipcMain'],
   'services/secret-handoff.ts': ['BrowserWindow', 'MessageBoxOptions', 'clipboard', 'dialog'],
-  'services/slack-bot.ts': ['core/window-manager.ts'],
-  'utils/broadcast.ts': ['BrowserWindow'],
   'utils/external-url.ts': ['shell'],
-  'utils/index.ts': ['BrowserWindow', 'Notification'],
 };
 
 /** How many names STILL_TO_MOVE holds. Lower it with the list; never raise it. */
-const STILL_TO_MOVE_AT_MOST = 58;
+const STILL_TO_MOVE_AT_MOST = 46;
 
 /**
  * The one engine file whose text may name ELECTRON_RUN_AS_NODE: the two shims it writes set the variable for whatever
  * Node runs them, where a plain Node ignores it.
  */
 const RUN_AS_NODE_TEXT = new Set(['services/heavy-slot-cli.ts']);
+
+/** The vault's routes still send through the window's shape their context has, which api-server.ts turns into emit: E1c. */
+const SENDS_TO_A_WINDOW = ['services/api-routes/vault-routes.ts'];
 
 const ELECTRON = /^(electron(\/.*)?|electron-updater|@sentry\/electron(\/.*)?)$/;
 
@@ -109,10 +106,12 @@ interface Reading {
   modules: { from: string; names: string[] }[];
   resourcesPath: boolean;
   runAsNode: boolean;
+  /** `x.webContents.send(…)`, or a request's `event.sender.send(…)`. */
+  sendsToWindow: boolean;
 }
 
 function read(text: string, name = 'file.ts'): Reading {
-  const out: Reading = { modules: [], resourcesPath: false, runAsNode: false };
+  const out: Reading = { modules: [], resourcesPath: false, runAsNode: false, sendsToWindow: false };
   const literal = (node: ts.Node | undefined) => (node && ts.isStringLiteralLike(node) ? node.text : undefined);
   const visit = (node: ts.Node): void => {
     if (ts.isImportDeclaration(node)) {
@@ -141,6 +140,8 @@ function read(text: string, name = 'file.ts'): Reading {
       const from = literal(node.argument.literal);
       if (from) out.modules.push({ from, names: [`import(${from})`] });
     }
+    if (ts.isPropertyAccessExpression(node) && node.name.text === 'send' && ts.isPropertyAccessExpression(node.expression)
+      && ['webContents', 'sender'].includes(node.expression.name.text)) out.sendsToWindow = true;
     if ((ts.isIdentifier(node) || ts.isStringLiteralLike(node)) && node.text === 'resourcesPath'
       && (ts.isPropertyAccessExpression(node.parent) || ts.isElementAccessExpression(node.parent))
       && node.parent.expression.getText().includes('process')) out.resourcesPath = true;
@@ -199,13 +200,17 @@ describe('the engine does not import Electron', () => {
     expect(engine.filter(f => readings.get(f)!.runAsNode && !RUN_AS_NODE_TEXT.has(f))).toEqual([]);
   });
 
+  it('8: no engine file sends to a window: what happens goes through host/events.ts', () => {
+    expect(engine.filter(f => readings.get(f)!.sendsToWindow)).toEqual(SENDS_TO_A_WINDOW);
+  });
+
   it('3: the window side names files that exist, and the scan read the engine', () => {
     expect([...WINDOW_SIDE].filter(f => !readings.has(f))).toEqual([]);
-    expect(engine).toEqual(expect.arrayContaining(['core/agent-manager.ts', 'services/api-server.ts', 'host/host.ts', 'host/engine-host.ts']));
+    expect(engine).toEqual(expect.arrayContaining(['core/agent-manager.ts', 'services/api-server.ts', 'host/host.ts', 'host/engine-host.ts', 'host/events.ts']));
   });
 });
 
-describe('8: the reader', () => {
+describe('9: the reader', () => {
   const electronOf = (text: string) => read(text).modules.filter(m => ELECTRON.test(m.from)).flatMap(m => m.names);
 
   it.each([
@@ -229,6 +234,13 @@ describe('8: the reader', () => {
 
   it('takes no comment and no text for an import', () => {
     expect(electronOf("// import { app } from 'electron';\n/** require('electron') */\nconst s = \"import('electron')\";")).toEqual([]);
+  });
+
+  it('sees what is sent to a window, and not the shape of one or another send', () => {
+    expect(read("getMainWindow()?.webContents.send('a', 1);").sendsToWindow).toBe(true);
+    expect(read("w.webContents.send('a');").sendsToWindow).toBe(true);
+    expect(read("event.sender.send('a');").sendsToWindow).toBe(true);
+    expect(read("const w = { webContents: { send: () => {} } }; channel.send('a');").sendsToWindow).toBe(false);
   });
 
   it('sees process.resourcesPath and ELECTRON_RUN_AS_NODE, and not a parameter of the same name', () => {

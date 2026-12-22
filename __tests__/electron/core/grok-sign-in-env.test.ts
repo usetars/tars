@@ -55,7 +55,7 @@ afterEach(() => {
 
 describe('a grok agent\'s terminal carries no sign-in but its own', () => {
   it('E1, E2: the five are gone, the user\'s key and the rest stay', async () => {
-    await initAgentPty(agent({ id: 'g', provider: 'grok' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'g', provider: 'grok' }), vi.fn(), vi.fn());
     expect(spawnCalls).toHaveLength(1);
     const env = spawnCalls[0].env;
     for (const k of FOREIGN) expect(env[k], k).toBeUndefined();
@@ -64,7 +64,7 @@ describe('a grok agent\'s terminal carries no sign-in but its own', () => {
   });
 
   it('E3: another CLI\'s terminal keeps them', async () => {
-    await initAgentPty(agent({ id: 'o', provider: 'opencode' }), null, vi.fn(), vi.fn());
+    await initAgentPty(agent({ id: 'o', provider: 'opencode' }), vi.fn(), vi.fn());
     for (const k of FOREIGN) expect(spawnCalls[0].env[k], k).toBe(`value-of-${k}`);
   });
 });

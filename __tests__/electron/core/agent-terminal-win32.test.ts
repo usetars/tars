@@ -205,7 +205,7 @@ describe('the CLI started in place of the shell (win32)', () => {
   it('6. replaces the shell with the CLI: its file, line, cwd and env, and nothing typed', async () => {
     const agent = idleAgent();
     const notify = vi.fn();
-    const open = (a: AgentStatus) => initAgentPty(a, null, notify, vi.fn());
+    const open = (a: AgentStatus) => initAgentPty(a, notify, vi.fn());
     agent.ptyId = await open(agent);
     const shell = spawned[0];
     const shellId = agent.ptyId;
@@ -244,7 +244,7 @@ describe('the CLI started in place of the shell (win32)', () => {
 
   it('6. starts one when the agent had no terminal at all', async () => {
     const agent = idleAgent();
-    const open = (a: AgentStatus) => initAgentPty(a, null, vi.fn(), vi.fn());
+    const open = (a: AgentStatus) => initAgentPty(a, vi.fn(), vi.fn());
 
     const cli = await startCliInTerminal(agent, launchFor(agent), { ptyProcesses, initAgentPty: open }) as unknown as FakePty;
 

@@ -11,7 +11,7 @@ import { holdExitUntilTerminalsExit, killPty as endTerminal, onBeforeKill, shell
 import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
-import { BrowserWindow } from 'electron';
+import { emit } from '../host/events';
 import { host } from '../host/host';
 import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
@@ -1900,8 +1900,7 @@ export function resizePty(ptyId: string, cols: number, rows: number, isQuick = f
 export function createQuickPty(
   cwd: string | undefined,
   cols: number | undefined,
-  rows: number | undefined,
-  mainWindow: BrowserWindow | null
+  rows: number | undefined
 ): string {
   refuseWhileQuitting('terminal');
   const shell = resolveShell();
@@ -1918,15 +1917,11 @@ export function createQuickPty(
   quickPtyProcesses.set(id, ptyProcess);
 
   ptyProcess.onData((data) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell:ptyOutput', { ptyId: id, data });
-    }
+    emit('shell:ptyOutput', [{ ptyId: id, data }], 'main');
   });
 
   ptyProcess.onExit(({ exitCode }) => {
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('shell:ptyExit', { ptyId: id, exitCode });
-    }
+    emit('shell:ptyExit', [{ ptyId: id, exitCode }], 'main');
     quickPtyProcesses.delete(id);
   });
 

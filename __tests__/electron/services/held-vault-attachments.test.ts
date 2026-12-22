@@ -105,7 +105,7 @@ describe.runIf(process.platform === 'win32')('a vault attachment held for a mome
   }, 30_000);
 
   it('1, 2. vault:deleteDocument', async () => {
-    registerVaultHandlers({ getMainWindow: () => window as never });
+    registerVaultHandlers();
     const file = attachment('doc.png');
     await hold(file, 150);
     expect(await handlers.get('vault:deleteDocument')!({}, 'doc-1')).toEqual({ success: true });
@@ -113,7 +113,7 @@ describe.runIf(process.platform === 'win32')('a vault attachment held for a mome
   }, 30_000);
 
   it('1, 2. vault:deleteFolder, recursive', async () => {
-    registerVaultHandlers({ getMainWindow: () => window as never });
+    registerVaultHandlers();
     const file = attachment('folder.png');
     await hold(file, 150);
     expect(await handlers.get('vault:deleteFolder')!({}, { id: 'f-1', recursive: true })).toMatchObject({ success: true });

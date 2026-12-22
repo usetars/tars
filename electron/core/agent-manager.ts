@@ -7,7 +7,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { v4 as uuidv4 } from 'uuid';
-import { BrowserWindow, Notification } from 'electron';
 import { AgentStatus, AppSettings } from '../types';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { AGENTS_FILE, API_TOKEN_FILE, DATA_DIR, dataPath } from '../constants';
@@ -1419,7 +1418,6 @@ function scheduleDeliveryCheck(agentId: string, ptyId: string): void {
 
 export async function initAgentPty(
   agent: AgentStatus,
-  mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void
 ): Promise<string> {
@@ -1427,7 +1425,7 @@ export async function initAgentPty(
   if (inFlight && !inFlight.ended()) return inFlight.run;
 
   const ended = watchEnds(agent);
-  const open = () => initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
+  const open = () => initAgentPtyLocked(agent, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
   // Asked after a stop that ended the one in flight, a start is not refused with it: it opens its own once that one is
   // over, or takes the terminal it opened all the same (the Audit's B2 on #995).
   const run = inFlight
@@ -1596,7 +1594,6 @@ export async function launchIntoTerminal(
 
 async function initAgentPtyLocked(
   agent: AgentStatus,
-  mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void,
   endedMeanwhile: () => string | undefined,

@@ -1,16 +1,8 @@
-import { BrowserWindow } from 'electron';
+import { emit } from '../host/events';
 
 /**
- * Broadcast an IPC event to all open BrowserWindows (main + tray panel).
+ * Announce an event to every window of every client (the desktop app's are the main one and the tray panel).
  */
 export function broadcastToAllWindows(channel: string, ...args: unknown[]): void {
-  const windows = BrowserWindow.getAllWindows();
-  if (channel === 'agent:status' || channel === 'agents:tick') {
-    console.log(`[broadcast] ${channel} → ${windows.length} window(s)`);
-  }
-  for (const win of windows) {
-    if (!win.isDestroyed()) {
-      win.webContents.send(channel, ...args);
-    }
-  }
+  emit(channel, args, 'all');
 }
