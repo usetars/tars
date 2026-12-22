@@ -32,6 +32,8 @@ import * as path from 'node:path';
  *       room of a bootstrap that was never sent, and the two pass the cap by a few characters, so all of it goes to a file.
  *  H15. The delivery rules are not whole, or differ, on a CLI that reads no file of Tars's own (codex, Qwen Code): this
  *       text is all it has of them.
+ *  H16. (the Audit's P2 on #1014) a team given by its names alone sends the reader to list_agents for the CLIs, which
+ *       list_agents does not say.
  * On the real app, with the hook itself: e2e/start-text-within-the-hook.spec.ts.
  */
 
@@ -62,6 +64,7 @@ vi.mock('../../../../electron/services/hermes-client', async (original) => ({
 const { agents } = await import('../../../../electron/core/agent-manager');
 const { bootstrapForHook, bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../../electron/services/agent-guide');
 const { registerMemoryRoutes } = await import('../../../../electron/services/api-routes/memory-routes');
+const { projectAgent } = await import('../../../../electron/services/api-routes/agent-routes');
 const { resetLessonsStore } = await import('../../../../electron/services/lessons-runtime');
 const { createLessons } = await import('../../../../electron/services/lessons');
 const { getProvider } = await import('../../../../electron/providers');
@@ -204,12 +207,14 @@ describe('what a Claude Code session is told at its start', () => {
     expect(store.sectionFor({ id: 'lead', projectPath: PROJECT }).split('\n- (').length).toBeGreaterThan(8);
   });
 
-  it('H13. a team given by its names alone says what it leaves out, and where to read it', () => {
+  it('H13, H16. a team given by its names alone says what it leaves out, and where to read it', () => {
     for (let i = 0; i < 40; i++) put(`t${i}`, `Teammate number ${i}`, { branchName: `feat/some-long-branch-name-${i}`, skills: ['react-best-practices', 'security-review'] });
     const text = bootstrapText(agents.get('lead')!);
     expect(text.match(/^- "Teammate number /gm)).toHaveLength(40);
     expect(text).not.toContain('feat/some-long-branch-name-1');
-    expect(text).toMatch(/shortened: list_agents gives the CLI and the status of each/);
+    // list_agents says no agent's CLI (GET /api/agents): get_agent does.
+    expect(text).toContain('(shortened: get_agent gives the CLI of each, list_agents the status)');
+    expect(projectAgent(agents.get('t1')!)).toMatchObject({ provider: 'claude' });
   });
 
   it('H14. a teammate that changes between the two questions does not push the two past the cap', async () => {
