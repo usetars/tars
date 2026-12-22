@@ -1,19 +1,23 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense, useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useSettings } from '@/hooks/useSettings';
 import { Button, ErrorState, LoadingState, PageHeader } from '@/components/ui';
 import {
   SettingsSidebar,
-  SettingsCard,
+  SettingsBlock,
   InstallTerminalModal,
-  GeneralSection,
-  TerminalSection,
+  GeneralUpdates,
+  GeneralStartup,
+  GeneralAppearance,
+  GeneralPrivacy,
+  GeneralComputer,
+  SessionRecordingSection,
   GitSection,
   NotificationsSection,
-  TelegramSection,
+  NotificationEvents,
   SlackSection,
   DiscordSection,
   SocialDataSection,
@@ -22,59 +26,34 @@ import {
   AIProvidersSection,
   ClaudeAccountsSection,
   PermissionsSection,
-  SkillsSection,
-  McpSection,
+  PermissionRules,
+  SupervisorSwitches,
+  ExtensionsSection,
+  ExtensionsHeaderAction,
+  extensionsHeading,
   MemorySection,
   HermesSection,
   HermesGatewaysSection,
   CLIPathsSection,
-  SystemSection,
-  SECTIONS,
+  SETTINGS_NAV,
+  SETTINGS_PAGES,
+  settingsTarget,
 } from '@/components/Settings';
-import type { SettingsSection } from '@/components/Settings';
+import { SettingsSearchResults, searchSettings, searchTitle } from '@/components/Settings/SettingsSearch';
+import type { SettingsHit } from '@/components/Settings/SettingsSearch';
+import type { ExtensionsTab, SettingsPageId, SettingsSection, ToolServerEditing } from '@/components/Settings';
 import { settingsSectionOffered } from '@/lib/claude-accounts-offered';
+import { SettingsTargetContext } from '@/components/Settings/settings-target';
+import type { SettingsTarget } from '@/components/Settings/settings-target';
 import 'xterm/css/xterm.css';
 
-/**
- * One action per sub-page, in the header.
- *
- * The header used to carry two buttons for every screen - a bordered `Refresh`
- * that reloaded all seventeen sections, and a `Save Changes` that only ever
- * applied to two of them. The design gives each sub-page the single action it
- * actually needs, named after what that screen does.
- *
- * `save` and `refresh` are the two the page itself owns. The rest name the
- * action the design puts here, but their handler still lives inside the section
- * body until that section is converted, so they render disabled with a note
- * rather than claiming to do something they do not.
- */
-type HeaderActionKind = 'save' | 'refresh' | 'unwired' | 'add-gateway' | 'none';
-
-const HEADER_ACTIONS: Record<SettingsSection, { label: string; kind: HeaderActionKind }> = {
-  general: { label: 'Save', kind: 'save' },
-  terminal: { label: 'Save', kind: 'save' },
-  notifications: { label: 'Save', kind: 'save' },
-  permissions: { label: 'Save', kind: 'save' },
-  git: { label: 'Save', kind: 'save' },
-  socialdata: { label: 'Save', kind: 'save' },
-  'google-workspace': { label: 'Save', kind: 'save' },
-  tasmania: { label: 'Save', kind: 'save' },
-  'ai-providers': { label: 'Detect', kind: 'unwired' },
-  // Every control acts at once, as drawn: add an account sits in its list.
-  'claude-accounts': { label: '', kind: 'none' },
-  cli: { label: 'Detect', kind: 'unwired' },
-  hermes: { label: 'Test connection', kind: 'unwired' },
-  // Opens the name row at the top of the list, as drawn: Gateways · states, adding a gateway.
-  'hermes-gateways': { label: 'add gateway', kind: 'add-gateway' },
-  telegram: { label: '', kind: 'none' },
-  slack: { label: 'Test', kind: 'unwired' },
-  discord: { label: 'Test', kind: 'unwired' },
-  memory: { label: 'Check', kind: 'unwired' },
-  mcp: { label: '+ Server', kind: 'unwired' },
-  system: { label: 'Refresh', kind: 'refresh' },
-  skills: { label: 'Refresh', kind: 'refresh' },
+/** A search result or a link inside AI providers opens the provider's page that holds it. */
+const PROVIDER_PAGE_OF: Record<string, string | undefined> = {
+  'inference-endpoints': 'custom-openai',
+  'claude-accounts': 'claude',
+  cli: 'claude',
+  tasmania: 'tasmania',
 };
-
 
 export default function SettingsPage() {
   return (
@@ -87,14 +66,43 @@ export default function SettingsPage() {
 function SettingsPageInner() {
   const searchParams = useSearchParams();
   const sectionParam = searchParams.get('section');
-  const [activeSection, setActiveSection] = useState<SettingsSection>('general');
+  const [activePage, setActivePage] = useState<SettingsPageId>('general');
+  // The block a link or a search result named: scrolled to once its page is drawn, then forgotten.
+  const [scrollTo, setScrollTo] = useState<SettingsSection | null>(null);
+  // The same block, kept (scrollTo is forgotten once scrolled), for the folds that hold it to open.
+  const [target, setTarget] = useState<SettingsTarget>({ block: null, seq: 0 });
+  // Extensions is one page of two tabs (design/settings-1812/c6-extensions.pen), not a stack of blocks: a link to
+  // its `mcp` block opens the Tool servers tab. `toolEditing` is the tool server form open, if any.
+  const [extensionsTab, setExtensionsTab] = useState<ExtensionsTab>('skills');
+  const [toolEditing, setToolEditing] = useState<ToolServerEditing | null>(null);
 
-  // Deep-link: initialize from URL param
+  // Deep-link: `?section=` names a page or one of its blocks (every sub-page id of 2.1.0 still lands).
   useEffect(() => {
-    if (sectionParam && SECTIONS.some(s => s.id === sectionParam) && settingsSectionOffered(sectionParam)) {
-      setActiveSection(sectionParam as SettingsSection);
-    }
+    const named = settingsTarget(sectionParam);
+    if (!named || (named.block && !settingsSectionOffered(named.block))) return;
+    setActivePage(named.page);
+    setScrollTo(named.block);
+    setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
+    setToolEditing(null);
+    if (named.page === 'extensions') setExtensionsTab(named.block === 'mcp' ? 'tools' : 'skills');
   }, [sectionParam]);
+  // "Search settings": its results take the page's place while something is typed (Q9 of the owner's answers).
+  const [query, setQuery] = useState('');
+  const hits = useMemo(() => searchSettings(SETTINGS_NAV.map(g => ({
+    ...g,
+    pages: g.pages.map(p => ({ ...p, blocks: p.blocks.filter(b => settingsSectionOffered(b.id)) })),
+  })), query), [query]);
+  const searching = query.trim() !== '';
+  const navigate = (page: SettingsPageId, block?: SettingsSection) => {
+    setQuery('');
+    setAddingGateway(false);
+    setToolEditing(null);
+    setActivePage(page);
+    setScrollTo(block ?? null);
+    setTarget(t => ({ block: block ?? null, seq: t.seq + 1 }));
+    if (page === 'extensions') setExtensionsTab(block === 'mcp' ? 'tools' : 'skills');
+  };
+  const pick = (hit: SettingsHit) => navigate(hit.page, hit.block);
   const [showInstallTerminal, setShowInstallTerminal] = useState(false);
   // The name row Gateways' header action opens; closed whenever the sidebar leaves the sub-page.
   const [addingGateway, setAddingGateway] = useState(false);
@@ -102,40 +110,52 @@ function SettingsPageInner() {
 
   const {
     settings,
-    appSettings,
     info,
-    skills,
+    appSettings,
     loading,
-    saving,
     error,
-    saved,
-    hasChanges,
     fetchSettings,
-    handleSave,
     handleSaveAppSettings,
-    updateSettings,
     updateLocalAppSettings,
     setSecretState,
   } = useSettings();
 
-  const renderContent = () => {
-    switch (activeSection) {
+  // A block a link or a search named: scrolled to once its page has drawn it (the page's entrance is 150 ms), on
+  // another page or on the one already open, then forgotten.
+  useEffect(() => {
+    if (!scrollTo) return;
+    const timer = setTimeout(() => {
+      document.getElementById(`settings-block-${scrollTo}`)?.scrollIntoView({ block: 'start' });
+      setScrollTo(null);
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [scrollTo, activePage]);
+
+  const renderBlock = (block: SettingsSection) => {
+    switch (block) {
       case 'general':
-        return <GeneralSection info={info} appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+        return <GeneralUpdates appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'startup':
+        return <GeneralStartup appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'terminal':
-        return <TerminalSection appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+        return <GeneralAppearance appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'session-recording':
+        return <SessionRecordingSection />;
+      case 'privacy':
+        return <GeneralPrivacy appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
+      case 'system':
+        return <GeneralComputer />;
+      case 'notification-events':
+        return <NotificationEvents appSettings={appSettings} onSaveAppSettings={handleSaveAppSettings} />;
       case 'git':
-        return <GitSection settings={settings} onUpdateSettings={updateSettings} />;
+        // Git writes its one switch itself, the moment it is flipped, and says in its row when that failed (frames 7.01 to 7.04).
+        return <GitSection settings={settings} info={info} />;
       case 'notifications':
         return (
           <NotificationsSection
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
           />
-        );
-      case 'telegram':
-        return (
-          <TelegramSection appSettings={appSettings} onOpenHermes={() => setActiveSection('hermes')} />
         );
       case 'slack':
         return (
@@ -187,24 +207,21 @@ function SettingsPageInner() {
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
-            onOpenClaudeAccounts={() => setActiveSection('claude-accounts')}
+            openRow={scrollTo ? PROVIDER_PAGE_OF[scrollTo] : undefined}
           />
         );
       case 'claude-accounts':
         return <ClaudeAccountsSection />;
       case 'permissions':
-        return <PermissionsSection settings={settings} />;
-      case 'skills':
-        return <SkillsSection skills={skills} />;
+        return <PermissionsSection />;
+      case 'permissions-allow':
+        return <PermissionRules kind="allow" settings={settings} />;
+      case 'permissions-deny':
+        return <PermissionRules kind="deny" settings={settings} />;
+      case 'permissions-supervisor':
+        return <SupervisorSwitches />;
       case 'hermes':
-        return (
-          <HermesSection
-            appSettings={appSettings}
-            onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
-            onOpenGateways={() => setActiveSection('hermes-gateways')}
-          />
-        );
+        return <HermesSection />;
       case 'hermes-gateways':
         return <HermesGatewaysSection adding={addingGateway} onAddingChange={setAddingGateway} />;
       case 'memory':
@@ -212,26 +229,15 @@ function SettingsPageInner() {
           <MemorySection
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
-            onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
           />
         );
-      case 'mcp':
-        return <McpSection />;
       case 'cli':
         return (
           <CLIPathsSection
             appSettings={appSettings}
             onSaveAppSettings={handleSaveAppSettings}
             onUpdateLocalSettings={updateLocalAppSettings}
-          />
-        );
-      case 'system':
-        return (
-          <SystemSection
-            info={info}
-            appSettings={appSettings}
-            onSaveAppSettings={handleSaveAppSettings}
           />
         );
       default:
@@ -259,72 +265,87 @@ function SettingsPageInner() {
     );
   }
 
-  // The header names the sub-page you are on, not the app: `Preferences`,
-  // `Terminal`, `Providers`, `Connection`. Title and subtitle both come from
-  // the leaf, so the nav and the header can never disagree.
-  const activeLeaf = SECTIONS.find(s => s.id === activeSection);
-  const action = HEADER_ACTIONS[activeSection];
+  const page = SETTINGS_PAGES.find(p => p.id === activePage) ?? SETTINGS_PAGES[0];
+  const blocks = page.blocks.filter(b => !b.inline && settingsSectionOffered(b.id));
+  const extensionsHead = page.id === 'extensions' ? extensionsHeading(extensionsTab, toolEditing) : null;
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)] lg:h-[calc(100vh-3rem)] overflow-hidden">
-      <PageHeader
-        title={activeLeaf?.label ?? 'Settings'}
-        subtitle={activeLeaf?.description}
-        actions={
-          action.kind === 'none' ? undefined : action.kind === 'save' ? (
-            <Button
-              variant="primary"
-              size="md"
-              onClick={handleSave}
-              disabled={saving || !hasChanges}
-            >
-              {saving ? 'Saving' : saved ? 'Saved' : action.label}
-            </Button>
-          ) : action.kind === 'add-gateway' ? (
-            <Button variant="primary" size="md" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
-              {action.label}
-            </Button>
-          ) : action.kind === 'refresh' ? (
-            <Button variant="primary" size="md" onClick={fetchSettings}>
-              {action.label}
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="md"
-              disabled
-              title="This action still lives inside the section below."
-            >
-              {action.label}
-            </Button>
-          )
-        }
-      />
+      {/* The page type of 18 December: the title alone, no sentence under it, no Save for the page. A search titles
+          the page with what it found; AI providers draws its own head: the list's, or a provider's with the way back
+          (frames 2.18, 2.19). */}
+      {searching ? (
+        <PageHeader title={searchTitle(query, hits.length)} />
+      ) : extensionsHead ? (
+        <PageHeader
+          title={extensionsHead.title}
+          subtitle={extensionsHead.crumb && (
+            <button type="button" onClick={() => setToolEditing(null)} className="hover:text-foreground transition-colors">
+              {extensionsHead.crumb}
+            </button>
+          )}
+          actions={<ExtensionsHeaderAction tab={extensionsTab} editing={toolEditing} onAdd={() => setToolEditing({ mode: 'add' })} />}
+        />
+      ) : page.id !== 'ai-providers' && (
+        <PageHeader title={page.label} />
+      )}
 
-      {/* Error message */}
       {error && settings && (
         <div className="p-4 bg-danger/10 border border-danger/30 text-danger text-sm mb-4 shrink-0">
           {error}
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex-1 flex gap-2.5 overflow-hidden min-h-0">
         <SettingsSidebar
-          activeSection={activeSection}
-          onSectionChange={(section) => { setAddingGateway(false); setActiveSection(section); }}
+          activePage={activePage}
+          onNavigate={navigate}
+          query={query}
+          onQueryChange={setQuery}
+          onSubmit={() => { if (hits[0]) pick(hits[0]); }}
         />
 
-        {/* Content Area: one bordered card per sub-page, filling the height */}
+        {/* The page: its titled blocks, one card each, scrolling together */}
         <motion.div
-          key={activeSection}
+          key={activePage}
           initial={{ opacity: 0, x: 10 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ duration: 0.15 }}
-          className="flex-1 min-w-0 min-h-0 flex flex-col"
-          data-settings-section={activeSection}
+          className="flex-1 min-w-0 min-h-0 overflow-y-auto"
+          data-settings-page-body={activePage}
         >
-          <SettingsCard>{renderContent()}</SettingsCard>
+          <SettingsTargetContext.Provider value={target}>
+          {searching ? (
+            <SettingsSearchResults hits={hits} onPick={pick} onClear={() => setQuery('')} />
+          ) : page.id === 'extensions' ? (
+            <div className="pb-4">
+              <ExtensionsSection
+                tab={extensionsTab}
+                onTabChange={(tab) => { setToolEditing(null); setExtensionsTab(tab); }}
+                editing={toolEditing}
+                onEditingChange={setToolEditing}
+              />
+            </div>
+          ) : (
+          <div className="flex flex-col gap-5 pb-4">
+            {page.id === 'ai-providers' ? renderBlock('ai-providers') : blocks.map(block => (
+              <SettingsBlock
+                key={block.id}
+                id={block.id}
+                // A page of one block, or a first block named as its page, does not say its name twice.
+                title={block.title === page.label ? undefined : block.title}
+                action={block.id === 'hermes-gateways' ? (
+                  <Button variant="secondary" size="sm" onClick={() => setAddingGateway(true)} disabled={addingGateway}>
+                    Add a Hermes connection
+                  </Button>
+                ) : undefined}
+              >
+                {renderBlock(block.id)}
+              </SettingsBlock>
+            ))}
+          </div>
+          )}
+          </SettingsTargetContext.Provider>
         </motion.div>
       </div>
 

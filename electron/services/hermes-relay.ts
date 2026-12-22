@@ -27,7 +27,11 @@ import { projectWord as projectWordOf } from './orchestrator-routing';
  *   reinstalled, moved, cleaned) numbers from 1 again, and Tars starts over with it rather than skip its replies.
  * - The plugin keeps "@name" for Tars only for the projects Tars registered with it: the fleet's names that are one
  *   word, told again whenever they are not the ones the plugin lists. Any other "@word" is Hermes's.
- * - Off means off: nothing sent, polled or acked, and the event reports have no channel.
+ * - It runs whenever a Hermes connection is saved, with no switch of its own in Tars (B2 of the Audit of #957: the
+ *   owner's decision of 2026-12-18, no Telegram in the Settings): installing the tars-relay plugin on Hermes is the
+ *   user's consent, given outside the app, and the plugin's states say whether anything can go. hermesRelayEnabled,
+ *   its switch until 2.1.0, is read by nothing; it stays in the settings file only for a way back.
+ * - No connection means off: nothing sent, polled or acked, and the event reports have no channel.
  */
 
 export type RelayKind = 'question' | 'report' | 'sentry';
@@ -111,16 +115,21 @@ const FILES = {
 };
 
 const STATE_WORDS: Record<RelayState, string> = {
-  off: 'The relay to the user\'s Telegram through Hermes is off in Tars (Settings, Hermes).',
+  off: 'The relay to the user\'s Telegram through Hermes is not running in Tars.',
   ready: 'ready',
   unreachable: 'Hermes did not answer.',
   'not-configured': 'The tars-relay plugin on the Hermes server has no user id in its settings.',
   'plugin-missing': 'The tars-relay plugin is not installed on the Hermes server.',
   unauthorized: 'Hermes refused the dashboard token.',
-  'no-connection': 'No Hermes connection is saved in Settings, Hermes.',
+  'no-connection': 'Tars is not connected to Hermes: connect it to Hermes, with the tars-relay plugin installed there, to reach the user\'s Telegram.',
 };
 
-let enabled: () => boolean = () => false;
+/** Between startHermesRelay and stopHermesRelay: the app runs it. */
+let started = false;
+/** The relay is on while it is started and a Hermes connection is saved: nothing else turns it on or off. */
+const enabled = (): boolean => started && usableHermesConnection() !== null;
+/** Why it is off, in the relay's own states. */
+const offState = (): RelayState => (started ? 'no-connection' : 'off');
 let timer: NodeJS.Timeout | undefined;
 let ticking = false;
 let channelOn = false;
@@ -239,7 +248,7 @@ async function trySend(message: RelayMessage, now: number): Promise<{ messageId?
  * the plugin refuses (too long, malformed) does not wait.
  */
 export async function relaySend(message: RelayMessage, now: number = Date.now()): Promise<RelaySendResult> {
-  if (!enabled()) return { state: 'refused', reason: STATE_WORDS.off };
+  if (!enabled()) return { state: 'refused', reason: STATE_WORDS[offState()] };
   if (!message.text.trim()) return { state: 'refused', reason: 'Nothing to send.' };
   if (Buffer.byteLength(message.text, 'utf16le') / 2 > TELEGRAM_MAX_UNITS) {
     return { state: 'refused', reason: `Longer than Telegram takes (${TELEGRAM_MAX_UNITS} characters).` };
@@ -273,7 +282,7 @@ export const relayReportChannel: ReportChannel = {
   },
 };
 
-/** The reports follow the switch: on, they go through the relay; off, they are dropped, not kept. */
+/** The reports follow the relay: on, they go through it; off, they are dropped, not kept. */
 function syncChannels(): void {
   const on = enabled();
   if (on === channelOn) return;
@@ -354,8 +363,9 @@ async function handle(reply: PluginReply, now: number): Promise<void> {
  * 2026-10-05): one short line, never a reaction; when the message waits,
  * what for.
  */
-export function receiptFor(name: string, heldBy?: 'dialog' | 'draft'): string {
+export function receiptFor(name: string, heldBy?: 'dialog' | 'turn' | 'draft'): string {
   if (heldBy === 'dialog') return `Passed to ${name}: it waits for the permission or question its CLI shows to be answered.`;
+  if (heldBy === 'turn') return `Passed to ${name}: it goes in when its turn ends.`;
   if (heldBy === 'draft') return `Passed to ${name}: it waits for what is typed in its terminal to be sent or cleared.`;
   return `Passed to ${name}.`;
 }
@@ -364,7 +374,8 @@ export function receiptFor(name: string, heldBy?: 'dialog' | 'draft'): string {
 export async function relayTick(now: number = Date.now()): Promise<void> {
   syncChannels();
   if (!enabled()) {
-    setStatus({ state: 'off', lastError: undefined });
+    const state = offState();
+    setStatus({ state, lastError: state === 'off' ? undefined : STATE_WORDS[state] });
     return;
   }
   if (ticking) return;
@@ -421,12 +432,15 @@ export async function relayTick(now: number = Date.now()): Promise<void> {
   }
 }
 
-/** Starts the relay's rounds, following `enabled` live. `pollMs` 0 starts none (tests drive relayTick). */
-export function startHermesRelay(opts: { enabled: () => boolean; pollMs?: number }): void {
+/**
+ * Starts the relay's rounds, following the Hermes connection live: saved, it runs; removed, it stops. `pollMs` 0
+ * starts none (tests drive relayTick).
+ */
+export function startHermesRelay(opts: { pollMs?: number } = {}): void {
   stopHermesRelay();
-  enabled = opts.enabled;
+  started = true;
   syncChannels();
-  setStatus({ state: enabled() ? status.state : 'off' });
+  setStatus(enabled() ? {} : { state: offState(), lastError: STATE_WORDS[offState()] });
   const every = opts.pollMs ?? POLL_MS;
   if (every > 0) {
     timer = setInterval(() => { void relayTick(); }, every);
@@ -437,6 +451,6 @@ export function startHermesRelay(opts: { enabled: () => boolean; pollMs?: number
 export function stopHermesRelay(): void {
   if (timer) clearInterval(timer);
   timer = undefined;
-  enabled = () => false;
+  started = false;
   syncChannels();
 }

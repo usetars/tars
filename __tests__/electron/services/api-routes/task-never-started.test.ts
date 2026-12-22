@@ -43,6 +43,7 @@ vi.mock('../../../../electron/core/pty-manager', () => ({
   ptyProcesses: new Map(),
   writeProgrammaticInput: vi.fn(),
   rememberTerminalOwner: vi.fn(),
+  noteSessionStarted: vi.fn(),
 }));
 
 /** Every IPC broadcast the main process made, which is what the windows see. */

@@ -1,5 +1,8 @@
 import type { AgentProvider, AppSettings, AgentPermissionMode, AgentEffort } from '../types';
 import { loadSettingsWithSecrets } from '../services/settings-secrets';
+import { updatesOffEnv } from './updates-off';
+import { shellQuote } from '../utils/shell-quote';
+import { approvalsAsHeld } from '../services/endpoint-approvals';
 
 /**
  * Synchronously read the persisted app settings. Providers use this in
@@ -7,8 +10,9 @@ import { loadSettingsWithSecrets } from '../services/settings-secrets';
  * initAgentPty and the automation handlers already use).
  */
 export function readAppSettingsFromDisk(): Partial<AppSettings> {
-  // With their secrets, from ~/.tars-private (services/settings-secrets.ts).
-  return loadSettingsWithSecrets();
+  // With their secrets, from ~/.tars-private (services/settings-secrets.ts), and each endpoint's approval held to the
+  // owner's own record there (services/endpoint-approvals.ts): the file alone approves nothing.
+  return approvalsAsHeld(loadSettingsWithSecrets());
 }
 
 /**
@@ -18,6 +22,10 @@ export function readAppSettingsFromDisk(): Partial<AppSettings> {
 export interface PtyLaunch {
   model?: string;
   effort?: string;
+  /** The agent's role, for a CLI whose settings of Tars's say it (Qwen Code: a worker's cross-session messaging off). */
+  orchestratorMode?: boolean;
+  /** The second project folder handed to the agent, let through Kilo's permission overlay. */
+  secondaryProjectPath?: string;
 }
 
 export interface InteractiveCommandParams {
@@ -210,13 +218,61 @@ const EFFORT_VALUES = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
  * Bash stays available: an orchestrator still has to run git, gh and read-only
  * inspection commands to know what it is delegating.
  */
+/**
+ * Claude Code's own computer use, which no agent of Tars gets (guard G10 of the computer-use security plan, F10.1).
+ *
+ * Claude Code has a built-in `computer-use` MCP server that sees and drives the user's whole screen. Turned on once,
+ * "in all your projects", it is recorded in ~/.claude.json, which every agent can write, and it was on for the
+ * maintainer's first account when measured (claude 2.1.345, 2026-12-11). An agent started with it would act on the
+ * screen with none of Tars's guards: no session opened by the user, no consent, no journal, no Stop. So every agent's
+ * line denies the server itself, `mcp__computer-use`, the rule that removes all its tools from the model's context
+ * (a tool added by a later version included); a deny on the command line is not lifted by any file. It rides in each
+ * role's own --disallowed-tools list rather than in a flag of its own, so a line carries one such flag.
+ */
+export const OWN_COMPUTER_USE_DENY = '"mcp__computer-use"';
+
 export function orchestratorToolFlags(orchestratorMode: boolean | undefined): string {
   if (!orchestratorMode) return '';
   // No MultiEdit: claude has no tool by that name any more. 2.1.268, 2.1.273
   // and 2.1.280 all print `Permission deny rule "MultiEdit" matches no known
   // tool` at every orchestrator start (measured 2026-09-23), and Edit covers
   // what it did.
-  return ' --disallowed-tools "Edit" "Write" "NotebookEdit" "Task"';
+  // Grep, Glob, WebFetch and WebSearch: searching the code and the web is an
+  // investigation or a research, its agents' work (2.0.7, the owner's rule of
+  // 10/11). Asked why something was broken, a fresh orchestrator read the code
+  // itself and delegated nothing. Read and Bash stay: its agents' reports, and
+  // gh and git to merge. Workflow runs subagents as Task does, and LSP reads
+  // code as Grep does (claude 2.1.321's own tool list, the Audit's L2 on #579).
+  return ` --disallowed-tools "Edit" "Write" "NotebookEdit" "Task" "Workflow" "Grep" "Glob" "LSP" "WebFetch" "WebSearch" ${OWN_COMPUTER_USE_DENY}`;
+}
+
+/**
+ * What a worker's claude starts without: the door other sessions of the
+ * machine have into it, and the tools that reach them (the owner's decision of
+ * 2026-11-26; SECURITY.md, "What other sessions can send an agent").
+ *
+ * Claude Code (2.1.224 and later) gives each session an inbox socket any
+ * process of the user's can post to, and the tools ListAgents and
+ * SendMessage to list and reach every other session. Between two sessions in
+ * bypass a post is delivered with no review (measured on 2.1.332). A worker
+ * refuses every post (`crossSessionInbound` "refuse": no dialog, the sender
+ * told it was declined), its own MCP servers' posts included, and loses the
+ * two tools. The setting rides on the command line, a settings source of
+ * Tars's for this launch alone, never a file of the user's; inline flag
+ * settings outrank the user's and the project's own. An orchestrator gets
+ * nothing of it: what its CLI and the user's settings give it stays.
+ *
+ * Measured on 2.1.332 and 2.1.280: the setting is taken without a word, and
+ * the tools named exist in both, so no warning is printed at start.
+ */
+export function workerPeerFlags(orchestratorMode: boolean | undefined): string {
+  if (orchestratorMode) return '';
+  return ` --settings '${JSON.stringify({ crossSessionInbound: 'refuse' })}' --disallowed-tools "SendMessage" "ListAgents" ${OWN_COMPUTER_USE_DENY}`;
+}
+
+/** The flags of an agent's role on the claude binary: an orchestrator's restriction, or a worker's, each with Claude Code's own computer use denied. */
+export function roleToolFlags(orchestratorMode: boolean | undefined): string {
+  return orchestratorToolFlags(orchestratorMode) + workerPeerFlags(orchestratorMode);
 }
 
 /**
@@ -243,19 +299,8 @@ export function promptOperand(prompt: string | undefined): string {
   return ` -- ${shellQuote(prompt)}`;
 }
 
-/**
- * A value as one POSIX shell word: wrapped in single quotes, each `'` in it
- * written `'\''`. Inside single quotes nothing is special, so spaces, `$`,
- * backticks and line breaks reach the program as they are.
- *
- * Every folder a command hands its CLI (`--add-dir`, `--include-directories`)
- * goes through this. They used to be written `'${DATA_DIR}'`, and DATA_DIR carries the home folder's own name:
- * a home such as `/Users/o'neil` closed the quote early and the command did
- * not run, and a name built to close it could add arguments of its own.
- */
-export function shellQuote(value: string): string {
-  return `'${value.replace(/'/g, "'\\''")}'`;
-}
+/** A value as one POSIX shell word: utils/shell-quote.ts, the one quoting every command Tars writes shares. */
+export { shellQuote };
 
 /**
  * Whether orchestrator mode is enforced for a binary, or only asked for.
@@ -274,7 +319,8 @@ export function shellQuote(value: string): string {
  */
 export function enforcesOrchestratorMode(binaryName: string): boolean {
   // Qwen Code's --exclude-tools, its ToolNames read in 0.25.2 (services/qwen-code.ts).
-  return binaryName === 'claude' || binaryName === 'qwen';
+  // Kilo's KILO_PERMISSION overlay denies edit, notebook_edit, notebook_execute and task to an orchestrator (kilo-provider.ts).
+  return binaryName === 'claude' || binaryName === 'qwen' || binaryName === 'kilo';
 }
 
 /**
@@ -313,12 +359,14 @@ export function enforcesOrchestratorMode(binaryName: string): boolean {
  * offering a click that does nothing here.
  *
  * Only for the binary that reads them. The fourteen providers that re-point the
- * claude binary get them; codex, gemini, grok, opencode and pi have their own
- * updaters and would silently ignore them.
+ * claude binary get them. Every other CLI Tars starts gets its own updater's
+ * switch instead, the one it reads (providers/updates-off.ts, 2.1.0): an update
+ * screen at start would take the Enter of a task Tars types. A switch Tars cannot
+ * set is not set, and `notes` says so and why, for the agent's terminal.
  */
-export function managedCliEnv(binaryName: string): Record<string, string> {
-  if (binaryName !== 'claude') return {};
-  return { DISABLE_AUTOUPDATER: '1', CLAUDE_CODE_DISABLE_MOUSE_CLICKS: '1' };
+export function managedCliEnv(binaryName: string, notes?: string[]): Record<string, string> {
+  if (binaryName !== 'claude') return updatesOffEnv(binaryName, notes);
+  return { ...updatesOffEnv('claude'), CLAUDE_CODE_DISABLE_MOUSE_CLICKS: '1' };
 }
 
 /**

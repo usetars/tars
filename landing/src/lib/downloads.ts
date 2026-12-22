@@ -9,7 +9,26 @@
  * Tars: on 2026-09-24 they were 1,434 of 1,439.
  */
 
-export const REPO = 'cooper-labs-tech/Tars';
+export const REPO = 'usetars/tars';
+
+/**
+ * How the site asks GitHub's API, for the counter and the download button.
+ *
+ * GitHub refuses a request with no User-Agent, and a Cloudflare Worker's fetch
+ * sends none: without one, the button always fell back to the releases page
+ * and the counter never showed. The name says only what is asking.
+ *
+ * An answer is kept an hour, which keeps the site inside GitHub's
+ * unauthenticated limit of 60 requests an hour: by Cloudflare's cache in front
+ * of the Worker (`cf`, ignored anywhere else), and by Next's data cache where
+ * the server has one (`next`). An error is never kept, so the next visitor asks
+ * again.
+ */
+export const GITHUB_API_INIT = {
+  headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'tars-site' },
+  next: { revalidate: 3600 },
+  cf: { cacheEverything: true, cacheTtlByStatus: { '200-299': 3600, '300-599': -1 } },
+} as RequestInit;
 
 interface Asset {
   name: string;
@@ -43,11 +62,7 @@ export async function downloadCount(fetchImpl: typeof fetch = fetch): Promise<nu
   try {
     for (let page = 1; ; page += 1) {
       if (page > MAX_PAGES) return null;
-      const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases?per_page=${PER_PAGE}&page=${page}`, {
-        headers: { Accept: 'application/vnd.github+json' },
-        // An hour of cache keeps the site well inside the unauthenticated rate limit.
-        next: { revalidate: 3600 },
-      } as RequestInit);
+      const res = await fetchImpl(`https://api.github.com/repos/${REPO}/releases?per_page=${PER_PAGE}&page=${page}`, GITHUB_API_INIT);
       if (!res.ok) return null;
       const batch: unknown = await res.json();
       if (!Array.isArray(batch)) return null;

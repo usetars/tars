@@ -6,6 +6,7 @@ import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
+import { maskEnv, unmaskEnv } from '../utils/masked-env';
 
 // Tars-managed MCP servers, hidden from the Custom MCP UI
 const DOROTHY_MANAGED_MCPS = new Set([
@@ -35,6 +36,9 @@ function getConfigPath(provider: string): string {
       return path.join(os.homedir(), '.codex', 'config.toml');
     case 'gemini':
       return path.join(os.homedir(), '.gemini', 'settings.json');
+    case 'antigravity':
+      // The Antigravity CLI's own, beside the Gemini CLI's settings and never in them (services/antigravity.ts).
+      return path.join(os.homedir(), '.gemini', 'config', 'mcp_config.json');
     case 'grok':
       return path.join(os.homedir(), '.grok', 'config.toml');
     case 'opencode':
@@ -305,15 +309,23 @@ function refuseQwen(provider: string): void {
   }
 }
 
+function refuseKilo(provider: string): void {
+  if (provider.toLowerCase() === 'kilo') {
+    throw new Error("Settings > MCP does not manage Kilo's servers: Tars never writes into Kilo's own config folder (~/.config/kilo), and Tars's agents get Tars's servers in KILO_CONFIG_CONTENT at launch");
+  }
+}
+
 function listServers(provider: string): McpServer[] {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': return readClaudeMcp();
     case 'codex': return readCodexMcp();
     case 'gemini': return readGeminiMcp();
     case 'grok': return readCodexMcp('grok');
     case 'opencode':
-    case 'pi': return readJsonMcp(provider);
+    case 'pi':
+    case 'antigravity': return readJsonMcp(provider);
     case 'minimax':
     case 'nvidia':
     case 'nous-portal':
@@ -327,13 +339,15 @@ function listServers(provider: string): McpServer[] {
 
 function updateServer(provider: string, server: McpServer): void {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'update', server); break;
     case 'codex': writeCodexMcp('update', server); break;
     case 'gemini': writeGeminiMcp('update', server); break;
     case 'grok': writeCodexMcp('update', server, undefined, 'grok'); break;
     case 'opencode':
-    case 'pi': writeJsonMcp(provider, 'update', server); break;
+    case 'pi':
+    case 'antigravity': writeJsonMcp(provider, 'update', server); break;
     case 'minimax':
     case 'nvidia':
     case 'nous-portal':
@@ -346,13 +360,15 @@ function updateServer(provider: string, server: McpServer): void {
 
 function deleteServer(provider: string, name: string): void {
   refuseQwen(provider);
+  refuseKilo(provider);
   switch (provider) {
     case 'claude': writeJsonMcp('claude', 'delete', undefined, name); break;
     case 'codex': writeCodexMcp('delete', undefined, name); break;
     case 'gemini': writeGeminiMcp('delete', undefined, name); break;
     case 'grok': writeCodexMcp('delete', undefined, name, 'grok'); break;
     case 'opencode':
-    case 'pi': writeJsonMcp(provider, 'delete', undefined, name); break;
+    case 'pi':
+    case 'antigravity': writeJsonMcp(provider, 'delete', undefined, name); break;
     case 'minimax':
     case 'nvidia':
     case 'nous-portal':
@@ -363,12 +379,25 @@ function deleteServer(provider: string, name: string): void {
   }
 }
 
+// ── A server's env, as the window sees it ───────────────────────────
+
+/**
+ * The env a save writes (utils/masked-env.ts): a value sent as the mask is the one saved under that key for this server,
+ * or, for a server renamed in the form (written under its new name, its old one deleted after), for the server it was
+ * (`renamedFrom`, the Audit's I2 on #962); an edited mask, or a mask for a key with nothing saved, is refused.
+ */
+function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?: string): { env: Record<string, string> } | { error: string } {
+  const hasMask = sent && typeof sent === 'object' && Object.values(sent as Record<string, unknown>).some(v => typeof v === 'string' && v.includes('\u2022\u2022'));
+  const stored = hasMask ? listServers(provider).find(s => s.name === (renamedFrom || name))?.env : undefined;
+  return unmaskEnv(sent, stored) as { env: Record<string, string> } | { error: string };
+}
+
 // ── IPC Registration ────────────────────────────────────────────────
 
 export function registerMcpConfigHandlers(): void {
   ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
-      const servers = listServers(params.provider);
+      const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
       return { servers };
     } catch (err) {
       console.error(`Failed to list MCP servers for ${params.provider}:`, err);
@@ -382,13 +411,17 @@ export function registerMcpConfigHandlers(): void {
     command: string;
     args: string[];
     env: Record<string, string>;
+    /** The server's name before the form renamed it: its masked values are that server's. */
+    renamedFrom?: string;
   }) => {
     try {
+      const env = envToWrite(params.provider, params.name, params.env, typeof params.renamedFrom === 'string' ? params.renamedFrom : undefined);
+      if ('error' in env) return { success: false, error: env.error };
       updateServer(params.provider, {
         name: params.name,
         command: params.command,
         args: params.args,
-        env: params.env,
+        env: env.env,
       });
       return { success: true };
     } catch (err) {

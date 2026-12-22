@@ -415,8 +415,8 @@ orchestrator and another agent opens in the orchestrator layout, its header's
 `Orchestrator | Equal grid` switch the app's `ui/SegmentedControl`
 (`Dashboard · orchestrator layout`). And there is no
 `Dark Light System` picker anywhere: the sidebar has a single Light/Dark toggle
-button and `Settings/TerminalSection.tsx` offers two cards for the *terminal*
-theme, dark and light. Where state is shown, it is the box. There is no
+button and Settings, General, Appearance offers a `ui/SegmentedControl` for the
+*terminal* theme, dark and light. Where state is shown, it is the box. There is no
 underline and no bar.
 
 ### Sortable table headers

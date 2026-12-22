@@ -102,6 +102,12 @@ export interface TranscriptUsage {
   providerByModel: Record<string, string>;
   /** Most recent day with real activity */
   lastComputedDate: string | null;
+  /**
+   * The models whose replies have no known price (knownPricingFor: neither the catalogue nor a Claude family's own
+   * rate): a Kimi, a GLM or a local model through the claude binary. Their replies cost nothing in the figures above,
+   * which the window shows as unknown, never as $0, and never at Sonnet's rate as until 2.1.0 (BAC-906 line 9).
+   */
+  unpricedModels: string[];
 }
 
 /** How far back the hours go: a rolling day, and the day before it to compare. */
@@ -130,6 +136,15 @@ const FALLBACK: Record<string, Pricing> = {
  * how Anthropic prices both, so it is derived rather than guessed.
  */
 export function pricingFor(modelId: string): Pricing {
+  return knownPricingFor(modelId) ?? FALLBACK.sonnet;
+}
+
+/**
+ * The same, when the price is known: the catalogue's, else the built-in rate of the Claude family the id names;
+ * null for any other model (a Qwen, a Kimi, a DeepSeek the catalogue does not list), whose cost is then unknown
+ * rather than Sonnet's. What a task's cost is priced by (task-cost.ts, BAC-906 line 9).
+ */
+export function knownPricingFor(modelId: string): Pricing | null {
   const live = priceFor(modelId, 'claude');
   if (live && typeof live.input === 'number' && typeof live.output === 'number') {
     const input = live.input;
@@ -145,7 +160,7 @@ export function pricingFor(modelId: string): Pricing {
   for (const key of Object.keys(FALLBACK)) {
     if (id.includes(key)) return FALLBACK[key];
   }
-  return FALLBACK.sonnet;
+  return null;
 }
 
 /** The raw counts on one usage block. */
@@ -586,9 +601,12 @@ async function contributionFor(file: string): Promise<FileContribution | null> {
  * four megabytes with breaths, as readFileInSlices reads, and how many bytes
  * of whole lines that was. A line still being written waits for its end; a
  * last line with no newline after it is taken when it parses whole. Shared
- * with task-cost.ts, which reads the same transcripts the same way.
+ * with task-cost.ts, which reads the same transcripts the same way, and reads
+ * another CLI's (agy's) with that CLI's own `lineOf`.
  */
-export async function readGainedUsageLines(file: string, from: number, to: number): Promise<{ usage: UsageLine[]; consumed: number; lines: number } | null> {
+export async function readGainedUsageLines(
+  file: string, from: number, to: number, lineOf: (line: string) => UsageLine | null = usageLineOf,
+): Promise<{ usage: UsageLine[]; consumed: number; lines: number } | null> {
   const CHUNK = 4 * 1024 * 1024;
   let fd: number;
   try {
@@ -602,7 +620,7 @@ export async function readGainedUsageLines(file: string, from: number, to: numbe
   const take = (text: string) => {
     for (const line of text.split('\n')) {
       lines += 1;
-      const found = usageLineOf(line);
+      const found = lineOf(line);
       if (found) usage.push(found);
     }
   };
@@ -750,15 +768,17 @@ async function scanTranscripts(
   // catalogue in memory yet (a first launch, offline) a failed read of the
   // cache file at each. The adding up took 5 to 16 s that way. Kept for the
   // scan only, so the next one prices from the catalogue as it is then.
-  const prices = new Map<string, Pricing>();
-  const priceOf = (model: string): Pricing => {
+  const prices = new Map<string, Pricing | null>();
+  const priceOf = (model: string): Pricing | null => {
     let price = prices.get(model);
-    if (!price) {
-      price = pricingFor(model);
+    if (price === undefined) {
+      price = knownPricingFor(model);
       prices.set(model, price);
     }
     return price;
   };
+  /** The models a reply of which had no known price: their cost is not known, and is not counted. */
+  const unpriced = new Set<string>();
   // Null-prototype: a transcript's model id is attacker-influenceable, and
   // `modelUsage[model] ||= …` on a plain object would let "__proto__" write
   // onto Object.prototype inside the main process.
@@ -866,7 +886,9 @@ async function scanTranscripts(
       modelBucket.cacheCreation5mTokens += delta.write5m;
       modelBucket.webSearchRequests += delta.searches;
 
-      const cost = costOf(priceOf(turn.model), delta);
+      const price = priceOf(turn.model);
+      if (!price) unpriced.add(turn.model);
+      const cost = price ? costOf(price, delta) : 0;
       modelBucket.costUSD += cost;
 
       if (turn.date) {
@@ -915,6 +937,7 @@ async function scanTranscripts(
     providerByModel: { ...providerByModel },
     lastComputedDate,
     unreadable,
+    unpricedModels: [...unpriced].sort(),
   };
 
   // Returned to whoever asked either way: they asked before the clear, and

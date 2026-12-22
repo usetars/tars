@@ -2,6 +2,7 @@ import { hasClaudeHooks } from '../core/end-of-turn';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from '../core/agent-manager';
 import { ptyProcesses, endTerminalTree, fieldInUse } from '../core/pty-manager';
+import { noteTarsEnding } from './traces-runtime';
 import { cliRunningIn } from '../core/agent-pty';
 import { cliLaunchedAt, sessionStarting } from '../core/agent-launch';
 import { fallAsleep, waitsOnItself } from '../core/agent-asleep';
@@ -18,7 +19,7 @@ import { pendingBackgroundWork } from './agent-truth';
 import { owedKanban } from './api-routes/kanban-routes';
 import { waitingDeliveries } from './bus-store';
 import { openQuestionOf } from './user-questions';
-import { cliProcess, readProcesses, signOfLife, toolAtWork, type Proc } from './stall-watch';
+import { cliProcess, mcpServersFor, readProcesses, signOfLife, toolAtWork, type McpServerSpec, type Proc } from './stall-watch';
 import { isOwedByRequests } from '../core/task-requests';
 import { readBornProcesses, type BornProcess } from '../core/born-processes';
 
@@ -81,8 +82,10 @@ export interface SleepFacts {
   fieldInUse: boolean;
   procs: Proc[] | undefined;
   terminalPid: number | undefined;
-  /** Which CLI runs in the terminal, as the process table names it: claude, unless codex (2.0.4). */
-  binary?: 'claude' | 'codex';
+  /** Which CLI runs in the terminal, by its binary's name (getProvider(...).binaryName): claude unless said (cliProcess). */
+  binary?: string;
+  /** The MCP servers the CLI is configured to start (mcpServersFor): known from its config, not its command line. */
+  mcpServers?: readonly McpServerSpec[];
   /** What it started that runs outside its terminal's tree (bornOutsideOf); undefined where it cannot be read (Windows). */
   bornOutside?: number[];
 }
@@ -118,7 +121,7 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!f.procs || f.terminalPid === undefined) return 'no-process-table';
   const cli = cliProcess(f.terminalPid, f.procs, f.binary);
   if (!cli) return 'no-process-table';
-  if (toolAtWork(cli.pid, f.procs) || signOfLife(cli.pid, f.procs)) return 'busy';
+  if (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs)) return 'busy';
   return null;
 }
 
@@ -136,21 +139,35 @@ export function bornOutsideOf(agentId: string, terminalPid: number | undefined, 
   return born.filter(p => p.agentId === agentId && !inside.has(p.pid)).map(p => p.pid);
 }
 
+/**
+ * The CLIs whose conversation a wake resumes, by their binary: the claude binary's (its providers included) and Qwen
+ * Code's, through `--resume`; codex's (2.0.4, `codex resume`); agy's (2.0.7, `--conversation`); pi's (BAC-906,
+ * `--session`, its file in the agent's own session folder). Any other is never put to sleep: woken, it would start a
+ * new conversation.
+ */
+const RESUMED_BINARIES = ['claude', 'qwen', 'codex', 'agy', 'pi'];
+
 /** What the sleep rule reads of an agent, from the fleet as it is. Exported for its tests. */
 export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: number, born?: BornProcess[]): SleepFacts {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   const fleet = [...agents.values()];
+  const resumeId = resolveResumeSessionId(agent);
+  // The CLI looked for under its terminal, by the name of the binary its provider runs (BAC-887: Qwen Code's was
+  // looked for as claude's, never found, so never put to sleep).
+  const binary = getProvider(agent.provider).binaryName;
   return {
     agent,
     orchestrator: isSuperAgent(agent),
     now,
     cliRunning: cliRunningIn(terminal),
     starting: sessionStarting(agent),
-    // Tars resumes the claude binary's conversations, the providers that run
-    // it included, qwen code's (the same hooks), and codex's (2.0.4, `codex
-    // resume`), and only once their transcript or rollout is on disk: what the
-    // wake resumes is what this finds (consumeResumeSessionId).
-    resumable: (hasClaudeHooks(agent) || getProvider(agent.provider).binaryName === 'codex') && resolveResumeSessionId(agent) !== null,
+    // Tars resumes the conversations of RESUMED_BINARIES, and only once
+    // their transcript, rollout or session file is on disk: what the wake resumes is what
+    // this finds (consumeResumeSessionId). Never its own tombstone (the Audit's M2 on #871): an agy restarted with no
+    // prompt registers its new conversation only at its first prompt, so until then its id to resume is the one the
+    // restart killed, and woken on it, every post of it would be refused. It stays awake instead.
+    resumable: (hasClaudeHooks(agent) || RESUMED_BINARIES.includes(binary)) && resumeId !== null
+      && resumeId !== agent.lastKilledSessionId,
     owed: holdsFor(agent.id)
       || owedKanban().some((k) => k.agentId === agent.id)
       || waitingDeliveries().some((d) => d.targetAgentId === agent.id)
@@ -165,7 +182,8 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
     fieldInUse: !!terminal && !!fieldInUse(terminal),
     procs,
     terminalPid: terminal?.pid,
-    binary: getProvider(agent.provider).binaryName === 'codex' ? 'codex' : 'claude',
+    binary,
+    mcpServers: mcpServersFor(binary, agent),
     bornOutside: bornOutsideOf(agent.id, terminal?.pid, procs, born),
   };
 }
@@ -183,6 +201,7 @@ async function putToSleep(agent: AgentStatus, now: number, why = 'no turn for 30
   broadcastToAllWindows('agent:status', { type: 'status', agentId: agent.id, status: agent.status, timestamp: agent.asleepSince });
   scheduleTick();
   console.log(`[sleep] ${agent.name || agent.id}: asleep, ${why}; its CLI ends, its conversation is kept`);
+  noteTarsEnding(agent.id, 'sleep');
   await endTerminalTree(terminal);
 }
 

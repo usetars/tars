@@ -28,6 +28,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
  *    beside a Providers page saying ready.
  * 6. The page: an empty version shows "not installed" and not "ready", and the
  *    row's description does not start with a stray separator.
+ *    Since the settings redesign of 18 December (chapter c5, #955) there is no System page: the one place that says
+ *    whether Claude Code is ready is the Providers list (CliPanels, on the AI providers page), from what the one
+ *    detection found and the version that binary gave (AIProvidersSection). Case 6 reads that list: no claude found
+ *    reads not installed, never ready, with no version; a claude found reads ready with its version. Cases 1 to 5
+ *    and 7 still hold settings:getInfo itself.
+ *    Since the owner's series 2 of 18 December (#961), AI providers is a list whose providers open their own page;
+ *    Claude Code's page (CliDetail) says where its program is, Program location: case 6 reads that row. No claude
+ *    found reads "not found", never a path nor "ready"; a claude found reads its path.
  *
  * The process boundary is simulated, not the handler: `child_process` is
  * replaced by a model of an OS lookup: a bare `claude` is searched for on the
@@ -143,8 +151,9 @@ type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../../electron/handlers/ipc-handlers';
-import { SystemSection } from '../../../src/components/Settings/SystemSection';
-import type { ClaudeInfo, AppSettings } from '../../../src/components/Settings/types';
+import CliDetail from '../../../src/components/Settings/CliPanels';
+import { CLIS } from '../../../src/lib/clis';
+import type { ClaudeInfo } from '../../../src/components/Settings/types';
 
 function deps(): IpcHandlerDependencies {
   const fn = () => vi.fn() as never;
@@ -176,18 +185,17 @@ async function getInfo(): Promise<ClaudeInfo> {
   return (await handler({})) as ClaudeInfo;
 }
 
-function page(info: ClaudeInfo): string {
-  return renderToStaticMarkup(
-    <SystemSection info={info} appSettings={{} as AppSettings} onSaveAppSettings={() => {}} />,
-  );
+/** Claude Code's page in AI providers as AIProvidersSection hands it what the detection found: its path and version. */
+function page(claude: { path: string | null; version: string | null }): string {
+  const cli = CLIS.find(c => c.id === 'claude')!;
+  return renderToStaticMarkup(<CliDetail cli={cli} version={{ ...claude, loading: false }} onChoosePath={() => {}} />);
 }
 
-/** The Claude Code row of the page, from its label to the next row's. */
+/** The page's Program location row. */
 function claudeRow(html: string): string {
-  const start = html.indexOf('Claude Code');
-  const end = html.indexOf('Data directory');
-  expect(start, 'the page has no Claude Code row').toBeGreaterThan(-1);
-  return html.slice(start, end);
+  const row = html.split('<div data-settings-row').find(item => item.includes('>Program location<'));
+  expect(row, 'the page has no Program location row').toBeDefined();
+  return row!;
 }
 
 beforeAll(() => {
@@ -248,19 +256,18 @@ describe('settings:getInfo', () => {
   });
 });
 
-describe('Settings > System, from what settings:getInfo says', () => {
-  it('6. reads not installed, and not ready, with no claude on the machine', async () => {
-    const row = claudeRow(page(await getInfo()));
-    expect(row).toContain('>not installed<');
-    expect(row).not.toContain('>ready<');
-    // The description is the settings path alone, not " · <path>".
-    expect(row).not.toMatch(/>\s*·/);
+describe('Settings > AI providers, Claude Code\'s page, from what the detection found', () => {
+  it('6. reads not found, never a path nor ready, with no claude on the machine', () => {
+    const html = page({ path: null, version: null });
+    const row = claudeRow(html);
+    expect(row).toContain('>not found<');
+    expect(row).not.toContain('data-cli-path');
+    expect(html).not.toContain('>ready<');
   });
 
-  it('6. reads ready, with the version, when claude is there', async () => {
-    cliPath.value = claudeIn('ready', { stdout: '2.1.302 (Claude Code)\n', code: 0 });
-    const row = claudeRow(page(await getInfo()));
-    expect(row).toContain('>ready<');
-    expect(row).toContain('2.1.302 (Claude Code) · ');
+  it('6. reads where claude is, when it is there', () => {
+    const row = claudeRow(page({ path: '/usr/local/bin/claude', version: '2.1.302' }));
+    expect(row).toMatch(/<span data-cli-path="[^"]*"[^>]*>\/usr\/local\/bin\/claude<\/span>/);
+    expect(row).not.toContain('>not found<');
   });
 });

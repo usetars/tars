@@ -2,9 +2,9 @@ import { useState, useEffect } from 'react';
 import { Button, Input } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
 import type { AppSettings, CLIPaths } from './types';
-import { CLIS } from '@/lib/clis';
 import { tildePath } from '@/lib/display-path';
 import { useCliDetection } from '@/hooks/useCliDetection';
+import { useShownClis } from '@/hooks/useShownClis';
 
 interface CLIPathsSectionProps {
   appSettings: AppSettings;
@@ -18,10 +18,8 @@ type BinaryKey = keyof Omit<CLIPaths, 'additionalPaths'>;
 // Row actions are words, not glyphs (R7): 26px lowercase mono.
 const ROW_ACTION = 'font-mono lowercase';
 
-// One row per binary: the command-line agents from the one list every page
-// reads (src/lib/clis.ts), then the tools they reach for.
-const BINARIES: { key: BinaryKey; label: string }[] = [
-  ...CLIS.filter((c) => c.pathKey).map((c) => ({ key: c.pathKey as BinaryKey, label: c.name })),
+// The tools the command-line agents reach for, listed under them.
+const TOOLS: { key: BinaryKey; label: string }[] = [
   { key: 'gws', label: 'Google Workspace (gws)' },
   { key: 'gcloud', label: 'Google Cloud SDK (gcloud)' },
   { key: 'gh', label: 'GitHub CLI (gh)' },
@@ -34,7 +32,7 @@ const BINARIES: { key: BinaryKey; label: string }[] = [
 const pathListSeparator = () => (typeof window !== 'undefined' && window.electronAPI?.platform === 'win32' ? ';' : ':');
 
 const EMPTY_CLI_PATHS: CLIPaths = {
-  claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '',
+  claude: '', codex: '', gemini: '', antigravity: '', grok: '', qwencode: '', opencode: '', kilo: '',
   amp: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [],
 };
 
@@ -43,6 +41,9 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
   // opens: it used to wait for detect now, and said "not detected" of CLIs
   // Providers listed as ready.
   const { paths: detectedPaths, detecting, detectAgain } = useCliDetection();
+  // One row per binary: the command-line agents from the one list every page reads (src/lib/clis.ts), then the tools.
+  const { clis } = useShownClis();
+  const binaries = [...clis.filter((c) => c.pathKey).map((c) => ({ key: c.pathKey as BinaryKey, label: c.name })), ...TOOLS];
   const [localPaths, setLocalPaths] = useState<CLIPaths>(appSettings.cliPaths || EMPTY_CLI_PATHS);
   // The extra directories are one PATH string in the row, so the text has to
   // survive a trailing separator the parsed array would drop.
@@ -61,10 +62,12 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
     const paths = await detectAgain();
     // Auto-fill empty fields with detected values
     const updatedPaths = { ...localPaths };
-    for (const { key } of BINARIES) {
+    for (const { key } of binaries) {
       if (!updatedPaths[key] && paths[key]) updatedPaths[key] = paths[key];
     }
     setLocalPaths(updatedPaths);
+    // No Save on the page: what was found is kept at once.
+    onSaveAppSettings({ cliPaths: updatedPaths });
   };
 
   const handlePathChange = (key: BinaryKey, value: string) => {
@@ -88,8 +91,7 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
   return (
     <>
       <SettingsRow
-        label="Auto-detect"
-        description="Looks in the usual places and fills in every path you have left empty."
+        label="Find installed apps"
         control={
           <Button
             size="sm"
@@ -98,12 +100,12 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
             onClick={handleDetectPaths}
             disabled={detecting}
           >
-            {detecting ? 'detecting' : 'detect now'}
+            {detecting ? 'Looking' : 'Find installed apps'}
           </Button>
         }
       />
 
-      {BINARIES.map(({ key, label }) => {
+      {binaries.map(({ key, label }) => {
         const detected = detectedPaths?.[key];
         const current = localPaths[key];
         // The row's second line is the path that will actually run.
@@ -123,7 +125,8 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
                 width="control"
                 value={current}
                 onChange={(e) => handlePathChange(key, e.target.value)}
-                placeholder={detected ? 'detected' : 'set path…'}
+                onBlur={() => { if (hasChanges) handleSave(); }}
+                placeholder={detected ? 'found' : 'where it is…'}
               />
             }
           />
@@ -131,28 +134,19 @@ export const CLIPathsSection = ({ appSettings, onSaveAppSettings }: CLIPathsSect
       })}
 
       <SettingsRow
-        label="Additional PATH"
-        description="Extra directories agents get on their PATH, separated by colons. /opt/homebrew/bin, /usr/local/bin and ~/.nvm are always included."
+        label="More folders to look in"
         control={
           <Input
             mono
             width="control"
             value={additionalText}
             onChange={(e) => handleAdditionalChange(e.target.value)}
+            onBlur={() => { if (hasChanges) handleSave(); }}
             placeholder="/path/to/directory"
           />
         }
       />
 
-      <SettingsRow
-        label="Save CLI paths"
-        description="Nothing here takes effect until you save."
-        control={
-          <Button variant="primary" size="md" onClick={handleSave} disabled={!hasChanges}>
-            Save
-          </Button>
-        }
-      />
     </>
   );
 };

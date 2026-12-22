@@ -15,14 +15,18 @@ import type { AgentPermissionMode, AgentStatus, AppSettings } from '../types';
 import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import type { CLIProvider } from '../providers/cli-provider';
-import { launchPrompt, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
+import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type MessageSender } from '../core/pty-manager';
+import { agentInbox } from './agent-inbox';
+import { recordLaunched } from './agent-inbox-recorder';
 import { cliRunningIn, shellReady, agentPtyEnv } from '../core/agent-pty';
 import { stopAcpRuns } from './acp/delegate';
 import { killStalePty, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } from '../core/agent-manager';
 import { toLaunch, projectName, type Launch } from '../platform';
 import { consumeResumeSessionId } from '../utils/resume-session';
 import { noteWaker } from '../core/agent-asleep';
+import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart } from '../core/session-start';
 import { noteLaunch, launchSettings } from '../core/agent-restart';
 import { sessionStarted, launchUnlessRunning, launchAbandoned, dialogShown, takeSlot } from '../core/agent-launch';
 import { handOffFrom, noteHandOff } from './task-ledger';
@@ -329,6 +333,11 @@ export async function startWithTask(
   fleet: BotFleet, agent: AgentStatus, task: string, from: BotChannel,
   opts: { resume: boolean; reply: Reply<StartOutcome> },
 ): Promise<void> {
+  const permissionMode = agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal');
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+  // refused before a slot is taken or a terminal opened, as from the window and the API.
+  const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, permissionMode, agent.endpointId);
+  if (noAuto) throw new Error(noAuto);
   let launch: object | null = null;
   // A chat's runner starts within the RAM's limit, whoever starts it: refused,
   // nothing is opened and the bot says why (core/agent-launch.ts; the Audit's
@@ -342,7 +351,12 @@ export async function startWithTask(
   try {
     const workingDir = workingDirOf(agent);
     launch = await claimLaunch(agent);
-    const ptyProcess = await terminalOf(fleet, agent);
+    // Why a terminal opens here, for its traced session (core/session-start.ts).
+    noteSessionStart(agent.id, { trigger: 'channel', via: VIA_OF_CHANNEL[from] });
+    // Read by the spawn, or the terminal was open already: either way the note goes, beside the opening.
+    const opening = terminalOf(fleet, agent);
+    opening.then(() => clearSessionStart(agent.id), () => clearSessionStart(agent.id));
+    const ptyProcess = await opening;
     if (!ptyProcess) {
       if (launch) launchAbandoned(agent.id, launch);
       await opts.reply('no-terminal');
@@ -372,14 +386,14 @@ export async function startWithTask(
     const binaryPath = provider.resolveBinaryPath(fleet.settings());
     const mcpConfigPath = mcpConfigPathFor(provider, hasOrchestratorPowers(agent));
     // What its line needs read from the CLI (codex's flags), off the main thread.
-    await provider.prepareLaunch?.(binaryPath, agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal'));
+    await provider.prepareLaunch?.(binaryPath, permissionMode);
     const command = provider.buildInteractiveCommand({
       agentId: agent.id,
       resumeSessionId: opts.resume || asleep ? consumeResumeSessionId(agent) ?? undefined : undefined,
       binaryPath,
       prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)),
       model: agent.model,
-      permissionMode: agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal'),
+      permissionMode,
       effort: agent.effort,
       secondaryProjectPath: agent.secondaryProjectPath,
       obsidianVaultPaths: agent.obsidianVaultPaths,
@@ -397,6 +411,8 @@ export async function startWithTask(
     const start = launchIn(agent, ptyProcess, workingDir, command);
     const before = markRunning(agent, task);
     const cli = await typeLaunch(fleet, agent, ptyProcess, start, task, before, from, task);
+    // The message this session starts on is in the agent's inbox, typed into its terminal (the Audit's M1 on #713).
+    recordLaunched(agentInbox(), agent.id, agent.ptyId, { sender: { kind: 'channel', channel: from }, text: task });
     typeLaunchTask(provider, cli, { prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)), skills: [...new Set(agent.skills || [])], isSuperAgent: hasOrchestratorPowers(agent) });
     await opts.reply('started');
   } catch (err) {
@@ -421,7 +437,7 @@ export function stopNow(fleet: BotFleet, agent: AgentStatus): void {
 export type ForwardOutcome = 'no-terminal' | 'typed' | 'refused' | 'started';
 
 /** With `typed`: what the message waits behind, when it is held rather than in the field yet. */
-export type ForwardDetail = { heldBy: 'dialog' | 'draft' };
+export type ForwardDetail = { heldBy: 'dialog' | 'turn' | 'draft' };
 
 /**
  * A chat message to the orchestrator: typed into its session when a CLI runs
@@ -451,11 +467,19 @@ export async function forwardToOrchestrator(
     reply: Reply<ForwardOutcome, ForwardDetail>;
   },
 ): Promise<void> {
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+  // refused before a terminal is opened, as from the window and the API.
+  const noAuto = endpointAutoRefusal(getProvider(orchestrator.provider).id, opts.permissionMode, orchestrator.endpointId);
+  if (noAuto) throw new Error(noAuto);
   const prompt = opts.context ? `${opts.context} ${opts.message}` : opts.message;
   let launch: object | null = null;
   try {
     launch = await claimLaunch(orchestrator);
-    const ptyProcess = await terminalOf(fleet, orchestrator);
+    // The owner's own words (the relay passes them as the user's), else the channel's message.
+    noteSessionStart(orchestrator.id, { trigger: opts.sender?.kind === 'user' ? 'owner' : 'channel', via: VIA_OF_CHANNEL[from] });
+    const opening = terminalOf(fleet, orchestrator);
+    opening.then(() => clearSessionStart(orchestrator.id), () => clearSessionStart(orchestrator.id));
+    const ptyProcess = await opening;
     if (!ptyProcess) {
       if (launch) launchAbandoned(orchestrator.id, launch);
       await opts.reply('no-terminal');
@@ -482,7 +506,9 @@ export async function forwardToOrchestrator(
       // sent it can be told what that is (JeanBrasse's answer 24 of 2026-10-05).
       const heldBy = outcome !== 'held' ? undefined
         : dialogShown(orchestrator, ptyProcess) ? 'dialog' as const
-          : heldForPerson ? 'draft' as const : undefined;
+          // agy's turn, where nothing goes in (pty-manager.ts setRestOnlyProbe): it goes in when the turn ends.
+          : waitsForTurnEnd(ptyProcess) ? 'turn' as const
+            : heldForPerson ? 'draft' as const : undefined;
       await opts.reply('typed', heldBy ? { heldBy } : undefined);
       return;
     }
@@ -513,6 +539,8 @@ export async function forwardToOrchestrator(
     const start = launchIn(orchestrator, ptyProcess, workingDir, command);
     const before = markRunning(orchestrator, opts.message);
     const cli = await typeLaunch(fleet, orchestrator, ptyProcess, start, prompt, before, from, opts.message);
+    // The message this session starts on is in the orchestrator's inbox, typed into its terminal (the Audit's M1 on #713).
+    recordLaunched(agentInbox(), orchestrator.id, orchestrator.ptyId, { sender: opts.sender ?? { kind: 'channel', channel: from }, text: prompt });
     typeLaunchTask(provider, cli, { prompt: withGuide(orchestrator, provider, launchPrompt(opts.sender ?? { kind: 'channel', channel: from }, prompt)), skills: [...new Set(orchestrator.skills || [])], isSuperAgent: true });
     await opts.reply('started');
   } catch (err) {

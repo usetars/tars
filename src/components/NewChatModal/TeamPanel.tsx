@@ -7,7 +7,6 @@ import { Button, Dropdown, PanelCaption, Textarea } from '@/components/ui';
 import { MembersTable } from './MembersTable';
 import { OptionsRow } from './OptionsRow';
 import { TeamOptionsBody } from './TeamOptionsBody';
-import { teamSelectionSummary, worktreeCount } from './logic';
 import type { Project } from './types';
 
 
@@ -43,7 +42,6 @@ export function TeamPanel(props: {
   // the default - is not in `projects`, and without an entry of its own the
   // dropdown showed an empty "Select a project" over a path that was really set.
   const currentIsListed = props.projects.some((p) => p.path === props.projectPath);
-  const worktrees = worktreeCount(props.members.filter((_, i) => props.selected.has(i)));
   const summary = `skills per role · ${props.permissionOverride} permissions · ${props.startOnDeploy ? 'start on deploy' : 'created idle'}`;
 
   return (
@@ -83,7 +81,7 @@ export function TeamPanel(props: {
           <PanelCaption>Members</PanelCaption>
           {props.members.length > 0 && (
             <span className="font-mono text-[10px] text-muted-foreground">
-              {teamSelectionSummary({ totalMembers: props.members.length, selectedCount, worktrees })}
+              {`${selectedCount} of ${props.members.length} selected`}
             </span>
           )}
         </div>
@@ -109,16 +107,13 @@ export function TeamPanel(props: {
       </div>
 
       <div>
-        <PanelCaption className="mb-1.5">The brief they all get</PanelCaption>
+        <PanelCaption className="mb-1.5">The orchestrator&apos;s first task</PanelCaption>
         <Textarea
           value={props.brief}
           onChange={(e) => props.onBriefChange(e.target.value)}
-          placeholder="What is this team shipping? Shared context every member starts with."
+          placeholder="What should this team ship? The orchestrator starts on it and splits the work."
           className="h-[72px]"
         />
-        <p className="mt-1.5 text-[11px] text-muted-foreground">
-          Each member also gets the brief its role carries. This is added on top of it, not instead of it.
-        </p>
       </div>
 
       <OptionsRow open={props.optionsOpen} onToggle={props.onToggleOptions} summary={summary}>

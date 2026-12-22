@@ -1,3 +1,4 @@
+import { isReaderToken } from './traces-runtime';
 import { noteApiPhase } from '../core/api-listening';
 import * as http from 'http';
 import * as path from 'path';
@@ -44,6 +45,7 @@ import { TOOL_TOPIC } from './agent-guide';
 import { agents } from '../core/agent-manager';
 import { getProvider } from '../providers';
 import { apiAnswerForError } from '../core/pty-pool';
+import { findPortHolder, holderWords, type PortHolder } from './port-holder';
 export { agentStatusEmitter };
 
 let apiServer: http.Server | null = null;
@@ -58,7 +60,20 @@ let apiToken: string | null = null;
  * process, so the schedule front-loads fast retries and then backs off. Eight
  * attempts spread over about ninety seconds, then a loud, final give-up.
  */
-const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000, 30000];
+const DEFAULT_RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 15000, 30000, 30000];
+
+/**
+ * The delays between bind attempts. A test build (DOROTHY_E2E) may set them all to DOROTHY_API_RETRY_MS, 200 ms at
+ * least, so an E2E of a held port gives up in seconds (e2e/api-port-held.spec.ts). It is read only with DOROTHY_E2E,
+ * whatever the build, and can only make the retries shorter.
+ */
+export function retryDelaysMs(env: NodeJS.ProcessEnv = process.env): number[] {
+  const asked = env.DOROTHY_E2E ? Number(env.DOROTHY_API_RETRY_MS) : NaN;
+  if (!Number.isFinite(asked) || asked <= 0) return [...DEFAULT_RETRY_DELAYS_MS];
+  return DEFAULT_RETRY_DELAYS_MS.map(() => Math.max(200, Math.round(asked)));
+}
+
+const RETRY_DELAYS_MS = retryDelaysMs();
 const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
 const RETRY_WINDOW_MS = RETRY_DELAYS_MS.reduce((sum, ms) => sum + ms, 0);
 
@@ -78,6 +93,8 @@ export interface ApiServerState {
   nextRetryInMs: number | null;
   /** Epoch ms of the moment it started listening, null when it is not. */
   listeningSince: number | null;
+  /** The process holding the port while Tars retries or after it gave up (services/port-holder.ts), null otherwise. */
+  holder: PortHolder | null;
 }
 
 let apiServerState: ApiServerState = {
@@ -88,6 +105,7 @@ let apiServerState: ApiServerState = {
   lastError: null,
   nextRetryInMs: null,
   listeningSince: null,
+  holder: null,
 };
 let retryTimer: NodeJS.Timeout | null = null;
 
@@ -113,7 +131,7 @@ export { apiListening } from '../core/api-listening';
 
 function setApiServerState(patch: Partial<ApiServerState>): void {
   apiServerState = { ...apiServerState, ...patch };
-  noteApiPhase(apiServerState.phase);
+  noteApiPhase(apiServerState.phase, apiServerState.holder);
   apiServerEmitter.emit('state', getApiServerState());
 }
 
@@ -158,7 +176,9 @@ export type CallerResolution =
     /** The Hermes gateway whose secret this is (services/hermes-gateways.ts). */
     hermesGateway?: string;
     /** The token is the agent's terminal's, as it is now: not a delegated run's. */
-    terminal?: boolean }
+    terminal?: boolean;
+    /** The external trace reader's token, on its own routes (services/traces-runtime.ts). */
+    traceReader?: boolean }
   | { ok: false; status: number; error: string };
 
 /**
@@ -214,6 +234,15 @@ export function resolveCaller(
   if (gatewayOfPath(pathname) !== undefined) {
     const hermesGateway = gatewayOfSecret(presented);
     if (hermesGateway) return { ok: true, hermes: true, hermesGateway };
+  }
+
+  // The traces' read routes open to the external trace reader's token and to nothing else: not an agent's token
+  // (one agent would read another's sessions), not the shared token, not a gateway's secret. Off these routes the
+  // reader's token is nothing, and gets the 401 below.
+  if (pathname === '/api/traces' || pathname.startsWith('/api/traces/')) {
+    return isReaderToken(presented)
+      ? { ok: true, traceReader: true }
+      : { ok: false, status: 401, error: 'Unauthorized' };
   }
 
   const agentId = presented ? agentForToken(presented) : undefined;
@@ -460,6 +489,7 @@ export function startApiServer(
           internal: caller.ok ? caller.internal === true : false,
           hermes: caller.ok ? caller.hermes === true : false,
           hermesGateway: caller.ok ? caller.hermesGateway : undefined,
+          traceReader: caller.ok ? caller.traceReader === true : false,
         };
         await inApiCall({ tool, fromMcp, agentId: callerAgent }, () => route.handler(routeReq, sendJson, ctx));
         return;
@@ -500,6 +530,15 @@ export function startApiServer(
     server.listen(API_PORT, '127.0.0.1');
   };
 
+  // Who holds the port, looked up on every failed bind while Tars still wants it; the last lookup is what the
+  // give-up's notification waits for.
+  let holderLookup: Promise<void> = Promise.resolve();
+  const lookUpHolder = () => {
+    holderLookup = findPortHolder(API_PORT).then((holder) => {
+      if (apiServer === server && apiServerState.phase !== 'listening') setApiServerState({ holder });
+    });
+  };
+
   const giveUp = (err: NodeJS.ErrnoException) => {
     setApiServerState({
       phase: 'failed',
@@ -521,17 +560,23 @@ export function startApiServer(
     console.error(
       `[api] Another process holds it. Find it with: lsof -nP -iTCP:${API_PORT} -sTCP:LISTEN`,
     );
-    console.error('[api] Quit it (most often a second Tars), then restart Tars.');
+    console.error('[api] No agent starts or resumes until Tars holds its port: quit that process, then restart Tars.');
 
-    const settings = resolveSettings();
-    if (settings?.notificationsEnabled) {
-      sendNotificationCallback(
-        'Tars API error: port in use',
-        `Port ${API_PORT} is held by another process, so delegation, hooks and MCP servers are offline. Quit the other instance and restart Tars.`,
-        undefined,
-        settings,
-      );
-    }
+    void holderLookup.then(() => {
+      // Only for the server that gave up, while it still has: a stop or a Retry in between makes this news stale.
+      if (apiServer !== server || apiServerState.phase !== 'failed') return;
+      const holder = apiServerState.holder;
+      console.error(`[api] Held by ${holderWords(holder)}.`);
+      const settings = resolveSettings();
+      if (settings?.notificationsEnabled) {
+        sendNotificationCallback(
+          'Tars API error: port in use',
+          `Port ${API_PORT} is held by ${holderWords(holder)}, so delegation, hooks and MCP servers are offline and no agent starts. Quit it, then restart Tars.`,
+          undefined,
+          settings,
+        );
+      }
+    });
   };
 
   server.on('listening', () => {
@@ -541,6 +586,7 @@ export function startApiServer(
       lastError: null,
       nextRetryInMs: null,
       listeningSince: Date.now(),
+      holder: null,
     });
     const retried = apiServerState.attempts > 1 ? ` after ${apiServerState.attempts} attempts` : '';
     console.log(`Agent API server running on http://127.0.0.1:${API_PORT}${retried}`);
@@ -567,6 +613,7 @@ export function startApiServer(
       return;
     }
 
+    lookUpHolder();
     if (apiServerState.attempts >= MAX_ATTEMPTS) {
       giveUp(err);
       return;
@@ -603,6 +650,9 @@ export function stopApiServer() {
     const stopping = apiServer;
     apiServer = null;
     stopping.close();
+    // server.close() alone waits for idle keep-alive and partial requests (KEEP_ALIVE_GRACE_MS);
+    // the quit ends them now instead of leaving the loop and the port held.
+    stopping.closeAllConnections();
   }
   setApiServerState({
     phase: 'stopped',

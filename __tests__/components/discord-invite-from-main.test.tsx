@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { mount, settle, ofType, textOf, deferred, type Mount } from './hook-runtime';
+import { mount, settle, ofType, deferred, type Mount } from './hook-runtime';
 import { DiscordSection } from '../../src/components/Settings/DiscordSection';
 import { SettingsRow } from '../../src/components/Settings/SettingsRow';
 import type { AppSettings } from '../../src/components/Settings/types';
@@ -36,15 +36,21 @@ vi.mock('react', async (importOriginal) => ({
  * the link of the token Tars keeps, by the mask main takes for it, while
  * `secretsSet` says one is set, and for none otherwise. "The token in the
  * field" above is now that token: set, cleared, or set again.
+ * Since the settings redesign of 18 December (chapter c4, #957, the owner's rule: a label and at most one short line)
+ * the row is "Add the bot to a server": a link ready says nothing under it, so it names no permission and no history
+ * (4); waiting reads "token needed", and a token main finds no bot id in "no bot in this token" (5).
+ * Series 2 (the owner's of 18 December: one label per row, nothing under it): the row says nothing under its label at
+ * all; why no link is offered is the title of its button, "Set the bot token first." or "No bot in this token.", and
+ * none while a link is ready (QA's port of 18/12; the cases 1 to 5 are unchanged).
  */
 
 type El = { type: unknown; props: Record<string, unknown> };
 const g = globalThis as unknown as { window?: unknown; navigator?: unknown };
 const LINK_A = 'https://discord.com/oauth2/authorize?client_id=1187342155628118067&scope=bot&permissions=3072';
 const LINK_B = 'https://discord.com/oauth2/authorize?client_id=283746510293847561&scope=bot&permissions=3072';
-const READY = 'Adds the bot to a server of yours, allowed to see channels and send messages, in channels, threads and direct messages.';
-const WAITING = 'Set the bot token first: the link is made from it.';
-const NO_BOT_ID = 'This token holds no bot id.';
+const READY = '';
+const WAITING = 'Set the bot token first.';
+const NO_BOT_ID = 'No bot in this token.';
 
 let page: Mount<unknown> | null = null;
 const copied: string[] = [];
@@ -73,12 +79,16 @@ function section(answer?: (token: string) => Promise<string | null>, set = true)
     : {};
   const settings = { discordEnabled: true, discordBotToken: set ? SECRET_MASK : '', secretsSet: { discordBotToken: set } } as unknown as AppSettings;
   page = mount(() => DiscordSection({ appSettings: settings, onSaveAppSettings: () => {}, onUpdateLocalSettings: () => {}, onSecretChanged: () => {} }));
-  const row = () => (ofType(page!.result, SettingsRow) as unknown as El[]).find(el => el.props.label === 'Invite')!;
+  const row = () => (ofType(page!.result, SettingsRow) as unknown as El[]).find(el => el.props.label === 'Add the bot to a server')!;
   const button = () => row().props.control as El;
   return {
     asked,
     setToken: (on: boolean) => { settings.secretsSet = { discordBotToken: on }; page!.rerender(); },
-    said: () => textOf(row().props.description as never),
+    // Nothing under the label (series 2): why no link is offered is the button's title.
+    said: () => {
+      expect(row().props.description, 'the row says something under its label').toBeUndefined();
+      return String(button().props.title ?? '');
+    },
     disabled: () => button().props.disabled as boolean,
     copy: async () => { (button().props.onClick as () => Promise<void>)(); await settle(); },
   };

@@ -6,6 +6,8 @@ import { v4 as uuidv4 } from 'uuid';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from '../core/agent-manager';
 import { fieldInUse, ptyProcesses, withSenderLine, writeProgrammaticInput, WRITE_SETTLE_MS, type MessageSender } from '../core/pty-manager';
+import { agentInbox } from './agent-inbox';
+import { recordLaunched } from './agent-inbox-recorder';
 import { dialogOpen, launchAgent, sessionStarted, sessionStarting, setSlotGate, SENDER_WAIT_MS, type SlotGate } from '../core/agent-launch';
 import { cliRunningIn } from '../core/agent-pty';
 import { fallAsleep } from '../core/agent-asleep';
@@ -27,6 +29,7 @@ import { factsOf, sleepNow, sleepRefusal } from './agent-sleep';
 import { readProcesses } from './stall-watch';
 import { cloneDependencies, logDependencies } from './worktree-deps';
 import { chatLimitOf, launchLimitNote, type Chat, type ChatStore } from './chats';
+import { clearSessionStart, noteSessionStart } from '../core/session-start';
 
 /**
  * A chat's conversation, run (ORCHESTRATOR-PER-CHAT.md v2.2, 4.2; PR D of 2.0.0).
@@ -444,11 +447,18 @@ export async function sendToChat(chatId: unknown, text: unknown, opts: { sender?
     reserved.add(runner.id);
     try {
       const said = opts.sender ? withSenderLine(opts.sender, text) : text;
+      // A chat's words open its runner's terminal: an agent's, as a task it hands over; else the owner's.
+      noteSessionStart(runner.id, opts.sender?.kind === 'agent'
+        ? { trigger: 'task', via: 'chat', requesterAgentId: opts.sender.id }
+        : { trigger: 'owner', via: 'chat' });
       const result = await launchAgent(runner.id, note ? `${note}\n\n${said}` : said, options);
       if (!result.success) return failed(result.error);
+      // The message the runner starts on is in its inbox, typed into its terminal (the Audit's M1 on #713).
+      if (opts.sender) recordLaunched(agentInbox(), runner.id, agents.get(runner.id)?.ptyId, { sender: opts.sender, text });
       return { success: true, chatId: chat.id, runnerId: runner.id, how: 'launched' };
     } finally {
       reserved.delete(runner.id);
+      clearSessionStart(runner.id);
     }
   });
   return 'typeInto' in decided ? typeInto(decided.typeInto, decided.chat, text, opts.sender) : decided;

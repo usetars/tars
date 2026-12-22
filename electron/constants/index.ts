@@ -16,6 +16,12 @@ export const API_PORT = Number(process.env.DOROTHY_API_PORT) || 31415;
  */
 export const OPENAI_BRIDGE_PORT = API_PORT + 1;
 
+/**
+ * The endpoint proxy's loopback port (services/endpoint-proxy.ts): every harness on an inference endpoint talks to
+ * it, with its terminal's token. Derived from API_PORT for the same reason as the bridge's.
+ */
+export const ENDPOINT_PROXY_PORT = API_PORT + 2;
+
 export const OLD_DATA_DIR = path.join(os.homedir(), '.claude-manager');
 
 /**
@@ -106,10 +112,18 @@ export const HERMES_WEBHOOK_SECRET_FILE = path.join(PRIVATE_DIR, 'hermes-webhook
 export const HERMES_WEBHOOK_SECRET_LEGACY_FILE = path.join(DATA_DIR, 'hermes-webhook-secret');
 /** The Hermes gateways Tars takes work from, and the projects each may reach. */
 export const HERMES_GATEWAYS_FILE = path.join(PRIVATE_DIR, 'hermes-gateways.json');
+/** The project registry: for now, a moved project's former paths (core/project-former-paths.ts). Private (the
+ *  Audit's M1 on #873): a former path steers the kanban tools from one project to another, so the owner or Tars
+ *  writes it, never an agent. */
+export const PROJECT_REGISTRY_FILE = path.join(PRIVATE_DIR, 'project-registry.json');
 
 // Updates come from the fork. Pointing this at the upstream repo offered an
 // upstream build as an update to a fork install, which would overwrite it.
-export const GITHUB_REPO = 'cooper-labs-tech/Tars';
+export const GITHUB_REPO = 'usetars/tars';
+
+// Where the traces the user shares go when the settings name no address (the owner's decision of 17/12): only behind
+// the Share traces switch and its consent, both off by default. An address the user types, or empties, replaces it.
+export const TRACES_UPLOAD_URL = 'https://traces.tars.cloud';
 
 export const MIME_TYPES: { [key: string]: string } = {
   '.html': 'text/html',

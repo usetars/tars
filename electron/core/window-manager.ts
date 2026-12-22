@@ -1,11 +1,16 @@
-import { BrowserWindow, protocol, app, shell } from 'electron';
+import { BrowserWindow, protocol, app, session } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { getAppBasePath } from '../utils';
-import { MIME_TYPES } from '../constants';
+import { openExternalUrl, OPENS_WEB } from '../utils/external-url';
+import { API_PORT, MIME_TYPES } from '../constants';
 import { localFileServes } from '../utils/window-file-access';
 import { titleBarOptions } from '../platform/desktop-shell';
 import { installEditContextMenu } from './edit-context-menu';
+import { devToolsAllowed } from './devtools-policy';
+import { showLoadFailures } from './load-failure';
+import { inlineScriptHashes, windowCsp } from './window-csp';
+import { refuseUnusedPermissions } from './window-permissions';
 
 // Global reference to the main window
 let mainWindow: BrowserWindow | null = null;
@@ -65,6 +70,43 @@ export function resolveDevUrl(raw: string | undefined = process.env.DOROTHY_DEV_
   return raw;
 }
 
+/** Where a packaged build's window starts: the renderer's index, off the app:// protocol. */
+const PACKAGED_START_URL = 'app://-/index.html';
+
+/**
+ * The address of the app's own page: the dev server in an unpackaged build, app:// in a packaged one (isDevBuild).
+ * The window starts there, and the page shown when it does not load reloads there (core/load-failure.ts).
+ */
+export function appStartUrl(): string {
+  return isDevBuild() ? resolveDevUrl() : PACKAGED_START_URL;
+}
+
+/** An address of the app's own: app://, and in an unpackaged build the dev server's loopback origins. */
+export function isAppUrl(url: string): boolean {
+  return url.startsWith('app://') || (isDevBuild() && isLoopbackHttp(url));
+}
+
+/** The pages the main process may open in the window: the macOS menu's Settings... (core/devtools-policy.ts). */
+export type PageMainOpens = '/settings';
+
+/**
+ * Opens one of the app's pages in the main window. A window showing the app gets `app:open-page` and its router
+ * goes there (src/hooks/useOpenPageFromMain.ts), so the terminals keep their screens and every draft stays. A window
+ * still loading, or showing the page that says its page did not load, has nobody listening: it loads that page's
+ * address instead.
+ */
+export function openPageInMainWindow(page: PageMainOpens): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const contents = mainWindow.webContents;
+  if (!contents.isLoading() && isAppUrl(contents.getURL())) {
+    contents.send('app:open-page', page);
+    return;
+  }
+  contents.loadURL(new URL(`${page}/`, appStartUrl()).href).catch(() => {
+    // Said by did-fail-load, which shows the page saying so (core/load-failure.ts).
+  });
+}
+
 /**
  * Get the main window instance
  */
@@ -109,6 +151,19 @@ function isE2E(): boolean {
   return process.env.DOROTHY_E2E === '1';
 }
 
+/**
+ * What main hands every window that loads the bridge, in its process's arguments: the port this Tars's local
+ * API listens on (API_PORT, DOROTHY_API_PORT's override included), and nothing else, never a token. The preload
+ * reads it once and gives it to the page as `electronAPI.apiPort`, synchronously, so a vault note's local
+ * picture is built on this Tars's own API while it renders. Arguments, not IPC: the preload is sandboxed and
+ * cannot import this module, and Electron documents additionalArguments for exactly this.
+ */
+export const API_PORT_SWITCH = '--tars-api-port=';
+
+export function windowArguments(): string[] {
+  return [`${API_PORT_SWITCH}${API_PORT}`];
+}
+
 export function createWindow() {
   const e2e = isE2E();
 
@@ -129,9 +184,12 @@ export function createWindow() {
     // against it, and a window that is never composited photographs blank.
     show: !e2e,
     webPreferences: {
+      // None in a packaged build, whatever asks (core/devtools-policy.ts).
+      devTools: devToolsAllowed(),
       preload: path.join(__dirname, '..', 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      additionalArguments: windowArguments(),
       // No renderer of ours ever needs to reach out on its own.
       webviewTag: false,
       // An unfocused window is throttled by default, which for a test run
@@ -153,26 +211,22 @@ export function createWindow() {
 
   hardenWindow(mainWindow);
 
+  // A page that does not load is said in the window, with Reload, never left
+  // blank (core/load-failure.ts).
+  const startUrl = appStartUrl();
+  showLoadFailures(mainWindow.webContents, startUrl);
+
   // Load the Next.js app. The mode comes from the build, never from NODE_ENV -
-  // see isDevBuild().
-  if (isDevBuild()) {
-    mainWindow.loadURL(resolveDevUrl());
-    if (!process.env.DOROTHY_E2E) {
-      mainWindow.webContents.openDevTools();
-    }
-  } else {
-    // In production, use the custom app:// protocol to properly serve static files
-    // This fixes issues with absolute paths like /logo.png not resolving correctly
-    mainWindow.loadURL('app://-/index.html');
+  // see isDevBuild(). In production the custom app:// protocol serves the
+  // static export, so absolute paths like /logo.png resolve. A load that fails
+  // rejects here and is shown by did-fail-load.
+  mainWindow.loadURL(startUrl).catch(() => { /* shown by showLoadFailures */ });
+  if (isDevBuild() && !process.env.DOROTHY_E2E) {
+    mainWindow.webContents.openDevTools();
   }
 
   mainWindow.on('closed', () => {
     mainWindow = null;
-  });
-
-  // Handle loading errors
-  mainWindow.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL) => {
-    console.error('Failed to load:', validatedURL, errorCode, errorDescription);
   });
 
   mainWindow.webContents.on('did-finish-load', () => {
@@ -193,10 +247,11 @@ export function registerProtocolSchemes() {
         secure: true,
         supportFetchAPI: true,
         corsEnabled: true,
-        // V8 keeps what it compiled of the renderer's bundle, in userData's
-        // Code Cache, and a later launch reads it instead of compiling the
-        // whole Next.js bundle again. Standard schemes only.
-        codeCache: true,
+        // No codeCache (the Audit's M2 on #864): Chromium would keep what V8
+        // compiled of the window's scripts in userData's Code Cache, which any
+        // process of the account writes, and the window holds the whole
+        // electronAPI. app:// is only served by a packaged build, which
+        // compiles the window's code from its archive at every start.
       },
     },
     {
@@ -229,21 +284,24 @@ export function hardenWindow(window: BrowserWindow): void {
   // dev server, and whitelisting them in the shipped app let a link surface
   // walk the privileged renderer onto any http://localhost:PORT a user happens
   // to be running.
-  const isOurs = (url: string) =>
-    url.startsWith('app://') || (isDevBuild() && isLoopbackHttp(url));
+  const isOurs = isAppUrl;
 
+  // Anything else goes to the browser when it is a web page, and nowhere when it is not (utils/external-url.ts).
   window.webContents.on('will-navigate', (event, url) => {
     if (isOurs(url)) return;
     event.preventDefault();
-    void shell.openExternal(url);
+    openExternalUrl(url, OPENS_WEB, 'a link the window followed');
   });
 
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+    openExternalUrl(url, OPENS_WEB, 'a window the page opened');
     return { action: 'deny' };
   });
 
   window.webContents.on('will-attach-webview', event => event.preventDefault());
+
+  // The browser's permissions: the clipboard's writing, nothing else, the microphone above all (window-permissions.ts).
+  refuseUnusedPermissions(window.webContents.session);
 
   // Windows: cut, copy, paste and select all on a right click in text (edit-context-menu.ts).
   installEditContextMenu(window.webContents);
@@ -350,6 +408,7 @@ export function setupProtocolHandler() {
       if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
         const ext = path.extname(filePath).toLowerCase();
         const mimeType = MIME_TYPES[ext] || 'application/octet-stream';
+        if (mimeType === 'text/html') return servePage(filePath);
 
         return new Response(await fs.promises.readFile(filePath), {
           headers: { 'Content-Type': mimeType },
@@ -359,13 +418,52 @@ export function setupProtocolHandler() {
       // If it's a page route without .html, try adding index.html
       const htmlPath = path.join(basePath, relativePath, 'index.html');
       if (isUnder(basePath, htmlPath) && fs.existsSync(htmlPath)) {
-        return new Response(await fs.promises.readFile(htmlPath), {
-          headers: { 'Content-Type': 'text/html' },
-        });
+        return servePage(htmlPath);
       }
 
       console.error(`File not found: ${filePath}`);
       return new Response('Not Found', { status: 404 });
     });
+  } else {
+    setDevPolicy();
   }
+}
+
+/**
+ * A page of the bundle, served with the window's policy and the hashes of that page's own inline scripts
+ * (window-csp.ts). Only a page: the policy binds the document, and a script, a stylesheet or a picture would
+ * carry it for nothing.
+ */
+async function servePage(filePath: string): Promise<Response> {
+  const page = await fs.promises.readFile(filePath);
+  return new Response(page, {
+    headers: {
+      'Content-Type': 'text/html',
+      'Content-Security-Policy': windowCsp({ apiPort: API_PORT, scriptHashes: inlineScriptHashes(page.toString('utf8')) }),
+    },
+  });
+}
+
+/**
+ * Development: next dev serves the pages, so the session sets the policy on them, its development form
+ * (window-csp.ts says what differs). On next dev's own pages and frames only, over any policy it sent.
+ */
+function setDevPolicy(): void {
+  const origin = new URL(resolveDevUrl()).origin;
+  const policy = windowCsp({ apiPort: API_PORT, devOrigin: origin });
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const page = details.resourceType === 'mainFrame' || details.resourceType === 'subFrame';
+    let ours = false;
+    try {
+      ours = new URL(details.url).origin === origin;
+    } catch {
+      ours = false;
+    }
+    if (!page || !ours) {
+      callback({});
+      return;
+    }
+    const kept = Object.entries(details.responseHeaders ?? {}).filter(([name]) => name.toLowerCase() !== 'content-security-policy');
+    callback({ responseHeaders: { ...Object.fromEntries(kept), 'Content-Security-Policy': [policy] } });
+  });
 }

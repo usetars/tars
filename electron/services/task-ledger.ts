@@ -52,6 +52,8 @@ export interface AcpUsage {
 
 export interface TaskRecord {
   id: string;
+  /** The task id on its sender line (core/task-requests.ts), when the turn carried one. */
+  ref?: string;
   agentId: string;
   projectPath: string | null;
   /** Where the CLI ran when it was not the project itself: its transcripts are filed under it. */
@@ -71,6 +73,11 @@ export interface TaskRecord {
   outcome: TaskOutcome;
   turns: number;
   sessionIds: string[];
+  /**
+   * When the work was handed over (Tars typed it in, or started a session on it), before the turn that opened the
+   * task: what a traced session's queue times read. Absent for a task typed by the owner, which nobody handed over.
+   */
+  handedAt?: number;
   /** A delegation over ACP: what the run itself reported. */
   acp?: AcpUsage;
   /**
@@ -193,6 +200,8 @@ const SOURCES: readonly TaskSource[] = ['terminal', 'agent', 'tars', 'telegram',
 const OUTCOMES: readonly TaskOutcome[] = ['running', 'completed', 'error', 'stopped'];
 /** A session id as Claude Code writes them: never a path, since it becomes one (task-cost.ts). */
 const SESSION_ID = /^[A-Za-z0-9_-]{1,100}$/;
+/** A task id as core/task-requests.ts makes it: t- and 8 hex characters. */
+const TASK_REF = /^t-[0-9a-f]{8}$/;
 
 const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200;
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -219,6 +228,7 @@ function taskOf(v: unknown): TaskRecord | null {
   if (!isTime(t.startedAt) || !isTime(t.lastAt) || !(t.endedAt === null || isTime(t.endedAt))) return null;
   if (!isCount(t.turns)) return null;
   if (!Array.isArray(t.sessionIds) || t.sessionIds.length > 1000 || !t.sessionIds.every((s) => typeof s === 'string' && SESSION_ID.test(s))) return null;
+  if (t.ref !== undefined && !(typeof t.ref === 'string' && TASK_REF.test(t.ref))) return null;
   if (t.stopReason !== undefined && !(typeof t.stopReason === 'string' && STOP_REASON.test(t.stopReason))) return null;
   let acp: AcpUsage | undefined;
   if (t.acp !== undefined) {
@@ -266,11 +276,13 @@ function taskOf(v: unknown): TaskRecord | null {
   }
   return {
     id: t.id, agentId: t.agentId,
+    ...(typeof t.ref === 'string' ? { ref: t.ref } : {}),
     projectPath: t.projectPath as string | null, worktreePath: t.worktreePath as string | null,
     provider: t.provider as string | null, model: t.model as string | null, accountId: t.accountId as string | null,
     source: t.source as TaskSource, requesterAgentId: t.requesterAgentId as string | null, parentTaskId: t.parentTaskId as string | null,
     text: clip(t.text as string | undefined), startedAt: t.startedAt, endedAt: t.endedAt as number | null, lastAt: t.lastAt,
     outcome: t.outcome as TaskOutcome, turns: t.turns, sessionIds: [...t.sessionIds] as string[],
+    ...(isTime(t.handedAt) ? { handedAt: t.handedAt } : {}),
     ...(acp ? { acp } : {}),
     ...(typeof t.stopReason === 'string' ? { stopReason: t.stopReason } : {}),
     ...(usageByModel ? { usageByModel, usageTurns: t.usageTurns as number } : {}),
@@ -644,6 +656,8 @@ export function createTaskLedger(opts: {
 
   return {
     handedOff(agentId, handOff) {
+      const { ref, ...rest } = handOff;
+      const validRef = typeof ref === 'string' && TASK_REF.test(ref) ? ref : undefined;
       const senderId = handOff.requesterAgentId;
       const requester = senderId && senderId !== agentId ? openTaskOf(senderId) : undefined;
       // A worker writing to the agent that handed it its task, or to the agent
@@ -652,7 +666,7 @@ export function createTaskLedger(opts: {
       // delegated after nested under the worker's, a task of 1 read 21).
       const reports = !!senderId && ((requester?.requesterAgentId === agentId) || (opts.leads?.(agentId, senderId) ?? false));
       const list = (pending.get(agentId) ?? []).filter((h) => now() - h.at <= HAND_OFF_TTL_MS);
-      list.push({ ...handOff, text: clip(handOff.text), at: now(), parentTaskId: reports ? null : requester?.id ?? null });
+      list.push({ ...rest, ...(validRef ? { ref: validRef } : {}), text: clip(handOff.text), at: now(), parentTaskId: reports ? null : requester?.id ?? null });
       pending.set(agentId, list);
     },
 
@@ -681,8 +695,10 @@ export function createTaskLedger(opts: {
         return current.id;
       }
       const fresh = handOff && at - handOff.at <= HAND_OFF_TTL_MS ? handOff : undefined;
+      const ref = [fresh?.ref, tagged?.ref].find((value): value is string => typeof value === 'string' && TASK_REF.test(value));
       const task: TaskRecord = {
         id: randomUUID(),
+        ...(ref ? { ref } : {}),
         agentId: agent.id,
         projectPath: agent.projectPath ?? null,
         worktreePath: agent.worktreePath ?? null,
@@ -699,6 +715,7 @@ export function createTaskLedger(opts: {
         outcome: 'running',
         turns: 1,
         sessionIds: turn.sessionId ? [turn.sessionId] : [],
+        ...(fresh ? { handedAt: fresh.at } : {}),
       };
       open.set(agent.id, task.id);
       write({ t: 'task', task });

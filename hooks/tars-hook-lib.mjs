@@ -7,6 +7,7 @@
 // treats false like null. Each helper below is one of those, named after it,
 // so a reader can hold the runner against the script line by line.
 
+import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as http from 'node:http';
@@ -124,9 +125,17 @@ export function logPaths() {
   return { dir, hookLog: path.join(dir, 'hooks.log'), debugLog: path.join(dir, 'hooks-debug.log') };
 }
 
-/** `echo "..." >> "$LOG"`: appended with a newline, created 0600. A log that cannot be written stops nothing. */
+/** tars-hook.sh's TARS_HOOK_LOG_MAX: past it a log becomes <log>.1, over the one before (BAC-929). */
+export const HOOK_LOG_MAX = 1048576;
+
+/** `echo "..." >> "$LOG"`: appended with a newline, created 0600, moved aside past HOOK_LOG_MAX as tars_cap_log does. A log that cannot be written stops nothing. */
 export function appendLog(file, line) {
   try {
+    try {
+      if (fs.statSync(file).size > HOOK_LOG_MAX) fs.renameSync(file, `${file}.1`);
+    } catch {
+      // No log yet, or the move refused (Windows, a reader holding it): appended to as it is.
+    }
     fs.appendFileSync(file, `${line}\n`, { mode: 0o600 });
   } catch {
     // The .sh redirection fails the same way and the script goes on.
@@ -146,6 +155,64 @@ export function apiUrl(env = process.env) {
 /** `Bearer <token>`, `Bearer ` and nothing when the token is empty, as `printf "Authorization: Bearer %s"` sends it. */
 export function bearer(token) {
   return `Bearer ${token ?? ''}`;
+}
+
+/** A process's parent and the words of its command line: /proc on Linux, else ps. Undefined when neither reads. */
+function processOf(pid) {
+  try {
+    if (fs.existsSync(`/proc/${pid}/stat`)) {
+      // After the name in parentheses, which may hold spaces: the state, then the parent.
+      const parent = fs.readFileSync(`/proc/${pid}/stat`, 'utf-8').replace(/^.*\) /s, '').split(' ')[1] ?? '';
+      const words = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf-8').split('\0').filter(Boolean);
+      return { parent, words };
+    }
+    const parent = execFileSync('ps', ['-ww', '-o', 'ppid=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim();
+    const words = execFileSync('ps', ['-ww', '-o', 'command=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim().split(/\s+/);
+    return { parent, words };
+  } catch {
+    return undefined;
+  }
+}
+
+const SHELLS = ['sh', 'dash', 'bash', 'zsh', 'ksh', 'ash'];
+const isShell = (proc) => !!proc && SHELLS.includes(path.basename(proc.words[0] ?? '').replace(/^-/, ''));
+const runs = (proc, name) => !!proc && proc.words.some((w) => [name, `${name}.js`].includes(path.basename(w)));
+
+/**
+ * tars-hook.sh's tars_cli_pid_of: the CLI a hook runs under, for a CLI that sets no CLAUDE_PID (BAC-668). From the
+ * hook's parent, past a shell the CLI ran it through, then one step up at most, to the parent when it too runs the CLI
+ * named `name` and is not a shell: gemini 0.73.0 relaunches itself into a child that runs the hooks (measured
+ * 2026-12-11), and the step names the one its terminal started. Never two steps: a gemini that gemini's shell tool
+ * execs (bash 5 execs a command's last word) is that child's own child, and would climb to the terminal's (the Audit
+ * on #894). On Windows, '': gemini runs its hooks through PowerShell, whose parent Node cannot
+ * read without starting another PowerShell, and the route reads no parent there either (core/terminal-cli.ts).
+ */
+export function cliPidOf(parentPid, name, platform = process.platform) {
+  if (platform === 'win32' || !/^[0-9]+$/.test(String(parentPid))) return '';
+  let pid = String(parentPid);
+  let proc = processOf(pid);
+  if (isShell(proc) && /^[0-9]+$/.test(proc.parent)) {
+    pid = proc.parent;
+    proc = processOf(pid);
+  }
+  if (runs(proc, name) && /^[0-9]+$/.test(proc.parent)) {
+    const up = processOf(proc.parent);
+    if (!isShell(up) && runs(up, name)) pid = proc.parent;
+  }
+  return pid;
+}
+
+/**
+ * Kilo's pid as Tars checks it against the terminal (BAC-906). The npm package `@kilocode/cli` installs `bin/kilo` as
+ * a Node wrapper that spawns the platform binary, where the plugin runs: the wrapper is the terminal's child, and
+ * reporting the child's own pid makes Tars refuse the session as another CLI's (kilo-real-2). Report the direct parent
+ * when it runs kilo, one step only; the curl binary runs directly under the terminal's shell and keeps its own pid.
+ * Tars still checks the reported pid's parent, so a nested kilo under an agent's tool shell stays refused. Windows
+ * keeps its own pid: Tars reads no parent there.
+ */
+export function kiloCliPid(pid, ppid = process.ppid, platform = process.platform, readProcess = processOf) {
+  if (platform === 'win32' || !/^[0-9]+$/.test(String(pid)) || !/^[0-9]+$/.test(String(ppid))) return String(pid);
+  return runs(readProcess(String(ppid)), 'kilo') ? String(ppid) : String(pid);
 }
 
 /** The Authorization header of a post: none at all for a null token, as curl sends none when tars_auth prints nothing. */

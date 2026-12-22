@@ -4,6 +4,7 @@ import { dropPermissionAsks } from '../services/permission-asks';
 import { emitAgentStatus } from '../services/agent-events';
 import { oneLine } from '../utils/waiting-on';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
+import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { describeBorn, endBornProcesses, stopLabelledContainers } from './born-processes';
 import { oneTaskQueue } from './one-task';
@@ -29,7 +30,7 @@ import { oneTaskQueue } from './one-task';
  * Then what the agent started outside that tree (2.0.5): nohup'd or setsid'd,
  * reparented to launchd or init, found by its birth tag and ended by its PID,
  * and its Docker containers by their label (core/born-processes.ts). After
- * 28/10's evidence: 1212-Capital's Playwright run and Next servers outlived
+ * 28/10's evidence: aspen-meadow's Playwright run and Next servers outlived
  * stop_agent. An ansible run, a `fly ssh` session and a shared daemon (colima,
  * docker, VS Code...) are kept with all they started (the owner's limits), and
  * the watch says it (services/born-watch.ts). A terminal the agent got again
@@ -80,6 +81,8 @@ export async function stopAgent(
   agent.stopReason = stopReasonOf(request.reason);
   agent.currentTask = undefined;
   agent.waitingReason = undefined;
+  agent.error = undefined;
+  agent.stalledSince = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.
   if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;
@@ -88,7 +91,7 @@ export async function stopAgent(
 
   // Its queue: kept, paused until someone resumes it (it would start the agent again), or dropped.
   const waiting = oneTaskQueue.queued(agent.id);
-  if (opts.dropQueue) for (const item of waiting) oneTaskQueue.cancel(item.ref, `it was dropped with the stop by ${request.by}`);
+  if (opts.dropQueue) for (const item of waiting) oneTaskQueue.cancel(item.ref, `it was dropped with the stop by ${request.by}`, 'dropped_with_stop');
   else if (waiting.length) oneTaskQueue.pause(agent.id, `stopped by ${request.by}`);
   if (opts.outcome) {
     opts.outcome.kept = opts.dropQueue ? 0 : waiting.length;
@@ -103,7 +106,11 @@ export async function stopAgent(
   emitAgentStatus(agent.id);
   notify.announce(agent);
 
-  if (terminal) await endTerminalTree(terminal);
+  if (terminal) {
+    // Its traced session told first: the cut of a request in flight is Tars's, the open turn interrupted (B3).
+    noteTarsEnding(agent.id, 'stop');
+    await endTerminalTree(terminal);
+  }
   const ended = await endBornOf(agent, { terminal: () => (agent.ptyId ? ptyProcesses.get(agent.ptyId)?.pid : undefined) });
   // On the record and in what whoever asked is told (stopOf), unless a start came first (the Audit's L2 on #523).
   if (ended && agent.status === 'stopped') {
@@ -157,6 +164,8 @@ export function noteRestartAfterStop(agent: AgentStatus, by: string): void {
  */
 export function clearStop(agent: AgentStatus): void {
   if (agent.status === 'stopped') agent.status = 'idle';
+  agent.error = undefined;
+  agent.stalledSince = undefined;
   agent.stoppedBy = undefined;
   agent.stoppedAt = undefined;
   agent.stopReason = undefined;

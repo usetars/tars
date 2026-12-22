@@ -31,7 +31,7 @@ const ISO = (daysAgo, hour = 12) => {
 // Relative to the sandbox HOME. Absolute paths outside it are not ours to
 // create - the first attempt used /Users/e2e and died on EACCES.
 const REL_PROJECT = 'projects/tars';
-const REL_SECOND = 'projects/1212-capital';
+const REL_SECOND = 'projects/aspen-meadow';
 let PROJECT = REL_PROJECT;
 let SECOND = REL_SECOND;
 
@@ -130,7 +130,7 @@ const SKILLS_ROWS = [
   ['prototype', 'mattpocock/skills', 4_300],
   ['web-design-guidelines', 'vercel-labs/skills', 3_800],
   ['superpowers', 'obra/superpowers', 3_200],
-  ['remember', 'cooper-labs-tech/Tars', 940],
+  ['remember', 'usetars/tars', 940],
 ];
 
 /** One line, because the scraper's regex does not cross a newline. */
@@ -305,7 +305,7 @@ function chatJournal(paths) {
     },
   );
 
-  // 1212-capital: the bound reached, ten agent messages and no human since.
+  // aspen-meadow: the bound reached, ten agent messages and no human since.
   const capital = room(paths.capital);
   threads.push({ id: 't-cap', roomId: capital, anchorMessageId: 'm-cap-0', state: 'bounded', round: 5, agentMessageCount: 10, openedAt: ISO(1, 14) });
   messages.push(msg('m-cap-0', capital, 't-cap', 'human', 'human', 'User', 'Why is the migration refusing the connection? Work it out between you.', ISO(1, 14), ['a5', 'a6']));
@@ -594,6 +594,31 @@ function withSandboxPath(full, specEnv) {
 const RENDERING_ARGS = ['--lang=fr-FR', ...(onWindows ? ['--disable-lcd-text'] : [])];
 
 /**
+ * Chromium's own test switch: safeStorage seals with a fixed password and no keychain is asked. CFFIXED_USER_HOME
+ * moves the keychains too, to a home that has none, so the first safeStorage call of a run would have macOS ask on
+ * the screen (__tests__/e2e-sandboxed-launch.test.ts has the measure). Only macOS reads it.
+ */
+const KEYCHAIN_ARGS = ['--use-mock-keychain'];
+
+/**
+ * The owner's approval of each endpoint a spec seeds as approved, written where Tars keeps it: an approval the private
+ * record does not hold is none (services/endpoint-approvals.ts, the Audit's I-2 on #711). Only when the sandbox has
+ * no record yet, so a second launch on the same home reads what the first one left.
+ */
+export function recordSeededApprovals(sandboxHome) {
+  const record = path.join(sandboxHome, '.tars-private', 'endpoint-approvals.json');
+  const settingsFile = path.join(sandboxHome, '.tars', 'app-settings.json');
+  if (fs.existsSync(record) || !fs.existsSync(settingsFile)) return;
+  const seeded = JSON.parse(fs.readFileSync(settingsFile, 'utf8')).inferenceEndpoints ?? [];
+  const held = Object.fromEntries(seeded
+    .filter(e => e && e.approved === true && e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl)
+    .map(e => [e.id, { baseUrl: e.baseUrl, extraHeaders: e.approvedExtraHeaders ?? e.extraHeaders ?? {}, at: new Date().toISOString() }]));
+  if (Object.keys(held).length === 0) return;
+  fs.mkdirSync(path.dirname(record), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(record, `${JSON.stringify(held, null, 2)}\n`, { mode: 0o600 });
+}
+
+/**
  * The one way a spec starts the app: inside its sandbox, Chromium profile
  * included, or not at all.
  *
@@ -620,13 +645,80 @@ const RENDERING_ARGS = ['--lang=fr-FR', ...(onWindows ? ['--disable-lcd-text'] :
  * `profile` names the profile folder in the sandbox, `electron-profile` unless
  * given: Tars is one instance per profile (core/desktop-lifecycle.ts), so a
  * spec that runs two Tars on one home gives the second a profile of its own.
+ *
+ * `appDir` names the app's folder, this checkout ('.') unless given: a spec
+ * hands a link to it, whose path is the one the app reports as its own
+ * (app.getAppPath(), measured on 2026-12-11), to run Tars from a folder whose
+ * path holds a space (e2e/hooks-path-with-space.spec.ts).
+ *
+ * `ownerApprovedSeed` (true unless given): an endpoint a spec seeds as approved
+ * in app-settings.json stands for one the owner approved before, so its approval
+ * is written where Tars keeps the owner's (recordSeededApprovals). A spec that
+ * tests an approval only the settings file holds passes false.
  */
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', ...options } = {}) {
+/**
+ * Where a program that follows XDG keeps its cache, configuration and data: the sandbox's, whatever the runner's
+ * environment says. On Linux, Electron puts its `cache` folder at XDG_CACHE_HOME. A runner that sets it (pc-run's
+ * test VM points it at its shared cache) had every launch refused below, that folder being outside the sandbox: 327
+ * specs of 327 on 10/12. macOS reads none of these, and Windows is left as it was.
+ */
+const sandboxXdg = (home) => (onWindows ? {} : {
+  XDG_CACHE_HOME: path.join(home, '.cache'),
+  XDG_CONFIG_HOME: path.join(home, '.config'),
+  XDG_DATA_HOME: path.join(home, '.local', 'share'),
+});
+
+/**
+ * The git identity of what the app itself commits in a sandbox, a worktree's uncommitted work saved before the
+ * worktree goes. macOS derives one from the machine's name; a Linux machine whose name has no domain gives none, and
+ * that commit fails ("Author identity unknown", pc-run's test VM on 10/12). The app runs git through safe-git, which
+ * hands git HOME and XDG_CONFIG_HOME and no GIT_AUTHOR_* or GIT_COMMITTER_* (electron/utils/safe-git.ts, PASSED): an
+ * identity in the environment never reached that commit (pc-run, 11/12). So it is where git looks under HOME, the
+ * sandbox's ~/.gitconfig, unless the spec wrote one. A repository's own user.name and user.email still win.
+ */
+function writeSandboxGitIdentity(home) {
+  const file = path.join(home, '.gitconfig');
+  if (!fs.existsSync(file)) fs.writeFileSync(file, '[user]\n\tname = Tars E2E\n\temail = e2e@tars.invalid\n');
+}
+
+/**
+ * Every traced session of the running app, as the lines of its export file: written by the store's own thread
+ * (electron/services/trace-db.ts), as the window's Export does. `dist`: the compiled electron folder.
+ */
+export async function exportedLines(app, dist) {
+  return app.evaluate(async (_electron, { dist }) => {
+    const req = process.mainModule.require;
+    const file = req('path').join(req('os').tmpdir(), `tars-e2e-export-${process.pid}-${Date.now()}.jsonl`);
+    await req(`${dist}/services/traces-runtime.js`).traceStore().exportTo(file, {});
+    const lines = req('fs').readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    req('fs').rmSync(file);
+    return lines;
+  }, { dist });
+}
+
+/**
+ * The one reset of the settings the window no longer shows (electron/services/traces-runtime.ts resetHiddenSettings,
+ * 18/12) marked done, as on an install that already ran it, unless the spec says `hiddenSettingsReset: true`: else a
+ * sandbox's first start would put back the trace address, the pairs and the closed models a spec seeds. Written only
+ * when absent, so a spec's own mark, or one a start wrote, stays.
+ */
+function markHiddenSettingsReset(home) {
+  const dir = path.join(home, '.tars-private');
+  const file = path.join(dir, 'hidden-settings-reset.json');
+  if (fs.existsSync(file)) return;
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
+}
+
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, ...options } = {}) {
+  writeSandboxGitIdentity(sandboxHome);
+  if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
+  if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
   const app = await electron.launch({
     ...options,
     // A packed app (executablePath, e2e/sandbox-build.packed.spec.ts) runs its own code: no '.' to name it.
-    args: [...(options.executablePath ? [] : ['.']), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...RENDERING_ARGS],
-    env: withSandboxPath({ ...inheritable(process.env), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
+    args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
+    env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
@@ -841,7 +933,7 @@ function writeFakeTailscale(home) {
 
 /**
  * The statuses the sweep photographs: the four agents of the tars project
- * that the Dashboard starts are running, the two of 1212-capital idle. It is
+ * that the Dashboard starts are running, the two of aspen-meadow idle. It is
  * what the references were recorded with, and loadAgents sets every agent
  * idle on launch, so the suite sets them once their CLIs hold their terminals.
  */

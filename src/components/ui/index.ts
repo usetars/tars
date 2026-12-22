@@ -6,6 +6,7 @@ export type { Tone, StatusTone, AnyTone } from './StatusBadge';
 export { Label, FieldError, Input, PasswordInput, Select, Textarea } from './Field';
 export { Dropdown } from './Dropdown';
 export { MenuPicker, pickerTriggerClass } from './MenuPicker';
+export { FloatingPanel } from './FloatingPanel';
 export type { MenuPickerOption } from './MenuPicker';
 export { ComposerCard, AttachmentTile, ImageTile, notSentText } from './ComposerCard';
 export type { ComposerNotice } from './ComposerCard';

@@ -2,22 +2,30 @@ import { agents, saveAgents, noteSessionRegistered, noteTurnStarted, appendAgent
 import { bindTurn } from '../../core/task-requests';
 import { liveTaskLedger, noteTurn, turnUsageOf } from '../task-ledger';
 import { findAgentByIdOrSession } from './utils';
-import { noteSubmitted, ptyProcesses } from '../../core/pty-manager';
+import { noteSessionStarted, noteSubmitted, ptyProcesses } from '../../core/pty-manager';
 import { RouteApp, RouteContext, RouteRequest } from './types';
 import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { scheduleTick } from '../../utils/agents-tick';
-import { oneLine, waitingOnFrom } from '../../utils/waiting-on';
+import { oneLine, waitingOnFor, waitingOnFrom } from '../../utils/waiting-on';
+import { isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
 import { modRunsSession, noteModBeat, noteModSession } from '../state-mod';
 import { dropPermissionAsks, holdPermissionAsk, logPermission, permissionHoldMs, questionFingerprint, subjectOf } from '../permission-asks';
 import { levelOf } from '../../core/permission-ceiling';
+import { chromeActsWithoutAsking, isClaudeInChromeTool } from '../chrome-without-asking';
 import { hasOrchestratorPowers } from '../../core/agent-role';
 import { slotTurnEnded } from '../heavy-slot-runtime';
 import { isTerminalsOwnCli, ownCliAtOnce } from '../../core/terminal-cli';
+import { isForeignToLaunch } from '../../core/launch-session';
 import { terminalIsTheCli } from '../../core/agent-pty';
+import { QWEN_PROVIDER_ID } from '../qwen-code';
+
+/** Whether the agent's last turn ended, as its hooks said: a permission dialog is the middle of one. */
+const turnIsOver = (agent: AgentStatus): boolean => agent.status === 'idle' || agent.status === 'completed' || agent.status === 'error'
+  || (agent.status === 'waiting' && agent.waitingReason === 'idle');
 
 /**
  * The four shell hooks whose posts the state mod makes instead, for a session
@@ -33,26 +41,36 @@ function setAsideForMod(agentId: string, sessionId: string | undefined, body: { 
   return typeof body.hook === 'string' && MOD_HOOKS.has(body.hook) && modRunsSession(agentId, sessionId);
 }
 
-/** The mod's cap on one asked field: a call whose field is longer is left to the terminal's dialog, which shows it whole. */
-const ASKED_FIELD_CAP = 2000;
-
 /**
- * The fields a permission question is about, as the mod sent them: strings
- * only, kept whole. Null when one is past the mod's cap or there are more than
- * a call has, and the question then goes to the dialog: Tars shows and
- * decides only what it holds in full (the gate of #318, Medium 2).
+ * The fields a permission question is about, as the mod sent them, kept whole: each one text, a field that is not
+ * text as its JSON, named in `json_fields` (2.0.7). Every field, whatever its length, its name's or their number, the
+ * API's 4 MiB body being the one bound (approve-everywhere: until then a field past 2,000 characters, a name past 64
+ * or a 17th field sent the question to the dialog, which only the terminal answers). Null, and the question goes to
+ * the dialog, when anything is not as the mod sends it: a field that is not a string (dropped without a word until
+ * 2.0.7, so the window could allow a call whose other fields it never saw), or a json field the question does not
+ * hold, or whose text is not JSON, or is a JSON string. Tars shows and decides only what it holds in full (the gate
+ * of #318, Medium 2).
  */
-function askedFields(input: unknown): Record<string, string> | null {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+function askedFields(input: unknown, jsonFields: unknown): { fields: Record<string, string>; json: string[] } | null {
   const fields: Record<string, string> = {};
-  const entries = Object.entries(input as Record<string, unknown>);
-  if (entries.length > 16) return null;
-  for (const [key, value] of entries) {
-    if (typeof value !== 'string') continue;
-    if (value.length > ASKED_FIELD_CAP) return null;
-    fields[key.slice(0, 64)] = value;
+  if (input && typeof input === 'object' && !Array.isArray(input)) {
+    for (const [key, value] of Object.entries(input as Record<string, unknown>)) {
+      if (typeof value !== 'string') return null;
+      fields[key] = value;
+    }
   }
-  return fields;
+  if (jsonFields === undefined) return { fields, json: [] };
+  if (!Array.isArray(jsonFields)) return null;
+  const json = [...new Set(jsonFields)];
+  for (const key of json) {
+    if (typeof key !== 'string' || !Object.hasOwn(fields, key)) return null;
+    try {
+      if (typeof JSON.parse(fields[key]) === 'string') return null;
+    } catch {
+      return null;
+    }
+  }
+  return { fields, json: (json as string[]).sort() };
 }
 
 /**
@@ -103,8 +121,8 @@ function usableSessionId(sessionId?: string): string | undefined {
 
 /**
  * The shape of every id a CLI Tars hooks into gives its session: a UUID, as
- * Claude Code and Gemini CLI both mint them, sent by the hooks exactly as the
- * CLI wrote it.
+ * Claude Code and Gemini CLI both mint them, or a `ses_` id as Kilo's plugin
+ * sends it, exactly as the CLI wrote it.
  *
  * Anything else is refused, not trimmed or cleaned. The registered id becomes
  * a file name (`transcriptPath` joins it into ~/.claude/projects/<project>/)
@@ -113,7 +131,7 @@ function usableSessionId(sessionId?: string): string | undefined {
  * directory. An id on disk from before the check reads as no owner at all, so
  * the next real session adopts the agent.
  */
-const SESSION_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SESSION_ID_SHAPE = /^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}|ses_[0-9A-Za-z]{26})$/;
 
 /** The id of a session that was killed. Checked on its own before
  *  registration, where the full staleness test cannot run: a SessionStart
@@ -167,11 +185,13 @@ function fromAnotherCli(agent: AgentStatus, req: RouteRequest): boolean | Promis
  * notification went on saying so after the card had been fixed to say the
  * opposite.
  *
- * So both ask this, and only a new turn, which sets `running`, reopens them.
- * The same rule written in two places is how one of them was forgotten.
+ * So both ask this, and only a new turn, which sets `running`, or a question
+ * the CLI itself is asking now, reopens them. The same rule written in two
+ * places is how one of them was forgotten.
  */
-function isStoppedOnAFailure(agent: AgentStatus): boolean {
-  return agent.status === 'error';
+function isStoppedOnAFailure(agent: AgentStatus, waitingReason?: string): boolean {
+  if (agent.status !== 'error') return false;
+  return waitingReason === undefined || waitingReason === 'idle';
 }
 
 /**
@@ -204,6 +224,7 @@ const IDLE_PROMPT_DELAY_MS = 60_000;
  * the turn was over. So the rule is the minute, not the status.
  */
 function isStaleIdlePrompt(agent: AgentStatus, now = Date.now()): boolean {
+  if (isWaitingOnAnswer(agent)) return true;
   if (agent.status !== 'running') return false;
   return [agent.workHandedAt, agent.lastTurnStartedAt]
     .map(at => (at ? now - Date.parse(at) : NaN))
@@ -289,7 +310,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
   app.post('/api/hooks/status', async (req, sendJson) => {
     const {
       agent_id, session_id, status, source, event, waiting_reason, current_task, error_kind, error_message, opened_at,
-      tool_name, tool_input, pending, cli_pid,
+      tool_name, tool_input, waiting_on, pending, cli_pid,
     } = req.body as {
       agent_id: string;
       session_id: string;
@@ -310,6 +331,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       /** PermissionRequest only: the tool the dialog asks about, and its input. */
       tool_name?: string;
       tool_input?: unknown;
+      /** A question from the CLI itself: what it asks, as kind and one line of text. */
+      waiting_on?: unknown;
       /** SessionStart only: the pid of the CLI whose session this is (Claude Code's CLAUDE_PID). */
       cli_pid?: unknown;
     };
@@ -329,7 +352,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // saying so names the actual cause: every hook Tars ships sends a real id,
     // so one that cannot is telling us jq is missing on that machine.
     if (!usableSessionId(session_id)) {
-      sendJson({ error: 'session_id is required and must be the UUID the CLI gave its session' }, 400);
+      sendJson({ error: 'session_id is required and must be the UUID or ses_ id the CLI gave its session' }, 400);
       return;
     }
 
@@ -370,6 +393,9 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
         appendAgentOutput(agent, `\r\n[Tars] Refused a session (${session_id}): its CLI (pid ${String(cli_pid)}) is not this terminal's (pid ${terminalPid}). A Claude Code run from inside this agent does not take its session.\r\n`);
         sendJson({ success: false, stale: true, foreign: true, agent: { id: agent.id, status: agent.status } });
       };
+      // A CLI whose hooks cannot name it (grok): Tars chose the session it started, and that one alone registers
+      // (core/launch-session.ts). Another is a grok run from inside this agent's terminal.
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) { refuse(); return; }
       const atOnce = ownCliAtOnce(terminalPid, cli_pid, process.platform, execLaunch);
       if (atOnce === false) { refuse(); return; }
       if (atOnce === undefined) {
@@ -400,6 +426,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       agent.resumableSessionId = session_id;
       // A new session holds no timer of the last one.
       agent.restPending = undefined;
+      agent.stalledSince = undefined;
+      agent.error = undefined;
       agent.lastActivity = new Date().toISOString();
       // Registered is not started: this only puts the task this session was
       // spawned with on the clock.
@@ -409,6 +437,12 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // Registered by the state mod: the shell hooks' four posts for this
       // session are set aside from now on, and its heartbeat is taken.
       if ((req.body as { via?: unknown }).via === 'mod') noteModSession(agent.id, session_id);
+      // A CLI that started or resumed shows a new field, whatever question it asked before: the keys that answered
+      // it are no draft (input-draft.ts, confirmStarted). Not `compact` nor `clear`, which go on in the same field.
+      if (source === 'startup' || source === 'resume') {
+        const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
+        if (terminal) noteSessionStarted(terminal);
+      }
       saveAgents();
       // Not a status change, and so no `status:` event (a /wait answers
       // those), but the fleet did change: what agent-watch held for this agent
@@ -453,6 +487,12 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       return;
     }
     if (!usableSessionId(agent.currentSessionId) && !isTombstonedSession(agent, session_id)) {
+      // Not a session Tars did not start, for a CLI whose session it chose (core/launch-session.ts).
+      if ((agent.provider ?? 'claude') === 'grok' && isForeignToLaunch(agent.id, session_id)) {
+        console.log(`[hooks] Ignored a status post for ${agent.id} from session ${session_id}: not the session Tars started`);
+        sendJson({ success: false, stale: true, agent: { id: agent.id, status: agent.status } });
+        return;
+      }
       agent.currentSessionId = session_id;
       agent.resumableSessionId = session_id;
     }
@@ -475,10 +515,30 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       if (ptyProcess) noteSubmitted(ptyProcess);
     }
 
-    const oldStatus = agent.status;
+    // Qwen Code goes on using tools once its turn is over (its automatic memory, measured on 0.25.2): the hook after each
+    // says `running`, no Stop follows, and the agent read as at work for good, its next task never typed in. So only the
+    // start of a turn ends its rest. Claude Code is left as it is: its background work can go on with no new prompt, and
+    // this post may be the only word of it.
+    if (status === 'running' && event !== 'UserPromptSubmit' && agent.provider === QWEN_PROVIDER_ID && turnIsOver(agent)) {
+      sendJson({ success: true, agent: { id: agent.id, status: agent.status } });
+      return;
+    }
 
-    // The turn ended: a permission question it left with Tars goes back to its
-    // engine, which has moved on, and a later answer allows nothing.
+    const oldStatus = agent.status;
+    const oldWaitingReason = agent.waitingReason;
+    const oldWaitingOn = agent.waitingOn;
+    const oldDialogSince = agent.dialogSince;
+
+    // A hook post is the CLI speaking again: the stall is over, and the error
+    // the stall watch set goes with it (a real StopFailure sets its own below).
+    const wasStalled = !!agent.stalledSince;
+
+    // A question from the CLI itself: a confirmation, a choice, a sign-in
+    // prompt, or a permission. The idle prompt is a rest and waits on nobody.
+    const waitOnAnswer = status === 'waiting' && !!waiting_reason && waiting_reason !== 'idle';
+
+    // The turn ended: a question it left with Tars goes back to its engine,
+    // which has moved on, and a later answer allows nothing.
     if (status === 'idle' || status === 'completed' || status === 'error') {
       dropPermissionAsks(agent.id);
       // And a heavy-run lease it took with heavy_slot_take, held by its CLI, goes back with the turn (the Audit's M2
@@ -487,7 +547,7 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
     // Claude Code showed its dialog after all (a request of the mod's that
     // failed): the terminal asks now, and the window's answer would reach nothing.
-    if (status === 'waiting' && waiting_reason === 'permission') dropPermissionAsks(agent.id);
+    if (waitOnAnswer) dropPermissionAsks(agent.id);
 
     // Only the idle prompt: a permission prompt is the wait that matters, and
     // it comes in the middle of a turn by definition.
@@ -502,33 +562,59 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
 
     // What the CLI holds is counted again at the end of each turn.
     if (status === 'running') agent.restPending = undefined;
-    if (status === 'running' && agent.status !== 'running') {
-      agent.status = 'running';
+    if (status === 'running') {
+      if (agent.status !== 'running') {
+        agent.status = 'running';
+        if (current_task) agent.currentTask = current_task;
+      }
       agent.waitingReason = undefined;
-      if (current_task) agent.currentTask = current_task;
-    } else if (status === 'waiting' && agent.status !== 'waiting' && !isStoppedOnAFailure(agent) && !staleIdlePrompt) {
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
+    } else if (status === 'waiting' && !staleIdlePrompt && (!isStoppedOnAFailure(agent, waiting_reason) || wasStalled)) {
       // An agent whose turn failed stays in error until a new turn starts.
       // Claude Code sends idle_prompt about sixty seconds after StopFailure,
       // as a `waiting` post, and without this guard it replaced the error:
       // an agent left alone, the very case the error exists for, stopped
-      // showing why it had stopped. Only `running` clears it.
-      agent.status = 'waiting';
+      // showing why it had stopped. Only `running`, or a question the CLI
+      // itself is asking now, clears it.
+      const nextOn = waitingOnFor(waiting_reason, tool_name, tool_input, waiting_on);
+      const nextDialogSince = waitOnAnswer ? dialogOpenedAt(opened_at) : undefined;
+      const sameWait = agent.status === 'waiting'
+        && agent.waitingReason === waiting_reason
+        && agent.waitingOn?.kind === nextOn?.kind
+        && agent.waitingOn?.text === nextOn?.text;
+      if (agent.status !== 'waiting') {
+        agent.status = 'waiting';
+        agent.error = undefined;
+      }
       agent.waitingReason = waiting_reason;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // When the dialog opened: a refusal of it is read from the transcript,
       // after this moment (dialogOpen), since Claude Code sends no hook for one.
-      agent.dialogSince = waiting_reason === 'permission' ? dialogOpenedAt(opened_at) : undefined;
+      if (!sameWait) agent.dialogSince = nextDialogSince;
       // What the dialog asks, for the page to say (AgentStatus.waitingOn). The
       // idle prompt waits on nobody in particular and has no text.
-      agent.waitingOn = waiting_reason === 'permission' ? waitingOnFrom(tool_name, tool_input) : undefined;
+      agent.waitingOn = nextOn;
     } else if (status === 'idle') {
       agent.status = 'idle';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
       // Its timers and background tasks, as the Stop hook counted them: what
       // keeps it from being put to sleep (services/agent-sleep.ts).
       if (pending !== undefined) agent.restPending = restPendingOf(pending);
     } else if (status === 'completed') {
       agent.status = 'completed';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
+      agent.error = undefined;
+      agent.stalledSince = undefined;
     } else if (status === 'error') {
       // The turn ended on an error the CLI reported itself, through StopFailure.
       // Without this the agent stayed `running` for good: the process lives on
@@ -541,29 +627,39 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       // slowly never sends this, and one whose turn failed always does.
       agent.status = 'error';
       agent.waitingReason = undefined;
+      agent.waitingOn = undefined;
+      agent.dialogSince = undefined;
       agent.error = describeTurnFailure(error_message, error_kind);
+      agent.stalledSince = undefined;
       // The turn happened and failed. A delivery still pending would be typed in
       // again fifteen seconds later, into a CLI that cannot run it, and its own
       // verdict would then replace the reason the CLI gave.
       agent.pendingDelivery = undefined;
     }
 
+    const waitChanged = oldWaitingReason !== agent.waitingReason
+      || oldWaitingOn?.kind !== agent.waitingOn?.kind
+      || oldWaitingOn?.text !== agent.waitingOn?.text
+      || oldDialogSince !== agent.dialogSince;
+
     agent.lastActivity = new Date().toISOString();
 
-    if (oldStatus !== agent.status) {
-      console.log(`[hooks] Status changed: ${agent.id} ${oldStatus} → ${agent.status}`);
-      // A usage limit Tars moves the agent away from (another Claude account,
-      // services/claude-accounts/switching.ts) is not an error to report; the
-      // end of a turn may be the moment to move it before its limit.
-      const moving = status === 'error' && error_kind === 'rate_limit' && onUsageLimit(agent, error_message);
-      if (status === 'idle') onTurnEnded(agent);
-      if (!moving) ctx.handleStatusChangeNotificationCallback(agent, agent.status);
+    if (oldStatus !== agent.status || waitChanged) {
+      if (oldStatus !== agent.status) {
+        console.log(`[hooks] Status changed: ${agent.id} ${oldStatus} → ${agent.status}`);
+        // A usage limit Tars moves the agent away from (another Claude account,
+        // services/claude-accounts/switching.ts) is not an error to report; the
+        // end of a turn may be the moment to move it before its limit.
+        const moving = status === 'error' && error_kind === 'rate_limit' && onUsageLimit(agent, error_message);
+        if (status === 'idle') onTurnEnded(agent);
+        if (!moving) ctx.handleStatusChangeNotificationCallback(agent, agent.status);
+      }
       emitAgentStatus(agent.id);
 
       broadcastToAllWindows('agent:status', {
         agentId: agent.id,
         status: agent.status,
-        waitingReason: waiting_reason,
+        waitingReason: agent.waitingReason,
       });
       scheduleTick();
     }
@@ -602,6 +698,10 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     }
 
     const oldStatus = agent.status;
+    if (agent.stalledSince) {
+      agent.stalledSince = undefined;
+      if (agent.status === 'error') agent.error = undefined;
+    }
     agent.status = 'completed';
     agent.waitingReason = undefined;
     agent.lastActivity = new Date().toISOString();
@@ -676,11 +776,14 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     sendJson({ success: !!taskId, taskId });
   });
 
-  // POST /api/hooks/permission: the state mod's tool.check, when Claude Code
-  // would show its permission dialog (services/permission-asks.ts). Tars
-  // allows nothing by itself. A question is held until the window answers:
+  // POST /api/hooks/permission: the state mod's classic.PermissionRequest, when
+  // Claude Code would show its permission dialog (services/permission-asks.ts;
+  // its tool.check until 2.0.7, which also caught what the auto mode classifier
+  // was about to allow). Tars allows nothing by itself, but for Claude in
+  // Chrome's calls once the owner turned on chromeActsWithoutAsking
+  // (services/chrome-without-asking.ts). A question is held until the window answers:
   // allow or deny is then the decision, with no dialog. A question the window
-  // cannot show whole (a file tool's, held by its path, or one the mod marks
+  // cannot show whole (a file tool's without its content, or one the mod marks
   // withheld) is held for an agent in bypass only (the window may refuse it,
   // never allow it); any other agent's goes to Claude Code's own dialog.
   // `pending` after 20 s, and the mod asks again for the same call. Nobody
@@ -688,63 +791,86 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
   // `ask` hands it back to the dialog: for a session that is not the agent's
   // current one, nothing to name, or a question dropped.
   const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+  // What a file tool writes, without which its question shows a path and nothing of the change (approve-everywhere:
+  // the mod sends it whole since 2.0.7). NotebookEdit deleting a cell writes nothing.
+  const holdsContent = (tool: string, fields: Record<string, string>): boolean => {
+    const has = (...keys: string[]) => keys.every(k => Object.hasOwn(fields, k));
+    if (tool === 'Write') return has('content');
+    if (tool === 'Edit') return has('old_string', 'new_string');
+    if (tool === 'MultiEdit') return has('edits');
+    if (tool === 'NotebookEdit') return fields.edit_mode === 'delete' || has('new_source');
+    return true;
+  };
+  const CHROME_ALLOWED = 'Allowed by Tars: the owner lets Claude in Chrome act without asking.';
   const ASK_YOUR_ORCHESTRATOR = 'Nobody answers a question in your terminal while you work on your own, at night as well: '
     + 'ask your orchestrator with send_message, and go on with the rest meanwhile.';
   app.post('/api/hooks/permission', async (req, sendJson) => {
-    const { agent_id, tool, input, tool_use_id, reason, rule } = req.body as {
-      agent_id?: string; tool?: unknown; input?: unknown; tool_use_id?: unknown; reason?: unknown; rule?: unknown;
+    const { agent_id, tool, input, tool_use_id, reason, rule, json_fields } = req.body as {
+      agent_id?: string; tool?: unknown; input?: unknown; tool_use_id?: unknown; reason?: unknown; rule?: unknown; json_fields?: unknown;
     };
     const session_id = usableSessionId((req.body as { session_id?: string }).session_id);
     const agent = agent_id ? agents.get(agent_id) : undefined;
-    const fields = askedFields(input);
+    const asked = askedFields(input, json_fields);
     if (!agent || !session_id || agent.currentSessionId !== session_id || agent.status === 'stopped'
-      || typeof tool !== 'string' || !tool || typeof tool_use_id !== 'string' || !tool_use_id || !fields) {
+      || typeof tool !== 'string' || !tool || typeof tool_use_id !== 'string' || !tool_use_id || !asked) {
       sendJson({ decision: 'ask' });
       return;
     }
+    const { fields, json } = asked;
     const question = {
       tool: tool.slice(0, 200),
       toolUseId: tool_use_id.slice(0, 200),
       fields,
+      ...(json.length ? { jsonFields: json } : {}),
       waitingOn: waitingOnFrom(tool, fields),
       ...(typeof reason === 'string' && reason ? { reason: reason.slice(0, 1000) } : {}),
       ...(typeof rule === 'string' && rule ? { rule: rule.slice(0, 1000) } : {}),
     };
     const afterError = (req.body as { after_error?: unknown }).after_error;
     if (typeof afterError === 'string') console.log(`[permission] ${agent.name || agent.id}'s mod asks again after a failed request: ${oneLine(afterError)}`);
-    // A question the window cannot show whole: a file tool, whose content is a
-    // field the window does not show, marked withheld whatever the body says
-    // (the Audit's L2), or any call the mod marks withheld, a field past 2,000
-    // characters, not text or not shown (the Audit's M1 on #538: a Bash with a
-    // long heredoc waited at Claude Code's dialog all night). The window can
+    // A question the window cannot show whole: a file tool without its content,
+    // marked withheld whatever the body says (the Audit's L2), or any call the
+    // mod marks withheld: since 2.0.7 only a field with no JSON or one past what
+    // a request carries, 3 MiB (until then a field past 2,000 characters, a
+    // name past 64, the fields past the 16th, and every file's content: the
+    // Audit's M1 on #538, then approve-everywhere). The window can
     // never allow it, and Tars allows nothing by itself (the orchestrator's
     // decision of 28/10). For an agent in bypass, autonomous, held and refused
     // at the delay; for any other, back to Claude Code's own dialog at once,
-    // one step, as before #538: its owner chose to be asked there.
+    // one step, as before #538: its owner chose to be asked there. A file tool
+    // holding its content is any other question: shown, allowable, held in Tars.
     // An AskUserQuestion is a question to the person, which nobody answers at a bypass worker's terminal at night
     // (the Audit's fifth gate of #538, its Low): refused at once, with where to ask instead. One with the orchestrator's
     // powers (a chat's runner too, core/agent-role.ts) goes to the person, as does any agent's not in bypass.
     if (question.tool === 'AskUserQuestion') {
       if (levelOf(agent) === 'bypass' && !hasOrchestratorPowers(agent)) {
         logPermission(agent, agent.id, question.tool, 'deny', 'Tars (a bypass worker asks its orchestrator)', subjectOf(question.tool, fields));
-        sendJson({ decision: 'deny', reason: ASK_YOUR_ORCHESTRATOR, fingerprint: questionFingerprint(question.tool, fields) });
+        sendJson({ decision: 'deny', reason: ASK_YOUR_ORCHESTRATOR, fingerprint: questionFingerprint(question.tool, fields, json) });
       } else {
         sendJson({ decision: 'ask' });
       }
       return;
     }
-    const fileTool = FILE_TOOLS.has(question.tool);
+    const fileTool = FILE_TOOLS.has(question.tool) && !holdsContent(question.tool, fields);
     const withheld = fileTool || (req.body as { withheld?: unknown }).withheld === true;
     const said = (req.body as { withheld_why?: unknown }).withheld_why;
     const withheldWhy = withheld && typeof said === 'string' && said ? oneLine(said).slice(0, 1000) : undefined;
+    // The owner's switch (2.0.7, off by default, held from ~/.tars-private, the one the launch reads): a call of Claude in Chrome's own tools is Tars's to
+    // allow, at once, with nothing held and the agent never waiting. Never a withheld one: what the window cannot show
+    // whole is no rule's to allow.
+    if (!withheld && isClaudeInChromeTool(question.tool) && chromeActsWithoutAsking()) {
+      logPermission(agent, agent.id, question.tool, 'allow', "Tars (the owner's setting chromeActsWithoutAsking)", subjectOf(question.tool, fields));
+      sendJson({ decision: 'allow', reason: CHROME_ALLOWED, fingerprint: questionFingerprint(question.tool, fields, json) });
+      return;
+    }
     if (withheld && levelOf(agent) !== 'bypass') {
-      const what = fileTool ? 'a file tool' : 'a question the window cannot show whole';
+      const what = fileTool ? 'a file tool without its content' : 'a question the window cannot show whole';
       logPermission(agent, agent.id, question.tool, 'back to its dialog', `Tars (${what} of an agent not in bypass: Claude Code asks)`, subjectOf(question.tool, fields));
       sendJson({ decision: 'ask' });
       return;
     }
     const notAllowedBecause = fileTool
-      ? 'Tars never allows a file tool by itself, and the window cannot show its content'
+      ? 'Tars never allows a file tool by itself, and this question came without the content it would write'
       : `Tars never allows by itself what the window cannot show whole (${withheldWhy ?? 'a field withheld'})`;
     const answer = await holdPermissionAsk(agent, {
       ...question,

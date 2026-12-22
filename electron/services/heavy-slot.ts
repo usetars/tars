@@ -8,8 +8,8 @@ import { redactSecrets } from '../utils/redact-secrets';
  * each further run is admitted by the machine's room, up to a ceiling (below).
  *
  * Measured before: a `next dev` takes 6 to 7 GB of swap, the load reached 300, and each project's orchestrator built
- * its own lock (kotsna's mkdir, parallel's heavy-run.lock, 1212's rule 198), which coordinated nothing between
- * projects and stayed taken when its agent died. 1212 read the free space at the start only, while the swap grew
+ * its own lock (kotsna's mkdir, birch-hollow's heavy-run.lock, aspen-meadow's rule 198), which coordinated nothing between
+ * projects and stayed taken when its agent died. aspen-meadow read the free space at the start only, while the swap grew
  * during the run.
  *
  * - A lease is held by a live process, the asking agent's (under its terminal, where the process table can be read):
@@ -93,7 +93,8 @@ export interface SlotAsk {
   pid: number;
   priority: SlotPriority;
   label: string;
-  orchestrator: boolean;
+  /** It may take `gate`: an orchestrator, or the agent it handed the work to (api-routes/heavy-slot-routes.ts). */
+  mayGate: boolean;
   /** The asking agent's terminal: the lease's process must be under it, where the table can be read. */
   terminalPid?: number;
   /** Held by the agent's CLI (the MCP tool): given back when the agent's turn ends. */
@@ -222,7 +223,7 @@ export class HeavySlot {
     if (parentOf && a.pid !== a.terminalPid && !under(a.pid, a.terminalPid, parentOf)) {
       throw new Error(`process ${a.pid} is not under your terminal: a lease is held by one of your own processes`);
     }
-    const clamped = a.priority === 'gate' && !a.orchestrator;
+    const clamped = a.priority === 'gate' && !a.mayGate;
     const ticket: SlotTicket = {
       id: crypto.randomBytes(6).toString('hex'),
       agentId: a.agentId, agentName: a.agentName, project: path.basename(a.projectPath), projectPath: a.projectPath,

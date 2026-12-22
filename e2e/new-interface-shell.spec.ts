@@ -17,7 +17,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Projects, Dashboard, Kanban, Schedules) with Chat current, New chat
  * disabled, "Tars, all projects" first, and "No chats yet" where the chats
  * will be, none of them made up; the pages of More are not in it. More opens
- * its ten pages, Resources between Usage and Brain since 2.0.5 (#539, frame
+ * its eleven pages, Resources between Usage and Brain since 2.0.5 (#539) and
+ * Traces between Usage and Resources since 2.0.7 (#599, frame
  * `Shell · chats · More open`). Settings opens as a card above the app, the chats page
  * still under it, with the switch on; Escape closes it and the page has not
  * moved. Usage opens the same way and its cross closes it. "Tars, all
@@ -35,14 +36,22 @@ import { DEV_URL, apiPort } from './ports.mjs';
 /** The launch splash, over the page on every document load until its checks answer (4 s at most). */
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
-const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Resources', 'Brain', 'Settings', "What's New"];
+// No Load window: 2.1.0 has no such page (the owner's decision of 01/12; e2e/load-window-no-way-in.spec.ts).
+const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Settings', "What's New"];
 
 test('with the new interface on, the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards; turned off, the shell before', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-new-shell-'));
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'agents.json'), '[]');
+  // One agent and no chat: since 2.0.7 a fleet with no agent at all opens the chats page on the first run (#580,
+  // frame `First run (2.0.7)`), and this shell's empty chats page is the one of a user who has agents but no chat.
+  const project = path.join(home, 'projects', 'harbor');
+  fs.mkdirSync(project, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
+    id: 'w1', name: 'Harbor Worker', character: 'robot', provider: 'claude', status: 'idle', role: 'worker', projectPath: project,
+    skills: [], createdAt: '2026-11-10T08:00:00.000Z', lastActivity: '2026-11-10T08:00:00.000Z',
+  }]));
   fs.writeFileSync(path.join(dir, 'projects.json'), '[]');
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
@@ -97,9 +106,10 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     await expect(page).toHaveURL(/\/chats\/?$/);
     const row = settings.locator('[data-settings-row]', { hasText: 'New interface' });
     const toggle = row.getByRole('switch', { name: 'New interface' });
-    await expect(toggle).toHaveAttribute('aria-checked', 'true');
     await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
-    seen.switchHint = (await row.locator('[data-settings-hint]').innerText()).replace(/\s+/g, ' ').trim();
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    // Recorded, never awaited: since #955's 93e594f05d the row has no line under its label.
+    seen.switchHint = (await row.locator('[data-settings-hint]').allInnerTexts()).join(' ').replace(/\s+/g, ' ').trim();
     await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
     await stepShot(page, '03-settings-card');
     await page.keyboard.press('Escape');
@@ -153,11 +163,14 @@ test('with the new interface on, the shell of the frames: the main menu, Tars fi
     // the preview is offered to everyone, off by default (Settings · Preferences).
     await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+    // Since the owner's series 2 of 18 December (#966): the last row of General's Appearance block, where it was the
+    // last row of Preferences.
     const rowsOff = page.locator('[data-settings-row]');
-    await expect(rowsOff.filter({ hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    await expect(rowsOff.filter({ hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+    const appearanceOff = page.locator('#settings-block-terminal');
     const rowOff = rowsOff.filter({ hasText: 'New interface' });
     await expect(rowOff).toHaveCount(1);
-    await expect(rowsOff.last()).toContainText('New interface');
+    await expect(appearanceOff.locator('[data-settings-row]').last()).toContainText('New interface');
     await expect(rowOff.getByRole('switch', { name: 'New interface' })).toHaveAttribute('aria-checked', 'false');
     seen.rowWhenOff = await rowOff.count();
     seen.switchWhenOff = await rowOff.getByRole('switch', { name: 'New interface' }).getAttribute('aria-checked');

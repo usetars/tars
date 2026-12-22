@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createRequire } from 'module';
@@ -7,7 +7,9 @@ import type { ReactElement } from 'react';
 import { compile } from 'tailwindcss';
 import { Input, PasswordInput, Select, Textarea } from '../../src/components/ui/Field';
 import { HermesSection } from '../../src/components/Settings/HermesSection';
-import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
+
+// The Hermes section's Open (Schedules) asks Next's router, which needs no app here (chapter c4, #957).
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {} }) }));
 
 /**
  * A read-only field reads as read-only. The frame is `Settings · Connection`
@@ -45,6 +47,14 @@ import { DEFAULT_APP_SETTINGS } from '../../src/components/Settings/constants';
  *    Tailwind drops without a word and the field keeps its old look;
  * 7. the Local Gateway URL hint is the old half sentence, or is cut: one
  *    `truncate`d line, which ends in an ellipsis at the settings' width.
+ *    Since the settings redesign of 18 December (chapter c4, #957) the Local address is no field at all: its row
+ *    shows the address derived from the port as its line, whole, with nothing to click or type in, and "Where
+ *    Hermes runs" offers "On another computer" to type one. What the three cases below keep: no read-only field
+ *    can read as an editable one there, the address is said whole, and the way to type a URL is in sight.
+ *    Series 2 (the owner's three simple choices of 18 December): "This computer" shows its Port and nothing else,
+ *    no Address row, so case 7's line has no subject left and goes (QA's port of 18/12). What stays: Settings >
+ *    Hermes as a fresh install renders it holds no read-only field at all, so none can read as editable; and the
+ *    way to type an address is in sight, "Another computer" and "Hermes Cloud".
  *
  * The suite has no browser, so the look is resolved from the app's own
  * stylesheet: `src/app/globals.css` compiled by the Tailwind the app builds
@@ -263,46 +273,29 @@ describe('a read-only field reads as read-only', () => {
 
 // ─── Settings > Hermes, Local mode ──────────────────────────────────────────
 
-describe('the Local Gateway URL row says how to type a URL, whole', () => {
-  const SENTENCE = 'Derived from the port below. Switch to Remote to type a URL.';
-
-  /** Settings > Hermes as a fresh install first renders it: Local mode. */
-  function gatewayRow(): { hint: { classes: string[]; text: string }; readOnly: boolean; field: ReturnType<typeof look> } {
-    const markup = renderToStaticMarkup(
-      <HermesSection appSettings={DEFAULT_APP_SETTINGS} onSaveAppSettings={noop} onUpdateLocalSettings={noop} />,
-    );
-    const rows = markup.split('<div data-settings-row').slice(1);
-    const row = rows.find(r => r.includes('>Gateway URL</p>'));
-    expect(row, 'a Gateway URL row').toBeDefined();
-    const hint = /<p data-settings-hint="[^"]*" class="([^"]*)">([^<]*)<\/p>/.exec(row!);
-    expect(hint, 'the row has a hint').not.toBeNull();
-    const input = /<input\b[^>]*>/.exec(row!)![0];
-    const readOnly = /\sreadonly=""/i.test(input);
-    return {
-      hint: { classes: hint![1].split(/\s+/), text: hint![2] },
-      readOnly,
-      field: look(<input className={/class="([^"]*)"/.exec(input)![1]} readOnly={readOnly} />),
-    };
+describe('Settings > Hermes on this computer holds no read-only field, and says how to type an address', () => {
+  /** Settings > Hermes as a fresh install first renders it: This computer, its Port. */
+  function local(): { markup: string; rows: string[] } {
+    const markup = renderToStaticMarkup(<HermesSection />);
+    return { markup, rows: markup.split('<div data-settings-row').slice(1) };
   }
 
-  it('the hint is the whole sentence (7)', () => {
-    expect(gatewayRow().hint.text).toBe(SENTENCE);
+  it('shows its Port, a field one types in, and no Address row (series 2)', () => {
+    const { rows } = local();
+    const port = rows.find(r => r.includes('>Port</p>'));
+    expect(port, 'a Port row').toBeDefined();
+    expect(port).toMatch(/<input\b/);
+    expect(port).not.toMatch(/\breadonly\b/i);
+    expect(rows.some(r => r.includes('>Address</p>')), 'an Address row on this computer').toBe(false);
   });
 
-  it('the hint wraps instead of being cut with an ellipsis (7)', () => {
-    const { classes } = gatewayRow().hint;
-    expect(classes).not.toContain('truncate');
-    const css = utilityRules(classes).flatMap(r => r.declarations);
-    expect(css.filter(([prop, value]) => (prop === 'text-overflow' && value === 'ellipsis')
-      || (prop === 'white-space' && value === 'nowrap')
-      || (prop === 'overflow' && value === 'hidden'))).toEqual([]);
+  it('holds no read-only field, so nothing there can read as editable and not be (1, 2, 2b)', () => {
+    expect(local().markup).not.toMatch(/<(input|textarea)\b[^>]*\breadonly\b/i);
   });
 
-  it('the Local field itself is read-only and reads as such (1, 2, 2b)', () => {
-    const { readOnly, field: local } = gatewayRow();
-    expect(readOnly).toBe(true);
-    expect(local.rest).toMatchObject(READ_ONLY_LOOK);
-    expect(local.focused).toMatchObject(FOCUSED_READ_ONLY_LOOK);
-    expect(local.keyboard).toMatchObject(FOCUSED_READ_ONLY_LOOK);
+  it('offers where to type an address: another computer, or Hermes Cloud (7)', () => {
+    const { markup } = local();
+    expect(markup).toContain('Another computer');
+    expect(markup).toContain('Hermes Cloud');
   });
 });

@@ -1,7 +1,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { DATA_DIR } from '../../constants';
 import { updateSharedJsonSync } from '../../utils/shared-file';
+import { trustSpellings } from '../../utils/trust-too-much';
 import { writeSecretFileSync } from '../../utils/secret-file';
 import { accountsRoot } from './registry';
 
@@ -35,7 +37,8 @@ import { accountsRoot } from './registry';
  *   with "No, exit" preselected); and, for the project being launched, its
  *   whole projects[] entry: trust, and the approvals of its .mcp.json servers
  *   and CLAUDE.md imports, which would otherwise ask again in every account.
- *   Onboarding is marked done.
+ *   Onboarding is marked done. The entry of ~/.tars too, which every agent is
+ *   handed with --add-dir: an account that does not trust it asks about it.
  *
  * The folder must be Tars's own before anything is written (accountDirProblem).
  * One that is not is refused, never repaired. Nothing else in it is opened,
@@ -246,20 +249,32 @@ function mirrorClaudeJson(configDir: string, home: string, projectPath: string |
       if (source && source[key] !== undefined) next[key] = source[key];
       else delete next[key];
     }
-    const entry = projectPath && source?.projects && typeof source.projects === 'object'
-      ? (source.projects as Record<string, unknown>)[projectPath]
-      : undefined;
-    if (projectPath && entry && typeof entry === 'object') {
+    const sources = source?.projects && typeof source.projects === 'object' ? source.projects as Record<string, unknown> : {};
+    // The folder Tars hands every agent too (--add-dir): trusted in account 1 (ensureProjectTrusted), and asked
+    // about at every start of an account that does not know it.
+    for (const folder of [...(projectPath ? [projectPath] : []), ...trustSpellings(DATA_DIR)]) {
+      const entry = sources[folder];
+      if (!entry || typeof entry !== 'object') continue;
       const projects = next.projects && typeof next.projects === 'object' ? { ...(next.projects as Record<string, unknown>) } : {};
-      const own = projects[projectPath] && typeof projects[projectPath] === 'object' ? projects[projectPath] as Record<string, unknown> : {};
+      const own = projects[folder] && typeof projects[folder] === 'object' ? projects[folder] as Record<string, unknown> : {};
       // Account 1's entry over the account's, every key it has winning (its
       // last session and costs included, which only feed the exit summary);
       // keys only the account wrote are kept.
-      projects[projectPath] = { ...own, ...(entry as Record<string, unknown>) };
+      projects[folder] = { ...own, ...(entry as Record<string, unknown>) };
       next.projects = projects;
     }
     return next;
   }, { createMode: 0o600 });
+}
+
+/**
+ * The folder's trust copied again from ~/.claude.json into an account's own .claude.json, with what else the launch
+ * mirrors (BAC-903, the Audit's M1 on #938): right before a claude is typed on that account, after Tars's own claude
+ * runs there (the sign-in check, the usage probe) may have written the file back as they read it. Nothing is written
+ * when it holds all of it already (updateSharedJsonSync).
+ */
+export function mirrorAccountTrust(configDir: string, home: string, projectPath: string): void {
+  mirrorClaudeJson(configDir, home, projectPath);
 }
 
 /**

@@ -26,7 +26,7 @@ vi.mock('electron', () => ({
 }));
 
 vi.mock('../../electron/constants', () => ({
-  GITHUB_REPO: 'cooper-labs-tech/Tars',
+  GITHUB_REPO: 'usetars/tars',
 }));
 
 vi.stubGlobal('fetch', mockFetch);
@@ -80,13 +80,17 @@ describe('update-checker', () => {
       expect(events).toContain('error');
     });
 
-    it('sends app:update-available IPC on update-available event', () => {
+    // The notes are the release v<version>'s own, read from it (update-checker-prerelease.test.ts, case 4), not
+    // what electron-updater read in releases.atom.
+    it('sends app:update-available IPC on update-available event, with the notes of the release itself', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ tag_name: 'v2.0.0', body: 'New features' }) });
       const win = makeMockWindow();
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      handler({ version: '2.0.0', releaseNotes: 'New features' });
+      await handler({ version: '2.0.0', releaseNotes: 'what releases.atom said' });
 
+      expect(mockFetch.mock.calls[0][0]).toBe('https://api.github.com/repos/usetars/tars/releases/tags/v2.0.0');
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', {
         currentVersion: '1.2.1',
         latestVersion: '2.0.0',
@@ -95,12 +99,13 @@ describe('update-checker', () => {
       });
     });
 
-    it('handles releaseNotes that are not a string', () => {
+    it('handles a release body that is not a string', async () => {
+      mockFetch.mockResolvedValue({ ok: true, json: async () => ({ body: [{ note: 'something' }] }) });
       const win = makeMockWindow();
       initAutoUpdater(() => win);
 
       const handler = getEventHandler('update-available');
-      handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }] });
+      await handler({ version: '2.0.0', releaseNotes: [{ note: 'something' }] });
 
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-available', expect.objectContaining({
         releaseNotes: '',
@@ -145,12 +150,12 @@ describe('update-checker', () => {
       expect(win.webContents.send).toHaveBeenCalledWith('app:update-downloaded');
     });
 
-    it('does not crash when mainWindow is null', () => {
+    it('does not crash when mainWindow is null', async () => {
       initAutoUpdater(() => null);
 
       const handler = getEventHandler('update-available');
-      // Should not throw
-      expect(() => handler({ version: '2.0.0', releaseNotes: '' })).not.toThrow();
+      // Should not throw, nor reject
+      await expect(handler({ version: '2.0.0', releaseNotes: '' })).resolves.toBeUndefined();
     });
   });
 
@@ -179,7 +184,7 @@ describe('update-checker', () => {
         ok: true,
         json: async () => ({
           tag_name: 'v2.0.0',
-          html_url: 'https://github.com/cooper-labs-tech/Tars/releases/tag/v2.0.0',
+          html_url: 'https://github.com/usetars/tars/releases/tag/v2.0.0',
           body: 'Release notes here',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://github.com/.../Tars-2.0.0.dmg' },
@@ -190,7 +195,7 @@ describe('update-checker', () => {
       const result = await checkForUpdates();
       expect(result).toEqual({ devMode: false, fallback: true });
       expect(mockFetch).toHaveBeenCalledWith(
-        'https://api.github.com/repos/cooper-labs-tech/Tars/releases/latest',
+        'https://api.github.com/repos/usetars/tars/releases/latest',
         expect.objectContaining({
           headers: expect.objectContaining({
             'Accept': 'application/vnd.github.v3+json',
@@ -209,7 +214,7 @@ describe('update-checker', () => {
         ok: true,
         json: async () => ({
           tag_name: 'v2.0.0',
-          html_url: 'https://github.com/cooper-labs-tech/Tars/releases/tag/v2.0.0',
+          html_url: 'https://github.com/usetars/tars/releases/tag/v2.0.0',
           body: 'Big update',
           assets: [
             { name: 'Tars-2.0.0.dmg', browser_download_url: 'https://example.com/Tars-2.0.0.dmg' },
@@ -224,7 +229,7 @@ describe('update-checker', () => {
         latestVersion: '2.0.0',
         hasUpdate: true,
         downloadUrl: 'https://example.com/Tars-2.0.0.dmg',
-        releaseUrl: 'https://github.com/cooper-labs-tech/Tars/releases/tag/v2.0.0',
+        releaseUrl: 'https://github.com/usetars/tars/releases/tag/v2.0.0',
       }));
     });
 
@@ -238,7 +243,7 @@ describe('update-checker', () => {
         ok: true,
         json: async () => ({
           tag_name: 'v1.2.1',
-          html_url: 'https://github.com/cooper-labs-tech/Tars/releases/tag/v1.2.1',
+          html_url: 'https://github.com/usetars/tars/releases/tag/v1.2.1',
           body: '',
           assets: [],
         }),

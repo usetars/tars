@@ -3,7 +3,7 @@ import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { agents } from '../../core/agent-manager';
 import { hasOrchestratorPowers } from '../../core/agent-role';
 import { redactSecrets } from '../../utils/redact-secrets';
-import { relaySend } from '../hermes-relay';
+import { relayEnabled, relaySend } from '../hermes-relay';
 import { chatTag } from '../chat-addressing';
 import { namedChatRunBy } from '../chat-runners';
 
@@ -12,8 +12,9 @@ import { namedChatRunBy } from '../chat-runners';
  * own bot is gone since 2.0.5 (JeanBrasse's decision of 2026-10-01, "pas de secours"; services/telegram-retired.ts).
  * From a project's orchestrator only (JeanBrasse's rule of 2026-10-01), or a chat's runner, which has its powers
  * (core/agent-role.ts), under its project, so that the user's reply reaches it, with its secrets masked and in plain
- * text. The chat it names is not read: the relay writes to one person. With the relay off, nothing goes out, and the
- * answer says where to turn it on. The relay carries text: no photo, video or document has a route.
+ * text. The chat it names is not read: the relay writes to one person. With no Hermes connection the relay is off,
+ * nothing goes out, and the answer says to connect Hermes: the relay has no switch in Tars since 2.1.0 (B2 of the
+ * Audit of #957), so the answer names no setting. The relay carries text: no photo, video or document has a route.
  */
 async function sendThroughRelay(req: RouteRequest, sendJson: SendJson, message: string): Promise<void> {
   const caller = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
@@ -31,8 +32,8 @@ async function sendThroughRelay(req: RouteRequest, sendJson: SendJson, message: 
   else sendJson({ error: result.reason }, 503);
 }
 
-/** What send_telegram answers with the relay off: the one way to Telegram, and where to turn it on. */
-export const TELEGRAM_THROUGH_HERMES = 'Telegram goes through Hermes: turn on Telegram through Hermes in Settings, Hermes, Connection.';
+/** What send_telegram answers with the relay off: the one way to Telegram, and what to do, in plain words. */
+export const TELEGRAM_THROUGH_HERMES = 'Telegram goes through Hermes, and Tars is not connected to Hermes: connect it, with the tars-relay plugin installed on Hermes, and send again.';
 
 export function registerTelegramRoutes(app: RouteApp, ctx: RouteContext): void {
   // POST /api/telegram/send
@@ -42,7 +43,7 @@ export function registerTelegramRoutes(app: RouteApp, ctx: RouteContext): void {
       sendJson({ error: 'message is required' }, 400);
       return;
     }
-    if (ctx.getAppSettings().hermesRelayEnabled !== true) {
+    if (!relayEnabled()) {
       sendJson({ error: 'telegram_through_hermes', reason: TELEGRAM_THROUGH_HERMES }, 409);
       return;
     }

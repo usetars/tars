@@ -59,8 +59,9 @@ export function stateModEnv(opts: {
 /**
  * The version of the claude a launch runs, read the way the updater reads it
  * (cli-updater.ts): the path Settings names first, then `claude` on the
- * launch's PATH, followed to the native installer's versions/<x.y.z> or an npm
- * package's manifest. Null when none is found or its version cannot be read.
+ * launch's PATH, followed to the native installer's versions/<x.y.z> (itself a
+ * link into versions/bundles since 2.1.347 on a Mac) or an npm package's
+ * manifest. Null when none is found or its version cannot be read.
  */
 export function launchedClaudeVersion(opts: { settingsPath: string | undefined; envPath: string }): string | null {
   const launcher = locate(opts.settingsPath || 'claude', opts.envPath);

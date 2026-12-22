@@ -16,12 +16,110 @@ import { spawnSync } from 'node:child_process';
  *      name, which `electron:pack` no longer builds: it starts a release copy
  *      left there, or says to build an app it then does not find.
  *  S2. It touches the sandbox's HOME before it found an app to start.
+ *
+ * The sandbox has no keychain (16/12). #882 gave it one, unlocked once, at the
+ * launch, and nothing unlocked it again: locked while the app runs (a restart of
+ * macOS's securityd would do it: not proven), it makes any read by one of its
+ * processes open a password window. So nothing in the sandbox uses a keychain
+ * any more. How that fails:
+ *  K1. sandbox.sh itself runs `security`, on any keychain.
+ *  K2. The app, or a login shell in it (an agent's terminal is `bash -l`, a
+ *      quick terminal `$SHELL -l`), finds the Mac's `security` before the
+ *      stand-in: macOS's /etc/profile and /etc/zprofile put /usr/bin back in
+ *      front of whatever PATH the app was given.
+ *  K3. The stand-in says a write succeeded, and the claude CLI's sign-in is
+ *      lost (it keeps it in ~/.claude/.credentials.json only when the keychain
+ *      refuses); or it waits on, or repeats, the secret `security -i` is given.
+ *  K4. The keychain #882 made stays the sandbox's default: nothing unlocks it
+ *      any more, so it asks for a password at the first read that does not go
+ *      through the stand-in. Or it is deleted, with the sign-in it holds.
+ *  K5. Library, or a folder under it, is a link out of the sandbox, and the
+ *      owner's own keychains are moved; or a shell profile is a link, and the
+ *      owner's own is edited.
+ *  K6. What does not go through `security` still reaches the keychain: Apple's
+ *      git (credential.helper osxkeychain, in its system configuration),
+ *      Electron's safeStorage, gh (/usr/bin/security, by its full path).
+ *  K7. A profile kept in the sandbox is lost, or grows at every launch; or one
+ *      that hides the stand-in does not stop the launch.
+ *  K8. Off macOS, any of this is done.
+ *
+ * No window, ever: no test here runs the Mac's `security`. The one first on the
+ * PATH is a tripwire that records its calls, and what a shell would run is asked
+ * with `command -v`, which runs nothing.
  */
 
 const script = path.resolve('scripts', 'sandbox.sh');
+const posix = process.platform !== 'win32';
 
-describe('scripts/sandbox.sh', () => {
-  it.skipIf(process.platform === 'win32')('S1 S2. with no app named, looks for release/mac-arm64/Tars Sandbox.app, and touches nothing when it is not there', () => {
+/** A stand-in Mac in a folder: its home, its commands, and an app that says what it was started with. */
+function stage(uname: string) {
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-sandbox-fake-')));
+  const home = path.join(root, 'home');
+  const bin = path.join(root, 'bin');
+  const state = path.join(root, 'state');
+  for (const d of [home, bin, state]) fs.mkdirSync(d);
+  const command = (name: string, ...body: string[]) =>
+    fs.writeFileSync(path.join(bin, name), ['#!/bin/bash', ...body, ''].join('\n'), { mode: 0o755 });
+  command('uname', `echo ${uname}`);
+  // It answers the sandbox's keychain as the default, so #882's script goes on to start the app.
+  command('security', 'printf \'%s\\n\' "$*" >> "$FAKE_STATE/security-calls"',
+    '[ "$1" = default-keychain ] && echo "    \\"$HOME/Library/Keychains/sandbox.keychain-db\\""', 'exit 0');
+  command('gh', 'echo "the real gh: $*"');
+  command('sandbox-exec', 'printf \'%s\\n\' "$2" > "$FAKE_STATE/profile"', 'shift 2', 'exec "$@"');
+  const app = path.join(root, 'Probe.app');
+  const appBin = path.join(app, 'Contents', 'MacOS', 'Probe');
+  fs.mkdirSync(path.dirname(appBin), { recursive: true });
+  fs.writeFileSync(appBin, [
+    '#!/bin/bash',
+    'o="$FAKE_STATE/app.tmp"',
+    '{ echo "home=$HOME"; echo "cffixed=$CFFIXED_USER_HOME"; echo "nosystem=$GIT_CONFIG_NOSYSTEM"; echo "first=$1"',
+    '  echo "app=$(command -v security)"',
+    '  echo "bash=$(/bin/bash -lc "command -v security" 2>/dev/null)"',
+    '  [ -x /bin/zsh ] && echo "zsh=$(/bin/zsh -lc "command -v security" 2>/dev/null)"; } > "$o"',
+    'mv "$o" "$FAKE_STATE/app"',
+    '',
+  ].join('\n'), { mode: 0o755 });
+  const sandbox = path.join(home, 'Tars-sandbox');
+  // SHELL given: bash fills an unset one from the account running the tests, and the script asks that shell too. A
+  // service account's is /usr/sbin/nologin, which answers no question, so the launch was refused (QA's VM, 16/12).
+  const env = { PATH: `${bin}:/usr/bin:/bin:/usr/sbin:/sbin`, HOME: home, SHELL: '/bin/bash', FAKE_STATE: state };
+  const read = (f: string) => (fs.existsSync(path.join(state, f)) ? fs.readFileSync(path.join(state, f), 'utf8') : '');
+  return {
+    root, home, bin, sandbox, env,
+    standIn: path.join(sandbox, '.no-keychain', 'security'),
+    gh: path.join(sandbox, '.no-keychain', 'gh'),
+    launch: () => spawnSync('bash', [script, app], { env, encoding: 'utf8', timeout: 30_000 }),
+    /** What the app was started with. It starts in the background: wait for it. */
+    started: (): Record<string, string> => {
+      const deadline = Date.now() + 15_000;
+      while (!read('app')) {
+        if (Date.now() > deadline) throw new Error('the app never started');
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      }
+      const seen = Object.fromEntries(read('app').trim().split('\n').map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+      fs.rmSync(path.join(state, 'app'));
+      return seen;
+    },
+    appStarted: () => read('app') !== '',
+    securityCalls: () => read('security-calls'),
+    profile: () => read('profile'),
+    done: () => fs.rmSync(root, { recursive: true, force: true }),
+  };
+}
+
+type Stage = ReturnType<typeof stage>;
+function on(uname: string, run: (s: Stage) => void) {
+  const s = stage(uname);
+  try { run(s); } finally { s.done(); }
+}
+const launched = (s: Stage) => {
+  const run = s.launch();
+  expect(run.status, run.stdout + run.stderr).toBe(0);
+  return s.started();
+};
+
+describe.skipIf(!posix)('scripts/sandbox.sh', () => {
+  it('S1 S2. with no app named, looks for release/mac-arm64/Tars Sandbox.app, and touches nothing when it is not there', () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-sandbox-sh-'));
     // A copy of the script in a checkout with no build: the path it looks for is its own folder's.
     const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-sandbox-checkout-'));
@@ -33,4 +131,118 @@ describe('scripts/sandbox.sh', () => {
     expect(run.stdout).not.toMatch(/mac-arm64\/Tars\.app/);
     expect(fs.readdirSync(home)).toEqual([]);
   });
+
+  it('K1 K2. runs no security command, and the stand-in is the one the app and its login shells find, at every launch', () => on('Darwin', (s) => {
+    for (const launch of ['first', 'second']) {
+      const app = launched(s);
+      expect(s.securityCalls(), launch).toBe('');
+      expect([app.home, app.cffixed], launch).toEqual([s.sandbox, s.sandbox]);
+      for (const shell of ['app', 'bash', ...(fs.existsSync('/bin/zsh') ? ['zsh'] : [])]) expect(app[shell], `${launch}, ${shell}`).toBe(s.standIn);
+    }
+    expect(fs.existsSync(path.join(s.sandbox, 'Library', 'Keychains'))).toBe(false);
+  }));
+
+  it('K3. the stand-in finds nothing and stores nothing, says so as security does, and never repeats a secret', () => on('Darwin', (s) => {
+    launched(s);
+    const ask = (args: string[], input = '') => spawnSync(s.standIn, args, { env: s.env, input, encoding: 'utf8', timeout: 10_000 });
+    for (const verb of ['find-generic-password', 'find-internet-password', 'delete-generic-password']) {
+      const r = ask([verb, '-a', 'someone', '-w', '-s', 'Claude Code-credentials']);
+      expect([r.status, r.stdout], verb).toEqual([44, '']);
+      expect(r.stderr, verb).toContain('could not be found in the keychain');
+    }
+    const writes = [
+      ask(['-i'], 'add-generic-password -U -a "someone" -s "Claude Code-credentials" -X "5345435245 54"\n'),
+      ask(['add-generic-password', '-U', '-a', 'someone', '-s', 'x', '-w', 'SECRET']),
+    ];
+    for (const r of writes) {
+      expect([r.status, r.stdout]).toEqual([1, '']);
+      expect(r.stderr).toContain('A default keychain could not be found');
+      expect(r.stderr).not.toMatch(/SECRET|5345435245/);
+    }
+    // What would open, lock or list a keychain is refused too.
+    for (const verb of ['unlock-keychain', 'create-keychain', 'list-keychains', 'default-keychain', 'show-keychain-info']) expect(ask([verb]).status, verb).toBe(1);
+    expect(s.securityCalls()).toBe('');
+  }));
+
+  it('K4. the keychain an earlier launch made is set aside, whole, with the list that named it', () => on('Darwin', (s) => {
+    const keychains = path.join(s.sandbox, 'Library', 'Keychains');
+    const preferences = path.join(s.sandbox, 'Library', 'Preferences');
+    fs.mkdirSync(keychains, { recursive: true });
+    fs.mkdirSync(preferences, { recursive: true });
+    fs.writeFileSync(path.join(keychains, 'sandbox.keychain-db'), 'the old sign-in');
+    fs.writeFileSync(path.join(preferences, 'com.apple.security.plist'), 'the old list');
+    fs.writeFileSync(path.join(preferences, 'another.plist'), 'kept');
+    launched(s);
+    expect(fs.readdirSync(keychains)).toEqual([]);
+    expect(fs.readdirSync(preferences)).toEqual(['another.plist']);
+    const aside = path.join(s.sandbox, 'Library', 'Keychains-set-aside');
+    const [when, ...others] = fs.readdirSync(aside);
+    expect(others).toEqual([]);
+    expect(fs.readFileSync(path.join(aside, when, 'sandbox.keychain-db'), 'utf8')).toBe('the old sign-in');
+    expect(fs.readFileSync(path.join(aside, when, 'com.apple.security.plist'), 'utf8')).toBe('the old list');
+    launched(s); // nothing left to set aside
+    expect(fs.readdirSync(aside)).toEqual([when]);
+    expect(s.securityCalls()).toBe('');
+  }));
+
+  it.each(['Library', 'Library/Keychains', 'Library/Preferences', '.bash_profile', '.zprofile'])('K5. refuses when the sandbox\'s %s is a link out of it: nothing of the owner\'s moved or edited, no app', (link) => on('Darwin', (s) => {
+    const own = path.join(s.home, link);
+    if (link.startsWith('.')) fs.writeFileSync(own, '# the owner\'s\n');
+    else {
+      fs.mkdirSync(own, { recursive: true });
+      for (const f of ['login.keychain-db', 'com.apple.security.plist']) fs.writeFileSync(path.join(own, f), 'the owner\'s');
+      if (link === 'Library') {
+        fs.mkdirSync(path.join(own, 'Keychains'));
+        fs.writeFileSync(path.join(own, 'Keychains', 'login.keychain-db'), 'the owner\'s');
+      }
+    }
+    const before = spawnSync('ls', ['-R', s.home], { encoding: 'utf8' }).stdout;
+    fs.mkdirSync(path.dirname(path.join(s.sandbox, link)), { recursive: true });
+    fs.symlinkSync(own, path.join(s.sandbox, link));
+    const run = s.launch();
+    expect(run.status, run.stdout + run.stderr).toBe(1);
+    expect(run.stdout).toContain('Refused');
+    expect(s.appStarted()).toBe(false);
+    fs.renameSync(s.sandbox, path.join(s.root, 'sandbox-after'));
+    expect(spawnSync('ls', ['-R', s.home], { encoding: 'utf8' }).stdout).toBe(before);
+    if (link.startsWith('.')) expect(fs.readFileSync(own, 'utf8')).toBe('# the owner\'s\n');
+  }));
+
+  it('K6. git, Electron and gh do not reach a keychain either', () => on('Darwin', (s) => {
+    const app = launched(s);
+    expect(app.nosystem).toBe('1');
+    expect(app.first).toBe('--use-mock-keychain');
+    const gh = spawnSync(s.gh, ['auth', 'login'], { env: s.env, encoding: 'utf8' });
+    expect(gh.stdout, gh.stderr).toBe('the real gh: auth login\n');
+    expect(s.profile()).toContain('(deny process-exec (literal "/usr/bin/security"))');
+  }));
+
+  it('K7. keeps the sandbox\'s own profile, adds to it once, and does not start the app behind one that hides the stand-in', () => on('Darwin', (s) => {
+    fs.mkdirSync(s.sandbox);
+    const profile = path.join(s.sandbox, '.profile');
+    fs.writeFileSync(profile, 'export MINE=1'); // no newline at its end
+    launched(s);
+    const once = fs.readFileSync(profile, 'utf8');
+    expect(once).toMatch(/^export MINE=1\n/);
+    // bash reads the first of .bash_profile, .bash_login and .profile: a new one would hide it.
+    expect(fs.existsSync(path.join(s.sandbox, '.bash_profile'))).toBe(false);
+    launched(s);
+    expect(fs.readFileSync(profile, 'utf8')).toBe(once);
+
+    // It finds another security, the tripwire: off a Mac /usr/bin has none, and finding none is not the same refusal.
+    fs.writeFileSync(profile, `PATH="${s.bin}:/usr/bin:/bin"\nreturn 0\n`);
+    const run = s.launch();
+    expect(run.status).toBe(1);
+    expect(run.stdout).toContain(`finds ${path.join(s.bin, 'security')}`);
+    expect(s.appStarted()).toBe(false);
+    expect(s.securityCalls()).toBe('');
+  }));
+
+  it('K8. off macOS, changes nothing of this', () => on('Linux', (s) => {
+    const app = launched(s);
+    expect([app.nosystem, app.app]).toEqual(['', path.join(s.bin, 'security')]);
+    expect(app.first).not.toContain('keychain');
+    expect(fs.readdirSync(s.sandbox)).toEqual(['tars.log']);
+    expect(s.securityCalls()).toBe('');
+  }));
 });

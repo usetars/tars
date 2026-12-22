@@ -1,7 +1,8 @@
 /**
  * The owner's words Tars holds, and who may relay them (2.0.6, option e; SECURITY.md §8).
  *
- * What the window sends to a chat, and what the Hermes relay brings from the owner's private Telegram chat, are
+ * What the window sends to a chat, what the Hermes relay brings from the owner's private Telegram chat, and the
+ * answers the owner gives an orchestrator's AskUserQuestion in its terminal (services/owner-answers.ts, 2.1.0) are
  * recorded here as Tars receives them: a random id, the text as received, when, how, the project they were addressed
  * to, the chat when a chat received them, what they were (an answer, a reply, a message to the project) and, for an
  * answer, the question. In memory only: a restart forgets them, and nothing is ever written where an agent can write.
@@ -19,7 +20,8 @@ export const OWNER_WORDS_TTL_MS = 24 * 3_600_000;
 /** The most words held; the oldest go first. */
 export const OWNER_WORDS_MAX = 200;
 
-export type OwnerWordsVia = 'window' | 'Telegram';
+/** `terminal`: an answer to an AskUserQuestion of an orchestrator's, read by Tars (services/owner-answers.ts). */
+export type OwnerWordsVia = 'window' | 'Telegram' | 'terminal';
 
 export interface OwnerWords {
   id: string;
@@ -92,6 +94,11 @@ export function createOwnerWords(deps: { now?: () => number } = {}) {
       held.push(words);
       if (held.length > OWNER_WORDS_MAX) held.splice(0, held.length - OWNER_WORDS_MAX);
       return copy(words);
+    },
+    /** The words of that id, as a copy, or undefined: what a lesson's provenance is checked against (services/lessons.ts). */
+    get(id: string): OwnerWords | undefined {
+      const words = held.find((w) => w.id === id);
+      return words ? copy(words) : undefined;
     },
     /** The words `party` could have received, newest first, as copies. */
     listFor(party: OwnerWordsParty): OwnerWords[] {

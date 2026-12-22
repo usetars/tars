@@ -69,10 +69,11 @@ function withPath(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
  */
 const running = new Set<ChildProcess>();
 
-/** Ends every `claude auth` command still running and what it started. For the quit. */
-export function endAuthCommands(): void {
-  for (const child of running) endProbe(child);
+/** Ends every `claude auth` command still running and what it started. For the quit, which waits on it. */
+export function endAuthCommands(): Promise<void> {
+  const ending = [...running].map(child => endProbe(child));
   running.clear();
+  return Promise.all(ending).then(() => undefined);
 }
 
 function run(binary: string, args: string[], configDir: string | null): Promise<{ code: number; stdout: string; stderr: string; spawnError?: Error }> {
@@ -93,7 +94,7 @@ function run(binary: string, args: string[], configDir: string | null): Promise<
     child.stdout?.on('data', d => { stdout += String(d); });
     child.stderr?.on('data', d => { stderr += String(d); });
     let timedOut = false;
-    const timer = setTimeout(() => { timedOut = true; endProbe(child); }, TIMEOUT_MS);
+    const timer = setTimeout(() => { timedOut = true; void endProbe(child); }, TIMEOUT_MS);
     let settled = false;
     // An exit code is an answer; anything else (ENOENT, the timeout, the quit) means it did not run to the end.
     const settle = (code: number | null, spawnError?: Error) => {
@@ -101,7 +102,7 @@ function run(binary: string, args: string[], configDir: string | null): Promise<
       settled = true;
       clearTimeout(timer);
       const endedByQuit = !running.delete(child);
-      endProbe(child);
+      void endProbe(child);
       if (spawnError) resolve({ code: -1, stdout, stderr, spawnError });
       else if (timedOut) resolve({ code: -1, stdout, stderr, spawnError: new Error(`claude ${args.join(' ')} did not answer in ${TIMEOUT_MS} ms`) });
       else if (endedByQuit || code === null) resolve({ code: -1, stdout, stderr, spawnError: new Error(`claude ${args.join(' ')} was ended${endedByQuit ? ' by the quit' : ''}`) });
@@ -116,9 +117,20 @@ function stringOrNull(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 
+/**
+ * No claude to ask: the binary is not there (ENOENT), as on a new user's machine before Claude Code is installed.
+ * Told apart from a claude that answers badly, so the first run can say "install Claude Code" (QA's B3, 10/11).
+ */
+export class ClaudeCliMissing extends Error {
+  readonly code = 'cli-missing' as const;
+}
+
 /** Whether the directory is signed in, and as whom. Exit 1 is "not signed in", an answer. */
 export async function claudeAuthStatus(binary: string, configDir: string | null): Promise<ClaudeAuthInfo> {
   const r = await run(binary, ['auth', 'status'], configDir);
+  if (r.spawnError && (r.spawnError as NodeJS.ErrnoException).code === 'ENOENT') {
+    throw new ClaudeCliMissing(`claude auth status could not run: Claude Code is not installed, or not where Tars looks for it (${binary}).`);
+  }
   if (r.spawnError) throw new Error(`claude auth status could not run: ${r.spawnError.message}`);
   let parsed: Record<string, unknown>;
   try {

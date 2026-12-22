@@ -1,12 +1,16 @@
+import { closeEndpointSession, openEndpointSession } from '../services/traces-runtime';
+import * as os from 'os';
 import * as path from 'path';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { managedCliEnv } from '../providers/cli-provider';
+import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
+import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
 import { API_PORT } from '../constants';
 import { rememberTerminalOwner, terminalExited } from './pty-manager';
 import { attachTerminalMirror, panelSizeOf } from './terminal-mirror';
-import { accountEnvFor, withAccountEnv } from './account-env';
+import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
 import { refuseOnFullDisk } from './disk-space';
@@ -17,6 +21,7 @@ import { cliLaunchExit, reportHandledError } from '../services/error-reports/han
 import { noteCodexLaunch } from '../services/codex-sessions';
 import { piSessionWatch } from '../services/pi-sessions';
 import { ensureCodexProjectTrusted } from '../providers/codex-cli';
+import { ensureAgyProjectTrusted } from '../providers/agy-trust';
 import { slotEnv } from '../services/heavy-slot-cli';
 
 export { setAccountEnvResolver } from './account-env';
@@ -43,6 +48,8 @@ const TERMINAL_NAME = 'xterm-256color';
 const heardFrom = new WeakMap<pty.IPty, { lastAt: number }>();
 /** The agent PTYs whose output is listened to for that. */
 const listening = new WeakSet<pty.IPty>();
+/** A terminal Tars is printing a line of its own in (printInTerminal): not the shell speaking. */
+const tarsPrinting = new WeakSet<pty.IPty>();
 
 /** A shell that has spoken and then been quiet this long is at its prompt. */
 export const SHELL_QUIET_MS = 150;
@@ -124,6 +131,11 @@ export function spawnAgentPty(opts: {
   cols: number;
   rows: number;
   env: Record<string, string | undefined>;
+  /**
+   * The Claude account this launch runs on, when the caller chose it already (accountEnvFor) to decide what the
+   * launch resumes against it (spawnAgentSession, B2): chosen once, since a choice takes a move Tars asked for.
+   */
+  account?: AccountEnv | null;
 }): pty.IPty {
   // Once the quit has begun, a terminal spawned here would be in no map the
   // quit ends: every caller (the API, the IPC, the bots, main.ts) is refused,
@@ -146,12 +158,23 @@ export function spawnAgentPty(opts: {
   // The Claude account this agent starts on, when the option is on (see
   // core/account-env.ts): here for the reason this module exists, since an
   // account a caller forgot would be a CLI billed to the wrong subscription.
-  const env = { ...withAccountEnv(opts.env, accountEnvFor(agentId, opts.cwd)) };
+  const env = { ...withAccountEnv(opts.env, opts.account !== undefined ? opts.account : accountEnvFor(agentId, opts.cwd)) };
+  // Its inference endpoint's session, when it runs on one (services/traces-runtime.ts): a token of this terminal's
+  // for the endpoint proxy, in the variables its harness reads it from. Never the endpoint's key. Its trace's start
+  // records what the CLI loads as it starts here (services/start-context.ts): its folder, its environment (the
+  // account's config folder included), its command line.
+  const endpointSession = agentId
+    ? openEndpointSession(agentId, { binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args })
+    : { env: {} as Record<string, string> };
   // The pid of a claude that started Tars itself (a dev run, an e2e from an
   // agent): the state mod reads CLAUDE_PID as "another claude started this
   // CLI" and says nothing to Tars then (gate of #380). Never handed on.
   delete env.CLAUDE_PID;
+  // A grok agent signs in as its grok home says, never as a credential the environment carries (providers/grok-home.ts).
+  if (opts.binaryName === 'grok') for (const key of GROK_FOREIGN_SIGN_IN) delete env[key];
 
+  // What Tars could not set for this CLI, said in its terminal once it is up (below).
+  const notes: string[] = [];
   const spawnedAt = Date.now();
   const spawned = spawnPty(opts.shell, opts.args, {
     name: TERMINAL_NAME,
@@ -198,10 +221,22 @@ export function spawnAgentPty(opts: {
       ...(agentId ? agentTmpEnvOrNone(agentId) : {}),
       // A chat's orchestrator, with the reading option on: chat_list and chat_read (PR F).
       ...(agentId ? chatsReadEnv(agentId) : {}),
-      ...managedCliEnv(opts.binaryName),
+      ...managedCliEnv(opts.binaryName, notes),
       // The state mod (services/state-mod.ts), for a claude new enough to load
       // it: its hooks report this terminal's state from inside the CLI.
       ...stateModLaunchEnv(opts.binaryName, env),
+      // The owner's switch, Claude in Chrome acts without asking (services/chrome-without-asking.ts, held from
+      // ~/.tars-private): Claude in Chrome back under bypass, out of the auto mode classifier the server's flag
+      // hands it to. After the caller's env, which cannot take it back.
+      ...chromeLaunchEnv(opts.binaryName),
+      // No electron-builder an agent runs picks a signing identity from the keychain by itself (BAC-684): on 02/12 a
+      // bench build found the owner's Developer ID and signed itself, unasked. The release's own build turns it back
+      // on (scripts/mac-signing.mjs signingEnv). A guard against the accident, not a boundary: the agent's own
+      // command can set it back, and codesign answers it anyway. After the caller's env, which cannot take it back.
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false',
+      // Last, so a key the user set for the harness's own provider (OPENAI_API_KEY for qwen-code) is replaced by the
+      // proxy token on an endpoint: the harness talks to Tars's proxy, which holds the real key.
+      ...endpointSession.env,
     }) as { [key: string]: string },
   });
   spawnedAs.set(spawned, { shell: opts.shell, runsCommand: opts.runsCommand, env: opts.env });
@@ -213,6 +248,8 @@ export function spawnAgentPty(opts: {
   // codex reports no turn through a hook: its session log does, and the one
   // this terminal's codex begins is the agent's (services/codex-sessions.ts).
   if (agentId && opts.binaryName === 'codex') codexLaunching(agentId, opts.cwd);
+  // agy asks whether to trust a folder it does not know and waits there (providers/agy-trust.ts).
+  if (agentId && opts.binaryName === 'agy') ensureAgyProjectTrusted(opts.cwd);
   // pi's, from the session file it writes in the agent's own folder (services/pi-sessions.ts).
   if (agentId && opts.binaryName === 'pi') piSessionWatch.noteLaunch(agentId);
   // And what it held goes when it does: a message queued for a terminal whose
@@ -224,6 +261,8 @@ export function spawnAgentPty(opts: {
     spawnedAs.delete(spawned);
     // And its token: a stopped CLI's stayed valid until the agent's next launch.
     if (agentId && token) revokeTerminalToken(agentId, token);
+    // And its endpoint token, with the trace it recorded.
+    closeEndpointSession(endpointSession.token);
     // An agent's CLI that failed to start, where the terminal is the CLI (the API's sessions everywhere, every
     // terminal on Windows): it exited on its own with a failure code at its launch (2.0.4, F1). A CLI typed into
     // a shell leaves the shell behind, and its code with it.
@@ -237,13 +276,32 @@ export function spawnAgentPty(opts: {
   // left-fullscreen watch only for the claude binary, whose two renderers it
   // was measured on.
   if (agentId) {
-    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId });
+    attachTerminalMirror(spawned, { ...size, watchRepaint: opts.binaryName === 'claude', label: agentId, cli: opts.binaryName });
     // What shellReady waits on: a launch typed before the shell has printed its
     // prompt goes through the terminal's canonical mode (see shellReady).
     listening.add(spawned);
-    spawned.onData(() => { heardFrom.set(spawned, { lastAt: Date.now() }); });
+    spawned.onData(() => { if (!tarsPrinting.has(spawned)) heardFrom.set(spawned, { lastAt: Date.now() }); });
   }
+  // Said where the user sees the agent start: in its terminal, as its output, once the caller has subscribed to it.
+  if (notes.length) setImmediate(() => { for (const note of notes) printInTerminal(spawned, note); });
   return spawned;
+}
+
+/**
+ * A line of Tars's in an agent's terminal, through the terminal's own output: the window's panel, the output Tars
+ * keeps (Logs, a panel mounted later) and the mirror all read it as they read the CLI's. node-pty's terminal hands
+ * a data event to every onData listener, on every system (lib/terminal.js, _forwardEvents); never typed into the CLI.
+ * Not heard as the shell, whose first words shellReady waits for before a launch is typed.
+ */
+function printInTerminal(terminal: pty.IPty, text: string): void {
+  const emit = (terminal as unknown as { emit?: (event: string, data: string) => unknown }).emit;
+  if (typeof emit !== 'function') return;
+  tarsPrinting.add(terminal);
+  try {
+    emit.call(terminal, 'data', `\r\n${text}\r\n`);
+  } finally {
+    tarsPrinting.delete(terminal);
+  }
 }
 
 /**

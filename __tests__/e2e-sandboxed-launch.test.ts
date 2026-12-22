@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
+import { launchSandboxed } from '../e2e/fixture.mjs';
 
 /**
  * The e2e suite starts the app only through launchSandboxed.
@@ -44,6 +46,41 @@ describe('e2e launches of the app', () => {
     expect(fixture.match(/\.launch\(/g)).toHaveLength(1);
     expect(fixture).toContain('`--user-data-dir=${path.join(sandboxHome, ');
     expect(fixture).toContain('CFFIXED_USER_HOME: sandboxHome');
+  });
+});
+
+/**
+ * No launch of the suite reaches the account's keychain (the owner's Mac, 2026-12-14: password windows all over the
+ * screen). Measured on Electron 44.10.0 with a library in front of its SecItem calls, 2026-12-16: a start makes none,
+ * and the first safeStorage call (services/lessons-key.ts) makes eight, two of them SecItemAdd, which in a sandbox
+ * moved by CFFIXED_USER_HOME finds no keychain to write to, and macOS asks on the screen. With --use-mock-keychain,
+ * none, and safeStorage still seals and unseals.
+ *
+ * How it fails: the launch does not hand Chromium the switch; a spec's own options drop it; or it comes before the
+ * app's folder, the first argument Electron reads as the app to run.
+ */
+describe('the app the suite starts, and the keychain', () => {
+  async function launchedWith(options: Record<string, unknown>): Promise<string[]> {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'e2e-keychain-'));
+    let args: string[] = [];
+    const recorder = { launch: async (given: { args: string[] }) => { args = given.args; throw new Error('recorded'); } };
+    try {
+      await expect(launchSandboxed(recorder as never, home, options)).rejects.toThrow('recorded');
+    } finally {
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+    return args;
+  }
+
+  it('is told to keep to a mock keychain, after the app it runs', async () => {
+    const args = await launchedWith({});
+    expect(args[0]).toBe('.');
+    expect(args).toContain('--use-mock-keychain');
+  });
+
+  it('is told so whatever the spec asks of the launch, a packed app included', async () => {
+    expect(await launchedWith({ args: ['--mine'], env: { DOROTHY_E2E: '1' } })).toContain('--use-mock-keychain');
+    expect(await launchedWith({ executablePath: '/nowhere/Tars' })).toContain('--use-mock-keychain');
   });
 });
 

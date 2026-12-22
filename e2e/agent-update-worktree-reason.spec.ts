@@ -3,11 +3,13 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * A worktree set in an agent's settings that git cannot make says why, in git's own words, in the real app.
+ * Since 2.1.0 (BAC-927, e2e/agent-worktree-update.spec.ts) a save makes a new worktree only when it says create, and
+ * every save here says it: what is asked of git, and the reasons it gives, are the same.
  *
  * agent:update answered every failure with "Failed to create git worktree", which the Agents page shows after
  * "Not saved:" (#403): the user could not tell what to change. And a branch that exists but cannot be checked out
@@ -47,6 +49,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *     it behind Electron's own "Error invoking remote method 'agent:create': Error: ".
  * The answers are git's lines without the "fatal: " and without its progress, as gitRefusal (#399) gives them, in
  * the C locale. The artefact: values.json with each answer.
+ * Series 2 (#974 and the owner's Q4 = A of 18 December; QA's port of 18/12): New agent has no worktree switch, so 10,
+ * a dialog that had a refusal of git's to show, has none left to show. New team still sends a saved team's branches
+ * (the Audit's B1 on #954), so 7 stays in the window, in #977's words: the member's name and two words on screen,
+ * « Builder not made », and main's reason, git's own, in its tooltip: « Builder could not be made: The worktree could
+ * not be made: ... Nothing was kept. » (no word of git in the team form, the owner's Q4 = A).
  */
 
 type Answer = { success: boolean; error?: string };
@@ -84,6 +91,25 @@ process.stdin.on('data', () => {});
 process.stdin.resume();
 `;
 
+/**
+ * Claude Code as New team's deploy asks it (#584, `claude auth status` through `cliPaths.claude`): signed out, as
+ * Claude Code answers then (exit 1, `loggedIn: false`). The spec's own, so the deploy offers "deploy anyway" whatever
+ * claude the machine has: none (the deploy would refuse it as cli-missing) or one signed in (no offer at all), as on a
+ * CI runner (the Audit's Low on #590). Nothing here starts it as an agent.
+ */
+function signedOutClaude(home: string): string {
+  return writeNodeCli(path.join(home, 'claude-signed-out.cjs'), [
+    'const args = process.argv.slice(2);',
+    "if (args.includes('--version')) { console.log('2.1.321 (Claude Code)'); process.exit(0); }",
+    "if (args[0] === 'auth' && args[1] === 'status') {",
+    "  console.log(JSON.stringify({ loggedIn: false, authMethod: 'none', apiProvider: 'firstParty' }));",
+    '  process.exit(1);',
+    '}',
+    'process.stdin.resume();',
+    '',
+  ].join('\n'));
+}
+
 test.skip(process.platform === 'win32', 'every case of this spec, not only the French one: neither of its stand-ins can run on Windows. Tars starts git there as a program the PATH names (git.exe by its full path once #358 is in, else a bare git that libuv completes with .com or .exe only), which no script can be, and the agents\' CLI here is a #! script, which Windows does not start. The refusals, the refused save and the create path wait on a .cmd stand-in. makeAgentWorktree\'s LC_ALL=C is held on every host, Windows included, by __tests__/electron/handlers/agent-worktree-locale.test.ts; whether Git for Windows honours it waits on a run there');
 
 test('a worktree git cannot make is not saved, and the answer is git\'s own reason', async () => {
@@ -111,7 +137,9 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([plain, repo]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { claude: signedOutClaude(home) },
+  }));
   // 7. A team of one, on the branch checked out in the project.
   fs.writeFileSync(path.join(dir, 'team-templates.json'), JSON.stringify({ user: [{
     id: 'checked-out', name: 'Checked out', description: '', icon: '', createdAt: '2026-10-15T08:00:00.000Z', updatedAt: '2026-10-15T08:00:00.000Z',
@@ -134,7 +162,7 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as { electronAPI?: unknown }).electronAPI);
     const update = (id: string, branchName: string) => page.evaluate(([id, branchName]) =>
-      (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({ id, worktree: { enabled: true, branchName } }), [id, branchName] as const);
+      (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({ id, worktree: { enabled: true, branchName, create: true } }), [id, branchName] as const);
     type Saved = { id: string; worktreePath?: string; branchName?: string };
     const saved = (): Saved[] => {
       // As seeded, a list; as Tars writes it, { version, savedAt, agents }.
@@ -155,7 +183,7 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.taken = { success: taken.success, error: taken.error };
     // 5, 6. A rename and a new CLI in a save git refuses.
     values.refusedWithChanges = await page.evaluate(([cli]) => (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({
-      id: 'r4', name: 'Renamed', cliPath: cli, worktree: { enabled: true, branchName: 'feat/.hidden' },
+      id: 'r4', name: 'Renamed', cliPath: cli, worktree: { enabled: true, branchName: 'feat/.hidden', create: true },
     }), [otherCli] as const);
     // 9. A rename, and a secondary path that does not exist.
     values.secondaryMissing = await page.evaluate(([nowhere]) => (window as unknown as { electronAPI: { agent: { update(p: unknown): Promise<Answer> } } }).electronAPI.agent.update({
@@ -182,7 +210,8 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     values.createNotGit = await create({ projectPath: plain, name: 'n-plain', skills: [], worktree: { enabled: true, branchName: 'feat/y' } });
     values.createdByRefusals = (await list()).length - fleet;
     values.createTaken = await create({ projectPath: repo, name: 'n-new', skills: [], worktree: { enabled: true, branchName: 'feat/new' } });
-    // 7. New team lists the member it could not make, with that answer.
+    // 7. New team lists the member it could not make: a saved team whose member is on a branch checked out in the
+    // project. Since #977, « Builder not made » on screen, git's reason in its tooltip.
     await page.getByRole('button', { name: '+ Team', exact: true }).click();
     const modal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New team', exact: true }) });
     await modal.getByRole('button', { name: 'Start from', exact: true }).click();
@@ -190,35 +219,22 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     await modal.getByRole('button', { name: 'Project', exact: true }).click();
     await page.getByRole('option').filter({ hasText: 'projects/repo' }).first().click();
     await modal.getByRole('button', { name: 'Deploy 1 agent', exact: true }).click();
-    const listed = modal.getByText(/^Builder: /);
+    // Since 2.0.7 (#584) the deploy asks Claude Code first, here the spec's own, signed out (signedOutClaude): deploy
+    // anyway, as a user who signs in later would, and the worktree git cannot make is what answers.
+    await modal.getByRole('button', { name: 'deploy anyway', exact: true }).click({ timeout: 30_000 });
+    const listed = modal.locator('[data-deploy-answer="error"] p').filter({ hasText: /^Builder not made$/ });
     await expect(listed).toBeVisible({ timeout: 30_000 });
     values.teamLine = await listed.innerText();
-    // 10. New agent, on the same branch: the dialog says why, and keeps what was chosen.
+    values.teamReason = await listed.getAttribute('title');
     await modal.getByRole('button', { name: 'Cancel', exact: true }).click();
     await expect(modal).toHaveCount(0);
-    await page.getByRole('button', { name: '+ Agent', exact: true }).click();
-    const agentModal = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'New agent', exact: true }) });
-    await expect(agentModal).toBeVisible({ timeout: 30_000 });
-    await agentModal.getByLabel('Agent name').fill('n-dialog');
-    await agentModal.getByRole('button', { name: 'Project', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'projects/repo' }).first().click();
-    await agentModal.getByRole('button', { name: 'Options' }).click();
-    await agentModal.getByText('Its own worktree', { exact: true }).locator('xpath=../..').getByRole('switch').click();
-    await agentModal.getByPlaceholder('feat/frontend').fill('main');
-    const fleetBefore = (await list()).length;
-    await agentModal.getByRole('button', { name: 'Create and start', exact: true }).click();
-    const refusal = agentModal.getByRole('alert');
-    await expect(refusal).toBeVisible({ timeout: 30_000 }).catch(() => { /* recorded below, asserted after */ });
-    values.agentLine = (await refusal.count()) ? await refusal.innerText() : null;
-    values.agentDialogOpen = await agentModal.count();
-    values.agentBranchKept = await agentModal.getByPlaceholder('feat/frontend').inputValue().catch(() => null);
-    values.agentMadeByRefusal = (await list()).length - fleetBefore;
+    // 10 in the window: gone with series 2 (New agent has no worktree switch, so no refusal of git's to show).
     values.saved = saved().map((a) => ({ id: a.id, worktreePath: a.worktreePath ?? null, branchName: a.branchName ?? null }));
     recordValues(values);
 
-    expect.soft(values.notGit, '1. not a git repository').toEqual({ success: false, error: expect.stringMatching(/not a git repository/) });
-    expect.soft(values.refusedName, '2. a name git refuses').toEqual({ success: false, error: expect.stringContaining("'feat/.hidden' is not a valid branch name") });
-    expect.soft(values.checkedOut, '3. checked out in the project').toEqual({ success: false, error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
+    expect.soft(values.notGit, '1. not a git repository').toEqual({ success: false, code: 'worktree_git', error: expect.stringMatching(/not a git repository/) });
+    expect.soft(values.refusedName, '2. a name git refuses').toEqual({ success: false, code: 'worktree_git', error: expect.stringContaining("'feat/.hidden' is not a valid branch name") });
+    expect.soft(values.checkedOut, '3. checked out in the project').toEqual({ success: false, code: 'worktree_git', error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
     for (const answer of [values.notGit, values.refusedName, values.checkedOut] as Answer[]) {
       expect.soft(answer.error ?? '').not.toMatch(/Failed to create git worktree|fatal:|Preparing worktree/);
     }
@@ -241,17 +257,12 @@ test('a worktree git cannot make is not saved, and the answer is git\'s own reas
     expect.soft(values.createCheckedOut, '7. checked out in the project').toEqual({ error: expect.stringMatching(new RegExp(CHECKED_OUT)) });
     expect.soft(values.createNotGit, '7, 8. not a git repository').toEqual({ error: expect.stringMatching(/The worktree could not be made: not a git repository/) });
     for (const made of [values.createCheckedOut, values.createNotGit] as Made[]) expect.soft(made.error ?? '').not.toMatch(notGitsReason);
+    expect.soft(values.teamLine, '7. New team names the member it could not make, in two words').toBe('Builder not made');
+    expect.soft(values.teamReason ?? '', "7. git's reason in the tooltip, right after the member's name").toMatch(new RegExp(`^Builder could not be made: The worktree could not be made: ${CHECKED_OUT} .+ Nothing was kept\\.`));
+    expect.soft(values.teamReason ?? '').not.toMatch(notGitsReason);
     expect.soft(values.createdByRefusals, '7. a refused create made an agent').toBe(0);
-    expect.soft(values.teamLine, '7, 10. New team lists git\'s reason, right after the member\'s name').toMatch(new RegExp(`^Builder: The worktree could not be made: ${CHECKED_OUT} `));
-    expect.soft(values.teamLine).not.toMatch(notGitsReason);
     expect(values.createTaken, '7. a branch git takes').toMatchObject({ worktreePath: path.join(repo, '.worktrees', 'feat', 'new') });
     expect(fs.existsSync(path.join(repo, '.worktrees', 'feat', 'new', 'README.md'))).toBe(true);
-    expect(values.agentLine, '10. New agent says why it did not create').toMatch(new RegExp(`^Not created: The worktree could not be made: ${CHECKED_OUT} .+\\. Your choices are still here\\.$`));
-    expect(values.agentLine).not.toMatch(notGitsReason);
-    expect(values.agentLine).not.toMatch(/Error invoking remote method/);
-    expect(values.agentDialogOpen, '10. the dialog stays open').toBe(1);
-    expect(values.agentBranchKept, '10. with the branch chosen').toBe('main');
-    expect(values.agentMadeByRefusal, '10. and no agent made').toBe(0);
   } finally {
     await app.close();
     await removeHome(home);

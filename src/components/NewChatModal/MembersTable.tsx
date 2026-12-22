@@ -2,11 +2,11 @@
 
 import type { AgentEffort } from '@/types/agent';
 import type { AgentProvider, TeamTemplateMember } from '@/types/electron';
-import { PROVIDER_REGISTRY } from '@/lib/providers';
+import { PROVIDER_REGISTRY, offeredProviders } from '@/lib/providers';
 import { useModelCatalog } from '@/hooks/useModelCatalog';
 import { AgentMark, Button, Dropdown, Input } from '@/components/ui';
+import type { DropdownOption } from '@/components/ui';
 import { EFFORT_LEVELS, deployedMemberName } from './logic';
-import { branchSlug } from './team-defaults';
 
 const EFFORT_DROPDOWN_OPTIONS = [
   { value: '', label: 'default' },
@@ -34,8 +34,7 @@ function MemberModelPicker({ provider, value, onChange }: {
 
 /**
  * The columns line up across every row - that is the whole point. Two members
- * on the same model, or one with no branch and so no worktree, has to be
- * obvious at a glance, which a stack of per-member cards (the old
+ * on the same model has to be obvious at a glance, which a stack of per-member cards (the old
  * `DeployTeamDialog`) never gave you: you had to open five cards to notice.
  */
 export function MembersTable({ members, projectPath, selected, onToggleSelect, onPatch, onRemove, onAdd, availability }: {
@@ -49,18 +48,22 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
   onAdd: () => void;
   availability: Record<string, boolean>;
 }) {
-  const providerOptions = PROVIDER_REGISTRY.filter(p => availability[p.id] !== false)
+  const providerOptions: DropdownOption[] = offeredProviders().filter(p => availability[p.id] !== false)
     .map(p => ({ value: p.id, label: p.label }));
+  // A saved team may hold a member on a provider that takes no new agent: its row names it, and nothing can pick it.
+  const optionsFor = (provider: string | undefined): DropdownOption[] => {
+    const retired = PROVIDER_REGISTRY.find(p => p.retired && p.id === provider);
+    return retired ? [...providerOptions, { value: retired.id, label: retired.label, hint: 'no new agent', disabled: true }] : providerOptions;
+  };
 
   return (
     <div className="border border-border">
-      <div className="grid grid-cols-[16px_1fr_1fr_1fr_1fr_1.4fr_28px] gap-2 px-2.5 py-1.5 border-b border-border">
+      <div className="grid grid-cols-[16px_1fr_1fr_1fr_1fr_28px] gap-2 px-2.5 py-1.5 border-b border-border">
         <span />
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Role</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Provider</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Model</span>
         <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Effort</span>
-        <span className="text-[10px] uppercase tracking-wider text-muted-foreground">Branch</span>
         <span />
       </div>
 
@@ -70,7 +73,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
           return (
             <div
               key={i}
-              className={`grid grid-cols-[16px_1fr_1fr_1fr_1fr_1.4fr_28px] gap-2 items-center px-2.5 py-1.5 ${isSelected ? '' : 'opacity-50'}`}
+              className={`grid grid-cols-[16px_1fr_1fr_1fr_1fr_28px] gap-2 items-center px-2.5 py-1.5 ${isSelected ? '' : 'opacity-50'}`}
             >
               <button
                 type="button"
@@ -87,15 +90,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
                 <AgentMark name={deployedMemberName(m.name, projectPath)} orchestrator={m.role === 'orchestrator'} />
                 <Input
                   value={m.name}
-                  onChange={(e) => {
-                    const name = e.target.value;
-                    // Prefill the branch from the role name, same as typing over a
-                    // suggestion - but only while the branch is still untouched, so
-                    // this never overwrites one the user already set.
-                    const patch: Partial<TeamTemplateMember> = { name };
-                    if (!m.worktreeBranch) patch.worktreeBranch = branchSlug(name) || undefined;
-                    onPatch(i, patch);
-                  }}
+                  onChange={(e) => onPatch(i, { name: e.target.value })}
                   placeholder="Role"
                   className="min-w-0"
                   compact
@@ -104,7 +99,7 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
               <Dropdown
                 size="sm"
                 value={m.provider || 'claude'}
-                options={providerOptions}
+                options={optionsFor(m.provider)}
                 onChange={(v) => onPatch(i, { provider: v as AgentProvider, model: undefined })}
               />
               <MemberModelPicker
@@ -117,13 +112,6 @@ export function MembersTable({ members, projectPath, selected, onToggleSelect, o
                 value={m.effort || ''}
                 options={EFFORT_DROPDOWN_OPTIONS}
                 onChange={(v) => onPatch(i, { effort: (v || undefined) as AgentEffort | undefined })}
-              />
-              <Input
-                mono
-                value={m.worktreeBranch || ''}
-                onChange={(e) => onPatch(i, { worktreeBranch: e.target.value.replace(/\s+/g, '-') || undefined })}
-                placeholder={m.role === 'orchestrator' ? 'main (no worktree)' : '(project root)'}
-                compact
               />
               <button
                 type="button"

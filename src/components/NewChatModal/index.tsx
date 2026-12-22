@@ -10,18 +10,23 @@ import { computeProviderAvailability } from '@/lib/providers';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { useElectronTeamTemplates } from '@/hooks/useElectronTeamTemplates';
 import { useSkillInstall } from './hooks/useSkillInstall';
-import { Button, DialogShell, SegmentedControl } from '@/components/ui';
-import type { SegmentedOption } from '@/components/ui';
+import { Button, DialogShell, SegmentedControl, StatusSquare } from '@/components/ui';
+import type { SegmentedOption, StatusTone } from '@/components/ui';
 import { AgentPanel } from './AgentPanel';
 import { TeamPanel } from './TeamPanel';
 import SkillInstallTerminal from './SkillInstallTerminal';
 import { blankMember } from './team-defaults';
-import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName, ownWorktreeOf, worktreeToSave } from './logic';
+import { canSubmitAgent, canSubmitTeam, deployButtonLabel, deployedMemberName } from './logic';
 import type { CreationMode } from './types';
 import { ReplaceOrchestratorDialog } from './ReplaceOrchestratorDialog';
 import type { PendingReplace } from './ReplaceOrchestratorDialog';
 import { modeForProvider } from '@/lib/plan-mode';
 import { ipcReason } from '@/lib/ipc-error';
+import { useEndpoints } from '@/hooks/useEndpoints';
+import { runsOnEndpoints } from './EndpointFields';
+import type { EndpointChoice } from './EndpointFields';
+import { deployOutcome, setupLines } from '@/lib/first-run';
+import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
 
 const MODE_OPTIONS: SegmentedOption<CreationMode>[] = [
   { value: 'agent', label: 'One agent' },
@@ -69,6 +74,9 @@ export default function NewChatModal({
   initialProjectPath,
   initialOrchestrator,
   initialMode,
+  teamOnly,
+  setup,
+  onMembers,
   // `initialStep`, `onManageTemplates` and `existingSuperAgent` are still
   // accepted by the props type but no longer read - see types.ts for why each
   // one lost its home in the one-screen redesign.
@@ -100,11 +108,9 @@ export default function NewChatModal({
   const [installedSkillsByProvider, setInstalledSkillsByProvider] = useState<Record<string, string[]>>({});
 
   const [prompt, setPrompt] = useState('');
-  const [useWorktree, setUseWorktree] = useState(false);
-  const [branchName, setBranchName] = useState('');
   // Why the main process refused the last save of an agent's settings, or its creation; the dialog stays open with what was chosen.
   const [saveRefusal, setSaveRefusal] = useState<string | null>(null);
-  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('normal');
+  const [permissionMode, setPermissionMode] = useState<AgentPermissionMode>('auto');
   const [effort, setEffort] = useState<'low' | 'medium' | 'high' | 'xhigh' | 'max'>('medium');
   const [isOrchestrator, setIsOrchestrator] = useState(false);
   const [agentOptionsOpen, setAgentOptionsOpen] = useState(false);
@@ -112,6 +118,10 @@ export default function NewChatModal({
   // the same project holds it is asked first (ReplaceOrchestratorDialog), and
   // the answer goes ahead with the save it interrupted.
   const [pendingReplace, setPendingReplace] = useState<PendingReplace | null>(null);
+  // The model server an open harness runs on (its traces flag kept as loaded: no switch here); why a save would be refused.
+  const [endpointChoice, setEndpointChoice] = useState<EndpointChoice>({ endpointId: null, traces: false });
+  const [endpointBlocked, setEndpointBlocked] = useState<string | null>(null);
+  const { endpoints, harnesses } = useEndpoints();
 
   const handleRefreshSkills = useCallback(() => {
     onRefreshSkills?.();
@@ -142,7 +152,7 @@ export default function NewChatModal({
   }, [allInstalledSkills]);
 
   /* ── team mode ────────────────────────────────────────────────────── */
-  const { agents: existingAgents, createAgent, updateAgent, startAgent } = useElectronAgents();
+  const { agents: existingAgents } = useElectronAgents();
   const { teams } = useElectronTeamTemplates();
   const [selectedTeamId, setSelectedTeamId] = useState<string | null>(null);
   const [editedMembers, setEditedMembers] = useState<TeamTemplateMember[]>([]);
@@ -153,6 +163,13 @@ export default function NewChatModal({
   const [startOnDeploy, setStartOnDeploy] = useState(true);
   const [deploying, setDeploying] = useState(false);
   const [deployErrors, setDeployErrors] = useState<string[]>([]);
+  // Main's words for a member not made, in the tooltip of its short line.
+  const [deployReason, setDeployReason] = useState<string | null>(null);
+  // The deploy's answer: its tone, its way on (a plain folder, a signed-out Claude), and whether the team is made.
+  const [deployTone, setDeployTone] = useState<StatusTone>('error');
+  const [deployOffer, setDeployOffer] = useState<'repository' | 'signed-out' | null>(null);
+  const [deployed, setDeployed] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
 
   // Loading a preset replaces the working roster with a fresh copy of its
   // members - editing them here never writes back to the saved team.
@@ -164,6 +181,18 @@ export default function NewChatModal({
     setSelectedMemberIdx(new Set(members.map((_, i) => i)));
     setTeamPermissionOverride(members[0]?.permissionMode ?? 'auto');
   }, [teams]);
+
+  // Whether the team's folder is a git repository, as `git branch` answers for it: a member's worktree needs one.
+  const [plainFolder, setPlainFolder] = useState(false);
+  useEffect(() => {
+    setPlainFolder(false);
+    if (mode !== 'team' || !projectPath) return;
+    let live = true;
+    void window.electronAPI?.shell?.branch(projectPath)
+      .then(r => { if (live) setPlainFolder(!(r?.success && r.output?.trim())); })
+      .catch(() => { if (live) setPlainFolder(true); });
+    return () => { live = false; };
+  }, [mode, projectPath]);
 
   // The team half opens with a roster already in view rather than an empty
   // table waiting for a pick - one team exists on every install (the built-in
@@ -214,10 +243,6 @@ export default function NewChatModal({
       setSelectedSkills(editAgent.skills || []);
       setPrompt(editAgent.savedPrompt || '');
       setModel(editAgent.model || 'default');
-      // Its own worktree, from worktreePath: branchName is the branch its folder is on.
-      const own = ownWorktreeOf(editAgent);
-      setUseWorktree(own.on);
-      setBranchName(own.branchName);
       setCharacter(editAgent.character || 'robot');
       setAgentName(editAgent.name || '');
       setPermissionMode(editAgent.permissionMode ?? (editAgent.skipPermissions ? 'auto' : 'normal'));
@@ -226,17 +251,17 @@ export default function NewChatModal({
       setProvider(editAgent.provider || 'claude');
       setIsOrchestrator(editAgent.role === 'orchestrator');
       setCliPath(editAgent.cliPath || '');
+      setEndpointChoice({ endpointId: editAgent.endpointId ?? null, traces: editAgent.traces === true });
     } else {
       setProjectPath(initialProjectPath || '');
       setSelectedSkills([]);
       setPrompt('');
-      setUseWorktree(false);
-      setBranchName('');
-      setPermissionMode('normal');
+      setPermissionMode('auto');
       setEffort('medium');
       setProvider('claude');
       setModel('default');
       setCliPath('');
+      setEndpointChoice({ endpointId: null, traces: false });
 
       if (initialOrchestrator) {
         setCharacter('wizard');
@@ -324,7 +349,6 @@ export default function NewChatModal({
     setIsSubmitting(true);
     try {
       if (isEditMode && editAgent && onUpdate) {
-        const worktreeConfig = worktreeToSave({ useWorktree, branchName }, editAgent);
         setSaveRefusal(null);
         const result = await onUpdate(editAgent.id, {
           projectPath,
@@ -336,9 +360,10 @@ export default function NewChatModal({
           model: (model && model !== 'default') ? model : null,
           provider,
           savedPrompt: prompt.trim() || null,
-          worktree: worktreeConfig,
           role: isOrchestrator ? 'orchestrator' : 'worker',
           cliPath: cliPath || null,
+          endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null,
+          traces: endpointChoice.traces,
         });
         if (result === false) return;
         if (result && typeof result === 'object' && 'error' in result) {
@@ -351,10 +376,10 @@ export default function NewChatModal({
 
       const finalPrompt = prompt.trim()
         || (selectedSkills.length > 0 ? `Use the following skills: ${selectedSkills.join(', ')}` : '');
-      const worktreeConfig = useWorktree ? { enabled: true, branchName: branchName.trim() } : undefined;
 
       setSaveRefusal(null);
-      const result = await onSubmit(projectPath, selectedSkills, finalPrompt, model, worktreeConfig, agentCharacter, finalName, undefined, permissionMode, provider, undefined, undefined, effort, isOrchestrator ? 'orchestrator' : 'worker', cliPath || undefined);
+      const result = await onSubmit(projectPath, selectedSkills, finalPrompt, model, undefined, agentCharacter, finalName, undefined, permissionMode, provider, undefined, undefined, effort, isOrchestrator ? 'orchestrator' : 'worker', cliPath || undefined,
+        { endpointId: runsOnEndpoints(provider) ? endpointChoice.endpointId : null, traces: endpointChoice.traces });
       if (result === false) return;
       if (result && typeof result === 'object' && 'error' in result) {
         setSaveRefusal(result.error);
@@ -364,25 +389,24 @@ export default function NewChatModal({
       setProjectPath('');
       setSelectedSkills([]);
       setPrompt('');
-      setUseWorktree(false);
-      setBranchName('');
       setCharacter('robot');
       setAgentName('');
-      setPermissionMode('normal');
+      setPermissionMode('auto');
       setEffort('medium');
       setProvider('claude');
       setModel('default');
       setCliPath('');
+      setEndpointChoice({ endpointId: null, traces: false });
       setAgentOptionsOpen(false);
     } finally {
       setIsSubmitting(false);
     }
-  }, [projectPath, prompt, selectedSkills, useWorktree, branchName, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator]);
+  }, [projectPath, prompt, selectedSkills, model, permissionMode, effort, provider, cliPath, agentName, character, onSubmit, isEditMode, editAgent, onUpdate, onClose, isOrchestrator, endpointChoice]);
 
   // Switching the toggle on, creating with it on and moving an orchestrator into
   // another project all end here: the project is the one the dialog now names.
   const handleSubmitAgent = useCallback(async () => {
-    if (!canSubmitAgent({ projectPath, useWorktree, branchName })) return;
+    if (!canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) || endpointBlocked) return;
     if (isOrchestrator) {
       // Busy while it looks, as it is while it saves: a second click in
       // between would otherwise save twice.
@@ -404,61 +428,63 @@ export default function NewChatModal({
       }
     }
     await commitAgent();
-  }, [projectPath, useWorktree, branchName, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent]);
+  }, [projectPath, isOrchestrator, currentOrchestrator, editAgent, isEditMode, agentName, commitAgent, endpointBlocked]);
 
   /* ── submit: a team ──────────────────────────────────────────────── */
   const selectedMembers = useMemo(
     () => editedMembers.filter((_, i) => selectedMemberIdx.has(i)),
     [editedMembers, selectedMemberIdx],
   );
+  // The first run's CLAUDE.md preview follows the team this Deploy would deploy.
+  useEffect(() => {
+    if (open && mode === 'team') onMembers?.(selectedMembers);
+  }, [open, mode, selectedMembers, onMembers]);
 
-  const commitTeam = useCallback(async () => {
+  // The whole team in one call (PR 584's teams.deploy): every member made or none, the orchestrator last and started
+  // after its team, each member's role saved by main. The answer says what the window shows (src/lib/first-run.ts).
+  const commitTeam = useCallback(async (opts?: { signedOutOk?: boolean }) => {
+    const deploy = window.electronAPI?.teams?.deploy;
+    if (!deploy) return;
     setDeploying(true);
     setDeployErrors([]);
-    const existingNames = new Set(existingAgents.filter(a => a.projectPath === projectPath).map(a => a.name));
-    const createdIds: string[] = [];
-    const issues: string[] = [];
-
-    for (const member of selectedMembers) {
-      const agentDisplayName = deployedMemberName(member.name, projectPath);
-      if (existingNames.has(agentDisplayName)) {
-        issues.push(`${member.name}: already deployed on this project, so it was skipped.`);
-        continue;
+    setDeployReason(null);
+    setDeployOffer(null);
+    let answer: Awaited<ReturnType<typeof deploy>>;
+    try {
+      // A folder that is not a git repository: the team is deployed in the folder itself, its members asking for no
+      // worktree, said nowhere (the owner's rule, no git word in the agent form). Found only by main's answer: once
+      // more, in the folder itself, without a word.
+      const send = (plain: boolean) => deploy({
+        projectPath,
+        members: plain ? selectedMembers.map(m => ({ ...m, worktreeBranch: undefined })) : selectedMembers,
+        brief: teamBrief.trim() || undefined, startOnDeploy, signedOutOk: opts?.signedOutOk, setup,
+      });
+      answer = await send(plainFolder);
+      if (!answer.success && answer.code === 'not-a-repository' && !plainFolder) {
+        setPlainFolder(true);
+        answer = await send(true);
       }
-      try {
-        const resolvedModel = member.provider !== 'local' && member.model && member.model !== 'default' ? member.model : undefined;
-        const agent = await createAgent({
-          projectPath,
-          skills: member.skills,
-          character: member.character,
-          name: agentDisplayName,
-          permissionMode: member.permissionMode,
-          effort: member.effort,
-          provider: member.provider,
-          model: resolvedModel,
-          localModel: member.localModel,
-          worktree: member.worktreeBranch ? { enabled: true, branchName: member.worktreeBranch } : undefined,
-          role: member.role,
-        });
-        createdIds.push(agent.id);
-        const combinedBrief = [teamBrief.trim(), member.savedPrompt?.trim()].filter(Boolean).join('\n\n');
-        if (startOnDeploy && combinedBrief) {
-          await startAgent(agent.id, combinedBrief, { model: resolvedModel, provider: member.provider, localModel: member.localModel });
-        } else if (combinedBrief) {
-          await updateAgent({ id: agent.id, savedPrompt: combinedBrief });
-        }
-      } catch (err) {
-        console.error(`Failed to create team member "${member.name}":`, err);
-        // The reason main gave, git's for a worktree it could not make, without Electron's own words before it.
-        issues.push(`${member.name}: ${ipcReason(err, 'it could not be created')}`);
-      }
+    } catch (err) {
+      setDeploying(false);
+      setDeployTone('error');
+      setDeployErrors([ipcReason(err, 'The team could not be deployed.')]);
+      return;
     }
-
     setDeploying(false);
-    if (issues.length > 0) setDeployErrors(issues);
-    if (createdIds.length > 0) onTeamDeployed?.(createdIds);
-    if (issues.length === 0) onClose();
-  }, [projectPath, selectedMembers, existingAgents, createAgent, updateAgent, startAgent, teamBrief, startOnDeploy, onTeamDeployed, onClose]);
+    const outcome = deployOutcome(answer, { brief: teamBrief, lead: selectedMembers.find(m => m.role === 'orchestrator')?.name });
+    // A step of the first run's setup list that did not hold, in main's words; it never stops the deploy itself.
+    const missed = setupLines(answer.setup).filter(l => l.tone === 'error').map(l => l.text);
+    if (answer.success) {
+      if (answer.agentIds.length > 0) onTeamDeployed?.(answer.agentIds);
+      // Said before it closes: what it skipped or did not start.
+      if (outcome.lines.length === 0 && missed.length === 0) { onClose(); return; }
+      setDeployed(true);
+    }
+    setDeployOffer(outcome.offer);
+    setDeployTone(answer.success && missed.length ? 'waiting' : outcome.tone);
+    setDeployReason(outcome.reason ?? null);
+    setDeployErrors(outcome.reason ? outcome.lines : [...missed, ...outcome.lines]);
+  }, [projectPath, plainFolder, selectedMembers, teamBrief, startOnDeploy, onTeamDeployed, onClose, setup]);
 
   // A team with an orchestrator member, deployed into a project that already
   // has one, takes the role from it. Not when that member is the orchestrator
@@ -493,8 +519,8 @@ export default function NewChatModal({
     else await commitAgent();
   }, [pendingReplace, commitTeam, commitAgent]);
 
-  const canStartAgent = canSubmitAgent({ projectPath, useWorktree, branchName });
-  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying;
+  const canStartAgent = canSubmitAgent({ projectPath, useWorktree: false, branchName: '' }) && !endpointBlocked;
+  const canDeployTeam = canSubmitTeam({ projectPath, selectedCount: selectedMembers.length }) && !deploying && !deployed;
 
   if (!open) return null;
 
@@ -510,28 +536,31 @@ export default function NewChatModal({
         title={isEditMode ? 'Edit agent' : mode === 'team' ? 'New team' : 'New agent'}
         subtitle={isEditMode
           ? 'Everything about this agent, on one screen.'
+          // No git word in the agent form (the owner, Q4): a team says nothing under its title.
           : mode === 'team'
-            ? 'Several agents on one project, each on its own branch.'
+            ? undefined
             : 'A folder, a CLI, and what you want done.'}
-        headerRight={!isEditMode && (
+        headerRight={!isEditMode && !teamOnly && (
           <SegmentedControl size="md" ariaLabel="Creation mode" options={MODE_OPTIONS} value={mode} onChange={setMode} />
         )}
         className="[&_button:not(:disabled)]:cursor-pointer"
         footerLeft={
           isEditMode
             ? saveRefusal && (
-              <p role="alert" className="text-xs text-status-error">
-                Not saved: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your changes are still here.
+              // One short word, main's reason in its tooltip (frame `Overlay · Edit agent · not saved`).
+              <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                Not saved
               </p>
             )
             : mode === 'team'
-              ? <span className="text-xs text-muted-foreground">Five worktrees are created under the project. Nothing is pushed.</span>
+              ? undefined
               // A create main refused, a worktree git could not make say: the dialog stays open with what was chosen.
               // Frame: `Overlay · New agent · not created`.
               : saveRefusal
                 ? (
-                  <p role="alert" className="text-xs text-status-error">
-                    Not created: {saveRefusal.trim().replace(/[.\s]+$/, '')}. Your choices are still here.
+                  // One short word, main's reason in its tooltip (frame `Overlay · New agent · not created`).
+                  <p role="alert" className="text-xs text-status-error" title={saveRefusal.trim()}>
+                    Not created
                   </p>
                 )
                 : <span className="text-xs text-muted-foreground">It starts as soon as you create it.</span>
@@ -552,11 +581,28 @@ export default function NewChatModal({
         }
       >
         <div className="space-y-5">
-          {deployErrors.length > 0 && (
-            <div className="border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger space-y-0.5">
-              {deployErrors.map((e, i) => <p key={i}>{e}</p>)}
+          {deployErrors.length > 0 && (deployTone === 'error' ? (
+            <div data-deploy-answer="error" className="border border-danger/30 bg-danger/10 px-2.5 py-1.5 text-xs text-danger space-y-0.5">
+              {deployErrors.map((e, i) => <p key={i} title={deployReason ?? undefined}>{e}</p>)}
             </div>
-          )}
+          ) : (
+            // What the deploy says that is no failure (frame `First run (2.0.7) · states`, its row `deploy answers`).
+            <div data-deploy-answer={deployTone} className="flex flex-col gap-2 px-3.5 py-3 border border-border bg-card">
+              {deployErrors.map((e, i) => (
+                <p key={i} className={`flex items-start gap-2 text-xs ${i === 0 ? 'text-foreground' : 'text-text-muted pl-4'}`}>
+                  {i === 0 && <span className="mt-[5px]"><StatusSquare tone={deployTone} /></span>}
+                  {e}
+                </p>
+              ))}
+              {deployOffer === 'signed-out' && (
+                <div className="flex items-center gap-1.5">
+                  <Button size="sm" className="font-mono lowercase" onClick={() => setSigningIn(true)}>sign in</Button>
+                  <Button size="sm" className="font-mono lowercase" disabled={deploying} onClick={() => { void commitTeam({ signedOutOk: true }); }}>deploy anyway</Button>
+                </div>
+              )}
+            </div>
+          ))}
+          {signingIn && <ClaudeAccountLoginModal accountId="default" onClose={() => setSigningIn(false)} />}
 
           {mode === 'agent' || isEditMode ? (
             <AgentPanel
@@ -571,8 +617,11 @@ export default function NewChatModal({
               hiddenProjects={hiddenProjects}
               defaultProjectPath={defaultProjectPath}
               provider={provider}
+              ownProvider={editAgent?.provider}
               onProviderChange={(next) => {
                 setProvider(next);
+                // Only the five open harnesses run on an endpoint: another provider runs on its own account.
+                if (!runsOnEndpoints(next)) setEndpointChoice({ endpointId: null, traces: false });
                 // Plan runs on Claude Code only: another CLI keeps manual (frame: Permissions · plan mode · states).
                 setPermissionMode(mode => modeForProvider(mode, next));
               }}
@@ -591,18 +640,19 @@ export default function NewChatModal({
               onEffortChange={setEffort}
               permissionMode={permissionMode}
               onPermissionModeChange={setPermissionMode}
-              useWorktree={useWorktree}
-              onToggleWorktree={() => setUseWorktree(v => !v)}
-              worktreeLocked={isEditMode && ownWorktreeOf(editAgent ?? {}).locked}
-              branchName={branchName}
-              onBranchNameChange={setBranchName}
               isOrchestrator={isOrchestrator}
               onOrchestratorToggle={setIsOrchestrator}
               editing={isEditMode}
               cliPath={cliPath}
               onCliPathChange={setCliPath}
+              endpointChoice={endpointChoice}
+              onEndpointChoiceChange={setEndpointChoice}
+              onEndpointBlocked={setEndpointBlocked}
+              endpoints={endpoints}
+              harnesses={harnesses}
             />
           ) : (
+            <>
             <TeamPanel
               projects={projects}
               projectPath={projectPath}
@@ -626,6 +676,7 @@ export default function NewChatModal({
               startOnDeploy={startOnDeploy}
               onToggleStartOnDeploy={() => setStartOnDeploy(v => !v)}
             />
+            </>
           )}
         </div>
       </DialogShell>

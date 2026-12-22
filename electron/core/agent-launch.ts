@@ -2,7 +2,7 @@ import { hasClaudeHooks } from './end-of-turn';
 import type { AgentPermissionMode, AgentProvider } from '../types';
 import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
-import { dialogOnScreen } from './terminal-mirror';
+import { dialogOnScreen, kiloTuiReady } from './terminal-mirror';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -32,14 +32,15 @@ export interface AgentLaunchOptions {
    */
   resumeSessionId?: string | null;
   /**
-   * The prompt is a message of a chat (services/chat-runners.ts): the CLI's
-   * first turn, never kept as the agent's saved prompt, which is its brief
-   * (the agent's form, a template, a team's brief) and its role in its
-   * bootstrap.
+   * The prompt is a message of a chat (services/chat-runners.ts): a turn that
+   * does not take the agent's first task (core/first-task.ts withFirstTask).
+   * Never a reason to keep the prompt as the agent's role: no launch does.
    */
   message?: boolean;
   /** Who sent that message: a retype of the launch's task types it under them, never as Tars (the Audit's L2 on #569). */
   sender?: MessageSender;
+  /** The prompt holds the agent's first task (core/first-task.ts): typed, never kept as its saved prompt, which is its role. */
+  firstTask?: boolean;
 }
 
 export type AgentLaunchResult =
@@ -225,10 +226,22 @@ type StartingAgent = {
  * that moment was lost (measured in the app, /start then /dispatch at 0.3 s,
  * once in five after the SessionStart wait). Typed once the turn runs, claude
  * queues it and takes it after the turn.
+ *
+ * Kilo draws its TUI over the shell for about four seconds (measured on 7.9.0): a task typed before its input box and
+ * footer are painted was run by the shell (kilo-real-1). A bare launch is up once its TUI is ready; one that carries
+ * a task is up once that task's turn has begun (its UserPromptSubmit), since the TUI then shows the turn, not its
+ * input box. A terminal without a mirror keeps the old rule.
  */
 function sessionUp(agent: StartingAgent, launch: { since: number; withTask: boolean }): boolean {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   if (!terminal || !cliRunningIn(terminal)) return false;
+  if (agent.provider === 'kilo') {
+    if (launch.withTask) {
+      const at = agent.lastTurnStartedAt;
+      return !!at && Date.parse(at) >= launch.since;
+    }
+    return kiloTuiReady(terminal) !== false;
+  }
   if (!hasClaudeHooks(agent)) return true;
   const at = launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt;
   return !!at && Date.parse(at) >= launch.since;
@@ -277,7 +290,9 @@ export function resetLaunches(): void {
  *   dialog, and its Enter answers it: measured by the Audit on 2026-09-24 with
  *   claude 2.1.280, a room post said Yes to "Do you want to proceed?" and
  *   "Yes, delete it" to "Delete the build folder?". Enforced by the writer
- *   itself (pty-manager.ts), at the moment it writes.
+ *   itself (pty-manager.ts), at the moment it writes. A question the CLI asks
+ *   of its own (a choice, a sign-in prompt) is not this dialog: the answer
+ *   goes in, while a delegated task waits for the turn (core/one-task.ts).
  * - `no_cli`: no CLI runs in the terminal, which is a shell.
  * - `launch`: a launch is on its way and its session is not up (sessionStarting).
  * - `turn`: a turn runs. A room message and a note wait for its end

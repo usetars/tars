@@ -1,114 +1,129 @@
-import {
-  Brain,
-  Settings,
-  GitCommit,
-  Bell,
-  Send,
-  Shield,
-  Puzzle,
-  Monitor,
-  Terminal,
-  Twitter,
-  Cloud,
-  Plug,
-  Zap,
-  MessagesSquare,
-  Users,
-} from 'lucide-react';
-import { SlackIcon } from './SlackIcon';
-import { TasmaniaIcon } from './TasmaniaIcon';
-import type { SettingsSection } from './types';
+import type { SettingsPageId, SettingsSection } from './types';
 
-/** A leaf is one sub-page: its own title and its own one-line subtitle in the page header. */
-export interface SettingsLeaf {
+/** A block of a page: one section of 2.1.0, under its title in the words of the map's lexicon. */
+export interface SettingsBlockDef {
   id: SettingsSection;
-  label: string;
-  /** Sentence shown under the sub-page title. One line, no trailing context. */
-  description: string;
-  icon: React.ComponentType<{ className?: string }>;
+  title: string;
+  /** More words a search finds it by, in the lexicon's words. */
+  keywords?: string[];
+  /** Drawn inside another block of its page, its anchor there (the model servers in Custom's page, Claude accounts
+   *  and Program location in Claude Code's, Tasmania in its own). */
+  inline?: true;
 }
 
-export interface SettingsGroup {
-  id: string;
+export interface SettingsPageDef {
+  id: SettingsPageId;
   label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  children: SettingsLeaf[];
+  blocks: SettingsBlockDef[];
+}
+
+export interface SettingsNavGroup {
+  /** The grey caption over the group; none for the first one. Never clickable. */
+  label: string | null;
+  pages: SettingsPageDef[];
 }
 
 /**
- * Seventeen flat entries meant scrolling a list to find anything, and five of
- * them were a single vendor. Same seventeen screens, six doors.
+ * Eight pages, all in sight, in four groups (the map of 18 December): nothing folds, and a page's blocks are what
+ * were its sub-pages. Each chapter rewrites its page's blocks; the order here is the order on screen.
  */
-export const SECTION_GROUPS: SettingsGroup[] = [
+export const SETTINGS_NAV: SettingsNavGroup[] = [
   {
-    id: 'general',
-    label: 'General',
-    icon: Settings,
-    children: [
-      { id: 'general', label: 'Preferences', description: 'How Tars behaves before anything else.', icon: Settings },
-      { id: 'terminal', label: 'Terminal', description: 'Type size and theme for every terminal Tars opens.', icon: Terminal },
-      { id: 'notifications', label: 'Notifications', description: 'What Tars tells you about, and when it stays quiet.', icon: Bell },
-      { id: 'system', label: 'System', description: 'Updates, the machine, and what it already provides.', icon: Monitor },
+    label: null,
+    pages: [
+      { id: 'general', label: 'General', blocks: [
+        // Chapter 5 (design/settings-1812/c5-general.pen): Preferences, Terminal, System and the two recording switches
+        // as six blocks, no Advanced. 'general', 'terminal' and 'system' keep their ids, so their old links still land.
+        { id: 'general', title: 'Updates', keywords: ['update', 'version', 'restart', 'check for updates automatically', 'claude', 'amp'] },
+        { id: 'startup', title: 'Startup', keywords: ['resume my agents when Tars opens', 'keep this computer awake', 'sleep', 'launch'] },
+        { id: 'terminal', title: 'Appearance', keywords: ['text size in sessions', 'session colors', 'font', 'theme', 'dark', 'light', 'new interface'] },
+        { id: 'session-recording', title: 'Session recording', keywords: ['record sessions', 'share recordings', 'traces'] },
+        { id: 'privacy', title: 'Privacy', keywords: ['send error reports', 'crash', 'sentry', 'privacy policy'] },
+        { id: 'system', title: 'This computer', keywords: ['free disk space', 'disk', 'leftover project copies'] },
+      ] },
+      { id: 'notifications', label: 'Notifications', blocks: [
+        { id: 'notifications', title: 'Notifications', keywords: ['show notifications', 'alerts'] },
+        { id: 'notification-events', title: 'Tell me when', keywords: ['sound', 'an agent asks me something', 'an agent finishes a reply', 'a task is done', 'an agent stops on an error'] },
+      ] },
     ],
   },
   {
-    id: 'ai',
-    label: 'AI & Providers',
-    icon: Zap,
-    children: [
-      { id: 'ai-providers', label: 'Providers', description: 'Every CLI and API Tars can run. They are all equal here.', icon: Zap },
-      { id: 'claude-accounts', label: 'Claude accounts', description: 'Several Claude subscriptions, and when your agents move between them.', icon: Users },
-      { id: 'cli', label: 'CLI Paths', description: 'Where each command line tool lives on this machine.', icon: Terminal },
-      { id: 'permissions', label: 'Permissions', description: 'How far an agent may go before it asks you.', icon: Shield },
+    label: 'Agents',
+    pages: [
+      { id: 'ai-providers', label: 'AI providers', blocks: [
+        { id: 'ai-providers', title: 'AI providers', keywords: ['coding agents', 'Claude Code', 'Codex', 'key', 'model', 'Ollama', 'with an API key', 'on this computer'] },
+        { id: 'claude-accounts', title: 'Claude accounts', inline: true, keywords: ['accounts', 'subscriptions', 'limits'] },
+        { id: 'inference-endpoints', title: 'Model servers', inline: true, keywords: ['Custom (OpenAI-compatible)', 'model server', 'address', 'vLLM', 'LM Studio'] },
+        { id: 'cli', title: 'Program location', inline: true, keywords: ['find installed apps', 'path'] },
+        { id: 'tasmania', title: 'Tasmania', inline: true, keywords: ['on this computer'] },
+      ] },
+      { id: 'permissions', label: 'Permissions', blocks: [
+        { id: 'permissions', title: 'When an agent asks', keywords: ['never ask', 'orchestrator', 'Claude in Chrome'] },
+        // Untitled, as the frames draw it: the supervisor's two switches (from Memory, the owner's Q12 of 18 December).
+        { id: 'permissions-supervisor', title: '', keywords: ['supervisor', 'nudge', 'restart', 'errored'] },
+        { id: 'permissions-allow', title: 'Always allowed in Claude Code', keywords: ['allow', 'rules'] },
+        { id: 'permissions-deny', title: 'Never allowed in Claude Code', keywords: ['deny', 'rules'] },
+      ] },
     ],
   },
   {
-    id: 'hermes',
-    label: 'Hermes',
-    icon: Send,
-    children: [
-      { id: 'hermes', label: 'Connection', description: 'Where your Hermes gateway lives.', icon: Send },
-      { id: 'hermes-gateways', label: 'Gateways', description: 'Each Hermes that hands Tars work: the address it posts to, its secret, and the projects it may reach.', icon: Send },
+    label: 'Connections',
+    pages: [
+      { id: 'connected-apps', label: 'Connected apps', blocks: [
+        { id: 'hermes', title: 'Hermes', keywords: ['connection'] },
+        { id: 'hermes-gateways', title: 'Hermes connections', keywords: ['secret key', 'projects'] },
+        { id: 'slack', title: 'Slack' },
+        { id: 'discord', title: 'Discord' },
+        { id: 'socialdata', title: 'X', keywords: ['twitter'] },
+        { id: 'google-workspace', title: 'Google', keywords: ['gmail', 'calendar', 'drive'] },
+      ] },
+      { id: 'extensions', label: 'Extensions', blocks: [
+        { id: 'skills', title: 'Skills & plugins', keywords: ['plugins'] },
+        { id: 'mcp', title: 'Tool servers', keywords: ['MCP'] },
+      ] },
     ],
   },
   {
-    id: 'integrations',
-    label: 'Integrations',
-    icon: Plug,
-    children: [
-      { id: 'telegram', label: 'Telegram', description: 'Reach your agents from a Telegram chat.', icon: Send },
-      { id: 'slack', label: 'Slack', description: 'Reach your agents from a Slack workspace.', icon: SlackIcon },
-      { id: 'discord', label: 'Discord', description: 'Same commands, in your server.', icon: MessagesSquare },
-      { id: 'socialdata', label: 'X (Twitter)', description: 'Read and post on X with your own keys.', icon: Twitter },
-      { id: 'google-workspace', label: 'Google Workspace', description: 'Gmail, Calendar and Drive, through your own account.', icon: Cloud },
-    ],
-  },
-  {
-    id: 'extensions',
-    label: 'Extensions',
-    icon: Puzzle,
-    children: [
-      { id: 'skills', label: 'Skills & Plugins', description: 'Everything installed on top of the agents you already have.', icon: Puzzle },
-      { id: 'mcp', label: 'Custom MCP', description: 'Servers Tars did not install, listed as they are.', icon: Plug },
-      { id: 'tasmania', label: 'Tasmania', description: 'The Tasmania server, and where it runs from.', icon: TasmaniaIcon },
-    ],
-  },
-  {
-    id: 'workspace',
     label: 'Workspace',
-    icon: GitCommit,
-    children: [
-      { id: 'git', label: 'Git', description: 'How Tars commits, branches and worktrees on your behalf.', icon: GitCommit },
-      { id: 'memory', label: 'Memory Backends', description: 'Where memory goes once it leaves the files on disk.', icon: Brain },
+    pages: [
+      { id: 'git', label: 'Git', blocks: [
+        { id: 'git', title: 'Git', keywords: ['commits', 'co-authored'] },
+      ] },
+      { id: 'memory', label: 'Memory', blocks: [
+        { id: 'memory', title: 'Memory', keywords: ['Honcho', 'gbrain'] },
+      ] },
     ],
   },
 ];
 
-/** Flat view of the same sections, for deep-links and the mobile picker. */
+/** The nine pages, in their order on screen. */
+export const SETTINGS_PAGES: SettingsPageDef[] = SETTINGS_NAV.flatMap(g => g.pages);
+
+/** A page as a group of its blocks, each block a leaf with its title: the shape the Windows filter and the tests read. */
+export interface SettingsLeaf { id: SettingsSection; label: string }
+export interface SettingsGroup { id: SettingsPageId; label: string; children: SettingsLeaf[] }
+export const SECTION_GROUPS: SettingsGroup[] = SETTINGS_PAGES.map(p => ({ id: p.id, label: p.label, children: p.blocks.map(b => ({ id: b.id, label: b.title })) }));
+
+/** Every block of every page, flat, for links and searches. */
 export const SECTIONS: SettingsLeaf[] = SECTION_GROUPS.flatMap(g => g.children);
 
+/**
+ * The page and block a link names. `?section=` takes a page's id or a block's (every sub-page id of 2.1.0, so an old
+ * link, a deep link from elsewhere in the app, and the e2e manifest still land on the right block). Unknown: null.
+ */
+export function settingsTarget(id: string | null | undefined): { page: SettingsPageId; block: SettingsSection | null } | null {
+  if (!id) return null;
+  const page = SETTINGS_PAGES.find(p => p.id === id);
+  if (page) return { page: page.id, block: null };
+  const owner = SETTINGS_PAGES.find(p => p.blocks.some(b => b.id === id));
+  return owner ? { page: owner.id, block: id as SettingsSection } : null;
+}
+
 /** The privacy policy Cooper Labs publishes, as the repository holds it. */
-export const PRIVACY_POLICY_URL = 'https://github.com/cooper-labs-tech/Tars/blob/main/landing/src/content/privacy.md';
+/** A release's page on GitHub, its tag v<version> appended: where What's new opens. */
+export const RELEASE_TAG_URL = 'https://github.com/usetars/tars/releases/tag/v';
+
+export const PRIVACY_POLICY_URL = 'https://github.com/usetars/tars/blob/main/landing/src/content/privacy.md';
 
 export const DEFAULT_APP_SETTINGS = {
   notificationsEnabled: true,
@@ -193,11 +208,13 @@ export const DEFAULT_APP_SETTINGS = {
   hiddenProjects: [] as string[],
   cliPaths: {
     claude: '',
+    antigravity: '',
     codex: '',
     gemini: '',
     grok: '',
     qwencode: '',
     opencode: '',
+    kilo: '',
     amp: '',
     pi: '',
     gws: '',

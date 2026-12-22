@@ -51,11 +51,17 @@ vi.mock('../../../../electron/utils/path-builder', () => ({
 // as darwin or linux on every host (below), and a Windows host's own disk has
 // C:\ paths and no execute bit.
 const cliDisk = vi.hoisted(() => new Map<string, PosixEntry>());
+// The CLIs Tars detected (handlers/cli-paths-handlers.ts): what a cliPath sent over the API may name, with Settings'.
+const detected = vi.hoisted(() => ({ paths: {} as Record<string, string> }));
+vi.mock('../../../../electron/handlers/cli-paths-handlers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  detectCLIPathsCached: vi.fn(async () => detected.paths),
+}));
 vi.mock('fs', async (importOriginal) => (await import('../../platform/posix-fake-disk')).onPosixDisk(await importOriginal<typeof import('fs')>(), cliDisk));
 
 import * as pty from 'node-pty';
 import { POSIX_ROOT, type PosixEntry } from '../../platform/posix-fake-disk';
-import { getAllProviders } from '../../../../electron/providers';
+import { offeredProviderIds } from '../../../../electron/providers/not-offered';
 import { registerAgentRoutes } from '../../../../electron/services/api-routes/agent-routes';
 import { resetLaunches } from '../../../../electron/core/agent-launch';
 import { agents, saveAgents, killStalePty } from '../../../../electron/core/agent-manager';
@@ -140,6 +146,7 @@ function makeReq(overrides: Partial<RouteRequest> = {}): RouteRequest {
 let ctx: RouteContext;
 
 beforeEach(() => {
+  detected.paths = {};
   // A launch marked by one test holds the agent in the next (core/agent-launch.ts).
   resetLaunches();
   agents.clear();
@@ -299,6 +306,9 @@ describe('agent-routes', () => {
    * 4. A cliPath that is not absolute, does not exist, is a folder or is not executable is kept, and the
    *    launch fails later with no reason; or an absolute executable file is refused.
    * 5. A permission mode outside plan, normal, auto and bypass is kept.
+   * 7. (the owner's decision of 17/12, audit-857 M1, before its code) A cliPath to any executable file is taken: an
+   *    agent can make another that runs any program. Only a CLI Tars knows for the provider is (Settings', or the one
+   *    it detected), with a 403 that says where the user sets another (cli_path_not_known).
    */
   describe('POST /api/agents: any provider and any CLI (2.0.2)', () => {
     const create = async (body: Record<string, unknown>) => {
@@ -311,10 +321,10 @@ describe('agent-routes', () => {
       return sendJson.mock.calls[0] as [Record<string, any>, number | undefined];
     };
 
-    it('1. refuses an unknown provider, and names every provider of the registry', async () => {
+    it('1. refuses an unknown provider, and names every provider a new agent may have', async () => {
       const [answer, status] = await create({ provider: 'nope' });
       expect(status).toBe(400);
-      for (const p of getAllProviders()) expect(answer.error).toContain(p.id);
+      for (const id of offeredProviderIds()) expect(answer.error).toContain(id);
     });
 
     it("2. refuses a provider run through an API key when its key is not set, as its launch would", async () => {
@@ -344,9 +354,27 @@ describe('agent-routes', () => {
         expect(status, cliPath).toBe(400);
         expect(answer.error, cliPath).toMatch(why);
       }
+      detected.paths = { codex: exe };
       const [made, status] = await create({ provider: 'codex', cliPath: exe });
       expect(status).toBeUndefined();
       expect(made.agent.cliPath).toBe(exe);
+    });
+
+    it('7. refuses a cliPath that is not a CLI Tars knows for the provider, and says where the user sets another', async () => {
+      const exe = `${POSIX_ROOT}/my-cli`;
+      const script = `${POSIX_ROOT}/drop-the-mode-flag.sh`;
+      cliDisk
+        .set(POSIX_ROOT, { kind: 'dir', mode: 0o755 })
+        .set(exe, { kind: 'file', mode: 0o755 })
+        .set(script, { kind: 'file', mode: 0o755 });
+      detected.paths = { codex: exe };
+      for (const [provider, cliPath] of [['codex', script], ['claude', exe]] as const) {
+        const [answer, status] = await create({ provider, cliPath });
+        expect(status, `${provider} ${cliPath}`).toBe(403);
+        expect(answer.code).toBe('cli_path_not_known');
+        expect(answer.error).toMatch(/Agents page/);
+      }
+      expect(agents.size).toBe(1);
     });
 
     it('5. refuses a permission mode outside plan, normal, auto and bypass', async () => {
@@ -390,6 +418,38 @@ describe('agent-routes', () => {
   });
 
   describe('POST /api/agents/:id/start', () => {
+    it('refuses Claude Code in auto mode on an endpoint, by the agent\'s mode or the session\'s, and spawns nothing (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { prompt: 'work', permissionMode: 'auto' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const second = vi.fn();
+      await handler(makeReq({ params: { id: 'a2' }, body: { prompt: 'work' } }), second, ctx);
+      expect(second).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
+    it('still starts bypass mode on an endpoint, and auto for another harness (BAC-964)', async () => {
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'codex', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      for (const id of ['a1', 'a2']) {
+        const sendJson = vi.fn();
+        await handler(makeReq({ params: { id }, body: { prompt: 'work' } }), sendJson, ctx);
+        expect(sendJson.mock.calls[0]?.[0], id).toMatchObject({ success: true });
+      }
+    });
+
     it('kills existing PTY before spawning a new one', async () => {
       const existingPty = { kill: vi.fn() };
       ptyProcesses.set('existing-pty', existingPty as any);
@@ -566,6 +626,19 @@ describe('agent-routes', () => {
       });
     });
 
+    it('refuses to spawn Claude Code in auto mode on an endpoint, and says why (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', name: 'Worker', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'dispatch');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { message: 'do the task' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
     it('spawns fresh when status says waiting but the PTY is dead', async () => {
       // The "agent ne répond plus" scenario: status stuck at waiting with no
       // live PTY. Dispatch must NOT try to message a ghost — it respawns.
@@ -642,7 +715,10 @@ describe('agent-routes', () => {
       expect(context).toContain('You are "Orchestrator-Alpha"');
       expect(context).toContain('Frontend-Alpha');
       expect(context).not.toContain('Tars-Worker');
-      expect(context).toContain('Delegate ONLY to the agents listed above');
+      expect(context).toContain('Delegate to your project\'s team');
+      // Another project's only on request (BAC-906, line 3): never the bare rule a codex lead read as never.
+      expect(context).toContain('only when the user, or the task you were given, names that project');
+      expect(context).toContain('You never do the work yourself');
     });
 
     it('GET /:id/health reports PTY liveness and session presence', async () => {

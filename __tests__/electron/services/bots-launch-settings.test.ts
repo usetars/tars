@@ -128,7 +128,7 @@ describe('the role, on the launches the bots make', () => {
     expect(lead).toContain(INSTRUCTIONS());
     expect(lead).toContain(TOOL_BLOCK);
     expect(named).not.toContain('--append-system-prompt-file');
-    expect(named).not.toContain('--disallowed-tools');
+    expect(named).not.toContain(TOOL_BLOCK);
   });
 
   // A chat's runner is a worker with the orchestrator's powers
@@ -596,7 +596,8 @@ describe('how Tars works, on the launches the bots make (the Audit\'s M1 on #448
     agent({ id: 'agent-oc', name: 'Opencode', provider: 'opencode', model: undefined });
     const typed = await launch('start opencode Rebase onto main');
     expect(count(typed), typed).toBe(1);
-    expect(typed).toContain('assign_task');
+    // A worker's section (2.0.7: its kanban line follows Hermes, absent here, so a line every worker gets).
+    expect(typed).toContain('send_message to "orchestrator"');
     expect(typed).not.toContain('delegate_task');
     expect(typed).toContain('Rebase onto main');
   });
@@ -613,5 +614,29 @@ describe('how Tars works, on the launches the bots make (the Audit\'s M1 on #448
     expect(count(await launch('start worker Rebase onto main'))).toBe(0);
     agent({ id: 'agent-s', name: 'Lead', role: 'orchestrator' });
     expect(count(await typedAfter(() => sendToSuperAgentFromSlack('C1', 'what is everyone doing', async () => undefined, settings)))).toBe(0);
+  });
+});
+
+describe('Claude Code auto mode on an inference endpoint, from a bot (BAC-964)', () => {
+  it('Slack `start` refuses it before opening a terminal, and says why', async () => {
+    agent({ id: 'agent-w', name: 'Worker', permissionMode: 'auto', endpointId: 'ep-5e1b2e' });
+    const said: string[] = [];
+
+    await handleSlackCommand('start worker Do the work', 'C1', async (t) => { said.push(t); }, settings);
+    await new Promise(resolve => setTimeout(resolve, 450));
+
+    expect(spawned, 'a terminal opened for a refused launch').toHaveLength(0);
+    expect(said.join('\n')).toMatch(/auto mode cannot run on an inference endpoint/);
+  });
+
+  it('a Slack message to the super agent refuses it before opening a terminal, and says why', async () => {
+    agent({ id: 'agent-s', name: 'Super Agent (Orchestrator)', role: 'orchestrator', permissionMode: 'auto', endpointId: 'ep-5e1b2e' });
+    const said: string[] = [];
+
+    await sendToSuperAgentFromSlack('C1', 'what is everyone doing', async (t) => { said.push(t); }, settings);
+    await new Promise(resolve => setTimeout(resolve, 450));
+
+    expect(spawned, 'a terminal opened for a refused launch').toHaveLength(0);
+    expect(said.join('\n')).toMatch(/auto mode cannot run on an inference endpoint/);
   });
 });

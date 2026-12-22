@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { stallOf, toolAtWork, cliProcess, parseProcesses, signOfLife, startStallWatch, stopStallWatch, STALL_AFTER_MS, MOD_SILENCE_MS, type Proc } from '../../../electron/services/stall-watch';
+import { stallOf, toolAtWork, cliProcess, parseProcesses, signOfLife, startStallWatch, stopStallWatch, STALL_AFTER_MS, MOD_SILENCE_MS, type McpServerSpec, type Proc } from '../../../electron/services/stall-watch';
 
 /**
  * Telling a running agent that is doing nothing from one that is busy
@@ -11,7 +11,8 @@ import { stallOf, toolAtWork, cliProcess, parseProcesses, signOfLife, startStall
  * during a turn each keeps a `caffeinate -i -t 300` child, renewed (all were
  * under 300 s old); a Bash tool runs as a `zsh -c source ...shell-snapshots...`
  * child; its MCP servers are children too (Tars's bundles, Pen's server,
- * `npm exec @sentry/mcp-server`). A frozen event loop renews nothing: the last
+ * `npm exec @sentry/mcp-server`), known from the CLI's own MCP configuration
+ * and not from their command line. A frozen event loop renews nothing: the last
  * caffeinate exits unreaped, which is the zombie of 28/09.
  *
  * So: running, no write to its transcript for 30 minutes, and no tool at
@@ -53,12 +54,25 @@ import { stallOf, toolAtWork, cliProcess, parseProcesses, signOfLife, startStall
  *     silent turn marked though its heartbeat comes), or a session without
  *     the mod is judged by a heartbeat it never sends.
  * 13. A mod session is marked once its CLI is gone (the terminal closed).
+ *
+ * And on an inference endpoint (BAC-964): the CLI's event loop stays alive
+ * waiting on a classifier the endpoint never answers, so the heartbeat keeps
+ * coming while nothing moves.
+ * 14. An endpoint agent whose heartbeat is live, with no tool in flight and no
+ *     request open, is not marked after 30 minutes of transcript silence; or
+ *     one is marked while a tool, a request or its own turn is going.
  */
 
 const NOW = Date.UTC(2026, 9, 1, 4, 0, 0);
 const MIN = 60_000;
 
 const p = (pid: number, ppid: number, command: string, stat = 'S+', age = 3600): Proc => ({ pid, ppid, stat, age, command });
+
+const MCP_SERVERS: McpServerSpec[] = [
+  { command: '/Applications/Tars.app/Contents/MacOS/Tars', args: ['/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js'] },
+  { command: '/Applications/Pen.app/Contents/Resources/app.asar.unpacked/out/mcp-server-darwin-arm64', args: ['--app', 'desktop'] },
+  { command: 'npx', args: ['-y', '@sentry/mcp-server'] },
+];
 
 /** An interactive agent terminal: the shell, claude under it, its MCP servers and caffeinate. */
 function terminal(extra: Proc[] = []): Proc[] {
@@ -87,16 +101,58 @@ describe('the CLI under a terminal', () => {
   });
 });
 
+describe('claude.exe on Windows (BAC-921)', () => {
+  const under = (command: string) => [p(100, 1, 'cmd.exe'), p(101, 100, command)];
+
+  it('1. finds the npm package binary', () => {
+    expect(cliProcess(100, under('/Users/x/.local/share/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe --dangerously-skip-permissions'))?.pid).toBe(101);
+  });
+
+  it('2. finds a Windows path with backslashes', () => {
+    expect(cliProcess(100, under('C:\\Users\\x\\.local\\bin\\claude.exe'))?.pid).toBe(101);
+  });
+
+  it('3. strips .exe whatever the case', () => {
+    expect(cliProcess(100, [p(100, 1, 'CLAUDE.EXE --dangerously-skip-permissions')])?.pid).toBe(100);
+    expect(cliProcess(100, under('C:\\Users\\x\\.local\\bin\\CLAUDE.EXE'))?.pid).toBe(101);
+  });
+
+  it('4. refuses names that only start like claude', () => {
+    for (const command of ['claude-helper', 'claudex', 'claude.exe.bak', 'claude.exe-old']) {
+      expect(cliProcess(100, [p(100, 1, command)]), command).toBeUndefined();
+    }
+  });
+
+  it('5. reads only the first word', () => {
+    expect(cliProcess(100, [p(100, 1, 'grep claude.exe')])).toBeUndefined();
+    expect(cliProcess(100, [p(100, 1, 'node build.js claude.exe')])).toBeUndefined();
+  });
+
+  it('6. follows a relaunch to the real CLI', () => {
+    const procs = [
+      p(100, 1, 'cmd.exe'),
+      p(101, 100, 'C:\\Users\\x\\.local\\bin\\claude.exe'),
+      p(102, 101, 'C:\\Users\\x\\.local\\bin\\claude.exe --resume 42'),
+    ];
+    expect(cliProcess(100, procs)?.pid).toBe(102);
+  });
+
+  it('7. keeps finding claude and node running claude', () => {
+    expect(cliProcess(100, [p(100, 1, 'claude')])?.pid).toBe(100);
+    expect(cliProcess(100, [p(100, 1, 'node /usr/local/bin/claude --resume 2222')])?.pid).toBe(100);
+  });
+});
+
 describe('a tool at work', () => {
   it('1. is a live process under the CLI that is neither an MCP server nor caffeinate', () => {
     const procs = terminal([p(106, 101, '/bin/zsh -c source /Users/x/.claude/shell-snapshots/snapshot-zsh-1.sh && npm run build'), p(107, 106, 'node build.js')]);
-    expect(toolAtWork(101, procs)).toContain('shell-snapshots');
+    expect(toolAtWork(101, procs, MCP_SERVERS)).toContain('shell-snapshots');
   });
 
   it('2. is not an MCP server, caffeinate or a zombie', () => {
-    expect(toolAtWork(101, terminal([p(106, 101, 'caffeinate -i -t 300', 'Z')]))).toBeUndefined();
+    expect(toolAtWork(101, terminal([p(106, 101, 'caffeinate -i -t 300', 'Z')]), MCP_SERVERS)).toBeUndefined();
     // A tool's shell that ended and was never reaped: a zombie is no work.
-    expect(toolAtWork(101, terminal([p(107, 101, '(zsh)', 'Z')]))).toBeUndefined();
+    expect(toolAtWork(101, terminal([p(107, 101, '(zsh)', 'Z')]), MCP_SERVERS)).toBeUndefined();
   });
 });
 
@@ -105,31 +161,31 @@ describe('a stall', () => {
 
   it('2. is a running CLI silent for 30 minutes with no tool at work, since its last write', () => {
     const procs = terminal([p(106, 101, '(caffeinate)', 'Z')]);
-    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(31 * MIN), terminalPid: 100, procs, now: NOW })).toBe(silentFor(31 * MIN));
+    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(31 * MIN), terminalPid: 100, procs, now: NOW, mcpServers: MCP_SERVERS })).toBe(silentFor(31 * MIN));
   });
 
   it('1. is not a long tool at work, however long the silence', () => {
     const procs = terminal([p(106, 101, '/bin/zsh -c source /Users/x/.claude/shell-snapshots/s.sh && sleep 3000')]);
-    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(45 * MIN), terminalPid: 100, procs, now: NOW })).toBeUndefined();
+    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(45 * MIN), terminalPid: 100, procs, now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
   });
 
   it('3. is not 29 minutes of silence, nor an agent that is not running', () => {
-    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(29 * MIN), terminalPid: 100, procs: terminal(), now: NOW })).toBeUndefined();
+    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(29 * MIN), terminalPid: 100, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
     for (const status of ['waiting', 'idle', 'completed', 'error', 'stopped']) {
-      expect(stallOf({ status, provider: 'claude', transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW }), status).toBeUndefined();
+      expect(stallOf({ status, provider: 'claude', transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS }), status).toBeUndefined();
     }
     expect(STALL_AFTER_MS).toBe(30 * MIN);
   });
 
   it('4. is not known without a transcript, a process table or a CLI under the terminal', () => {
-    expect(stallOf({ ...running, transcriptWrittenAt: undefined, terminalPid: 100, procs: terminal(), now: NOW })).toBeUndefined();
-    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: undefined, now: NOW })).toBeUndefined();
-    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 999, procs: terminal(), now: NOW })).toBeUndefined();
+    expect(stallOf({ ...running, transcriptWrittenAt: undefined, terminalPid: 100, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
+    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: undefined, now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
+    expect(stallOf({ ...running, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 999, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
   });
 
   it('is told only of Claude Code, whose transcript Tars reads', () => {
-    expect(stallOf({ status: 'running', provider: 'codex', transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW })).toBeUndefined();
-    expect(stallOf({ status: 'running', provider: undefined, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW })).toBe(silentFor(60 * MIN));
+    expect(stallOf({ status: 'running', provider: 'codex', transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS })).toBeUndefined();
+    expect(stallOf({ status: 'running', provider: undefined, transcriptWrittenAt: silentFor(60 * MIN), terminalPid: 100, procs: terminal(), now: NOW, mcpServers: MCP_SERVERS })).toBe(silentFor(60 * MIN));
   });
 });
 
@@ -163,13 +219,13 @@ describe("a sign of life (the Audit's gate of #283)", () => {
 
   it('7. spares an agent in a long MCP wait or a subagent: its caffeinate is live and renewed', () => {
     expect(signOfLife(101, waiting('S+', 120))).toBe(true);
-    expect(stallOf({ ...silent, procs: waiting('S+', 120) })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: waiting('S+', 120), mcpServers: MCP_SERVERS })).toBeUndefined();
   });
 
   it('8. does not spare a frozen CLI: a zombie caffeinate, one past its 300 s, or none at all', () => {
-    expect(stallOf({ ...silent, procs: waiting('Z+', 120) })).toBe(NOW - 45 * MIN);
-    expect(stallOf({ ...silent, procs: waiting('S+', 400) })).toBe(NOW - 45 * MIN);
-    expect(stallOf({ ...silent, procs: waiting('S+', 120).slice(0, 3) })).toBe(NOW - 45 * MIN);
+    expect(stallOf({ ...silent, procs: waiting('Z+', 120), mcpServers: MCP_SERVERS })).toBe(NOW - 45 * MIN);
+    expect(stallOf({ ...silent, procs: waiting('S+', 400), mcpServers: MCP_SERVERS })).toBe(NOW - 45 * MIN);
+    expect(stallOf({ ...silent, procs: waiting('S+', 120).slice(0, 3), mcpServers: MCP_SERVERS })).toBe(NOW - 45 * MIN);
   });
 });
 
@@ -194,26 +250,53 @@ describe('a session that runs the state mod (mods step 1)', () => {
 
   it('11. is marked when its heartbeat has been silent past MOD_SILENCE_MS, from the last beat', () => {
     const lastBeat = NOW - MOD_SILENCE_MS - 1000;
-    expect(stallOf({ ...silent, procs: frozenLooking, beatAt: lastBeat })).toBe(lastBeat);
+    expect(stallOf({ ...silent, procs: frozenLooking, beatAt: lastBeat, mcpServers: MCP_SERVERS })).toBe(lastBeat);
   });
 
   it('11, 12. is not marked while its heartbeat comes, however long its transcript has been silent', () => {
-    expect(stallOf({ ...silent, procs: frozenLooking, beatAt: NOW - 20_000 })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: frozenLooking, beatAt: NOW - 20_000, mcpServers: MCP_SERVERS })).toBeUndefined();
   });
 
   it('12. a silent heartbeat marks it even when caffeinate would spare it, and the transcript is not asked', () => {
     const lastBeat = NOW - MOD_SILENCE_MS - 1000;
     const caffeinated = terminal([p(106, 101, 'caffeinate -i -t 300', 'S+', 60)]);
-    expect(stallOf({ ...silent, transcriptWrittenAt: NOW - MIN, procs: caffeinated, beatAt: lastBeat })).toBe(lastBeat);
+    expect(stallOf({ ...silent, transcriptWrittenAt: NOW - MIN, procs: caffeinated, beatAt: lastBeat, mcpServers: MCP_SERVERS })).toBe(lastBeat);
   });
 
   it('12. a session without the mod keeps the rule above: no beat, no change', () => {
-    expect(stallOf({ ...silent, procs: frozenLooking })).toBe(NOW - 45 * MIN);
+    expect(stallOf({ ...silent, procs: frozenLooking, mcpServers: MCP_SERVERS })).toBe(NOW - 45 * MIN);
   });
 
   it('13. is not marked once its CLI is gone', () => {
     const lastBeat = NOW - MOD_SILENCE_MS - 1000;
-    expect(stallOf({ ...silent, procs: [p(100, 1, '/bin/zsh -l')], beatAt: lastBeat })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: [p(100, 1, '/bin/zsh -l')], beatAt: lastBeat, mcpServers: MCP_SERVERS })).toBeUndefined();
+  });
+});
+
+describe('an endpoint agent whose heartbeat stays live while nothing moves (BAC-964)', () => {
+  const silent = { ...running, transcriptWrittenAt: NOW - 45 * MIN, terminalPid: 100, now: NOW };
+  const endpoint = { endpoint: true, beatTool: null, requestInFlight: false, mcpServers: MCP_SERVERS } as const;
+
+  it('14. is marked after 30 minutes of transcript silence when the beat is live, no tool is in flight and no request is open', () => {
+    const alive = terminal([p(106, 101, 'caffeinate -i -t 300', 'S+', 60)]);
+    expect(stallOf({ ...silent, procs: alive, beatAt: NOW - 20_000, ...endpoint })).toBe(NOW - 45 * MIN);
+  });
+
+  it('14. is not marked before 30 minutes of transcript silence', () => {
+    expect(stallOf({ ...silent, transcriptWrittenAt: NOW - 29 * MIN, procs: terminal(), beatAt: NOW - 20_000, ...endpoint })).toBeUndefined();
+  });
+
+  it('14. is not marked while a tool is in flight, a request is open, the agent is not on an endpoint, or the beat names no tool', () => {
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, beatTool: 'Bash' })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, requestInFlight: true })).toBeUndefined();
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, ...endpoint, endpoint: false })).toBeUndefined();
+    // A beat that does not say which tool (older state mod) keeps the old rule: a live beat spares.
+    expect(stallOf({ ...silent, procs: terminal(), beatAt: NOW - 20_000, endpoint: true, requestInFlight: false })).toBeUndefined();
+  });
+
+  it('14. is not marked while a tool is at work under the CLI', () => {
+    const working = terminal([p(107, 101, '/bin/zsh -c source /Users/x/.claude/shell-snapshots/s.sh && npm test')]);
+    expect(stallOf({ ...silent, procs: working, beatAt: NOW - 20_000, ...endpoint })).toBeUndefined();
   });
 });
 

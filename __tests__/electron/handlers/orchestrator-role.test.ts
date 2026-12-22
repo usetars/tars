@@ -114,13 +114,14 @@ afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
 const project = path.join(tmpHome, 'tars');
 const otherProject = path.join(tmpHome, 'sakartvelo');
 const TOOL_BLOCK = '--disallowed-tools "Edit" "Write" "NotebookEdit" "Task"';
+let settings: AppSettings = {} as AppSettings;
 
 function deps(): IpcHandlerDependencies {
   const fixed: Record<string, unknown> = {
     agents,
     ptyProcesses,
     saveAgents: vi.fn(),
-    getAppSettings: () => ({} as AppSettings),
+    getAppSettings: () => settings,
     initAgentPty: (agent: AgentStatus) => initAgentPty(agent, null, vi.fn(), vi.fn()),
     // As main.ts hands it over.
     isSuperAgent,
@@ -185,6 +186,7 @@ const instructions = () => `--append-system-prompt-file '${getSuperAgentInstruct
 
 beforeEach(() => {
   vi.useFakeTimers();
+  settings = {} as AppSettings;
   fs.rmSync(tmpHome, { recursive: true, force: true });
   fs.mkdirSync(project, { recursive: true });
   fs.mkdirSync(otherProject, { recursive: true });
@@ -230,7 +232,7 @@ describe('the Orchestrator toggle', () => {
     expect(launchedAs(next)).toContain(instructions());
     expect(launchedAs(next)).toContain(TOOL_BLOCK);
     expect(launchedAs(current)).not.toContain('--append-system-prompt-file');
-    expect(launchedAs(current)).not.toContain('--disallowed-tools');
+    expect(launchedAs(current)).not.toContain(TOOL_BLOCK);
   });
 
   it('reads the toggle under its old name, as the renderer still sends it', async () => {
@@ -254,7 +256,7 @@ describe('the Orchestrator toggle', () => {
     const typed = launchedAs(agent);
     expect(typed).toContain("'claude'");
     expect(typed).not.toContain('--append-system-prompt-file');
-    expect(typed).not.toContain('--disallowed-tools');
+    expect(typed).not.toContain(TOOL_BLOCK);
   });
 
   it('is left alone by a save that sends the role the agent already has', async () => {
@@ -306,7 +308,7 @@ describe('the name', () => {
     const typed = launchedAs(worker);
     expect(typed).toContain("'claude'");
     expect(typed).not.toContain('--append-system-prompt-file');
-    expect(typed).not.toContain('--disallowed-tools');
+    expect(typed).not.toContain(TOOL_BLOCK);
   });
 });
 
@@ -332,7 +334,7 @@ describe('one orchestrator per project', () => {
     expect(agents.get(created.id)).toMatchObject({ role: 'orchestrator', orchestratorMode: true });
     expect(current).toMatchObject({ role: 'worker', orchestratorMode: false });
     expect(terminal.kill).toHaveBeenCalled();
-    expect(launchedAs(current)).not.toContain('--disallowed-tools');
+    expect(launchedAs(current)).not.toContain(TOOL_BLOCK);
   });
 });
 
@@ -435,7 +437,7 @@ describe('two promotions at once', () => {
     expect(launchedAs(second)).toContain(TOOL_BLOCK);
     expect(launchedAs(second)).toContain(instructions());
     for (const agent of [current, first]) {
-      expect(launchedAs(agent), agent.id).not.toContain('--disallowed-tools');
+      expect(launchedAs(agent), agent.id).not.toContain(TOOL_BLOCK);
       expect(launchedAs(agent), agent.id).not.toContain('--append-system-prompt-file');
     }
   });
@@ -460,7 +462,7 @@ describe('two promotions at once', () => {
     expect([...agents.values()].filter(a => a.projectPath === project && a.role === 'orchestrator').map(a => a.id)).toEqual(['second']);
     expect(launchedAs(second)).toContain(TOOL_BLOCK);
     for (const agent of [current, first]) {
-      expect(launchedAs(agent), agent.id).not.toContain('--disallowed-tools');
+      expect(launchedAs(agent), agent.id).not.toContain(TOOL_BLOCK);
       expect(launchedAs(agent), agent.id).not.toContain('--append-system-prompt-file');
     }
   });
@@ -557,6 +559,98 @@ describe("plan on a provider that has none (the Audit's Low 2 on #407)", () => {
     expect(await update({ id: created.id, name: 'Renamed' })).toMatchObject({ success: true });
     record('p2', { provider: 'claude', permissionMode: 'plan' });
     expect(await update({ id: 'p2', provider: 'codex', permissionMode: 'normal' })).toMatchObject({ success: true });
+  });
+});
+
+/**
+ * Claude Code in auto mode on an inference endpoint (BAC-964). Auto mode asks Anthropic's server
+ * classifier; an endpoint does not answer it, so the turn froze. Tars refuses that combination
+ * before anything is created, changed or launched, and leaves bypass and normal alone.
+ *
+ * How it fails, written before the code:
+ * 1. agent:create makes a Claude agent in auto on an endpoint.
+ * 2. agent:update adds an endpoint to an auto agent, or sets auto on an endpoint agent.
+ * 3. agent:start launches a Claude agent already saved in auto on an endpoint.
+ */
+describe('Claude Code auto mode on an inference endpoint (BAC-964)', () => {
+  const EP_ID = 'ep-5e1b2e';
+  const endpoint = {
+    id: EP_ID, name: 'Remote host', baseUrl: 'http://192.0.2.10:9000/v1', models: ['deepseek-v4'],
+    approved: true, approvedBaseUrl: 'http://192.0.2.10:9000/v1', holdMaxSeconds: 120,
+  };
+
+  beforeEach(() => {
+    settings = { inferenceEndpoints: [endpoint] } as unknown as AppSettings;
+  });
+
+  it('1. agent:create refuses Claude auto on an endpoint with the reason and makes nothing, while bypass is created', async () => {
+    const before = agents.size;
+    await expect(create({ name: 'Auto remote', provider: 'claude', permissionMode: 'auto', endpointId: EP_ID, model: 'deepseek-v4' }))
+      .rejects.toThrow(/auto mode.*endpoint|endpoint.*auto mode/i);
+    expect(agents.size).toBe(before);
+    expect(spawned).toHaveLength(0);
+
+    const created = await create({ name: 'Bypass remote', provider: 'claude', permissionMode: 'bypass', endpointId: EP_ID, model: 'deepseek-v4' });
+    expect(created).toMatchObject({ provider: 'claude', permissionMode: 'bypass', endpointId: EP_ID });
+  });
+
+  it('2. agent:update refuses an endpoint on a Claude auto agent and auto on an endpoint agent, and changes nothing', async () => {
+    const auto = record('a1', { provider: 'claude', permissionMode: 'auto', model: 'deepseek-v4' });
+    expect(await update({ id: 'a1', endpointId: EP_ID }))
+      .toMatchObject({ success: false, error: expect.stringMatching(/auto mode.*endpoint|endpoint.*auto mode/i) });
+    expect(auto.endpointId).toBeUndefined();
+
+    const remote = record('a2', { provider: 'claude', permissionMode: 'bypass', endpointId: EP_ID, model: 'deepseek-v4' });
+    expect(await update({ id: 'a2', permissionMode: 'auto' }))
+      .toMatchObject({ success: false, error: expect.stringMatching(/auto mode.*endpoint|endpoint.*auto mode/i) });
+    expect(remote.permissionMode).toBe('bypass');
+    expect(await update({ id: 'a2', name: 'Renamed' })).toMatchObject({ success: true });
+    expect(remote.name).toBe('Renamed');
+  });
+
+  it('3. agent:start refuses a Claude agent saved in auto on an endpoint and spawns nothing, while bypass starts', async () => {
+    const auto = record('s1', { provider: 'claude', permissionMode: 'auto', endpointId: EP_ID, model: 'deepseek-v4' });
+    const refused = await start('s1') as { success: boolean; error?: string };
+    expect(refused).toMatchObject({ success: false, error: expect.stringMatching(/auto mode.*endpoint|endpoint.*auto mode/i) });
+    expect(auto.ptyId).toBeUndefined();
+    expect(spawned).toHaveLength(0);
+
+    const bypass = record('s2', { provider: 'claude', permissionMode: 'bypass', endpointId: EP_ID, model: 'deepseek-v4' });
+    expect(await settled(start('s2'))).toMatchObject({ success: true });
+    expect(bypass.ptyId).toBeTruthy();
+  });
+});
+
+/**
+ * Gemini CLI takes no new agent (2.1.0, the owner's order of 2026-12-16), through the window's own channels. The window
+ * offers it nowhere; a saved template or a window of before may still ask for it.
+ *
+ * How it fails, written before the code:
+ * 1. agent:create makes a Gemini agent, or opens its terminal before it refuses.
+ * 2. agent:update moves an agent of another provider to it.
+ * 3. An agent already on it is refused the save Edit agent sends, its provider in it, or no longer starts its CLI.
+ */
+describe('Gemini CLI takes no new agent', () => {
+  it('1. agent:create refuses it with the reason, and makes neither agent nor terminal', async () => {
+    const before = agents.size;
+    await expect(create({ name: 'Gem', provider: 'gemini' })).rejects.toThrow(/Gemini CLI.*Antigravity CLI/);
+    expect(agents.size).toBe(before);
+    expect(spawned).toHaveLength(0);
+  });
+
+  it('2. agent:update refuses to move another agent to it, and changes nothing', async () => {
+    const codex = record('c1', { provider: 'codex', name: 'Coder' });
+    expect(await update({ id: 'c1', provider: 'gemini', name: 'Moved' })).toMatchObject({ success: false, error: expect.stringMatching(/Antigravity CLI/) });
+    expect(codex).toMatchObject({ provider: 'codex', name: 'Coder' });
+  });
+
+  it('3. an agent already on it takes its save and starts its own CLI', async () => {
+    const gem = record('g1', { provider: 'gemini', model: 'gemini-3-pro', permissionMode: 'normal' });
+    expect(await update({ id: 'g1', provider: 'gemini', name: 'Renamed' })).toMatchObject({ success: true });
+    expect(gem).toMatchObject({ provider: 'gemini', model: 'gemini-3-pro', name: 'Renamed' });
+    await settled(start('g1'));
+    // gemini's own line: its binary, and its model under -m.
+    expect(launchedAs(gem)).toMatch(/gemini['\\]* -m ['\\]*gemini-3-pro/);
   });
 });
 

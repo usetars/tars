@@ -102,6 +102,9 @@ interface Mirror {
   core: XtermInternals;
   serializer: SerializeAddon;
   repaint?: RepaintWatch;
+  /** The CLI this terminal runs (its binary, `codex`, `agy`, `claude`...), or undefined when nobody said: a dialog of
+   *  one CLI is looked for in that CLI's terminal alone (codexDialogOnScreen, agyDialogOnScreen). */
+  cli?: string;
   /** The last snapshot, until the next write or resize. A full mirror
    *  serializes on the main process in about 24 ms at rest at 2,500 lines (100
    *  to 230 ms at 5,000 under load, the Audit's gate of #319), and agent:get asks
@@ -126,7 +129,7 @@ const mirrors = new WeakMap<IPty, Mirror>();
  */
 export function attachTerminalMirror(
   pty: IPty,
-  opts: { cols: number; rows: number; watchRepaint: boolean; label: string },
+  opts: { cols: number; rows: number; watchRepaint: boolean; label: string; cli?: string },
 ): void {
   if (!xterm) return;
   const term = new xterm.Terminal({
@@ -145,6 +148,7 @@ export function attachTerminalMirror(
     core: (term as unknown as { _core: XtermInternals })._core,
     serializer,
     repaint: opts.watchRepaint ? new RepaintWatch(term, opts.label) : undefined,
+    cli: opts.cli,
   };
   mirrors.set(pty, mirror);
 
@@ -245,11 +249,40 @@ export function terminalSnapshot(pty: IPty | undefined): string | undefined {
   return screen;
 }
 
+/** The last rows of claude's held-message dialog: its second option, or its footer (dialogOnScreen). */
+const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+always\s+deliver\b/;
+
+/**
+ * Whether the last rows of a screen end on the footer of one of Claude Code's dialogs: "Esc to cancel", and, since a
+ * version between 2.1.306 and 2.1.346, the same in small letters and another order: "tab to amend · esc to cancel" under
+ * a permission, "↑/↓ to navigate · enter to select · esc to cancel" under its own question, `esc to close` or `esc to go
+ * back` under its panels (measured on 2.1.346 and 2.1.347, 2026-12-16). In small letters, only beside another hint of
+ * the same footer: the words alone end the last row of a turn that runs on the Antigravity CLI ("esc to cancel", then
+ * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
+ * draft model must follow them. `footer` is those rows joined: in a narrow terminal claude cuts a footer between words.
+ */
+function claudeDialogFooter(footer: string): boolean {
+  return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
+    || ACCOUNT_QUESTION_FOOTER.test(footer);
+}
+
+/**
+ * The footer of Claude Code's question which account to continue a conversation on (claude 2.1.352, B2, 2026-12-18),
+ * drawn when a session begun on another account than the one signed in is resumed: "enter to confirm · esc to exit".
+ * Its Esc picks "Exit Claude Code", and the Esc that opens a bracketed paste is one: a message typed there ends the CLI.
+ */
+const ACCOUNT_QUESTION_FOOTER = /\benter\s+to\s+confirm\s*·\s*esc\s+to\s+exit\b/i;
+/** Its title, a row of its own. */
+const ACCOUNT_QUESTION_TITLE = /^\s*This session belongs to another account\s*$/;
+
 /**
  * True when the screen of `pty` ends on a dialog's footer: "Esc to cancel" in
- * one of its last three non-blank rows. Both dialogs measured with claude
+ * one of its last three non-blank rows, or the footer of the Antigravity CLI's
+ * pickers (AGY_PICKER_FOOTER), or one of its permission questions
+ * (agyDialogOnScreen). Both dialogs measured with claude
  * 2.1.280 end on it: "Enter to select · ↑/↓ to navigate · Esc to cancel" (an
- * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission); so do
+ * AskUserQuestion) and " Esc to cancel · Tab to amend" (a permission), and
+ * 2.1.347 writes them in small letters (claudeDialogFooter); so do
  * its pickers, which read keys the same way. A running turn ends on "esc to
  * interrupt", and the input box on its own footer, so a sentence in the
  * conversation above is never among those rows. Read from the cells, where a
@@ -258,17 +291,171 @@ export function terminalSnapshot(pty: IPty | undefined): string | undefined {
  * Only ever a reason to hold a message (the PermissionRequest hook came 3 to
  * 648 ms after the dialog was drawn, in this PR's in-app proof), never a
  * reason to type: a dialog the hook reported stays one whatever this says.
+ *
+ * One dialog ends on no such footer: the one in which claude 2.1.332, in
+ * bypass, holds a message another session sent it, which no hook reports. Its
+ * last rows are its options and a footer, "❯ Deny ... / Deliver this message
+ * to Claude / ctrl+x a to always deliver ›", and an Enter typed there denies
+ * or delivers that message. A worker refuses such messages and never shows it;
+ * an orchestrator keeps the channel, and can.
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows) return false;
+  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || (runs(pty, 'agy') && AGY_PICKER_FOOTER.test(row)))
+    || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
+}
+
+/**
+ * Whether the terminal of `pty` may run `cli`: it does, or nobody said which CLI it runs. A dialog of one CLI is never
+ * looked for in another's terminal: on 2026-12-17 codex's approval dialog, quoted in a note to an orchestrator that runs
+ * claude, read as codex's own and held every message to it for half an hour (quoted-dialog-holds-nothing.test.ts).
+ */
+function runs(pty: IPty | undefined, cli: string): boolean {
+  const own = pty ? mirrors.get(pty)?.cli : undefined;
+  return own === undefined || own === cli;
+}
+
+/** Those rows as one line, read from top to bottom. */
+function joined(rows: string[]): string {
+  return [...rows].reverse().join(' ');
+}
+
+/** The last three non-blank rows of the screen, bottom first. */
+function bottomRows(pty: IPty | undefined): string[] | undefined {
   const mirror = pty && mirrors.get(pty);
-  if (!mirror) return false;
+  if (!mirror) return undefined;
   const buffer = mirror.term.buffer.active;
   const rows: string[] = [];
   for (let y = buffer.viewportY + mirror.term.rows - 1; y >= buffer.viewportY && rows.length < 3; y--) {
     const text = buffer.getLine(y)?.translateToString(true).trim() ?? '';
     if (text) rows.push(text);
   }
-  return rows.some(row => /\bEsc\s+to\s+cancel\b/.test(row)) || codexDialogOnScreen(pty) !== undefined;
+  return rows;
+}
+
+/**
+ * True when the screen ends on AskUserQuestion's own dialog, and on no other: its footer "Enter to select · ↑/↓ to
+ * navigate · Esc to cancel" in one of the last three non-blank rows, with no permission's "Tab to amend" and no
+ * held-message dialog among them. What binds the owner's answer to that question (services/owner-answers.ts, the
+ * Audit's M1 on #884): dialogOnScreen says a dialog shows, this says which.
+ */
+export function askQuestionOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows) return false;
+  const footer = joined(rows);
+  if (/\btab\s+to\s+amend\b/i.test(footer) || rows.some(row => HELD_PEER_MESSAGE.test(row))) return false;
+  return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
+}
+
+/**
+ * True when the screen shows Claude Code's question which account to continue the conversation on: its footer among
+ * the last rows (dialogOnScreen) and its title on a row of its own. Nothing Tars types goes into it, and a task that
+ * waits on it is told why at once rather than after its turn's wait (api-routes/agent-routes.ts runInTerminal).
+ */
+export function accountQuestionOnScreen(pty: IPty | undefined): boolean {
+  const rows = bottomRows(pty);
+  if (!rows || !ACCOUNT_QUESTION_FOOTER.test(joined(rows))) return false;
+  return (screenText(pty) ?? '').split('\n').some((row) => ACCOUNT_QUESTION_TITLE.test(row));
+}
+
+/** The text of the screen as shown now, its visible rows only, or undefined for a terminal with no mirror. */
+export function screenText(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror) return undefined;
+  const buffer = mirror.term.buffer.active;
+  const rows: string[] = [];
+  for (let y = buffer.viewportY; y < buffer.viewportY + mirror.term.rows; y++) rows.push(buffer.getLine(y)?.translateToString(true) ?? '');
+  return rows.join('\n');
+}
+
+/**
+ * Whether Kilo's TUI has taken the terminal: its input box and its footer are on the screen. Kilo 7.9.0 draws over
+ * the shell for about four seconds (measured 2026-12-20: bracket-paste at 1.5 s, "Ask anything" and the footer at
+ * 4.0 s), and a task typed before that is run by the shell, not by Kilo (kilo-real-1).
+ *
+ * Undefined when the terminal has no mirror, or its mirror belongs to another CLI: the caller then keeps its old rule
+ * rather than holding every message for the whole boot window, or reading another CLI's screen for Kilo's markers.
+ */
+export function kiloTuiReady(pty: IPty | undefined): boolean | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'kilo')) return undefined;
+  const screen = screenText(pty) ?? '';
+  return /\bask\s+anything\b/i.test(screen) && /\btab\s+agents\b/i.test(screen);
+}
+
+/**
+ * The footer of the Antigravity CLI's pickers (agy 1.5.27, measured): `↑/↓ Navigate · enter Select` under its sign-in
+ * picker, where an Enter picks Google OAuth, `enter Confirm` under its first-run colour scheme, and `enter Toggle` under
+ * its Terms of Service, where an Enter ticks or unticks the box that lets Google use the user's data. Each is the
+ * user's to answer: nothing Tars would type goes in while one is drawn. Its model and effort may follow on the same row.
+ */
+const AGY_PICKER_FOOTER = /^↑\/↓ Navigate · enter (?:Select|Confirm|Toggle)\b/;
+
+/** The footer under agy's permission questions: the same arrows as its pickers, and no `enter` named. */
+const AGY_QUESTION_FOOTER = /^↑\/↓ Navigate · (?!enter\b)/;
+/** One of their answers, the marked one first by default. */
+const AGY_ANSWER = /^(?:>\s*)?\d+\.\s/;
+
+/**
+ * The Antigravity CLI's permission question on the screen of `pty`, as one line (what it asks, and about what), or
+ * undefined. agy asks in normal mode before a file it creates and before a command, and fires no hook for it: the
+ * screen is where Tars sees it (services/agy-dialogs.ts), and where a writer must not type, since an Enter answers
+ * "Yes" (dialogOnScreen).
+ *
+ * Read by its shape, the one both questions measured on agy 1.5.32 have (2026-12-16, signed in): a title that ends on
+ * "?", numbered answers from "1. Yes" to a "No", a footer that starts `↑/↓ Navigate ·`, and `esc to cancel` under it as
+ * the last row but for its own end. A turn that runs ends on that last row too, with its field above and not the footer.
+ * Above the title, under a rule: the file, with how many lines change, or "Requesting permission for:" and the command.
+ * A row the terminal wrapped is read with the next one, as codex's is.
+ */
+export function agyDialogOnScreen(pty: IPty | undefined): string | undefined {
+  const mirror = pty && mirrors.get(pty);
+  if (!mirror || !runs(pty, 'agy')) return undefined;
+  const rows = screenLines(mirror.term).map(line => line.trim());
+  while (rows.length > 0 && !rows[rows.length - 1]) rows.pop();
+  // The last row, which a narrow terminal may leave its model on a row of its own under.
+  const cancel = lastRow(rows, row => /^esc to cancel\b/.test(row));
+  if (cancel < 0 || rows.length - cancel > 2) return undefined;
+  let at = cancel - 1;
+  while (at >= 0 && !rows[at]) at--;
+  // The footer, which agy may lay out over two rows itself.
+  if (at >= 1 && !AGY_QUESTION_FOOTER.test(rows[at]) && AGY_QUESTION_FOOTER.test(rows[at - 1])) at--;
+  if (at < 0 || !AGY_QUESTION_FOOTER.test(rows[at])) return undefined;
+  do at--; while (at >= 0 && !rows[at]);
+  const last = at;
+  while (at >= 0 && rows[at] && !/^(?:>\s*)?1\.\s/.test(rows[at])) at--;
+  const answers = rows.slice(Math.max(at, 0), last + 1).filter(row => AGY_ANSWER.test(row)).map(row => row.replace(AGY_ANSWER, ''));
+  if (at < 1 || !/^Yes\b/.test(answers[0] ?? '') || !answers.some(answer => /^No\b/.test(answer))) return undefined;
+  const title = rows[at - 1];
+  if (!/\?$/.test(title)) return undefined;
+  const above = rows.slice(0, at - 1);
+  const rule = lastRow(above, row => /^─{10,}$/.test(row));
+  const first = rule < 0 ? -1 : above.findIndex((row, i) => i > rule && !!row);
+  // A command agy laid out over several rows itself is read to the blank row that ends it.
+  const end = above.indexOf('', first);
+  const subject = first < 0 ? ''
+    : above[first] === 'Requesting permission for:' ? above.slice(first + 1, end < 0 ? undefined : end).join(' ')
+      : above[first].replace(/\s+[+-]\d+(?:\s+[+-]\d+)?$/, '');
+  return subject ? `${title} ${subject}` : title;
+}
+
+function lastRow(rows: string[], is: (row: string) => boolean): number {
+  for (let i = rows.length - 1; i >= 0; i--) if (is(rows[i])) return i;
+  return -1;
+}
+
+/** The screen's rows, a row the terminal wrapped onto the next joined to it. */
+function screenLines(term: Terminal): string[] {
+  const buffer = term.buffer.active;
+  const lines: string[] = [];
+  for (let y = buffer.viewportY; y < buffer.viewportY + term.rows; y++) {
+    const line = buffer.getLine(y);
+    const text = line?.translateToString(false) ?? '';
+    if (line?.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
+    else lines.push(text);
+  }
+  return lines;
 }
 
 /**
@@ -295,8 +482,30 @@ const CODEX_DIALOG_OPTION = /^(?:[›>]\s*)?\d+\.\s/;
  * type, since an Enter answers it (dialogOnScreen).
  */
 export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.line;
+}
+
+/**
+ * codex's approval dialog whole, as the screen shows it: every row from its title to its last row (the options and the
+ * keys it names), each trimmed at its end, or undefined. What a worker's lead reads and decides (BAC-906), and what is
+ * read again right before Tars types an answer into it: the same rows, or nothing is typed (services/screen-questions.ts).
+ */
+export function codexDialogWhole(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.block;
+}
+
+/**
+ * Why codex's dialog on the screen may not be whole, or undefined when it is: codex shortened what it asks about ("…"),
+ * or the dialog starts on the screen's first row, so its top may be past it (the Audit's L3 on #926). Such a question
+ * is held withheld: it may be refused, never allowed, since nobody saw it whole.
+ */
+export function codexDialogCut(pty: IPty | undefined): string | undefined {
+  return codexDialogRead(pty)?.cut;
+}
+
+function codexDialogRead(pty: IPty | undefined): { line: string; block: string; cut?: string } | undefined {
   const mirror = pty && mirrors.get(pty);
-  if (!mirror) return undefined;
+  if (!mirror || !runs(pty, 'codex')) return undefined;
   const buffer = mirror.term.buffer.active;
   // A row the terminal wrapped onto the next is read with it, as textOf does: in a terminal narrower than the
   // dialog (a worker's column in the orchestrator layout, about 52), its title runs over two rows (train 2b).
@@ -308,6 +517,11 @@ export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
     else lines.push(text);
   }
   const rows = lines.map(line => line.trim());
+  // Anchored at the bottom, as the other dialogs are: codex draws its options, then its footer ("enter to submit |
+  // esc to cancel", "Press enter to confirm or esc to cancel"), as the last rows of its screen. A dialog quoted in the
+  // conversation has codex's own field under it (2026-12-17).
+  const tail = rows.filter(Boolean).slice(-3);
+  if (!tail.some(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row) || /\besc\s+to\s+cancel\b/i.test(row))) return undefined;
   // A title codex laid out itself over the next rows (up to three), ending on the row it is read to.
   const titleAt = (at: number): { title: string; end: number } | undefined => {
     let title = '';
@@ -328,7 +542,12 @@ export function codexDialogOnScreen(pty: IPty | undefined): string | undefined {
     // of one, carried onto a row of its own in a terminal narrower than the dialog.
     const options = below.findIndex(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row));
     const subject = below.slice(0, options).find(row => row && !/\b(?:enter|esc)\b/i.test(row));
-    return subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title;
+    let last = below.length - 1;
+    while (last >= 0 && !below[last]) last--;
+    const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');
+    const cut = block.includes('…') ? 'codex shortened what it asks about'
+      : at === 0 ? 'the dialog starts at the top of the screen, past which it may go on' : undefined;
+    return { line: subject ? `${title} ${subject.replace(/^[│|]\s*/, '')}` : title, block, ...(cut ? { cut } : {}) };
   }
   return undefined;
 }

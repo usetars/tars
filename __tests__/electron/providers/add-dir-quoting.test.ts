@@ -86,6 +86,11 @@ function argvOf(command: string): string[] {
   return out.split('\0').slice(0, -1);
 }
 
+/** grok names each launch a fresh session id (`-s <uuid>`), which is not part of the folder contract. */
+function withoutFreshSession(argv: string[]): string[] {
+  return argv.map((arg, i) => (i > 0 && argv[i - 1] === '-s' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(arg) ? '<launch-session>' : arg));
+}
+
 const HOSTILE = [
   "o'neil",
   'two words',
@@ -118,6 +123,8 @@ function interactiveParams(homeDir: string) {
   fs.writeFileSync(systemPromptFile, 'be brief');
   return {
     binaryPath: 'tars_argv',
+    // The same agent under both homes: codex gets a folder of that agent's (its databases), under the data folder.
+    agentId: 'the-same-agent',
     prompt: "Rebase onto main; don't stop at the first failure",
     model: 'some-model',
     verbose: true,
@@ -168,7 +175,7 @@ describe('the shared single-quote escape', () => {
 describe('a home folder whose name the shell would read', () => {
   it('reaches every provider\'s interactive CLI as the folder it is', async () => {
     const plain = await providersUnder(plainHome);
-    const plainArgv = new Map(plain.getAllProviders().map(p => [p.id, argvOf(p.buildInteractiveCommand(interactiveParams(plainHome)))]));
+    const plainArgv = new Map(plain.getAllProviders().map(p => [p.id, withoutFreshSession(argvOf(p.buildInteractiveCommand(interactiveParams(plainHome))))]));
     const plainDataDir = path.join(plainHome, '.tars');
 
     const hostile = await providersUnder(hostileHome);
@@ -176,7 +183,7 @@ describe('a home folder whose name the shell would read', () => {
     for (const provider of hostile.getAllProviders()) {
       let got: string[] | string;
       try {
-        got = argvOf(provider.buildInteractiveCommand(interactiveParams(hostileHome)));
+        got = withoutFreshSession(argvOf(provider.buildInteractiveCommand(interactiveParams(hostileHome))));
       } catch (err) {
         got = `the shell refused it: ${refusal(err)}`;
       }

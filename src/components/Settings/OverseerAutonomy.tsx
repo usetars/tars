@@ -50,15 +50,10 @@ export function OverseerAutonomy() {
         <SettingsRow
           key={rule.id}
           label={rule.label}
-          description={rule.description}
           control={<Toggle enabled={enabled.includes(rule.id)} onChange={() => toggle(rule.id)} />}
         />
       ))}
-      <div className="px-4 py-3">
-        <p className="bg-bg-tertiary px-3 py-2 text-[11px] text-muted-foreground">
-          {error ?? 'Everything else still waits for you. When the overseer does send something on its own, the message in the chat says so and names the rule that allowed it.'}
-        </p>
-      </div>
+      {error && <p className="px-4 py-3 font-mono text-[11px] text-danger">{error}</p>}
     </SettingsCard>
   );
 }

@@ -1,3 +1,152 @@
+/**
+ * A message in an agent's inbox (agent.inbox; electron/services/agent-inbox.ts InboxEntry). `header` is the line Tars
+ * typed before it, its sender as Tars verified it; `reads`, each time the agent read it with inbox_read, and in which
+ * of its sessions.
+ */
+export interface AgentInboxEntry {
+  id: string;
+  to: string;
+  sender: { kind: 'agent' | 'tars' | 'channel' | 'user' | 'owner-relay'; id?: string; name?: string; channel?: string; via?: string };
+  header: string;
+  text: string;
+  cut?: boolean;
+  taskRef?: string;
+  note?: boolean;
+  createdAt: string;
+  state: 'waiting' | 'held' | 'typed' | 'dropped' | 'withdrawn' | 'refused';
+  heldAt?: string;
+  heldBy?: 'dialog' | 'field';
+  typedAt?: string;
+  typedIntoSession?: string;
+  endedAt?: string;
+  reads: Array<{ at: string; session: string }>;
+}
+
+/**
+ * A lesson an agent drew from a correction (lessons.list; electron/services/lessons.ts Lesson without its hash).
+ * `trusted`: it verifies against Tars's key; one that does not is never given to an agent.
+ */
+export interface LessonEntry {
+  id: string;
+  text: string;
+  scope: 'project' | 'global';
+  projectPath: string;
+  source: 'reviewer' | 'owner';
+  state: 'active' | 'withdrawn';
+  learnedBy: { agentId: string; agentName: string; role: 'orchestrator' | 'worker' };
+  correctedBy: { kind: 'owner' | 'agent'; agentId?: string; agentName?: string; via: string };
+  correction: { ref: string; quote: string; deliveredAt: string; about?: string };
+  createdAt: string;
+  seenAgain: Array<{ at: string; ref: string; by: string }>;
+  promotedAt?: string;
+  withdrawnAt?: string;
+  /** False: written or edited without Tars's key; never given. */
+  trusted: boolean;
+  /**
+   * False: it breaks the content rules today, a name put on the private list since it was accepted (shown masked, as
+   * its text, quote and what the correction was about always are, with today's names); never given.
+   */
+  allowed: boolean;
+}
+
+/**
+ * What went to the owner's phone through Hermes: the text as sent, whether a text was left out of it (a token or a
+ * private name never leaves the machine), and the relay's answer (`sending` until it comes).
+ */
+export interface LessonPhone {
+  text: string;
+  leftOut: boolean;
+  state: 'sending' | 'sent' | 'queued' | 'refused' | 'failed';
+  reason?: string;
+  at: string;
+}
+
+/**
+ * A lesson Tars refused to keep, for the owner: `text` is the attempt and `detail` the reason, every token and private
+ * name masked. `notifiedAt`: when the owner was told of it at once; `phone`: what the phone was sent then (absent: nothing).
+ */
+export interface LessonRefusal {
+  /** Absent on a refusal kept before refusals had one. */
+  id?: string;
+  at: string;
+  agentId: string;
+  agentName: string;
+  projectPath: string;
+  code: string;
+  detail: string;
+  text: string;
+  notifiedAt?: string;
+  phone?: LessonPhone;
+}
+
+/**
+ * Why the lessons file was not loaded (`~/.tars-private/lessons.json`): `unreadable`, Tars may not read it (`error`, the
+ * system's code); `unparsable`, it is not the store Tars writes, and `setAside` names its byte for byte copy beside it.
+ */
+export interface LessonsLoadFailure {
+  reason: 'unreadable' | 'unparsable';
+  setAside?: string;
+  error?: string;
+}
+
+/** The notice of a refusal that looks like steering (lessons.onNotice): once per agent per day; `id` is the refusal's. */
+export interface LessonNotice {
+  id: string;
+  agentId: string;
+  agentName: string;
+  projectPath: string;
+  code: string;
+  rule?: string;
+  /** The reason and the attempt, every token and private name masked: the refusal's own `detail` and `text`. */
+  detail: string;
+  attempt: string;
+  /** The notice in one sentence, the attempt cut at 120 characters: the phone's own when nothing was left out of it. */
+  text: string;
+  at: string;
+  /** With the relay on: what the phone is sent, `sending` until the relay answers (lessons.onChanged). */
+  phone?: LessonPhone;
+}
+
+/** A lesson in a weekly summary, every text masked as in the window. */
+export interface LessonSummaryLesson {
+  id: string;
+  text: string;
+  scope: 'project' | 'global';
+  source: 'reviewer' | 'owner';
+  state: 'active' | 'withdrawn';
+  learnedBy: { agentId: string; agentName: string; role: 'orchestrator' | 'worker' };
+  correctedBy: { kind: 'owner' | 'agent'; agentId?: string; agentName?: string; via: string };
+  about?: string;
+  quote: string;
+  createdAt: string;
+  promotedAt?: string;
+  /** Learned in this project, or promoted from another into every project in the period. */
+  origin: 'this project' | 'another project';
+}
+
+/** A project's weekly summary (lessons.thread, lessons.onSummary), for its inbox chat's thread. */
+export interface LessonSummary {
+  id: string;
+  projectPath: string;
+  /** The period: from where the last summary ended to the due moment. */
+  from: string;
+  to: string;
+  sentAt: string;
+  /** The owner-sourced first. */
+  learned: LessonSummaryLesson[];
+  drawnAgain: Array<{ id: string; text: string; scope: 'project' | 'global'; times: number }>;
+  /** One agent's repeated refusals first. */
+  refusals: Array<{ id?: string; at: string; agentId: string; agentName: string; code: string; detail: string; text: string }>;
+  limits: { refusedForLimit: number; atCap: Array<'reviewer' | 'owner'>; droppedForSize: number };
+  /** Entries of this project, or global, that fail Tars's check: given to no agent. */
+  untrusted: number;
+  /** On macOS a keychain item bound to the app; elsewhere any program of the account can read the key. */
+  tripwire: 'keychain' | 'careless edits only';
+  totals: { project: number; global: number };
+  /** The digest the phone was sent, with the relay on. */
+  phone?: LessonPhone;
+}
+
 /** What "Send a diagnostic" answers: how many samples left and their first and last time (ISO), or why nothing did. */
 /** The last error report's answer (errorReports:last). */
 export interface ErrorReportsLast {
@@ -11,6 +160,21 @@ export interface ErrorReportsLast {
 export type DiagnosticAnswer =
   | { sent: true; samples: number; from: string; to: string }
   | { sent: false; reason: string };
+
+/** What gh says of github.com (electron/services/project-git.ts GhState): installed, signed in, and as whom. */
+export interface GhStatus { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null }
+
+/** One step of the first run's setup list, applied at deploy (teams.deploy's `setup`, 2.1.0). */
+export interface TeamSetupOutcome {
+  step: 'repository' | 'github' | 'ci' | 'claudeMd';
+  done: boolean;
+  /** One sentence, done or not. */
+  text: string;
+  /** ci: the branch its workflow is committed on, not pushed. */
+  branch?: string;
+  /** github: the repository created, owner/name. */
+  repository?: string;
+}
 
 export interface RepoSummary {
   branch: string;
@@ -60,8 +224,11 @@ export interface TaskEntry {
   /** Null: not counted (no transcript and no turn's usage: a CLI that writes none). Never shown as 0. */
   costUSD: number | null;
   tokens: { input: number; output: number; cacheRead: number; cacheWrite: number } | null;
-  /** Cost per model the replies came from. */
+  /** Cost per model the replies came from: a model with no known price is not in it. */
   byModel: Record<string, number>;
+  /** Tokens per model the replies came from, a model with no known price included (2.1.0, BAC-906 line 9). A codex
+   *  task's are read from its rollout since 2.1.0. */
+  tokensByModel: Record<string, { input: number; output: number; cacheRead: number; cacheWrite: number }>;
   /** What priced it: its transcripts; its turns' usage, as the state mod reported each, when its transcript is
    *  gone (cache writes at the 5-minute rate, no web searches: Claude Code does not report them per turn); the ACP
    *  run's report; null when nothing did (costUSD null). `mixed`: a session each, one's transcript gone and priced
@@ -459,17 +626,45 @@ export interface ImportPreview {
 
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /** On an update, make a new git worktree there when no folder is: never without it (BAC-927). */
+  create?: boolean;
 }
+
+/** Why a worktree value is refused (electron/core/agent-worktree.ts). */
+export type WorktreeRefusalCode = 'worktree_outside' | 'worktree_invalid' | 'worktree_not_checkout' | 'worktree_missing' | 'worktree_busy' | 'worktree_git';
+
+/** A folder of a project's .worktrees, as the worktree field offers it (electron/core/agent-worktree.ts). */
+export interface WorktreeFolder {
+  /** Its name under .worktrees: what agent.update's worktree.branchName takes. */
+  name: string;
+  worktreePath: string;
+  /** worktree: a git worktree of the project's repository; clone: a checkout with its own .git; folder: a plain folder (refused, worktree_not_checkout); link: refused (worktree_outside). */
+  kind: 'worktree' | 'clone' | 'folder' | 'link';
+  /** The branch it is on; absent when detached or unread. */
+  branch?: string;
+  /** The ids of the agents whose worktree it is. */
+  usedBy: string[];
+}
+
+/** What an agent's worktree became on a save: a folder taken as it is, a new git worktree made, or none any more. */
+export type WorktreeOutcome =
+  | { outcome: 'existing' | 'created'; worktreePath: string; branchName: string }
+  | { outcome: 'removed' };
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking' | 'frog';
 
 export type AgentProvider =
   | 'amp'
+  /** Google's Antigravity CLI, the binary `agy` (2.0.7); `gemini` is the Gemini CLI. */
+  | 'antigravity'
   | 'claude'
   | 'codex'
   | 'gemini'
   | 'grok'
+  /** Kilo CLI, the binary `kilo` (2.1.2), a fork of OpenCode. */
+  | 'kilo'
   | 'opencode'
   | 'pi'
   | 'local'
@@ -518,6 +713,72 @@ export interface AgentTaskBanner {
   waiting: Array<{ ref: string; from: string; queuedAt: string; firstLine: string }>;
 }
 
+/**
+ * Why the window's answer to a permission question changed nothing (agent.answerPermission):
+ * - `no-question`: Tars no longer holds it (answered, ended, or the delay ran out);
+ * - `another-question`: the fingerprint named is not the held question's, the agent asked about another call meanwhile;
+ * - `read-first`: an allow that names no fingerprint;
+ * - `withheld`: a question Tars could not receive whole, which may be refused or handed to the terminal, never allowed;
+ * - `not-a-decision`: neither allow, deny nor ask.
+ */
+export type PermissionRefusal = 'no-question' | 'another-question' | 'read-first' | 'withheld' | 'not-a-decision';
+
+/**
+ * A permission question whole (agent.permissionQuestion, electron/services/permission-asks.ts): what the window shows
+ * before an allow, when the view on the agent (permissionAsk) is cut. Every field whole, a file's new content
+ * included, up to the 3 MiB a request to Tars carries.
+ */
+export interface PermissionQuestionWhole {
+  tool: string;
+  askedAt: string;
+  until: string;
+  /** Its line, made of every field whole. */
+  subject: string;
+  fields: Record<string, string>;
+  /** The fields sent as their JSON (a number, a boolean, null, an array, an object); [] when none. */
+  jsonFields: string[];
+  /** What an allow names (agent.answerPermission): an allow naming another question's changes nothing. */
+  fingerprint: string;
+  reason?: string;
+  rule?: string;
+  withheld?: true;
+  withheldWhy?: string;
+}
+
+/**
+ * One decision on a worker's question, as the register keeps it (agent.permissionDecisions, BAC-906): who decided
+ * (the worker's chef, the person in the window, the delay, or an owner's switch), what, when, and whether the answer
+ * reached the CLI. Newest first. The person's answer always wins: a question the person decided or kept is never the
+ * chef's to answer.
+ */
+export interface PermissionDecisionEntry {
+  /** pd-<8 hex>. */
+  id: string;
+  /** ISO. */
+  at: string;
+  /** The worker. */
+  agentId: string;
+  agentName: string;
+  /** Its provider id (claude, qwen-code, codex, antigravity, opencode, ...). */
+  cli: string;
+  tool: string;
+  /** One line, as the window shows it. */
+  subject: string;
+  /** The exact question decided. */
+  fingerprint: string;
+  decision: 'allow' | 'deny';
+  by:
+    | { kind: 'chef'; id: string; name: string }
+    | { kind: 'person' }
+    | { kind: 'delay'; minutes: number }
+    | { kind: 'owner-switch'; name: string };
+  /** The chef's reason, or Tars's at the delay, as the worker reads it. */
+  reason?: string;
+  /** Whether it reached the CLI: by its hook, typed at its dialog, or not (its dialog had gone or changed: nothing typed). */
+  delivered: 'hook' | 'typed' | 'not-delivered';
+  deliveredWhy?: string;
+}
+
 export interface AgentStatus {
   id: string;
   /** 'stopped': ended by a stop, with stoppedBy, stoppedAt and stopReason, until it is started again.
@@ -548,23 +809,53 @@ export interface AgentStatus {
     askedAt: string;
     /** When Tars refuses the question, with a reason the agent reads, if nobody answers (permissionAskMinutes). */
     until: string;
-    /** What is asked, whole: the command, the path or the address (the fields' first), the tool when none. */
+    /** What is asked: the command, the path or the address (the fields' first), the tool when none, made of `fields`. */
     subject: string;
-    /** The fields the person decides on, whole (each at most 2,000 characters). */
+    /**
+     * The fields the person decides on, as every tick carries them: each at most 2,000 characters, 32 fields at most.
+     * Whole unless `cut` names them; agent.permissionQuestion gives them whole.
+     */
     fields: Record<string, string>;
+    /** The fields sent as their JSON (a number, a boolean, null, an array, an object), among `fields`. */
+    jsonFields?: string[];
+    /**
+     * The fields this view does not hold whole, each with its whole length. When set, the window shows the question
+     * whole (agent.permissionQuestion) before it offers allow, and the allow names that question's fingerprint.
+     */
+    cut?: Array<{ field: string; length: number }>;
+    /** The question's fingerprint when this view holds it whole: what an allow names (agent.answerPermission). When
+     *  `cut` is set, agent.permissionQuestion gives it with the question whole. */
+    fingerprint?: string;
     /** Why Claude Code asks, and the settings rule that asked, when it gave them. */
     reason?: string;
     rule?: string;
     /**
-     * A file tool asked by its path alone, its content withheld from Tars: the window shows the path, and may refuse
-     * it or hand it back to the terminal, never allow it (agent:answerPermission answers false to an allow).
+     * A question Tars cannot show whole: a file tool asked without its content, or a call with a field the state mod
+     * could not send (one with no JSON, or past the 3 MiB a request to Tars carries). The window may refuse it or hand
+     * it back to the terminal, never allow it (agent:answerPermission answers false to an allow).
      */
     withheld?: true;
     /**
      * What was withheld and why, as the state mod says it: `<field>: <why>`, joined by `; ` (for instance
-     * `command: 3,014 characters, past the 2,000 the window shows`). Set with withheld only.
+     * `content: 3,500,000 characters, past the 3 MiB a request to Tars can carry`). Set with withheld only.
      */
     withheldWhy?: string;
+    /**
+     * How the answer reaches the CLI (BAC-906): `hook`, the CLI's own hook waits for it (Claude Code with the state mod,
+     * Qwen Code); `typed`, Tars types the CLI's own choice at its dialog, the screen read again just before (codex,
+     * Antigravity, OpenCode): if the screen changed, nothing is typed.
+     */
+    answerVia?: 'hook' | 'typed';
+    /** For a typed answer: the whole dialog as the screen showed it, which is the question decided. */
+    screen?: string;
+    /**
+     * The agent that may answer it instead of the person (BAC-906, the owner's switch leadsAnswerWorkers): its project's
+     * orchestrator, or the agent that handed the task when it has an orchestrator's powers in that project. None: only
+     * the person.
+     */
+    chef?: { id: string; name: string };
+    /** The person took it back (agent.keepPermission): the chef can no longer answer it. */
+    keptByPerson?: true;
   };
   /** The last start that undid a stop: who stopped it, when and why, and who started it again and when. */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
@@ -582,6 +873,8 @@ export interface AgentStatus {
   secondaryProjectPath?: string; // Secondary project added via --add-dir
   worktreePath?: string;
   branchName?: string;
+  /** Its worktree was a folder that existed, taken as it was: Tars never removes it with the agent (BAC-927). */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   /** Empty from agent:list. From agent:get, what to write into a fresh terminal
@@ -619,7 +912,7 @@ export interface AgentStatus {
   stopProcesses?: { ended: string[]; kept: string[]; containers: string[] };
   /** What the agent's CLI last said of itself in its terminal over OSC 7501, the Program Status Protocol (2.0.5,
    *  services/program-status): from its current terminal only, gone with a clear, a new shell prompt or a reset.
-   *  It drives `status` only for a CLI Tars follows no other way (amp, grok, opencode); on the others it adds the
+   *  It drives `status` only for a CLI Tars follows no other way (amp, opencode); on the others it adds the
    *  reason of a blocked state. On agents:tick too. */
   programStatus?: {
     state: 'idle' | 'working' | 'done' | 'blocked' | 'error';
@@ -690,9 +983,15 @@ export interface AgentStatus {
   sessionModel?: string;
   localModel?: string;        // Tasmania model name when provider is 'local'
   savedPrompt?: string;       // Saved task/prompt for re-launching the agent
+  /** A task kept for the agent's next fresh start (2.0.7, agent.setFirstTask, a team's brief): typed once, never its role. */
+  firstTask?: { text: string; setAt: string };
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
+  /** The inference endpoint its harness (codex, pi, qwen-code, opencode, kilo) runs on, with `model` one of its models. */
+  endpointId?: string;
+  /** Its own trace switch, off by default: a session is traced only with its project's on too. */
+  traces?: boolean;
 }
 
 export interface AgentTemplate {
@@ -771,10 +1070,11 @@ export interface HermesSessionState {
 
 /**
  * The relay to the user's Telegram through their Hermes (electron/services/hermes-relay.ts), as Settings, Hermes shows
- * it. `state`: off (the switch, hermesRelayEnabled, is off); ready; unreachable (Hermes did not answer); not-configured
- * (the tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized
- * (the dashboard token was refused); no-connection (no Hermes connection saved). `waiting`: sends Hermes has not
- * taken yet, which go when it does.
+ * it. It has no switch: it runs whenever a Hermes connection is saved, and `enabled` says one is. `state`: off (the
+ * relay is not running: Tars starts or quits); ready; unreachable (Hermes did not answer); not-configured (the
+ * tars-relay plugin has no user id on the server); plugin-missing (not installed on the server); unauthorized (the
+ * dashboard token was refused); no-connection (no Hermes connection saved: the relay is off). `waiting`: sends Hermes
+ * has not taken yet, which go when it does.
  */
 export interface HermesRelayStatus {
   enabled: boolean;
@@ -1169,6 +1469,8 @@ export interface ClaudeAccountState extends ClaudeAccount {
   agentIds: string[];
   /** Why the last sign-in or check did not work, as a sentence. */
   error: string | null;
+  /** `cli-missing` (2.0.7): no claude to ask, not installed or not where Settings says: the step says "install Claude Code". */
+  code?: 'cli-missing' | null;
 }
 
 export interface ClaudeAccountsView {
@@ -1583,6 +1885,12 @@ export interface ElectronAPI {
       role?: 'orchestrator' | 'worker';
       /** @deprecated Send `role`. Read only when `role` is absent. */
       orchestratorMode?: boolean;
+      model?: string;
+      /** The inference endpoint its harness runs on, with `model` one of its models. Refused (thrown) when the
+       *  endpoint is not approved, the provider is not one of the four, or the model is not listed. */
+      endpointId?: string;
+      /** Its own trace switch, off by default. */
+      traces?: boolean;
     }) => Promise<AgentStatus & { ptyId: string }>;
     update: (params: {
       id: string;
@@ -1605,7 +1913,23 @@ export interface ElectronAPI {
       /** @deprecated Send `role`. Read only when `role` is absent. */
       orchestratorMode?: boolean;
       cliPath?: string | null;
-    }) => Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
+      /** The inference endpoint its harness runs on, or null for none: validated with the provider and model. A
+       *  change of endpoint, model or traces on an endpoint ends the agent's terminal (a new one carries the new
+       *  session). */
+      endpointId?: string | null;
+      traces?: boolean;
+    }) => Promise<{ success: boolean; error?: string; code?: 'cli_running' | WorktreeRefusalCode; agent?: AgentStatus; worktree?: WorktreeOutcome }>;
+    /**
+     * What a save of this worktree value would do, before it: `existing` (the folder there, taken as it is, on the branch
+     * it is on), `missing` (none there: a save makes a new git worktree on that branch only with create), or why it is
+     * refused. Nothing is written.
+     */
+    checkWorktree: (id: string, value: string) => Promise<
+      | { outcome: 'existing' | 'missing'; worktreePath: string; branchName: string }
+      | { error: string; code: WorktreeRefusalCode | 'not_found' }
+    >;
+    /** The folders of a project's .worktrees, each with its kind, branch and the agents in it; [] when it has none. Read only. */
+    worktreeFolders: (projectPath: string) => Promise<WorktreeFolder[]>;
     /** `{ success: false, cliRunning: true }` when a CLI still runs in the agent's terminal: nothing was typed. */
     /** `code: 'no_terminal'` when the machine had no terminal left: `error` says how many of how many and what frees one, and the agent reads 'error' with it (asleep, it stays asleep with it). */
     start: (params: { id: string; prompt: string; options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string } }) => Promise<{ success: boolean; cliRunning?: boolean; error?: string; code?: 'no_terminal' }>;
@@ -1613,14 +1937,43 @@ export interface ElectronAPI {
     list: () => Promise<AgentStatus[]>;
     /** Ends the agent's terminal and everything its CLI started; the agent reads `stopped`, by "you". */
     stop: (id: string, reason?: string) => Promise<{ success: boolean }>;
-    /** savedTo: the wip/ branch its uncommitted work was saved on. worktreeKept: why its worktree was not removed (the save failed, or it holds what no commit keeps). processes: what it started outside its terminal, ended and kept, as a stop says it. */
-    remove: (id: string) => Promise<{ success: boolean; savedTo?: string; worktreeKept?: string; processes?: { ended: string[]; kept: string[]; containers: string[] } }>;
+    /** savedTo: the wip/ branch its uncommitted work was saved on. worktreeKept: why its worktree was not removed (the save failed, or it holds what no commit keeps). worktreeRemoving: where git is still deleting its worktree, past the 2 s Delete waits for it; a failure after that comes on onWorktreeKept. processes: what it started outside its terminal, ended and kept, as a stop says it. */
+    remove: (id: string) => Promise<{ success: boolean; savedTo?: string; worktreeKept?: string; worktreeRemoving?: string; processes?: { ended: string[]; kept: string[]; containers: string[] } }>;
+    /** A worktree Delete answered while git was still deleting it, which git then could not remove: the agent's id and name, and why, in one sentence ("git could not remove it (...), so its worktree was kept at <path>"). */
+    onWorktreeKept: (callback: (notice: { agentId: string; name: string; worktreeKept: string }) => void) => () => void;
     /** Answers the permission question the state mod asked Tars for this agent (AgentStatus.permissionAsk): allow or deny decide the call, ask shows it in the terminal's dialog. False when there was none. */
-    answerPermission: (id: string, decision: 'allow' | 'deny' | 'ask', reason?: string) => Promise<{ success: boolean }>;
+    /**
+     * `fingerprint`: the one the window read (permissionAsk.fingerprint, or permissionQuestion's). Required for every
+     * allow; a deny or an ask may come without it. Refused, the answer says why (`code`, and `error` in words).
+     */
+    answerPermission: (id: string, decision: 'allow' | 'deny' | 'ask', reason?: string, fingerprint?: string) => Promise<{ success: true } | { success: false; code: PermissionRefusal; error: string }>;
+    /** The question Tars holds for the agent, whole: every field, its line and the fingerprint an allow names. */
+    permissionQuestion: (id: string) => Promise<{ success: true; question: PermissionQuestionWhole } | { success: false; error: string }>;
+    /** The register of decisions on workers' questions (BAC-906), newest first; one agent's when `agentId` is given. */
+    permissionDecisions: (opts?: { agentId?: string; limit?: number }) => Promise<PermissionDecisionEntry[]>;
+    /** Each decision as it is written. Returns its unsubscribe. */
+    onPermissionDecided: (callback: (entry: PermissionDecisionEntry) => void) => () => void;
+    /**
+     * The person takes a question back from the chef: the chef can no longer answer it, the window answers it as
+     * before (answerPermission). False when no such question is held (answered, ended, or another one asked since).
+     */
+    keepPermission: (id: string, fingerprint: string) => Promise<{ success: boolean; error?: string }>;
     /** Into the agent's terminal. Asleep, a key wakes it (`woke: true`); a lone Esc or Ctrl+C, a mouse or focus report does nothing. */
     sendInput: (params: { id: string; input: string }) => Promise<{ success: boolean; woke?: boolean; error?: string }>;
     /** An asleep agent's CLI started on its own conversation, nothing typed; refused for one that is not asleep. */
     wake: (id: string) => Promise<{ success: boolean; error?: string }>;
+    /**
+     * A task kept for the agent's next fresh start (2.0.7): typed once as that start's prompt (before the start's own,
+     * if any), then cleared; never kept as its role (savedPrompt). Empty or null clears it. Refused: an agent that is
+     * not there, a task that is not text, past 20,000 characters.
+     */
+    setFirstTask: (params: { id: string; task: string | null }) => Promise<{ success: true } | { success: false; error: string }>;
+    /**
+     * The agent's inbox (electron/services/agent-inbox.ts): every message Tars handed it with a sender, oldest first,
+     * with how it went (waiting, held by a dialog or the field, typed, or dropped, withdrawn, refused) and each read,
+     * with the session that made it. The window's listing: it marks nothing read. An unknown id: an empty list.
+     */
+    inbox: (id: string) => Promise<AgentInboxEntry[]>;
     resize: (params: { id: string; cols: number; rows: number }) => Promise<{ success: boolean }>;
     setSecondaryProject: (params: { id: string; secondaryProjectPath: string | null }) => Promise<{ success: boolean; error?: string; agent?: AgentStatus }>;
     onOutput: (callback: (event: AgentEvent) => void) => () => void;
@@ -1789,6 +2142,7 @@ export interface ElectronAPI {
   settings: {
     get: () => Promise<{
       enabledPlugins: Record<string, boolean>;
+      /** Each non-empty value comes as the mask; save takes the mask back as the value saved under its key. */
       env: Record<string, string>;
       hooks: Record<string, unknown>;
       includeCoAuthoredBy: boolean;
@@ -1817,6 +2171,8 @@ export interface ElectronAPI {
     getVersion: () => Promise<{ version: string }>;
     /** The data folder this run uses; `notice` when two folders stood at ~/.tars and ~/.dorothy, for the window to say. */
     dataDir: () => Promise<{ dir: string; did: 'moved' | 'already' | 'kept-old' | 'both' | 'none'; notice?: string }>;
+    /** A page the main process opens in the window (the macOS menu's Settings...); returns the unsubscribe. */
+    onOpenPage?: (callback: (page: string) => void) => () => void;
   };
 
   /**
@@ -1837,10 +2193,16 @@ export interface ElectronAPI {
         turns: number;
         models: string[];
         measured: boolean;
+        /** false when some of its tokens have no known price: costUSD is then only the priced part, never a free 0 (2.1.0). */
+        costKnown: boolean;
       }>;
       /** Cost per local day, every provider merged, over `sinceDays` (default 30). */
       dailyCost: Record<string, number>;
-      /** Every turn the file holds, per local day, provider and model, whatever `sinceDays` says. */
+      /**
+       * Every turn the file holds, per local day, provider and model, whatever `sinceDays` says; and since 2.1.0 the
+       * tasks typed into the terminal of a CLI whose tokens are in no Claude Code transcript (codex, Qwen Code,
+       * Antigravity), one a task and model, at the task's start: the page's totals count them, never claude twice.
+       */
       daily: Array<{
         /** Local `YYYY-MM-DD`, the same key as the transcripts' days. */
         date: string;
@@ -1852,6 +2214,8 @@ export interface ElectronAPI {
         cachedWriteTokens: number;
         /** As recorded: the agent's own figure, or the catalogue's at record time. */
         costUSD: number;
+        /** false when some of its turns have no known price: costUSD is then only the priced part, never a free 0 (2.1.0). */
+        costKnown: boolean;
         turns: number;
       }>;
       /** The first local day still in the file, which is trimmed past 20 000 lines; null when it is empty. */
@@ -1871,6 +2235,8 @@ export interface ElectronAPI {
         cachedReadTokens: number;
         cachedWriteTokens: number;
         costUSD: number;
+        /** false when some of its turns have no known price (2.1.0). */
+        costKnown: boolean;
         turns: number;
       }>;
     }>;
@@ -1908,6 +2274,30 @@ export interface ElectronAPI {
       Promise<{ success: boolean; files?: string[]; error?: string }>;
     searchContent: (root: string, query: string) =>
       Promise<{ success: boolean; hits?: { path: string; line: number; text: string }[]; error?: string }>;
+    // The first run (2.0.7), for one of Tars's projects only.
+    /**
+     * `git init` on `main`, its files added (its own .gitignore applies) and a first commit, allowed empty. When the
+     * user set no git identity, that commit alone is signed "Tars" (`identity: 'tars'`), nothing written to a config.
+     */
+    gitInit: (projectPath: string) => Promise<
+      | { success: true; branch: string; commit: string; files: number; identity: 'yours' | 'tars' }
+      | { success: false; error: string; code: 'not-a-project' | 'already-a-repository' | 'git-missing' | 'failed' }
+    >;
+    /**
+     * What PR delivery lacks, in the order the user fixes it (`missing`): git, the repository, its first commit, a
+     * remote (origin first; `github` is its owner/repo on GitHub, which gh needs), gh installed, gh signed in.
+     */
+    readiness: (projectPath: string) => Promise<
+      | {
+          success: true;
+          projectPath: string;
+          git: { installed: boolean; repository: boolean; hasCommit: boolean; branch: string | null };
+          remote: { name: string; url: string; github: string | null } | null;
+          gh: { installed: boolean; signedIn: boolean | null; account: string | null; error: string | null };
+          missing: Array<'git' | 'repository' | 'commit' | 'remote' | 'gh' | 'gh-sign-in'>;
+        }
+      | { success: false; error: string; code: 'not-a-project' }
+    >;
   };
 
   /** What an agent changed: per-file stats plus the actual patch. */
@@ -1972,6 +2362,29 @@ export interface ElectronAPI {
    */
   secrets?: {
     set: (field: string, value: string | null) => Promise<{ success: boolean; error?: string; set?: boolean }>;
+  };
+
+  /**
+   * The owner's switch "Claude in Chrome acts without asking" (2.0.7, off by default): every claude agent starts with
+   * Claude in Chrome's calls under bypass, without the auto mode classifier's review, and Tars allows any Chrome
+   * question that still reaches it. Kept in ~/.tars-private, which no agent is handed, and set only here: never through
+   * appSettings. Taken by each agent at its next start. SECURITY.md, "Claude in Chrome without asking", says what it
+   * opens. `set` takes true or false only; `on` is the switch after the call.
+   */
+  chromeWithoutAsking?: {
+    get: () => Promise<{ on: boolean }>;
+    set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
+  };
+
+  /**
+   * The owner's switch "leads answer their workers' questions" (BAC-906, on by default, the owner's decision of 17/12):
+   * a worker's permission question or question goes first to its chef, who may allow or deny that one question; every
+   * answer is in the register (agent.permissionDecisions). Off: only the person answers. Kept in ~/.tars-private, set
+   * only here, read at every question. `set` takes true or false only; `on` is the switch after the call.
+   */
+  leadsAnswerWorkers?: {
+    get: () => Promise<{ on: boolean }>;
+    set: (on: boolean) => Promise<{ success: boolean; on: boolean; error?: string }>;
   };
 
   appSettings?: {
@@ -2078,11 +2491,13 @@ export interface ElectronAPI {
       providerBudgets?: Record<string, number>;
   cliPaths?: {
         amp: string;
+        antigravity: string;
         claude: string;
         codex: string;
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2161,11 +2576,13 @@ export interface ElectronAPI {
       providerBudgets?: Record<string, number>;
       cliPaths?: {
         amp: string;
+        antigravity: string;
         claude: string;
         codex: string;
         gemini: string;
         grok: string;
         opencode: string;
+        kilo: string;
         pi: string;
         gws: string;
         gcloud: string;
@@ -2322,16 +2739,23 @@ export interface ElectronAPI {
 
   // Custom MCP server config
   mcp?: {
+    /** Each non-empty value of a server's env comes back as the mask (eight bullets), never in clear. */
     list: (params: { provider: string }) => Promise<{
       servers: Array<{ name: string; command: string; args: string[]; env: Record<string, string> }>;
       error?: string;
     }>;
+    /**
+     * An env value sent as the mask keeps the one saved under that key; the mask for a key with none saved, or a mask
+     * edited in part, is refused ("Not saved: type the value of X again"). renamedFrom: the server's name before the
+     * form renamed it, whose saved values the masks stand for.
+     */
     update: (params: {
       provider: string;
       name: string;
       command: string;
       args: string[];
       env: Record<string, string>;
+      renamedFrom?: string;
     }) => Promise<{ success: boolean; error?: string }>;
     delete: (params: { provider: string; name: string }) => Promise<{ success: boolean; error?: string }>;
   };
@@ -2341,12 +2765,14 @@ export interface ElectronAPI {
     /** The last detection, cached in main for the app run and the saved paths; `refresh: true` looks again (a login shell and a probe of every CLI). */
     detect: (options?: { refresh?: boolean }) => Promise<{
       amp: string;
+      antigravity: string;
       claude: string;
       codex: string;
       gemini: string;
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2356,12 +2782,14 @@ export interface ElectronAPI {
     }>;
     get: () => Promise<{
       amp: string;
+      antigravity: string;
       claude: string;
       codex: string;
       gemini: string;
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2372,12 +2800,14 @@ export interface ElectronAPI {
     }>;
     save: (paths: {
       amp: string;
+      antigravity: string;
       claude: string;
       codex: string;
       gemini: string;
       grok: string;
       qwencode: string;
       opencode: string;
+      kilo: string;
       pi: string;
       gws: string;
       gcloud: string;
@@ -2540,6 +2970,50 @@ export interface ElectronAPI {
     import: (payload: unknown) => Promise<{ success: boolean; imported?: number; skipped?: number; errors?: string[]; templates?: AgentTemplate[]; error?: string }>;
   };
 
+  /** The lessons agents draw from their corrections (electron/services/lessons.ts): the owner's acts, from the window only. */
+  lessons?: {
+    /**
+     * `loadFailure`: the lessons file could not be loaded, and is left as it is: nothing is listed from it, and nothing
+     * is recorded or written until it reads. Each call reads it again first (the window's Retry).
+     * `correctorsLoadFailure`: the correctors file could not be read, and is left as it is: no corrector is listed or
+     * named, and no agent's correction teaches, until it reads.
+     */
+    list: () => Promise<{
+      lessons: LessonEntry[]; refusals: LessonRefusal[]; correctors: Record<string, string[]>; untrusted: number;
+      loadFailure?: LessonsLoadFailure; correctorsLoadFailure?: LessonsLoadFailure;
+    }>;
+    /** A project lesson applies to every project: false for an unknown or withdrawn one. */
+    promote: (id: string) => Promise<boolean>;
+    /** No longer given; named as withdrawn for 30 days, and to every running agent given it, at once. */
+    withdraw: (id: string) => Promise<boolean>;
+    /**
+     * `suggested`: the project's agents whose name is a reviewer's (Audit, QA, Design Reviewer) that the owner has
+     * neither made correctors nor removed: an agent named them, so only his "Make it a corrector" (setCorrectors) binds
+     * one. `loadFailure`: the correctors file could not be read (none listed or suggested, none can be named), read again
+     * at each call.
+     */
+    correctors: (projectPath: string) => Promise<{ correctors: string[]; suggested: string[]; loadFailure?: LessonsLoadFailure }>;
+    /**
+     * The agents whose direct corrections teach in that project. False, and nothing changed, when an id is no agent of
+     * that project (one named before its agent left may stay or go), or while the correctors file cannot be read: the
+     * list is to be read again.
+     */
+    setCorrectors: (projectPath: string, ids: string[]) => Promise<boolean>;
+    /**
+     * What the window shows in the project's inbox chat (no agent receives it): the notices of refusals, the weekly
+     * summaries, and `defaultsBound`, once the version's first launch made some of the project's agents correctors
+     * (Audit, QA, Design Reviewer, named before it): whom and when, each with the owner's Remove (setCorrectors).
+     */
+    thread: (projectPath: string) => Promise<{
+      notices: LessonRefusal[]; summaries: LessonSummary[];
+      defaultsBound?: { at: string; agents: Array<{ id: string; name: string }> };
+    }>;
+    onNotice: (callback: (notice: LessonNotice) => void) => () => void;
+    onSummary: (callback: (summary: LessonSummary) => void) => () => void;
+    /** A project's thread changed since it was told (the phone's answer came): read it again. */
+    onChanged: (callback: (change: { projectPath: string }) => void) => () => void;
+  };
+
   // Hermes integration (remote scheduler wiring)
   hermes?: {
     getConnection: () => Promise<{ connection: HermesConnection; baseUrl: string; desktopConfigAvailable: boolean }>;
@@ -2644,6 +3118,108 @@ export interface ElectronAPI {
     create: (input: TeamTemplateInput) => Promise<{ success: boolean; team?: TeamTemplate; error?: string }>;
     delete: (id: string) => Promise<{ success: boolean; error?: string }>;
   };
+
+  // What a project is offered so that the owner's workflow runs there (electron/services/project-setup.ts): its CI
+  // workflow (committed on chore/ci in a worktree, never pushed) and its CLAUDE.md (never over one it has), written
+  // only on the owner's yes; and one permission level for its whole team, applied as agent:update applies it.
+  projectSetup?: {
+    /**
+     * `members` (2.1.0): the team the window will deploy. Given, the CLAUDE.md offered names it as the deploy writes it,
+     * byte for byte (the deploy's `setup.claudeMd` builds it the same way); ask again whenever the team changes. Left
+     * out, the project's agents alone, as before.
+     */
+    offer: (projectPath: string, members?: TeamTemplateMember[]) => Promise<
+      | { success: false; error: string }
+      | {
+        success: true;
+        ci:
+          | { state: 'offer'; path: string; content: string; checks: string[]; stack: 'node' | 'python' | 'go' | 'rust' }
+          | { state: 'present'; path: string }
+          // `preview`: the workflow as it would be written on main, for "see it" before the first run's list makes the
+          // repository and publishes it (2.1.0).
+          | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
+          | { state: 'not_github' | 'unknown_stack'; why: string };
+        claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
+      }
+    >;
+    writeCi: (projectPath: string) => Promise<{ success: true; branch: string; worktree: string; file: string; pruned: string[] } | { success: false; error: string; code?: string; left?: string[] }>;
+    writeClaudeMd: (projectPath: string) => Promise<{ success: true; path: string } | { success: false; error: string; code?: string }>;
+    setTeamPermissionMode: (projectPath: string, permissionMode: 'plan' | 'normal' | 'auto' | 'bypass') => Promise<{
+      success: boolean;
+      error?: string;
+      agents?: Array<{ id: string; name?: string; success: boolean; error?: string }>;
+    }>;
+  };
+
+  /**
+   * A team deployed in one call (2.0.7): every member made or none, the orchestrator made last and started after its
+   * whole team, so the roster its session reads holds every member. Checked first, nothing made when it refuses:
+   * `not-a-project`, `invalid` (two members with one name or branch, a branch git refuses, two orchestrators),
+   * `not-a-repository` (a member asks for a worktree on a folder with no first commit: offer project.gitInit, or clear
+   * every worktreeBranch), `signed-out` (send `signedOutOk: true` once the user knows), `cli-missing`, `busy`. `failed`:
+   * a member could not be made, and every member this deploy made was taken back; `left` says what could not be.
+   * Members are named "<member> - <folder>"; one already on the project is skipped and said.
+   *
+   * `setup` (2.1.0, FRO-869): the project's setup the user ticked, this deploy being its yes. Applied in the order
+   * repository, github, ci, claudeMd, after the deploy's own checks (a refused deploy writes nothing: its `setup` is
+   * empty) and before any member is made. Every answer carries each step asked, `text` one sentence; `done` says its
+   * end holds now (made, or there already). A failed step does not stop the next. A CI committed on `branch` is the
+   * orchestrator's first task to deliver as a pull request, after the brief.
+   */
+  teams?: {
+    deploy: (params: {
+      projectPath: string;
+      members: TeamTemplateMember[];
+      brief?: string;
+      startOnDeploy: boolean;
+      signedOutOk?: boolean;
+      setup?: { repository?: boolean; github?: boolean; ci?: boolean; claudeMd?: boolean };
+    }) => Promise<
+      | {
+          success: true;
+          agentIds: string[];
+          skipped: Array<{ member: string; reason: string }>;
+          notStarted: Array<{ member: string; reason: string }>;
+          setup: TeamSetupOutcome[];
+        }
+      | {
+          success: false;
+          error: string;
+          code: 'not-a-project' | 'invalid' | 'not-a-repository' | 'signed-out' | 'cli-missing' | 'busy' | 'failed';
+          failed: Array<{ member: string; reason: string }>;
+          left: string[];
+          setup: TeamSetupOutcome[];
+        }
+    >;
+  };
+
+  /**
+   * GitHub without leaving Tars (2.1.0, FRO-870; electron/handlers/github-handlers.ts), with the gh Settings names.
+   * `loginStart` runs `gh auth login --web --hostname github.com --git-protocol https` in a Tars terminal the window
+   * shows and types into, as claudeAccounts.loginStart; its end says what `gh auth status` says then.
+   * `createRepository` runs `gh repo create <folder name> --private --source . --push` in one of Tars's projects with a
+   * first commit and no remote, gh signed in; `error` is one sentence.
+   */
+  github?: {
+    status: () => Promise<GhStatus>;
+    loginStart: (params?: { cols?: number; rows?: number }) => Promise<{ success: true; ptyId: string } | { success: false; error: string }>;
+    loginWrite: (params: { ptyId: string; data: string }) => Promise<{ success: boolean; error?: string }>;
+    loginResize: (params: { ptyId: string; cols: number; rows: number }) => Promise<{ success: boolean; error?: string }>;
+    loginKill: (params: { ptyId: string }) => Promise<{ success: boolean; error?: string }>;
+    onLoginData: (callback: (event: { ptyId: string; data: string }) => void) => () => void;
+    onLoginExit: (callback: (event: { ptyId: string; exitCode: number; gh: GhStatus }) => void) => () => void;
+    createRepository: (projectPath: string) => Promise<
+      | { success: true; repository: string; url: string }
+      | {
+          success: false;
+          error: string;
+          code: 'not-a-project' | 'not-a-repository' | 'has-remote' | 'gh-missing' | 'gh-signed-out' | 'invalid-name' | 'push-failed' | 'failed';
+          /** push-failed, or has-remote on a GitHub remote the branch never reached: `git push -u <remote> <branch>`, also in `error`. */
+          finish?: string;
+        }
+    >;
+  };
+
 
   // Which providers enforce orchestrator mode rather than only asking for it
   provider?: {
@@ -2853,8 +3429,602 @@ export interface ElectronAPI {
     last: () => Promise<ErrorReportsLast | null>;
   };
 
+  /** Inference endpoints (services/inference-endpoints.ts). The window is the one place an endpoint is approved. */
+  endpoints?: {
+    list: () => Promise<EndpointView[]>;
+    /** From the window: a new endpoint, an address or extra headers the owner typed (or the approved ones put back)
+     *  are approved by the act. A save of any other field (traces, the name, the hold) leaves an agent's pending
+     *  change pending: the answer's endpoint keeps `approved: false`. Only `approve` approves it.
+     *  `shown` (required when `id` names an endpoint that exists; left out for a new one): the view's `baseUrl` and
+     *  `extraHeaders` as the form displayed them when it opened. "Typed" means what differs from `shown`. Refused,
+     *  nothing written, when `shown` is missing ("A save names the address and the extra headers the form showed, so a
+     *  change made meanwhile is not taken for yours.") or when it is not the endpoint now ('The endpoint "<name>"
+     *  changed since it was shown (<agent>, <time>): look at it again before you save.'): re-read `endpoints.list`.
+     *  <time> is said as every notice says it: "21:00 UTC (01:00 +04)", or "21:00 UTC" on a machine on UTC. */
+    /** `allowPlainHttp`: the owner allows plain http to a public address (refused without it; private addresses
+     *  need none). An agent's change of address takes the endpoint's key away (set it again). */
+    /** Traces turned off applies at once: ok, with `unsaved` while it is not written yet. */
+    /** `extraHeaders`: fixed headers sent with every request to the endpoint, replacing the whole map ({} clears it;
+     *  left out, they stay). At most 16; a name is a header token of 64 characters at most, a value 1 to 1024
+     *  printable characters on one line. Refused, with the reason in `error`: Authorization, x-api-key, Cookie,
+     *  Set-Cookie, Host, Content-Length, Content-Type, Content-Encoding, Transfer-Encoding, Connection, Keep-Alive, TE,
+     *  Trailer, Upgrade, Expect, Accept-Encoding, X-Session-Id, X-Agent-Id, any `Proxy-` header, and two names equal
+     *  but for case. Every agent reads them: say in the window never to put a credential there. */
+    save: (e: { id?: string; name: string; baseUrl: string; holdMaxSeconds?: number; allowPlainHttp?: boolean; extraHeaders?: Record<string, string>; contextWindow?: number | null; maxOutputTokens?: number | null; shown?: { baseUrl: string; extraHeaders: Record<string, string> } }) => Promise<{ ok: true; endpoint: EndpointView; unsaved?: string } | { ok: false; error: string }>;
+    /** Approves exactly what the window showed: `seen` is the view's `baseUrl` and `extraHeaders` as displayed in the
+     *  notice. Refused (`ok: false`, `error` a plain sentence) when either is not the endpoint's now (an agent changed
+     *  it again while the notice was open: read `endpoints.list` and show the change), or when `seen` is missing. The
+     *  sentence: 'The endpoint "<name>" changed since it was shown (<agent>, <time>): look at it again before you
+     *  approve.', the time as `save`'s says it. */
+    approve: (id: string, seen: { baseUrl: string; extraHeaders: Record<string, string> }) => Promise<{ ok: true; endpoint: EndpointView } | { ok: false; error: string }>;
+    /** Write-only: no channel returns a key. null clears it. */
+    setKey: (id: string, key: string | null) => Promise<{ ok: true } | { ok: false; error: string }>;
+    /** Refused while agents run on it (`agents` names them). */
+    /** Applies at once: ok, with `unsaved` while it is not written yet. */
+    remove: (id: string) => Promise<{ ok: true; unsaved?: string } | { ok: false; error: string; agents?: string[] }>;
+    refreshModels: (id: string) => Promise<{ ok: true; models: string[] } | { ok: false; error: string }>;
+    /** A /v1/models probe: status, latency, time. */
+    check: (id: string) => Promise<EndpointHealth>;
+    harnesses: () => Promise<HarnessSupport[]>;
+    waits: () => Promise<EndpointWait[]>;
+    /** An endpoint added, changed, approved or removed; `by` when an agent did it, `needsApproval` when it now waits. */
+    onChanged: (cb: (e: { id: string; by?: { agentId: string; agentName?: string }; needsApproval: boolean }) => void) => () => void;
+    /** The requests held while their endpoint pauses, every time that changes. */
+    onWaiting: (cb: (waits: EndpointWait[]) => void) => () => void;
+  };
+
+  /**
+   * The load window (trace feature C3, electron/services/load-window.ts, the frames of PR 672). Approve, grant, notNow and
+   * stop are the owner's alone: main takes them from this window only.
+   */
+  load?: {
+    /** What the card shows: the window running, else the proposal; and the last window that ended. */
+    state: () => Promise<LoadWindowState>;
+    /** Carries what the card showed: a changed pool or proposal answers `stale` with the state to show again. */
+    approve: (input: { pool: string; sha256: string; proposalId: string; window: Partial<LoadWindowParams> }) => Promise<LoadApproveAnswer>;
+    /** Sets the proposed pool aside until its file changes. */
+    notNow: (input: { pool: string; sha256: string }) => Promise<{ ok: boolean; error?: string }>;
+    /** The Stop switch. */
+    stop: (runId: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+    /** The Projects view: every project with its state, and the endpoints a grant may name. */
+    projects: () => Promise<LoadProjectsView>;
+    /**
+     * A project's settings, kept whether its switch is on or off (the switch holds only when the project can run), or
+     * removed. Answered with the project as the view now shows it.
+     */
+    grant: (input: LoadGrant | { path: string; remove: true }) => Promise<{ ok: true; project: LoadProjectView } | { ok: false; error: string }>;
+    onChanged: (cb: (state: LoadWindowState) => void) => () => void;
+  };
+
+  /** Native traces (services/trace-store.ts), the back-office page. */
+  traces?: {
+    settings: () => Promise<TraceSettingsView>;
+    /** `uploadUrl`: the back-office address any user may point at their own server, '' for none. A new address
+     *  clears the consent: the notice is shown again. */
+    /** `record`: the owner's switch (1), record my agents' sessions on this computer (off until turned on). Sharing
+     *  them is the other switch, giveUploadConsent / stopSharing. A change that takes away from recording or sharing
+     *  (recording turned off, projects opted out, closed models left out) applies at once: ok, with
+     *  `unsaved` while it is not written yet (Tars tries again every minute, and shares nothing meanwhile; when the
+     *  consent's file can be neither removed nor emptied, the words say a restart would share again instead). */
+    setSettings: (s: { record?: boolean; projects?: string[]; capBytes?: number; retentionDays?: number; excludeClosedModels?: boolean; uploadUrl?: string; uploadAllowPlainHttp?: boolean }) => Promise<{ ok: true; settings: TraceSettingsView; unsaved?: string } | { ok: false; error: string }>;
+    /** The harness and model pairs that may be traced (empty as Tars ships), and the closed-model default with the
+     *  warning to show beside its switch. */
+    pairs: () => Promise<TracePairsView>;
+    addPair: (pair: TracePair) => Promise<({ ok: true } & TracePairsView) | { ok: false; error: string }>;
+    /** Applies at once: ok, with `unsaved` while it is not written yet. */
+    removePair: (pair: { harness: string; models: string }) => Promise<({ ok: true; unsaved?: string } & TracePairsView) | { ok: false; error: string }>;
+    /** Adds the pairs of a JSON file the owner picks (an array of { harness, models, note? }); `added` new ones. */
+    importPairs: () => Promise<({ ok: true; added: number } & TracePairsView) | { ok: false; error: string; cancelled?: true }>;
+    /**
+     * The one share switch turned on (the owner's decision of 01/12): uploads may start, and training with them (the
+     * sessions opened from now may be used to train models). Refused while no address is set, or a deletion is owed.
+     * `trainingNote`: sharing is on, but training's yes could not be saved, so training stays off; say it.
+     */
+    giveUploadConsent: () => Promise<{ ok: true; at: string; trainingNote?: string } | { ok: false; error: string }>;
+    /**
+     * The switch turned off: nothing is sent from now, and training is withdrawn at once, for the sessions running and,
+     * through the back-office, for the ones already sent. Nothing is deleted (that is deleteEverywhere). Off when it is
+     * off already changes nothing.
+     */
+    stopSharing: () => Promise<{ ok: true; state: UploadState }>;
+    /** The uploader's state. */
+    uploadState: () => Promise<UploadState>;
+    /** Asks the back-office to delete everything this install sent, then forgets the install and what was sent.
+     *  `running`: the back-office is still deleting (or out of reach): not a failure. Tars asks again by itself at
+     *  `nextTryAt`, after a restart too, and UploadState.deletion follows it; say « the deletion is running », never
+     *  « failed », and offer no button to press again. A plain `{ ok: false, error }` is a failure: say it with `error`. */
+    deleteEverywhere: () => Promise<
+      | { ok: true; deleted?: number }
+      | { ok: false; running: true; nextTryAt: number; error: string }
+      | { ok: false; error: string }
+    >;
+    /** Gives up a deletion the old back-office never confirmed (gone, or not answering). Say plainly what it means:
+     *  "what you shared there may still be there; Tars stops trying to delete it, and still never sends what was
+     *  recorded before the deletion". Sharing may then start again, to this or another back-office. Refused, with a
+     *  reason, when no deletion is waiting for confirmation. */
+    abandonDeletion: () => Promise<{ ok: true; state: UploadState } | { ok: false; error: string }>;
+    /** The window has shown UploadState.deletionCleared: it stops being reported. */
+    ackDeletionCleared: () => Promise<{ ok: true }>;
+    /** Whether a session of this harness and model on this endpoint is recorded, and why not (the rule stays in
+     *  main). No project or agent decides it since the two switches (18/12): `projectOptedIn` is always true. */
+    offer: (q: { provider: string; model?: string; endpointId?: string; projectPath?: string }) => Promise<{ offered: boolean; code: TraceOfferCode; reason: string; projectOptedIn: boolean }>;
+    stats: () => Promise<TraceStats>;
+    list: (f: TraceFilter) => Promise<TraceList>;
+    session: (traceId: string) => Promise<{ session: TraceSessionSummary; outcome?: TraceOutcome; turns: TraceTurnView[] } | null>;
+    requestMessages: (requestId: string) => Promise<{ system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[] } | null>;
+    /** A save dialog in main; JSONL in the reader's trace format tables. */
+    exportTo: (f: TraceFilter) => Promise<{ ok: true; path: string; sessions: number } | { ok: false; error: string; cancelled?: true }>;
+    remove: (sel: { traceIds: string[] } | { filter: TraceFilter }) => Promise<{ deleted: number; bytesFreed: number }>;
+    readerToken: () => Promise<{ exists: boolean; createdAt?: string; lastUsedAt?: string; route: string; listen: 'loopback' }>;
+    /** A new reader token, shown once; the old one opens nothing from now on. ok:false with the reason when it could
+     *  not be saved: the old one then opens nothing either, and there is no token; or when the old one's file stays,
+     *  which would open again after a restart. */
+    rotateReaderToken: () => Promise<{ token: string } | { ok: false; error: string }>;
+    /** ok once the token opens nothing and its file says no token; else the reason (it still opens nothing until
+     *  Tars quits). */
+    revokeReaderToken: () => Promise<{ ok: true } | { ok: false; error: string }>;
+    /** Throttled to once a second. */
+    onChanged: (cb: () => void) => () => void;
+  };
+  localApi: {
+    /**
+     * The local API's state: its phase (stopped, starting, retrying, listening, failed), and while another process
+     * holds its port, that process (`holder`: pid and name, or only its user, or null when nothing could be read).
+     * No agent starts or resumes until the phase is listening.
+     */
+    state: () => Promise<ApiServerState>;
+    /** Tries the port again once Tars gave it up (phase failed); otherwise changes nothing. Answers the state. */
+    retry: () => Promise<ApiServerState>;
+    /** Hears each change of the state. */
+    onStateChanged: (callback: (state: ApiServerState) => void) => () => void;
+  };
+
   // Platform info
   platform: string;
+
+  /**
+   * The port this Tars's local API listens on, as main hands it to the window (DOROTHY_API_PORT's override
+   * included), or null in a window main did not open. A vault note's local picture is
+   * `http://127.0.0.1:${apiPort}/api/local-file?path=…`: the window's policy allows that route on this port alone.
+   */
+  apiPort: number | null;
+}
+
+export type HarnessId = 'codex' | 'pi' | 'qwen-code' | 'opencode' | 'kilo';
+
+export interface EndpointHealth { ok: boolean; status?: number; latencyMs?: number; at: string; error?: string }
+
+export interface EndpointView {
+  id: string;
+  name: string;
+  baseUrl: string;
+  /** Never the key. (No trace setting: the owner's approval turns an endpoint's traces on, since 01/12.) */
+  keySet: boolean;
+  models: string[];
+  modelsReadAt?: string;
+  modelsError?: string;
+  /** Why its models are not known, as main says it, when its last read gave none: an agent form shows it as it is. */
+  modelsUnread?: string;
+  /** Who runs on it. */
+  agents: Array<{ id: string; name: string; projectPath: string; provider: string; model?: string }>;
+  /** false: an agent added it or changed its base URL or its extra headers; the window shows Approve. */
+  approved: boolean;
+  /** Differs from baseUrl while a change waits for approval: show both. */
+  approvedBaseUrl?: string;
+  /** The change notice: which agent, when. */
+  changedBy?: { agentId: string; agentName?: string; at: string };
+  /** How long a request is held while the endpoint pauses (503 and 429; a 502 to a GET): 0 to 3600, default 120. */
+  holdMaxSeconds: number;
+  /** Fixed headers sent with every request to it ({} for none). Not secret: agents read them. */
+  extraHeaders: Record<string, string>;
+  /** The extra headers the owner approved: differs from extraHeaders while an agent's change waits; show both. */
+  approvedExtraHeaders?: Record<string, string>;
+  /**
+   * The model's real context window and output cap in tokens, as the owner set them (absent: unset, the harness keeps
+   * its own guess). A save takes a whole window from 1,024 to 10,000,000 and a cap from 1 up to the window; null
+   * clears one; only the window sets them.
+   */
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  /** The traffic is plain http, not encrypted at the HTTP level: show it. */
+  plainHttp: boolean;
+  /** The owner allowed plain http to this public address. */
+  allowPlainHttp: boolean;
+  health?: EndpointHealth;
+}
+
+export interface HarnessSupport {
+  harness: HarnessId;
+  toolCalls: 'works' | 'failed' | 'unmeasured';
+  api: 'chat' | 'responses';
+  /** The version measured against a stand-in endpoint. */
+  measuredOn: string;
+  note?: string;
+}
+
+/** An agent's request held by the proxy while its endpoint pauses. */
+export interface EndpointWait {
+  agentId: string;
+  endpointId: string;
+  since: number;
+  attempts: number;
+  lastStatus?: number;
+  lastError?: string;
+  nextTryAt: number;
+  giveUpAt: number;
+}
+
+/** Why a session is or is not recorded: stable codes the window words itself. `recording-off`: the owner's switch (1)
+ *  is off. `no-endpoint`: the agent runs on its CLI's own account. `not-on-list`: the owner's list of pairs, in
+ *  Advanced, is not empty and does not hold this one. `project-off` and `agent-off` never come since the two switches
+ *  (18/12); kept for a window that still words them. */
+export type TraceOfferCode = 'traced' | 'recording-off' | 'no-endpoint' | 'endpoint-not-approved' | 'project-off' | 'agent-off' | 'closed-model' | 'not-on-list';
+
+export interface TracePair { harness: string; models: string; note?: string }
+export interface TracePairsView { pairs: TracePair[]; excludeClosedModels: boolean; closedModelsWarning: string }
+export interface TraceSettingsView {
+  /** The owner's switch (1): record my agents' sessions on this computer. */
+  record: boolean;
+  projects: string[];
+  capBytes: number;
+  retentionDays: number;
+  pairs: TracePair[];
+  /** On by default: Claude, GPT, o-series, Gemini and Grok models are left out. */
+  excludeClosedModels: boolean;
+  /** The back-office address, '' for none (no upload). */
+  uploadUrl: string;
+  /** When the user read the upload notice for this address. */
+  uploadConsentAt?: string;
+  /** The owner allowed plain http to a public back-office address. */
+  uploadAllowPlainHttp?: boolean;
+  /** The last deletion of what was shared (ms): only later sessions are sent again. */
+  uploadDeletedAt?: number;
+  /** A deletion not confirmed yet: consent is refused until it is. */
+  uploadDeletionOwed?: boolean;
+  /** Whose the latest deletion is: 'you', the user's "delete everything"; 'start', a start that found a withdrawal
+   *  Tars could not write down and took it for a deletion. */
+  uploadDeletionBy?: 'you' | 'start';
+}
+
+/** The load window's harnesses: the endpoint harnesses. */
+export type LoadHarness = 'codex' | 'pi' | 'qwen-code' | 'opencode' | 'kilo';
+export type LoadSplit = 'train' | 'heldout' | 'eval';
+export type LoadBlockReason = 'max_concurrent' | 'busy_cap' | 'heavy_slot' | 'no_harness';
+export type LoadStopReason = 'window_end' | 'switch' | 'disk_floor' | 'error';
+
+/** A project's load window settings (~/.tars-private/load-grants.json): the switch, and what it runs on. */
+export interface LoadGrant {
+  path: string;
+  /** The "load windows" switch, kept on only when the project can run. */
+  enabled: boolean;
+  allowedByName: boolean;
+  /** None until chosen. */
+  endpointId: string | null;
+  model: string | null;
+  harnesses: LoadHarness[];
+}
+
+/**
+ * Where a project stands, in the order it is decided: one of Tars's projects, traced, a git work tree, an endpoint and
+ * a model, a harness, a public repository or allowed by name, the switch on.
+ */
+export type LoadProjectState =
+  | 'allowed' | 'allowed_by_name' | 'off' | 'private' | 'unknown' | 'no_harness' | 'no_endpoint' | 'no_repo' | 'traces_off' | 'unknown_project';
+
+/** As gh says; `not_asked` for a project allowed by name, with traces off or no work tree; `none`: no GitHub remote. */
+export type LoadRepoVisibility = 'public' | 'private' | 'unknown' | 'none' | 'not_asked';
+
+/** A project in the Projects view of PR 672's frames. */
+export interface LoadProjectView {
+  path: string;
+  name: string;
+  /** `owner/name` of its GitHub remote (origin first), null when none. */
+  repo: string | null;
+  visibility: LoadRepoVisibility;
+  traced: boolean;
+  /** Its settings as kept, null when never set. */
+  grant: LoadGrant | null;
+  /** Whether a load window may run its tasks now. */
+  allowed: boolean;
+  state: LoadProjectState;
+  /** The line under the project. */
+  reason: string;
+  /** Its load agents (the project page's Load agents card). */
+  agents: Array<{ id: string; name: string; harness: string; endpointName?: string; model?: string; inWindow: boolean }>;
+}
+
+export interface LoadProjectsView {
+  projects: LoadProjectView[];
+  /** For the endpoint and model selects: the endpoints you approved, with their models. */
+  endpoints: Array<{ id: string; name: string; models: string[] }>;
+}
+
+export interface LoadWindowParams {
+  rate_per_hour: number;
+  distribution: 'poisson';
+  seed: number;
+  window_min: number;
+  max_concurrent: number;
+  initial_sessions: number;
+  pick: 'weighted_without_replacement';
+}
+
+/** A line or value of the pool refused: `tasks.jsonl:<line>` (line 0: the file whole) or `window.json` and its key. */
+export interface LoadRefusedLine { file: 'tasks.jsonl' | 'window.json'; line: number; key?: string; reason: string }
+
+export interface LoadProposal {
+  /** Carried back by approve. */
+  id: string;
+  pool: string;
+  /** The pool's folder and when its tasks.jsonl was written: "Proposed by Tars from the pool <dir>, written at <time>". */
+  dir: string;
+  writtenAt: number;
+  /** The snapshot's sha256 (the card shows its first 7). */
+  sha256: string;
+  total: number;
+  runnable: number;
+  counts: { train: number; heldout: number; eval: number; tasks: number };
+  /** Each project of the pool, decided as the Projects view decides it; a refused one with its reason, its tasks left out. */
+  projects: Array<{ path: string; name: string; repo: string | null; visibility: 'public' | 'allowed_by_name' | 'refused'; state: LoadProjectState; reason?: string; tasks: number }>;
+  tasks: Array<{ n: number; line: number; taskId: string; project: string; split: LoadSplit; capMin: number; setup: string[]; testCmd: string | null; harnesses: LoadHarness[] | null }>;
+  refused: LoadRefusedLine[];
+  endpoints: Array<{ id: string; name: string; baseUrl: string }>;
+  harnesses: LoadHarness[];
+  agents: Array<{ name: string; project: string; harness: LoadHarness; existing: boolean; agentId?: string }>;
+  /** window.json's values, the defaults for what it lacks: the owner's to change until Approve. */
+  window: LoadWindowParams;
+  plannedArrivals: number;
+  expectedArrivals: number;
+}
+
+export interface LoadTestResult { result: 'passed' | 'failed' | 'not_run'; reason?: string; exitCode?: number; passed?: number; failed?: number; slotWaitMs?: number }
+
+export interface LoadRunView {
+  runId: string;
+  pool: string;
+  snapshotSha256: string;
+  approvedAt: number;
+  endsAt: number;
+  window: LoadWindowParams;
+  tasks: number;
+  planned: number;
+  started: number;
+  runningNow: number;
+  finishedCount: number;
+  blocked: Record<LoadBlockReason, number>;
+  blockedArrivals: Array<{ n: number; at: number; taskId: string; project: string; reason: LoadBlockReason; detail?: string }>;
+  agents: Array<{ agentId: string; name: string; project: string; harness: LoadHarness; taskId?: string; split?: LoadSplit; capMin?: number; startedAt?: number }>;
+  finished: Array<{ n: number; taskId: string; project: string; split: LoadSplit; end?: 'done' | 'at_cap' | 'stopped' | 'error'; startedAt?: number; endedAt?: number; test?: LoadTestResult }>;
+  stop?: { reason: LoadStopReason; at: number; detail?: string };
+}
+
+export interface LoadWindowState { running?: LoadRunView; proposal?: LoadProposal; last?: LoadRunView }
+
+export type LoadApproveAnswer =
+  | { ok: true; runId: string }
+  | { ok: false; reason: 'stale'; state: LoadWindowState }
+  | { ok: false; error: string };
+
+export interface UploadState {
+  /** An address is set. */
+  configured: boolean;
+  consentAt?: string;
+  /** The install is registered with the back-office (its token is in the private folder). */
+  registered: boolean;
+  /** The sessions an upload pass would send now: a change not sent, the trace gate as it is now (project and agent
+   *  opted in, the endpoint there and approved, the pair on the list, closed models left out when that is on),
+   *  started after the latest deletion's moment. Still counted while the consent, the address or an owed deletion
+   *  stops every session. */
+  pendingSessions: number;
+  /** The sessions sent and still on the back-office: those started after the latest deletion's moment. */
+  sentSessions: number;
+  lastUploadAt?: number;
+  lastError?: string;
+  /** Waiting before the next try (offline, the server busy or full). */
+  nextTryAt?: number;
+  /** The settings could not be written after a change that already holds in memory (a withdrawn consent, a
+   *  deletion's bookkeeping, a revoke of sharing): the reason, with "Tars tries again every minute". Uploads stay off
+   *  meanwhile, unless the words say a restart would share again. Say it as a warning until it goes. */
+  unsaved?: string;
+  /** Which note `unsaved` carries, set with it and gone with it; key on this, never on the words:
+   *  - 'consent-held': a revoke not yet saved holds the consent back, and nothing is shared meanwhile;
+   *  - 'revoke-comes-back': a revoke or withdrawal not yet saved whose consent file stays, so a restart would share
+   *    again what it stopped;
+   *  - 'owed': any other write owed (a withdrawal whose file went, a deletion's bookkeeping). */
+  unsavedKind?: 'consent-held' | 'revoke-comes-back' | 'owed';
+  /** Say each plainly, not as an error:
+   *  - 'registration_closed': "this back-office does not take new installs" (looked at again in 6 hours);
+   *  - 'install_blocked': "this back-office blocked this install" (looked at again in 6 hours);
+   *  - 'forgotten': "this back-office no longer knows this Tars" (the user's deletion, or its operator's). Uploads
+   *    stop, the local traces stay, and the consent is withdrawn: sharing again is the user's own act (the switch,
+   *    giveUploadConsent), which registers a new install.
+   *  - 'masking_too_old': "this back-office needs a newer Tars: update Tars to share again" (BAC-877). Nothing is
+   *    sent, the sessions stay on this computer and go with the updated Tars; looked at again in 6 hours.
+   *  - 'not_yet': "the trace address cannot be reached; Tars keeps the sessions and tries again later"
+   *    (`lastError` says why). Sharing stays as it is: not an error the user must act on. */
+  notice?: 'registration_closed' | 'install_blocked' | 'forgotten' | 'masking_too_old' | 'not_yet';
+  /** A deletion that waited for confirmation was cleared because this install's record is gone: say it ("sharing may
+   *  start again; what was recorded before the deletion is still never sent") until traces.ackDeletionCleared(). */
+  deletionCleared: boolean;
+  /** A deletion asked for and not confirmed by the back-office: sharing stays off; offer "delete again". */
+  deletionOwed: boolean;
+  /**
+   * Whether this install's id goes now (X-Install-Id) to the approved endpoints: main's own answer.
+   * Read it rather than restate the rule: main has cases the window cannot see.
+   */
+  installIdSent: boolean;
+  /**
+   * Training's own note, beside the switch: its no (the switch turned off) holds for this run but could not be saved,
+   * or the list of sessions that may be used to train models could not be saved or read. Say it as a warning.
+   */
+  trainingNote?: string;
+  /** Whose the latest deletion is, while there is one: 'you' or 'start' (TraceSettings.uploadDeletionBy). */
+  deletionBy?: 'you' | 'start';
+  /**
+   * The sessions the back-office refused as they are now (BAC-876), newest first, at most 50. The others were sent:
+   * name each one (its agent, its CLI, when it started) with why, `status` and `code`, and the back-office's own
+   * `details` when there are some (the fields it did not take). Tars asks again for one once it changes, or once Tars
+   * is updated; nothing for the user to do. Empty when there is none.
+   */
+  refused: TraceRefusedSession[];
+  /**
+   * Set while `deletionOwed`: how « delete everything sent » goes.
+   * - `running`: the back-office is still deleting, or could not be reached. Say « the deletion is running », and when
+   *   Tars asks again (`nextTryAt`; unset means at once). Not an error, no button to press again; nothing is sent
+   *   meanwhile.
+   * - `failed`: the back-office answered something asking again will not change: say it with `error`, and offer
+   *   « delete again » and abandonDeletion, as before.
+   */
+  deletion?: { state: 'running'; nextTryAt?: number } | { state: 'failed'; error: string };
+}
+
+export interface TraceRefusedSession {
+  sessionId: string;
+  harness: string;
+  agentName?: string;
+  startedAt: number;
+  status: number;
+  code: string;
+  details?: string[];
+  /** When the back-office refused it. */
+  at: number;
+}
+
+export interface TraceStats {
+  bytes: number;
+  capBytes: number;
+  retentionDays: number;
+  sessions: number;
+  requests: number;
+  oldest?: number;
+  /** Past the cap with only open sessions: metadata kept, bodies dropped. */
+  bodiesDropped: boolean;
+  byProject: Array<{ projectPath: string; sessions: number; bytes: number }>;
+}
+
+export interface TraceFilter {
+  /** One session exactly (an export of a single session). */
+  traceId?: string;
+  project?: string;
+  agentId?: string;
+  harness?: string;
+  model?: string;
+  endpointId?: string;
+  /** ms UTC, on the start. */
+  from?: number;
+  to?: number;
+  cursor?: string;
+  /** 1 to 200, 50 by default; newest first. */
+  limit?: number;
+}
+
+export interface TraceTotals { count: number; bytes: number; tokensIn: number; tokensCached: number; tokensOut: number }
+
+export interface TraceList {
+  sessions: TraceSessionSummary[];
+  nextCursor?: string;
+  /** For the whole filter, not the page. */
+  totals: TraceTotals;
+  byProject: Array<TraceTotals & { projectPath: string }>;
+}
+
+export interface TraceSessionSummary {
+  traceId: string;
+  projectPath: string;
+  agentId: string;
+  agentName?: string;
+  harness: string;
+  harnessVersion?: string;
+  endpointId: string;
+  endpointName?: string;
+  model: string;
+  startedAt: number;
+  endedAt?: number;
+  finalStatus: 'done' | 'failed' | 'abandoned' | 'open';
+  turnCount: number;
+  requestCount: number;
+  tokensIn: number;
+  tokensCached: number;
+  tokensOut: number;
+  bytes: number;
+  /** A closed model's words entered the session. */
+  mixed: boolean;
+  /** Turns whose author Tars could not attribute. */
+  unknownTurns: number;
+  /** Whether the session may be used to train models: false once the switch was off at any moment while it ran. */
+  consent: { training: boolean };
+}
+
+/** What Tars knows of how a session ended: what is not known is absent. */
+export interface TraceOutcome {
+  task?: { id: string; status: string; from?: string; endedAt?: number };
+  branch?: string;
+  head?: string;
+  tests?: { command?: string; passed?: number; failed?: number; at?: number };
+  gates?: Array<{ kind: string; verdict: string; at?: number }>;
+  heldRequests?: number;
+  requestErrors?: number;
+}
+
+export interface TraceRequestView {
+  requestId: string;
+  upstreamRequestId?: string;
+  seq: number;
+  surface: string;
+  /** A side call (a title, a memory summary): no turn of its own. */
+  side: boolean;
+  startedAt: number;
+  /** The model's first token: for a stream, the first chunk with text, reasoning or a tool call (a chunk with only a
+   *  role, or empty, is not one; none when the stream carried no content); not streamed, the first byte. */
+  ttftMs?: number;
+  totalMs?: number;
+  status: number;
+  finishReason?: string;
+  error?: string;
+  tokensIn?: number;
+  tokensCached?: number;
+  tokensOut?: number;
+  reqBytes: number;
+  respBytes: number;
+  newMessages: number;
+  attempts: number;
+  heldMs: number;
+  bodiesDropped: boolean;
+}
+
+export interface TraceTurnView {
+  turnId: string;
+  index: number;
+  startedAt: number;
+  endedAt?: number;
+  gapBeforeMs?: number;
+  /** user | orchestrator | agent | chat | relay | tars | unknown */
+  author: string;
+  authorDetail?: string;
+  finalStatus?: string;
+  toolCalls: number;
+  toolErrors: number;
+  modelMs: number;
+  toolMs: number;
+  requests: TraceRequestView[];
+}
+
+export interface TraceMessageView {
+  hash: string;
+  role: string;
+  parts: Array<{ kind: 'text' | 'thinking' | 'tool_call' | 'tool_result' | 'image'; text?: string; toolName?: string; toolCallId?: string; isError?: boolean; size: number }>;
+}
+
+/** services/api-server.ts ApiServerState, as the window reads it. */
+export interface ApiServerState {
+  phase: 'stopped' | 'starting' | 'retrying' | 'listening' | 'failed';
+  port: number;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  nextRetryInMs: number | null;
+  listeningSince: number | null;
+  holder: { pid: number | null; name: string | null; user: string | null } | null;
 }
 
 declare global {

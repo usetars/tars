@@ -48,6 +48,38 @@ export function waitingOnFrom(toolName: unknown, toolInput: unknown): AgentWaiti
   return { kind: 'permission', text: oneLine(subject) };
 }
 
+/** What a CLI question waits on, as the post says it, or from the tool that raised it. */
+function explicitWaitingOn(waitingOn: unknown, fallback: AgentWaitingOn['kind']): AgentWaitingOn | undefined {
+  if (!waitingOn || typeof waitingOn !== 'object' || Array.isArray(waitingOn)) return undefined;
+  const { kind, text } = waitingOn as { kind?: unknown; text?: unknown };
+  if (typeof text !== 'string' || text.trim() === '') return undefined;
+  return {
+    kind: kind === 'permission' || kind === 'question' ? kind : fallback,
+    text: oneLine(text),
+  };
+}
+
+/**
+ * What a wait on an answer asks, for the status hook's `waiting_reason`: a
+ * permission keeps the tool's subject (AskUserQuestion is a question), and a
+ * question of the CLI's own reads the words the post gave, or its tool input.
+ */
+export function waitingOnFor(
+  reason: unknown,
+  toolName: unknown,
+  toolInput: unknown,
+  waitingOn: unknown,
+): AgentWaitingOn | undefined {
+  if (reason === 'permission') return waitingOnFrom(toolName, toolInput) ?? explicitWaitingOn(waitingOn, 'permission');
+  if (reason !== 'question') return undefined;
+  const explicit = explicitWaitingOn(waitingOn, 'question');
+  if (explicit) return explicit;
+  const input = (toolInput && typeof toolInput === 'object' && !Array.isArray(toolInput) ? toolInput : {}) as Record<string, unknown>;
+  const str = (key: string) => (typeof input[key] === 'string' ? input[key] as string : '');
+  const text = str('question') || str('command') || str('text') || (typeof toolName === 'string' ? toolName : '');
+  return { kind: 'question', text: oneLine(text || 'a question') };
+}
+
 /**
  * What an agent waits on, as the page and the API are told it: only while the
  * dialog is open (#174's dialogOpen, which a refusal recorded in the transcript
@@ -55,5 +87,9 @@ export function waitingOnFrom(toolName: unknown, toolInput: unknown): AgentWaiti
  * outlived a refused dialog and said "allow ..." for nothing (the gate of #172).
  */
 export function publishedWaitingOn(agent: AgentStatus): AgentWaitingOn | undefined {
-  return agent.waitingOn && dialogOpen(agent) ? agent.waitingOn : undefined;
+  if (!agent.waitingOn) return undefined;
+  // A question the CLI asks of its own is not a permission dialog (dialogOpen),
+  // and is published for as long as its wait stands.
+  if (agent.status === 'waiting' && agent.waitingReason === 'question') return agent.waitingOn;
+  return dialogOpen(agent) ? agent.waitingOn : undefined;
 }

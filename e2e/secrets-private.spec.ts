@@ -42,7 +42,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const STAND_IN = String.raw`
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const argv = process.argv.slice(2);
-if (['mcp', '--version', 'version', 'login', 'auth', 'config'].includes(argv[0])) { process.stdout.write('ok\n'); process.exit(0); }
+// The --help Tars reads before a codex launch (#608) answers and leaves, as registration calls do: a stand-in that held
+// it open delayed the codex agent's own session past the spec's read.
+if (['mcp', '--version', 'version', '--help', 'login', 'auth', 'config'].includes(argv[0])) { process.stdout.write('ok\n'); process.exit(0); }
 const keys = Object.keys(process.env).filter((k) => /(_API_KEY|_KEY|_AUTH_TOKEN)$/.test(k) && process.env[k]).sort();
 const hashes = Object.fromEntries(keys.map((k) => [k, crypto.createHash('sha256').update(process.env[k]).digest('hex')]));
 fs.appendFileSync(path.join(process.env.HOME, 'stand-in.jsonl'), JSON.stringify({ agent: process.env.CLAUDE_AGENT_ID || null, keys, hashes }) + '\n');
@@ -261,6 +263,9 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(dir, 'app-settings.json.bak'), JSON.stringify({ openRouterApiKey: BACKUP_KEY }));
     // A private folder Tars may not write: EACCES on the move, as a full disk gives ENOSPC.
     fs.mkdirSync(priv, { recursive: true, mode: 0o700 });
+    // The one reset of the hidden trace settings marked done before the folder is locked, as e2e/fixture.mjs marks it
+    // for every sandbox (#969): the fixture cannot write it into a folder this test made read-only (EACCES).
+    fs.writeFileSync(path.join(priv, 'hidden-settings-reset.json'), `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e spec' })}\n`, { mode: 0o600 });
     fs.chmodSync(priv, 0o500);
     const port = apiPort(newInterface ? 31974 : 31973);
     const values: Record<string, unknown> = { newInterface, home };

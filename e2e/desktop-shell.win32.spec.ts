@@ -6,6 +6,7 @@ import { execFileSync, spawn } from 'child_process';
 import { assertWindowOnScreen, launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, seedSandbox, settleFleet, splashGone, writeNodeCli } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * The Windows desktop shell, driven as a user drives it:
@@ -555,7 +556,8 @@ test.describe('the Windows desktop shell', () => {
     const openTerminalSettings = async () => {
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
       await page.waitForTimeout(1500);
-      await page.getByTestId('settings-nav').getByText('Terminal', { exact: true }).click();
+      // The Appearance block of the General page since the redesign of 18 December (e2e/settings-pages.mjs).
+      await openSettingsBlock(page, 'terminal');
       await page.waitForTimeout(1200);
     };
     const detected = await page.evaluate(() => window.electronAPI!.desktopShell!.detectShells());

@@ -1,23 +1,23 @@
 ## Project Context
 
 - **App**: Tars, an Electron desktop app that runs many AI coding-agent CLIs in parallel, each in its own PTY terminal, and orchestrates them
-- **Goal**: one window where a fleet of agents (Claude Code, Codex, Gemini, Grok, OpenCode, Pi, and thirteen API-key providers) work on your projects at once, are delegated to, report back, and are billed
-- **Repo**: https://github.com/cooper-labs-tech/Tars (moved from `JeanBrasse/Tars` on 2026-10-07, JeanBrasse's decision; GitHub redirects the old URLs, so an installed 1.9.x still finds its updates), a fork of `Charlie85270/Dorothy`, renamed to Tars. Nothing is ever pushed upstream; `git remote get-url --push upstream` returns `DISABLED-no-push`
-- **Bundle**: `xyz.cooperlabs.tars`, product name `Tars`, macOS (`electron-builder --mac`, dmg + zip, `npm run release`) and Windows x64 (`electron-builder --win`, a per-user NSIS installer + zip, `npm run release:win` on Windows, added to the same release). Updates are published to and fetched from the fork, on both platforms: `GITHUB_REPO` in `electron/constants/index.ts` and `build.publish` in `package.json` both say `cooper-labs-tech/Tars`, and `build.win` has no feed of its own. The code stays Linux compatible (the maintainer, 2026-09-24): the CI runs the tests on ubuntu, and no macOS-only code path ships without a Linux one or a clean failure. On windows-latest, `.github/workflows/ci-windows.yml` measures the checks and the E2E suite, and the `test-windows` job of `ci.yml` the unit tests, none of them blocking yet.
-- **Docs**: all four exist and are current. `DESIGN.md` (tokens + components) before touching a pixel, `SPECS.md` (what it is), `OPERATIONS.md` (runbook), `ETHOS.md` (how decisions get made). This line used to say only DESIGN.md had been written; the other three were added on 2026-08-23 and the README links to all of them. A fifth, `SECURITY.md`, was added on 2026-09-18: what is a boundary, what only looks like one, and the measurements behind each
+- **Goal**: one window where a fleet of agents (Claude Code, Codex, Gemini, Grok, OpenCode, Kilo, Pi, and thirteen API-key providers) work on your projects at once, are delegated to, report back, and are billed
+- **Repo**: https://github.com/usetars/tars (moved from `JeanBrasse/Tars` to `cooper-labs-tech/Tars` on 2026-10-07, JeanBrasse's decision, then to `usetars/tars` on 2026-12-10, the owner's decision; GitHub redirects the old URLs, so an installed 1.9.x or 2.0.x still finds its updates. Never rename or delete `cooper-labs-tech` or `JeanBrasse`, and never create a repository named `Tars` under either: the redirects would stop, or lead to that repository), a fork of `Charlie85270/Dorothy`, renamed to Tars. Nothing is ever pushed upstream; `git remote get-url --push upstream` returns `DISABLED-no-push`
+- **Bundle**: `xyz.cooperlabs.tars`, product name `Tars`, macOS (`electron-builder --mac`, dmg + zip, `npm run release`) and Windows x64 (`electron-builder --win`, a per-user NSIS installer + zip, `npm run release:win` on Windows, added to the same release). Updates are published to and fetched from the fork, on both platforms: `GITHUB_REPO` in `electron/constants/index.ts` and `build.publish` in `package.json` both say `usetars/tars`, and `build.win` has no feed of its own. The code stays Linux compatible (the maintainer, 2026-09-24): no macOS-only code path ships without a Linux one or a clean failure. Every check runs locally, and a PR is merged on QA's full local run (Workflow Rule 3), never on CI: GitHub Actions is off on the repository (JeanBrasse's decision of 2026-10-07; `gh api repos/usetars/tars/actions/permissions` answers `"enabled":false`). Never turn it back on for a run: `.github/workflows/ci.yml` (ubuntu) and `ci-windows.yml` (windows-latest) still hold their `push` and `pull_request` triggers, so they would start on every push and every PR, and `ci.yml` has no `workflow_dispatch` to start it by hand.
+- **Docs**: `DESIGN.md` (tokens + components) before touching a pixel, `SPECS.md` (what it is), `OPERATIONS.md` (runbook), `ETHOS.md` (how decisions get made), `SECURITY.md` (what is a boundary, what only looks like one, and the measurements behind each). All five are current. The README links to the first four, not to `SECURITY.md`
 
 ## Stack
 
-- **Shell**: Electron 44.10 (Node 24.22.1, Chromium 152, macOS 13 or later, Windows 10 or later), main process in `electron/` (~73k lines TypeScript, compiled to `electron/dist/` by `tsc -p electron/tsconfig.json`, CommonJS, ES2022)
-- **Renderer**: Next.js 16.4 App Router, React 19, TypeScript, Tailwind CSS 4, `~52k` lines in `src/`. Packaged as a static export (`output: 'export'` when `ELECTRON_BUILD=1`) and served over a custom `app://` protocol
+- **Shell**: Electron 44.10 (Node 24.22.1, Chromium 152, macOS 13 or later, Windows 10 or later), main process in `electron/` (TypeScript, compiled to `electron/dist/` by `tsc -p electron/tsconfig.json`, CommonJS, ES2022)
+- **Renderer**: Next.js 16.4 App Router, React 19, TypeScript, Tailwind CSS 4, in `src/`. Packaged as a static export (`output: 'export'` when `ELECTRON_BUILD=1`) and served over a custom `app://` protocol
 - **Terminals**: `node-pty` + `xterm` 5 / `xterm-addon-fit`
 - **State**: React hooks over IPC (`src/hooks/`), plus a small `zustand` store (`src/store/`) for sidebar/vault UI state
 - **Local API**: a plain `node:http` server on **31415**, bearer-token authenticated, so the CLIs' hooks and the bundled MCP servers can call back into the app
 - **MCP**: six servers in `mcp-*/`, each bundled to `dist/bundle.js` and shipped in `extraResources`: orchestrator, memory, kanban, vault, socialdata, x. `mcp-telegram` went with Tars's own Telegram bot in 2.0.5: Telegram goes through the Hermes relay only
-- **Delegation**: into the agent's own permanent terminal, always (2.0.4, the maintainer's decision of 2026-10-18: permanent agents, never temporary copies). `/run-task` types the task into the session the agent's card shows, or starts that session on its conversation, one task at a time, and `GET /api/tasks/:id` reads its end back from that session: the final answer from the transcript (`services/terminal-answer.ts`), tokens and cost (`services/task-cost.ts`), for claude, the API-key providers that run it, and Qwen Code (its hooks are Claude Code's, its transcript under `~/.qwen`); codex's and pi's final answer and why the turn ended from their own session log (`services/codex-sessions.ts`, `services/pi-sessions.ts`), no tokens; gemini's final answer from its AfterAgent hook (cut at 4000 bytes), no tokens; opencode, amp and grok are `delivered`. `electron/services/acp/` is no longer called to delegate
-- **Storage**: JSON + SQLite under `~/.tars/` (`better-sqlite3` for the vault). No server, no cloud, no database migrations. One exception: `~/.tars-private/` holds what the agents are not handed, which today is every secret of the settings (`settings-secrets.json`, since 2.0.4: `app-settings.json` keeps none), the local API's shared token (`api-token`), the Hermes connection and its session cookies, JeanBrasse's conversation with the super chat, the Hermes gateways' webhook secrets with the projects each may reach, and the Claude accounts' registry (`claude-accounts.json`: ids, names, thresholds, never a credential). `~/.tars` is in every agent's `--add-dir`; nothing under `~/.tars-private` is ever passed to a CLI. Each Claude account after the first is a Claude Code folder of its own, `~/.claude-accounts/<id>`, which the agents started on it run in
+- **Delegation**: into the agent's own permanent terminal, always (2.0.4, the maintainer's decision of 2026-10-18: permanent agents, never temporary copies). `/run-task` types the task into the session the agent's card shows, or starts that session on its conversation, one task at a time, and `GET /api/tasks/:id` reads its end back from that session: the final answer from the transcript (`services/terminal-answer.ts`), tokens and cost (`services/task-cost.ts`), for claude, the API-key providers that run it, Qwen Code (its hooks are Claude Code's, its transcript under `~/.qwen`), and the Antigravity CLI (`agy`, its transcript under `~/.gemini/antigravity-cli/brain`, its own hooks); codex's and pi's final answer and why the turn ended from their own session log (`services/codex-sessions.ts`, `services/pi-sessions.ts`), no tokens; gemini's final answer from its AfterAgent hook (cut at 4000 bytes), no tokens; Kilo's plugin reports its session, turns, final answer (cut at 4000 bytes) and tokens (`hooks/kilo/`); grok's final answer and why the turn ended from its native hooks (`hooks/grok/`) and its transcript under `$GROK_HOME/agent-host/projects` (in full, the hook's copy cut at 4000 bytes as the fallback), no tokens; opencode and amp are `delivered`. `electron/services/acp/` is no longer called to delegate
+- **Storage**: JSON + SQLite under `~/.tars/` (`better-sqlite3` for the vault). No server, no cloud, no database migrations. One exception: `~/.tars-private/` holds what the agents are not handed, which today is every secret of the settings (`settings-secrets.json`, since 2.0.4: `app-settings.json` keeps none), the owner's switches (`owner-switches.json`, 2.0.7: Claude in Chrome acts without asking, set only by the window), the local API's shared token (`api-token`), the Hermes connection and its session cookies, JeanBrasse's conversation with the super chat, the Hermes gateways' webhook secrets with the projects each may reach, the Claude accounts' registry (`claude-accounts.json`: ids, names, thresholds, never a credential), and the lessons agents drew from their corrections, with each project's correctors, the record of the default correctors' one migration, and the sealed key that signs them (`lessons.json`, `lesson-correctors.json`, `lesson-default-correctors.json`, `lessons-key.sealed`). `~/.tars` is in every agent's `--add-dir`; nothing under `~/.tars-private` is ever passed to a CLI. Each Claude account after the first is a Claude Code folder of its own, `~/.claude-accounts/<id>`, which the agents started on it run in
 - **Tests**: E2E first: `@playwright/test` drives the real Electron app (`e2e/`), and every run leaves an artefact. `vitest` (`__tests__/`) is the regression net and the home of units tested in isolation, written failures first. The rules are in Workflow Rule 3
-- **Node**: 22, pinned in `.nvmrc`. Run `nvm use` first. `package.json` `engines` declares `>=22.12.0`, Electron's own floor since 43, and CI runs 22
+- **Node**: 22, pinned in `.nvmrc`. Run `nvm use` first. `package.json` `engines` declares `>=22.12.0`, Electron's own floor since 43
 
 ## Key Files
 
@@ -30,9 +30,9 @@
 | `electron/core/agent-manager.ts` | The agent `Map`, persistence to `agents.json`, `initAgentPty`, `ensureProjectTrusted` (pre-writes `hasTrustDialogAccepted` in `~/.claude.json`), `killStalePty` |
 | `electron/core/pty-manager.ts` | Four PTY maps (agent / quick / skill / plugin), `killAllPty`, and `writeProgrammaticInput`: the bracket-paste + delayed `\r` dance Claude Code's TUI requires |
 | `electron/core/window-manager.ts` | `BrowserWindow` (1600×1000, `hiddenInset`, `#121212`), window hardening, and the `app://` and `local-file://` protocol handlers |
-| `electron/handlers/ipc-handlers.ts` | 3009 lines, nearly every `ipcMain.handle`. Start here when a renderer call has no backend |
+| `electron/handlers/ipc-handlers.ts` | Nearly every `ipcMain.handle`. Start here when a renderer call has no backend |
 | `electron/providers/cli-provider.ts` | The `CLIProvider` contract: interactive and one-shot command builders, PTY env, hook config, `readAppSettingsFromDisk()` |
-| `electron/providers/index.ts` | Registry of the 21 providers. Unknown ids (and `local`) fall back to Claude. `qwen-code` is Qwen Code, the CLI `qwen`; `qwen` is the Qwen API through the claude binary |
+| `electron/providers/index.ts` | Registry of the 23 providers. Unknown ids (and `local`) fall back to Claude. `qwen-code` is Qwen Code, the CLI `qwen`; `qwen` is the Qwen API through the claude binary; `kilo` is Kilo CLI, the CLI `kilo`, a fork of OpenCode (`providers/kilo-provider.ts`, its own MCP record and plugin) |
 | `electron/services/api-server.ts` | The 31415 server. Token generated into `~/.tars-private/api-token` at `0600` (in `~/.dorothy` until 2.0.4); 4 MB body cap; only `/api/local-file` and `/api/health` are exempt from auth; `/api/hooks/*` takes the posting agent's own token, for that agent only. `resolveCaller` decides who is calling from the token presented: an agent's own token (`electron/core/agent-tokens.ts`) names that agent, and a different `X-Tars-Caller-Id` alongside it is a 403. The shared token names no agent, no header is read with it, and it drives no agent: the routes that start, stop, message, dispatch to, delete, create or change one need a caller with an identity. Tars's own pass, minted in memory and written nowhere, is what the super chat presents on the loopback; a Hermes gateway's webhook secret (`~/.tars-private/hermes-webhook-secret` for the default gateway, `hermes-webhook-<id>.secret` for another, `services/hermes-gateways.ts`) opens its own route and no other, and that route opens to nothing else: it reaches the projects the user allowed that gateway, never in a wider mode than an agent's own, and names nothing when it refuses. `SECURITY.md` says what each of these is and is not |
 | `electron/services/api-routes/agent-routes.ts` | `spawnAgentSession()`, the **single** path for API-driven sessions, plus `/start`, `/dispatch`, `/message`, `/delegate`, `/update` (update_agent, through `core/agent-update.ts`, the window's own `agent:update` path), `/bootstrap`, `/health`, and the cross-project guard |
 | `electron/services/api-routes/hooks-routes.ts` | The session-ownership contract: SessionStart registers via the `source` field; posts from any other session, or from the `lastKilledSessionId` tombstone, are rejected as `stale` |
@@ -49,8 +49,8 @@
 | `src/components/ClientLayout.tsx` | The shell: sidebar + header, and the theme boot (`tars-theme` in `localStorage`, dark unless explicitly `light`) |
 | `src/components/TerminalsView/` | The xterm grid that is the Dashboard, including the scroll-lock and multi-terminal hooks |
 | `src/lib/providers.ts` | Frontend provider registry: icon, badge, models, default model. One entry per provider; NewChatModal and Settings both read it |
-| `design/tars-redesign.pen` | Pencil source of truth, 359 root frames. Written by the `pen` CLI as plain JSON: draw through the CLI (Workflow Rule 1), never the `pencil` MCP tools |
-| `design/chat-design.pen` | 72 of the same frames (71 with the same ids; `Agent error · reason` was drawn into both after the fork, so its ids differ), the two panel history frames `tars-redesign.pen` dropped with the history view, plus the 11 frames of the Chat room, which exist nowhere else: 85 in all. A fork, not a companion. Its room frames describe the Chat before its redesign: draw anything for the Chat in `chat-redesign-a.pen`, and anything else in `tars-redesign.pen` |
+| `design/tars-redesign.pen` | Pencil source of truth. Written by the `pen` CLI as plain JSON: draw through the CLI (Workflow Rule 1), never the `pencil` MCP tools |
+| `design/chat-design.pen` | The frames it shared with `tars-redesign.pen` when it was forked (`Agent error · reason` was drawn into both after the fork, so its ids differ), the two panel history frames `tars-redesign.pen` dropped with the history view, plus the 11 frames of the Chat room, which exist nowhere else: 85 in all. A fork, not a companion. Its room frames describe the Chat before its redesign: draw anything for the Chat in `chat-redesign-a.pen`, and anything else in `tars-redesign.pen` |
 | `design/chat-redesign-a.pen` | The Chat page's redesign, direction A (chosen by JeanBrasse on 2026-09-17), with its composer: the room and Hermes pages in every state a user can meet, and sheets for the team, the thread, Hermes, the composer and the room head, dark and light. What the Chat implements since #165 (merged 2026-09-24) |
 | `design/landing.pen` | The site in `landing/`: its page, its 404, its privacy and terms pages, and the picture link previews show. Forked from `tars-redesign.pen` on 2026-09-23, which no longer carries the landing |
 | `design/UI-INVENTORY.md` | Every surface the app can render. The E2E guard reads it. Its header names both Pencil documents and says which one owns what |
@@ -71,22 +71,30 @@ NODE_ENV              # 'development' → load DOROTHY_DEV_URL + open DevTools; 
 DOROTHY_DEV_URL       # override the dev renderer URL (default http://localhost:3000; e2e uses :3100)
 DOROTHY_API_PORT      # override the local API port (default 31415; sandbox 31499, e2e 31498)
 DOROTHY_E2E           # '1' suppresses DevTools so screenshots are clean
+DOROTHY_E2E_PACKAGED  # under DOROTHY_E2E only: '1' gives a test build a packaged build's rule, Developer Tools off and out of the menu (core/devtools-policy.ts); it can only turn them off
 DOROTHY_TELEGRAM_API_URL # read by nothing since 2.0.5 (2.0.4's bot read it under DOROTHY_E2E); e2e/telegram-through-hermes.spec.ts still sets it, to show nothing asks its stand-in of Telegram's Bot API
 DOROTHY_HEALTH_EVERY_MS  # under DOROTHY_E2E only: how often the health samples are taken (200 ms at least; else every 5 minutes)
 DOROTHY_STATUS_EVERY_MS  # under DOROTHY_E2E only: how often a status is set against its CLI's own record (200 ms at least; else every 30 s, services/status-truth.ts)
 DOROTHY_SLEEP_AFTER_MS   # under DOROTHY_E2E only: an agent's rest before it is put to sleep (2 s at least; else 30 minutes, services/agent-sleep.ts)
 DOROTHY_HERMES_SESSION_EVERY_MS # under DOROTHY_E2E only: how often Tars asks its Hermes session (200 ms at least; else every 30 minutes)
 DOROTHY_WAITS_MINUTE_MS  # under DOROTHY_E2E only: a minute of the waits' clock (200 ms at least; else 60 s): a held message's 3, a message behind work's 10, and the 30 of the digest that tells its sender (services/waits-digest.ts)
+DOROTHY_API_RETRY_MS     # under DOROTHY_E2E only: each delay between the local API's bind attempts (200 ms at least; else 1 s growing to 30 s, about 90 s in all, services/api-server.ts)
 DOROTHY_MEMORY_GUARD_EVERY_MS # under DOROTHY_E2E only: how often each project's MEMORY.md is read against what Claude Code loads (200 ms at least; else every 5 minutes, services/memory-guard.ts)
+DOROTHY_PR_EVERY_MS   # under DOROTHY_E2E only: how often the pull requests of ended traced sessions are read (200 ms at least; else every 5 minutes, services/traces-runtime.ts)
+DOROTHY_E2E_GH        # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): the absolute path of a stand-in gh, which every gh read of a test build runs: the pull requests of ended traced sessions (services/github-watch.ts testGhOf) and the load window's question whether a repository is public (handlers/load-handlers.ts); else gh on the PATH
 DOROTHY_E2E_PASSWD_HOME # under DOROTHY_E2E only: the home a test build takes for the account's own (core/sandbox-build.ts); else the password database's
 DOROTHY_E2E_PTY_MAX   # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): the pool of terminals is Tars's own open terminals out of this many (a whole count, 0 included), and once they reach it a start is refused as on a full machine, NoTerminalLeft, by the same rule on every system; 0 refuses every start (core/pty-pool.ts ptyTestMax, core/pty-spawn.ts useTestPtyMax); else the machine's pool
+DOROTHY_E2E_LESSONS_KEY # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): 64 hex digits, the key that signs the lessons, so a test run never makes or unseals one in the account's keychain; anything else is ignored (services/lessons-runtime.ts ensureLessonsKey); else the key sealed by safeStorage in ~/.tars-private/lessons-key.sealed
+DOROTHY_LESSON_WEEK_MS   # under DOROTHY_E2E only, never in a packaged build (app.isPackaged): a week of the lessons' summary (2 s at least): due at each multiple of it, the clock looked at every quarter of it; else the owner's weekday and hour (lessonSummaryAt, Monday 09:00), looked at every 10 minutes (services/lesson-summary.ts)
 DOROTHY_ERROR_REPORTS_DSN # a development run only: where error reports go (a stand-in of Sentry); a packaged Tars never reads it (app.isPackaged, services/error-reports/index.ts)
 ELECTRON_BUILD        # '1' switches next.config.ts to output: 'export' for packaging
 PATH SHELL HOME       # read when composing the PTY environment (buildFullPath, cli-paths detection)
 CODEX_HOME            # where codex keeps its config, sessions and model cache (else ~/.codex): Tars reads its sessions and model list there, writes its MCP servers and the agents' folder trust into its config.toml, and hands it to the codex it starts (in the command line on macOS and Linux, in the terminal's environment on Windows), whatever an rc file sets; the one a login shell sets is read once per run, only to say why a codex agent is not signed in
-APPLE_ID              # notarization; unset → scripts/notarize.js uses the 'Tars' keychain profile
+APPLE_ID              # read only to refuse: with any of these four set, a mac release stops (scripts/mac-signing.mjs), since notarytool would carry the password on its command line; it notarizes with the notarytool keychain profile 'Tars' alone (OPERATIONS.md "Signing and notarization")
 APPLE_APP_PASSWORD
 APPLE_TEAM_ID
+APPLE_APP_SPECIFIC_PASSWORD
+CSC_NAME              # with several Developer ID Application identities in the keychain, the one a mac release signs with (hash or part of its name); CSC_LINK and CSC_KEY_PASSWORD are never handed to its build
 ```
 
 Injected by Tars **into** the processes it spawns, never set them yourself:
@@ -107,8 +115,10 @@ CLAUDE_CONFIG_DIR     # with several Claude accounts on (Settings), the folder o
 TARS_CLAUDE_ACCOUNT   # the same account's id ('default' for account 1), read by the status line to file that account's 5 h and weekly counters
 CLAUDE_CODE_PLUGIN_DIRS            # a claude agent at 2.1.289 or newer: a read-only copy of the state mod (mods/tars-state) in Tars's userData, after any the user named
 CLAUDE_CODE_ENABLE_FUNCTION_HOOKS  # set to 1 with it: the mod is a hooks module of Claude Code's early-access function hooks
+CLAUDE_CHROME_CLASSIFIER_FLOOR     # '0' for a claude agent while the owner's switch chromeActsWithoutAsking is on (2.0.7, ~/.tars-private/owner-switches.json, set only by the window; services/chrome-without-asking.ts): Claude in Chrome's calls back under bypass, out of the auto mode classifier a server flag hands them to
 TMPDIR                # ~/.tars/tmp/<short id>/t, the agent's own temporary folder, which a boot does not empty (services/agent-tmp.ts)
 CLAUDE_CODE_TMPDIR    # ~/.tars/tmp/<short id>/c, where Claude Code keeps the agent's scratchpad and background task output
+TARS_ENDPOINT_TOKEN   # an agent on an inference endpoint: its terminal's token for the endpoint proxy (API_PORT + 2), minted with the terminal, never the endpoint's key (qwen-code gets it as OPENAI_API_KEY, with OPENAI_BASE_URL and OPENAI_MODEL; opencode its provider in OPENCODE_CONFIG_CONTENT; kilo its provider in KILO_CONFIG_CONTENT; claude as ANTHROPIC_AUTH_TOKEN, with ANTHROPIC_BASE_URL and every model variable on the endpoint's model). SECURITY.md § 14
 TARS_CHATS_READ       # '1' for an agent that runs a chat, started while chatsReadEachOther is on: mcp-orchestrator then registers chat_list
 ```
 
@@ -146,8 +156,8 @@ Four roles work this tree. They map to the long-lived branches `feat/frontend`, 
 - A visual diff is a finding, not a licence to re-record. `npm run e2e:update` is only run when the design was deliberately changed and the Pencil frame already reflects it
 
 ### Orchestrator
-- **Writes no product code.** Splits work by domain, dispatches, merges, reports
-- Delegates through the project's own agents rather than doing the work inline; only trivial one-line fixes and pure merge/report work are done directly
+- **Writes no product code.** Splits work by domain, dispatches, reports. It never merges (Workflow Rule 2)
+- Delegates through the project's own agents rather than doing the work inline; only trivial one-line fixes and pure report work are done directly
 - Runs QA after every implementation step and before every merge
 - Owns the branch and PR lifecycle described below
 
@@ -157,15 +167,9 @@ Four roles work this tree. They map to the long-lived branches `feat/frontend`, 
 
 ### 1. Pencil first, always
 
-> **Mandatory again as of 2026-08-24.** Pencil was suspended for a day while its
-> MCP access sat on another project. JeanBrasse has handed it back and made it a
-> requirement: "tu peux maintenant ré-utiliser Pencil à ta guise, et c'est
-> obligatoire de le faire pour toute modification de design, donc tu le notes
-> bien." Draw the frame before writing the TSX, every time.
->
-> This paragraph has been reverted once by a verifying agent that read the
-> reversal as an unexplained directive flip. It is not: it is JeanBrasse's instruction,
-> quoted above. Do not restore the "Suspended" wording.
+> **Pencil is required for every design change**: draw the frame before writing the TSX, every
+> time. JeanBrasse's rule of 2026-08-24: "c'est obligatoire de le faire pour toute modification
+> de design, donc tu le notes bien." It is the owner's rule, not an agent's preference: keep it.
 
 Every design or feature change goes through, in this order:
 
@@ -181,7 +185,7 @@ Never the other way round. Do not "build it then draw it". If a surface is new, 
 | What | Where | When |
 |---|---|---|
 | Changelog entry + version bump | `src/data/changelog.ts`, `package.json` | Every change a user would notice. **Once a version has been released, it is frozen** - bump the patch (1.5.0 → 1.5.1 → 1.5.2) and add a new entry rather than editing the shipped one. Only extend the top entry while `gh release list` shows it has never been cut |
-| Download link | `landing/src/app/api/download/route.ts` | It resolves the latest GitHub release at request time, so it needs **no edit**, but a new version is only downloadable once it has actually been published, and publishing goes through `npm run release`, never `gh release create` by hand. Check `gh release list --repo cooper-labs-tech/Tars` before claiming a version is available |
+| Download link | `landing/src/app/api/download/route.ts` | It resolves the latest GitHub release at request time, so it needs **no edit**, but a new version is only downloadable once it has actually been published, and publishing goes through `npm run release`, never `gh release create` by hand. Check `gh release list --repo usetars/tars` before claiming a version is available |
 | The docs that are now wrong | `README.md`, `SPECS.md`, `OPERATIONS.md`, `DESIGN.md` | Whichever ones the change falsified. A version number in the Tech Stack table, a file path in the structure tree, a limitation in §13 that is no longer true |
 | No em dashes | everywhere | `—` and `–` never appear in anything a user reads: interface copy, the changelog, the agent prompts Tars writes, the landing page, or the repo's own documents. JeanBrasse has asked for this twice. Rewrite the sentence rather than swapping in ` - ` every time. The one exception is the `next dev` block at the tail of this file, which is regenerated on every run |
 | Screenshots | `screenshots/` | If a surface changed. They come from `npx playwright test --update-snapshots`, which photographs the real app against a seeded sandbox, never hand-made or reused from an older UI |
@@ -204,7 +208,7 @@ pen > save()
 pen > exit()
 ```
 
-Verified: that session reads the 72 Tars frames while the desktop app sits on another
+Verified: that session reads the Tars frames while the desktop app sits on another
 document, and `save()` writes the `.pen` to disk unattended. Installed with
 `npm install -g @pen.dev/cli` (`@pencil.dev/cli` is deprecated), authenticated per user in
 `~/.pencil/session-cli.json`, separate from the desktop app's session. It takes the CLI 0.3.9 or later
@@ -222,19 +226,19 @@ Pencil traps that will cost you an afternoon:
 ### 2. Delivery
 
 - Work on a feature branch. Never commit to `main` directly
-- Deliver as a **PR into `cooper-labs-tech/Tars` `main`**, then merge it
+- Deliver as a **PR into `usetars/tars` `main`**
+- **QA + Audit on every PR; no agent merges**, the orchestrator included: JeanBrasse merges
 - **Never push to `Charlie85270/Dorothy`.** Its push URL is deliberately set to `DISABLED-no-push`. If a command would push there, stop. You have the wrong remote
 - Commit subjects say what changed for the user, in lowercase, prefixed `feat:` / `fix:` / `chore:` / `perf:` / `security:` / `test:` / `design:`
 - `.worktrees/` and `.claude/worktrees/` are embedded checkouts of other branches. They are gitignored and eslint-ignored. Never edit a file inside them and never commit one
 
 ### 3. Verify before done
 
-> **The testing rules, JeanBrasse's instruction of 2026-09-23.** "Ajuste le CLAUDE.md et les .md
-> pertinents avec ca: https://x.com/anshnanda/status/2101627891721371971". The post opens an
-> AGENTS.md with three lines: never write unit tests after the code; prefer E2E tests as the
-> sole testing mechanism, each ending on a verifiable and repeatable artefact; to test a system
-> in isolation, first write all the ways it could fail, then write the code. What that means in
-> this repo is below. It is JeanBrasse's rule, not an agent's preference: do not revert it.
+> **Never a unit test after the code; E2E first, each run ending on an artefact anyone can re-run;
+> a unit tested in isolation has its failures written before its code.** JeanBrasse's rule of
+> 2026-09-23: "Ajuste le CLAUDE.md et les .md pertinents avec ca", pointing at
+> https://x.com/anshnanda/status/2101627891721371971. The five rules below say what it means in
+> this repo. It is the owner's rule, not an agent's preference: keep it.
 
 1. **E2E first.** A feature is proven by an E2E spec that drives the real app: Playwright and `launchSandboxed` from `e2e/fixture.mjs`, real claude or the recording fake CLI through the agent's `cliPath`, a sandbox `HOME`, `--user-data-dir` and `CFFIXED_USER_HOME` (the fixture sets the last two)
 2. **Every E2E run leaves an artefact** another agent can re-run and compare: the app's own trace (`E2E_TRACE=on`), the screenshots and a JSON of the values asserted, in one run directory, with the one command that reproduces it. OPERATIONS.md, "Tests and guardrails", says how
@@ -253,7 +257,7 @@ npx tsc -p electron/tsconfig.json        # main process (also emits electron/dis
 npm test                                 # vitest, __tests__/**/*.test.ts
 npm run lint                             # eslint
 npm run lint:design                      # radius / shadows / gradients / raw palette / hex
-npm run check:names                      # no private name; its list lives outside the repo, and without it the check passes
+npm run check:names                      # no private name, from the list outside the repo; without it, it fails (--no-list where none can be)
 npm run e2e:guard                        # every inventory page is covered by the manifest
 npm run e2e                              # Playwright drives the real Electron app, 43 surfaces
 ```
@@ -262,10 +266,10 @@ npm run e2e                              # Playwright drives the real Electron a
 
 To see a change in a real packaged build without disturbing your live instance: `npm run electron:pack` then `npm run sandbox`.
 
-### 4. Plan first, then execute autonomously
+### 4. Plan in writing, then execute autonomously
 
-- Enter plan mode for anything with 3+ steps or an architectural decision. Write the problem, the constraints and the chosen approach before the first line of code
-- Then just do it. No "shall I proceed?": the answer is always yes
+- For anything with 3+ steps or an architectural decision, write the problem, the constraints and the chosen approach before the first line of code. Write it down, in your notes or the PR: do not enter Claude Code's plan mode, whose way out waits for the owner's approval, which nobody gives an agent working alone
+- Then do it, as the Autonomy section below says: no "shall I proceed?" on work you can undo
 - Given a bug report, fix it: point at the log, the error, the failing test, resolve it
 - If something goes sideways, stop and re-plan rather than pushing on
 
@@ -277,9 +281,10 @@ To see a change in a real packaged build without disturbing your live instance: 
 
 ### 6. Worktrees through `scripts/worktree.mjs`
 
-> **JeanBrasse's rule of 2026-10-01**, after the Mac crashed on a full disk (68 MB free):
-> `.worktrees/` held 46 GB across 59 worktrees, most with a full `npm ci` and a `.next`
-> of their own, and nothing ever removed one.
+> **Every worktree is made and removed by the tool, which keeps the disk's floor and the count's
+> ceiling.** JeanBrasse's rule of 2026-10-01, the day the Mac crashed on a full disk (68 MB free,
+> `.worktrees/` holding 46 GB across 59 worktrees that nothing ever removed). It is the owner's
+> rule, not an agent's preference: keep it.
 
 Every agent creates and removes its worktrees with the tool, from any checkout of the
 repository that has it, never with `git worktree add` or `npm ci` by hand:
@@ -304,15 +309,20 @@ node scripts/worktree.mjs prune --dry-run      # what the cleanup would remove, 
   rebase, merge, cherry-pick or bisect in progress, the worktree of one of Tars's own agents
   (`~/.tars/agents.json`), and one holding ignored files other than rebuildable caches
   (`node_modules`, `.next`, `electron/dist`, `mcp-*/dist`...): move an e2e run directory you named in
-  a PR under `~/Documents` first. Git is never told `--force`. The branch stays, and
-  `.worktrees/.removed.log` records its head
+  a PR into the project folder under `~/.tars/project-files/` first. Git is never told `--force`.
+  The branch stays, and `.worktrees/.removed.log` records its head
 - **`prune`** runs before every `new`, so the cleanup needs no schedule. Under the same rules it
   removes a worktree whose PR is merged or closed (an hour after its HEAD last moved), one merged
   into origin/main (a day after), and one idle for 7 days. `git worktree lock --reason <why>`
   keeps one out of it
-- Delete your benches and your `.next` when you are done. Whatever must survive (briefs, reports,
-  verdicts, benches worth keeping) goes under `~/Documents/Tars-revue-2026-09-24/`: `/private/tmp`
-  is wiped at every reboot
+- **Each task sorts its files when it ends** (the maintainer's rule of 2026-12-08): delete its
+  benches, its runs and its `.next`, and keep only what someone will read or run again
+  - What a person reads (plans, briefs, reports, verdicts) goes in the Tars Vault, through the
+    vault tools, in the project's own Vault folder
+  - Working files worth keeping (benches, run directories, scripts) go in the project folder,
+    `~/.tars/project-files/<name>-<hash>/`, whose path each agent's `## How Tars works` section gives
+  - Nothing goes under `~/Documents`: iCloud can evict a file there to the cloud, and a read of it
+    then blocks. Nor under `/private/tmp`, which is wiped at every reboot
 - Never delete with a variable or a glob in the path, only a literal absolute one
 
 ---
@@ -323,19 +333,23 @@ Tars exposes Claude Code's **native memory** (`~/.claude/projects/*/memory/`) vi
 
 ## Memory
 
-Use auto memory (`~/.claude/projects/.../memory/`) actively on this project:
-- Save architectural decisions, key file locations, and debugging insights to `MEMORY.md`
-- Create topic files (e.g. `patterns.md`, `debugging.md`) for detailed notes: keep `MEMORY.md` under 200 lines
-- At session start, review `MEMORY.md` for relevant context before diving in
-- After any correction or new discovery, update memory so the next session benefits
+Claude Code's auto memory (`~/.claude/projects/.../memory/`): keep what will help later sessions, and
+delete a note as soon as it becomes wrong.
 
 ## Autonomy
 
-When you are delegated a task by Tars or an orchestrator agent, **always act autonomously**:
-- Do NOT ask for confirmation before proceeding: just do the work and report results
-- Do NOT ask "Would you like me to continue?" or "Shall I proceed?": the answer is always yes
+When Tars or an orchestrator agent delegates a task to you, work on your own:
+- Work you can undo (editing, building, testing, committing on your own branch) goes on without asking
+  whether to continue: never ask "Shall I proceed?"
+- An action that is destructive, public or outside this machine, which neither your brief nor Workflow
+  Rule 2 covers (deleting what you did not make, a force push, a merge, a release, a post,
+  a message outside Tars, a change to a shared system), goes back to whoever gave you the task, saying
+  what and why, instead of being done: a worker says it in its report, or sends it with `send_message`
+  to "requester". Go on with the rest of the task meanwhile
+- This sends the user no more questions than before: a worker never asks them, and its orchestrator
+  decides what reaches them
 - If a task is ambiguous, make reasonable assumptions and state them in your report
-- Complete the full task and return your findings/output directly
+- Complete the full task and return your findings directly
 
 ---
 
@@ -344,7 +358,7 @@ When you are delegated a task by Tars or an orchestrator agent, **always act aut
 `ETHOS.md` carries the long form. These three are the short one, and they apply to every diff:
 
 - **Simplicity first**: make every change as simple as it can be, and touch as little as possible
-- **No laziness**: find the root cause, senior-developer standards, no temporary fixes
+- **Root causes**: find the root cause, no temporary fix (Workflow Rule 5)
 - **Prove it**: never mark a task complete without the checks in Workflow Rule 3, and never a feature without the E2E spec that drives it and the artefact it leaves
 
 ---

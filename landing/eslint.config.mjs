@@ -57,6 +57,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // OpenNext's build and wrangler's local state (wrangler.jsonc).
+    ".open-next/**",
+    ".wrangler/**",
   ]),
 ]);
 

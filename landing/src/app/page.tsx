@@ -64,7 +64,7 @@ const FEATURES = [
   },
   {
     title: 'Your disk, in view',
-    body: 'Settings, System says how much your disk has free and lists the folders under your projects\u2019 .worktrees that git no longer knows and no agent owns, with their size. Tars removes them only once you confirm, keeps one a process works in, and starts no agent under 2 GB free.',
+    body: 'Settings, General says how much your disk has free, and lists the folders under your projects\u2019 .worktrees that git no longer knows and no agent owns, with their size. Tars removes them only once you confirm, keeps one a process works in, and starts no agent under 2 GB free.',
   },
 ];
 
@@ -95,7 +95,7 @@ export default function Home() {
             <Download className="w-4 h-4" />
             Download for Mac
           </a>
-          <a href="https://github.com/cooper-labs-tech/Tars" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-5 py-2.5 border border-line-strong text-sm text-ink-soft hover:text-ink transition-colors">
+          <a href="https://github.com/usetars/tars" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 px-5 py-2.5 border border-line-strong text-sm text-ink-soft hover:text-ink transition-colors">
             <Github className="w-4 h-4" />
             Source
           </a>

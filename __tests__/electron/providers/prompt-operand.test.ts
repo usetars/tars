@@ -216,7 +216,9 @@ describe('the task reaches the CLI as its own argument', () => {
     const argv = argvOf(claude.buildInteractiveCommand(fullParams(PLAIN, false)));
     const parsed = parseLikeClaude(argv);
 
-    expect(parsed.values['--disallowed-tools']).toEqual(['Edit', 'Write', 'NotebookEdit', 'Task']);
+    // #579's ten: the tools of the work, editing, subagents, searching the code and the web; then Claude Code's own
+    // computer-use server, denied to every agent (own-computer-use.test.ts).
+    expect(parsed.values['--disallowed-tools']).toEqual(['Edit', 'Write', 'NotebookEdit', 'Task', 'Workflow', 'Grep', 'Glob', 'LSP', 'WebFetch', 'WebSearch', 'mcp__computer-use']);
     expect(parsed.operands).toEqual([PLAIN]);
   });
 });

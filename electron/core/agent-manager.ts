@@ -1,5 +1,5 @@
-import { apiListening, NOT_LISTENING } from './api-listening';
-import { hasClaudeHooks } from './end-of-turn';
+import { apiListening, notListening } from './api-listening';
+import { hasClaudeHooks, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
@@ -18,11 +18,13 @@ import { quoted } from '../utils/reveal';
 import { hasOrchestratorPowers, rolesOnLoad } from './agent-role';
 import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
-import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
+import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
 import { dialogOpen, dialogShown } from './agent-launch';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
+import { ensureAgyProjectTrusted } from '../providers/agy-trust';
+import { onAgyModelRefused } from '../providers/agy-models';
 import { killPty } from './pty-kill';
 import { withPath, type DirectLaunch, type Launch } from '../platform';
 import { buildFullPath } from '../utils/path-builder';
@@ -34,6 +36,7 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { renameReplacingSync } from '../platform/rename-replacing';
 import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
+import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop } from './agent-stop';
@@ -42,7 +45,7 @@ import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
 import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
-import { trustsTooMuch } from '../utils/trust-too-much';
+import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
 
 /**
@@ -79,7 +82,11 @@ function watchStatus(agent: AgentStatus, previous: AgentStatus | undefined): voi
       // agents.json says the status the window says, within the autosave's period.
       markAgentsDirty();
       // What it waited on belongs to that wait, whichever line ended it.
-      if (next !== 'waiting') agent.waitingOn = undefined;
+      if (next !== 'waiting') {
+        agent.waitingOn = undefined;
+        agent.waitingReason = undefined;
+        agent.dialogSince = undefined;
+      }
     },
   });
 }
@@ -113,6 +120,17 @@ export function wireDialogProbe(): void {
   });
   // The CLI's own turn, and nothing wider: what tells a message that opens a turn (pty-manager.ts, noteTurnCut).
   setTurnInProgressProbe(agentId => agents.get(agentId)?.status === 'running');
+  // A turn of a CLI whose dialogs Tars cannot see (agy's): nothing is typed into it, by any path. Its own turn, not
+  // holdsMessages: a delegated task whose turn has come holds the agent, and would wait for the very rest it opens.
+  // And a terminal the agent no longer owns: a stop or a restart took it (agent-stop.ts, agent-restart.ts) and its tree
+  // is being ended, seconds later. What it holds waits for its exit, which drops it and tells each sender, never typed
+  // into the CLI being ended (the Audit's M1 on #881).
+  setRestOnlyProbe((agentId, terminal) => {
+    const agent = agents.get(agentId);
+    if (!agent || !typedOnlyAtRest(agent)) return false;
+    if (!agent.ptyId || ptyProcesses.get(agent.ptyId) !== terminal) return true;
+    return agent.status === 'running';
+  });
 }
 
 /**
@@ -129,16 +147,23 @@ export function wireDialogProbe(): void {
  * Writing the flag ourselves before we spawn the claude process makes the
  * trust dialog never appear. Safe to call repeatedly and idempotent.
  *
+ * With it, the folder Tars itself hands every claude agent, ~/.tars (--add-dir): Claude Code asks "Adding a new
+ * directory" for one that is not trusted, before its session starts and at every start, on a machine whose home
+ * folder is not itself trusted (2.1.0). Only that one: a secondary project and the template's folders are the
+ * person's choice, read back from files any agent can write, so Claude Code goes on asking for them (SECURITY.md §5).
+ *
  * Every live Claude Code reads and rewrites this file, so it is changed through
  * updateSharedJsonSync: never in place, never when the flag is already there,
  * with its 0600 mode kept. See that function for the risk that remains.
  */
 export function ensureProjectTrusted(projectPath: string): void {
   if (!projectPath) return;
-  if (trustsTooMuch(projectPath)) {
-    console.warn(`ensureProjectTrusted: ${projectPath} would trust every folder below it, left for Claude Code to ask`);
-    return;
-  }
+  const folders = [projectPath, DATA_DIR].filter(folder => {
+    if (!trustsTooMuch(folder)) return true;
+    console.warn(`ensureProjectTrusted: ${folder} would trust every folder below it, left for Claude Code to ask`);
+    return false;
+  });
+  if (folders.length === 0) return;
   const claudeJsonPath = path.join(os.homedir(), '.claude.json');
   type ClaudeConfig = {
     projects?: Record<string, {
@@ -154,13 +179,7 @@ export function ensureProjectTrusted(projectPath: string): void {
   // macOS's /var or /tmp, a checkout linked elsewhere) trusted under the
   // spelling Tars saved alone still showed the dialog, and the agent's first
   // task answered it. Both are written; trustsTooMuch has judged both.
-  const keys = [projectPath];
-  try {
-    const real = fs.realpathSync.native(projectPath);
-    if (real !== projectPath) keys.push(real);
-  } catch {
-    // Not there yet: the saved spelling is all there is.
-  }
+  const keys = [...new Set(folders.flatMap(trustSpellings))];
 
   try {
     const outcome = updateSharedJsonSync<ClaudeConfig>(claudeJsonPath, config => {
@@ -177,11 +196,11 @@ export function ensureProjectTrusted(projectPath: string): void {
       return { ...config, projects };
     });
     if (outcome === 'written') {
-      console.log(`ensureProjectTrusted: marked ${projectPath} trusted in ~/.claude.json`);
+      console.log(`ensureProjectTrusted: marked ${folders.join(' and ')} trusted in ~/.claude.json`);
     } else if (outcome === 'unreadable') {
       console.warn(`ensureProjectTrusted: ${claudeJsonPath} is not valid JSON, left untouched`);
     } else if (outcome === 'busy') {
-      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${projectPath} not written`);
+      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${folders.join(' and ')} not written`);
     }
   } catch (err) {
     console.warn(`ensureProjectTrusted: failed to update ${claudeJsonPath}:`, err);
@@ -409,8 +428,17 @@ export function appendAgentOutput(agent: AgentStatus, chunk: string): void {
     const carried = carriedByTrim(agent.output.splice(0, agent.output.length - OUTPUT_RETAIN));
     if (carried) agent.output.unshift(carried);
   }
-  markAgentsDirty();
+  // Kept in its own file, written by the autosave (agentOutputFile), never in agents.json: a chunk is no reason to
+  // write the fleet (BAC-929).
+  outputDirty.add(agent.id);
 }
+
+// A launch that dropped a model agy's account does not run says so in the agent's output, which its panel and Logs
+// show (providers/agy-models.ts, BAC-701).
+onAgyModelRefused((agentId, sentence) => {
+  const agent = agents.get(agentId);
+  if (agent) appendAgentOutput(agent, `\r\n[Tars] ${sentence}.\r\n`);
+});
 
 interface AgentsFile {
   version: number;
@@ -488,13 +516,17 @@ function backupPreviousGeneration(): void {
   }
 }
 
-/** Runtime-only fields, stripped before writing. */
+/**
+ * Runtime-only fields, stripped before writing. The output is not one of the agent's records: it goes to its own file
+ * (agentOutputFile). It was 87% of agents.json, which every status change rewrote whole, with its backup: 4.2 MB
+ * twice, 0.31 GB a minute on the owner's Mac on 18/12 (BAC-929).
+ */
 function persistable(agent: AgentStatus): AgentStatus {
   return {
     ...agent,
     ptyId: undefined,
     pathMissing: undefined,
-    output: agent.output.slice(-100),
+    output: undefined,
     // The status as it is: a working agent written `idle`, with its running's
     // statusSince, read as resting to every reader of the file (15 of 19 working
     // agents on 28/10, the DB brief). A launch reads every agent at rest anyway
@@ -506,7 +538,8 @@ function persistable(agent: AgentStatus): AgentStatus {
     permissionAsk: undefined,
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
-  } as AgentStatus;
+    // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
+  } as unknown as AgentStatus;
 }
 
 function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number } | null {
@@ -523,6 +556,44 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
 }
 
 /**
+ * What a restart reads back of an agent, as text: its record without what loadAgents throws away (the session it
+ * owned, the wait, the terminal's folder, the timers) or sets again (a status other than stopped or asleep is read
+ * `idle`), and without what only says the moment of a turn: its times (lastActivity, statusSince, the turn's, the idle
+ * prompt's, the dialog's, the session's registration and terminal, which die with the session a load forgets), what
+ * the terminal last showed (statusLine, programStatus, the status's last reconciliation) and the last answer's tail
+ * the hooks keep (lastCleanOutput, whose whole is the CLI's transcript). Two lists that give the same text differ only
+ * in what a crash may lose for an autosave period, as it always could (markAgentsDirty).
+ */
+function durableText(list: AgentStatus[]): string {
+  return JSON.stringify(list.map(a => ({
+    ...a,
+    status: a.status === 'stopped' || a.status === 'asleep' ? a.status : 'idle',
+    statusSince: undefined,
+    lastActivity: undefined,
+    statusLine: undefined,
+    programStatus: undefined,
+    statusReconciled: undefined,
+    lastCleanOutput: undefined,
+    lastTurnStartedAt: undefined,
+    idlePromptAt: undefined,
+    dialogSince: undefined,
+    sessionRegisteredAt: undefined,
+    sessionPtyId: undefined,
+    currentSessionId: undefined,
+    lastKilledSessionId: undefined,
+    waitingReason: undefined,
+    ptyCwd: undefined,
+    pendingDelivery: undefined,
+    stalledSince: undefined,
+    restPending: undefined,
+  })));
+}
+
+/** The list last written, as compared (no savedAt), and its durable text: what tells a save with nothing new. */
+let lastWrittenBody: string | undefined;
+let lastWrittenDurable: string | undefined;
+
+/**
  * Writes the agent list.
  *
  * Atomic: a temp file renamed into place, so a crash mid-write leaves the
@@ -530,8 +601,25 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
  * the previous generation, and only ever content known to be readable, so a
  * corrupt current file cannot overwrite the last good copy: see
  * backupPreviousGeneration, which is also where the cost of taking it went.
+ *
+ * Written only when something changed (BAC-929): sixty-three places call it, the hooks' at every turn. A change of
+ * what a restart reads back (durableText: an agent added, removed or set, its task, its conversation, a stop) is on
+ * disk before the call returns, with the previous generation as the backup. A change of the moment only (a status
+ * beat, the activity's time) is left to the autosave, at most FLUSH_INTERVAL_MS later, as the status setter already
+ * did: one write for every beat of the period, and no backup for it. A file somebody else wrote is always written
+ * over, its content backed up as before.
  */
 export function saveAgents() {
+  writeAgents('on-change');
+}
+
+/** The quit's save: whatever is newer than the file goes, the agents' output included. */
+export function flushAgents(): void {
+  writeAgents('now');
+  flushAgentOutputs();
+}
+
+function writeAgents(when: 'on-change' | 'now'): void {
   try {
     if (!agentsLoaded) {
       console.log('Skipping save - agents not loaded yet');
@@ -539,13 +627,26 @@ export function saveAgents() {
     }
 
     ensureDataDir();
+    const list = Array.from(agents.values()).map(persistable);
+    const body = JSON.stringify(list);
+    const ours = lastWrittenStamp !== undefined && fileStamp(AGENTS_FILE) === lastWrittenStamp;
+    if (ours && body === lastWrittenBody) {
+      agentsDirty = false;
+      return;
+    }
+    const durable = durableText(list);
+    const durableChanged = !ours || durable !== lastWrittenDurable;
+    if (!durableChanged && when === 'on-change') {
+      agentsDirty = true;
+      return;
+    }
     const payload: AgentsFile = {
       version: AGENTS_SCHEMA_VERSION,
       savedAt: new Date().toISOString(),
-      agents: Array.from(agents.values()).map(persistable),
+      agents: list,
     };
 
-    backupPreviousGeneration();
+    if (durableChanged) backupPreviousGeneration();
 
     const json = JSON.stringify(payload, null, 2);
     const tmp = `${AGENTS_FILE}.tmp`;
@@ -556,9 +657,79 @@ export function saveAgents() {
     const remember = payload.agents.length > 0;
     lastWrittenJson = remember ? json : undefined;
     lastWrittenStamp = remember ? fileStamp(AGENTS_FILE) : undefined;
+    lastWrittenBody = body;
+    lastWrittenDurable = durable;
     agentsDirty = false;
+    if (durableChanged) dropOutputsOfGoneAgents();
   } catch (err) {
     console.error('Failed to save agents:', err);
+  }
+}
+
+/* ── An agent's kept output ────────────────────────────────
+ * The last OUTPUT_KEPT chunks of each agent's terminal, which a restart gives back to its panel, the Logs page,
+ * get_agent_output and the overseer (loadAgents). One file per agent, ~/.tars/agent-output/<id>.json, where agents.json
+ * kept them until 2.1.0: written every OUTPUT_FLUSH_MS by the autosave for the agents whose terminal printed since,
+ * and at quit, never on a chunk or a status change. A crash loses at most that much scrollback; no agent, status or
+ * message is in it.
+ */
+const OUTPUT_KEPT = 100;
+const OUTPUT_FLUSH_MS = 120_000;
+let lastOutputFlush = 0;
+const outputDirty = new Set<string>();
+const OUTPUT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function agentOutputDir(): string {
+  return path.join(DATA_DIR, 'agent-output');
+}
+
+/** The file of an agent's output, or undefined for an id that could not be a file name (agents.json is any agent's to write). */
+export function agentOutputFile(id: string): string | undefined {
+  return OUTPUT_ID.test(id) ? path.join(agentOutputDir(), `${id}.json`) : undefined;
+}
+
+function readAgentOutput(id: string): string[] | undefined {
+  const file = agentOutputFile(id);
+  if (!file) return undefined;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the output of each agent whose terminal printed since its last write. */
+export function flushAgentOutputs(): void {
+  lastOutputFlush = Date.now();
+  if (!outputDirty.size) return;
+  const ids = [...outputDirty];
+  outputDirty.clear();
+  for (const id of ids) {
+    const agent = agents.get(id);
+    const file = agentOutputFile(id);
+    if (!agent || !file || !Array.isArray(agent.output)) continue;
+    try {
+      fs.mkdirSync(agentOutputDir(), { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(agent.output.slice(-OUTPUT_KEPT)));
+      renameReplacingSync(tmp, file);
+    } catch (err) {
+      console.warn(`[agents] the output of ${id} was not kept:`, (err as Error).message);
+    }
+  }
+}
+
+/** An agent removed takes its output file with it, at the save that removed it. */
+function dropOutputsOfGoneAgents(): void {
+  // An empty fleet may be a file that did not parse, set aside for its user: its agents' output stays for them.
+  if (agents.size === 0) return;
+  let names: string[];
+  try { names = fs.readdirSync(agentOutputDir()); } catch { return; }
+  for (const name of names) {
+    const id = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+    if (!id || agents.has(id)) continue;
+    try { fs.rmSync(path.join(agentOutputDir(), name), { force: true }); } catch { /* the next save tries again */ }
   }
 }
 
@@ -578,7 +749,8 @@ export function markAgentsDirty(): void {
 export function startAgentAutosave(intervalMs = FLUSH_INTERVAL_MS): void {
   if (flushTimer) return;
   flushTimer = setInterval(() => {
-    if (agentsDirty) saveAgents();
+    if (agentsDirty) writeAgents('now');
+    if (Date.now() - lastOutputFlush >= OUTPUT_FLUSH_MS) flushAgentOutputs();
   }, intervalMs);
   flushTimer.unref?.();
 }
@@ -656,7 +828,12 @@ export function loadAgents() {
       // Consumers that trusted the type crashed - fleetSummary did
       // `agent.output.length`, which took down the whole Logs page for anyone
       // who had agents and restarted the app.
-      agent.output = Array.isArray(agent.output) ? agent.output : [];
+      // Its own file since BAC-929 (agentOutputFile); a file written before keeps it in the record, moved out at the
+      // end of this load, before any save drops it.
+      const keptOutput = readAgentOutput(agent.id);
+      if (keptOutput) agent.output = keptOutput;
+      else if (Array.isArray(agent.output)) { if (agent.output.length) outputDirty.add(agent.id); }
+      else agent.output = [];
       // `skills` has the same shape of problem and was left out of that fix.
       // It IS written to agents.json, but only by versions that had the field,
       // so a file from an older build, a hand edit, or a restored backup
@@ -700,6 +877,8 @@ export function loadAgents() {
     console.log(`Loaded ${agents.size} agents from disk`);
     agentsLoaded = true;
     if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
+    // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
+    flushAgentOutputs();
   } catch (err) {
     console.error('Failed to load agents:', err);
     agentsLoaded = true;
@@ -724,8 +903,11 @@ function cleanKeyFragments(): void {
     if (result.masked) {
       agent.output = result.chunks;
       masked += result.masked;
+      outputDirty.add(agent.id);
     }
   }
+  // The output first: the save leaves it out of agents.json.
+  flushAgentOutputs();
   saveAgents();
   // The backup this save has just filled with the generation before it.
   let inBackup = 0;
@@ -1174,7 +1356,7 @@ export async function startCliInTerminal(
   const refused = cliStartRefusal(agent, launch);
   if (refused) throw new Error(refused);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
-  if (!(await apiListening())) throw new Error(NOT_LISTENING);
+  if (!(await apiListening())) throw notListening();
   const shellId = agent.ptyId;
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
@@ -1223,15 +1405,30 @@ export async function launchIntoTerminal(
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
+  // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
+  if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
+  // A claude typed into a shell already there: its folder trusted again at the moment the command goes in (BAC-903).
+  // The trust was written when the shell opened (spawnShell), but any claude rewrites ~/.claude.json as it read it,
+  // `claude auth status` as Tars opens among them: the flag was gone by the time this claude read the file, and the
+  // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
+  const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
+  const type = () => {
+    if (claudeBinary) {
+      ensureProjectTrusted(start.cwd);
+      // And in the folder of the account its terminal started on, which its claude reads instead (the Audit's M1).
+      trustAgainInAccount(agent, start.cwd);
+    }
+    writeProgrammaticInput(ptyProcess, start.typedLine);
+  };
   if (opts.delayMs) {
     await new Promise<void>((resolve) => {
       setTimeout(() => {
-        writeProgrammaticInput(ptyProcess, start.typedLine);
+        type();
         resolve();
       }, opts.delayMs);
     });
   } else {
-    writeProgrammaticInput(ptyProcess, start.typedLine);
+    type();
   }
   return ptyProcess;
 }
@@ -1243,7 +1440,7 @@ async function initAgentPtyLocked(
   saveAgentsCallback: () => void
 ): Promise<string> {
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
-  if (!(await apiListening())) throw new Error(NOT_LISTENING);
+  if (!(await apiListening())) throw notListening();
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
@@ -1337,7 +1534,7 @@ async function spawnShell(agent: AgentStatus): Promise<{ ptyProcess: pty.IPty; c
     agent.projectPath,
     agent.skills,
     savedSettings as unknown as AppSettings,
-    { model: agent.model, effort: agent.effort },
+    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent), secondaryProjectPath: agent.secondaryProjectPath },
   );
 
   const ptyProcess = spawnAgentPty({

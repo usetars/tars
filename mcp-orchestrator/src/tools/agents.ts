@@ -61,11 +61,23 @@ type DispatchResult = {
   heldReason?: string;
   /** This start undid a stop: who had stopped the agent, when, and why. Tars notes the restart on the agent. */
   restartedAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string };
+  /** This start carried a task and began a new conversation (B2): the last one was begun on another Claude account. */
+  newConversation?: { why?: string; at?: string };
   agent: { id: string; name?: string; status: string };
 };
 
 /** What a caller is told when its start undid somebody's stop, or nothing. */
-function restartNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
+function restartNote(data: Pick<DispatchResult, "restartedAfterStop" | "newConversation">): string {
+  return stopNote(data) + newConversationNote(data);
+}
+
+/** What a caller is told when its task began a new conversation, the last one being on another Claude account (B2). */
+function newConversationNote(data: Pick<DispatchResult, "newConversation">): string {
+  if (!data.newConversation) return "";
+  return "\nIts last conversation was begun on another Claude account, which Claude Code would not continue without asking, so this task started a new conversation: the agent has none of what it knew from it. Send it a full brief if the task relies on that.";
+}
+
+function stopNote(data: Pick<DispatchResult, "restartedAfterStop">): string {
   const stop = data.restartedAfterStop;
   if (!stop) return "";
   // Another agent's words, or the user's: quoted as data, as the other tool
@@ -139,7 +151,7 @@ async function dispatchToAgent(
   allowCrossProject?: boolean,
   send: { clientRequestId?: string; mode?: SendMode; reason?: string } = {},
 ): Promise<DispatchResult> {
-  return (await sendOnce(`/api/agents/${id}/dispatch`, {
+  return (await sendOnce(`/api/agents/${encodeURIComponent(id)}/dispatch`, {
     message,
     model,
     allowCrossProject,
@@ -164,6 +176,8 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** What its CLI reported for the task, when it ended. */
+  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
 };
 
 /** A task waiting its turn, said for its asker: behind which task, from whom, since when, and how to follow it. */
@@ -203,6 +217,21 @@ function notStartedText(task: TaskView, err: unknown): string | null {
   return null;
 }
 
+/** Tokens and cost of an ended task, or what is unknown. */
+function usageText(task: TaskView): string {
+  const usage = task.usage;
+  const parts = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.cachedReadTokens ?? 0) + (usage?.cachedWriteTokens ?? 0);
+  const total = typeof usage?.totalTokens === "number" && usage.totalTokens > 0 ? usage.totalTokens : parts;
+  const tokens = Number.isFinite(total) && total > 0
+    ? `${total} tokens (${usage?.inputTokens ?? 0} input, ${usage?.outputTokens ?? 0} output)`
+    : "tokens unknown";
+  const cost = usage?.costUSD;
+  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0
+    ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
+    : "cost unknown";
+  return `${tokens} | ${money}`;
+}
+
 /** A delegated task as the ledger keeps it, said for the caller. */
 function taskText(task: TaskView): string {
   if (task.outcome === "queued" || task.outcome === "starting") return queuedText(task);
@@ -212,13 +241,14 @@ function taskText(task: TaskView): string {
       + "it is that agent's work now. Follow it with wait_for_agent and get_agent_output.";
   }
   const head = `Task ${task.id} on agent ${task.agentId}: ${task.outcome}${task.stopReason ? ` (${task.stopReason})` : ""}.`;
+  const withUsage = task.outcome === "running" ? head : `${head} ${usageText(task)}`;
   if (task.outcome === "running") {
     const said = task.checkpoint ? ` Its last checkpoint, at ${task.checkpoint.at}: ${task.checkpoint.line}` : "";
-    return `${head} It is still working: ask task_status again later.${said}`;
+    return `${withUsage} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
-  if (task.error && !task.result) return `${head} ${task.error}`;
-  return task.result ? `${head}\n\n${task.result}` : `${head} It left no answer.`;
+  if (task.error && !task.result) return `${withUsage} ${task.error}`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} It left no answer.`;
 }
 
 /**
@@ -331,6 +361,7 @@ type RunAnswer = {
   error?: string;
   /** A session started for this task undid a stop: who had stopped the agent, when, and why. */
   restartedAfterStop?: DispatchResult["restartedAfterStop"];
+  newConversation?: DispatchResult["newConversation"];
   /** A model asked for this task: taken (a session started for it) or not, and the agent's own. */
   model?: { asked: string; taken: boolean; own?: string; ranOn?: string };
 };
@@ -394,14 +425,14 @@ function deliveredResult(taskId: string, note: string | undefined): ToolResult {
  */
 async function runTask(
   id: string, prompt: string, model: string | undefined, waitSeconds: number, clientRequestId: string,
-  allowCrossProject: boolean | undefined, follow: boolean,
+  allowCrossProject: boolean | undefined, follow: boolean, gate?: boolean,
 ): Promise<ToolResult> {
   const deadline = Date.now() + waitSeconds * 1000;
   const followIt = `follow it with task_status({ clientRequestId: "${clientRequestId}" }) rather than delegating the task again`;
   // allowCrossProject as /dispatch carries it: run-task asks the same guard.
   const body = {
     task: prompt, clientRequestId, answer: "started",
-    ...(model ? { model } : {}), ...(allowCrossProject ? { allowCrossProject } : {}),
+    ...(model ? { model } : {}), ...(allowCrossProject ? { allowCrossProject } : {}), ...(gate ? { gate: true } : {}),
   };
 
   let started: RunAnswer | undefined;
@@ -409,7 +440,7 @@ async function runTask(
   let backoffMs = FAILURE_BACKOFF_START_MS;
   while (!started) {
     try {
-      started = (await apiRequest(`/api/agents/${id}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
+      started = (await apiRequest(`/api/agents/${encodeURIComponent(id)}/run-task`, "POST", body, (RUN_START_WAIT_SECONDS + 30) * 1000)) as RunAnswer;
     } catch (err) {
       // Tars answered: that is the answer (refused, never started, an id used for another request).
       if (answerOf(err)) return problem(`Not delegated: ${(err as Error).message}`);
@@ -445,7 +476,8 @@ async function runTask(
     const remainingSec = Math.ceil((deadline - Date.now()) / 1000);
     if (remainingSec <= 0) {
       if (waiting) return text(`${queuedText(waiting)} delegate_task stopped waiting after ${waitSeconds} s; nothing else was started.`);
-      return problem(`Task ${taskId} on agent ${id} is still working after ${waitSeconds} s, in its terminal: ${followIt}. Nothing else was started, and the task goes on.`);
+      // No failure, for every lead: an error here read as one, and the task was handed again (BAC-906, line 4).
+      return text(`Task ${taskId} is still running in agent ${id}'s terminal: only your wait of ${waitSeconds} s is over, and this is no failure. Do not hand it again. Its end is typed into your terminal when it comes (end your turn to get it), or read it with task_status({ taskId: "${taskId}" }).`);
     }
     const segment = Math.min(WAIT_SEGMENT_SECONDS, remainingSec);
     const askedAt = Date.now();
@@ -458,7 +490,7 @@ async function runTask(
       if (!waiting && found.task.id) taskId = found.task.id;
       if (found.task.outcome === "delivered") return deliveredResult(taskId, found.task.error);
       if (!waiting && found.task.outcome !== "running") {
-        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + restartNote(found.task.restartedAfterStop ? found.task : started));
+        return runText({ ...found.task, taskId }, modelNoteOf(found.task.model ?? started.model) + stopNote(found.task.restartedAfterStop ? found.task : started) + newConversationNote(found.task.newConversation ? found.task : started));
       }
       // Not held open (an older Tars, or a wait answered at once): no hot loop.
       if (Date.now() - askedAt < segment * 500) await new Promise((r) => setTimeout(r, 1000));
@@ -505,8 +537,11 @@ export function keepCallerListening(
   return () => clearInterval(timer);
 }
 
+/** allowCrossProject, wherever a tool takes it (BAC-906, line 3: a codex lead read "normally rejected" as never, and refused the user who asked). */
+const CROSS_PROJECT = "Only when the user, or the task you were given, names that project: true then lets you act on its agent. A worker never sets it: it asks its orchestrator. Without it, another project is refused.";
+
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, gemini, grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice, custom-openai.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, kilo (Kilo, the CLI kilo), opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 
@@ -544,7 +579,7 @@ const AGENT_TOOLS: Tool[] = [
   // Scoped to the caller's project by default
   tool({
     name: "list_agents",
-    description: "List the agents of YOUR project and their current status (idle/running/waiting/completed/error). Only these agents can receive your tasks: delegating to another project's agents is rejected. `all: true` adds other projects' agents for visibility ONLY; they remain undelegatable, and you must not present them as agents you have access to.",
+    description: "List the agents of YOUR project and their current status (idle/running/waiting/completed/error). Only these agents can receive your tasks; another project's, only as said next. `all: true` adds other projects' agents: act on one only when the user, or the task you were given, names its project (allowCrossProject, an orchestrator only); otherwise they are not yours, and you must not present them as agents you have access to.",
     schema: {
       all: z.boolean().optional().describe("If true, list agents of ALL projects instead of only your own"),
     },
@@ -677,7 +712,7 @@ const AGENT_TOOLS: Tool[] = [
         .default(true)
         .describe("If true (default), agent runs with --dangerously-skip-permissions flag for autonomous operation"),
       secondaryProjectPath: z.string().optional().describe("Secondary project path to add as context (--add-dir)"),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow creating the agent in ANOTHER project than yours (normally rejected)"),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
       provider: z.string().optional().describe(`${PROVIDERS} Default claude.`),
       model: z.string().optional().describe("The model, as the provider names it (e.g. 'opus' for claude, 'gpt-6-luna' for codex). Omit for the provider's default."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).optional().describe("Reasoning effort. Omit for the CLI's own."),
@@ -685,7 +720,7 @@ const AGENT_TOOLS: Tool[] = [
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing). Omit for auto."),
-      cliPath: z.string().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own (the one set in Tars's Settings, or on the PATH). Refused unless it is an executable file."),
+      cliPath: z.string().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
     },
     failure: "creating agent",
     async run({ projectPath, name, skills, character, skipPermissions = true, secondaryProjectPath, allowCrossProject, provider, model, effort, permissionMode, cliPath }) {
@@ -713,21 +748,30 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "update_agent",
-    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character or secondary project path. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. The answer says when the change applies and whether the conversation is kept.",
+    description: "Change an agent of your project after creating it: its name, provider (any CLI or API-key provider), model, effort, permission mode, CLI path, skills, character, secondary project path or its own worktree. Only your project's orchestrator does this, on its project's other agents: a worker is refused (worker_may_not_update), and so is an agent of another project (other_project). The role stays the user's: an agent is made the orchestrator, or stops being it, in the Agents page of Tars, where the orchestrator's own settings are changed too (orchestrator_settings), and so is a move to another project. A running turn is never cut. A change of model, effort or permission mode on the same CLI restarts a claude agent's CLI once its turn ends, on the same conversation; another CLI takes it at its next start. A change of provider or CLI path is refused while a CLI runs in the agent's terminal (cli_running): stop it with stop_agent once its work is done, then change it; its next start runs the new CLI on a new conversation, and the old CLI's model and CLI path are cleared unless you give new ones. Its own worktree (worktree): a folder under your project's .worktrees that exists (a clone or a worktree, named by its folder's name there or its full path) is taken as it is, nothing written in it; a new git worktree is made only with create: true, and without it a name that matches no folder is refused (worktree_missing), nothing made; { enabled: false } takes it away, deleting nothing. Refused: a folder outside .worktrees (worktree_outside), one that is not a git checkout of its own (worktree_not_checkout), and any change of worktree while a CLI runs in the agent's terminal (cli_running): stop it first. Its next start then runs in that folder, on a new conversation. The answer says when the change applies and whether the conversation is kept.",
     schema: {
       id: z.string().describe("The agent ID"),
       name: z.string().min(1).optional().describe("Its new name"),
       provider: z.string().optional().describe(PROVIDERS),
       model: z.string().nullable().optional().describe("The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).nullable().optional().describe("Reasoning effort; null for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])
         .optional()
         .describe("plan (Claude Code: reads and plans, edits nothing until approved), normal (asks before acting), auto, or bypass (asks nothing)."),
-      cliPath: z.string().nullable().optional().describe("Absolute path of the CLI's executable file, run instead of the provider's own; null for the provider's own. Refused unless it is an executable file."),
+      cliPath: z.string().nullable().optional().describe("Absolute path of the provider's CLI, as Tars knows it: the one set in Tars's Settings (CLI paths) or the one Tars found on this computer; null for the provider's own. Any other program is refused (cli_path_not_known): the user sets it in the Agents page of Tars."),
       skills: z.array(z.string()).optional().describe("Its skills: the whole list, which replaces the one it has"),
       character: z.enum(CHARACTERS).optional().describe("Visual character for the agent"),
       secondaryProjectPath: z.string().nullable().optional().describe("Secondary project path added as context (--add-dir); null to take it away"),
+      worktree: z
+        .object({
+          enabled: z.boolean().describe("false takes its worktree away (nothing is deleted); true sets one"),
+          branchName: z.string().optional().describe("With enabled true: the folder's name under your project's .worktrees (e.g. 'Tars-Backend-8-tars'), or its full path; for a new worktree, its branch"),
+          create: z.boolean().optional().describe("true makes a new git worktree there, on that branch, when no folder is there; without it nothing is made"),
+        })
+        .optional()
+        .describe("Its own worktree, in your project's .worktrees only"),
     },
     failure: "updating agent",
     async run({ id, ...fields }) {
@@ -755,7 +799,7 @@ const AGENT_TOOLS: Tool[] = [
       id: z.string().describe("The agent ID"),
       prompt: z.string().describe("The task or instruction for the agent to work on"),
       model: z.string().optional().describe("Optional model for this task only, taken only when Tars starts the agent's session for it; an open session keeps its own, and the answer says so."),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow acting on an agent of ANOTHER project (normally rejected)"),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
       clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this request. Calling again with the same id is answered with the first call's task, and nothing is handed over twice. Omitted: one is made for this call."),
     },
     failure: "starting agent",
@@ -771,7 +815,7 @@ const AGENT_TOOLS: Tool[] = [
       id: z.string().describe("The agent ID"),
       reason: z.string().min(1).describe("Why you stop it, in one line (required), e.g. 'frozen for 40 minutes on a file read'"),
       dropQueue: z.boolean().optional().describe("Also drop what waits in its queue, each sender told it never ran. Omitted: the queue is kept, paused, and goes in once you resume it with agent_queue."),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow acting on an agent of ANOTHER project (normally rejected)"),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
     },
     failure: "stopping agent",
     async run({ id, reason, dropQueue, allowCrossProject }) {
@@ -790,13 +834,13 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "send_message",
-    description: "Send input/message to an agent. If the agent is idle/completed/error, this will START the agent with the message as the prompt. If the agent is 'waiting', this sends the message as input. WARNING: Sending to a 'running' agent may interfere with its current work. Prefer waiting until it reaches 'waiting' or 'completed' status. To answer whoever asked you for your current task, use the id \"requester\" (a chat's orchestrator, or the project's orchestrator); \"orchestrator\" or the orchestrator's name reach it too. An agent's id always reaches that agent. A worker never orders work from another agent: what a worker sends another worker arrives as a note for information, labelled so, typed in once that agent's turn has ended, never as a task, and never starting an agent that has no session open; steer and restart are refused to it, as a stop is. To get work done by another agent, or to have it stopped, a worker asks its orchestrator. Use mode 'note' (or 'note-now') for information the agent needs no answer to, such as a release cut, a branch moved or a gate passed: it is labelled a note, it is no task, and you are not told when the agent's turn ends.",
+    description: "Tars's send_message (server claude-mgr-orchestrator), not your CLI's own SendMessage: the way to an agent of Tars. If the agent is idle/completed/error, this will START the agent with the message as the prompt. If the agent is 'waiting', this sends the message as input. Mode 'auto' types it into a running turn too; 'queue' waits for the turn's end. Never wait in a call (wait_for_agent) for an answer: two agents waiting on each other wait for nothing. To wait for an answer, an orchestrator ends its turn, and it is typed into its terminal when it comes; a worker in a delegated task asks in its final report instead, since its turn ending is its report. To answer whoever asked you for your current task, use the id \"requester\" (a chat's orchestrator, or the project's orchestrator); \"orchestrator\" or the orchestrator's name reach it too. An agent's id always reaches that agent. A worker never orders work from another agent: what a worker sends another worker arrives as a note for information, labelled so, typed in once that agent's turn has ended, never as a task, and never starting an agent that has no session open; steer and restart are refused to it, as a stop is. To get work done by another agent, or to have it stopped, a worker asks its orchestrator. Use mode 'note' (or 'note-now') for information the agent needs no answer to, such as a release cut, a branch moved or a gate passed: it is labelled a note, it is no task, and you are not told when the agent's turn ends.",
     schema: {
       id: z.string().describe("The agent ID, or \"requester\" for whoever asked you for your current task"),
       message: z.string().optional().describe("The message to send to the agent"),
       prompt: z.string().optional().describe("Alias for 'message', use either one"),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow acting on an agent of ANOTHER project (normally rejected)"),
-      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
+      mode: z.enum(SEND_MODES).optional().describe("How it goes in. 'auto' (default): typed at once, into a running turn too. 'queue': typed once the agent's current turn ends. 'steer': its turn interrupted first, then typed (claude agents only; refused as not_steerable otherwise). 'restart': the agent stopped and started again with the message. steer and restart are refused while the agent works on a task another agent asked for, but for a restart by its project's orchestrator, with a reason (reason_required without one), which ends that task and tells whoever asked. 'note': a note for information, typed once its current turn ends; 'note-now': the same, typed at once. A note is no task: no task id, no end notice, and it never starts an agent that has no session open."),
       reason: z.string().optional().describe("With mode 'restart': why, in one line, kept with the stop"),
       clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this request. Calling again with the same id is answered with the first call's outcome, and nothing is sent twice. Omitted: one is made for this call."),
     },
@@ -840,7 +884,7 @@ const AGENT_TOOLS: Tool[] = [
       }
 
       if (previousStatus === "running") {
-        return text(`⚠️ Agent "${agentName}" is currently running. Message sent but may interfere with current work. Consider using wait_for_agent first, or send with mode 'queue'.\nMessage sent: "${resolvedMessage}"${again}`);
+        return text(`Agent "${agentName}" is in its turn: your message went into it (mode 'queue' waits for the turn's end instead). Wait in no call for its answer: it is typed into your terminal when it comes.\nMessage sent: "${resolvedMessage}"${again}`);
       }
 
       return text(`Sent message to agent "${agentName}" (${previousStatus}): "${resolvedMessage}"${again}`);
@@ -908,7 +952,7 @@ const AGENT_TOOLS: Tool[] = [
     description: "Permanently remove an agent. This will stop the agent if running and delete it from the system. Only Tars, the user and the project's orchestrator remove an agent, and an agent may remove itself: a worker calling this on another agent is refused, and asks its orchestrator instead.",
     schema: {
       id: z.string().describe("The agent ID"),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow acting on an agent of ANOTHER project (normally rejected)"),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
     },
     failure: "removing agent",
     async run({ id, allowCrossProject }) {
@@ -920,12 +964,13 @@ const AGENT_TOOLS: Tool[] = [
   // Long-poll, no polling loop
   tool({
     name: "wait_for_agent",
-    description: "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped.",
+    description: "Wait for an agent to finish its current task. Uses long-polling for efficient waiting: returns as soon as the agent's status changes (no 5-second polling delay). Returns immediately if agent is already idle/waiting/completed/error/stopped. Not for an answer to a message: it is typed into your terminal when it comes, and two agents that wait on each other wait for nothing.",
     schema: {
       id: z.string().describe("The agent ID"),
       timeoutSeconds: z.number().optional().describe("Maximum time to wait in seconds (default: 300)"),
     },
     failure: "waiting for agent",
+    readOnly: true,
     async run({ id, timeoutSeconds = 300 }, extra) {
       // As delegate_task's: any timeoutSeconds is taken, and Claude Code gives up a call silent for 30 minutes
       // (the QA's F8 of the 2.0.5 final verification: the keep-alive everyone counted on was delegate_task's only).
@@ -982,22 +1027,23 @@ const AGENT_TOOLS: Tool[] = [
 
   tool({
     name: "delegate_task",
-    description: "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
+    description: "Delegate a task to an agent and wait for its answer: the primary tool for handing work. The task goes into the agent's own permanent terminal, the session its card shows, which keeps its conversation, its memory and its background work; with no CLI running there, Tars starts that session on its conversation with the task. You get back the agent's full final answer for this task, why it ended (completed, error, stopped, interrupted), and its tokens and cost where its CLI lets Tars read them (claude: all of them; other CLIs: see the guide's delegation topic). An agent runs one task at a time: a task given to an agent already working waits its turn in that agent's queue, and this keeps waiting and returns its real result; if your wait ends first, the answer says which task it is queued behind, from whom, since when, and how to follow it (task_status) or take it back (task_cancel). The task is never stopped when your wait ends: it goes on in the agent's terminal, and that answer is no failure: never hand it again. To have several tasks run at once (a CLI that makes its tool calls one at a time), hand each with a short timeoutSeconds (30), then end your turn (each end is typed into your terminal) or read task_status. A task still waiting its turn is kept across a restart of Tars, its agent's queue paused: this says so, and it goes in once the queue is resumed (agent_queue), so do not ask for it again. Only Tars, the user and the project's orchestrator hand an agent work: a worker calling this is refused, and asks its orchestrator instead (send_message to \"orchestrator\"). Write the prompt as a spec in five parts: Target (what must be true at the end), Change (what to do), Constraints (what must not break), May touch (the files, folders and tools the agent may use), Proof (the observable check of acceptance the agent runs and reports); the guide's delegation topic says more.",
     schema: {
       id: z.string().describe("The agent ID to delegate to"),
       prompt: z.string().describe("The task, as a spec, a line each. Target: the end state. Change: what to do. Constraints: what must not break. May touch: the files, folders and tools allowed. Proof: the observable check of acceptance."),
       model: z.string().optional().describe("Optional model for this task only; the agent's saved model is not changed. Taken only when Tars starts the agent's session for the task: an open session keeps its own model, and the answer says so. Aliases: 'sonnet', 'opus', 'haiku', 'opusplan', 'sonnet[1m]' (1M context). Omit to use the agent's configured default."),
-      timeoutSeconds: z.number().optional().describe("How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end."),
-      allowCrossProject: z.boolean().optional().describe("Explicitly allow delegating to an agent of ANOTHER project (normally rejected)"),
+      timeoutSeconds: z.number().optional().describe("How long this call waits for the answer, in seconds: 3600 (an hour) when omitted. The task itself is not stopped there: it goes on in the agent's terminal, and task_status reads its end. A short one (30) hands the task and returns, the task running on."),
+      allowCrossProject: z.boolean().optional().describe(CROSS_PROJECT),
       clientRequestId: z.string().optional().describe("An id of 8 to 128 characters for this delegation. Calling again with the same id answers with the first call's task (task_status reads it), and nothing is handed over twice. Omitted: one is made for this call."),
+      gate: z.boolean().optional().describe("The task is a release gate (QA's full run before a merge or a release): the agent's heavy runs for it go first in the machine's heavy-run slot. The project's orchestrator's only."),
     },
     failure: "delegating task",
-    async run({ id, prompt, model, timeoutSeconds = 3600, allowCrossProject, clientRequestId: givenId }, extra) {
+    async run({ id, prompt, model, timeoutSeconds = 3600, allowCrossProject, clientRequestId: givenId, gate }, extra) {
       // Claude Code abandons an MCP call silent for 30 minutes; a delegation
       // can last an hour. Progress while it waits keeps the caller listening.
       const stopProgress = keepCallerListening(extra);
       try {
-        return await runTask(id, prompt, model, Math.max(timeoutSeconds, 1), givenId || randomUUID(), allowCrossProject, true);
+        return await runTask(id, prompt, model, Math.max(timeoutSeconds, 1), givenId || randomUUID(), allowCrossProject, true, gate);
       } finally {
         stopProgress();
       }
@@ -1012,6 +1058,7 @@ const AGENT_TOOLS: Tool[] = [
       clientRequestId: z.string().optional().describe("The clientRequestId the delegation was sent with"),
     },
     failure: "reading the task",
+    readOnly: true,
     async run({ taskId, clientRequestId }) {
       if (!taskId && !clientRequestId) return problem("Error: taskId or clientRequestId is required.");
       const endpoint = taskId ? `/api/tasks/${encodeURIComponent(taskId)}` : `/api/tasks?clientRequestId=${encodeURIComponent(clientRequestId!)}`;
