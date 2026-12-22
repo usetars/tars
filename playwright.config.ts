@@ -16,6 +16,7 @@ export default defineConfig({
   fullyParallel: false,
   timeout: 60_000,
   outputDir: process.env.E2E_RUN_DIR,
+  preserveOutput: 'always',
   retries: 0,
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'e2e/report' }]],
   // The references beside it are macOS's, read where they have always been, on

@@ -1,0 +1,441 @@
+/**
+ * Le banc live de la matrice 2.1.1 : e2e/qa-matrice/matrice.json est la source des cas, une CLI a la fois.
+ *
+ * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI, chef et ouvrier.
+ * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : fournisseur absent, mac seulement, sessions que le banc
+ * ne lit pas (./sessions.ts), ligne 15 et ligne non outillee ne sont jamais verts. Une ligne est outillee quand
+ * e2e/qa-matrice/lignes/ en fournit le module ; le rapport porte aussi `modeleRepondu`, lu dans le journal du relais ou
+ * les sessions des CLI, jamais dans la configuration.
+ *
+ * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI ; TARS_CLI_MATRIX_ENDPOINT_URL,
+ * TARS_CLI_MATRIX_ENDPOINT_ID et TARS_CLI_MATRIX_ENDPOINT_KEY, sans valeur par defaut, sans lesquelles codex et qwen ne
+ * sont pas joues (ecrites dans le bac, jamais dans les artefacts) ; TARS_CLI_MATRIX_CLAUDE_TOKEN, sans lequel claude ne
+ * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN) ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
+ * TARS_CLI_MATRIX_API_PORT (jamais celui du Tars installe) ; TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface) ;
+ * TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN, TARS_CLI_MATRIX_RELAY_JOURNAL.
+ * Une ligne dont une session n'a pas pu etre lue est « illisible » : ni verte ni rouge, et le run echoue.
+ * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
+ */
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { execFileSync } from 'child_process';
+import { fichiersDeSession, lireBac, sessionsLues } from './sessions';
+
+export type Role = 'lead' | 'worker';
+export type Etat = 'vert' | 'rouge' | 'illisible' | 'pas joue';
+export type Cas = {
+  id: string; ligne: number; role: Role; via: string; model?: string; effort?: string;
+  statut: string; raison?: string; provider?: string; requires?: string; preuve?: string;
+};
+export type Cote = { via?: string; model?: string; effort?: string; note?: string };
+export type CliEntry = {
+  cli: string; nom: string; provider?: string; statut?: string; raison?: string; requires?: string; note?: string;
+  lead?: Cote; worker?: Cote; cas: Cas[];
+};
+export type Matrice = {
+  version: number; lisezmoi?: string;
+  regles: { modeleEndpoint?: string; abonnement?: string; preuve?: string };
+  lignes: { ligne: number; titre: string }[];
+  clis: CliEntry[];
+};
+
+export const MATRICE_FILE = path.resolve('e2e', 'qa-matrice', 'matrice.json');
+
+export function loadMatrice(file = MATRICE_FILE): Matrice {
+  const m = JSON.parse(fs.readFileSync(file, 'utf8')) as Matrice;
+  if (!Array.isArray(m.clis) || !Array.isArray(m.lignes)) throw new Error(`${file}: clis ou lignes absent`);
+  return m;
+}
+
+export type CliDef = { bin: string; provider: string; env: string; pathKey: string };
+export const CLI_DEF: Record<string, CliDef> = {
+  claude: { bin: 'claude', provider: 'claude', env: 'TARS_CLI_MATRIX_CLAUDE', pathKey: 'claude' },
+  codex: { bin: 'codex', provider: 'codex', env: 'TARS_CLI_MATRIX_CODEX', pathKey: 'codex' },
+  'qwen-code': { bin: 'qwen', provider: 'qwen-code', env: 'TARS_CLI_MATRIX_QWEN', pathKey: 'qwencode' },
+  opencode: { bin: 'opencode', provider: 'opencode', env: 'TARS_CLI_MATRIX_OPENCODE', pathKey: 'opencode' },
+  pi: { bin: 'pi', provider: 'pi', env: 'TARS_CLI_MATRIX_PI', pathKey: 'pi' },
+  grok: { bin: 'grok', provider: 'grok', env: 'TARS_CLI_MATRIX_GROK', pathKey: 'grok' },
+  kilo: { bin: 'kilo', provider: 'kilo', env: 'TARS_CLI_MATRIX_KILO', pathKey: 'kilo' },
+  antigravity: { bin: 'agy', provider: 'antigravity', env: 'TARS_CLI_MATRIX_ANTIGRAVITY', pathKey: 'antigravity' },
+};
+
+export function which(bin: string): string {
+  try { return fs.realpathSync(execFileSync('/usr/bin/which', [bin], { encoding: 'utf8' }).trim()); } catch { return ''; }
+}
+
+export function resolveBin(cli: string): string {
+  const def = CLI_DEF[cli];
+  if (!def) return '';
+  const fromEnv = (process.env[def.env] ?? '').trim();
+  if (fromEnv) { try { return fs.realpathSync(fromEnv); } catch { return ''; } }
+  return which(def.bin);
+}
+
+export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
+
+/** Un cas que la matrice interdit de jouer a l etape 1b : jamais vert, toujours pas joue avec sa raison. */
+export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
+  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac' || !sessionsLues(cli.cli);
+
+/** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
+export function classify(cas: Cas, cli: CliEntry, outillees: ReadonlySet<number> = new Set([1])): Classification {
+  if (cas.ligne === 15) return { etat: 'pas joue', raison: cas.raison ?? 'modele local a installer sur la VM' };
+  if (cas.provider === 'missing' || cli.provider === 'missing') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'fournisseur absent' };
+  if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
+  if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
+  if (!outillees.has(cas.ligne)) return { etat: 'pas joue', raison: 'ligne non outillee (aucun module dans e2e/qa-matrice/lignes)' };
+  // Sans ses sessions, rien ne prouve qu'une reponse est revenue : ni vert, ni rouge.
+  if (!sessionsLues(cli.cli)) return { etat: 'pas joue', raison: `sessions de ${cli.cli} non lues par le banc (e2e/qa-matrice/sessions.ts)` };
+  return { etat: 'a jouer', raison: '' };
+}
+
+/** Les secrets appris dans le bac, en plus de ceux des variables. */
+const appris = new Set<string>();
+const SENSIBLE = /key|token|secret|password|credential|^env$/i;
+/** `envKey` nomme une variable ; `key`, seul, est le plus souvent un identifiant. */
+const PAS_SENSIBLE = new Set(['key', 'envKey']);
+const LONGUEUR_MIN = 8;
+
+const apprendre = (v: unknown, sensible: boolean): void => {
+  if (typeof v === 'string') { if (sensible && v.trim().length >= LONGUEUR_MIN) appris.add(v.trim()); return; }
+  if (Array.isArray(v)) { for (const x of v) apprendre(x, sensible); return; }
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) apprendre(x, sensible ? !PAS_SENSIBLE.has(k) : SENSIBLE.test(k) && !PAS_SENSIBLE.has(k));
+};
+
+/** Apprend les secrets du bac : les connexions copiees des CLI, et tout ce que Tars garde pour lui. A relire en fin de run : un jeton se rafraichit. */
+export function apprendreSecrets(home: string): void {
+  const priv = path.join(home, '.tars-private');
+  const fichiers = [['.codex', 'auth.json'], ['.qwen', 'settings.json'], ['.qwen', 'oauth_creds.json'], ['.claude', '.credentials.json']].map((f) => path.join(home, ...f));
+  if (fs.existsSync(priv)) fichiers.push(...fs.readdirSync(priv, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(priv, e.name)));
+  for (const f of fichiers) {
+    let texte: string;
+    try { texte = fs.readFileSync(f, 'utf8'); } catch { continue; /* une CLI sans connexion */ }
+    let json: unknown;
+    // Un jeton seul dans son fichier, ou du JSON.
+    try { json = JSON.parse(texte); } catch { if (path.dirname(f) === priv && !texte.trim().includes('\n')) apprendre(texte, true); continue; }
+    apprendre(json, path.basename(f) === 'settings-secrets.json');
+  }
+}
+
+/** Retire d'un texte toute valeur de secret connue : celles des variables et celles du bac. L'endpoint en est : un artefact se joint a une PR. */
+export function redactSecrets(text: string): string {
+  const names = [
+    'TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN',
+  ];
+  const valeurs = [...names.map((n) => (process.env[n] ?? '').trim()), ...appris].filter((v) => v.length >= LONGUEUR_MIN);
+  // La plus longue d'abord : une valeur peut en contenir une autre.
+  return valeurs.sort((a, b) => b.length - a.length).reduce((out, v) => out.split(v).join('<secret>'), text);
+}
+
+/** La meme chose dans toute une valeur : chaque texte et chaque cle, a toute profondeur. */
+export function masquer<T>(v: T): T {
+  if (typeof v === 'string') return redactSecrets(v) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => masquer(x)) as unknown as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), masquer(x)])) as unknown as T;
+  return v;
+}
+
+/** Le port du Tars installe. L'application prend le sien et les deux suivants (ses relais) : deux de chaque cote. */
+const PORT_INSTALLE = 31415;
+
+/** Le port de l'API du bac, ou une erreur : jamais ceux du Tars installe. */
+export function portDuBanc(demande: string, defaut: string): string {
+  const port = demande.trim() || defaut;
+  const n = /^\d+$/.test(port) ? Number(port) : NaN;
+  if (!(n >= 1024 && n <= 65_533)) throw new Error(`TARS_CLI_MATRIX_API_PORT=${port} n est pas un port libre pour le banc (1024 a 65533)`);
+  if (Math.abs(n - PORT_INSTALLE) <= 2) throw new Error(`TARS_CLI_MATRIX_API_PORT=${port} est a moins de trois ports du Tars installe (${PORT_INSTALLE}) : le banc en prend trois`);
+  return port;
+}
+
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
+export const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, ' ');
+
+export type AgentSpec = { id: string; name: string; role: Role; provider: string; cliPath: string; project: string; model?: string; effort?: string; endpointId?: string;
+  /** Demarre et arrete par sa ligne, pas avec le bac : les couples de la ligne 1 ne tournent pas tous a la fois. */
+  differe?: boolean;
+};
+/** Un couple de la ligne 1. `raison` dit pourquoi il ne se joue pas ; vide, il se joue. */
+export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string };
+export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
+export type CliPlan = {
+  entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
+  cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
+  /** Les couples de la ligne 1 : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. */
+  couples: Couple[];
+};
+
+const defDe = (cli: string): CliDef => CLI_DEF[cli] ?? { bin: cli, provider: cli, env: `TARS_CLI_MATRIX_${cli.toUpperCase()}`, pathKey: cli };
+const lue = (nom: string) => (process.env[nom] ?? '').trim();
+
+/** L'endpoint du banc, donne par ces trois variables et par rien d'autre : le depot est public. */
+const VARIABLES_ENDPOINT = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'TARS_CLI_MATRIX_ENDPOINT_KEY'];
+
+/** Ce qui manque a cette machine pour qu'une CLI reponde, ou vide. */
+export function manqueA(entry: CliEntry, vias: (string | undefined)[]): string {
+  const def = defDe(entry.cli);
+  if (!resolveBin(entry.cli)) return `binaire ${def.bin} absent (${def.env} ou PATH)`;
+  const absentes = vias.includes('endpoint') ? VARIABLES_ENDPOINT.filter((v) => !lue(v)) : [];
+  if (absentes.length) return `endpoint non donne au banc (${absentes.join(', ')})`;
+  if (entry.cli === 'claude' && !lue('TARS_CLI_MATRIX_CLAUDE_TOKEN')) return 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
+  return '';
+}
+
+const coteDe = (entry: CliEntry, role: Role) => ({ ...entry[role], ...entry.cas.find((x) => x.role === role) });
+
+/** L'agent d'une CLI dans un role, avec le modele et la connexion que la matrice lui donne. */
+export function agentDe(entry: CliEntry, role: Role, a: { id: string; name: string; project: string; differe?: boolean }): AgentSpec {
+  const { via, model, effort } = coteDe(entry, role);
+  const endpointId = via === 'endpoint' ? lue('TARS_CLI_MATRIX_ENDPOINT_ID') : '';
+  return {
+    ...a, role, provider: defDe(entry.cli).provider, cliPath: resolveBin(entry.cli),
+    ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
+  };
+}
+
+/** Les couples de la ligne 1. Un chef d'une autre CLI a son propre projet : un chef ne delegue qu'aux agents du sien. */
+function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentSpec, worker: AgentSpec): Couple[] {
+  const x = entry.cli;
+  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: '' }];
+  for (const autre of matrice.clis) {
+    const y = autre.cli;
+    if (y === x) continue;
+    const refus = autre.cas.filter((c) => c.ligne === 1).map((c) => classify(c, autre).raison).find(Boolean) ?? '';
+    const raison = refus || manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
+    const project = path.join(home, 'projects', `${x}-l1-${y}`);
+    out.push({
+      chef: lead, cliChef: x, cliOuvrier: y, raison,
+      ouvrier: agentDe(autre, 'worker', { id: `mx-${x}-l1-${y}-ouvrier`, name: `${x} l1 ${y} ouvrier`, project: lead.project, differe: true }),
+    }, {
+      chef: agentDe(autre, 'lead', { id: `mx-${x}-l1-${y}-chef`, name: `${x} l1 ${y} chef`, project, differe: true }),
+      ouvrier: agentDe(entry, 'worker', { id: `mx-${x}-l1-${y}-face`, name: `${x} l1 face a ${y}`, project, differe: true }),
+      cliChef: y, cliOuvrier: x, raison,
+    });
+  }
+  return out;
+}
+
+export function planCli(entry: CliEntry, matrice: Matrice, home: string, outillees?: ReadonlySet<number>): CliPlan {
+  const def = defDe(entry.cli);
+  const project = path.join(home, 'projects', entry.cli);
+  const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry, outillees); return { cas, etat: k.etat, raison: k.raison }; });
+  const aJouer = cases.filter((c) => c.etat === 'a jouer');
+  const manque = aJouer.length ? manqueA(entry, aJouer.map((c) => c.cas.via)) : '';
+  if (manque) for (const c of aJouer) { c.etat = 'pas joue'; c.raison = manque; }
+  const endpointUrl = lue('TARS_CLI_MATRIX_ENDPOINT_URL');
+  const spec = (role: Role) => agentDe(entry, role, { id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, project });
+  const lead = spec('lead');
+  const worker = spec('worker');
+  return {
+    entry, def, bin: resolveBin(entry.cli), project, playable: aJouer.length > 0 && !manque, endpointUrl, cases, lead, worker,
+    couples: couplesDe(entry, matrice, home, lead, worker),
+  };
+}
+
+export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
+
+export type SeedOptions = {
+  newInterface?: boolean;
+  /** Agents en plus de plan.lead et plan.worker ; un id egal remplace cet agent. */
+  agents?: AgentSpec[];
+  /** Dossiers de projets en plus de plan.project. */
+  projets?: string[];
+  /** Fichiers a ecrire dans le bac avant l'ouverture, chemin absolu vers contenu. */
+  fichiers?: Record<string, string>;
+};
+
+/** Le bac d'une CLI : ses agents, ses clis, son endpoint approuve et ses cles privees. */
+export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {}): Seeded {
+  const dir = path.join(home, '.tars');
+  const priv = path.join(home, '.tars-private');
+  const project = plan.project;
+  const projets = [...new Set([project, ...(opts.projets ?? [])])];
+  for (const d of [...projets, dir, priv, path.join(home, '.claude'), path.join(home, '.codex'), path.join(home, '.qwen')]) fs.mkdirSync(d, { recursive: true });
+  for (const [file, contenu] of Object.entries(opts.fichiers ?? {})) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, contenu); }
+  fs.chmodSync(priv, 0o700);
+  const real = os.homedir();
+  const trusted = { hasTrustDialogAccepted: true, hasCompletedProjectOnboarding: true };
+  const trustedProjects = Object.fromEntries(projets.flatMap((p) => [[p, trusted], [fs.realpathSync(p), trusted]]));
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({ hasCompletedOnboarding: true, theme: 'dark', projects: trustedProjects }, null, 2), { mode: 0o600 });
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ theme: 'dark', skipDangerousModePermissionPrompt: true }, null, 2));
+  for (const [from, to] of [[path.join(real, '.codex', 'auth.json'), path.join(home, '.codex', 'auth.json')], [path.join(real, '.qwen', 'settings.json'), path.join(home, '.qwen', 'settings.json')]]) {
+    if (fs.existsSync(from)) fs.copyFileSync(from, to);
+  }
+  const codexAuth = { real: path.join(real, '.codex', 'auth.json'), copy: path.join(home, '.codex', 'auth.json') };
+  const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
+  const specs = new Map<string, AgentSpec>();
+  for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
+  const surEndpoint = [...specs.values()].filter((a) => a.endpointId);
+  const endpointId = surEndpoint[0]?.endpointId;
+  const endpointKey = (process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim();
+  if (endpointId && endpointKey) {
+    fs.writeFileSync(path.join(priv, 'settings-secrets.json'), `${JSON.stringify({ endpointKeys: { [endpointId]: endpointKey } }, null, 2)}\n`, { mode: 0o600 });
+  }
+  const endpoint = endpointId ? [{
+    id: endpointId, name: 'Matrice', baseUrl: plan.endpointUrl, models: uniq(surEndpoint.map((a) => a.model ?? '')),
+    approved: true, approvedBaseUrl: plan.endpointUrl, extraHeaders: {}, approvedExtraHeaders: {}, holdMaxSeconds: 120,
+  }] : [];
+  const cleDe = (provider: string) => Object.values(CLI_DEF).find((d) => d.provider === provider)?.pathKey ?? provider;
+  const chemins = Object.fromEntries([...specs.values()].filter((a) => a.cliPath).map((a) => [cleDe(a.provider), a.cliPath]));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: opts.newInterface === true,
+    cliPaths: { ...chemins, additionalPaths: uniq(Object.values(chemins).map((c) => path.dirname(c))) },
+    codexEnabled: true, qwenEnabled: true, ...(endpoint.length ? { inferenceEndpoints: endpoint } : {}),
+  }, null, 2));
+  const agents = [...specs.values()].map((a) => ({
+    id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a.role === 'lead' ? 'orchestrator' : 'worker',
+    orchestratorMode: a.role === 'lead', projectPath: a.project, skills: [], permissionMode: 'bypass', cliPath: a.cliPath,
+    ...(a.model ? { model: a.model } : {}), ...(a.effort ? { effort: a.effort } : {}), ...(a.endpointId ? { endpointId: a.endpointId } : {}),
+    createdAt: '2026-12-20T08:00:00.000Z', lastActivity: '2026-12-20T08:00:00.000Z',
+  }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify({ version: 3, savedAt: new Date().toISOString(), agents }, null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projets));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  return { codexAuth, authAtStart };
+}
+
+/** Un login codex rafraichi dans le bac (meme compte) retourne dans le vrai ~/.codex, jamais par-dessus un fichier change. */
+export function restoreCodexAuth(seeded: Seeded): void {
+  const read = (f: string) => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+  const accountOf = (t: string) => { try { const j = JSON.parse(t); return j?.tokens?.account_id ?? null; } catch { return undefined; } };
+  const after = read(seeded.codexAuth.copy);
+  if (!seeded.authAtStart || !after || after === seeded.authAtStart) return;
+  if (accountOf(after) === undefined || accountOf(after) !== accountOf(seeded.authAtStart)) return;
+  if (read(seeded.codexAuth.real) !== seeded.authAtStart) {
+    console.log('[matrice] ~/.codex/auth.json changed during the run: the refresh made in the sandbox is not written back');
+    return;
+  }
+  const tmp = `${seeded.codexAuth.real}.tars-e2e-${process.pid}`;
+  fs.writeFileSync(tmp, after, { mode: 0o600 });
+  fs.renameSync(tmp, seeded.codexAuth.real);
+}
+
+export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
+export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; modeleRepondu: string; cas: CaseState[] };
+/** L'issue d'un couple de la ligne 1, par le nom des deux CLI. */
+export type CoupleState = { chef: string; ouvrier: string; etat: Etat; raison: string };
+export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[]; couples?: CoupleState[] };
+export type Update = { etat: Etat; raison?: string; detail?: string };
+
+/** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge, illisible ou pas joue avec sa raison. */
+export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}, modeles: Record<number, string> = {}): CliReport {
+  const byLine = new Map<number, CaseState[]>();
+  for (const c of plan.cases) {
+    const u = updates[c.cas.id];
+    const etat: Etat = u?.etat ?? (c.etat === 'a jouer' ? 'pas joue' : c.etat);
+    const raison = (u?.raison ?? c.raison ?? (etat === 'pas joue' ? 'non joue' : '')).trim();
+    const detail = u?.detail ? redactSecrets(plain(u.detail)).slice(0, 400) : undefined;
+    const cs: CaseState = { id: c.cas.id, role: c.cas.role, etat, raison, ...(detail ? { detail } : {}) };
+    const list = byLine.get(c.cas.ligne) ?? [];
+    list.push(cs);
+    byLine.set(c.cas.ligne, list);
+  }
+  const lignes: LineState[] = matrice.lignes.map(({ ligne, titre }) => {
+    const cas = byLine.get(ligne) ?? [];
+    const modeleRepondu = modeles[ligne] ?? '';
+    const etat: Etat = (['rouge', 'illisible'] as const).find((e) => cas.some((c) => c.etat === e))
+      ?? (cas.length > 0 && cas.every((c) => c.etat === 'vert') ? 'vert' : 'pas joue');
+    return { ligne, titre, etat, raison: uniq(cas.filter((c) => c.etat === etat).map((c) => c.raison)).join(' ; '), modeleRepondu, cas };
+  });
+  const etat: Etat = (['rouge', 'illisible', 'vert'] as const).find((e) => lignes.some((l) => l.etat === e)) ?? 'pas joue';
+  const raison = etat === 'pas joue' ? (uniq(lignes.map((l) => l.raison))[0] ?? '') : '';
+  return { cli: plan.entry.cli, nom: plan.entry.nom, etat, raison, lignes };
+}
+
+/** Pourquoi ce run ne passe pas, ou vide : une ligne rouge ou illisible, ou rien de joue. A lire une fois les artefacts ecrits. */
+export function echecDuRun(r: CliReport): string {
+  const fautes = r.lignes.filter((l) => l.etat === 'rouge' || l.etat === 'illisible');
+  if (fautes.length) return `${r.cli} : ${fautes.map((l) => `L${l.ligne} ${l.etat} (${l.raison})`).join(' ; ')}`;
+  if (!r.lignes.some((l) => l.etat === 'vert')) return `${r.cli} : rien n'a ete joue (${r.raison || 'sans raison'})`;
+  return '';
+}
+
+const compte = (reports: CliReport[]): string => (['vert', 'rouge', 'illisible', 'pas joue'] as const)
+  .map((e) => `${reports.flatMap((r) => r.lignes).filter((l) => l.etat === e).length} ${e}`).join(', ');
+
+/**
+ * Les CLI que ce run ne verifie pas, et pourquoi : celles de ses rapports et de ses couples, et `clis`, toutes celles
+ * qu'on attendait. `sinon` : la raison d'une CLI attendue dont rien ne parle.
+ */
+function nonVerifiees(reports: CliReport[], clis: string[], sinon: string): string[] {
+  const couples = reports.flatMap((r) => r.couples ?? []);
+  return uniq([...reports.map((r) => r.cli), ...couples.flatMap((k) => [k.chef, k.ouvrier]), ...clis]).flatMap((cli) => {
+    const r = reports.find((x) => x.cli === cli);
+    if (r && r.etat !== 'pas joue') return [];
+    const couple = couples.find((k) => k.etat === 'pas joue' && (k.chef === cli || k.ouvrier === cli));
+    const raison = r?.raison || couple?.raison || (r ? 'sans raison' : clis.includes(cli) ? sinon : '');
+    return raison ? [`${cli} (${raison})`] : [];
+  });
+}
+
+/** Le resume texte court : ce qui n'est pas verifie, le total, puis une ligne par CLI et les plages de lignes de meme etat. */
+export function renderSummary(reports: CliReport[], clis: string[] = [], sinon = ''): string {
+  const jouees = reports.filter((r) => r.etat !== 'pas joue').length;
+  const out = [
+    `NON VÉRIFIÉ : ${nonVerifiees(reports, clis, sinon).join(' ; ') || 'aucune CLI'}`,
+    `matrice 2.1.1, total : ${jouees} CLI jouee(s) sur ${uniq([...reports.map((r) => r.cli), ...clis]).length}, ${compte(reports)}`,
+  ];
+  for (const r of reports) {
+    out.push(`${r.cli} (${r.nom}) : ${compte([r])}`);
+    for (let i = 0; i < r.lignes.length;) {
+      let j = i;
+      while (j + 1 < r.lignes.length && r.lignes[j + 1].etat === r.lignes[i].etat && r.lignes[j + 1].raison === r.lignes[i].raison) j++;
+      const a = r.lignes[i].ligne, b = r.lignes[j].ligne;
+      const label = a === b ? `L${a} ${r.lignes[i].titre}` : `L${a} a L${b}`;
+      out.push(`  ${label} : ${r.lignes[i].etat}${r.lignes[i].raison ? ` (${r.lignes[i].raison})` : ''}`);
+      i = j + 1;
+    }
+    for (const k of r.couples ?? []) out.push(`  couple ${k.chef} -> ${k.ouvrier} : ${k.etat}${k.raison ? ` (${k.raison})` : ''}`);
+  }
+  return `${out.join('\n')}\n`;
+}
+
+/**
+ * Le total du run entier, `summary.txt` a la racine de son dossier : relu a chaque CLI dans le matrix.json de chacune,
+ * car un test qui echoue relance le processus et sa memoire avec lui.
+ */
+export function ecrireTotal(racine: string, clis: string[], filtre: string): void {
+  const reports = fs.readdirSync(racine, { withFileTypes: true }).filter((e) => e.isDirectory())
+    .map((e) => path.join(racine, e.name, 'matrix.json')).filter((f) => fs.existsSync(f))
+    .flatMap((f) => JSON.parse(fs.readFileSync(f, 'utf8')) as CliReport[]);
+  const sinon = filtre ? `non demandee, TARS_CLI_MATRIX_CLI=${filtre}` : 'pas de rapport dans ce run';
+  fs.writeFileSync(path.join(racine, 'summary.txt'), redactSecrets(renderSummary(reports, clis, sinon)));
+}
+
+/** Garde tous les fichiers de session du bac et agents.json, secrets masques, ceux que le banc n'a pas su lire compris. */
+export function copierSessions(home: string, out: string): void {
+  fs.mkdirSync(out, { recursive: true });
+  const copier = (de: string, vers: string) => fs.writeFileSync(path.join(out, vers), redactSecrets(fs.readFileSync(de, 'utf8')));
+  const agentsJson = path.join(home, '.tars', 'agents.json');
+  if (fs.existsSync(agentsJson)) copier(agentsJson, 'agents.json');
+  const { sessions, par, anomalies } = lireBac(home);
+  const agentDe = new Map([...par].flatMap(([agent, siennes]) => siennes.map((x) => [x.fichier, agent] as const)));
+  const index = fichiersDeSession(home).map(({ fichier, cli }, i) => {
+    const agent = agentDe.get(fichier) ?? null;
+    const source = path.relative(home, fichier);
+    const copie = `session-${i + 1}-${agent ?? 'sans-agent'}.jsonl`.replace(/[^a-zA-Z0-9._-]/g, '_');
+    copier(fichier, copie);
+    return {
+      fichier: copie, source, session: sessions.find((x) => x.fichier === fichier)?.id ?? '', cli, agent,
+      anomalies: anomalies.filter((a) => a.fichier === source).map((a) => a.cause),
+    };
+  });
+  fs.writeFileSync(path.join(out, 'sessions.json'), JSON.stringify(index, null, 2));
+}
+
+/** Le tableau lisible : un tableau par CLI et par ligne. */
+export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {}): string {
+  const out = ['# Matrice 2.1.1, banc live', '', `Cas lus dans e2e/qa-matrice/matrice.json.${meta.date ? ` Run du ${meta.date}.` : ''}`, ''];
+  for (const r of reports) {
+    out.push(`## ${r.cli} (${r.nom})`, '', `${compte([r])}.`, '', '| Ligne | Titre | Etat | Modele repondu | Raison |', '|---|---|---|---|---|');
+    for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${(l.modeleRepondu || 'non prouve').replace(/\|/g, '\\|')} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+    out.push('');
+    if (r.couples?.length) {
+      out.push('Les couples de la ligne 1 :', '', '| Chef | Ouvrier | Etat | Raison |', '|---|---|---|---|');
+      for (const k of r.couples) out.push(`| ${k.chef} | ${k.ouvrier} | ${k.etat} | ${k.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+      out.push('');
+    }
+  }
+  return out.join('\n');
+}
