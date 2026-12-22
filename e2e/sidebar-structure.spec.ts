@@ -13,7 +13,8 @@ import { PAGES } from './surfaces.mjs';
  * 3. an agent is not under its project, or the orchestrator and its chat Main are two rows;
  * 4. a click on an agent does not open the Workspace on it, from another page or from the Workspace itself, on an agent
  *    hidden from its board too;
- * 5. a page's icon has no name: nothing for a screen reader, or no tip on hover and on keyboard focus;
+ * 5. a page's icon has no name: nothing for a screen reader, or no tip on hover and on keyboard focus,
+ *    or one that stays over the page after a press;
  * 6. the search misses, does not come back with Escape, or takes a "/" typed in a field;
  * 7. what is drawn but does not exist yet shows as a dead entry (NOT_YET);
  * 8. Delete deletes without asking, or Escape on the question deletes;
@@ -139,6 +140,12 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
     await foot.getByRole('link', { name: 'Kanban', exact: true }).focus();
     await page.keyboard.press('Tab');
     await expect(tip).toContainText('Schedules');
+    await page.keyboard.press('Shift+Tab');
+    await foot.getByRole('link', { name: 'Schedules', exact: true }).hover();
+    await expect(tip).toContainText('Schedules');
+    await foot.getByRole('link', { name: 'Schedules', exact: true }).click();
+    await expect.poll(() => at(page), { timeout: 30_000 }).toBe('/crons');
+    await expect(tip, 'the press put the tip away').toHaveCount(0);
 
     // 4. An agent's row opens the Workspace on it: from another page, from the Workspace, and one hidden from its board.
     const agentRow = (name: string) => group('atlas-demo').locator('[data-chat-row]', { hasText: name }).getByRole('link');
