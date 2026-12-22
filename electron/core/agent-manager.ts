@@ -872,7 +872,8 @@ export function loadAgents() {
       return;
     }
   }
-  const fail = () => failLoad(raw ? 'is damaged' : 'is missing, and its backup could not be read', damaged ?? (raw ? AGENTS_FILE : backupFile()));
+  // The file to put right, never its copy: Try again reads this one.
+  const fail = () => failLoad(raw ? 'is damaged' : 'is missing, and its backup could not be read', raw ? AGENTS_FILE : backupFile());
   if (!file) {
     fail();
     return;

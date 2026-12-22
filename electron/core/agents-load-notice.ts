@@ -1,4 +1,6 @@
 import { dialog, shell, type BrowserWindow } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
 import { agentsLoadFailure, retryAgentsLoad, takeBackupUse } from './agent-manager';
 
 /**
@@ -28,7 +30,9 @@ async function tell(win: BrowserWindow): Promise<void> {
     const answer = await ask('Tars could not read your agents', `The file ${failure.reason}. Tars will not write over it.`,
       ['Try again', 'Show the file', 'Close']);
     if (answer === 'Show the file') {
-      shell.showItemInFolder(failure.file);
+      // Moved away since: its folder still opens.
+      if (fs.existsSync(failure.file)) shell.showItemInFolder(failure.file);
+      else await shell.openPath(path.dirname(failure.file));
       continue;
     }
     if (answer !== 'Try again') return;
