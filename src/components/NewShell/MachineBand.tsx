@@ -3,8 +3,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Activity, ChevronDown, ChevronUp, HardDrive, MemoryStick } from 'lucide-react';
 import { Button, FloatingPanel } from '@/components/ui';
-import { bandOf, dayOf, type MachineAlertsView } from '@/lib/machine-alerts';
+import { bandOf, dayOf } from '@/lib/machine-alerts';
 import { useStore } from '@/store';
+import type { MachineAlertsView } from '@/types/electron';
 
 const ICON = { disk: HardDrive, memory: MemoryStick, swap: Activity } as const;
 const INK = { warning: 'text-warning', danger: 'text-danger' } as const;

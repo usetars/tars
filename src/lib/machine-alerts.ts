@@ -1,39 +1,10 @@
+import type { AlertSignal, MachineAlert, MachineAlertsView } from '@/types/electron';
 import { cleanLine, clockOf } from './task-banner';
 
 /**
  * What the window says of the machine's alerts (4.76 to 4.82 of design/b/shell-home.pen): the band above the page and
- * the day's list. Main raises them (services/machine-alerts.ts, PR 883); its channel is not in preload.ts yet, so its
- * shapes are the ones this window asks for, as components/Resources/contract.ts did.
+ * the day's list. Main raises them, and says them on `machineAlerts` (electron/services/machine-alerts.ts).
  */
-
-export type AlertSignal = 'disk' | 'memory' | 'swap';
-
-export interface MachineAlert {
-  at: string;
-  signal: AlertSignal;
-  /** The level crossed: GB free, % free, or MB a minute. */
-  level: number;
-  /** The figure that crossed it. */
-  value: number;
-  /** When its level was no longer said. */
-  endedAt?: string;
-  /** Each project's orchestrator: told at `at`, not told because of `why`, or still owed the note with neither. */
-  told: Array<{ project: string; agentName: string | null; at?: string; afterTurn?: boolean; why?: 'no-orchestrator' | 'not-running' | 'busy' }>;
-}
-
-export interface MachineAlertsView {
-  /** The levels said now. */
-  said: { diskGb: number | null; memoryPct: number | null; swap: boolean };
-  /** Free disk under which Tars starts no agent, in GB. */
-  startFloorGb: number;
-  /** Since local midnight, oldest first. */
-  alerts: MachineAlert[];
-}
-
-export interface MachineAlertsApi {
-  status: () => Promise<MachineAlertsView | null>;
-  onChanged: (callback: (view: MachineAlertsView | null) => void) => () => void;
-}
 
 export type AlertTone = 'warning' | 'danger';
 

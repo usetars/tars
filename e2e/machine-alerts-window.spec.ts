@@ -2,13 +2,14 @@ import { test, expect, _electron as electron, type Locator } from '@playwright/t
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * The machine's alerts in the window, in the real app: frames 4.76 to 4.82 of design/b/shell-home.pen. The rules that
- * raise an alert are held by e2e/machine-alerts.spec.ts, on main's side; here main's answer (`machineAlerts:status`)
- * and its word that it changed (`machineAlerts:changed`) are given by the spec. How it can fail, written before the code:
+ * raise an alert are held on main's side (__tests__/electron/services/machine-alerts.test.ts). The first test gives
+ * main's answer (`machineAlerts:status`) and its word that it changed (`machineAlerts:changed`) itself, to show each
+ * state; the second lets main raise one from the figures of a file, and end it. How it can fail, written before the code:
  * 1. nothing says the disk is filling, or the band is on one page only, or it stays once the alert ended;
  * 2. the band pushes the page's foot out of the window: the field one writes in is under the fold;
  * 3. with very long names, in the narrowest window (1200 wide), "Open Resources" or "Today" leaves the band: the words
@@ -16,8 +17,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 4. Today does not list the day, the latest first, with whom each alert reached and why not, or does not close with
  *    Escape or a press elsewhere;
  * 5. Open Resources does not open Resources;
- * 6. a Tars whose main has no such channel throws, or shows an empty band.
- * Red until main has the channel: it is asked of the backend with this window (PR 883 holds the alerts).
+ * 6. with nothing said, the window shows an empty band;
+ * 7. what main itself says never reaches the window: an alert raised, a window opened after it, or its end.
+ * Red on the build before (62299ce824): no band.
  * The artefact: values.json (the band and the list at each step) and a screenshot per step.
  * Reproduce: npx playwright test e2e/machine-alerts-window.spec.ts --retries=0
  */
@@ -37,7 +39,7 @@ test('the disk, the memory and the swap are said above every page, with the day 
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 
   const app = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31726), DOROTHY_E2E: '1' },
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31726), DOROTHY_E2E: '1', DOROTHY_E2E_MACHINE_FILE: path.join(home, 'no-figures.json') },
   });
   const pageErrors: string[] = [];
   const said: Record<string, unknown> = {};
@@ -57,7 +59,7 @@ test('the disk, the memory and the swap are said above every page, with the day 
       ipcMain.handle('machineAlerts:status', () => (globalThis as Main).alerts ?? null);
     });
 
-    // 6. Main has nothing to say, whatever its version: no band.
+    // 6. Main has nothing to say: no band.
     await go('/kanban');
     await page.waitForTimeout(1_500);
     expect(await band.count()).toBe(0);
@@ -143,6 +145,69 @@ test('the disk, the memory and the swap are said above every page, with the day 
     expect(pageErrors).toEqual([]);
   } finally {
     recordValues(said);
+    await app.close().catch(() => {});
+    await removeHome(home);
+  }
+});
+
+test('an alert main raises reaches the window, one opened after it too, and goes when it ends', async () => {
+  test.setTimeout(180_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-alerts-main-'));
+  const dir = path.join(home, '.tars');
+  const project = path.join(home, 'projects', 'atlas-demo');
+  for (const d of [dir, project]) fs.mkdirSync(d, { recursive: true });
+  const at = '2026-12-18T10:00:00.000Z';
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
+    id: 'orion', name: 'Orion', character: 'robot', provider: 'claude', status: 'idle', role: 'orchestrator', projectPath: project, skills: [], createdAt: at, lastActivity: at,
+  }]));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+  const figures = path.join(home, 'figures.json');
+  const free = (diskFreeGb: number) => fs.writeFileSync(figures, JSON.stringify({ diskFreeGb, memFreePct: 60, swapUsedMb: 0 }));
+  free(80);
+
+  const app = await launchSandboxed(electron, home, {
+    env: {
+      NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31727), DOROTHY_E2E: '1',
+      DOROTHY_E2E_MACHINE_FILE: figures, DOROTHY_MACHINE_ALERTS_EVERY_MS: '300',
+    },
+  });
+  const errors: string[] = [];
+  const seen: Record<string, unknown> = {};
+  try {
+    const page = await app.firstWindow();
+    listenForErrors(page, errors);
+    await page.setViewportSize({ width: 1200, height: 800 });
+    const open = async (route: string) => {
+      await page.goto(`${DEV_URL}${route}`, { waitUntil: 'domcontentloaded' });
+      await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+      await expect(page.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
+    };
+    const band = page.getByRole('region', { name: 'Machine', exact: true });
+    await open('/kanban');
+    await expect(band).toHaveCount(0);
+
+    // 7. Raised while the window is open.
+    free(5.8);
+    await expect(band).toContainText('The disk is filling: 5.8 GB free, under 6 GB', { timeout: 15_000 });
+    // A window opened after it.
+    await open('/crons');
+    await expect(band).toContainText('The disk is filling: 5.8 GB free, under 6 GB', { timeout: 15_000 });
+    await band.getByRole('button', { name: 'Today', exact: true }).click();
+    // Orion has no session open: the note is not typed into it, and the list says so.
+    const list = page.getByRole('list', { name: "Today's alerts" });
+    await expect(list).toContainText('Orion not told: not running', { timeout: 15_000 });
+    seen.today = (await list.innerText()).replace(/\s+/g, ' ').trim();
+    await stepShot(page, '05-raised-by-main');
+    await page.keyboard.press('Escape');
+
+    // Its end.
+    free(80);
+    await expect(band).toHaveCount(0, { timeout: 15_000 });
+    recordValues({ main: seen });
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues({ main: { ...seen, errors } });
     await app.close().catch(() => {});
     await removeHome(home);
   }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { bandOf, dayOf, type MachineAlert, type MachineAlertsView } from '../../src/lib/machine-alerts';
+import { bandOf, dayOf } from '../../src/lib/machine-alerts';
+import type { MachineAlert, MachineAlertsView } from '../../src/types/electron';
 
 /**
  * What the window says of the machine's alerts: the band above the page and the day's list it opens (4.76 to 4.82 of
