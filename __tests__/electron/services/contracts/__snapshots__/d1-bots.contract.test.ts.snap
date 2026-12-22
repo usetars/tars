@@ -828,7 +828,7 @@ exports[`Slack, as recorded before D1 > usage, with stats and without 1`] = `
 
 Input Tokens: 2,405,000
 Output Tokens: 521,000
-Total Cost: $25.56
+Total Cost: ≥ $27.02
 ",
     },
     {

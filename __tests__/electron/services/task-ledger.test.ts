@@ -81,6 +81,8 @@ import { hasPosixModes } from '../../setup/platform-limits';
  *     there; a stop reason that is not one is kept as it came.
  * 39. A delegated task's task id (the ref on its sender line) is lost, so a transcript with several tasks cannot be
  *     told which answer is its own; or a forged ref that is not t-xxxxxxxx is kept.
+ * 40. (BAC-1059) The inference endpoint a task ran on is not kept, or is lost at a restart, or follows the agent when it
+ *     is moved later: its model then takes the public price of the same name. A forged one that is not text is kept.
  */
 
 const T0 = Date.UTC(2026, 9, 4, 18, 0, 0);
@@ -105,6 +107,27 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+describe('the endpoint a task ran on', () => {
+  it('40. is kept as it was at the turn, through a restart; a task on none has none', () => {
+    const ledger = open();
+    ledger.turnStarted(agent({ endpointId: 'ep-1' }), { sessionId: 'sess-1' });
+    ledger.turnStarted(agent({ id: 'worker-2' }), { sessionId: 'sess-2' });
+    ledger.stateChanged(agent({ status: 'completed' }));
+
+    for (const tasks of [ledger.tasks(), open().tasks()]) {
+      expect(tasks.find((t) => t.agentId === 'worker-1')?.endpointId).toBe('ep-1');
+      expect(tasks.find((t) => t.agentId === 'worker-2')).not.toHaveProperty('endpointId');
+    }
+  });
+
+  it('40. a forged one that is not text drops the line, as any other field of the wrong type', () => {
+    open().turnStarted(agent({ endpointId: 'ep-1' }), { sessionId: 'sess-1' });
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('"endpointId":"ep-1"', '"endpointId":{"a":1}'));
+
+    expect(open().tasks()).toEqual([]);
+  });
 });
 
 describe('a task opens', () => {
