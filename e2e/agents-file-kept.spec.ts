@@ -16,7 +16,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. agents.json is byte for byte as it was once the window has loaded and after Tars has quit, and a copy is beside it;
  *    so is the file of the tasks that wait for the agents (~/.tars-private/agent-queues.json);
  * 4. at the next start, Show the file opens its folder and the dialog is still there; the file is put right, Try again
- *    is pressed: both agents are listed and saved again, and the waiting task is back in its agent's line;
+ *    is pressed: both agents are listed and saved again, the waiting task is back in its agent's line, and an agent
+ *    marked a chat's that no chat names loses the mark, as at any start (services/chat-runners.ts);
  * 5. a start on a damaged file with a good backup lists the backup's agents and says so, once, with the damaged file.
  *
  * Red on the train before the fix (ccdd8517a3): the launch's save writes an empty list over the file, nothing is said.
@@ -53,7 +54,7 @@ function seed() {
   }));
   const good = Buffer.from(JSON.stringify({
     version: 4, savedAt: '2026-08-20T12:00:00.000Z',
-    agents: [agent('e2e-kept-a', 'Builder', project), agent('e2e-kept-b', 'Reviewer', project)],
+    agents: [agent('e2e-kept-a', 'Builder', project), { ...agent('e2e-kept-b', 'Reviewer', project), kind: 'chat', chatId: 'no-such-chat' }],
   }, null, 2));
   const cut = good.subarray(0, Math.floor(good.length * 0.7)); // The first agent whole, half of the second.
   const agentsFile = path.join(dir, 'agents.json');
@@ -166,7 +167,9 @@ test('tars leaves a list of agents it could not read as it was, says so, and rea
     app = second.app;
     await expect.poll(() => listed(second.page), { timeout: 90_000 }).toEqual(['e2e-kept-a', 'e2e-kept-b']);
     await expect.poll(() => (JSON.parse(bytes().toString()) as { savedAt: string }).savedAt, { timeout: 30_000 }).not.toBe('2026-08-20T12:00:00.000Z');
-    const saved = (JSON.parse(bytes().toString()) as { agents: { id: string }[] }).agents.map(a => a.id).sort();
+    const onDisk = () => (JSON.parse(bytes().toString()) as { agents: { id: string; kind?: string }[] }).agents;
+    await expect.poll(() => onDisk().map(a => a.kind ?? 'none'), { timeout: 30_000 }).toEqual(['none', 'none']);
+    const saved = onDisk().map(a => a.id).sort();
     await second.page.waitForLoadState('load');
     await stepShot(second.page, '02-read-after-try-again');
     const dialogs = (await asked(second.app)).length;
