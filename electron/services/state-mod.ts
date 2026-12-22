@@ -5,6 +5,9 @@ import { classifyInstall, locate } from './cli-updater';
 import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
+import { olderThan, versionAtLeast } from '../utils/version';
+
+export { olderThan, versionAtLeast };
 
 /**
  * The state mod: Claude Code reports an agent's state to Tars from inside the
@@ -27,16 +30,6 @@ import { readAppSettingsFromDisk } from '../providers/cli-provider';
 
 /** The first version the mod was measured on. */
 export const MOD_MIN_CLAUDE = '2.1.289';
-
-/** a >= b, for plain x.y.z versions; anything else (a pre-release, nothing) is not. */
-export function versionAtLeast(a: string, b: string): boolean {
-  const parse = (v: string) => (/^\d+\.\d+\.\d+$/.test(v) ? v.split('.').map(Number) : null);
-  const x = parse(a);
-  const y = parse(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return true;
-}
 
 /**
  * The environment a launch adds for the mod: the folder, after any the user

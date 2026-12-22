@@ -400,10 +400,11 @@ export default function AgentKnowledgeGraph() {
       const typedAgentsCast = typedAgents as AgentStatus[];
       const uniqueProjectPaths = [...new Set(typedAgentsCast.map(a => a.projectPath).filter(Boolean))];
 
-      // The files a CLI loads in an agent's project: AGENTS.md and CLAUDE.md, at its root and in its .claude.
+      // The files a CLI loads in an agent's project: AGENTS.md and CLAUDE.md, at its root and in its .claude, and the
+      // AGENTS.override.md that Codex and Pi read first.
       const homeFiles = await window.electronAPI?.fs?.readProjectFiles({
         paths: uniqueProjectPaths,
-        relative: ['AGENTS.md', 'CLAUDE.md', '.claude/AGENTS.md', '.claude/CLAUDE.md'],
+        relative: ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md', '.claude/AGENTS.md', '.claude/CLAUDE.md'],
       }).catch(() => null);
       const claudeMdResult = { output: Object.keys(homeFiles?.files ?? {}).join('\n') };
       const instrFiles: InstructionFiles = {};

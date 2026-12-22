@@ -6,8 +6,6 @@ import { AgentStatus } from '../types';
 import { SLACK_CHARACTER_FACES, DATA_DIR, OLD_DATA_DIR } from '../constants';
 import { windowsSoundCommand } from '../platform/sound';
 import { projectName } from '../platform/project-name';
-import { renameReplacingSync } from '../platform/rename-replacing';
-import { writeAtomicSync } from './secret-file';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -31,38 +29,9 @@ export function ensureDataDir() {
 }
 
 /**
- * The text in AGENTS.md, and CLAUDE.md beside it leading to it (BAC-1071).
- *
- * CLAUDE.md is a link, and not a line saying `@AGENTS.md`, nor left out:
- * from a folder handed with --add-dir, Claude Code reads no AGENTS.md by
- * itself, drops the line with -p and stops on a question for it in a
- * terminal, and reads the link once (measured on 2.1.354).
- *
- * AGENTS.md first, whole, then the link renamed over what was there: an agent
- * started in between reads the rules CLAUDE.md held until then. Each takes its
- * name by a rename, so a link already there is replaced, never written
- * through. Where a link is refused (Windows without its privilege), CLAUDE.md
- * is the same text, written at the same start.
- */
-export function publishInstructions(dir: string, text: string, link: (target: string, at: string) => void = (target, at) => fs.symlinkSync(target, at, 'file')): void {
-  const claudeMd = path.join(dir, 'CLAUDE.md');
-  writeAtomicSync(path.join(dir, 'AGENTS.md'), text);
-  try {
-    if (fs.lstatSync(claudeMd, { throwIfNoEntry: false })?.isSymbolicLink() && fs.readlinkSync(claudeMd) === 'AGENTS.md') return;
-    const made = `${claudeMd}.tmp`;
-    fs.rmSync(made, { force: true });
-    link('AGENTS.md', made);
-    renameReplacingSync(made, claudeMd);
-  } catch {
-    writeAtomicSync(claudeMd, text);
-  }
-}
-
-/**
  * Publish the instructions Tars gives every agent it runs.
  *
- * Written to ~/.tars/AGENTS.md, with ~/.tars/CLAUDE.md a link to it
- * (publishInstructions), which every agent mounts through
+ * Written to ~/.tars/CLAUDE.md, which every agent mounts through
  * `--add-dir ~/.tars` with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1,
  * whatever project it is working in.
  *
@@ -80,8 +49,10 @@ export function publishInstructions(dir: string, text: string, link: (target: st
  * These are two different documents and only one of them belongs here.
  */
 export function ensureAgentInstructions(): void {
+  const dest = path.join(DATA_DIR, 'CLAUDE.md');
+
   /**
-   * Take away the two files this function cannot vouch for.
+   * Take away a file this function cannot vouch for.
    *
    * Every path out of here either writes the shipped resource or leaves
    * nothing. Returning early instead, which an earlier version did, meant a
@@ -96,16 +67,13 @@ export function ensureAgentInstructions(): void {
    * is how the wrong document escaped in the first place.
    */
   const discard = (): void => {
-    for (const dest of [path.join(DATA_DIR, 'CLAUDE.md'), path.join(DATA_DIR, 'AGENTS.md')]) {
-      try {
-        // A link that leads nowhere is there too.
-        if (!fs.lstatSync(dest, { throwIfNoEntry: false })) continue;
-        console.warn(`[instructions] removing ${dest}, which is no longer anybody's document`);
-        fs.rmSync(dest, { force: true });
-      } catch (err) {
-        // A removal that fails is still not a reason to stop the app starting.
-        console.warn('[instructions] could not remove the stale file:', err);
-      }
+    try {
+      if (!fs.existsSync(dest)) return;
+      console.warn(`[instructions] removing ${dest}, which is no longer anybody's document`);
+      fs.rmSync(dest, { force: true });
+    } catch (err) {
+      // A removal that fails is still not a reason to stop the app starting.
+      console.warn('[instructions] could not remove the stale file:', err);
     }
   };
 
@@ -120,11 +88,11 @@ export function ensureAgentInstructions(): void {
       return;
     }
     ensureDataDir();
-    publishInstructions(DATA_DIR, fs.readFileSync(source, 'utf-8'));
+    fs.writeFileSync(dest, fs.readFileSync(source, 'utf-8'), 'utf-8');
   } catch (err) {
     // Called during startup: a failure here must never stop the app opening.
     console.warn('[instructions] failed to publish:', err);
-    // One of the two may be written and not the other, so what is on disk is nobody's document.
+    // The write may have got halfway, so what is on disk is nobody's document.
     discard();
   }
 }

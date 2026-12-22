@@ -971,14 +971,14 @@ The renderer's file channels (`fs:read-text-file`, `fs:write-text-file`,
 `fs:read-project-files`, `local-file://`) confine a path to a list of roots.
 Since 2.0.4 (the Audit's Holes 1 and 2, `electron/utils/window-file-access.ts`)
 `fs:write-text-file` writes only the instruction files the Brain edits:
-the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, of `~/.tars`, and of a
-project or its `.claude`; it wrote any text under `~/.dorothy`, the CLIs' folders and
+the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, and of a project or its
+`.claude`, a project's `AGENTS.override.md`, and `~/.tars/CLAUDE.md`; it wrote any text under `~/.dorothy`, the CLIs' folders and
 the projects, `statusline.sh` (which Claude Code runs every turn) and
 `bin/tars-mcp-node` (which every Tars MCP server runs on) included, so one call
 from a compromised page ran code in every agent. `fs:read-text-file` reads the
-CLIs' folders and the projects, and of `~/.tars` only those two, neither when it
-is a link to another file (every agent can write there). A `CLAUDE.md` that only
-says `@AGENTS.md` leads to the `AGENTS.md` beside it, under the same two rules;
+CLIs' folders and the projects, and of `~/.tars` only its `CLAUDE.md`. A
+`CLAUDE.md` that only says `@AGENTS.md` leads to the `AGENTS.md` beside it,
+under the same two rules;
 `local-file://`, which no page uses in 2.0.4, serves the vault's attachments,
 the project-files folders and Claude Code's memory folders. None of them, nor
 `fs:read-project-files`, hands the window a secret: nothing under
@@ -1092,7 +1092,7 @@ below `~/.tars` (an agent's temporary folder, a project's files folder) asks not
 git repository of its own. Every agent can write in `~/.tars`, so an agent in a narrow mode could leave
 something there that a wider one runs. That was already so, and is not a boundary: every MCP server of Tars
 runs on `~/.tars/bin/tars-mcp-node`, Claude Code runs `statusline.sh` every turn while the status line is on,
-and `~/.tars/AGENTS.md`, through `~/.tars/CLAUDE.md`, is read by every Claude Code agent. Never marked: the home folder, even when `~/.tars` links to it
+and `~/.tars/CLAUDE.md` is read by every Claude Code agent. Never marked: the home folder, even when `~/.tars` links to it
 (`utils/trust-too-much.ts`), and the folders a person gave an agent, its secondary project and its template's.
 Those are read back from `agents.json` and `templates.json`, which any agent can write, so a mark would let an
 agent have Claude Code trust a folder of its choice: Claude Code asks, and the person answers.

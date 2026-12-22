@@ -52,11 +52,13 @@ import * as path from 'node:path';
  *      settings.local.json (their env), a project's .claude/settings.local.json,
  *      Grok CLI's ~/.grok/user-settings.json.
  * Added before their code for AGENTS.md (BAC-1071, 2026-12-22):
- *  W11. The Brain cannot read or save an AGENTS.md where it can a CLAUDE.md (~/.claude, ~/.tars, a project, its
+ *  W11. The Brain cannot read or save an AGENTS.md where it can a CLAUDE.md (~/.claude, a project, its
  *       .claude); or, over-correcting, one anywhere else is written.
  *  W12. A CLAUDE.md that only says `@AGENTS.md` is shown and saved as that line, over which the Brain writes the
  *       whole text; or a CLAUDE.md that says more is taken for one; or the line leads out of what the window may touch.
- *  W13. ~/.tars/CLAUDE.md or AGENTS.md, which every agent can replace, is a link to another file, read through it.
+ *  W13. ~/.tars/AGENTS.md, which Tars does not write, is neither read nor written.
+ *  W14. (the Audit of #1015) A project's AGENTS.override.md, which Codex and Pi read before its AGENTS.md, cannot be
+ *      saved; or it can where no CLI reads one (~/.tars, ~/.claude, a project's .claude).
  */
 
 import { windowMayRead, windowMayWrite, localFileServes, mayBeProject, instructionTarget } from '../../../electron/utils/window-file-access';
@@ -135,12 +137,23 @@ describe('AGENTS.md, as CLAUDE.md (BAC-1071)', () => {
   const linksRefused = process.platform === 'win32';
 
   it('W11. an AGENTS.md is read and saved where a CLAUDE.md is, and nowhere else', () => {
-    for (const f of [at('.claude', 'AGENTS.md'), path.join(DATA_DIR, 'AGENTS.md'), path.join(project, 'AGENTS.md'), path.join(project, '.claude', 'AGENTS.md')]) {
+    for (const f of [at('.claude', 'AGENTS.md'), path.join(project, 'AGENTS.md'), path.join(project, '.claude', 'AGENTS.md')]) {
       expect(windowMayWrite(put(f), [project]), f).toBe(true);
       expect(windowMayRead(f, [project]), f).toBe(true);
     }
     for (const f of [path.join(project, 'docs', 'AGENTS.md'), path.join(PRIVATE_DIR, 'AGENTS.md'), path.join(DATA_DIR, 'tmp', 'AGENTS.md'), at('.codex', 'AGENTS.md'), at('other', 'AGENTS.md')]) {
       expect(windowMayWrite(put(f), [project]), f).toBe(false);
+    }
+    expect(windowMayRead(put(path.join(DATA_DIR, 'AGENTS.md')), [project])).toBe(false);
+    expect(windowMayWrite(path.join(DATA_DIR, 'AGENTS.md'), [project])).toBe(false);
+  });
+
+  it('W14. an AGENTS.override.md is read and saved at a project\'s root, and nowhere else', () => {
+    const file = put(path.join(project, 'AGENTS.override.md'));
+    expect(windowMayRead(file, [project])).toBe(true);
+    expect(windowMayWrite(file, [project])).toBe(true);
+    for (const other of [path.join(DATA_DIR, 'AGENTS.override.md'), at('.claude', 'AGENTS.override.md'), path.join(project, '.claude', 'AGENTS.override.md'), path.join(project, 'docs', 'AGENTS.override.md'), at('other', 'AGENTS.override.md')]) {
+      expect(windowMayWrite(put(other), [project]), other).toBe(false);
     }
   });
 
@@ -168,17 +181,14 @@ describe('AGENTS.md, as CLAUDE.md (BAC-1071)', () => {
     expect(windowMayWrite(led, [project])).toBe(false);
   });
 
-  it.skipIf(linksRefused)('W13. of ~/.tars, its two files and the link between them, never another file through one', () => {
+  it.skipIf(linksRefused)('W13. ~/.tars/AGENTS.md is neither read nor written; ~/.tars/CLAUDE.md stays so', () => {
     const agentsMd = put(path.join(DATA_DIR, 'AGENTS.md'), '# rules');
     const claude = path.join(DATA_DIR, 'CLAUDE.md');
     fs.symlinkSync('AGENTS.md', claude);
     expect(windowMayRead(claude, [project])).toBe(true);
     expect(windowMayWrite(claude, [project])).toBe(true);
-    for (const f of [claude, agentsMd]) {
-      fs.rmSync(f);
-      fs.symlinkSync(put(path.join(DATA_DIR, 'agents.json'), '[]'), f);
-      expect(windowMayRead(f, [project]), f).toBe(false);
-    }
+    expect(windowMayRead(agentsMd, [project])).toBe(false);
+    expect(windowMayWrite(agentsMd, [project])).toBe(false);
   });
 });
 

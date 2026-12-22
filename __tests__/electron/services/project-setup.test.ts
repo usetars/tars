@@ -54,10 +54,17 @@ import { gitInit } from '../../../electron/services/project-git';
  * A3. A project with neither is offered a CLAUDE.md, which Codex and Qwen Code do not read, or two files.
  * A4. A CLAUDE.md that is a link to nothing reads as absent, and the yes fails with a raw EEXIST or writes beside it.
  * A5. The refusal, or the file said to be there, names another file than the project's own.
- * A6. The installed Claude Code is older than 2.1.277, the first that reads an AGENTS.md (2.1.276 reads none, measured):
+ * A6. The installed Claude Code is older than 2.1.281 (2.1.276 reads no AGENTS.md, measured; 2.1.277 to 2.1.280 read none
+ *     in some sessions, on Bedrock or with telemetry off, its documentation says):
  *     the project is offered a file its agents never read. It is offered a CLAUDE.md, as before; and an AGENTS.md
  *     where the version is that one, a newer one, or not known.
  * A7. The file offered, the file written and the sentence said of it do not name the same file.
+ * From the Audit of #1015, written before their code:
+ * A8. A project whose rules are in an AGENTS.override.md alone reads as having none: Tars offers and writes an
+ *     AGENTS.md, which Codex, reading the override first, never opens.
+ * A9. A Claude Code older than 2.1.281, and the project has an AGENTS.md alone: Tars says the project has its file, and
+ *     that Claude reads none of it. It is offered a CLAUDE.md of one line that imports it, never a second set of rules;
+ *     with a CLAUDE.md there too, the file named is the one that Claude reads.
  *
  * P3. The team changed after "See it" keeps the old preview: a different team gives a different content (the window
  *     asks again after "Edit the team").
@@ -205,8 +212,8 @@ describe('the AGENTS.md offer', () => {
   });
 
   it('A6. an older Claude Code is offered the file it reads; an unknown one, AGENTS.md', () => {
-    for (const older of ['2.1.276', '2.1.99', '2.0.300', '1.9.0']) expect(instructionsFileFor(older), older).toBe('CLAUDE.md');
-    for (const other of ['2.1.277', '2.1.354', '2.2.0', '3.0.0', null, '', '2.1.276-beta.1']) expect(instructionsFileFor(other), String(other)).toBe('AGENTS.md');
+    for (const older of ['2.1.280', '2.1.277', '2.1.276', '2.1.99', '2.0.300', '1.9.0']) expect(instructionsFileFor(older), older).toBe('CLAUDE.md');
+    for (const other of ['2.1.281', '2.1.354', '2.2.0', '3.0.0', null, '', '2.1.276-beta.1']) expect(instructionsFileFor(other), String(other)).toBe('AGENTS.md');
   });
 
   it('A6, A7. the file offered is the file written and the file said, and never a second one', async () => {
@@ -220,6 +227,32 @@ describe('the AGENTS.md offer', () => {
     expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(false);
     expect(claudeMdSaid(dir, written).text).toBe('Wrote CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.');
     expect((await setupOffer(dir, team)).claudeMd).toEqual({ state: 'present', path: at });
+  });
+
+  it('A8. a project with an AGENTS.override.md has its file: no AGENTS.md is offered to be hidden by it', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }), 'AGENTS.override.md': '# mine\n' });
+    const at = path.join(dir, 'AGENTS.override.md');
+    for (const file of ['AGENTS.md', 'CLAUDE.md'] as const) {
+      expect((await setupOffer(dir, team, file)).claudeMd, file).toEqual({ state: 'present', path: at });
+      expect(await writeClaudeMd(dir, team, file), file).toEqual({ code: 'exists', path: at, error: `The project has an AGENTS.override.md already: ${at}. Tars writes nothing over it.` });
+    }
+    expect(fs.readdirSync(dir).filter(f => /^(AGENTS|CLAUDE)\.md$/.test(f))).toEqual([]);
+  });
+
+  it('A9. an older Claude Code is offered one line that leads it to the AGENTS.md the project has', async () => {
+    for (const has of ['AGENTS.md', '.claude/AGENTS.md']) {
+      const dir = project({ 'package.json': pkg({ test: 'vitest run' }), [has]: '# mine\n' });
+      const at = path.join(dir, 'CLAUDE.md');
+      expect((await setupOffer(dir, team, 'CLAUDE.md')).claudeMd, has).toEqual({ state: 'offer', path: at, content: `@${has}\n`, leads: has });
+      const written = await writeClaudeMd(dir, team, 'CLAUDE.md');
+      expect(written, has).toEqual({ path: at, leads: has });
+      expect(fs.readFileSync(at, 'utf8'), has).toBe(`@${has}\n`);
+      expect(fs.readFileSync(path.join(dir, ...has.split('/')), 'utf8'), has).toBe('# mine\n');
+      expect(claudeMdSaid(dir, written).text, has).toBe(`Wrote a one-line CLAUDE.md: your version of Claude Code reads ${has} through it.`);
+      expect((await setupOffer(dir, team, 'CLAUDE.md')).claudeMd, has).toEqual({ state: 'present', path: at });
+    }
+    const both = project({ 'AGENTS.md': '# a\n', 'CLAUDE.md': '# c\n' });
+    expect((await setupOffer(both, noTeam, 'CLAUDE.md')).claudeMd).toEqual({ state: 'present', path: path.join(both, 'CLAUDE.md') });
   });
 
   it.skipIf(process.platform === 'win32')('A4. a CLAUDE.md that links to nothing is the project\'s: nothing is offered nor written', async () => {

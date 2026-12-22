@@ -28,7 +28,7 @@ import {
  *     own file from `~` or from its variable when it points outside the home (`user:~/.codex/AGENTS.md`,
  *     `user:$CODEX_HOME/AGENTS.md`), `tars:` and what Tars has the CLI read or injects (`tars:CLAUDE.md`,
  *     `tars:agent-guide`). Written with `/` on every system, so one file hashes alike on each.
- * C5. A harness's list misses a file it reads at its start (claude's AGENTS.md, read since 2.1.277 in a project with no
+ * C5. A harness's list misses a file it reads at its start (claude's AGENTS.md, read since 2.1.281 in a project with no
  *     CLAUDE.md, and the one its user's CLAUDE.md imports: BAC-1071): claude's CLAUDE.md and CLAUDE.local.md in the session's
  *     folder and above it, .claude/CLAUDE.md, the user's CLAUDE.md in its config folder (CLAUDE_CONFIG_DIR when set),
  *     ~/.tars/CLAUDE.md when Tars has it read (CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD), the file of
@@ -105,6 +105,10 @@ import {
  *      nor CLAUDE.md is there; skills and skill under ~/.opencode and $OPENCODE_CONFIG_DIR; $OPENCODE_CONFIG_DIR's
  *      AGENTS.md, which replaces the config folder's; a config's skills.paths and skills.urls, listed `unresolved`
  *      as its instructions are. ~/.opencode/AGENTS.md is not read (measured) and not listed.
+ * C28. (the Audit of #1015) claude's list names an AGENTS.md that this Claude does not read: older than 2.1.281; the
+ *      user's own `instructionFiles` is `claude-md` or `managed-only`, under the name this version knows it by; or nothing on its line asks for both and a CLAUDE.md, a
+ *      .claude/CLAUDE.md or a CLAUDE.local.md is in the folder or above it (the user's own does not count). The one of its config folder is read only when a CLAUDE.md imports
+ *      it. One it does read is missing: a CLAUDE.md that imports it, the option on Tars's own line, a version not known.
  * C27. A label holds a folder name the user chose for a CLI's folder: a folder set by a variable is named by the
  *      variable whenever it is set (`user:$CODEX_HOME/AGENTS.md`), under the home or not.
  * Kilo's list (BAC-1075), measured on Kilo 7.9.0 with one word per file (kilo-2212/, the project's folder). Until then a
@@ -157,6 +161,73 @@ const inSandbox = (labels: string[], cwd: string) => {
 const write = (file: string, text: string) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text); };
 const ctxOf = (binary: string, cwd = project, env: Record<string, string | undefined> = {}, args?: string) =>
   startContextOf(binary, hashedFiles(instructionFilesOf({ binary, cwd, home, env, args, dataDir: path.join(home, '.tars') })));
+
+/** The start of the line Tars gives a claude, with its option (providers/cli-provider.ts). */
+const BOTH = `claude --settings '{"crossSessionInbound":"refuse","pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}}'`;
+
+describe('the AGENTS.md this Claude Code reads (C28)', () => {
+  const named = (claudeVersion: string | null | undefined, args = BOTH, env: Record<string, string> = {}) =>
+    inSandbox(instructionFilesOf({ binary: 'claude', cwd: project, home, env, args, claudeVersion, dataDir: path.join(home, '.tars') }).map(f => f.label), project)
+      .filter(l => l.endsWith('AGENTS.md'));
+  const PROJECT = ['repo:AGENTS.md', 'repo:.claude/AGENTS.md'];
+  const chose = (instructionFiles: string, name = 'cc-plugin-agents-md@builtin') =>
+    write(path.join(home, '.claude', 'settings.json'), JSON.stringify({ pluginConfigs: { [name]: { options: { instructionFiles } } } }));
+
+  it('none for one older than 2.1.281; the project\'s for that one, a newer one and one not known', () => {
+    write(path.join(project, 'AGENTS.md'), 'a');
+    for (const old of ['2.1.280', '2.1.277', '2.1.276', '2.0.300']) expect(named(old), old).toEqual([]);
+    for (const v of ['2.1.281', '2.1.354', null, undefined]) expect(named(v), String(v)).toEqual(PROJECT);
+  });
+
+  it('with nothing asked on its line, only where no CLAUDE.md is, in the folder or above it', () => {
+    write(path.join(project, 'AGENTS.md'), 'a');
+    expect(named('2.1.354', 'claude')).toEqual(PROJECT);
+    for (const at of [path.join(project, 'CLAUDE.md'), path.join(project, 'CLAUDE.local.md'), path.join(project, '.claude', 'CLAUDE.md'), path.join(home, 'code', 'CLAUDE.md'), path.join(home, 'code', '.claude', 'CLAUDE.md')]) {
+      write(at, 'c');
+      expect(named('2.1.354', 'claude'), at).toEqual([]);
+      expect(named('2.1.354'), at).toEqual(PROJECT);
+      fs.rmSync(at);
+    }
+  });
+
+  it('the user\'s own CLAUDE.md does not count, nor is it listed twice, and a folder above gives its .claude/AGENTS.md', () => {
+    write(path.join(home, '.claude', 'CLAUDE.md'), 'u');
+    write(path.join(home, 'code', '.claude', 'AGENTS.md'), 'above');
+    expect(named('2.1.354', 'claude')).toEqual([...PROJECT, 'repo:../.claude/AGENTS.md']);
+    expect(ctxOf('claude').files.filter(f => f.sha256 === sha('u')).map(f => f.path)).toEqual(['user:~/.claude/CLAUDE.md']);
+  });
+
+  it('none when the user chose CLAUDE.md alone, in the config folder this Claude runs on; a task\'s own words choose nothing', () => {
+    write(path.join(project, 'AGENTS.md'), 'a');
+    chose('claude-md');
+    expect(named('2.1.354', 'claude')).toEqual([]);
+    expect(named('2.1.354', 'claude -- "instructionFiles":"claude-md-and-agents-md"')).toEqual([]);
+    expect(named('2.1.354', 'claude', { CLAUDE_CONFIG_DIR: path.join(home, 'other') })).toEqual(PROJECT);
+    chose('managed-only');
+    expect(named('2.1.354', 'claude')).toEqual([]);
+    // The name an older one knows the option by, and the one it ignores.
+    chose('claude-md', 'agents-md@builtin');
+    expect(named('2.1.284', 'claude')).toEqual([]);
+    expect(named('2.1.354', 'claude')).toEqual([]);
+    chose('claude-md');
+    expect(named('2.1.284', 'claude')).toEqual(PROJECT);
+    chose('claude-md-and-agents-md');
+    write(path.join(project, 'CLAUDE.md'), 'c');
+    expect(named('2.1.354', 'claude')).toEqual(PROJECT);
+  });
+
+  it('one a CLAUDE.md imports is read by any version, the user\'s own included', () => {
+    write(path.join(project, 'AGENTS.md'), 'a');
+    write(path.join(project, 'CLAUDE.md'), '@AGENTS.md\n');
+    expect(named('2.1.276')).toEqual(['repo:AGENTS.md']);
+    fs.rmSync(path.join(project, 'CLAUDE.md'));
+    write(path.join(home, '.claude', 'AGENTS.md'), 'u');
+    expect(named('2.1.354')).toEqual(PROJECT);
+    write(path.join(home, '.claude', 'CLAUDE.md'), '# Me\n\n@AGENTS.md\n');
+    expect(named('2.1.354')).toEqual([...PROJECT, 'user:~/.claude/AGENTS.md']);
+    expect(named('2.1.276')).toEqual(['user:~/.claude/AGENTS.md']);
+  });
+});
 
 describe('a file absent, present, changed (C1, C2)', () => {
   it('lists an absent file with a null hash, and a present one with the hash of its bytes', () => {
@@ -238,16 +309,16 @@ describe('each harness\'s files (C5, C6, C7)', () => {
   it('claude: its folder\'s three, the user\'s in its config folder, Tars\'s own when it has it read, the folders above when present', () => {
     write(path.join(home, 'code', 'CLAUDE.md'), 'above');
     const env = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' };
-    expect(inSandbox(ctxOf('claude', project, env).files.map(f => f.path), project)).toEqual([
+    expect(inSandbox(ctxOf('claude', project, env, BOTH).files.map(f => f.path), project)).toEqual([
       'repo:CLAUDE.md', 'repo:CLAUDE.local.md', 'repo:.claude/CLAUDE.md', 'repo:AGENTS.md', 'repo:.claude/AGENTS.md',
       'repo:../CLAUDE.md',
-      'user:~/.claude/CLAUDE.md', 'user:~/.claude/AGENTS.md',
+      'user:~/.claude/CLAUDE.md',
       'tars:CLAUDE.md',
     ]);
-    // BAC-1071: a project whose rules are its AGENTS.md alone (Claude Code 2.1.277 and later reads it), here and above.
+    // BAC-1071: a project whose rules are its AGENTS.md alone (Claude Code 2.1.281 and later reads it), here and above.
     write(path.join(project, 'AGENTS.md'), 'rules');
     write(path.join(home, 'code', 'AGENTS.md'), 'above, in AGENTS.md');
-    const files = ctxOf('claude', project, env).files;
+    const files = ctxOf('claude', project, env, BOTH).files;
     expect(files).toContainEqual({ path: 'repo:AGENTS.md', sha256: sha('rules') });
     expect(files).toContainEqual({ path: 'repo:../AGENTS.md', sha256: sha('above, in AGENTS.md') });
     // Not read without the variable; another account's folder for the user's file.

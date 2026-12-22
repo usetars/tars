@@ -22,9 +22,13 @@ import { posixWords } from '../../../electron/platform/posix-words';
  * 5. The JSON is split or altered by the shell, or by Windows's reading of the same line.
  * 6. Something is written into the user's settings.
  * 7. Tars's own one-shot claude, which works in no project, is handed it too.
+ * 8. (the Audit of #1015, before its code) Claude Code 2.1.277 to 2.1.284 knows the option as `agents-md@builtin` and
+ *    ignores the other name: the AGENTS.md is lost there without a word. Both names are given, with one value; and the
+ *    user's own choice, under either name, stays.
  */
 
-const OPTION = { pluginConfigs: { 'cc-plugin-agents-md@builtin': { options: { instructionFiles: 'claude-md-and-agents-md' } } } };
+const NAMES = ['cc-plugin-agents-md@builtin', 'agents-md@builtin'];
+const OPTION = { pluginConfigs: Object.fromEntries(NAMES.map(n => [n, { options: { instructionFiles: 'claude-md-and-agents-md' } }])) };
 const DOOR = { crossSessionInbound: 'refuse' };
 const settingsFile = () => path.join(os.homedir(), '.claude', 'settings.json');
 
@@ -55,9 +59,9 @@ describe('both of a project\'s instruction files', () => {
     }
   });
 
-  it('2. the user\'s own choice stays, whatever it is', () => {
-    for (const instructionFiles of ['claude-md', 'agents-md', 'claude-md-and-agents-md']) {
-      fs.writeFileSync(settingsFile(), JSON.stringify({ pluginConfigs: { 'cc-plugin-agents-md@builtin': { options: { instructionFiles } } } }));
+  it('2, 8. the user\'s own choice stays, whatever it is, under either name', () => {
+    for (const name of NAMES) for (const instructionFiles of ['claude-md', 'claude-md-or-agents-md', 'managed-only', 'claude-md-and-agents-md']) {
+      fs.writeFileSync(settingsFile(), JSON.stringify({ pluginConfigs: { [name]: { options: { instructionFiles } } } }));
       expect(lineOf(false)).toEqual([DOOR]);
       expect(lineOf(true)).toEqual([]);
     }

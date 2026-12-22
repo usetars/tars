@@ -22,7 +22,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. the locked folder is said with EACCES in its parent's list, and asked for, answers unreadable;
  * 6. a nested file is read and written (0600) by its place; `..` is refused and nothing appears outside;
  *    today's form (`sub: 'reports'`) still reads;
- * 7. vault.onProjectFilesChanged says the nested folder an agent writes in, and nothing for a write in node_modules.
+ * 7. vault.onProjectFilesChanged says the nested folder an agent writes in, and nothing for a write in node_modules,
+ *    with the locked folder of 5 in the tree: on Linux it used to end the watch of every project folder (BAC-671).
  * Red on main dc623b59: there is no vault.projectPlace.
  * The artefact: values.json (every answer), a screenshot of the Vault page, the app's trace with E2E_TRACE=on.
  */
@@ -32,6 +33,7 @@ type Entry = { name: string; type: 'folder' | 'file' | 'link'; entries?: number;
 type List = { entries: Entry[]; total: number; offset: number; more?: number };
 type Change = { key: string; place: string[]; sub?: string };
 type Api = { electronAPI: { vault: {
+  projectFolders(): Promise<{ folders: Array<{ key: string }> }>;
   projectPlace(p: { key: string; place: string[]; offset?: number; limit?: number }): Promise<List | Failure>;
   readProjectFile(p: Record<string, unknown>): Promise<Record<string, unknown>>;
   writeProjectFile(p: Record<string, unknown>): Promise<Record<string, unknown>>;
@@ -160,7 +162,11 @@ for (const newInterface of [false, true]) {
       expect.soft(today).toMatchObject({ text: '# Release\n' });
       expect.soft(JSON.stringify(values)).not.toContain('E2E OUTSIDE SECRET');
 
-      // 7. What an agent writes, said by the folder it is in; nothing for node_modules.
+      // 7. What an agent writes, said by the folder it is in; nothing for node_modules. Main watches the folders from the
+      // moment a window asks for them, which the page does once it is drawn: asked here too, so that the writes below
+      // never come before the watch (red about one run in two on macOS under load, QA's N1 of 09/12).
+      const folders = await vault((v) => v.projectFolders());
+      expect.soft(folders.folders.map((f) => f.key)).toContain(key);
       await page.evaluate(() => {
         const w = window as unknown as Api & { __changed: Change[] };
         w.__changed = [];

@@ -19,8 +19,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *      answer: an orchestrator ends its turn; a worker in a delegated task, whose turn ending is its report, asks in
  *      that report.
  *  S3. wait_for_agent's description lets an agent wait in it for an answer.
- *  R1. send_message's restart mode says it is refused across another asker's work with no word of #947: the
- *      project's own orchestrator may restart such a worker, with a reason, which ends that task and tells its asker.
+ *  R1. send_message's restart and steer modes say they are refused across another asker's work with no word of
+ *      #947 or BAC-913: the worker's own project's orchestrator may steer or restart it, with a reason, which ends
+ *      the task it holds and tells its asker; another project's orchestrator stays refused.
  *  K1. create_agent's and update_agent's cliPath say any executable file is taken, where only a CLI Tars knows for
  *      the provider is (the owner's decision of 17/12, about 13:00; services/known-cli-path.ts, #935): an
  *      orchestrator tries a program of its own, and is refused without having been told why.
@@ -130,10 +131,16 @@ describe('send_message and wait_for_agent: nobody waits on anybody', () => {
   });
 });
 
-describe('a restart across another asker\'s work (#947)', () => {
-  it('R1. send_message\'s mode says the project\'s orchestrator may still restart, with a reason', async () => {
-    const mode = (await load()).get('send_message')!.schema.mode.description ?? '';
-    expect(mode).toMatch(/but for a restart by its project's orchestrator, with a reason \(reason_required without one\)/);
+describe('a steer or restart across another asker\'s work (#947, BAC-913)', () => {
+  it('R1. send_message\'s mode and reason say the worker\'s own project\'s orchestrator may steer or restart, with a reason', async () => {
+    const send = (await load()).get('send_message')!;
+    const mode = send.schema.mode.description ?? '';
+    const reason = send.schema.reason.description ?? '';
+    expect(mode).toMatch(/except for the worker's own project's orchestrator, which may steer or restart it with a reason \(reason_required without one\)/);
+    expect(mode).toMatch(/a steer as interrupted by the orchestrator and why; a restart as stopped while working on it/);
+    expect(mode).toMatch(/Another project's orchestrator stays refused/);
+    expect(reason).toMatch(/With mode 'restart' or 'steer'/);
+    expect(reason).toMatch(/required when the worker's own project's orchestrator cuts another asker's work \(reason_required without one\)/);
   });
 });
 

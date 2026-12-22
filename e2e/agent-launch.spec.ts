@@ -263,7 +263,7 @@ test('an agent is created, started from a window, over the API and from a bot, r
       // A worker takes no message from another session and has no tool to reach one (2.0.7): the setting whole, as
       // one argument, and the two tools away. Nor Claude Code's own computer use (#900): its server denied by name.
       // Both of a project's instruction files are read, in the same setting (BAC-1071).
-      '--settings', '{"crossSessionInbound":"refuse","pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}}',
+      '--settings', '{"crossSessionInbound":"refuse","pluginConfigs":{"cc-plugin-agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}},"agents-md@builtin":{"options":{"instructionFiles":"claude-md-and-agents-md"}}}}',
       '--disallowed-tools', 'SendMessage', 'ListAgents', 'mcp__computer-use',
       '--add-dir', dataDir, '--', HOSTILE_PROMPT,
     ];
