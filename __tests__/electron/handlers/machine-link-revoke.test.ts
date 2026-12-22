@@ -28,6 +28,9 @@ vi.mock('../../../electron/core/agent-stop', () => ({
 }));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 vi.mock('../../../electron/utils/agents-tick', () => ({ scheduleTick: vi.fn() }));
+vi.mock('../../../electron/services/remote-agents', () => ({
+  endRemoteSession: async () => ({ ended: false, host: 'workshop-pc', why: 'the host did not answer in 20 s' }),
+}));
 vi.mock('../../../electron/services/machine-link', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../electron/services/machine-link')>();
   const fsMod = await import('node:fs');
@@ -169,7 +172,7 @@ describe('agents on a linked machine', () => {
     expect(fs.existsSync(path.join(h.dir, id))).toBe(true);
 
     const again = await invoke('machineLink:revoke', id, { anyway: true });
-    expect(again).toMatchObject({ success: true, id, agents: 3, stopped: 1 });
+    expect(again).toMatchObject({ success: true, id, agents: 3, stopped: 0 });
     expect(again.failed).toEqual([{ id: 'a2', name: 'Builder', why: 'the host did not answer in 20 s' }]);
     expect(again.warning).toContain('Builder');
     expect(again.warning).toMatch(/may still run/i);

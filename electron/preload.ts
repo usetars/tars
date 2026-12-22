@@ -1227,7 +1227,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     cancel: (linkId: string) => ipcRenderer.invoke('machineLink:cancel', linkId),
     rename: (id: string, name: string) => ipcRenderer.invoke('machineLink:rename', id, name),
     agents: (id: string) => ipcRenderer.invoke('machineLink:agents', id),
-    revoke: (id: string) => ipcRenderer.invoke('machineLink:revoke', id),
+    revoke: (id: string, opts?: { anyway?: boolean }) => ipcRenderer.invoke('machineLink:revoke', id, opts),
     onChanged: (callback: (machines: unknown) => void) => {
       const listener = (_: unknown, machines: unknown) => callback(machines);
       ipcRenderer.on('machineLink:changed', listener);

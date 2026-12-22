@@ -9,6 +9,7 @@ vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => process
 import { allRemoteHosts, linkedRemoteHost, remoteHostById } from '../../../electron/services/placement-hosts';
 import { defaultMachineLinks, decodeLinkCommand, shortCode, type MachineTransport, type MachineTarget } from '../../../electron/services/machine-link';
 import { remoteHosts } from '../../../electron/services/remote-hosts';
+import { privatePath } from '../../../electron/constants';
 import { parseAgentRemote, sshArgv } from '../../../electron/core/remote-launch';
 import { endRemoteSession, prepareRemoteProject, remoteLaunchFor, remoteTerminal } from '../../../electron/services/remote-agents';
 
@@ -133,7 +134,7 @@ function gitProject(name: string): string {
 
 beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'linked-placement-'));
-  dir = path.join(tmp, 'machines');
+  dir = privatePath('machines');
   defaultMachineLinks({ dir, transport, makeKey });
 });
 
@@ -157,7 +158,10 @@ afterEach(async () => {
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
-afterAll(() => fs.rmSync(tmp, { recursive: true, force: true }));
+afterAll(() => {
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 
 describe('the bridge from a linked machine to a host', () => {
   it('1. gives the machine\'s own key, known-hosts file and work folder, with /root/tars for root', () => {

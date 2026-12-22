@@ -4,7 +4,8 @@ import * as path from 'path';
 import { app } from 'electron';
 import { API_PORT, privatePath } from '../constants';
 import { execFileHeld, execFileHeldAsync } from '../core/held-exec';
-import { remoteHosts } from './remote-hosts';
+import { defaultMachineLinks } from './machine-link';
+import { remoteHostById } from './placement-hosts';
 import { getHooksPath } from '../utils/hooks-path';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { CLAUDE_HOOK_FILES } from '../providers/claude-hook-files';
@@ -40,6 +41,11 @@ export function sshConfigArgs(): string[] {
   return process.env.DOROTHY_E2E === '1' && app?.isPackaged !== true && file ? ['-F', file] : [];
 }
 
+/** A linked machine carries its own ssh material (keyFile): ssh then reads no config at all, not even the sandbox's. */
+function sshPrefix(host: Pick<RemoteHost, 'keyFile'>): string[] {
+  return host.keyFile ? [] : sshConfigArgs();
+}
+
 /** How many ports the host is offered for an agent's tunnel, in its own order (the Audit's L4 on #600). */
 const PORT_CANDIDATES = 6;
 
@@ -68,7 +74,7 @@ export function remoteLaunchFor(
 ): RemoteLaunchAsk | undefined {
   if (!agent.remote) return undefined;
   const who = agent.name || agent.id;
-  const host = remoteHosts().get(agent.remote.hostId);
+  const host = remoteHostById(agent.remote.hostId);
   if (!host) {
     return { ok: false, status: 409, code: 'remote_host_gone', error: `${who} is placed on a remote host the owner no longer has (${agent.remote.hostId}): place it again, or bring it back to this computer (update_agent with remote null).` };
   }
@@ -136,7 +142,7 @@ export function remoteTerminal(launch: RemoteLaunch, cliCommand: string, env: Re
   writeSecretFileSync(prepFile, remoteBootstrap({
     agentId: launch.agentId, folder: launch.folder, files: remoteFiles(launch), env: remoteEnvFile(env), ports: launch.ports,
   }));
-  const ssh = (o: { tty: boolean; rport?: string; command: string }) => ['ssh', ...sshConfigArgs(), ...sshArgv(launch.host, { apiPort, ...o })];
+  const ssh = (o: { tty: boolean; rport?: string; command: string }) => ['ssh', ...sshPrefix(launch.host), ...sshArgv(launch.host, { apiPort, ...o })];
   const line = remoteLaunchLine({
     prepare: ssh({ tty: false, command: 'sh -s' }),
     prepFile,
@@ -179,7 +185,12 @@ export function sweepPrepFiles(): number {
 
 export type RemoteProjectResult =
   | { ok: true; key: string; branch: string; source: 'origin' | 'bundle' }
-  | { ok: false; code: 'remote_not_git' | 'remote_no_commit' | 'remote_origin' | 'remote_project_failed'; error: string };
+  | {
+    ok: false;
+    code: 'remote_not_git' | 'remote_no_commit' | 'remote_origin' | 'remote_project_failed'
+      | 'remote_host_gone' | 'fingerprint_mismatch' | 'remote_home_unknown' | 'connection_lost' | 'machine_unreachable';
+    error: string;
+  };
 
 /**
  * Makes the agent's folder on its host a worktree of its project: a bare repository under ~/.tars-remote/projects/<key>,
@@ -190,6 +201,31 @@ export async function prepareRemoteProject(o: {
   host: RemoteHost; agentId: string; folder: string; projectPath: string; who: string;
 }): Promise<RemoteProjectResult> {
   const { host, agentId, folder, projectPath, who } = o;
+  if (host.keyFile) {
+    try {
+      await defaultMachineLinks().connect(host.id);
+    } catch (err) {
+      const e = err as { code?: string; message?: string };
+      if (e?.code === 'unknown_machine') {
+        return {
+          ok: false, code: 'remote_host_gone',
+          error: `${who} is placed on a remote host the owner no longer has (${host.id}): place it again, or bring it back to this computer (update_agent with remote null).`,
+        };
+      }
+      if (e?.code === 'fingerprint_mismatch') {
+        const pinned = defaultMachineLinks().get(host.id)?.fingerprint;
+        const error = /different fingerprint/i.test(e?.message ?? '')
+          ? e.message!
+          : `The machine ${host.name} (${host.sshTarget}) answered with a different fingerprint than the one pinned${pinned ? ` (${pinned})` : ''}.`;
+        return { ok: false, code: 'fingerprint_mismatch', error };
+      }
+      const code = e?.code === 'connection_lost' ? 'connection_lost' : 'machine_unreachable';
+      return {
+        ok: false, code,
+        error: e?.message || `The machine ${host.name} could not be verified before ${who} started there.`,
+      };
+    }
+  }
   const git = (args: string[]) => execFileHeldAsync('git', args, { timeout: 30_000 });
   let branch: string;
   try {
@@ -241,13 +277,28 @@ export async function prepareRemoteProject(o: {
   } catch (err) {
     return { ok: false, code: 'remote_project_failed', error: `${host.name} could not be prepared for ${who}: Tars's wrapper is missing (${err instanceof Error ? err.message : String(err)}).` };
   }
-  const ssh = (remote: string) => [...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remote })];
+  const ssh = (remote: string) => [...sshPrefix(host), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remote })];
   const failed = (err: unknown, stderr: string): RemoteProjectResult => {
     const e = err as { killed?: boolean; message?: string } | undefined;
     if (e?.killed) return { ok: false, code: 'remote_project_failed', error: `${host.name} did not answer in time while preparing the project for ${who}.` };
     const words = String(stderr ?? '').trim().split('\n').map((line) => line.trim()).filter(Boolean).pop() ?? (e?.message ?? 'ssh failed');
     return { ok: false, code: 'remote_project_failed', error: `${host.name} could not prepare the project for ${who}: ${words}` };
   };
+  if (host.keyFile) {
+    const expectedHome = path.dirname(host.workRoot);
+    let actualHome: string;
+    try {
+      actualHome = (await execFileHeldAsync('ssh', ssh('printf %s "$HOME"'), { timeout: 30_000 })).stdout.trim();
+    } catch (err) {
+      return failed(err, String((err as { stderr?: string })?.stderr ?? ''));
+    }
+    if (actualHome !== expectedHome) {
+      return {
+        ok: false, code: 'remote_home_unknown',
+        error: `The account on ${host.name} has its home at ${actualHome || 'an unknown folder'}, not ${expectedHome}: Tars puts an agent's folders under /home/<account>/tars, or /root/tars for root, so it cannot place ${who} on this machine.`,
+      };
+    }
+  }
   if (target.kind === 'origin') {
     try {
       await execFileHeldAsync('ssh', ssh('sh -s'), { timeout: 180_000, input: `${remoteWrapperInstall(wrapper)}${command}\n` });
@@ -305,12 +356,12 @@ export type RemoteEnd = { ended: true; host: string } | { ended: false; host?: s
  */
 export function endRemoteSession(agent: Pick<AgentStatus, 'id' | 'remote'>, place: AgentRemote | undefined = agent.remote): Promise<RemoteEnd> {
   if (!place) return Promise.resolve({ ended: false, why: 'it is placed on no remote host' });
-  const host = remoteHosts().get(place.hostId);
+  const host = remoteHostById(place.hostId);
   if (!host) return Promise.resolve({ ended: false, why: `its host (${place.hostId}) is no longer one of the owner's hosts` });
   return new Promise((resolve) => {
     execFileHeld(
       'ssh',
-      [...sshConfigArgs(), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remoteCommand('stop', [agent.id]) })],
+      [...sshPrefix(host), ...sshArgv(host, { apiPort: API_PORT, tty: false, command: remoteCommand('stop', [agent.id]) })],
       { timeout: 20_000 },
       (err, _stdout, stderr) => {
         if (!err) { resolve({ ended: true, host: host.name }); return; }

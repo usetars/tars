@@ -1786,9 +1786,23 @@ export interface LinkedMachine {
 
 export type MachineLinkAnswer<T> = ({ success: true } & T) | { success: false; error: string; code: string };
 
+/** An agent that could not be stopped when its machine was revoked: named, with why it may still run there. */
+export interface MachineRevokeFailure {
+  id: string;
+  name: string;
+  why: string;
+}
+
 export type MachineRevokeAnswer =
-  | { success: true; id: string; name: string; agents: number; stopped: number; remote: 'removed' | 'left'; removeLine?: string; error?: string }
-  | { success: false; error: string; code: string };
+  | {
+    success: true; id: string; name: string; agents: number; stopped: number;
+    /** Agents that could not be stopped and may still run there; only when revoking with { anyway: true }. */
+    failed?: MachineRevokeFailure[];
+    /** With anyway: true and failed agents: who may still run there, and that the key line may still be on the machine. */
+    warning?: string;
+    remote: 'removed' | 'left'; removeLine?: string; error?: string;
+  }
+  | { success: false; error: string; code: string; failed?: MachineRevokeFailure[] };
 
 export interface AgentQueue {
   agentId: string;
@@ -3489,8 +3503,11 @@ export interface ElectronAPI {
     rename: (id: string, name: string) => Promise<MachineLinkAnswer<{ machine: LinkedMachine }>>;
     /** How many agents run on the machine now, so the confirmation can name them before revoking. */
     agents: (id: string) => Promise<MachineLinkAnswer<{ count: number }>>;
-    /** One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half. */
-    revoke: (id: string) => Promise<MachineRevokeAnswer>;
+    /**
+     * One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half.
+     * A stop that fails deletes nothing and names the agents; revoking with { anyway: true } revokes on Tars's side.
+     */
+    revoke: (id: string, opts?: { anyway?: boolean }) => Promise<MachineRevokeAnswer>;
     onChanged: (callback: (machines: LinkedMachine[]) => void) => () => void;
   };
 
