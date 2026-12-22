@@ -8,7 +8,7 @@ import { AgentStatus } from '../../types';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { scheduleTick } from '../../utils/agents-tick';
 import { oneLine, waitingOnFor, waitingOnFrom } from '../../utils/waiting-on';
-import { isWaitingOnAnswer } from '../../core/waiting';
+import { isRest, isWaitingOnAnswer } from '../../core/waiting';
 import { emitAgentStatus, agentStatusEmitter } from '../agent-events';
 import { onTurnEnded, onUsageLimit } from '../claude-accounts/switching';
 import { restPendingOf } from '../../core/agent-asleep';
@@ -442,6 +442,8 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
       if (source === 'startup' || source === 'resume') {
         const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
         if (terminal) noteSessionStarted(terminal);
+        // Its rest begins with it, a CLI typed by hand in the terminal included (launchIntoTerminal does it for Tars's).
+        if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
       }
       saveAgents();
       // Not a status change, and so no `status:` event (a /wait answers

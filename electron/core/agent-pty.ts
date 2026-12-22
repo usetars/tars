@@ -1,4 +1,4 @@
-import { closeEndpointSession, openEndpointSession } from '../services/traces-runtime';
+import { closeEndpointSession, endpointProxyRefusal, openEndpointSession } from '../services/traces-runtime';
 import * as os from 'os';
 import * as path from 'path';
 import * as pty from 'node-pty';
@@ -150,6 +150,10 @@ export function spawnAgentPty(opts: {
   // token. The shells that run no agent carry no id, and are meant to get no
   // token: the quick terminal, the skill and plugin runners, the installer.
   const agentId = opts.env.CLAUDE_AGENT_ID;
+  // No endpoint agent starts while the endpoint proxy is not listening on its port: its token and prompts would go to
+  // whatever holds that port (services/traces-runtime.ts). Refused before the terminal token is minted.
+  const endpointRefused = endpointProxyRefusal(agentId);
+  if (endpointRefused) throw endpointRefused;
   // The size the agent's panel last asked for, when one has: a PTY spawned at
   // the caller's default kept it until the panel happened to change size. See
   // rememberPanelSize.

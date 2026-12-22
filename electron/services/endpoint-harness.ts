@@ -21,6 +21,8 @@
  * model's `limit` (from their docs).
  */
 
+import { CODEX_BASE_INSTRUCTIONS } from './codex-base-instructions';
+
 export const ENDPOINT_TOKEN_VAR = 'TARS_ENDPOINT_TOKEN';
 export const ENDPOINT_PROVIDER_ID = 'tars-endpoint';
 
@@ -38,9 +40,44 @@ export interface EndpointLaunch {
   args: string[];
   env: Record<string, string>;
   tokenVars: string[];
+  model?: string;
   modelArg?: string;
   files?: string[];
   given: GivenContext;
+}
+
+export interface CodexModelCatalogEntry {
+  slug: string;
+  display_name: string;
+  description: string | null;
+  supported_reasoning_levels: unknown[];
+  shell_type: string;
+  visibility: string;
+  supported_in_api: boolean;
+  priority: number;
+  additional_speed_tiers: string[];
+  service_tiers: unknown[];
+  availability_nux: null;
+  upgrade: null;
+  model_messages: { instructions_template: string };
+  include_skills_usage_instructions: boolean;
+  include_plugin_usage_instructions: boolean;
+  include_apps_usage_instructions: boolean;
+  supports_reasoning_summary_parameter: boolean;
+  default_reasoning_summary: string;
+  support_verbosity: boolean;
+  default_verbosity: null;
+  apply_patch_tool_type: null;
+  web_search_tool_type: string;
+  truncation_policy: { mode: 'bytes'; limit: number };
+  supports_parallel_tool_calls: boolean;
+  supports_image_detail_original: boolean;
+  context_window: number;
+  max_context_window: number;
+  effective_context_window_percent: number;
+  experimental_supported_tools: string[];
+  input_modalities: string[];
+  supports_search_tool: boolean;
 }
 
 /** A model id safe in a TOML string, a JSON string and a shell word alike: letters, digits and . _ : / - only. */
@@ -101,6 +138,7 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
         ],
         env: {},
         tokenVars: [ENDPOINT_TOKEN_VAR],
+        model: o.model,
         given: { contextWindow: cw, outputCap: out, autoCompaction: 'on' },
       };
     case 'qwen-code':
@@ -193,6 +231,55 @@ export function endpointLaunchFor(harness: string, o: { proxyBase: string; model
     default:
       return null;
   }
+}
+
+/**
+ * The model catalogue Codex 0.178 reads from `model_catalog_json`: one ModelInfo for the endpoint model, with the
+ * required fields and the same synthetic fallback values Codex uses for an unknown model. Keeping the catalogue to
+ * that single entry makes `select_review_model` fall back to the endpoint model when `codex-auto-review` is absent.
+ *
+ * A codex refuses a catalogue that lacks a field it requires, and stops at launch. 0.147, the first with the automatic
+ * review, requires `supports_parallel_tool_calls`, which 0.148 dropped and ignores: false is what 0.147 gives a model it
+ * does not know. 0.146 and older require more, and are given none (codex-provider.ts, reviewCatalogArgs).
+ */
+export function codexModelCatalog(model: string, contextWindow?: number | null): { models: CodexModelCatalogEntry[] } {
+  if (!SAFE_MODEL.test(model)) throw new Error('Invalid model id for the Codex model catalogue');
+  const window = usableLimits(contextWindow, undefined).contextWindow ?? 272_000;
+  return {
+    models: [{
+      slug: model,
+      display_name: model,
+      description: null,
+      supported_reasoning_levels: [],
+      shell_type: 'unified_exec',
+      visibility: 'none',
+      supported_in_api: true,
+      priority: 99,
+      additional_speed_tiers: [],
+      service_tiers: [],
+      availability_nux: null,
+      upgrade: null,
+      model_messages: { instructions_template: CODEX_BASE_INSTRUCTIONS },
+      include_skills_usage_instructions: false,
+      include_plugin_usage_instructions: false,
+      include_apps_usage_instructions: false,
+      supports_reasoning_summary_parameter: true,
+      default_reasoning_summary: 'auto',
+      support_verbosity: false,
+      default_verbosity: null,
+      apply_patch_tool_type: null,
+      web_search_tool_type: 'text',
+      truncation_policy: { mode: 'bytes', limit: 10_000 },
+      supports_parallel_tool_calls: false,
+      supports_image_detail_original: false,
+      context_window: window,
+      max_context_window: window,
+      effective_context_window_percent: 95,
+      experimental_supported_tools: [],
+      input_modalities: ['text', 'image'],
+      supports_search_tool: false,
+    }],
+  };
 }
 
 /**

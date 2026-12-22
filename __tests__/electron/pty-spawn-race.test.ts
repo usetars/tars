@@ -152,12 +152,13 @@ describe('the real agent-manager keeps that contract', () => {
     const source = await import('node:fs').then(fs =>
       fs.readFileSync('electron/core/agent-manager.ts', 'utf-8'),
     );
-    expect(source).toContain('const ptyInitLocks = new Map<string, Promise<string>>()');
+    expect(source).toContain('const ptyInitLocks = new Map<string, { run: Promise<string>; ended: () => string | undefined }>()');
     expect(source).toContain('const inFlight = ptyInitLocks.get(agent.id)');
-    expect(source).toContain('if (inFlight) return inFlight');
+    // But one a stop has ended: a start asked after it opens its own (endpoint-start-waits.test.ts, W11).
+    expect(source).toContain('if (inFlight && !inFlight.ended()) return inFlight.run;');
     // Re-checked under the lock, or the queued caller spawns a second one.
     expect(source).toContain('if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId');
     // Cleared in a finally, or one failure wedges the agent for the session.
-    expect(source).toContain('if (ptyInitLocks.get(agent.id) === run) ptyInitLocks.delete(agent.id)');
+    expect(source).toContain('if (ptyInitLocks.get(agent.id) === lock) ptyInitLocks.delete(agent.id)');
   });
 });
