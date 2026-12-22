@@ -17,7 +17,7 @@ const TerminalsView = dynamic(() => import('@/components/TerminalsView'), {
 
 export default function Dashboard() {
   return (
-    <div className="h-[calc(100vh-7rem)] lg:h-[calc(100vh-44px)] flex flex-col">
+    <div className="h-[calc(100vh-7rem-var(--band,0px))] lg:h-[calc(100vh-44px-var(--band,0px))] flex flex-col">
       <PageHeader
         title="Workspace"
         subtitle="Your agents, side by side."

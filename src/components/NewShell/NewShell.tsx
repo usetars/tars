@@ -1,11 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAppPathname } from '@/hooks/useAppPathname';
+import { useMachineAlerts } from '@/hooks/useMachineAlerts';
+import { bandOf } from '@/lib/machine-alerts';
 import NewSidebar from './NewSidebar';
 import { PageCard } from './PageCard';
+import { MachineBand } from './MachineBand';
 import { MORE_PAGES, type MorePageId } from './more-pages';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
 import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
@@ -69,6 +72,9 @@ export default function NewShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [router]);
 
+  const machine = useMachineAlerts();
+  const banded = bandOf(machine) !== null;
+
   const page = open ? MORE_PAGES.find(p => p.id === open) : undefined;
 
   return (
@@ -77,9 +83,10 @@ export default function NewShell({ children }: { children: ReactNode }) {
       <div className="window-drag fixed top-0 left-0 h-7 w-[264px] z-[60]" />
       <WindowsCaption />
       <NewSidebar onOpenPage={setOpen} />
-      <main className="min-h-screen ml-[264px] px-[26px] pb-[22px] pt-[22px]">
+      <main className="min-h-screen ml-[264px] px-[26px] pb-[22px] pt-[22px]" style={banded ? { '--band': '70px' } as CSSProperties : undefined}>
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
         <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
+        {banded && machine && <MachineBand view={machine} />}
         {children}
       </main>
       {page && <PageCard page={page} onClose={close} />}
