@@ -16,7 +16,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 5. the agents are not the sidebar's, the orchestrator counts twice, or the count is not of who works and asks;
  * 6. a very long name or command pushes an answer out of its card, or the page is wider than the narrowest window (1200);
  * 7. what is written to the orchestrator is not the draft of its chat's page;
- * 8. at 200 % the agents stay beside the conversation, or cannot be scrolled to;
+ * 8. at 200 % the agents stay beside the conversation, or cannot be scrolled to; the sidebar covers the page, or its
+ *    drawer does not open, or stays open once a link of it was followed, on esc, or on a press outside;
  * 9. a project with no agent, or no project at all, shows an empty page with nothing to do.
  * Red on the build before (feat/v3-machine-alerts): there is no /home.
  * The artefact: values.json (the words of each state, the answers the agents got) and a screenshot per step.
@@ -201,6 +202,24 @@ test('home: who asks is answered from its card, once the call is read whole; the
     await expect(rows.last()).toBeInViewport();
     expect(await overflow(page)).toBeLessThanOrEqual(0);
     await stepShot(page, '06-200-percent');
+    const drawer = page.getByRole('complementary', { name: 'Sidebar' });
+    const menu = page.getByRole('button', { name: 'Open the sidebar' });
+    await expect(drawer).toBeHidden();
+    await menu.click();
+    await expect(drawer.getByRole('navigation', { name: 'Main menu' })).toBeInViewport({ ratio: 1 });
+    await stepShot(page, '06b-drawer');
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(menu).toBeFocused();
+    await menu.click();
+    await page.mouse.click(500, 300);
+    await expect(drawer).toBeHidden();
+    await menu.click();
+    await drawer.getByRole('link', { name: 'Kanban', exact: true }).click();
+    await expect.poll(() => new URL(page.url()).pathname.replace(/\/+$/, ''), { timeout: 30_000 }).toBe('/kanban');
+    await expect(drawer).toBeHidden();
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), 'the page keeps its foot in the window').toBeLessThanOrEqual(0);
+    await stepShot(page, '06c-kanban');
     await page.setViewportSize({ width: 1200, height: 800 });
 
     // 9. A project with nobody, then none at all.

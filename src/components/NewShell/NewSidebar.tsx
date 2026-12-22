@@ -121,7 +121,12 @@ function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters
  * The 3.0.0 sidebar, 264 wide (4.01 to 4.08 of design/b/shell-home.pen): a project or a chat to add, the search, the
  * chats and agents by project, and the pages as icons at its foot, More and Settings with them.
  */
-export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId) => void }) {
+export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
+  onOpenPage: (id: MorePageId) => void;
+  /** Under 900 wide it is a drawer (4.60, 4.61): whether it is open, and what puts it away. */
+  drawer: boolean;
+  onLeave: () => void;
+}) {
   const place = shellPlaceFor(useAppPathname());
   const whatsNewHasNew = useWhatsNewBadge();
   const vaultUnreadCount = useStore(s => s.vaultUnreadCount);
@@ -152,8 +157,21 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
 
   const more = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ onClick: () => setMoreOpen(open => !open) }, 'More');
 
+  const aside = useRef<HTMLElement>(null);
+  useEffect(() => { if (drawer) aside.current?.focus(); }, [drawer]);
+
   return (
-    <aside aria-label="Sidebar" className="fixed left-0 top-0 h-screen w-[264px] px-3 pt-6 bg-background flex flex-col gap-4 z-50">
+    <aside
+      ref={aside}
+      id="sidebar"
+      aria-label="Sidebar"
+      tabIndex={-1}
+      // A link leaves it even when it leads to the page shown, whose address moves by its query alone.
+      onClick={e => { if (drawer && (e.target as Element).closest('a')) onLeave(); }}
+      className={`fixed left-0 top-0 h-screen w-[264px] px-3 pt-6 bg-background flex flex-col gap-4 z-50 outline-none ${
+        drawer ? 'max-[899px]:border-r max-[899px]:border-border-accent motion-safe:max-[899px]:animate-[drawer-in_160ms_ease-out]' : 'max-[899px]:hidden'
+      }`}
+    >
       <div className="window-drag shrink-0 h-9 pl-3 flex items-center">
         <Brand markClassName="w-[19px] h-[19px]" wordmarkClassName="text-[22px] font-semibold tracking-[-0.02em] text-foreground" gapClassName="gap-3" />
         <span className="flex-1" />

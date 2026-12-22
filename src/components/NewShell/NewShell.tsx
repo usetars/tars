@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
-import type { CSSProperties, ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
+import { Menu as MenuIcon } from 'lucide-react';
 import { useAppPathname } from '@/hooks/useAppPathname';
 import { useMachineAlerts } from '@/hooks/useMachineAlerts';
 import { bandOf } from '@/lib/machine-alerts';
@@ -15,6 +16,7 @@ import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
 import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
+import { shellPlaceFor } from '@/lib/new-shell';
 import type { PaletteOpen } from '@/lib/palette';
 import { pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
 import { ipcReason } from '@/lib/ipc-error';
@@ -23,7 +25,7 @@ import { useStore } from '@/store';
 /**
  * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of design/b/shell-home.pen, 264 wide, the
  * page in the main column with the gutters every page is drawn for (`Shell · <page>`), and a page of More as a card
- * above it (`Shell · <page> card`). Going to another page puts the card away. On Windows, WindowsCaption draws the
+ * above it (`Shell · <page> card`). Under 900 wide, which is a window zoomed in, the sidebar is a drawer (4.60, 4.61). Going to another page puts the card away. On Windows, WindowsCaption draws the
  * caption band over it (`Shell · Windows caption`).
  */
 export default function NewShell({ children }: { children: ReactNode }) {
@@ -91,6 +93,25 @@ export default function NewShell({ children }: { children: ReactNode }) {
     return null;
   }, [router]);
 
+  const [drawer, setDrawer] = useState(false);
+  const drawerButton = useRef<HTMLButtonElement>(null);
+  const leaveDrawer = useCallback(() => setDrawer(false), []);
+  useEffect(() => {
+    if (!drawer) return;
+    const button = drawerButton.current;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      setDrawer(false);
+      button?.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [drawer]);
+  const openPage = useCallback((id: MorePageId) => { setDrawer(false); setOpen(id); }, []);
+  // Home keeps room for the button beside its first line; every other page starts under it.
+  const beside = shellPlaceFor(pathname) === 'home';
+
   const machine = useMachineAlerts();
   const banded = bandOf(machine) !== null;
 
@@ -99,13 +120,28 @@ export default function NewShell({ children }: { children: ReactNode }) {
   return (
     <>
       {/* The traffic lights' drag strip, the sidebar's width only. */}
-      <div className="window-drag fixed top-0 left-0 h-7 w-[264px] z-[60]" />
+      <div className="window-drag fixed top-0 left-0 h-7 max-[899px]:h-3 w-[264px] z-[60]" />
       <WindowsCaption />
-      <NewSidebar onOpenPage={setOpen} />
-      <main className="min-h-screen ml-[264px] px-[26px] pb-[22px] pt-[22px]" style={banded ? { '--band': '70px' } as CSSProperties : undefined}>
+      {drawer && <div aria-hidden className="fixed inset-0 z-[49] bg-scrim min-[900px]:hidden" onMouseDown={leaveDrawer} />}
+      <NewSidebar onOpenPage={openPage} drawer={drawer} onLeave={leaveDrawer} />
+      <main className={`min-h-screen ml-[264px] max-[899px]:ml-0 px-[26px] pb-[22px] pt-[22px] ${banded ? '[--band:70px]' : ''} ${
+        beside ? '' : banded ? 'max-[899px]:[--band:114px]' : 'max-[899px]:[--band:44px]'}`}>
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
         <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
         {banded && machine && <MachineBand view={machine} />}
+        <div className={`relative z-10 h-8 w-8 -ml-0.5 min-[900px]:hidden ${beside ? '-mt-1.5 -mb-[26px]' : '-mt-2.5 mb-[22px]'}`}>
+          <button
+            ref={drawerButton}
+            type="button"
+            aria-label="Open the sidebar"
+            aria-expanded={drawer}
+            aria-controls="sidebar"
+            onClick={() => setDrawer(true)}
+            className="window-no-drag w-8 h-8 flex items-center justify-center border border-border-accent bg-background text-text-secondary hover:text-foreground hover:bg-secondary transition-colors"
+          >
+            <MenuIcon aria-hidden className="w-[15px] h-[15px]" />
+          </button>
+        </div>
         {children}
       </main>
       {page && <PageCard page={page} onClose={close} />}
