@@ -227,7 +227,7 @@ Pencil traps that will cost you an afternoon:
 
 - Work on a feature branch. Never commit to `main` directly
 - Deliver as a **PR into `usetars/tars` `main`**
-- **HQ (the owner's own orchestrator, above the projects) merges** into the train and into `main` once QA and the Audit are green on the exact head; no agent of the team merges, the orchestrator included; a publication waits for the owner's go. QA's full local run stands for CI while GitHub Actions is off: into `main` it is complete (types, lint, unit tests, full E2E) on the exact head, each red named and compared with the published version; into the train, the checks for what changes plus types, lint and unit tests, the full run played once on the final train
+- **HQ (the owner's own orchestrator, above the projects) merges** into the train and into `main` once QA and the Audit are green on the exact head; no agent of the team merges, the orchestrator included; a publication waits for the owner's go. QA's full local run stands for CI while GitHub Actions is off: into `main` it is complete (Workflow Rule 3) on the exact head, each red named and compared with the published version; into the train, the checks for what changes plus types, lint and unit tests, the full run played once on the final train
 - **The gates**: refusals are counted, the third means stop and change approach, never merge anyway, and the count resets when the scope changes; following reviews cover the change, its direct callers and what it removes; a defect in what the PR promises or on a security boundary always blocks; risky code gets a full read by a fresh agent before the merge; QA lists each weakened, skipped or slowed test with its reason; each report ends with Blocked, Changed, Found, Not verified, the commit, and the command with its output
 - **Never push to `Charlie85270/Dorothy`.** Its push URL is deliberately set to `DISABLED-no-push`. If a command would push there, stop. You have the wrong remote
 - Commit subjects say what changed for the user, in lowercase, prefixed `feat:` / `fix:` / `chore:` / `perf:` / `security:` / `test:` / `design:`
@@ -364,12 +364,8 @@ When Tars or an orchestrator agent delegates a task to you, work on your own:
 
 ---
 
-<!-- BEGIN:nextjs-agent-rules -->
-
 # This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 
-This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
-
-<!-- END:nextjs-agent-rules -->
+This block is kept as plain text, with no Next.js markers: `agentRules: false` in `next.config.ts` makes `next dev` remove a marked block instead of rewriting it. Verify at `node_modules/next/dist/server/lib/generate-agent-files.js`.

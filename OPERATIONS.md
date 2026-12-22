@@ -3308,6 +3308,7 @@ and it may hold the only copy of a version never published (see *Which builds ar
 
 `build/` is in `.gitignore` but `build/entitlements.mac.plist` is tracked: do not "clean" it.
 
-`AGENTS.md` at the repo root carries a block re-written by `next dev`
-(`node_modules/next/dist/server/lib/generate-agent-files.js`). Removing it from a diff only
-re-creates the uncommitted change; commit it with your work to keep the tree clean.
+`AGENTS.md` at the repo root carries a Next.js block kept as plain text, with no markers
+(`node_modules/next/dist/server/lib/generate-agent-files.js`): `agentRules: false` in
+`next.config.ts` makes `next dev` remove a marked block instead of rewriting it.
+Claude Code before 2.1.277 does not read `AGENTS.md`.
