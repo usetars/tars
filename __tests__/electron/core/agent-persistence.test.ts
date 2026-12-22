@@ -257,6 +257,19 @@ describe('loadAgents', () => {
 
     expect(manager.agents.get('o1')?.role).toBe('orchestrator');
   });
+
+  it('keeps a saved restSince, and leaves an older record without one to count from statusSince', () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, agents: [
+      agent('rested', { restSince: '2026-10-01T00:00:00.000Z' }),
+      agent('legacy'),
+    ] }));
+
+    manager.loadAgents();
+
+    expect(manager.agents.get('rested')?.restSince).toBe('2026-10-01T00:00:00.000Z');
+    expect(manager.agents.get('legacy')?.restSince).toBeUndefined();
+    expect(manager.agents.get('legacy')?.statusSince).toBeTruthy();
+  });
 });
 
 describe('the role on load', () => {
@@ -432,6 +445,22 @@ describe('output rehydration', () => {
     manager.loadAgents();
 
     expect(manager.agents.get('p4')!.output).toEqual([]);
+  });
+});
+
+describe('loadAgents and why an agent was kept awake (the Audit of #996)', () => {
+  // It fails if the reason of a terminal that died with the last run is read back as true now, or if agents.json goes
+  // on saying it after the load.
+  it('reads none back, and the autosave takes it out of the file', async () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, savedAt: new Date().toISOString(), agents: [
+      agent('held', { sleepHeld: { why: 'busy', at: '2026-12-21T20:00:00.000Z' } }),
+    ] }));
+
+    manager.loadAgents();
+    expect(manager.agents.get('held')!.sleepHeld).toBeUndefined();
+
+    manager.startAgentAutosave(10);
+    await vi.waitFor(() => expect(fs.readFileSync(AGENTS_FILE, 'utf-8')).not.toContain('sleepHeld'), { timeout: 2_000 });
   });
 });
 

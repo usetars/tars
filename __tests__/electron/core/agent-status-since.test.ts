@@ -22,6 +22,21 @@ import * as path from 'path';
  *    names its fields one by one, and a field not named there is not sent.
  * 6. The status itself stops being saved: agents.json must keep it as a plain
  *    field, as every other reader of the file expects.
+ * 7. (BAC-920, before its code) Moving between rest states (idle, completed,
+ *    waiting on the idle prompt) restarts the sleep clock, because sleepRefusal
+ *    reads statusSince and Claude's idle_prompt moves it about 60 s after each
+ *    turn. restSince keeps the clock across rest states; only leaving rest
+ *    clears it, and waiting(permission) is not rest. statusSince keeps its
+ *    window meaning and still moves with every status change.
+ * 8. (BAC-920, before its code) An object replaced in the map while at rest
+ *    loses the rest clock, or one replaced out of rest keeps it.
+ * 9. (BAC-920, before its code) restSince is not on agents:tick, so the
+ *    renderer cannot see when the rest began.
+ * 10. (BAC-920, before its code) A saved restSince is lost on load, or an old
+ *    record without one is not left to count from statusSince.
+ * 11. (BAC-920, before its code) A CLI started at its prompt, with no task, inherits the rest of the one before it: an
+ *    agent whose CLI ended two hours ago, or one rested yesterday and resumed as Tars opens, is put to sleep within a
+ *    minute of its start. Its rest begins with that CLI; an agent at work gets none.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-since-'));
@@ -120,5 +135,138 @@ describe('when an agent status began', () => {
 
     const tick = pushed.filter(p => p.channel === 'agents:tick').at(-1)!.payload as Array<{ id: string; statusSince?: string }>;
     expect(tick.find(t => t.id === 'a')?.statusSince).toBe('2026-09-24T09:30:00.000Z');
+  });
+});
+
+describe('when the rest began (BAC-920)', () => {
+  it('7. keeps one rest clock across idle, waiting(idle) and completed, while statusSince moves with each status', () => {
+    manager.agents.set('a', agent('a'));
+    const a = manager.agents.get('a')!;
+    expect(a.statusSince).toBe('2026-09-24T09:00:00.000Z');
+    // A record with no restSince counts from statusSince.
+    expect(a.restSince).toBeUndefined();
+
+    // Claude's idle prompt arrives as waiting(idle), about 60 s after each turn.
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    a.status = 'waiting';
+    a.waitingReason = 'idle';
+    expect(a.statusSince).toBe('2026-09-24T09:10:00.000Z');
+    expect(a.restSince).toBe('2026-09-24T09:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-09-24T09:20:00.000Z'));
+    a.status = 'completed';
+    a.waitingReason = undefined;
+    expect(a.statusSince).toBe('2026-09-24T09:20:00.000Z');
+    expect(a.restSince).toBe('2026-09-24T09:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-09-24T09:30:00.000Z'));
+    a.status = 'idle';
+    expect(a.statusSince).toBe('2026-09-24T09:30:00.000Z');
+    expect(a.restSince).toBe('2026-09-24T09:00:00.000Z');
+  });
+
+  it('7. clears restSince on leaving rest, and stamps a new one when rest begins again', () => {
+    manager.agents.set('a', agent('a'));
+    const a = manager.agents.get('a')!;
+    vi.setSystemTime(new Date('2026-09-24T09:05:00.000Z'));
+    a.status = 'waiting';
+    a.waitingReason = 'idle';
+    expect(a.restSince).toBe('2026-09-24T09:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    a.status = 'running';
+    a.waitingReason = undefined;
+    expect(a.restSince).toBeUndefined();
+
+    vi.setSystemTime(new Date('2026-09-24T09:40:00.000Z'));
+    a.status = 'idle';
+    expect(a.restSince).toBe('2026-09-24T09:40:00.000Z');
+  });
+
+  it('7. does not treat waiting(permission) as rest, nor move statusSince when only the reason changes', () => {
+    manager.agents.set('a', agent('a'));
+    const a = manager.agents.get('a')!;
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    a.status = 'waiting';
+    a.waitingReason = 'permission';
+    expect(a.statusSince).toBe('2026-09-24T09:10:00.000Z');
+    expect(a.restSince).toBeUndefined();
+
+    // The dialog gives way to the idle prompt while the status stays waiting.
+    vi.setSystemTime(new Date('2026-09-24T09:20:00.000Z'));
+    a.waitingReason = 'idle';
+    expect(a.statusSince).toBe('2026-09-24T09:10:00.000Z');
+    expect(a.restSince).toBe('2026-09-24T09:20:00.000Z');
+
+    // A permission dialog takes it out of rest again.
+    vi.setSystemTime(new Date('2026-09-24T09:30:00.000Z'));
+    a.waitingReason = 'permission';
+    expect(a.statusSince).toBe('2026-09-24T09:10:00.000Z');
+    expect(a.restSince).toBeUndefined();
+  });
+
+  it('8. keeps restSince when the object is replaced at rest, clears it out of rest, and stamps it on re-entry', () => {
+    manager.agents.set('a', agent('a'));
+    const a = manager.agents.get('a')!;
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    a.status = 'waiting';
+    a.waitingReason = 'idle';
+    expect(a.restSince).toBe('2026-09-24T09:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-09-24T09:20:00.000Z'));
+    manager.agents.set('a', agent('a', { status: 'completed' }));
+    expect(manager.agents.get('a')!.statusSince).toBe('2026-09-24T09:20:00.000Z');
+    expect(manager.agents.get('a')!.restSince).toBe('2026-09-24T09:00:00.000Z');
+
+    vi.setSystemTime(new Date('2026-09-24T09:30:00.000Z'));
+    manager.agents.set('a', agent('a', { status: 'running' }));
+    expect(manager.agents.get('a')!.restSince).toBeUndefined();
+
+    vi.setSystemTime(new Date('2026-09-24T09:40:00.000Z'));
+    manager.agents.set('a', agent('a', { status: 'idle' }));
+    expect(manager.agents.get('a')!.restSince).toBe('2026-09-24T09:40:00.000Z');
+  });
+
+  it('8. carries the old statusSince as restSince when a rest record had none', () => {
+    manager.agents.set('a', agent('a', { status: 'idle' }));
+    expect(manager.agents.get('a')!.restSince).toBeUndefined();
+
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    manager.agents.set('a', agent('a', { status: 'completed' }));
+    expect(manager.agents.get('a')!.restSince).toBe('2026-09-24T09:00:00.000Z');
+  });
+
+  it('9. reaches the renderer on agents:tick with restSince', async () => {
+    manager.agents.set('a', agent('a'));
+    vi.setSystemTime(new Date('2026-09-24T09:10:00.000Z'));
+    const a = manager.agents.get('a')!;
+    a.status = 'waiting';
+    a.waitingReason = 'idle';
+    const { scheduleTick } = await import('../../../electron/utils/agents-tick');
+
+    scheduleTick();
+    await vi.advanceTimersByTimeAsync(600);
+
+    const tick = pushed.filter(p => p.channel === 'agents:tick').at(-1)!.payload as Array<{ id: string; restSince?: string }>;
+    expect(tick.find(t => t.id === 'a')?.restSince).toBe('2026-09-24T09:00:00.000Z');
+  });
+
+  it('11. begins with the CLI started at its prompt, not with the rest of the one before it', async () => {
+    const terminal = { write: () => undefined, onData: () => ({ dispose: () => undefined }), pid: 1 } as unknown as import('node-pty').IPty;
+    const start = { platform: 'posix', shell: '/bin/bash', args: [], typedLine: 'gemini', cwd: tmp, env: {} } as unknown as import('../../../electron/platform').Launch;
+    const launch = (a: AgentStatus) => manager.launchIntoTerminal(a, terminal, start, { ptyProcesses: new Map(), initAgentPty: async () => 'x' });
+    // Its CLI ended at 09:00; one read back from the file rested since the day before; one is at work.
+    manager.agents.set('ended', agent('ended', { provider: 'gemini', status: 'completed' }));
+    manager.agents.set('loaded', agent('loaded', { provider: 'gemini', restSince: '2026-09-23T08:00:00.000Z' }));
+    manager.agents.set('working', agent('working', { provider: 'gemini', status: 'running' }));
+
+    vi.setSystemTime(new Date('2026-09-24T11:00:00.000Z'));
+    const ended = manager.agents.get('ended')!;
+    ended.status = 'idle';
+    for (const id of ['ended', 'loaded', 'working']) await launch(manager.agents.get(id)!);
+
+    expect(ended.restSince).toBe('2026-09-24T11:00:00.000Z');
+    expect(manager.agents.get('loaded')!.restSince).toBe('2026-09-24T11:00:00.000Z');
+    expect(manager.agents.get('working')!.restSince).toBeUndefined();
   });
 });

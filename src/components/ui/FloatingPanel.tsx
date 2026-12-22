@@ -17,18 +17,28 @@ const sameStyle = (a: CSSProperties, b: CSSProperties) => {
 };
 
 /**
- * The keyboard of a menu (`takeFocus`). Drawn at the end of the body, it is no longer next to its button for Tab: the
- * focus goes to its first button when it opens, and back to the button that opened it when it closes, unless something
- * else took it. That button is `opener`, or the anchor, or the first one in the anchor: never whatever had the focus,
- * since a click in a Dashboard panel gives it to the panel's terminal. Up, Down, Home and End move in it, Tab past either end closes it and goes on from its button, and
- * Escape closes it alone, never the dialog or the fullscreen around it. A key typed elsewhere (a terminal) is left be.
+ * Whether the last click was the mouse's. A button pressed from the keyboard, or by a screen reader, clicks too, with a
+ * `detail` of 0. Nothing on the page tells them apart once the menu is open: in a Dashboard panel both kinds have just
+ * given the focus to the terminal. Read in the capture phase, so before the click opens anything.
+ */
+let clickedByMouse = false;
+if (typeof window !== 'undefined') window.addEventListener('click', (e) => { clickedByMouse = e.detail > 0; }, true);
+
+/**
+ * The keyboard of a menu (`takeFocus`). Drawn at the end of the body, it is no longer next to its button for Tab: opened
+ * from the keyboard, the focus goes to its first button. Opened with the mouse, the focus stays where the click left it:
+ * a Dashboard panel's terminal, where the next letters go on reaching the agent and no space presses a button of the
+ * menu, or else the button, from which Tab and the arrows go in. The focus goes back to the button that opened it when
+ * it closes, unless something else has it. That button is `opener`, or the anchor, or the first one in the anchor. Up,
+ * Down, Home and End move in it, Tab past either end closes it and goes on from its button, and Escape closes it alone,
+ * never the dialog or the fullscreen around it. A key typed elsewhere (a terminal) is left be.
  */
 function useMenuKeys(on: boolean, box: RefObject<HTMLElement | null>, from: RefObject<HTMLElement | null>, leave: RefObject<() => void>) {
   useEffect(() => {
     const panel = box.current;
     if (!on || !panel) return;
     const opener = from.current?.matches('button') ? from.current : from.current?.querySelector('button');
-    panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
+    if (!clickedByMouse) panel.querySelector<HTMLElement>('button:not(:disabled)')?.focus({ preventScroll: true });
     const onKey = (e: KeyboardEvent) => {
       const at = document.activeElement as HTMLElement | null;
       if (at !== document.body && at !== opener && !panel.contains(at)) return;
@@ -41,6 +51,11 @@ function useMenuKeys(on: boolean, box: RefObject<HTMLElement | null>, from: RefO
       const stops = Array.from(panel.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled)'));
       const i = at ? stops.indexOf(at) : -1;
       if (e.key === 'Tab') {
+        if (at === opener && !e.shiftKey && stops.length > 0) {
+          e.preventDefault();
+          stops[0].focus();
+          return;
+        }
         if (i < 0 || i !== (e.shiftKey ? 0 : stops.length - 1)) return;
         // Forward, the browser goes on from the button to what follows it.
         opener?.focus();
@@ -112,7 +127,7 @@ export function FloatingPanel({
   minWidth?: number;
   /** The panel's height at most, when the room on its side is larger. */
   cap?: number;
-  /** The keyboard goes in the panel when it opens and back when it closes (useMenuKeys); false for a list whose trigger keeps it. */
+  /** Opened from the keyboard, the focus goes in the panel, and back when it closes (useMenuKeys); false for a list whose trigger keeps it. */
   takeFocus?: boolean;
   /** With takeFocus, the button that opens it, when it is not the anchor nor in it. */
   opener?: RefObject<HTMLElement | null>;

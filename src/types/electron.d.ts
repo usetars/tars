@@ -352,6 +352,8 @@ export interface AgentTickItem {
   lastActivity: string;
   /** When the current status began (ISO). See AgentStatus.statusSince. */
   statusSince?: string;
+  /** When the current rest began (ISO). See AgentStatus.restSince. */
+  restSince?: string;
   /** Why the sleep pass last left it awake. See AgentStatus.sleepHeld. */
   sleepHeld?: AgentStatus['sleepHeld'];
   /** What a waiting agent waits on. See AgentStatus.waitingOn. */
@@ -891,6 +893,11 @@ export interface AgentStatus {
    *  whenever `status` changes, and when the agent joins the fleet. Not
    *  `lastActivity`, which every repaint of the terminal moves. */
   statusSince?: string;
+  /** When the current rest began (ISO): `idle`, `completed`, or `waiting` on
+   *  the idle prompt. Kept while the agent moves between rest states, cleared
+   *  when it leaves rest. Absent on a record written before it existed: count
+   *  from `statusSince`. */
+  restSince?: string;
   /** Set while `status` is `waiting` on a dialog (a permission or a question),
    *  from the hook that reports it; gone as soon as `status` changes. Not set
    *  for the idle prompt. */
@@ -3578,6 +3585,16 @@ export interface ElectronAPI {
     /** Hears each change of the state. */
     onStateChanged: (callback: (state: ApiServerState) => void) => () => void;
   };
+  endpointProxy: {
+    /**
+     * The endpoint proxy's state on its loopback port (API_PORT + 2): its phase, the port, the bind attempts made and
+     * their budget, and the last error. The window warns while it retries or after it gave up; no endpoint agent
+     * starts until the phase is listening.
+     */
+    state: () => Promise<EndpointProxyState>;
+    /** Hears each change of the state. */
+    onStateChanged: (callback: (state: EndpointProxyState) => void) => () => void;
+  };
 
   // Platform info
   platform: string;
@@ -4025,6 +4042,17 @@ export interface ApiServerState {
   nextRetryInMs: number | null;
   listeningSince: number | null;
   holder: { pid: number | null; name: string | null; user: string | null } | null;
+}
+
+/** services/endpoint-proxy.ts EndpointProxyState, as the window reads it. */
+export interface EndpointProxyState {
+  phase: 'stopped' | 'starting' | 'retrying' | 'listening' | 'failed';
+  port: number;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  nextRetryInMs: number | null;
+  listeningSince: number | null;
 }
 
 declare global {

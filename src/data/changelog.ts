@@ -15,6 +15,7 @@ export const CHANGELOG: Release[] = [
       'Tars no longer gets stuck in a restart loop when a startup task crashes: after three crashes in a row, each within two minutes of starting, it starts in safe mode, leaves four startup tasks off (removing leftover task files, cleaning up old traces, moving old kanban tasks to Hermes, counting Claude usage in advance) and tells you so. They are back once you quit Tars and open it again. A crash while one of these tasks runs leaves that one off at the next start, in the same way. Checking whether a recorded session\'s branch was merged is given up once Tars has stopped in the middle of it five times in a row, and no longer reads its files twice.',
       'Every agent now knows its role, its team and the delivery rules from its first message. In a large project, a Claude Code agent received only the first lines of that text, and a Codex agent started without a task never received it when you typed to it yourself.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
+      'Agents on your own model servers start again after a restart of Tars when another program, often the Tars you just quit, still holds the port they go through. Tars tries for about 90 seconds and says so at the top of the window, instead of leaving those agents with no answer until its next start.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
       'Tars no longer erases your list of agents when it cannot read it at a start, for example after a full disk or a crash in the middle of a write. The file and the tasks waiting for your agents stay as they are, and Tars tells you, with Try again. When it uses the backup instead, it now tells you too, and it also does when the file is gone.',
       'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
@@ -23,6 +24,10 @@ export const CHANGELOG: Release[] = [
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
+      'An idle Claude Code agent goes to sleep after 30 minutes of rest, as Tars says, and no longer after 31: the reminder Claude Code sends a minute after each turn restarted the count.',
+      'A Codex agent in auto on a model server of your own can now run a command outside its sandbox when the review allows it: your server\'s model now does the review Codex asks for. Codex asked for a model your server does not have, so every such request was refused.',
+      'On macOS and Linux, a Claude agent whose program is named claude.exe, its name in npm\'s package, can now go to sleep, and is reported when it is stuck.',
+      'The menus of the chat list, the sidebar, a terminal\'s header, its task queue, the model picker and the plugin filters open over the page, instead of being cut off or making it taller, and work from the keyboard alone.',
     ],
   },
   {

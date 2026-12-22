@@ -157,7 +157,7 @@ test('an agent waiting on its own timer or background agent is not put to sleep;
       const { agents } = req(`${dist}/core/agent-manager.js`);
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
       for (const a of agents.values()) {
-        a.statusSince = fortyMinutesAgo;
+        a.statusSince = a.restSince = fortyMinutesAgo;
         a.lastTurnStartedAt = undefined;
         a.workHandedAt = undefined;
       }

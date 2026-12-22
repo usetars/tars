@@ -24,6 +24,8 @@ export interface AgentTickItem {
   lastActivity: string;
   /** When the current status began. See AgentStatus.statusSince. */
   statusSince?: string;
+  /** When the current rest began. See AgentStatus.restSince. */
+  restSince?: string;
   /** Why the sleep pass last left it awake. See AgentStatus.sleepHeld. */
   sleepHeld?: AgentStatus['sleepHeld'];
   /** What a waiting agent waits on. See AgentStatus.waitingOn. */
@@ -110,6 +112,7 @@ export function buildTickPayload(): AgentTickItem[] {
         projectName: a.projectPath ? path.basename(a.projectPath) : '',
         lastActivity: a.lastActivity,
         statusSince: a.statusSince,
+        restSince: a.restSince,
         sleepHeld: a.sleepHeld,
         waitingOn: publishedWaitingOn(a),
         permissionAsk: a.permissionAsk,

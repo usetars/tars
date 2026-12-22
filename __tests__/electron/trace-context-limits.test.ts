@@ -1,10 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AgentStatus, AppSettings } from '../../electron/types';
 import { saveEndpoint, endpointViews, type EndpointActor } from '../../electron/services/inference-endpoints';
 import { endpointLaunchFor, piModelsWithEndpoint } from '../../electron/services/endpoint-harness';
+import { agentCodexCatalogFile } from '../../electron/services/agent-tmp';
 import { writeQwenAgentSettings } from '../../electron/services/qwen-code';
 import { configureTraces } from '../../electron/services/traces-runtime';
 import { getProvider } from '../../electron/providers';
@@ -38,6 +39,17 @@ import { getProvider } from '../../electron/providers';
  *     Code counts on 200,000 tokens. Or an agent on no endpoint is given some.
  * L11. (QA, 16/12, on a real model, written before its code.) The cap goes in Qwen Code's `samplingParams`, with which
  *     0.25.2 sends no effort; or it is given to nobody; or an endpoint with no cap sets the variable, over the user's.
+ * L12. (BAC-918, 19/12, written before its code.) A Codex agent on an endpoint gets no model catalogue in its own
+ *      Codex folder, or its command line names none; or the catalogue lists anything but the endpoint model (a
+ *      `codex-auto-review` entry would send Codex's automatic approval review to a model the endpoint does not serve);
+ *      or a Codex agent on no endpoint is given one.
+ *
+ * Added on 22/12, before the code (the Audit's B1 on #997: Codex refuses a catalogue that lacks a field it requires, and
+ * stops at launch; 0.146 and older want `base_instructions`, which this one does not hold):
+ * L13. The catalogue goes to a launch it does nothing for: normal, bypass, or no mode.
+ * L14. It goes to a Codex with no `--approve-for-me`, or to one that did not say what it has: neither asks for a review.
+ * L15. It cannot be written (a full disk, something in its place) and the agent does not start. It starts without it, as
+ *      before the catalogue, and the log says why.
  */
 
 const NOW = '2026-11-27T12:00:00.000Z';
@@ -170,5 +182,67 @@ describe('what each harness is given', () => {
     expect(big.given).toMatchObject({ contextWindow: null, outputCap: 16_384 });
     const over = endpointLaunchFor('qwen-code', { proxyBase: PROXY, model: 'open-coder', contextWindow: 8192, maxOutputTokens: 9000 })!;
     expect(over.given).toMatchObject({ contextWindow: 8192, outputCap: null });
+  });
+
+  /** A codex whose --help lists `flags`, its answer read as a launch reads it. */
+  const codexWith = async (flags: string[]) => {
+    const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-catalogue-')), 'codex');
+    fs.writeFileSync(bin, `#!/bin/sh\ncat <<'EOF'\nCodex CLI\n${flags.map(f => `      ${f}`).join('\n')}\nEOF\n`, { mode: 0o755 });
+    await getProvider('codex').prepareLaunch!(bin, 'auto');
+    return bin;
+  };
+  const WITH_REVIEW = ['--approve-for-me', '--dangerously-bypass-approvals-and-sandbox', '--ask-for-approval'];
+  const WITHOUT_REVIEW = WITH_REVIEW.slice(1);
+  const MODES = ['normal', 'auto', 'bypass', undefined] as const;
+  /** Two Codex agents, `<name>-on` on an endpoint and `<name>-off` on none, and the line each starts on. */
+  const codexAgents = (name: string) => {
+    const { endpoint, settings } = added({ contextWindow: 65_536, maxOutputTokens: 16_384 });
+    const agent = (id: string, more: object) => ({ id, name: id, provider: 'codex', model: 'open-coder', projectPath: '/p', skills: [], ...more }) as unknown as AgentStatus;
+    const fleet = new Map([[`${name}-on`, agent(`${name}-on`, { endpointId: endpoint.id })], [`${name}-off`, agent(`${name}-off`, {})]]);
+    configureTraces({ getSettings: () => settings, setSettings: () => {}, writeSettings: () => {}, getAgent: (id: string) => fleet.get(id), emit: () => {} });
+    return (who: 'on' | 'off', binaryPath: string, permissionMode: typeof MODES[number]) =>
+      getProvider('codex').buildInteractiveCommand({ agentId: `${name}-${who}`, binaryPath, prompt: '', model: 'open-coder', effort: 'high', permissionMode });
+  };
+
+  it.skipIf(process.platform === 'win32')('L12: Codex on an endpoint gets a catalogue of its model alone, in its own folder, named on its command line', async () => {
+    const bin = await codexWith(WITH_REVIEW);
+    const lineOf = codexAgents('cat12');
+    const file = agentCodexCatalogFile('cat12-on');
+    expect(lineOf('on', bin, 'auto')).toContain(`model_catalog_json=${JSON.stringify(file)}`);
+    const catalog = JSON.parse(fs.readFileSync(file, 'utf8'));
+    expect(catalog.models).toHaveLength(1);
+    expect(catalog.models[0].slug).toBe('open-coder');
+    expect(JSON.stringify(catalog)).not.toContain('codex-auto-review');
+    expect(catalog.models[0]).toMatchObject({ context_window: 65_536, max_context_window: 65_536 });
+    expect(lineOf('off', bin, 'auto')).not.toContain('model_catalog_json');
+    expect(fs.existsSync(agentCodexCatalogFile('cat12-off'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('L13: only in auto, the one mode that asks for a review', async () => {
+    const bin = await codexWith(WITH_REVIEW);
+    const lineOf = codexAgents('cat13');
+    expect(MODES.map(mode => [mode, lineOf('on', bin, mode).includes('model_catalog_json')])).toEqual([['normal', false], ['auto', true], ['bypass', false], [undefined, false]]);
+  });
+
+  it.skipIf(process.platform === 'win32')('L14: never to a Codex without the automatic review, nor to one that did not answer', async () => {
+    const older = await codexWith(WITHOUT_REVIEW);
+    const lineOf = codexAgents('cat14');
+    for (const bin of [older, '/opt/no-such-codex']) for (const mode of MODES) expect(lineOf('on', bin, mode), `${bin}, ${mode}`).not.toContain('model_catalog_json');
+    expect(fs.existsSync(agentCodexCatalogFile('cat14-on'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('L15: a catalogue that cannot be written does not stop the launch', async () => {
+    const bin = await codexWith(WITH_REVIEW);
+    const lineOf = codexAgents('cat15');
+    fs.mkdirSync(agentCodexCatalogFile('cat15-on'));
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const line = lineOf('on', bin, 'auto');
+      expect(line).toContain('--approve-for-me');
+      expect(line).not.toContain('model_catalog_json');
+      expect(warned.mock.calls.flat().join(' ')).toContain('model catalogue');
+    } finally {
+      warned.mockRestore();
+    }
   });
 });

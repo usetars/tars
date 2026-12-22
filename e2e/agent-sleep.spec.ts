@@ -171,7 +171,7 @@ test('an agent with no turn for 30 minutes is put to sleep, keeps its screen, an
       const { agents } = req(`${dist}/core/agent-manager.js`);
       const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
       for (const a of agents.values()) {
-        a.statusSince = fortyMinutesAgo;
+        a.statusSince = a.restSince = fortyMinutesAgo;
         a.lastTurnStartedAt = undefined;
         a.workHandedAt = undefined;
       }
