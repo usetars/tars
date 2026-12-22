@@ -15,6 +15,8 @@ export const CHANGELOG: Release[] = [
       'Every agent now knows its role, its team and the delivery rules from its first message. In a large project, a Claude Code agent received only the first lines of that text, and a Codex agent started without a task never received it when you typed to it yourself.',
       'A Qwen Code agent no longer reads its role, its team and its project\'s memory twice at each start.',
       'Codex, Qwen Code and Kilo agents are now told where Tars\'s working rules are and to read them before they start: none of these programs opens that file by itself.',
+      'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
+      'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
     ],
   },
   {
