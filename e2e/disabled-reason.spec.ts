@@ -22,8 +22,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const NO_CHAT = 'A chat is with the orchestrator of a project, and no project has one yet.';
 const THEMES = {
-  dark: { fill: 'rgb(34, 33, 31)' },
-  light: { fill: 'rgb(239, 236, 229)' },
+  dark: { fill: 'rgb(31, 30, 28)' },
+  light: { fill: 'rgb(234, 230, 222)' },
 } as const;
 
 /** Presses Tab until the control has the focus: how many presses, or null when a whole round never reached it. */

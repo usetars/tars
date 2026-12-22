@@ -1,6 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 export interface SegmentedOption<T extends string = string> {
   value: T;
@@ -8,6 +9,37 @@ export interface SegmentedOption<T extends string = string> {
   /** Native tooltip - use it for the long form of a short label. */
   title?: string;
   disabled?: boolean;
+  /** Why it cannot be chosen, said in a tooltip (ui/Tooltip). */
+  disabledReason?: DisabledReason;
+}
+
+function Segment<T extends string>({ option, active, size, onChange }: {
+  option: SegmentedOption<T>;
+  active: boolean;
+  size: 'sm' | 'md';
+  onChange: (value: T) => void;
+}) {
+  const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; disabled?: boolean; onClick: () => void }>(
+    { title: option.title, disabled: option.disabled, onClick: () => onChange(option.value) }, option.disabledReason,
+  );
+  return (
+    <>
+      <button
+        type="button"
+        role="radio"
+        aria-checked={active}
+        className={`inline-flex items-center justify-center ${size === 'md' ? 'h-10' : 'h-9'} px-3.5 text-[14.5px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
+          active
+            ? 'bg-accent-dim text-accent-ink'
+            : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
+        }`}
+        {...control}
+      >
+        {option.label}
+      </button>
+      {tip}
+    </>
+  );
 }
 
 /**
@@ -37,27 +69,9 @@ export function SegmentedControl<T extends string>({
 }) {
   return (
     <div role="radiogroup" aria-label={ariaLabel} className={`inline-flex items-center gap-0.5 ${className}`}>
-      {options.map((option) => {
-        const active = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            title={option.title}
-            disabled={option.disabled}
-            onClick={() => onChange(option.value)}
-            className={`inline-flex items-center justify-center ${size === 'md' ? 'h-10' : 'h-9'} px-3.5 text-[14.5px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-              active
-                ? 'bg-accent-dim text-accent-ink'
-                : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
-            }`}
-          >
-            {option.label}
-          </button>
-        );
-      })}
+      {options.map((option) => (
+        <Segment key={option.value} option={option} active={option.value === value} size={size} onChange={onChange} />
+      ))}
     </div>
   );
 }

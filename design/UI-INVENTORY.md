@@ -155,7 +155,7 @@ shows: Chats · shell · notes, Chats · the list from the records · notes, Cha
 page from the transcripts · notes, and Chats · chat page · notes, which also says how
 the room relates to the chats and what follows the Backend's v2.2.
 
-## Pages (19)
+## Pages (20)
 
 | Route | Name | Frame |
 |---|---|---|
@@ -178,6 +178,7 @@ the room relates to the chats and what follows the Backend's v2.2.
 | `/whats-new` | What's new (a card of More) | Shell · What's New card (and its light copy) |
 | `/settings` | Settings (a card of More) | Shell · chats · Settings card (and its light copy); its pages below |
 | `/tray-panel` | Tray panel (menu-bar popover) | Tray panel |
+| `/gallery` | Gallery (every shared piece in every state; a development build only, a 404 in a packaged app) | `design/b/components.pen`, the rows of `C · The pieces, every state` and `C · More pieces, every state`, under the same numbers |
 
 ## Usage: the activity grid, drawn only
 

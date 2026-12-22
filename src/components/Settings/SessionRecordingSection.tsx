@@ -189,14 +189,13 @@ export const SessionRecordingSection = () => {
         : owed ? { text: SHARE_OWED, tone: 'waiting', sentence: true }
           : { text: SHARE_OFF, tone: 'idle', sentence: true };
   const shareToggle = (
-    <span title={!shared ? whyNot : undefined} className="inline-flex">
-      <Toggle
-        label="Share recordings"
-        enabled={shared}
-        disabled={!upload || shareBusy || (!shared && (!address || !!whyNot))}
-        onChange={() => { if (shared) void share(false); else setAsking(true); }}
-      />
-    </span>
+    <Toggle
+      label="Share recordings"
+      enabled={shared}
+      disabled={!upload || shareBusy || (!shared && (!address || !!whyNot))}
+      disabledReason={!shared && whyNot}
+      onChange={() => { if (shared) void share(false); else setAsking(true); }}
+    />
   );
 
   return (

@@ -235,7 +235,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
   };
   const takeBackButton = (variant: 'ghost' | undefined) => lead && !lead.kept ? (
     <Button variant={variant} size="sm" className={ACTION} disabled={busy || !keepFingerprint} onClick={takeBack}
-      title={keepFingerprint ? TAKE_BACK_TITLE : 'Read the whole question first'}>take it back</Button>
+      title={TAKE_BACK_TITLE} disabledReason={keepFingerprint ? undefined : 'Read the whole question first'}>take it back</Button>
   ) : null;
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
