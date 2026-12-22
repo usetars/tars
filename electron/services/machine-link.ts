@@ -389,6 +389,12 @@ export function createMachineLinks(options: MachineLinkOptions) {
   const makeKey = options.makeKey ?? sshKeygenKey;
   const file = path.join(dir, 'machines.json');
   let machines = readMachines(file);
+  try {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !ID.test(entry.name) || machines.some((m) => m.id === entry.name)) continue;
+      fs.rmSync(path.join(dir, entry.name), { recursive: true, force: true });
+    }
+  } catch { /* no machines folder yet */ }
   const pending = new Map<string, PendingLink>();
   const used = new Set<string>();
   const cancelled = new Set<string>();
