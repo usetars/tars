@@ -20,9 +20,11 @@ function sayTool(text: string): { did: Did; text: string } {
   return { did: 'other', text };
 }
 
+type Run = { did: 'read' | 'changed'; files: Set<string>; at: number };
+
 export function didOf(items: readonly ChatItem[]): ChatPart[] {
   const parts: ChatPart[] = [];
-  let run: { did: 'read' | 'changed'; files: Set<string>; at: number } | null = null;
+  let run = null as Run | null;
   for (const item of items) {
     const [, tool, file] = (item.kind === 'tool' && /^(\w+) (.+)$/.exec(item.text)) || [];
     const did = tool ? FILES[tool] : undefined;

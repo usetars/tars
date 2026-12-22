@@ -9,6 +9,7 @@ import { ipcReason } from '@/lib/ipc-error';
 import { flat } from '@/lib/stop-line';
 import { leadNote, screenLines } from '@/lib/permission-decisions';
 import { TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
+import { AskCard, callLines, type AskCardProps } from '@/components/Home/ask-card';
 
 const ACTION = 'font-mono lowercase';
 
@@ -51,8 +52,10 @@ interface State {
 const fresh = (of: string | undefined): State => ({ of, phase: 'answers', reason: '', fits: false, shown: false });
 const holds = (s: State, askedAt: string | undefined) => s.of === askedAt || (s.alias !== undefined && s.alias === askedAt);
 
-/** Whether a line holds its text whole: what it cut is wider than what it shows. */
-const holdsWhole = (el: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>) => el.scrollWidth <= el.clientWidth;
+type Measured = Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>;
+/** Whether a line holds its text whole: what it cut is wider than what it shows. A card's lines are each their own. */
+const holdsWhole = (el: Measured & { children?: ArrayLike<Measured> }): boolean =>
+  (el.children?.length ? Array.from(el.children) : [el]).every(line => line.scrollWidth <= line.clientWidth);
 
 /**
  * A permission question the state mod asked Tars instead of Claude Code's
@@ -81,9 +84,11 @@ const holdsWhole = (el: Pick<HTMLElement, 'scrollWidth' | 'clientWidth'>) => el.
  * show all. Tars cannot see what would be written, and refuses an allow anyway
  * (frame `Permission asked of Tars`, its withheld row).
  */
-export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }: {
+export default function PermissionAskNotice({ agent, layout, card, onAskedInTerminal }: {
   agent: Pick<AgentStatus, 'id' | 'status' | 'permissionAsk'>;
-  layout: 'panel' | 'window';
+  layout: 'panel' | 'window' | 'card';
+  /** Home's card (`card`): the agent's mark and name, what it asks, and whether its answer is the orange one. */
+  card?: AskCardProps['card'];
   /**
    * Tars handed the question back to Claude Code's dialog. A host that shows no terminal under the question (a
    * chat's page) brings the agent's terminal into view, where that dialog waits (frame `Permission asked of Tars`,
@@ -268,6 +273,43 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
       <span className="text-foreground">{LATE_WHO}</span> {LATE_REST}
     </p>
   );
+
+  if (layout === 'card' && card) {
+    // A Bash's description, which does not run, is no part of what is allowed (lineNamesEveryField).
+    const read = shown && questionFields(shown.fields, shown.jsonFields).filter(f => !(ask.tool === 'Bash' && f.name === 'description'));
+    const partly = state.shown ? null : line.lines;
+    const why = [state.whole ? flat(state.whole.reason) : line.reason, lead && (lead.kept ? `Taken back from ${lead.name}` : `${lead.name} may answer it`)].filter(Boolean);
+    const call: Omit<AskCardProps, 'linesRef'> = {
+      id: agent.id,
+      card,
+      // Not read whole yet, a typed question's screen is no more the whole of it than main's view is.
+      lines: withheld ? line.lines : !read ? partly : screen.length > 0 ? screen : callLines(read),
+      fits: state.fits,
+      cut: needsWhole && !state.whole,
+      open: state.shown,
+      onOpen: open => update({ shown: open, fits: false }),
+      withheld: withheld ? withheldWhy ?? '' : null,
+      noAllow: withheld || !!state.noAllow,
+      busy,
+      late: late ? lateLine : null,
+      notes: (state.said || why.length > 0) && (
+        <>
+          {state.said && <p data-ask-said={state.said.tone} className="text-sm text-foreground">{state.said.text}</p>}
+          {why.map(text => <p key={text} className="text-sm text-text-secondary [overflow-wrap:anywhere]">{text}</p>)}
+        </>
+      ),
+      readFailed: !shown && state.readFailed ? (
+        <p className="flex items-center gap-3 text-sm text-foreground">
+          <span className="min-w-0">The call could not be read: {state.readFailed.replace(/[.\s]+$/, '')}.</span>
+          <Button size="sm" onClick={() => update({ readFailed: undefined })}>Read again</Button>
+        </p>
+      ) : null,
+      takeBack: lead && !lead.kept ? <Button size="lg" disabled={busy || !keepFingerprint} onClick={takeBack}>Take it back</Button> : null,
+      onAllow: () => void answer('allow'),
+      onDecline: () => void answer('deny'),
+    };
+    return <AskCard {...call} linesRef={measure} />;
+  }
 
   if (layout === 'panel' && !state.shown) {
     // A withheld question's why, on a line under it (frame `Permission asked of Tars`, its withheld row at 420).
