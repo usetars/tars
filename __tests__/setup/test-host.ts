@@ -20,6 +20,14 @@ export class TestHost implements EngineHost {
   quitAsked = false;
   /** What the engine registered to answer, by channel. */
   readonly answers = new Map<string, Answer>();
+  readonly systemVersion = '0.0.0';
+  readonly locale = '';
+  readonly power = undefined;
+  readonly sleepBlocker = {
+    start: (): number => { throw new Error('this host cannot keep the computer awake'); },
+    stop: () => {},
+    isStarted: () => false,
+  };
   private readonly quitWaits: (() => void | Promise<void>)[] = [];
 
   constructor(root: string, values: Partial<Pick<TestHost, 'version' | 'isPackaged' | 'nodeForChildren' | 'seals'>> = {}) {
@@ -63,6 +71,10 @@ export class TestHost implements EngineHost {
   fromOwner(): boolean {
     return false;
   }
+
+  shownPage(): undefined {}
+
+  onForeground(): void {}
 
   async pickFiles(): Promise<null> {
     return null;

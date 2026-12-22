@@ -49,6 +49,10 @@ describe('the window\'s requests', () => {
     expect(channels.filter((c, i) => channels.indexOf(c) !== i)).toEqual([]);
   });
 
+  it('3: only the host registers with Electron: every request is timed there', () => {
+    expect(sources().filter(f => /\bipcMain\s*\.\s*handle\b/.test(text(f)))).toEqual(['host/electron-host.ts']);
+  });
+
   it('3: an engine file registers through its host, and names the channel there', () => {
     const engine = sources().filter(f => !WINDOW_SIDE.includes(f));
     expect(engine.filter(f => /\bipcMain\s*\./.test(text(f)))).toEqual([]);
