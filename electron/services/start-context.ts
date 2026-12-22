@@ -227,6 +227,8 @@ const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catc
  * - `rules`: every regular .md file, in folders at any depth; a link, to a file or a folder, is neither read nor
  *   followed, as qwen's collectMdFiles reads neither (its readdir's entry types; measured: a linked rules folder and a
  *   linked rule file are not sent). The rules folder itself may be a link: it is read, as qwen reads it.
+ * - `agents`: the same .md files, a linked file or folder too, each real folder once (kilo's agents); `agents-one-level`:
+ *   those right under the folder (kilo's modes).
  * - `skills`: each folder's SKILL.md (the file the CLI reads to list it, never the files beside it), and below it at
  *   any depth (codex, pi, opencode); a link to a folder gives its SKILL.md, and is walked below only when its real
  *   path stays inside the skills folder.
@@ -234,7 +236,7 @@ const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catc
  * Past WALK_LIMITS' entries or rows it stops, and past its depth it leaves that branch: the rows found are kept, and
  * one `unreadable` row under the folder's label says the rest was not read. A folder below that cannot be listed is one `unreadable` row under its own label.
  */
-function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skills-one-level'): Named[] {
+function walkFolder(top: string, label: string, kind: 'rules' | 'agents' | 'agents-one-level' | 'skills' | 'skills-one-level'): Named[] {
   const first = entriesOf(top);
   if (first === null) return [];
   if (first === UNREADABLE) return [{ label, state: UNREADABLE }];
@@ -252,6 +254,16 @@ function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skil
       return false;
     }
   };
+  const visited = new Set<string>();
+  const firstVisit = (dir: string) => {
+    try {
+      if (visited.size === 0) visited.add(fs.realpathSync(top));
+      const real = fs.realpathSync(dir);
+      return !visited.has(real) && !!visited.add(real);
+    } catch {
+      return false;
+    }
+  };
   const add = (n: Named) => { if (out.length >= WALK_LIMITS.rows) over = true; else out.push(n); };
   const visit = (dir: string, dirLabel: string, entries: fs.Dirent[], depth: number): void => {
     for (const e of entries) {
@@ -262,6 +274,11 @@ function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skil
       if (kind === 'rules') {
         if (e.isFile() && e.name.endsWith('.md')) add({ file, label: fileLabel });
         else if (e.isDirectory()) descend(file, fileLabel, depth + 1);
+        continue;
+      }
+      if (kind === 'agents' || kind === 'agents-one-level') {
+        if (isDir(file)) { if (kind === 'agents' && firstVisit(file)) descend(file, fileLabel, depth + 1); }
+        else if (e.name.endsWith('.md')) add({ file, label: fileLabel });
         continue;
       }
       const linked = e.isSymbolicLink();
@@ -570,7 +587,7 @@ function kiloFiles({ cwd, home, env }: StartPlaces): Named[] {
   const skillFolders: At[] = [
     ...foldersUp(cwd, top).flatMap(d => ['.claude', '.agents'].map(k => at(d, k))), ...['.claude', '.agents'].flatMap(mainAt),
   ];
-  const walk = (folders: At[], names: string[], kind: 'rules' | 'skills') =>
+  const walk = (folders: At[], names: string[], kind: 'agents' | 'agents-one-level' | 'skills') =>
     folders.flatMap(f => names.flatMap(n => walkFolder(path.join(f.dir, n), `${f.label}/${n}`, kind)));
   const configs = [
     { file: path.join(config.dir, 'config.json'), label: `user:${config.label}/config.json` },
@@ -586,7 +603,8 @@ function kiloFiles({ cwd, home, env }: StartPlaces): Named[] {
     ...walk(skillFolders, ['skills'], 'skills'),
     ...userSkills(homeRoot(home, '.claude')),
     ...userSkills(homeRoot(home, '.agents')),
-    ...walk(configFolders, ['agent', 'agents', 'mode', 'modes'], 'rules'),
+    ...walk(configFolders, ['agent', 'agents'], 'agents'),
+    ...walk(configFolders, ['mode', 'modes'], 'agents-one-level'),
     ...kiloMemory(main ?? top ?? cwd, home, env),
     ...configNames(configs),
     // An agent's prompt written in a config, which replaces the agent's own.
