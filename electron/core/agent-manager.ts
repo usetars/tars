@@ -1450,6 +1450,9 @@ export async function launchIntoTerminal(
   // message gave it again, with the memory as it was then (the Audit's L-B and
   // QA's L1 on #448). A launch that owes it says so after (startAgentCli).
   oweToFirstMessage(ptyProcess, '');
+  // Nor its rest: the 30 minutes before a sleep (services/agent-sleep.ts) count from this CLI's start, or an agent
+  // resumed as Tars opens, at rest since the day before, would be put to sleep within the minute.
+  if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
   if (start.platform === 'win32') return startCliInTerminal(agent, start, opts);
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).

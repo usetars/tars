@@ -14,6 +14,7 @@ export const CHANGELOG: Release[] = [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
       'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
+      'An idle Claude Code agent goes to sleep after 30 minutes of rest, as Tars says, and no longer after 31: the reminder Claude Code sends a minute after each turn restarted the count.',
     ],
   },
   {
