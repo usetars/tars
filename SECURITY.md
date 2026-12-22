@@ -181,7 +181,7 @@ Whether to close the first two in code is the owner's decision.
 The rule is on Tars's four modes, so it holds for every provider of the registry alike (`api-update-never-widens.test.ts`, case 9). What each mode then means is each CLI's (2.0.6, `electron/providers/`), which is why a change of provider, above, can lower the asks while the label stays:
 - **Claude Code:** `--permission-mode plan` and `default`, then `--permission-mode auto` (Claude Code's own classifier decides), then `--dangerously-skip-permissions`. **The API-key providers that run the claude binary:** `--permission-mode auto` and `bypassPermissions`, normal passing none.
 - **Codex:** no plan; auto is `--approve-for-me` where the installed codex has it (its own automatic review), else `--ask-for-approval never --sandbox workspace-write`; bypass is `--dangerously-bypass-approvals-and-sandbox`.
-- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
+- **Grok:** auto and bypass are its `--permission-mode auto` and `bypassPermissions`. **OpenCode:** auto and bypass are both `--auto`. **Kilo:** auto and bypass are `--auto`; plan is `--agent plan`; in normal, `KILO_PERMISSION` makes `edit` and `bash` ask. **Qwen Code:** plan, default, `auto-edit` and `yolo`; in auto, a closed list of Tars's own tools is not asked about (`QWEN_AUTO_TOOLS`, 2.1.0: reading, giving and following work in the team, and the agent's own card, worktree, Vault report and lesson), `memory_write` is on it since the route writes only in the agent's own project and refuses the shared memories, and every other MCP tool is asked about, those that publish, delete, widen an agent's rights or spend among them.
 - **Memory through Tars:** `/api/memory/write` takes the project from the caller's own token and refuses another project and the shared memories (Hermes, gbrain, Honcho), which is what lets `memory_write` into Qwen Code's auto list. It does not stop a Claude Code agent writing gbrain or Honcho through their own servers (§5), nor an agent with a shell writing any project's memory folder (§1).
 - **Gemini, Pi and Amp:** none of the four reaches their command line (Amp's permissions are its settings file's), so on them the mode, kept or widened, changes nothing Tars passes.
 
@@ -1368,7 +1368,7 @@ who presses Enter on it chooses an option they saw, and the words of any
 (computer use, a keystroke script with Tars's accessibility permission), which
 types as the window does. And the words of a chosen option are the asker's: only the choice
 is the owner's, which is why the record keeps the options as written. codex,
-gemini, agy, Qwen Code, pi, opencode, amp and grok are not supported: their
+gemini, agy, Qwen Code, pi, opencode, kilo, amp and grok are not supported: their
 question tools, where their answers are written and their dialogs were not
 measured, and an orchestrator on one of them keeps `ask_user` for words it can
 relay.
@@ -1416,13 +1416,14 @@ reports):
 | Qwen Code 0.25.2 | An inbox per session, its address and token in a record under `~/.qwen/sessions`, and send_message behind its tool search | Yes | Turns cross-session messaging off in the settings file of Tars's it runs with | The worker's record still names it. An administrator's own value stands over Tars's |
 | opencode 1.19.6 | A local server only when asked (`--port`, `serve`, `attach`) | No | Nothing to turn off: Tars passes none of them | |
 | Pi 1.5.2 | Nothing (its RPC mode is a process of its own) | No | Nothing | |
+| Kilo CLI 7.9.0 (2.1.2, read in its bundle, not measured this way) | Its TUI joins a running `kilo daemon`, whose process runs the session's tools; a board and an agent manager between kilo agents; `kilo remote` relays sessions through Kilo's service | The daemon, if the user started one; the board and the manager, as tools | Every agent: `KILO_NO_DAEMON=1`, the board and the agent manager denied (`KILO_PERMISSION`), the session ingest and the share off; never `serve`, `attach` or `remote` | A plugin or a config a repository holds (`.kilo/`, `kilo.json`) is loaded with no question: kilo has no trust step, so a project's own plugin runs with the agent's environment, its token in it |
 | Gemini CLI 0.71 | Nothing at start (its ACP mode is a process of its own) | No | Nothing | Measured before sign-in only |
 | Grok 1.0.92 | Nothing at start; its dashboard and its shared daemon are the user's own choice in its config | No | Nothing | A user who turns the shared daemon on shares it between grok sessions |
 | Amp | Nothing local; its sessions meet through Amp's own servers | No | Nothing Tars can reach | Measured before sign-in only |
 | Antigravity CLI (agy) 1.5.27 | Not measured: it has `acp`, `agents`, `conversations` and `mic-serve` subcommands, and runs a language server in its own process | Not measured | Nothing | Not measured before sign-in: what it opens, if anything, waits for a signed-in session |
 
-Not Tars providers yet, measured the same way for when they are: Kilo 7.8.32
-and Kimi Code 2.8.1 open nothing at start; Goose 1.61.1 opens nothing in a
+Not Tars providers yet, measured the same way for when they are: Kimi Code 2.8.1
+opens nothing at start; Goose 1.61.1 opens nothing in a
 `goose session`; Cline 3.0.76 starts a hub on a loopback port with its TUI,
 which a Cline worker would have to be kept from.
 
@@ -1517,7 +1518,7 @@ that folder. 200 messages per agent, 14 days, 64 KB of each message's text.
 **Reading never erases.** A read is recorded with the session that made it,
 and each time the agent reads it gets back every message typed into its current
 session, or into its current terminal when there was no session to type it into
-(opencode, amp and grok register none; a session's prompt is typed before its
+(opencode and amp register none; a session's prompt is typed before its
 session registers), and every message not typed yet or dropped, whatever read
 it before. A process of the user's account that took the agent's token (section
 1 says it can) reads the agent's messages, as it could read its terminal; it
@@ -1759,7 +1760,7 @@ reported.
 
 ## 14. Inference endpoints and traces
 
-Written with the code (19/11/2026). An agent running codex, pi, qwen-code or opencode can run on an
+Written with the code (19/11/2026). An agent running codex, pi, qwen-code, opencode or kilo (2.1.2) can run on an
 OpenAI-compatible inference endpoint the user adds in Settings, a remote inference host, and one running Claude Code
 (since 17/12) on such an endpoint that speaks Anthropic Messages, with the same proxy, token and approval. Its sessions can be kept as
 traces, opt-in, for an external trace reader. This adds one outbound flow, two credentials and one store.
@@ -1773,6 +1774,12 @@ The harness never talks to the endpoint directly. It talks to Tars's endpoint pr
 (`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
 other address.
 
+**The user's ChatGPT connectors stay out of it** (BAC-1047). Signed in with ChatGPT, codex gives every session the
+account's connectors (Gmail, GitHub, ChatGPT Space), whatever provider its model runs on. Until 2.1.0 an agent on an
+endpoint had them too: its model could call them, and what they answered went to the endpoint. Tars now starts such an
+agent with `-c features.apps=false`, for that run only: the user's `config.toml`, their own Codex and an agent on their
+own account keep them. It is a start option, not a boundary: an agent in bypass that runs `codex` itself gets the user's own Codex.
+
 **The endpoint's key** is in the settings' secrets (`endpointKeys`, `~/.tars-private/settings-secrets.json`).
 - The proxy reads it per request and puts it on the outbound call, in the header form the harness used (a Bearer, or
   `x-api-key`).
@@ -1783,8 +1790,8 @@ other address.
 
 **The terminal's token** (`tep_` and 48 hex characters) is what the harness presents to the proxy.
 - It is minted with the agent's terminal (`core/agent-pty.ts`), in memory only, and dies with that terminal.
-- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code, and
-  `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
+- It sits in the variables the harness reads it from: `TARS_ENDPOINT_TOKEN`, `OPENAI_API_KEY` for qwen-code,
+  `KILO_CONFIG_CONTENT` for kilo, and `ANTHROPIC_AUTH_TOKEN` for claude, whose `ANTHROPIC_API_KEY` is blanked so that a key the user's shell exports
   does not go out as `x-api-key`.
 - Like the agent's API token (§ 3), it is not secret from the other agents of the same user. Another agent that read
   it could make model calls on that endpoint, recorded under that agent's session, but it would never learn the key.

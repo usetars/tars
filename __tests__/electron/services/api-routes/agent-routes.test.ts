@@ -418,6 +418,38 @@ describe('agent-routes', () => {
   });
 
   describe('POST /api/agents/:id/start', () => {
+    it('refuses Claude Code in auto mode on an endpoint, by the agent\'s mode or the session\'s, and spawns nothing (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { prompt: 'work', permissionMode: 'auto' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const second = vi.fn();
+      await handler(makeReq({ params: { id: 'a2' }, body: { prompt: 'work' } }), second, ctx);
+      expect(second).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
+    });
+
+    it('still starts bypass mode on an endpoint, and auto for another harness (BAC-964)', async () => {
+      agents.set('a1', makeAgent({ id: 'a1', status: 'idle', provider: 'claude', permissionMode: 'bypass', endpointId: 'ep-5e1b2e' }));
+      agents.set('a2', makeAgent({ id: 'a2', status: 'idle', provider: 'codex', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'start');
+      for (const id of ['a1', 'a2']) {
+        const sendJson = vi.fn();
+        await handler(makeReq({ params: { id }, body: { prompt: 'work' } }), sendJson, ctx);
+        expect(sendJson.mock.calls[0]?.[0], id).toMatchObject({ success: true });
+      }
+    });
+
     it('kills existing PTY before spawning a new one', async () => {
       const existingPty = { kill: vi.fn() };
       ptyProcesses.set('existing-pty', existingPty as any);
@@ -592,6 +624,19 @@ describe('agent-routes', () => {
         previousStatus: 'idle',
         agent: { id: 'a1', name: 'Worker', status: 'running' },
       });
+    });
+
+    it('refuses to spawn Claude Code in auto mode on an endpoint, and says why (BAC-964)', async () => {
+      const pty = await import('node-pty');
+      vi.mocked(pty.spawn).mockClear();
+      agents.set('a1', makeAgent({ id: 'a1', name: 'Worker', status: 'idle', provider: 'claude', permissionMode: 'auto', endpointId: 'ep-5e1b2e' }));
+      const app = makeRouteApp();
+      registerAgentRoutes(app, ctx);
+      const handler = findHandler(app, 'POST', 'dispatch');
+      const sendJson = vi.fn();
+      await handler(makeReq({ params: { id: 'a1' }, body: { message: 'do the task' } }), sendJson, ctx);
+      expect(sendJson).toHaveBeenCalledWith({ error: expect.stringMatching(/auto mode/i) }, 400);
+      expect(pty.spawn).not.toHaveBeenCalled();
     });
 
     it('spawns fresh when status says waiting but the PTY is dead', async () => {

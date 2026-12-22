@@ -108,16 +108,17 @@ async function sessionStart(input) {
   return CONTINUE;
 }
 
-// user-prompt-submit.sh
-async function userPromptSubmit(input) {
+// user-prompt-submit.sh. `currentTask` is the prompt as the CLI's hook sends it:
+// Claude Code's `echo "$PROMPT" | head -c 200` keeps the newline echo adds;
+// grok's `printf '%s' "$PROMPT" | head -c 200` does not.
+async function userPromptSubmit(input, currentTask = (text) => echoHead(text, 200)) {
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['session_id']);
   const prompt = jqRaw(input, ['prompt']);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT hook. AGENT_ID=${env.CLAUDE_AGENT_ID || 'unset'} SESSION_ID=${sessionId}`);
   const body = JSON.stringify({
     agent_id: claudeAgent(sessionId), session_id: sessionId, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
-    // `echo "$PROMPT" | head -c 200 | jq -Rs .`: the newline echo adds is kept.
-    current_task: echoHead(prompt, 200),
+    current_task: currentTask(prompt),
   });
   const result = await postWithRetry(`${apiUrl()}/api/hooks/status`, token(), body);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT curl result: ${result}`);
@@ -582,6 +583,41 @@ async function agyOnStop(input) {
   return '';
 }
 
+// grok/<event> (2.1.0): grok 2.0.21's payload read as Claude Code says it, then Claude Code's handler; what differs,
+// and why, is in hooks/grok/tars-grok.sh, which macOS and Linux run. Undefined: the post is not the agent's to make.
+function grokAsClaude(event, input) {
+  if (!env.CLAUDE_AGENT_ID || !input || typeof input !== 'object') return undefined;
+  if ((input.subagentType ?? input.subagent_type) != null) return undefined;
+  const read = { ...input };
+  if (event === 'session-start') read.source = ({ new: 'startup', load: 'resume' })[input.source ?? ''] ?? input.source;
+  if (event === 'on-stop') {
+    if (input.reason !== 'end_turn') return undefined;
+    read.background_tasks = input.backgroundTasks ?? input.background_tasks;
+    read.session_crons = input.sessionCrons ?? input.session_crons;
+  }
+  return read;
+}
+const grok = (event, handler) => async (input) => {
+  const read = grokAsClaude(event, input);
+  return read === undefined ? '' : handler(read);
+};
+
+/** grok's UserPromptSubmit: `printf '%s' "$PROMPT" | head -c 200`, with no newline added. */
+function grokUserPromptSubmit(input) {
+  return userPromptSubmit(input, (prompt) => headBytes(prompt, 200));
+}
+
+// grok/turn-cancelled (StopCancelled, a turn cut with Ctrl+C): the turn ended, with no answer
+async function grokTurnCancelled(input) {
+  if (grokAsClaude('turn-cancelled', input) === undefined) return '';
+  const { hookLog } = logPaths();
+  const sessionId = jqRaw(input, ['session_id']) || jqRaw(input, ['sessionId']);
+  appendLog(hookLog, `[${stamp()}] GROK STOP_CANCELLED hook. AGENT_ID=${env.CLAUDE_AGENT_ID} SESSION_ID=${sessionId}`);
+  await postJson(`${apiUrl()}/api/hooks/status`, token(),
+    JSON.stringify({ agent_id: env.CLAUDE_AGENT_ID, hook: 'StopCancelled', session_id: sessionId, status: 'idle' }));
+  return '';
+}
+
 const EVENTS = {
   'session-start': sessionStart,
   'user-prompt-submit': userPromptSubmit,
@@ -602,6 +638,12 @@ const EVENTS = {
   'antigravity/session-start': agySessionStart,
   'antigravity/turn-start': agyTurnStart,
   'antigravity/on-stop': agyOnStop,
+  'grok/session-start': grok('session-start', sessionStart),
+  'grok/user-prompt-submit': grok('user-prompt-submit', grokUserPromptSubmit),
+  'grok/on-stop': grok('on-stop', onStop),
+  'grok/stop-failure': grok('stop-failure', stopFailure),
+  'grok/notification': grok('notification', notification),
+  'grok/turn-cancelled': grokTurnCancelled,
 };
 
 const event = process.argv[2];
@@ -615,6 +657,8 @@ try {
   // Asked once, as tars-hook.sh does when a hook sources it.
   tokenOk = await tarsProvesInstance(env);
   // Which CLI posts, as the gemini .sh name it (tars_cli_pid_of, BAC-668): gemini itself, never a CLAUDE_PID inherited.
+  // grok's hooks cannot name the CLI that runs them (hooks/grok/tars-grok.sh): never a CLAUDE_PID inherited.
+  if (event.startsWith('grok/')) delete env.CLAUDE_PID;
   if (event.startsWith('gemini/')) {
     const cli = cliPidOf(process.ppid, 'gemini');
     if (cli) env.CLAUDE_PID = cli;

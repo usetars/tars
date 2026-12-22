@@ -96,7 +96,7 @@ test('each traced session carries who serves its model, and only a public API\'s
     for (const a of AGENTS) {
       const sent = await app.evaluate(async (_e, { dist, agentId }) => {
         const runtime = process.mainModule!.require(`${dist}/services/traces-runtime.js`);
-        const traceId = runtime.traceStore().list({ agentId }).sessions[0]?.traceId;
+        const traceId = (await runtime.traceStore().list({ agentId })).sessions[0]?.traceId;
         if (!traceId) return null;
         const preview = await runtime.previewUpload(traceId);
         return preview ? { session: preview.document.batches[0].body.sessions[0], document: JSON.stringify(preview.document) } : null;

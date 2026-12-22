@@ -1,7 +1,7 @@
 import { execFileHeld } from '../core/held-exec';
 import { safeGit } from '../utils/safe-git';
 import { buildFullPath } from '../utils/path-builder';
-import type { TraceStore } from './trace-store';
+import type { TraceDb } from './trace-db';
 import { reportAsKept } from '../utils/report-path';
 
 /**
@@ -39,7 +39,7 @@ export interface VerdictInput {
 /** Who records: the token's agent, its project and folder, its name and role from the fleet. */
 export interface VerdictCaller { agentId: string; projectPath: string; folder: string; name?: string; role?: string }
 export interface VerdictDeps {
-  store: TraceStore;
+  store: TraceDb;
   /** gh, with an argv, in a folder: its standard output. */
   gh?: (args: string[], cwd?: string) => Promise<string>;
   git?: (dir: string, args: string[], opts: { timeout: number }) => Promise<{ stdout: string }>;
@@ -234,7 +234,7 @@ export async function recordVerdict(deps: VerdictDeps, caller: VerdictCaller, v:
   const run = runners(deps, Date.now() + (deps.deadlineMs ?? DEADLINE_MS));
   const store = deps.store;
   // Heads from the store are checked before anything uses them: one that is not a hash never reaches git.
-  const candidates = store.verdictCandidates(caller.projectPath).filter(c => HEAD.test(c.endHead));
+  const candidates = (await store.verdictCandidates(caller.projectPath)).filter(c => HEAD.test(c.endHead));
   // Never a verdict on one's own work, checked first and whatever branch the verdict names: a commit one of the
   // recorder's own turns made (not a checkout's) is the judged head or an ancestor of it. Not finished in time: refused.
   if (v.gate !== 'ci') {
@@ -261,21 +261,14 @@ export async function recordVerdict(deps: VerdictDeps, caller: VerdictCaller, v:
     incomplete = r.incomplete;
     linked.push(...onBranch.filter(c => r.found.has(c.endHead)));
   }
-  const changed = store.inTransaction(() => {
-    const put = store.putVerdict({
-      projectPath: caller.projectPath, gate: v.gate, pr: v.pr, head: v.head, verdict: v.verdict, at: now, by: caller.agentId,
-      byName: caller.name, byRole: caller.role, branch: branch ?? undefined,
-      // The report relative to the recorder's folder or its project, or by its file name alone (utils/report-path.ts):
-      // never a path with the account's name or the folders above the project.
-      testCommand: v.testCommand, passed: v.passed, failed: v.failed, skipped: v.skipped,
-      report: v.report !== undefined ? reportAsKept(v.report, [caller.folder, caller.projectPath]) : undefined,
-    });
-    const moved = store.setVerdictLinks(put.id, linked.map(l => ({ traceId: l.traceId, startedAt: l.startedAt })));
-    const touched = new Set([...moved, ...(put.changed ? store.verdictTraces(put.id) : [])]);
-    let any = put.changed || moved.length > 0;
-    for (const traceId of touched) any = store.refreshGates(traceId) || any;
-    return any;
-  });
+  const changed = await store.recordVerdict({
+    projectPath: caller.projectPath, gate: v.gate, pr: v.pr, head: v.head, verdict: v.verdict, at: now, by: caller.agentId,
+    byName: caller.name, byRole: caller.role, branch: branch ?? undefined,
+    // The report relative to the recorder's folder or its project, or by its file name alone (utils/report-path.ts):
+    // never a path with the account's name or the folders above the project.
+    testCommand: v.testCommand, passed: v.passed, failed: v.failed, skipped: v.skipped,
+    report: v.report !== undefined ? reportAsKept(v.report, [caller.folder, caller.projectPath]) : undefined,
+  }, linked.map(l => ({ traceId: l.traceId, startedAt: l.startedAt })));
   return {
     recorded: true, changed,
     linked: linked.map(l => ({ traceId: l.traceId, turnIndex: l.turnIndex })).sort((a, b) => (a.traceId < b.traceId ? -1 : a.traceId > b.traceId ? 1 : a.turnIndex - b.turnIndex)),
@@ -290,15 +283,15 @@ export async function recordVerdict(deps: VerdictDeps, caller: VerdictCaller, v:
  */
 export async function relinkSession(deps: VerdictDeps, traceId: string, folder: string): Promise<boolean> {
   const store = deps.store;
-  const s = store.session(traceId);
+  const s = await store.session(traceId);
   if (!s) return false;
   const run = runners(deps, Date.now() + (deps.deadlineMs ?? DEADLINE_MS));
   const branch = s.outcome?.branch;
-  const mine = store.verdictCandidates(s.session.projectPath).filter(c => c.traceId === traceId && HEAD.test(c.endHead));
+  const mine = (await store.verdictCandidates(s.session.projectPath)).filter(c => c.traceId === traceId && HEAD.test(c.endHead));
   if (!mine.length) return false;
   const heads = new Set(mine.map(c => c.endHead));
   let added = 0;
-  for (const vd of store.projectVerdicts(s.session.projectPath)) {
+  for (const vd of await store.projectVerdicts(s.session.projectPath)) {
     const onBranch = !!branch && vd.branch === branch;
     if (!onBranch && !heads.has(vd.head)) continue;
     const links = mine.filter(c => c.endHead === vd.head);
@@ -306,10 +299,10 @@ export async function relinkSession(deps: VerdictDeps, traceId: string, folder: 
       const r = await run.ancestors(folder, [...heads].filter(h => h !== vd.head), vd.head);
       links.push(...mine.filter(c => r.found.has(c.endHead)));
     }
-    added += store.addVerdictLinks(vd.id, traceId, links.map(l => l.startedAt));
+    added += await store.addVerdictLinks(vd.id, traceId, links.map(l => l.startedAt));
   }
   if (!added) return false;
-  store.refreshGates(traceId);
+  await store.refreshGates(traceId);
   return true;
 }
 

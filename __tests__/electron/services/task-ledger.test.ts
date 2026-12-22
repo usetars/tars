@@ -79,6 +79,8 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * 38. A terminal task's answer and why it ended are not kept: lost at a restart, written to ~/.tars, cut at the
  *     8000 characters a run over ACP kept, or accepted for a task still running, an ACP run, or a task that is not
  *     there; a stop reason that is not one is kept as it came.
+ * 39. A delegated task's task id (the ref on its sender line) is lost, so a transcript with several tasks cannot be
+ *     told which answer is its own; or a forged ref that is not t-xxxxxxxx is kept.
  */
 
 const T0 = Date.UTC(2026, 9, 4, 18, 0, 0);
@@ -771,6 +773,42 @@ describe('a delegation into the agent\'s own terminal (2.0.4)', () => {
     ledger.terminalEnded(id, { stopReason: '../../etc' });
     expect(open().task(id)).toMatchObject({ outcome: 'error', stopReason: 'unknown' });
     expect(open().task(id)!.result).toBeUndefined();
+  });
+
+  it('39. keeps the task id of the turn\'s sender line, across a restart, and drops one that is not a task id', () => {
+    const ledger = open();
+    ledger.handedOff('worker-1', { source: 'agent', requesterAgentId: 'lead', text: 'review the notes', ref: 't-1234abcd' });
+    const first = ledger.turnStarted(agent(), { sessionId: 's1', text: 'Message from agent "Lead" ("lead"), task t-1234abcd: review the notes' })!;
+    expect(ledger.task(first)).toMatchObject({ ref: 't-1234abcd', requesterAgentId: 'lead' });
+    expect(open().task(first)).toMatchObject({ ref: 't-1234abcd' });
+    ledger.stateChanged(agent({ status: 'idle' }));
+    clock += 1_000;
+
+    // A fresh session's launch prompt carries no task id: the task has none.
+    ledger.handedOff('worker-1', { source: 'agent', requesterAgentId: 'lead', text: 'a fresh job' });
+    const fresh = ledger.turnStarted(agent(), { sessionId: 's2', text: 'a fresh job' })!;
+    expect(open().task(fresh)).toMatchObject({ requesterAgentId: 'lead', text: 'a fresh job' });
+    expect(open().task(fresh)!.ref).toBeUndefined();
+    ledger.stateChanged(agent({ status: 'idle' }));
+    clock += 1_000;
+
+    // A task id on the sender line is kept even when no hand-off was left (a restart).
+    const orphan = ledger.turnStarted(agent(), { sessionId: 's4', text: 'Message from agent "Lead" ("lead"), task t-9999abcd: orphaned' })!;
+    expect(open().task(orphan)).toMatchObject({ ref: 't-9999abcd', source: 'terminal' });
+    ledger.stateChanged(agent({ status: 'idle' }));
+    clock += 1_000;
+
+    // A ref that is not a task id is dropped from the hand-off and never written.
+    ledger.handedOff('worker-1', { source: 'agent', requesterAgentId: 'lead', text: 'bad ref', ref: '../../etc' });
+    const third = ledger.turnStarted(agent(), { sessionId: 's3', text: 'bad ref' })!;
+    expect(third).toBeDefined();
+    expect(ledger.task(third)!.ref).toBeUndefined();
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('../../etc');
+
+    // A forged ref in the shared file drops the line, never a task.
+    const forged = JSON.stringify({ t: 'task', task: { ...ledger.task(third)!, id: 'forged-task', ref: 'not-a-ref' } });
+    fs.appendFileSync(file, forged + '\n');
+    expect(open().task('forged-task')).toBeUndefined();
   });
 });
 

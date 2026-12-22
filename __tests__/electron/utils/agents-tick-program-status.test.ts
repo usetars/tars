@@ -52,8 +52,8 @@ beforeEach(async () => {
 });
 
 describe('programStatus on agents:tick', () => {
-  it('1, 2. carries a blocked state with its kind and message, on a CLI with hooks and on one without', () => {
-    for (const [id, provider, status] of [['c', 'claude', 'running'], ['g', 'grok', 'idle']] as const) {
+  it('1, 2. carries a blocked state with its kind and message, on CLIs with hooks and on one without', () => {
+    for (const [id, provider, status] of [['c', 'claude', 'running'], ['g', 'grok', 'idle'], ['o', 'opencode', 'idle']] as const) {
       const a = agent(id, provider, status);
       manager.agents.set(id, a);
       ps.readProgramStatus(a, a.ptyId!, terminal, osc(`state=blocked:kind=question:app=x:msg=${b64('Which branch?')}`));
@@ -62,15 +62,15 @@ describe('programStatus on agents:tick', () => {
   });
 
   it('3. drops a state the CLI cleared, by a clear or a new shell prompt', () => {
-    const a = agent('g', 'grok', 'idle');
-    manager.agents.set('g', a);
+    const a = agent('o', 'opencode', 'idle');
+    manager.agents.set('o', a);
     ps.readProgramStatus(a, a.ptyId!, terminal, osc(`state=blocked:kind=auth:msg=${b64('Sign in')}`));
-    expect(onTick('g')?.programStatus).toMatchObject({ state: 'blocked', kind: 'auth' });
+    expect(onTick('o')?.programStatus).toMatchObject({ state: 'blocked', kind: 'auth' });
     ps.readProgramStatus(a, a.ptyId!, terminal, osc('state=clear'));
-    expect(onTick('g')?.programStatus).toBeUndefined();
+    expect(onTick('o')?.programStatus).toBeUndefined();
     ps.readProgramStatus(a, a.ptyId!, terminal, osc('state=working'));
-    expect(onTick('g')?.programStatus).toMatchObject({ state: 'working' });
+    expect(onTick('o')?.programStatus).toMatchObject({ state: 'working' });
     ps.readProgramStatus(a, a.ptyId!, terminal, '\x1b]133;A\x07');
-    expect(onTick('g')?.programStatus).toBeUndefined();
+    expect(onTick('o')?.programStatus).toBeUndefined();
   });
 });

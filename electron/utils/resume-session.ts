@@ -4,8 +4,10 @@ import * as path from 'path';
 import { transcriptProjectDirName } from '../platform/claude-project-dir';
 import { codexHome, codexRolloutOf } from '../providers/codex-cli';
 import { piSessionDir, piSessionFileOf } from '../providers/pi-session-file';
+import { KILO_SESSION_ID } from '../providers/kilo-cli';
 import { DATA_DIR, DATA_DIR_NAME } from '../constants';
 import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
+import { grokHome } from '../providers/grok-home';
 
 /**
  * Whether an agent's last session can actually be resumed.
@@ -29,7 +31,10 @@ import { asksWhichAccount, claudeJsonIn } from './claude-session-owner';
  * A codex agent's session is codex's rollout instead (2.0.4): kept in codex's
  * own home under the day it began, whatever the folder, and continued there by
  * `codex resume <id>` (providers/codex-cli.ts). An Antigravity CLI agent's is
- * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/.
+ * agy's conversation (2.0.7), under ~/.gemini/antigravity-cli/brain/<id>/. A grok agent's is grok's session (2.1.0),
+ * under $GROK_HOME/agent-host/sessions/<id> (grok 2.0.21 in a terminal, measured) or $GROK_HOME/sessions/<its folder,
+ * URL-encoded, or a slug and a hash for a long path>/<id>/ (its docs, 17-sessions.md:18-27), continued by
+ * `grok --resume <id>`.
  */
 
 /** Claude Code's project directory name for a filesystem path. */
@@ -90,6 +95,10 @@ export function resolveResumeSessionId(
   for (const candidate of [agent.resumableSessionId, agent.forkedFromSessionId]) {
     const sessionId = candidate?.trim();
     if (!sessionId) continue;
+    if (agent.provider === 'kilo') {
+      if (KILO_SESSION_ID.test(sessionId)) return sessionId;
+      continue;
+    }
     // A UUID and nothing else. This value reaches a command line, and the
     // shape check is what keeps it from being anything but an id.
     if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(sessionId)) continue;
@@ -124,6 +133,21 @@ export function resolveResumeSessionId(
       continue;
     }
 
+    // A grok session is a folder named by its id: under its background service's sessions, where grok 2.0.21 keeps the
+    // sessions a terminal runs (measured), or under the folder grok names after the one it ran in, looked for under every
+    // such folder, the id being a UUID, rather than by an encoding a long path replaces with a slug.
+    if (agent.provider === 'grok') {
+      try {
+        const home = grokHome(process.env, homeDir);
+        if (fs.existsSync(path.join(home, 'agent-host', 'sessions', sessionId))) return sessionId;
+        const sessions = path.join(home, 'sessions');
+        if (fs.existsSync(sessions) && fs.readdirSync(sessions).some((dir) => fs.existsSync(path.join(sessions, dir, sessionId)))) return sessionId;
+      } catch {
+        // An unreadable home directory is not a reason to fail the start.
+      }
+      continue;
+    }
+
     // An agent with its own worktree ran there, so that is where its transcript
     // was written. Both are checked because an agent can be moved onto a
     // worktree after the session that is being resumed.
@@ -152,7 +176,7 @@ export function resumeAsksAccount(
   configDir: string | undefined,
   homeDir = os.homedir(),
 ): boolean {
-  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity') return false;
+  if (agent.provider === 'qwen-code' || agent.provider === 'codex' || agent.provider === 'pi' || agent.provider === 'antigravity' || agent.provider === 'kilo') return false;
   for (const root of [agent.worktreePath, agent.projectPath].filter((p): p is string => !!p)) {
     for (const spelling of spellingsOf(root)) {
       const file = transcriptPath(spelling, sessionId, homeDir);

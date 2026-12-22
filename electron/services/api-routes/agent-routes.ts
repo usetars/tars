@@ -31,6 +31,7 @@ import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
+import { endpointAutoRefusal } from '../../providers/endpoint-auto';
 import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
@@ -219,6 +220,12 @@ async function spawnAgentSession(
     sendJson({ error: wider.error }, wider.status);
     return false;
   }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, opts.permissionMode ?? levelOf(agent), agent.endpointId);
+  if (noAuto) {
+    sendJson({ error: noAuto }, 400);
+    return false;
+  }
   // A session started while the quit ends the others would be in no map the
   // quit ends: refused before anything here ends the old terminal (the Audit's
   // gate of #235: a /start 200 ms into the quit answered 200 and its CLI
@@ -293,7 +300,7 @@ async function spawnAgentSessionInSlot(
 
   // Provider env vars: CLAUDE_* tracking vars + ANTHROPIC_BASE_URL /
   // ANTHROPIC_API_KEY for alt providers (OpenRouter, DeepSeek, Moonshot...).
-  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi });
+  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi, secondaryProjectPath: agent.secondaryProjectPath });
 
   const keyRefusal = missingKeyRefusal(agent.provider, providerEnvVars);
   if (keyRefusal) {
@@ -411,7 +418,7 @@ async function spawnAgentSessionInSlot(
   const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
-  // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
+  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags,
   // once what its line needs is read from the CLI (codex's flags), off the
   // main thread.
   await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
@@ -1230,17 +1237,17 @@ function followTask(workerId: string, askerId: string): () => void {
  * whose hooks say both, or whose turns Tars reads and posts as those hooks
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
  * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
- * hooks/antigravity/, 2.0.7), and codex, from
- * its session log (services/codex-sessions.ts). opencode, amp, pi and grok
- * have no such hook.
+ * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), and codex, from
+ * its session log (services/codex-sessions.ts). Kilo's plugin posts both.
+ * opencode, amp and pi have no such hook.
  */
 function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);
 }
 
-/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's. */
+/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's, grok's. */
 function transcriptRead(agent: AgentStatus): boolean {
-  return hasClaudeHooks(agent) || agent.provider === 'antigravity';
+  return hasClaudeHooks(agent) || agent.provider === 'antigravity' || agent.provider === 'grok';
 }
 
 /** What the asker is told of a task typed into a CLI whose turns Tars cannot see. */
@@ -1253,7 +1260,10 @@ function deliveredText(agent: AgentStatus): string {
 async function terminalUsage(task: TaskWithResult): Promise<Record<string, unknown> | undefined> {
   if (task.source === 'acp') return undefined;
   try {
-    const cost = (await readTaskCosts([task])).get(task.id);
+    const sessions = new Set(task.sessionIds);
+    const tasks = (liveTaskLedger()?.tasks() ?? []).filter((t) => t.id === task.id || t.sessionIds.some((id) => sessions.has(id)));
+    if (!tasks.some((t) => t.id === task.id)) tasks.push(task);
+    const cost = (await readTaskCosts(tasks)).get(task.id);
     if (!cost?.tokens) return undefined;
     return {
       inputTokens: cost.tokens.input, outputTokens: cost.tokens.output,
@@ -2200,6 +2210,11 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     const noPlan = planModeRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode);
     if (noPlan) return { status: 400, error: noPlan };
   }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  if (update.provider !== undefined || update.permissionMode !== undefined || update.endpointId !== undefined) {
+    const noAuto = endpointAutoRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode, endpointAfter);
+    if (noAuto) return { status: 400, error: `Not changed: ${noAuto}` };
+  }
   // Refused as its next launch would be: an API-key provider without its key.
   if (update.provider !== undefined) {
     const keyRefusal = missingKeyRefusal(update.provider, getProvider(update.provider).getPtyEnvVars(agent.id, agent.projectPath, agent.skills, ctx.getAppSettings(), { orchestratorMode: hasOrchestratorPowers(agent) }));
@@ -2211,7 +2226,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
 /** What a restart for new settings waits on, as update_agent's answer says it (core/agent-restart.ts). */
 const WAIT_TEXT: Record<RestartWait, string> = {
   turn: 'its turn ends',
-  permission: 'its permission question is answered and its turn ends',
+  permission: 'its question is answered and its turn ends',
   note: 'what Tars owes it has been typed in',
   background: 'the work it left running in the background has reported back',
   launch: 'its CLI, starting from its last restart, is up',

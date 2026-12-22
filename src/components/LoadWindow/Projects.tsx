@@ -9,7 +9,7 @@ import type { LoadGrant, LoadHarness, LoadProjectState, LoadProjectView } from '
 import { useLoadProjects, loadApi } from '@/hooks/useLoadWindow';
 import { Chip } from './bits';
 
-const HARNESSES: LoadHarness[] = ['codex', 'qwen-code', 'pi', 'opencode'];
+const HARNESSES: LoadHarness[] = ['codex', 'qwen-code', 'pi', 'opencode', 'kilo'];
 /** A project that cannot run whatever its grant: no controls, only main's reason. */
 const NO_CONTROLS: LoadProjectState[] = ['traces_off', 'no_repo', 'unknown_project'];
 

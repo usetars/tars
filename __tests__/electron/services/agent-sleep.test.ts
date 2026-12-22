@@ -6,7 +6,7 @@ import { checkSleep, factsOf, restPendingOf, sleepRefusal, sleepTiming, waitsOnI
 import { agents } from '../../../electron/core/agent-manager';
 import { enqueueRequest } from '../../../electron/core/task-requests';
 import type { AgentStatus } from '../../../electron/types';
-import type { Proc } from '../../../electron/services/stall-watch';
+import type { McpServerSpec, Proc } from '../../../electron/services/stall-watch';
 
 /**
  * Which agent is put to sleep: JeanBrasse's choices 5 and 6 of 2026-10-05, "an agent
@@ -82,6 +82,10 @@ const NOW = Date.parse('2026-10-05T12:00:00.000Z');
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
 
 const CLI = 4100;
+const MCP_SERVERS: McpServerSpec[] = [
+  { command: 'node', args: ['/Applications/Tars.app/mcp-orchestrator/dist/bundle.js'] },
+  { command: 'node', args: ['/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js'] },
+];
 const procs = (...extra: Proc[]): Proc[] => [
   { pid: CLI, ppid: 1, stat: 'S', age: 3000, command: '/usr/local/bin/claude --resume x' },
   { pid: 4101, ppid: CLI, stat: 'S', age: 3000, command: 'node /Applications/Tars.app/mcp-orchestrator/dist/bundle.js' },
@@ -103,6 +107,7 @@ function facts(over: Partial<SleepFacts> = {}, agent: Partial<SleepFacts['agent'
     fieldInUse: false,
     procs: procs(),
     terminalPid: CLI,
+    mcpServers: MCP_SERVERS,
     ...over,
   };
 }
