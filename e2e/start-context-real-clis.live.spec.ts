@@ -30,15 +30,17 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *    at all. Qwen Code has it twice there, in the command and from its hook, a known defect kept on purpose (BAC-1079):
  *    with one copy only, a first task lost on its way took the role and the rules with it (the Audit on #1014).
  * 6. A conversation Qwen Code begins later in the same terminal (/clear) starts without it, started with a task or not.
+ * 7. Codex, Qwen Code and Kilo, which read no file of Tars's own folder, are not told above their role to read the one it has,
+ *    by a path that is there; or Claude Code, which reads it, is. On a home Tars never ran in, and on one 2.1.1 left.
  * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
  * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
- *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
+ *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> E2E_KILO=<kilo> npx playwright test e2e/start-context-real-clis.live.spec.ts
  */
 
 const KEY = `sk-ant-api03-e2e-live-${'0'.repeat(80)}-AAAAAAAA`;
 const MODEL = 'stand-in-coder';
 const DIST = path.resolve('electron', 'dist');
-const BINS: Record<string, string> = { claude: process.env.E2E_CLAUDE ?? '', codex: process.env.TARS_HARNESS_CODEX ?? '', 'qwen-code': process.env.E2E_QWEN ?? '' };
+const BINS: Record<string, string> = { claude: process.env.E2E_CLAUDE ?? '', codex: process.env.TARS_HARNESS_CODEX ?? '', 'qwen-code': process.env.E2E_QWEN ?? '', kilo: process.env.E2E_KILO ?? '' };
 /** Claude Code's cap on what one hook says; the others' texts are messages, which none of them caps near this. */
 const HOOK_CAP = 10_000;
 
@@ -119,11 +121,11 @@ function textsOf(value: unknown): string[] {
   return value && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : [];
 }
 
-test('the first message typed into a real claude, codex and qwen, or the task it starts with, reaches the model with the role, the team and the delivery rules whole', async () => {
+for (const from of ['a new install', 'an update from 2.1.1']) test(`the first message typed into a real claude, codex and qwen, or the task it starts with, reaches the model with the role, the team and the delivery rules whole (${from})`, async () => {
   test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1');
   test.skip(process.platform === 'win32', 'macOS and Linux');
   const present = Object.entries(BINS).filter(([, bin]) => bin && fs.existsSync(bin)).map(([cli]) => cli);
-  test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN');
+  test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN, E2E_KILO');
   test.setTimeout(18 * 60_000);
 
   const out = test.info().outputPath();
@@ -140,6 +142,12 @@ test('the first message typed into a real claude, codex and qwen, or the task it
     for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(memory, `note_${String(i).padStart(3, '0')}.md`), `NOTE-${i} `.padEnd(2500, 'x'));
   }
 
+  // What a 2.1.1 leaves in Tars's folder, beside the agents and settings below: its instructions, under its one name.
+  // And an AGENTS.md of the user's own, which is not Tars's rules.
+  if (from !== 'a new install') {
+    fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# Tars Agent Instructions\n\nThe text of 2.1.1.\n');
+    fs.writeFileSync(path.join(dir, 'AGENTS.md'), '# Notes of my own\n\nNot the rules of Tars.\n');
+  }
   const server = await recorder();
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
@@ -158,6 +166,7 @@ test('the first message typed into a real claude, codex and qwen, or the task it
     { id: 'bbbb1111-0000-4000-8000-000000001054', name: 'Bela', cli: 'codex', role: 'worker', project: beta },
     { id: 'bbbb2222-0000-4000-8000-000000001054', name: 'Bruno', cli: 'claude', role: 'orchestrator', project: beta },
     { id: 'bbbb3333-0000-4000-8000-000000001054', name: 'Berta', cli: 'qwen-code', role: 'worker', project: beta },
+    { id: 'bbbb4444-0000-4000-8000-000000001054', name: 'Basil', cli: 'kilo', role: 'worker', project: beta },
   ];
   /** The agents started with a task: from the window, or by a delegation of Lead's. */
   const tasked = [
@@ -173,7 +182,7 @@ test('the first message typed into a real claude, codex and qwen, or the task it
   const all = [
     ...[...typed, ...tasked].map(t => agent(t.id, t.name, t.project, {
       role: t.role, provider: t.cli, savedPrompt: roleOf(t.name), ...(BINS[t.cli] ? { cliPath: BINS[t.cli] } : {}),
-      ...(t.cli === 'qwen-code' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
+      ...(t.cli === 'qwen-code' || t.cli === 'kilo' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
     })),
     ...crew,
     lead,
@@ -183,12 +192,12 @@ test('the first message typed into a real claude, codex and qwen, or the task it
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
-    cliPaths: { claude: BINS.claude, codex: BINS.codex, qwencode: BINS['qwen-code'], additionalPaths: present.map(c => path.dirname(BINS[c])) },
+    cliPaths: { claude: BINS.claude, codex: BINS.codex, qwencode: BINS['qwen-code'], kilo: BINS.kilo, additionalPaths: present.map(c => path.dirname(BINS[c])) },
     inferenceEndpoints: [{ id: 'ep-0c1048', name: 'Stand-in', baseUrl: `${server.url}/v1`, models: [MODEL], approved: true, approvedBaseUrl: `${server.url}/v1`, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
   }, null, 2));
 
   const versions = Object.fromEntries(present.map(c => [c, execFileSync(BINS[c], ['--version'], { encoding: 'utf8', timeout: 60_000 }).trim()]));
-  const values: Record<string, unknown> = { versions, hookCap: HOOK_CAP, agents: {} };
+  const values: Record<string, unknown> = { from, versions, hookCap: HOOK_CAP, agents: {} };
   const noProxy = Object.fromEntries(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].flatMap(name => [[name, ''], [name.toLowerCase(), '']]));
   let app: ElectronApplication | undefined;
   try {
@@ -227,6 +236,9 @@ test('the first message typed into a real claude, codex and qwen, or the task it
       // Claude Code puts a block of its own (its environment) after what the hook said.
       const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>|\n?<\/qwen:session-start-context>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
+      const rules = path.join(dir, 'CLAUDE.md');
+      const toldAt = start.indexOf(`Tars's working rules are in ${rules}: read it before you start.`);
+      Object.assign(said, { rulesFile: path.relative(home, rules), toldToReadIt: toldAt >= 0, aboveItsRole: toldAt >= 0 && toldAt < start.indexOf('## Your role') });
       const missing = {
         role: start.includes(roleOf(who.name)) ? [] : ['the role'],
         team: mates.filter(m => !start.includes(`"${m.name}" (id: ${m.id})`)).map(m => m.name),
@@ -238,6 +250,7 @@ test('the first message typed into a real claude, codex and qwen, or the task it
       recordValues(values);
       expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
       expect.soft(said.timesInTheFirstRequest, `4, 5: ${who.name} (${who.cli}), its role in its first request`).toBe(who.cli === 'qwen-code' && withTask ? 2 : 1); // BAC-1079
+      expect.soft(said.aboveItsRole, `7: ${who.name} (${who.cli}), told above its role to read ${said.rulesFile}`).toBe(who.cli !== 'claude');
       if (who.cli === 'claude') {
         expect.soft(persisted, `1: ${who.name}, put in a file`).toBe(false);
         expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
@@ -304,7 +317,7 @@ test('the first message typed into a real claude, codex and qwen, or the task it
     }
 
     const token = await opened.evaluate((_e, { dist, id }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintAgentToken(id) as string, { dist: DIST, id: lead.id });
-    for (const who of tasked.filter(t => present.includes(t.cli))) {
+    for (const who of from === 'a new install' ? tasked.filter(t => present.includes(t.cli)) : []) {
       const said: Record<string, unknown> = { cli: who.cli, role: who.role, startedBy: who.by };
       (values.agents as Record<string, unknown>)[who.name] = said;
       const words = `a task for ${who.name}: answer ok`;

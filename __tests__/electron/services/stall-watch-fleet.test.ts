@@ -195,7 +195,7 @@ describe('an agent on an inference endpoint whose turn froze (BAC-964)', () => {
     putAgent({ id: 'lead', name: 'Lead', role: 'orchestrator', ptyId: 'pty-lead' });
     terminal('pty-w', 500);
     const w = putAgent({
-      id: 'w', name: 'Frozen Endpoint Worker', status: 'running', endpointId: 'ep-5e1b2e',
+      id: 'w', name: 'Frozen Endpoint Worker', status: 'running', endpointId: 'ep-0b1093',
       currentSessionId: sessionId, requestedBy: { agentId: 'lead', ptyId: '' },
     });
     mod.noteModSession('w', sessionId, NOW - 10 * MIN);
@@ -220,7 +220,7 @@ describe('an agent on an inference endpoint whose turn froze (BAC-964)', () => {
 
   it('5. does not mark it while a request is in flight or a tool is reported, and marks it once the request ends', async () => {
     terminal('pty-w', 500);
-    const w = putAgent({ id: 'w', name: 'Busy Endpoint Worker', status: 'running', endpointId: 'ep-5e1b2e', currentSessionId: sessionId });
+    const w = putAgent({ id: 'w', name: 'Busy Endpoint Worker', status: 'running', endpointId: 'ep-0b1093', currentSessionId: sessionId });
     mod.noteModSession('w', sessionId, NOW - 10 * MIN);
     mod.noteModBeat('w', sessionId, null, NOW - 20_000);
     activity.noteRequestInFlight('w', 1);

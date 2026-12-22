@@ -26,7 +26,7 @@ import { endpointAutoRefusal } from '../../../electron/providers/endpoint-auto';
 
 describe('Claude Code auto mode on an inference endpoint', () => {
   it('1, 2. is refused with a reason that names the classifier and the modes that work', () => {
-    const why = endpointAutoRefusal('claude', 'auto', 'ep-5e1b2e');
+    const why = endpointAutoRefusal('claude', 'auto', 'ep-0b1093');
     expect(why).toMatch(/auto mode/i);
     expect(why).toMatch(/endpoint/i);
     expect(why).toMatch(/classifier/i);
@@ -34,8 +34,8 @@ describe('Claude Code auto mode on an inference endpoint', () => {
   });
 
   it('1. treats no provider and local as Claude Code, which is what they run', () => {
-    expect(endpointAutoRefusal(undefined, 'auto', 'ep-5e1b2e')).toBeTruthy();
-    expect(endpointAutoRefusal('local', 'auto', 'ep-5e1b2e')).toBeTruthy();
+    expect(endpointAutoRefusal(undefined, 'auto', 'ep-0b1093')).toBeTruthy();
+    expect(endpointAutoRefusal('local', 'auto', 'ep-0b1093')).toBeTruthy();
   });
 
   it('3. leaves Claude Code on auto without an endpoint alone', () => {
@@ -46,10 +46,10 @@ describe('Claude Code auto mode on an inference endpoint', () => {
 
   it('3. allows every other mode on an endpoint, and auto for the other harnesses', () => {
     for (const mode of ['plan', 'normal', 'bypass', undefined, null]) {
-      expect(endpointAutoRefusal('claude', mode, 'ep-5e1b2e'), String(mode)).toBeNull();
+      expect(endpointAutoRefusal('claude', mode, 'ep-0b1093'), String(mode)).toBeNull();
     }
     for (const provider of ['codex', 'pi', 'qwen-code', 'opencode']) {
-      expect(endpointAutoRefusal(provider, 'auto', 'ep-5e1b2e'), provider).toBeNull();
+      expect(endpointAutoRefusal(provider, 'auto', 'ep-0b1093'), provider).toBeNull();
     }
   });
 });

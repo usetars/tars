@@ -19,6 +19,7 @@ export interface AgentInboxEntry {
   typedAt?: string;
   typedIntoSession?: string;
   endedAt?: string;
+  endedReason?: string;
   reads: Array<{ at: string; session: string }>;
 }
 
@@ -204,6 +205,8 @@ export interface TaskEntry {
   provider: string | null;
   model: string | null;
   accountId: string | null;
+  /** The inference endpoint it ran on (2.1.2), whose models have no public price; absent on none, and on an older task. */
+  endpointId?: string;
   /** Who handed it over: typed in its window ('terminal'), another agent, Tars, a chat, or a run over ACP. */
   source: 'terminal' | 'agent' | 'tars' | 'telegram' | 'slack' | 'discord' | 'hermes' | 'acp';
   requesterAgentId: string | null;

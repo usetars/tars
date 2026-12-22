@@ -781,6 +781,26 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
 }
 
 /**
+ * Waits until the main process has registered the ipcMain.handle handler for
+ * `channel`. launchSandboxed can return while whenReady is still awaiting its
+ * imports, before createWindow and registerIpcHandlers run: a spec that wraps
+ * a handler right after launch may read undefined and break the registration.
+ * Polls the main process until the handler exists, for this spec only.
+ */
+export async function waitForIpcHandler(app, channel, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const registered = await app.evaluate(({ ipcMain }, name) => {
+      const handlers = ipcMain._invokeHandlers;
+      return Boolean(handlers && handlers.has(name));
+    }, channel);
+    if (registered) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error(`ipcMain never registered ${channel}`);
+}
+
+/**
  * The environment the app is handed: the caller's, less what belongs to a Tars
  * that may be running the suite. An agent inside Tars carries CLAUDE_AGENT_ID,
  * CLAUDE_MGR_API_URL (the live Tars on 31415) and CLAUDE_MGR_API_TOKEN, with

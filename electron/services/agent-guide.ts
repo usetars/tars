@@ -17,6 +17,9 @@
  * no server has. A tool is named in a topic's text between backticks.
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { DATA_DIR } from '../constants';
 import type { AgentStatus } from '../types';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { agents } from '../core/agent-manager';
@@ -385,15 +388,46 @@ const MEMORY_MIN_CHARS = 300;
 const ROLE_MIN_CHARS = 1000;
 const TEAM_MIN_CHARS = 1000;
 
+/** The CLIs that read no file in Tars's own folder (22/12): an agent on one learns there is one from its start text. */
+const READS_NOTHING_OF_TARS: ReadonlySet<string> = new Set(['codex', 'qwen-code', 'kilo']);
+
+/** A project's CLAUDE.md that says what its AGENTS.md does: the one is a link to the other, or it only imports it. */
+function sameRules(claude: string, agentsMd: string): boolean {
+  try {
+    return fs.realpathSync(claude) === fs.realpathSync(agentsMd) || fs.readFileSync(claude, 'utf8').trim() === '@AGENTS.md';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Where Tars's rules are, for an agent whose CLI does not read them itself, and the one of them that protects the other
+ * agents, whole. Claude Code loads them (--add-dir). They are in CLAUDE.md alone: an AGENTS.md beside it is the user's own.
+ * A project's own CLAUDE.md is named too where its CLI passes it over: all three read its AGENTS.md alone when it has
+ * both, and Qwen Code no CLAUDE.md at all (codex reads a lone one by a setting of its own, Kilo by itself).
+ */
+function tarsRules(agent: AgentStatus): string {
+  const cli = agent.provider ?? '';
+  if (!READS_NOTHING_OF_TARS.has(cli)) return '';
+  const file = path.join(DATA_DIR, 'CLAUDE.md');
+  const lines = fs.existsSync(file) ? [`Tars's working rules are in ${file}: read it before you start.`] : [];
+  const [own, agentsMd, qwenMd] = ['CLAUDE.md', 'AGENTS.md', 'QWEN.md'].map(name => path.join(agent.worktreePath || agent.projectPath, name));
+  const passedOver = fs.existsSync(agentsMd) ? !sameRules(own, agentsMd) : cli === 'qwen-code' && !fs.existsSync(qwenMd);
+  if (passedOver && fs.existsSync(own)) lines.push(`This project has rules of its own in ${own}: read it before you start.`);
+  lines.push(`Never stop a process by a name or a pattern (pkill, killall, taskkill /IM): it would stop other agents, in other projects too. Stop one only by the PID of what you started, after checking what that PID runs.`);
+  return `${lines.join('\n')}\n\n`;
+}
+
 /**
  * An agent's role, its rules, how Tars works and its team, in that order: what the bootstrap gives a claude session, and
  * what guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead
  * started with nobody's name but its own; BAC-906, line 5: a worker too). The team comes last, since what cuts a text
  * cuts its end. With `max`, the whole holds in it, and what gives way says so: first lessons, then the team's details,
- * then the end of a long role, then the team's last names. The rules never do.
+ * then the end of a long role, then the team's last names. The rules never do, nor where Tars's own are (tarsRules), first.
  */
 export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; max?: number } = {}): string {
-  const max = opts.max ?? Infinity;
+  const told = tarsRules(agent);
+  const max = (opts.max ?? Infinity) - told.length;
   const rulesWith = (lessonsMax: number) => `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime, lessonsMax })}\n\n`;
   let role = agent.savedPrompt ? `## Your role\n${agent.savedPrompt}\n\n` : '';
   const team = teamSection(agent, Infinity).length;
@@ -401,7 +435,7 @@ export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolea
   const rules = rulesWith(Math.max(0, max - rulesWith(0).length - role.length - team));
   const room = Math.max(ROLE_MIN_CHARS, max - rules.length - Math.min(team, TEAM_MIN_CHARS));
   if (role.length > room) role = `${role.slice(0, room - ROLE_CUT.length)}${ROLE_CUT}`;
-  return `${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
+  return `${told}${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
 }
 
 const ROLE_CUT = '\n(Your role is cut here, too long for a session\'s start: read it whole with get_agent on your own id.)\n\n';

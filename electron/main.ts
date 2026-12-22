@@ -71,6 +71,7 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
@@ -161,7 +162,7 @@ import { keepQueue, keptQueueRefs, restoreQueues } from './services/agent-queues
 import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
-import { cliRunningIn } from './core/agent-pty';
+import { cliRunningIn, terminalIsTheCli } from './core/agent-pty';
 import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
@@ -964,6 +965,11 @@ app.whenReady().then(async () => {
       const agent = agents.get(id);
       return agent ? dialogShown(agent, terminal) : false;
     },
+    nameOf: (id) => agents.get(id)?.name || undefined,
+    liveTerminalOf: (id) => {
+      const ptyId = agents.get(id)?.ptyId;
+      return ptyId ? ptyProcesses.get(ptyId) : undefined;
+    },
   }));
   // Requests still out from the run before: what was queued or typed into a
   // terminal that is gone never ran, and each requester is told (the Audit's
@@ -1218,6 +1224,19 @@ app.whenReady().then(async () => {
   // And nothing is typed into a dialog its CLI shows: a permission, an
   // AskUserQuestion. Its Enter would answer it (the Audit, 2026-09-24).
   wireDialogProbe();
+  // A message held behind a dialog past the limit is told once, never left
+  // silent for hours. The person is told; Tars never presses Enter on a guess.
+  setHeldDialogAlert((agentId, count, heldMs) => {
+    const agent = agents.get(agentId);
+    const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
+    const minutes = Math.max(1, Math.round(heldMs / 60_000));
+    sendNotification(
+      `${name} is waiting for your answer`,
+      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
+      agentId,
+      appSettings,
+    );
+  });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({
@@ -1376,7 +1395,7 @@ app.on('before-quit', (event) => {
     // tree read and its hangup sent before endAllTerminals first yields. The
     // delegated runs' grace below is synchronous, so the two graces run at
     // once instead of one after the other.
-    const terminals = endAllTerminals();
+    const terminals = endAllTerminals(undefined, terminalIsTheCli);
     // The commands Tars started outside the terminals get SIGTERM, then SIGKILL after their grace
     // (END_GRACE_MS, core/version-probe.ts): git removes its index.lock in between. Waited on with the terminals.
     let commandsEnded: Promise<void> = Promise.resolve();

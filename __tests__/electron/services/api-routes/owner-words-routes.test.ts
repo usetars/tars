@@ -11,13 +11,22 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *     runner gets every chat's words; forced off, never.
  * R4. (the Audit's I10 on #569) A relay held in the receiver's terminal, then given up, stays listed and refuses a
  *     new relay as a replay.
+ * R5. (BAC-909) The owner's words held in a receiver's terminal, then dropped when that terminal ends, are freed but
+ *     the owner is not told they were not delivered, nor when.
  */
 
-const dispatched = vi.hoisted(() => ({ status: 409 as number | undefined, calls: 0, dropLater: false, drop: undefined as undefined | (() => void) }));
+const dispatched = vi.hoisted(() => ({
+  status: 409 as number | undefined,
+  calls: 0,
+  dropLater: false,
+  drop: undefined as undefined | ((info?: { at: number; cause: string }) => void),
+}));
+const relay = vi.hoisted(() => ({ tellUser: vi.fn(async () => ({ state: 'sent', messageId: 'm1' })) }));
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] }, app: { getPath: () => '/tmp' } }));
+vi.mock('../../../../electron/services/hermes-relay', () => ({ tellUser: relay.tellUser }));
 vi.mock('../../../../electron/services/api-routes/agent-routes', () => ({
-  performDispatch: vi.fn(async (_agent: unknown, opts: { onDropped?: () => void }, _ctx: unknown, send: (data: unknown, status?: number) => void) => {
+  performDispatch: vi.fn(async (_agent: unknown, opts: { onDropped?: (info?: { at: number; cause: string }) => void }, _ctx: unknown, send: (data: unknown, status?: number) => void) => {
     dispatched.calls++;
     if (dispatched.status) send({ error: 'its terminal takes nothing now', code: 'refused' }, dispatched.status);
     else send({ success: true, mode: 'message', ...(dispatched.dropLater ? { held: true } : {}) });
@@ -64,6 +73,9 @@ beforeEach(() => {
   app.post = (p, h) => app.add('POST', p, h);
   registerOwnerWordsRoutes(app as never, { getAppSettings: () => settings } as unknown as RouteContext);
   dispatched.calls = 0;
+  dispatched.dropLater = false;
+  dispatched.drop = undefined;
+  relay.tellUser.mockClear();
 });
 
 describe('the relay route', () => {
@@ -117,6 +129,25 @@ describe('the relay route', () => {
       expect(ownerWords.relayedTo('lead-b').filter((w) => w.id === id)).toEqual([]);
       dispatched.dropLater = false;
       expect(await call('POST', `/api/owner-words/${id}/relay`, 'lead-a', { to: 'lead-b' })).toMatchObject({ status: 200, data: { relayed: true } });
+    } finally {
+      dispatched.dropLater = false;
+      dispatched.drop = undefined;
+    }
+  });
+
+  it('R5. (BAC-909) held words dropped when the terminal ends free the relay and tell the owner when', async () => {
+    const { id } = ownerWords.record({ text: 'ROUTE-WORDS-5 held', via: 'Telegram', projectPath: A });
+    dispatched.status = undefined;
+    dispatched.dropLater = true;
+    try {
+      expect(await call('POST', `/api/owner-words/${id}/relay`, 'lead-a', { to: 'lead-b' })).toMatchObject({ status: 200 });
+      relay.tellUser.mockClear();
+      dispatched.drop?.({ at: Date.UTC(2026, 11, 19, 12, 0), cause: 'terminal_exited' });
+      expect(ownerWords.relayedTo('lead-b').filter((w) => w.id === id)).toEqual([]);
+      expect(relay.tellUser).toHaveBeenCalledWith(
+        expect.stringMatching(/Not delivered: Beta Lead's terminal ended at 12:00 UTC.*send it again if it is still needed/),
+        B,
+      );
     } finally {
       dispatched.dropLater = false;
       dispatched.drop = undefined;

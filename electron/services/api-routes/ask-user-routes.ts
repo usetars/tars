@@ -32,7 +32,8 @@ export function registerAskUserRoutes(app: RouteApp, _ctx: RouteContext): void {
       return;
     }
     const result = await askUser({ agentId: req.callerAgentId, question, context: typeof context === 'string' ? context : undefined });
-    if (result.ok) sendJson({ success: true, id: result.id, expiresAt: result.expiresAt });
+    // Whole: `queued` and why are how the agent learns its question has not gone (BAC-1093, dropped here until then).
+    if (result.ok) sendJson({ success: true, id: result.id, expiresAt: result.expiresAt, queued: result.queued, reason: result.reason });
     else sendJson({ error: result.error }, result.status);
   });
 }

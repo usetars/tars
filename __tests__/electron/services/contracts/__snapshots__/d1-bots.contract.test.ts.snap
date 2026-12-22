@@ -828,7 +828,7 @@ exports[`Slack, as recorded before D1 > usage, with stats and without 1`] = `
 
 Input Tokens: 2,405,000
 Output Tokens: 521,000
-Total Cost: $25.56
+Total Cost: ≥ $27.02
 ",
     },
     {
@@ -1001,6 +1001,10 @@ Task: Measure the Usage page",
     {
       "in": "C1",
       "text": ":x: Err has too many messages waiting for its terminal.",
+    },
+    {
+      "in": "C1",
+      "text": "Not delivered: Rest's terminal ended at <TIME>; send it again if it is still needed",
     },
   ],
   "slackPosted": [],
