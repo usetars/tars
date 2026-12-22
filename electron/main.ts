@@ -1214,8 +1214,8 @@ app.whenReady().then(async () => {
     const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
     const minutes = Math.max(1, Math.round(heldMs / 60_000));
     sendNotification(
-      `${name}: ${count === 1 ? 'a message is' : `${count} messages are`} held behind a dialog`,
-      `Tars has not pressed Enter for ${minutes} minute${minutes === 1 ? '' : 's'} because a dialog is open in its terminal. Answer or close it, and the message will go in.`,
+      `${name} is waiting for your answer`,
+      `${count === 1 ? 'A message has' : `${count} messages have`} been waiting for ${minutes} minute${minutes === 1 ? '' : 's'} behind a question this agent asks. Open the agent and answer it: ${count === 1 ? 'the message goes' : 'the messages go'} in right after.`,
       agentId,
       appSettings,
     );

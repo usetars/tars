@@ -329,6 +329,12 @@ export const FIELD_PROBE_MS = 1000;
 /** How long a message waits behind a dialog before the person is told once. */
 export const DIALOG_HOLD_ALERT_MS = 2 * 60_000;
 
+/** That delay, or a shorter one for an E2E run (DOROTHY_DIALOG_HOLD_ALERT_MS, under DOROTHY_E2E only, 200 ms at least). */
+export function dialogHoldAlertMs(env: Record<string, string | undefined> = process.env): number {
+  const asked = Number(env.DOROTHY_DIALOG_HOLD_ALERT_MS);
+  return env.DOROTHY_E2E === '1' && Number.isInteger(asked) && asked >= 200 ? asked : DIALOG_HOLD_ALERT_MS;
+}
+
 /**
  * Proof that an agent's field emptied without anybody Tars can see emptying
  * it: the time of the latest such proof, or undefined.
@@ -1093,7 +1099,7 @@ function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
   if (state.dialogHeldSince === undefined) state.dialogHeldSince = now;
   if (state.dialogAlerted) return;
   const heldMs = now - state.dialogHeldSince;
-  if (heldMs < DIALOG_HOLD_ALERT_MS) return;
+  if (heldMs < dialogHoldAlertMs()) return;
   const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
   if (!agentId || !heldDialogAlert) return;
   state.dialogAlerted = true;
@@ -1103,6 +1109,12 @@ function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
   } catch (err) {
     console.error('[pty] could not alert that a message is held behind a dialog:', err);
   }
+}
+
+/** No dialog holds a message here any more: the next one starts its own time, and has its own alert. */
+function forgetDialogHold(state: TerminalInput): void {
+  state.dialogHeldSince = undefined;
+  state.dialogAlerted = false;
 }
 
 /**
@@ -1185,6 +1197,8 @@ function pump(ptyProcess: pty.IPty): void {
     state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
     return;
   }
+  // Closed, whatever holds the message next: a draft, a turn, or nothing.
+  forgetDialogHold(state);
   // A turn where the CLI may draw a dialog Tars cannot see (agy's): every message waits for its end, whoever sent it.
   if (unseenDialogPossibleIn(ptyProcess, state)) {
     noteHeld(state, 'its CLI is in a turn, where it may show a dialog Tars cannot see, which the Enter would answer');
@@ -1311,8 +1325,7 @@ function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: 
     }
     before?.();
     write(ptyProcess, state, '\r');
-    state.dialogHeldSince = undefined;
-    state.dialogAlerted = false;
+    forgetDialogHold(state);
     const held = state.held ?? [];
     state.held = null;
     state.lastWriteAt = Date.now();
@@ -1675,10 +1688,7 @@ export function withdrawWaiting(ptyProcess: pty.IPty, taskRef: string): number {
   const taken = state.queue.filter(item => item.origin?.taskRef === taskRef);
   if (!taken.length) return 0;
   state.queue = state.queue.filter(item => !taken.includes(item));
-  if (state.queue.length === 0 && !state.held) {
-    state.dialogHeldSince = undefined;
-    state.dialogAlerted = false;
-  }
+  if (state.queue.length === 0 && !state.held) forgetDialogHold(state);
   for (const item of taken) {
     try {
       item.origin?.onWithdrawn?.();
