@@ -1,11 +1,10 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import Link from 'next/link';
-import {
-  CalendarClock, Check, ChevronDown, ChevronRight, Ellipsis, FolderKanban, Inbox, Pencil, Pin, Trash2,
-} from 'lucide-react';
-import { Button, FloatingPanel, PanelCaption, StatusSquare } from '@/components/ui';
+import { ChevronDown, ChevronRight, Ellipsis, FolderKanban, Pin } from 'lucide-react';
+import { Button, Menu, MenuItem, PanelCaption, StatusSquare } from '@/components/ui';
 import type { ChatError, ChatView, ChatWorkItem } from '@/types/electron';
 import { chatSections, chatStateWord, sectionOf, type ChatSectionName } from '@/lib/chat-sections';
 import { snoozeLabel, snoozeUntil, type SnoozeChoice } from '@/lib/chat-snooze';
@@ -47,13 +46,11 @@ function workLine(item: ChatWorkItem): string {
   return `${who}, ${item.state}`;
 }
 
-const menuItemClass = (danger = false) =>
-  `w-full flex items-center gap-2 h-7 px-2.5 text-left text-xs transition-colors hover:bg-card ${danger ? 'text-status-error' : 'text-text-secondary'}`;
-
-function ChatMenu({ chat, at, onClose, onRename, onAskDelete, onRefused }: {
+function ChatMenu({ chat, at, anchor, onClose, onRename, onAskDelete, onRefused }: {
   chat: ChatView;
   /** When the listing was read (useChats). */
   at: number;
+  anchor: RefObject<HTMLElement | null>;
   onClose: () => void;
   onRename: () => void;
   onAskDelete: () => void;
@@ -67,67 +64,30 @@ function ChatMenu({ chat, at, onClose, onRename, onAskDelete, onRefused }: {
   };
   const snoozed = sectionOf(chat, at) === 'Snoozed';
 
-  if (snoozing) {
-    return (
-      <div role="menu" aria-label="Snooze until" className="w-[180px] p-1 bg-secondary border border-border-accent flex flex-col gap-px">
-        {SNOOZES.map(({ choice, label }, i) => (
-          <button
-            key={choice}
-            type="button"
-            // The row that opened these is gone, and the keyboard with it.
-            autoFocus={i === 0}
-            role="menuitem"
-            className={menuItemClass()}
-            onClick={() => void run(api => api.snooze({ chatId: chat.id, until: snoozeUntil(choice, new Date()).toISOString() }))}
-          >
-            <CalendarClock className="w-3 h-3 text-status-idle" />
-            {label}
-          </button>
-        ))}
-      </div>
-    );
-  }
-
   return (
-    <div role="menu" aria-label={`Actions for ${chat.title}`} className="w-[196px] p-1 bg-secondary border border-border-accent flex flex-col gap-px">
-      <button type="button" role="menuitem" className={menuItemClass()} onClick={() => void run(api => api.pin({ chatId: chat.id, pinned: !chat.pinned }))}>
-        <Pin className="w-3 h-3 text-status-idle" />
-        {chat.pinned ? 'Unpin' : 'Pin'}
-      </button>
-      <button type="button" role="menuitem" className={menuItemClass()} onClick={() => { onClose(); onRename(); }}>
-        <Pencil className="w-3 h-3 text-status-idle" />
-        Rename
-      </button>
-      {snoozed ? (
-        <button type="button" role="menuitem" className={menuItemClass()} onClick={() => void run(api => api.snooze({ chatId: chat.id, until: null }))}>
-          <CalendarClock className="w-3 h-3 text-status-idle" />
-          Unsnooze
-        </button>
-      ) : (
-        <button type="button" role="menuitem" className={menuItemClass()} onClick={() => setSnoozing(true)}>
-          <CalendarClock className="w-3 h-3 text-status-idle" />
-          <span className="flex-1">Snooze</span>
-          <ChevronRight className="w-3 h-3 text-status-idle" />
-        </button>
+    <Menu anchor={anchor} align="right" label={snoozing ? 'Snooze until' : `Actions for ${chat.title}`} onClose={onClose}>
+      {snoozing ? SNOOZES.map(({ choice, label }, i) => (
+        <MenuItem
+          key={choice}
+          // The row that opened these is gone, and the keyboard with it.
+          autoFocus={i === 0}
+          onClick={() => void run(api => api.snooze({ chatId: chat.id, until: snoozeUntil(choice, new Date()).toISOString() }))}
+        >
+          {label}
+        </MenuItem>
+      )) : (
+        <>
+          <MenuItem keyHint="P" onClick={() => void run(api => api.pin({ chatId: chat.id, pinned: !chat.pinned }))}>{chat.pinned ? 'Unpin' : 'Pin'}</MenuItem>
+          <MenuItem keyHint="R" onClick={() => { onClose(); onRename(); }}>Rename</MenuItem>
+          {snoozed
+            ? <MenuItem keyHint="S" onClick={() => void run(api => api.snooze({ chatId: chat.id, until: null }))}>Unsnooze</MenuItem>
+            : <MenuItem keyHint="S" onClick={() => setSnoozing(true)}>Snooze</MenuItem>}
+          <MenuItem onClick={() => void run(api => api.settle({ chatId: chat.id, settled: !chat.settledAt }))}>{chat.settledAt ? 'Unsettle' : 'Settle'}</MenuItem>
+          {!chat.inbox && <MenuItem onClick={() => void run(api => api.setInbox({ chatId: chat.id }))}>Make it the inbox</MenuItem>}
+          <MenuItem danger keyHint="⌫" onClick={() => { onClose(); onAskDelete(); }}>Delete</MenuItem>
+        </>
       )}
-      <button type="button" role="menuitem" className={menuItemClass()} onClick={() => void run(api => api.settle({ chatId: chat.id, settled: !chat.settledAt }))}>
-        <Check className="w-3 h-3 text-status-idle" />
-        {chat.settledAt ? 'Unsettle' : 'Settle'}
-      </button>
-      {!chat.inbox && (
-        <button type="button" role="menuitem" className={menuItemClass()} onClick={() => void run(api => api.setInbox({ chatId: chat.id }))}>
-          <Inbox className="w-3 h-3 text-status-idle" />
-          Make it the inbox
-        </button>
-      )}
-      <div aria-hidden className="px-2.5 py-1">
-        <div className="h-px bg-border" />
-      </div>
-      <button type="button" role="menuitem" className={menuItemClass(true)} onClick={() => { onClose(); onAskDelete(); }}>
-        <Trash2 className="w-3 h-3" />
-        Delete
-      </button>
-    </div>
+    </Menu>
   );
 }
 
@@ -138,26 +98,19 @@ function ChatRow({ chat, current, at, onDeleted }: { chat: ChatView; current: bo
   const [asking, setAsking] = useState(false);
   const [refused, setRefused] = useState<ChatError | null>(null);
   const area = useRef<HTMLDivElement>(null);
-  // The menu floats over the list from the row (FloatingPanel), outside the row's box: a click in it is not elsewhere.
-  const menuPanel = useRef<HTMLDivElement | null>(null);
   const state = chatStateWord(chat);
   const words = state ? STATE_WORDS[state] : null;
   const snooze = snoozeLabel(chat.snoozedUntil, new Date(at));
   const name = projectNameOf(chat.projectPath);
 
-  // A click elsewhere, or Escape, puts away the menu and a refusal: a refusal answers the last action, and trying it again shows it again.
+  // A click elsewhere, or Escape, puts away a refusal: it answers the last action, and trying it again shows it again.
   // On the click, not the press: a refusal gone at the press moves the rows under the pointer, and the click lands on another.
-  // Inside or not is read from the click's path, fixed when it started: Snooze swaps the menu, and its button has left the page when the click gets here.
-  const showing = menuOpen || refused !== null;
+  const showing = refused !== null;
   useEffect(() => {
     if (!showing) return;
-    const away = () => {
-      setMenuOpen(false);
-      setRefused(null);
-    };
+    const away = () => setRefused(null);
     const onClick = (event: MouseEvent) => {
-      const path = event.composedPath();
-      if (area.current && !path.includes(area.current) && !(menuPanel.current && path.includes(menuPanel.current))) away();
+      if (area.current && !event.composedPath().includes(area.current)) away();
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') away();
@@ -259,19 +212,18 @@ function ChatRow({ chat, current, at, onDeleted }: { chat: ChatView; current: bo
       )}
 
       {menuOpen && (
-        <FloatingPanel anchor={area} panelRef={menuPanel} align="right" gap={4} fitAnchor={false} takeFocus onLeave={() => setMenuOpen(false)}>
-          <ChatMenu
-            chat={chat}
-            at={at}
-            onClose={() => setMenuOpen(false)}
-            onRename={() => {
-              setDraft(chat.title);
-              setRenaming(true);
-            }}
-            onAskDelete={() => setAsking(true)}
-            onRefused={setRefused}
-          />
-        </FloatingPanel>
+        <ChatMenu
+          chat={chat}
+          at={at}
+          anchor={area}
+          onClose={() => setMenuOpen(false)}
+          onRename={() => {
+            setDraft(chat.title);
+            setRenaming(true);
+          }}
+          onAskDelete={() => setAsking(true)}
+          onRefused={setRefused}
+        />
       )}
 
       {asking && (
@@ -328,7 +280,6 @@ export function ChatList({ filter, onFilter, selectedId }: {
   const [folded, setFolded] = useState<Set<ChatSectionName>>(() => new Set(FOLDED_FIRST));
   const [filterOpen, setFilterOpen] = useState(false);
   const filterArea = useRef<HTMLDivElement>(null);
-  const filterPanel = useRef<HTMLDivElement | null>(null);
   const [deleted, setDeleted] = useState<DeletedNotice | null>(null);
 
   const projects = useMemo(() => {
@@ -336,16 +287,6 @@ export function ChatList({ filter, onFilter, selectedId }: {
     return paths.sort((a, b) => projectNameOf(a).localeCompare(projectNameOf(b)));
   }, [chats]);
   const sections = useMemo(() => chatSections(chats ?? [], { now: at, project: filter }), [chats, at, filter]);
-
-  useEffect(() => {
-    if (!filterOpen) return;
-    const onDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (!filterArea.current?.contains(target) && !filterPanel.current?.contains(target)) setFilterOpen(false);
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, [filterOpen]);
 
   const toggle = (name: ChatSectionName) => setFolded(previous => {
     const next = new Set(previous);
@@ -377,23 +318,20 @@ export function ChatList({ filter, onFilter, selectedId }: {
             <ChevronDown className="w-3 h-3 text-status-idle" />
           </button>
           {filterOpen && (
-            <FloatingPanel anchor={filterArea} panelRef={filterPanel} align="right" gap={4} fitAnchor={false} minWidth={160} takeFocus onLeave={() => setFilterOpen(false)} role="menu" ariaLabel="Project filter" className="p-1 bg-secondary border border-border-accent flex flex-col gap-px overflow-y-auto">
+            <Menu anchor={filterArea} align="right" label="Project filter" onClose={() => setFilterOpen(false)}>
               {[null, ...projects].map(projectPath => (
-                <button
+                <MenuItem
                   key={projectPath ?? 'all'}
-                  type="button"
-                  role="menuitem"
-                  className={menuItemClass()}
+                  checked={projectPath === filter}
                   onClick={() => {
                     setFilterOpen(false);
                     onFilter(projectPath);
                   }}
                 >
-                  <span className={`w-1 h-1 shrink-0 ${projectPath === filter ? 'bg-primary' : ''}`} />
                   {projectPath ? projectNameOf(projectPath) : 'All projects'}
-                </button>
+                </MenuItem>
               ))}
-            </FloatingPanel>
+            </Menu>
           )}
         </div>
       </div>
