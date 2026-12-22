@@ -72,7 +72,7 @@ test('an update is one line of the sidebar: it starts, stops with its reason, re
     const step = async (name: string) => {
       said[name] = (await line.innerText()).replace(/\s+/g, ' ').trim();
       expect(await buttonsInside(line), `${name}: a button out of the line`).toEqual([]);
-      expect(await page.getByRole('dialog').count(), `${name}: no window`).toBe(0);
+      expect(await page.getByRole('dialog').or(page.getByText('Update Available')).count(), `${name}: no window`).toBe(0);
       await stepShot(page, name);
     };
 
