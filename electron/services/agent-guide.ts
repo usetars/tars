@@ -17,6 +17,9 @@
  * no server has. A tool is named in a topic's text between backticks.
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { DATA_DIR } from '../constants';
 import type { AgentStatus } from '../types';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { agents } from '../core/agent-manager';
@@ -557,6 +560,26 @@ export function afterStopNote(agent: AgentStatus, prompt: string): string {
   return `[Tars: you were stopped by ${by}${why}. The work you had in hand then is stopped, not yours to finish: do only the message below, and take that work up again only if a message asks you to.]\n\n`;
 }
 
+/** The CLIs measured to read no file in Tars's own folder (22/12): an agent on one learns there is one from its start text. */
+const READS_NOTHING_OF_TARS: ReadonlySet<string> = new Set(['codex', 'qwen-code']);
+
+/**
+ * Where Tars's rules are, for an agent whose CLI does not read them itself, and the one of them that protects the other
+ * agents, whole. Claude Code loads them (--add-dir). Qwen Code reads QWEN.md and AGENTS.md: a project that has neither
+ * and a CLAUDE.md is named too; codex reads that one by a setting of its own.
+ */
+function tarsRules(agent: AgentStatus): string {
+  if (!READS_NOTHING_OF_TARS.has(agent.provider ?? '')) return '';
+  const has = (file: string) => fs.existsSync(file);
+  const files = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(DATA_DIR, name)).filter(has).slice(0, 1);
+  const lines = files.map(file => `Tars's working rules are in ${file}: read it before you start.`);
+  const folder = agent.worktreePath || agent.projectPath;
+  const own = path.join(folder, 'CLAUDE.md');
+  if (agent.provider === 'qwen-code' && has(own) && !['QWEN.md', 'AGENTS.md'].some(name => has(path.join(folder, name)))) lines.push(`This project's own rules are in ${own}: read it before you start.`);
+  lines.push(`Never stop a process by a name or a pattern (pkill, killall, taskkill /IM): it would stop other agents, in other projects too. Stop one only by the PID of what you started, after checking what that PID runs.`);
+  return `${lines.join('\n')}\n\n`;
+}
+
 /**
  * The section for the prompt a session starts on, once: a CLI whose config
  * folder is not Claude's has no SessionStart hook to fetch the bootstrap, so
@@ -572,7 +595,7 @@ export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, op
   // worker on codex did not know whom it answered); a worker's team comes with the line that it directs none of them.
   // And the CLIs here make their tool calls one at a time, or may: how a lead has tasks run at once (line 4).
   const section = startSection(agent, { oneCallAtATime: true });
-  const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
+  const guide = `${opts.identity === false ? '' : `${identityLine(agent)}\n\n`}${tarsRules(agent)}${section}`;
   // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
   notePromptInjection(agent.id, 'guide', guide);
   return guide;
