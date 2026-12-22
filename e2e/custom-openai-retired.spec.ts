@@ -26,6 +26,15 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. create_agent with provider custom-openai is refused, with the reason that names the model servers;
  * 4. the agent already on custom-openai starts from the window, its CLI pointed at Tars's translator (/custom), as
  *    before.
+ * 5. a link to a block lands on it however long main takes to read the settings (BAC-1058, written before its fix): it
+ *    opened AI providers' list, not Custom's page, and left General at its top, when the read took over 200 ms, the
+ *    page having forgotten the block while it still said « Loading your settings ». The read is slowed by 1.5 s here
+ *    (main's own settings:get, wrapped), so that the machine's speed decides nothing.
+ * 6. a link to a block still waiting for the settings is forgotten when the window goes elsewhere before they are read
+ *    (BAC-1058, the Audit's finding, written before its fix): Settings in the global sidebar, or a section that names
+ *    nothing, left the page pulled back to the old block (system, or Custom's page for inference-endpoints) once the
+ *    settings were drawn. A normal pass from one link to another, and the error screen followed by Retry, still land
+ *    on the block. The read is slowed by 2.5 s here; the sidebar click is asserted to have kept the window.
  * Red on feat/settings-redesign at 84fa9889b2: 3 (the agent is created) and 1 and 2 (the row holds the old fields).
  * 1 and 2 need #961's row (Tars-Frontend); 3 and 4 are fix/custom-openai-not-offered's.
  * The artefact: values.json (create_agent's answer, the launch's argv and env, what each home's row shows) and the
@@ -199,6 +208,157 @@ test('a home with the old setting filled: its block is there, and its agent stil
     await stepShot(page, 'custom-row-old-setting');
     expect.soft(await legacy.count(), 'the old setting\'s block is gone for a user who filled it').toBe(1);
     expect.soft(address, 'the saved address is not shown in it').toContain(ADDRESS);
+  } finally {
+    await app?.close();
+    await sleep(500);
+    await removeHome(home);
+  }
+});
+
+test('a link to a block of Settings lands on it however long main takes to read the settings', async () => {
+  test.setTimeout(3 * 60_000);
+  const { home } = seedHome('dorothy-e2e-settings-link-', false);
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31698), DOROTHY_E2E: '1' } });
+    const page = await app.firstWindow();
+    // A window small enough that General's last block is out of sight until it is scrolled to.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#settings-block-system')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator('#settings-block-system'), 'General fits in the window: a scroll would prove nothing').not.toBeInViewport();
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      const read = handlers.get('settings:get');
+      if (!read) throw new Error('no settings:get handler to slow');
+      handlers.set('settings:get', async (...a: unknown[]) => { await new Promise(r => setTimeout(r, 1_500)); return read(...a); });
+    });
+
+    // A block inside a provider's page: the page opens.
+    await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
+    await expect.soft(page.locator('[data-model-servers]'), 'the link to the model servers does not open them').toBeVisible({ timeout: 5_000 });
+    keep({ modelServersLink: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });
+    await stepShot(page, 'link-model-servers');
+
+    // A block of a stacked page: scrolled to.
+    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    const system = page.locator('#settings-block-system');
+    await expect(system).toBeAttached({ timeout: 30_000 });
+    await expect.soft(system, 'the link to a block at the end of General leaves it out of sight').toBeInViewport({ timeout: 5_000 });
+    keep({ systemLinkTop: Math.round((await system.boundingBox())?.y ?? -1) });
+    await stepShot(page, 'link-this-computer');
+  } finally {
+    await app?.close();
+    await sleep(500);
+    await removeHome(home);
+  }
+});
+
+// How this fails, written before the lines: a link names a block while the settings are still being read (2.5 s here),
+// and the window goes elsewhere before they arrive: Settings in the global sidebar (the URL loses ?section), or a URL
+// naming an unknown section. The pending target was not cancelled, so once the settings were drawn the page scrolled
+// to the old block (system, at the end of General) or opened the old provider's page (Custom, for inference-endpoints)
+// instead of staying where the window had gone. A normal pass from one link to another still opens the second, and
+// the error screen's Retry still lands on the block.
+test('a link to a block of Settings still waiting is forgotten when the window goes elsewhere', async () => {
+  test.setTimeout(4 * 60_000);
+  const { home } = seedHome('dorothy-e2e-settings-forget-', false);
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31698), DOROTHY_E2E: '1' } });
+    const page = await app.firstWindow();
+    // A window small enough that General's last block is out of sight until it is scrolled to.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#settings-block-system')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator('#settings-block-system'), 'General fits in the window: a scroll would prove nothing').not.toBeInViewport();
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      const read = handlers.get('settings:get');
+      if (!read) throw new Error('no settings:get handler to slow');
+      const g = globalThis as unknown as { __settingsReads?: number; __settingsFail?: boolean };
+      g.__settingsReads = 0;
+      g.__settingsFail = false;
+      handlers.set('settings:get', async (...a: unknown[]) => {
+        g.__settingsReads = (g.__settingsReads ?? 0) + 1;
+        await new Promise(r => setTimeout(r, 2_500));
+        if (g.__settingsFail) throw new Error('settings read failed (E2E)');
+        return read(...a);
+      });
+    });
+    const reads = () => app!.evaluate(() => (globalThis as unknown as { __settingsReads?: number }).__settingsReads ?? 0);
+    // The page calls settings:get from an effect: its call proves the window is hydrated and the sidebar's link is live.
+    const openWhileReading = async (section: string) => {
+      const before = await reads();
+      await page.goto(`${DEV_URL}/settings?section=${section}`, { waitUntil: 'domcontentloaded' });
+      await expect.poll(reads, { timeout: 15_000 }).toBeGreaterThan(before);
+    };
+    const sidebarSettings = page.locator('aside').getByRole('link', { name: 'Settings', exact: true });
+    const keepWindow = () => page.evaluate(() => { (window as unknown as { __qaSameWindow?: boolean }).__qaSameWindow = true; });
+    const sameWindow = () => page.evaluate(() => (window as unknown as { __qaSameWindow?: boolean }).__qaSameWindow === true);
+    const system = page.locator('#settings-block-system');
+    const inViewport = (locator: typeof system) => locator.evaluate(el => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; });
+
+    // 1. A link to system, still waiting, then Settings in the global sidebar: the page stays at the top of General.
+    await openWhileReading('system');
+    await keepWindow();
+    await sidebarSettings.click();
+    await expect(page).toHaveURL(/\/settings\/?$/);
+    expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
+    await expect(system).toBeAttached({ timeout: 30_000 });
+    await sleep(700);
+    keep({ systemAfterSidebar: await inViewport(system) });
+    await expect.soft(system, 'a pending link to system pulled General back down after Settings was clicked').not.toBeInViewport();
+    await expect.soft(page.locator('#settings-block-general'), 'the page did not stay at the top of General').toBeInViewport();
+    await stepShot(page, 'forgot-system-sidebar');
+
+    // 2. A link to inference-endpoints, still waiting, then Settings in the sidebar: the AI providers list opens.
+    await openWhileReading('inference-endpoints');
+    await keepWindow();
+    await sidebarSettings.click();
+    await expect(page).toHaveURL(/\/settings\/?$/);
+    expect(await sameWindow(), 'the sidebar click reloaded the window instead of changing the query in place').toBe(true);
+    await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
+    await sleep(700);
+    keep({ pageAfterSidebar: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });
+    await expect.soft(page.locator('[data-model-servers]'), 'a pending link to the model servers still opened Custom after Settings was clicked').toHaveCount(0);
+    await expect.soft(page.locator('[data-provider-page="list"]'), 'the AI providers list is not what Settings opened').toBeVisible();
+    await stepShot(page, 'forgot-inference-sidebar');
+
+    // 3. A link to system, still waiting, then an unknown section: the page stays at the top of General.
+    await openWhileReading('system');
+    await page.evaluate(() => { window.history.pushState(null, '', '/settings?section=no-such-section'); });
+    await expect(page).toHaveURL(/\/settings\/?\?section=no-such-section$/);
+    await expect(system).toBeAttached({ timeout: 30_000 });
+    await sleep(700);
+    keep({ systemAfterUnknown: await inViewport(system) });
+    await expect.soft(system, 'a pending link to system pulled General back down after the URL named an unknown section').not.toBeInViewport();
+    await expect.soft(page.locator('#settings-block-general'), 'the page did not stay at the top of General after an unknown section').toBeInViewport();
+    await stepShot(page, 'forgot-system-unknown');
+
+    // 4. A normal pass from one link to another, still waiting: the second link opens its page and its block.
+    await openWhileReading('system');
+    await page.evaluate(() => { window.history.pushState(null, '', '/settings?section=inference-endpoints'); });
+    await expect(page).toHaveURL(/\/settings\/?\?section=inference-endpoints$/);
+    await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
+    await expect.soft(page.locator('[data-model-servers]'), 'a second link followed while the first was waiting did not open the model servers').toBeVisible({ timeout: 5_000 });
+    keep({ secondLinkPage: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });
+    await stepShot(page, 'second-link-model-servers');
+
+    // 5. The read fails, the error screen shows, Retry succeeds: the waiting link still lands on its block.
+    await app.evaluate(() => { (globalThis as unknown as { __settingsFail?: boolean }).__settingsFail = true; });
+    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    await expect(page.getByText('Could not read your settings.'), 'the error screen did not show').toBeVisible({ timeout: 30_000 });
+    await app.evaluate(() => { (globalThis as unknown as { __settingsFail?: boolean }).__settingsFail = false; });
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await expect.soft(system, 'Retry did not land on the block the link named').toBeInViewport({ timeout: 10_000 });
+    keep({ retrySystemTop: Math.round((await system.boundingBox())?.y ?? -1) });
+    await stepShot(page, 'retry-this-computer');
   } finally {
     await app?.close();
     await sleep(500);
