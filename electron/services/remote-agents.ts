@@ -28,8 +28,7 @@ import type { AgentStatus } from '../types';
  * (api-server.ts), which answers nothing without the token of an agent placed on a host. A stop, a removal and a change
  * of place end the tmux session (endRemoteSession).
  *
- * Not in this part (reports/remote-agents/PLAN.md): re-attaching after a dropped connection with the token kept and the
- * hooks' spool, the worktree on the host, the readers of the CLI's own files there, the window's views.
+ * Not yet (reports/remote-agents/PLAN.md): the readers of the CLI's own files there, the window's views.
  */
 
 /**
