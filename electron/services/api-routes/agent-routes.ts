@@ -23,7 +23,7 @@ import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
 import { hasEndOfTurn, typedOnlyAtRest } from '../../core/end-of-turn';
 import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
-import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf } from '../../core/agent-stop';
+import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf, watchEnds } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
 import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
@@ -211,6 +211,7 @@ async function spawnAgentSession(
   ctx: RouteContext,
   sendJson: SendJson
 ): Promise<boolean> {
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Never wider than the agent's own mode, whoever asked (modeRefusal): the one
@@ -244,9 +245,16 @@ async function spawnAgentSession(
   // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
   // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
   const notReady = await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) {
+    sendJson({ error: ended }, 409);
+    return false;
+  }
   if (notReady) {
     if (agent.status !== 'running' && agent.status !== 'waiting') markNoTerminal(agent, notReady, saveAgents);
-    throw notReady;
+    // Answered, not thrown: a task or a message that waited its turn has nobody left to catch it (the Audit's M3).
+    sendJson({ error: notReady.message, code: notReady.code }, 503);
+    return false;
   }
   // A chat's runner starts within the RAM's limit, whoever starts it (core/agent-launch.ts).
   const slot = await takeSlot(agent.id);

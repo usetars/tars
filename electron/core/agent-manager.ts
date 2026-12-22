@@ -40,7 +40,7 @@ import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
 import { waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
-import { clearStop } from './agent-stop';
+import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
@@ -1356,10 +1356,13 @@ export async function startCliInTerminal(
 ): Promise<pty.IPty> {
   const refused = cliStartRefusal(agent, launch);
   if (refused) throw new Error(refused);
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Nor before the endpoint proxy listens, for an agent on one: refused here, the agent keeps its shell.
   const notReady = await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
   if (notReady) {
     markNoTerminal(agent, notReady, saveAgents);
     throw notReady;
@@ -1446,10 +1449,13 @@ async function initAgentPtyLocked(
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
   saveAgentsCallback: () => void
 ): Promise<string> {
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
   await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
