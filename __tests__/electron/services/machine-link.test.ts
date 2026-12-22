@@ -277,7 +277,7 @@ describe('linking', () => {
 
 describe('revoking', () => {
   it('9. stops the agents there first, removes the key on both sides, and deletes the pinned fingerprint and private half', async () => {
-    const stopAgents = vi.fn(async () => {});
+    const stopAgents = vi.fn(async () => ({ stopped: 2, failed: [] }));
     const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents });
     const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
     const r = await links.revoke(link.id);
@@ -304,6 +304,51 @@ describe('revoking', () => {
     expect(script).toContain('rm -f');
     expect(links.list()).toEqual([]);
     expect(fs.existsSync(path.join(dir, link.id))).toBe(false);
+  });
+
+  it('14. reports only the agents it actually stopped, not the ones already stopped', async () => {
+    const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents: async () => ({ stopped: 1, failed: [] }) });
+    const { link } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const r = await links.revoke(link.id);
+    expect(r).toMatchObject({ ok: true, agents: 2, stopped: 1, remote: 'removed' });
+  });
+
+  it('15. a stop that fails is named and deletes nothing; revoking anyway revokes here and says who may still run there', async () => {
+    const failed = [{ id: 'a2', name: 'Builder', why: 'the host did not answer in 20 s' }];
+    const stopAgents = vi.fn(async () => ({ stopped: 1, failed }));
+    const links = engine({ agentsOn: () => ['a1', 'a2'], stopAgents });
+    const { link, host } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const first = await links.revoke(link.id);
+    expect(first).toMatchObject({ ok: false, code: 'stop_failed', failed });
+    expect(first.ok === false && first.error).toContain('Builder');
+    expect(first.ok === false && first.error).toContain('the host did not answer in 20 s');
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(fs.readFileSync(path.join(host.home, '.ssh', 'authorized_keys'), 'utf8')).toContain(`tars-link-${link.id}`);
+
+    const again = await links.revoke(link.id, { anyway: true });
+    expect(again).toMatchObject({ ok: true, id: link.id, agents: 2, stopped: 1, failed });
+    if (!again.ok) throw new Error(again.error);
+    expect(again.warning).toContain('Builder');
+    expect(again.warning).toMatch(/may still run/i);
+    expect(again.warning).toMatch(/key line may still be on that machine/i);
+    expect(links.list()).toEqual([]);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(false);
+  });
+
+  it('16. a stop that throws is caught and named, and nothing is deleted until anyway', async () => {
+    const links = engine({
+      agentsOn: () => ['a1'],
+      stopAgents: async () => { throw new Error('the terminal would not end'); },
+    });
+    const { link } = await linkMachine(links, 'workshop-pc', 'agent@buildbox');
+    const first = await links.revoke(link.id);
+    expect(first).toMatchObject({ ok: false, code: 'stop_failed' });
+    expect(first.ok === false && first.failed).toEqual([{ id: 'a1', name: 'a1', why: 'the terminal would not end' }]);
+    expect(links.list()).toHaveLength(1);
+    expect(fs.existsSync(path.join(dir, link.id))).toBe(true);
+    expect(await links.revoke(link.id, { anyway: true })).toMatchObject({ ok: true, id: link.id });
+    expect(links.list()).toEqual([]);
   });
 });
 
@@ -343,5 +388,34 @@ describe('names, addresses and the transport', () => {
     expect(last.keyFile).toBe(links.get(link.id)!.keyFile);
     expect(last.knownHostsFile).toBe(links.get(link.id)!.knownHostsFile);
     expect(last.fingerprint).toBe(host.fingerprint);
+  });
+
+  it('17. bracketed IPv6 is accepted and stored, pinned and passed to ssh without its brackets', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@::1');
+    plant(host, link);
+    expect(await links.inspect({ linkId: link.id, address: 'agent@[::1]', fingerprint: host.fingerprint })).toMatchObject({ ok: true });
+    expect(await links.complete({ linkId: link.id, address: 'agent@[::1]', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
+    expect(links.get(link.id)).toMatchObject({ address: 'agent@::1' });
+    expect(fs.readFileSync(links.get(link.id)!.knownHostsFile, 'utf8')).toContain('::1 ssh-ed25519');
+    expect(fs.readFileSync(links.get(link.id)!.knownHostsFile, 'utf8')).not.toContain('[::1]');
+    expect(host.address).toBe('agent@::1');
+  });
+
+  it('18. complete refuses an address or fingerprint other than the one inspect bound, and the line stays usable', async () => {
+    const links = engine();
+    const link = await beginFor(links, 'workshop-pc');
+    const host = makeHost('agent@buildbox');
+    plant(host, link);
+    expect(await links.inspect({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint })).toMatchObject({ ok: true });
+    const otherHost = makeHost('agent@otherbox', { fingerprint: 'SHA256:othermachine' });
+    const wrongAddress = await links.complete({ linkId: link.id, address: 'agent@otherbox', fingerprint: host.fingerprint, code: shortCode(link.secret) });
+    expect(wrongAddress).toMatchObject({ ok: false, code: 'link_mismatch' });
+    expect(wrongAddress.ok === false && wrongAddress.error).toMatch(/not the machine you confirmed/i);
+    const wrongPrint = await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: otherHost.fingerprint, code: shortCode(link.secret) });
+    expect(wrongPrint).toMatchObject({ ok: false, code: 'link_mismatch' });
+    expect(links.list()).toEqual([]);
+    expect(await links.complete({ linkId: link.id, address: 'agent@buildbox', fingerprint: host.fingerprint, code: shortCode(link.secret) })).toMatchObject({ ok: true });
   });
 });
