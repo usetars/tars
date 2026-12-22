@@ -49,6 +49,9 @@ import { EventEmitter } from 'node:events';
  *    its first 200 bytes) never shows whose task the turn is, nor its id, and
  *    the task is filed as nobody's, its asker answered 404.
  *
+ * 12. (22/12, BAC-1054, written after the fix and shown red on the code before it) the first message is typed by a
+ *    person, in the window: it carries none of this, on any of these CLIs.
+ *
  * And the guide route (the Audit's L-A on #448): GET /api/guide?topic=project-folder
  * says why a project's folder could not be made, and so does the section
  * agentGuideSection writes, rather than blaming the project's path.
@@ -317,6 +320,22 @@ describe('a CLI without Claude\'s hook started from the window with no task', ()
     if (provider === 'amp') expect(command).not.toMatch(/ -x '/);
     // And Tars shows it as what it is: at its prompt.
     expect(agent.status).toBe('idle');
+  });
+
+  it.each([...NO_HOOK, 'kilo', 'qwen-code', 'antigravity'] as const)('%s gets the section and its memory with the first message its owner types, once (12)', async (provider) => {
+    const { agent, terminal } = await startedFromWindow('', { provider });
+    const types = async (text: string) => {
+      for (const key of [...text, '\r']) await handlers.get('agent:input')!({}, { id: agent.id, input: key });
+      await vi.advanceTimersByTimeAsync(2_000);
+    };
+    await types('bonjour');
+    const first = typedInto(terminal);
+    expect(count(first), first).toBe(1);
+    expect(first).toContain(MEMORY);
+    expect(first).toContain(`(id ${agent.id})`);
+    expect(first.startsWith('bonjour\n\nMessage from Tars: ')).toBe(true);
+    await types('and then');
+    expect(count(typedInto(terminal))).toBe(1);
   });
 
   it('gets the section and its memory with the first task typed in, once, under Tars\'s line (2, 3, 4, 5)', async () => {

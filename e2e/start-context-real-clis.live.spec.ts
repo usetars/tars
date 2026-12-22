@@ -23,6 +23,8 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  * 2. The start text is over what the CLI lets through: 10,000 characters for Claude Code's hook.
  * 3. What the person typed is not in that request, or is not what opens their message.
  * 4. The second message carries the start text again (Codex, Qwen Code).
+ * 5. Codex and Qwen Code, which read no file of Tars's own folder, are not told above their role to read the one it has,
+ *    by a path that is there; or Claude Code, which reads it, is. On a home Tars never ran in, and on one 2.1.1 left.
  * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
  * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
  *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
@@ -112,7 +114,7 @@ function textsOf(value: unknown): string[] {
   return value && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : [];
 }
 
-test('the first message typed into a real claude, codex and qwen reaches the model with the role, the team and the delivery rules whole', async () => {
+for (const from of ['a new install', 'an update from 2.1.1']) test(`the first message typed into a real claude, codex and qwen reaches the model with the role, the team and the delivery rules whole (${from})`, async () => {
   test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1');
   test.skip(process.platform === 'win32', 'macOS and Linux');
   const present = Object.entries(BINS).filter(([, bin]) => bin && fs.existsSync(bin)).map(([cli]) => cli);
@@ -133,6 +135,8 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
     for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(memory, `note_${String(i).padStart(3, '0')}.md`), `NOTE-${i} `.padEnd(2500, 'x'));
   }
 
+  // What a 2.1.1 leaves in Tars's folder, beside the agents and settings below: its instructions, under its one name.
+  if (from !== 'a new install') fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# Tars Agent Instructions\n\nThe text of 2.1.1.\n');
   const server = await recorder();
   fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
   fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
@@ -170,7 +174,7 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
   }, null, 2));
 
   const versions = Object.fromEntries(present.map(c => [c, execFileSync(BINS[c], ['--version'], { encoding: 'utf8', timeout: 60_000 }).trim()]));
-  const values: Record<string, unknown> = { versions, hookCap: HOOK_CAP, agents: {} };
+  const values: Record<string, unknown> = { from, versions, hookCap: HOOK_CAP, agents: {} };
   const noProxy = Object.fromEntries(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].flatMap(name => [[name, ''], [name.toLowerCase(), '']]));
   let app: ElectronApplication | undefined;
   try {
@@ -235,6 +239,9 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       // Claude Code puts a block of its own (its environment) after what the hook said, in the same text.
       const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
+      const rules = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(dir, name)).find(f => fs.existsSync(f)) ?? 'none';
+      const toldAt = start.indexOf(`Tars's working rules are in ${rules}: read it before you start.`);
+      Object.assign(said, { rulesFile: path.relative(home, rules), toldToReadIt: toldAt >= 0, aboveItsRole: toldAt >= 0 && toldAt < start.indexOf('## Your role') });
       const missing = {
         role: start.includes(roleOf(who.name)) ? [] : ['the role'],
         team: mates.filter(m => !start.includes(`"${m.name}" (id: ${m.id})`)).map(m => m.name),
@@ -244,6 +251,7 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
       recordValues(values);
       expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
+      expect.soft(said.aboveItsRole, `5: ${who.name} (${who.cli}), told above its role to read ${said.rulesFile}`).toBe(who.cli !== 'claude');
       if (who.cli === 'claude') {
         expect.soft(said.persistedToAFile, `1: ${who.name}, put in a file`).toBe(false);
         expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
