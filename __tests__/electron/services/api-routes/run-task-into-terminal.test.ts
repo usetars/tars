@@ -118,6 +118,11 @@ import { EventEmitter } from 'node:events';
  *  T3. A turn cut on a tool call loses what its agent had written, or waits.
  *  T4. No transcript is there to read (a folder Tars does not know): the hooks'
  *      copy, all there is, is no longer given.
+ *  T5. The wait holds the agent: the next task goes in only once it is over.
+ *  T6. The next task in, the end of the first one's wait gives back the turn
+ *      the next one took: a third would go in beside it.
+ *  T7. The next task in, the first one is given what the next one left on the
+ *      agent (the hooks' copy).
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -676,6 +681,36 @@ describe('a task\'s final answer after the last action (BAC-1072)', () => {
     const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
     expect(ended).toMatchObject({ outcome: 'completed', result: 'What the Stop hook gave.' });
   });
+});
+
+describe('the next task while an answer is waited for (BAC-1072)', () => {
+  it('(T5, T6, T7) goes in at once, keeps its turn, and lends the first one nothing', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const first = String((await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'the first job', answer: 'started' }).answer).data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    const second = String((await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'the second job', answer: 'started' }).answer).data.taskId);
+    await new Promise((r) => setTimeout(r, 30));
+    // No transcript to read: the longest wait, and the hooks' copy is all there is.
+    dev.lastCleanOutput = 'What the first job gave.';
+    const ended = Date.now();
+    rests(dev);
+    await until(() => typed.length === 2, FINAL_ANSWER_WAIT_MS + 2_000);
+    expect(Date.now() - ended).toBeLessThan(FINAL_ANSWER_WAIT_MS - 1_000);
+    expect(oneTaskQueue.busyRun('dev')?.taskRef).toBe(second);
+    dev.lastCleanOutput = 'What the second job says.';
+    const read = (await call('GET', `/api/tasks/${first}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(read).toMatchObject({ outcome: 'completed', result: 'What the first job gave.' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(oneTaskQueue.busyRun('dev')?.taskRef).toBe(second);
+    turnBegins(dev, promptOf(typed[1]));
+    await new Promise((r) => setTimeout(r, 30));
+    rests(dev);
+    const next = (await call('GET', `/api/tasks/${second}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(next).toMatchObject({ outcome: 'completed', result: 'What the second job says.' });
+    await until(() => !oneTaskQueue.busyRun('dev'));
+  }, 30_000);
 });
 
 describe('a task from another project', () => {

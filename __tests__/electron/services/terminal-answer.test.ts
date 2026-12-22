@@ -81,6 +81,8 @@ import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/re
  *     or the wait never ends, or it gives an earlier sentence at its limit.
  * 30. Antigravity: the last reply before a tool step is taken for the final
  *     answer though the model has not answered since.
+ * 31. The caller is not told that the wait begins, so it holds the agent's
+ *     next task meanwhile; or it is told so for an answer already there.
  */
 
 const T0 = Date.parse('2026-10-18T03:00:00.000Z');
@@ -436,6 +438,19 @@ describe('the final answer after the last action (BAC-1072)', () => {
       expect(Date.now() - began).toBeGreaterThanOrEqual(290);
       // No transcript at all: said apart, since the hooks' copy is then all there is.
       expect(await readFinalAnswerWhenReady({ ...task, sessionIds: ['nope'] }, homeDir, 0)).toEqual({ answer: null, spoke: false });
+    });
+
+    it('says once that it begins to wait, and nothing when the answer is there (31)', async () => {
+      const { homeDir, file, task } = start(atWork);
+      let waits = 0;
+      const read = readFinalAnswerWhenReady(task, homeDir, 5_000, () => {
+        waits += 1;
+        fs.appendFileSync(file('s1'), `${claude(9.9, 'm2', [text('Fine.')], 'end_turn')}\n`);
+      });
+      expect((await read).answer).toBe('Fine.');
+      expect(waits).toBe(1);
+      expect((await readFinalAnswerWhenReady(task, homeDir, 5_000, () => { waits += 1; })).answer).toBe('Fine.');
+      expect(waits).toBe(1);
     });
   });
 });

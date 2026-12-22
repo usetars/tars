@@ -12,13 +12,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * A sandbox HOME with one project, its orchestrator "Lead" (no CLI: its own token makes the calls) and a worker whose
  * CLI is a stand-in named `claude`, which runs Tars's own hook scripts and writes its transcript as Claude Code 2.1.354
- * does: the `stop_reason` of its message on every line. Three tasks, one after the other:
+ * does: the `stop_reason` of its message on every line. Three tasks, the last one queued behind the second:
  * - LATE: a long sentence beside a tool call, the Stop, then the final answer (past 4000 bytes) 900 ms later.
  * - MISSING: the same sentence and call, the Stop, and no final answer at all.
  * - REPORT: a report that ends its turn, a memory note beside a Write, a closing line.
  * Asserted by each task's id: LATE's answer is the final one, whole, and nothing else; MISSING's has none, said within
- * the limit; REPORT's keeps its report and its closing line, without the note. Red before the fix: LATE and MISSING
- * give the sentence. The artefact: values.json (each answer as read, and how long after the Stop it came).
+ * the limit, and REPORT goes in without waiting for that limit; REPORT's keeps its report and its closing line, without
+ * the note. Red before the fix: LATE and MISSING give the sentence. The artefact: values.json (each answer as read, and how long after the Stop it came).
  *   npx playwright test e2e/final-answer-late.spec.ts
  */
 
@@ -148,28 +148,34 @@ test('a final answer written after the end is the one given back, and one that n
       });
       return await res.json() as Record<string, unknown>;
     };
-    const ran = async (task: string) => {
-      const { taskId } = await api('POST', '/api/agents/w/run-task', { task, answer: 'started' });
+    const hand = async (task: string) => (await api('POST', '/api/agents/w/run-task', { task, answer: 'started' })).taskId;
+    const at = (file: string, mark: string) => Date.parse((lines(path.join(home, file)) as { at: string; prompt: string }[]).find((l) => l.prompt.includes(mark))!.at);
+    const answerOf = async (taskId: unknown, mark: string) => {
       let read: Task | undefined;
       for (const until = Date.now() + 120_000; Date.now() < until;) {
         read = (await api('GET', `/api/tasks/${String(taskId)}?wait=20`)).task as Task | undefined;
         if (read && !['queued', 'starting', 'running'].includes(read.outcome)) break;
       }
-      const stop = lines(path.join(home, 'stops.jsonl')).at(-1) as { at: string };
-      return { ...read, msAfterStop: Date.now() - Date.parse(stop.at) };
+      return { ...read, msAfterStop: Date.now() - at('stops.jsonl', mark) };
     };
-    const late = await ran('LATE>> run the tests');
+    const late = await answerOf(await hand('LATE>> run the tests'), 'LATE>>');
     seen.late = late;
-    const missing = await ran('MISSING>> run them again');
+    const second = await hand('MISSING>> run them again');
+    const third = await hand('REPORT>> ship the migration');
+    const missing = await answerOf(second, 'MISSING>>');
     seen.missing = missing;
-    const report = await ran('REPORT>> ship the migration');
+    const report = await answerOf(third, 'REPORT>>');
     seen.report = report;
+    const nextTypedAfterMs = at('prompts.jsonl', 'REPORT>>') - at('stops.jsonl', 'MISSING>>');
+    seen.nextTypedAfterMs = nextTypedAfterMs;
 
     expect(late).toMatchObject({ outcome: 'completed', result: FINAL });
     expect(missing.outcome).toBe('completed');
     expect(missing.result).toBeUndefined();
     // The limit is 3 s; what is over it is the hook and the follow's own steps.
     expect(missing.msAfterStop).toBeLessThan(8_000);
+    // The next task does not wait for that limit.
+    expect(nextTypedAfterMs).toBeLessThan(2_500);
     expect(report.result).toBe(`${REPORT}\n\nDone.`);
   } finally {
     recordValues(seen);

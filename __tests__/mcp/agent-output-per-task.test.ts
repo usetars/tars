@@ -28,7 +28,8 @@ let mockApiRequest: ReturnType<typeof vi.fn>;
 async function tool(name: string) {
   const tools = new Map<string, (args: Record<string, unknown>) => Promise<unknown>>();
   const { registerAgentTools } = await import('../../mcp-orchestrator/src/tools/agents.js');
-  registerAgentTools({ tool: (n: string, _d: unknown, _s: unknown, handler: (args: Record<string, unknown>) => Promise<unknown>) => { tools.set(n, handler); } } as never);
+  // The handler comes last: a read only tool has its annotations before it.
+  registerAgentTools({ tool: (n: string, ...rest: unknown[]) => { tools.set(n, rest[rest.length - 1] as (args: Record<string, unknown>) => Promise<unknown>); } } as never);
   return tools.get(name)!;
 }
 type Result = { content: { text: string }[]; isError?: boolean };
