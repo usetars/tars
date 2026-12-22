@@ -64,8 +64,9 @@
  * A skill codex keeps out of the model's list (agents/openai.yaml, allow_implicit_invocation false) is listed: codex
  * reads it, and it can be called by name. Listing more than a CLI reads is safe; listing less is not.
  * Not traced (no endpoint harness), from their docs and the load window's lists, not measured: claude (and every
- * provider on the claude binary): CLAUDE.md and CLAUDE.local.md in its folder and each one above, .claude/CLAUDE.md, the
- * user's CLAUDE.md in its config folder (CLAUDE_CONFIG_DIR, else ~/.claude), ~/.tars/CLAUDE.md when Tars has it read
+ * provider on the claude binary): CLAUDE.md, CLAUDE.local.md and AGENTS.md (since 2.1.277; BAC-1071) in its folder and
+ * each one above, .claude/CLAUDE.md and .claude/AGENTS.md, the user's CLAUDE.md, and the AGENTS.md it may import, in its
+ * config folder (CLAUDE_CONFIG_DIR, else ~/.claude), ~/.tars/CLAUDE.md when Tars has it read
  * (`--add-dir` with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD), and the file of `--append-system-prompt-file`, the
  * orchestrator's instructions; gemini: GEMINI.md up to the repository's root, and ~/.gemini/GEMINI.md. Any other harness
  * lists none: what Tars injects is still listed.
@@ -475,9 +476,10 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
   const agentsSkills = (kind: 'skills' | 'skills-one-level' = 'skills') => userSkills(homeRoot(home, '.agents'), 'skills', kind);
   switch (p.binary) {
     case 'claude': {
-      const files = projectFiles(cwd, ['CLAUDE.md', 'CLAUDE.local.md'], 'root');
+      const files = projectFiles(cwd, ['CLAUDE.md', 'CLAUDE.local.md', 'AGENTS.md'], 'root');
       files.splice(2, 0, { file: path.join(cwd, '.claude', 'CLAUDE.md'), label: 'repo:.claude/CLAUDE.md' });
-      files.push(...under(cliRoot('CLAUDE_CONFIG_DIR', ['.claude'], home, env), ['CLAUDE.md']));
+      files.splice(4, 0, { file: path.join(cwd, '.claude', 'AGENTS.md'), label: 'repo:.claude/AGENTS.md' });
+      files.push(...under(cliRoot('CLAUDE_CONFIG_DIR', ['.claude'], home, env), ['CLAUDE.md', 'AGENTS.md']));
       if (env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD === '1') files.push({ file: path.join(p.dataDir, 'CLAUDE.md'), label: 'tars:CLAUDE.md' });
       const appended = appendSystemPromptFileOf(p.args);
       if (appended) files.push({ file: appended, label: INJECTED.orchestrator });
