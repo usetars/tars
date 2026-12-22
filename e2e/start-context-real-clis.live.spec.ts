@@ -183,6 +183,11 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
     });
     const opened = app;
     for (const from of [opened.process().stdout, opened.process().stderr]) from?.on('data', d => fs.appendFileSync(path.join(out, 'app.log'), d));
+    // Throwaway: every signal Tars's main process sends, with where from.
+    await opened.evaluate((_e, file) => {
+      const fsm = process.mainModule!.require('fs'); const real = process.kill.bind(process);
+      process.kill = ((pid: number, sig?: string | number) => { if (sig !== 0) fsm.appendFileSync(file, `${Date.now()} kill(${pid}, ${sig}) ${new Error().stack}\n`); return real(pid, sig as never); }) as typeof process.kill;
+    }, path.join(out, 'kills.txt'));
     const page: Page = await opened.firstWindow();
     await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {});
     await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
