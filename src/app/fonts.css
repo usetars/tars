@@ -1,6 +1,6 @@
 /*
  * The window's three fonts, from files committed under public/fonts (their README says where they come from, their
- * licences and their hashes), so no build asks the network for them (#632): next/font/google downloaded them at each
+ * licences and their hashes), so no build asks the network for them: next/font/google downloaded them at each
  * build, and on 22/11 one build received six different files, which moved the surfaces screenshots. One rule per
  * Unicode subset, with the ranges Google serves; the fallback faces are the ones next/font computes, so the text does
  * not move when a font arrives. next/font/local cannot say these rules: it gives every file of a family the same
