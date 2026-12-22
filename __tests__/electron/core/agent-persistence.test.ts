@@ -239,14 +239,15 @@ describe('loadAgents', () => {
     expect(manager.agents.has('saved')).toBe(true);
   });
 
-  it('keeps the corrupt file instead of writing an empty list over it', () => {
+  it('leaves the corrupt file as it is instead of writing an empty list over it, and keeps a copy', () => {
     fs.writeFileSync(AGENTS_FILE, 'not json at all');
 
     manager.loadAgents();
     manager.saveAgents();
 
-    expect(fs.existsSync(`${AGENTS_FILE}.corrupt`)).toBe(true);
-    expect(fs.readFileSync(`${AGENTS_FILE}.corrupt`, 'utf-8')).toBe('not json at all');
+    expect(fs.readFileSync(AGENTS_FILE, 'utf-8')).toBe('not json at all');
+    const copies = fs.readdirSync(tmp).filter(name => name.startsWith('agents.json.unreadable-'));
+    expect(copies.map(name => fs.readFileSync(path.join(tmp, name), 'utf-8'))).toEqual(['not json at all']);
   });
 
   it('infers the orchestrator role from the name once, then keeps it', () => {

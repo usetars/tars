@@ -120,7 +120,7 @@ const SITES: Site[] = [
   { file: 'electron/core/one-task.ts', line: 'return caller.requestedBy?.agentId === target.id || (… && target.projectPath === caller.projectPath);', is: 'powers', why: 'a worker writing to whoever leads it reports: not a note' },
   { file: 'electron/services/agent-queues.ts', line: "if (… && agent.kind !== 'chat') return { ok: true, all: true };", is: 'identity', why: "2.0.5, lot 2: the project's persistent orchestrator acts on its agents' queues, as it cancels any chat's task (task-cancel.ts); a chat's runner only on what it sent" },
   { file: 'electron/core/task-cancel.ts', line: 'if (caller && … && caller.kind !== \'chat\' && caller.projectPath === workerProject) {', is: 'identity', why: 'R6: the project\'s persistent orchestrator may cancel any chat\'s task, with a reason: a request and a task waiting its turn alike (the Audit\'s L2 on #449)' },
-  { file: 'electron/core/task-requests.ts', line: 'return !!caller && caller.id !== worker.id && … && caller.kind !== \'chat\'', is: 'identity', why: 'a worker stuck in one turn on a chat\'s task: its project\'s persistent orchestrator may restart it, with a reason, whoever\'s work it holds (17/12, #947)' },
+  { file: 'electron/core/task-requests.ts', line: 'return !!caller && caller.id !== worker.id && … && caller.kind !== \'chat\'', is: 'identity', why: 'a worker stuck in one turn on a chat\'s task: its project\'s persistent orchestrator may steer or restart it, with a reason, whoever\'s work it holds (17/12, #947; BAC-913)' },
 
   // handlers/
   { file: 'electron/handlers/chat-handlers.ts', line: 'const orchestrators = (): OrchestratorFacts[] => [...agents.values()].filter((a) => … && a.kind !== \'chat\').map((a) => ({', is: 'identity', why: 'the orchestrators whose conversation is their project\'s chat #1, Main' },
@@ -144,7 +144,9 @@ const SITES: Site[] = [
   { file: 'electron/services/acp/delegate.ts', line: 'denyTools: … ? ORCHESTRATOR_DENY : undefined,', is: 'powers', why: 'the tools an ACP run is denied' },
   { file: 'electron/services/agent-guide.ts', line: 'const role: GuideRole = … ? \'orchestrator\' : \'worker\';', is: 'powers', why: 'the identity\'s How Tars works section: what an orchestrator uses, a chat\'s runner included' },
   { file: 'electron/services/agent-guide.ts', line: 'if (…) {', is: 'definition', why: 'identitySection: the role handed in by agentGuideSection, read from hasOrchestratorPowers' },
-  { file: 'electron/services/agent-guide.ts', line: 'const isOrchestrator = …;', is: 'powers', why: 'teamSection: the bootstrap\'s orchestration rules, and the start text\'s of a CLI with no session hook' },
+  { file: 'electron/services/agent-guide.ts', line: 'const isOrchestrator = …;', is: 'powers', why: 'teamLines: the branches and skills a lead delegates by' },
+  { file: 'electron/services/agent-guide.ts', line: '.sort((a, b) => Number(…) - Number(…))', is: 'team-list', why: 'teamLines: the orchestrator first, whom a worker answers' },
+  { file: 'electron/services/agent-guide.ts', line: 'const orchestrates = …;', is: 'powers', why: 'roleRules: the orchestration rules or the working rules, in the bootstrap and in the start text of a CLI with no session hook' },
   { file: 'electron/services/agent-sleep.ts', line: 'orchestrator: …,', is: 'identity', why: 'the sleep rule: the orchestrator never sleeps' },
   { file: 'electron/services/agent-sleep.ts', line: "if (…) held(agent, 'orchestrator');", is: 'identity', why: 'who may be put to sleep, and why an orchestrator is not (sleepHeld)' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'const isSuperAgentApi = …;', is: 'powers', why: 'spawnAgentSession: the instructions, the denied tools' },

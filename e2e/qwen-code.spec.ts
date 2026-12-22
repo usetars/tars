@@ -26,7 +26,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    yolo), its effort (high, in its settings file, not on the command line), and its key under its model's envKey,
  *    in its environment only; its settings file carries every hook and Tars's MCP servers, no token and no key;
  * 3. the task's answer is qw's final message, read from its transcript, with its end reason and tokens, and no cost:
- *    its model has no price Tars knows (#929), and an unknown price is never $0 nor Claude Sonnet's rate;
+ *    the frozen catalogue has no price for its model (#929), and an unknown price is never $0 nor Claude Sonnet's rate;
  * 4. a second task goes into the same session, and qw reports back with send_message through Tars's MCP server,
  *    started with qw's own environment: lead's terminal receives it from "Qwen Worker" ("qw");
  * 5. a permission qw asks for reads `waiting` / `permission` in the window, as a claude agent's does; since 2.1.0 (#926)
@@ -289,6 +289,11 @@ for (const newInterface of [false, true]) {
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
       autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: qwen, additionalPaths: [bin] }, newInterface,
     }));
+    // Frozen so a price models.dev adds for deepseek-v4-flash cannot turn this unknown-price test into a priced one.
+    fs.writeFileSync(path.join(dir, 'model-catalog.json'), JSON.stringify({
+      anthropic: { models: { 'claude-opus-5': { id: 'claude-opus-5', name: 'Claude Opus 5', cost: { input: 1, output: 2, cache_read: 0.1, cache_write: 1.25 } } } },
+    }));
+    fs.writeFileSync(path.join(dir, 'model-catalog.meta.json'), JSON.stringify({ fetchedAt: Date.now() }));
     // An administrator's system settings, where the environment Tars starts with names them (qwen's own override).
     const adminFile = path.join(home, 'admin', 'qwen-system.json');
     const ADMIN = { permissions: { deny: ['run_shell_command(rm -rf *)'] }, slashCommands: { disabled: ['mcp'] } };
@@ -346,7 +351,7 @@ for (const newInterface of [false, true]) {
       expect.soft(one.text).toContain('answer for TASK-ONE');
       expect.soft(one.text).toContain('ended: end_turn');
       expect.soft(one.text).toMatch(/[1-9]\d* tokens/);
-      // deepseek-v4-flash has no price Tars knows: its tokens, and no cost at all, never $0 nor Claude Sonnet's rate.
+      // deepseek-v4-flash is not in the frozen catalogue: its tokens, and no cost at all, never $0 nor Claude Sonnet's rate.
       expect.soft(one.text, 'a cost for a model with no known price').not.toMatch(/\$\d/);
       expect.soft(first?.launched ?? [], 'its first prompt with -i').toContain('-i');
       expect.soft(first?.launched?.[first.launched.indexOf('-i') + 1] ?? '').toContain('TASK-ONE');
@@ -445,7 +450,7 @@ for (const newInterface of [false, true]) {
       const qwTasks = report.tasks.filter((t) => t.agentId === 'qw');
       keep({ qwTasks });
       expect.soft(qwTasks.length).toBeGreaterThanOrEqual(3);
-      // A finished task carries its tokens; its model has no price Tars knows, so its cost is unknown (null), never 0.
+      // A finished task carries its tokens; its model is not in the frozen catalogue, so its cost is unknown (null), never 0.
       const done = qwTasks.filter((t) => t.outcome === 'completed');
       expect.soft(done.length).toBeGreaterThanOrEqual(3);
       expect.soft(done.every((t) => (t.tokens?.input ?? 0) + (t.tokens?.output ?? 0) > 0), 'a finished task of qw\'s with no tokens').toBe(true);

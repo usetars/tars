@@ -125,7 +125,8 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { flushAgents, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { agentsLoadFailure, flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { watchAgentsLoad } from './core/agents-load-notice';
 import {
   setupMcpOrchestrator,
   setupMemoryBackends,
@@ -159,7 +160,7 @@ import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
 import { cliRunningIn } from './core/agent-pty';
-import { beginRun, type PreviousRun } from './services/run-state';
+import { beginRun, endStep, noteSkipped, noteStep, recordHeld, startNotice, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -207,7 +208,7 @@ import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecr
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
-import { restartRunnersOf } from './services/chat-runners';
+import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
 // Utils
 import {
@@ -252,6 +253,51 @@ function startKeepAwake(): void {
 }
 let stopTmpRetention: () => void = () => undefined;
 let previousRun: PreviousRun | null = null;
+let startupSafeMode = false;
+const startupSkipped: string[] = [];
+
+/** Whether this launch leaves a heavy startup step out: every one in safe mode, else those the last launch died in. */
+function skipsStartupStep(name: string): boolean {
+  return startupSafeMode || previousRun?.diedInSteps.includes(name) === true;
+}
+
+function markStartupStepSkipped(name: string): void {
+  noteSkipped(name);
+  if (!startupSkipped.includes(name)) startupSkipped.push(name);
+}
+
+/** Under DOROTHY_E2E only, never in a packaged build: a spec kills the process inside a named startup step. */
+function maybeKillInStartupStep(name: string): void {
+  if (process.env.DOROTHY_E2E === '1' && !app.isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
+    process.kill(process.pid, 'SIGKILL');
+  }
+}
+
+/**
+ * Runs one heavy startup step in the safe-start record: skipped in safe mode or after the last launch died in it,
+ * on the record while it runs (services/run-state.ts). A failure is logged, never a reason to abort the launch.
+ */
+function runStartupStep(name: string, work: () => unknown): void {
+  if (skipsStartupStep(name)) {
+    markStartupStepSkipped(name);
+    return;
+  }
+  noteStep(name);
+  maybeKillInStartupStep(name);
+  let result: unknown;
+  try {
+    result = work();
+  } catch (err) {
+    endStep(name);
+    console.error(`[startup] ${name} failed:`, err);
+    return;
+  }
+  if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+    void Promise.resolve(result)
+      .catch(err => console.error(`[startup] ${name} failed:`, err))
+      .finally(() => endStep(name));
+  } else endStep(name);
+}
 let recovery: { flush: () => void } | null = null;
 // Off unless the user turned them on; followed live (services/error-reports).
 // Every IPC handler registered from here on is timed for the health samples
@@ -500,8 +546,16 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    startupSweep: {
+      skip: skipsStartupStep('traces-sweep'),
+      begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
+      end: () => endStep('traces-sweep'),
+      skipped: () => markStartupStepSkipped('traces-sweep'),
+    },
   });
-  moveLocalKanbanToHermes();
+  // The names the board shows, whether or not the migration below is skipped.
+  setKanbanAgentDirectory(id => agents.get(id));
+  runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
   // Sentry's new errors, as parked tasks on the board of the project named in
   // Settings, told to its orchestrator. Does nothing until the token, the
   // project, error reports and Hermes are all there (services/error-triage.ts).
@@ -518,19 +572,18 @@ function initApiServer() {
  * parked, on their project; ~/.tars/kanban-tasks.json stays as it is, the
  * backup. Whatever Hermes did not take is tried again at the next launch.
  */
-function moveLocalKanbanToHermes() {
-  setKanbanAgentDirectory(id => agents.get(id));
+function moveLocalKanbanToHermes(): Promise<void> {
   const hermes = hermesKanban();
-  if (!hermes) return;
+  if (!hermes) return Promise.resolve();
   if ('unusable' in hermes) {
     console.warn(`[kanban] local board not moved to Hermes: ${hermes.unusable}`);
-    return;
+    return Promise.resolve();
   }
-  void migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
+  return migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
     if (r.moved || r.errors.length) {
       console.log(`[kanban] local board to Hermes: ${r.moved} moved, ${r.skipped} already there${r.errors.length ? `, ${r.errors.length} left for the next launch: ${r.errors.join('; ')}` : ''}`);
     }
-  }, err => console.warn('[kanban] local board to Hermes: not attempted:', err));
+  }, err => { console.warn('[kanban] local board to Hermes: not attempted:', err); });
 }
 
 /**
@@ -669,11 +722,15 @@ app.whenReady().then(async () => {
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
-  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
-  sweepRunTokenFolders();
   // Whether the last run stopped abruptly, and who was working then, read
   // before this run's record replaces it (services/run-state.ts).
   previousRun = beginRun({ appVersion: app.getVersion() });
+  startupSafeMode = previousRun?.safeMode === true;
+  const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
+  const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
+  setTimeout(() => recordHeld(), holdMs).unref?.();
+  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
+  runStartupStep('run-token-sweep', () => sweepRunTokenFolders());
   // A run that did not quit is reported once, at this launch, when error
   // reports are on (services/health/abrupt-end.ts): its samples are read here,
   // before this run's first, and sent once every handler is registered, below.
@@ -728,6 +785,7 @@ app.whenReady().then(async () => {
   });
   createWindow();
   uncaught.windowOpened();
+  watchAgentsLoad(getMainWindow()!);
   // Two data folders (core/data-dir-move.ts): which one Tars runs on is said
   // where the user sees it, once per start, and the window can ask for it
   // (app:dataDir). Never from an E2E run, which must put nothing on the screen.
@@ -901,14 +959,20 @@ app.whenReady().then(async () => {
   // R3). The one in hand stays only for a worker the resume restarts (after an
   // abrupt stop); after a clean quit it is ended too (the Audit's M1).
   // What the agents' queues kept from the run before is not ended: it waits, paused (2.0.5, services/agent-queues.ts).
-  endRequestsAtLaunch(agents.values(), new Set(previousRun && !previousRun.resumedAndCrashedAgain
-    ? previousRun.working.map((w) => w.agentId) : []), keptQueueRefs());
-  saveAgents();
-  // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
-  // told what waits; kept from now on at each change.
-  const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
-  keepQueue(oneTaskQueue);
-  tellQueuesKept(restoredQueues);
+  const settleAgents = (resumed: string[]) => {
+    confirmChatRunners();
+    endRequestsAtLaunch(agents.values(), new Set(resumed), keptQueueRefs());
+    saveAgents();
+    // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
+    // told what waits; kept from now on at each change.
+    const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
+    keepQueue(oneTaskQueue);
+    tellQueuesKept(restoredQueues);
+  };
+  // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
+  // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => settleAgents([]));
+  else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
   // failed) is ended and told: kept until then, it waited on an end that
@@ -1208,7 +1272,7 @@ app.whenReady().then(async () => {
   // After loadCatalog, which installs a fresh disk copy as it is called: a scan
   // started before it priced with another object, and the first minute past it
   // scanned everything again for the swap.
-  prewarmClaudeStats();
+  runStartupStep('claude-stats', () => prewarmClaudeStats());
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
@@ -1253,6 +1317,11 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
+  const notice = startNotice({ safeMode: startupSafeMode, shortCrashes: previousRun?.shortCrashes ?? 0, skipped: startupSkipped });
+  if (notice) {
+    console.log(`[startup] ${notice.title}. ${notice.body}`);
+    sendNotification(notice.title, notice.body, undefined, appSettings);
+  }
   console.log('App initialization complete');
 });
 
@@ -1275,6 +1344,7 @@ function remakeMainWindow(): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) return;
   createWindow();
+  watchAgentsLoad(getMainWindow()!);
   setUtilsMainWindow(getMainWindow());
 }
 

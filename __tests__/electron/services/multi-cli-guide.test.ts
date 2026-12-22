@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import {
-  GUIDE_TOPICS, guideTopic, identitySection, teamSection, guideForPrompt, afterStopNote,
+  GUIDE_TOPICS, guideTopic, identitySection, startSection, guideForPrompt, afterStopNote,
 } from '../../../electron/services/agent-guide';
 import { agents } from '../../../electron/core/agent-manager';
 import { getProvider } from '../../../electron/providers';
@@ -90,7 +90,7 @@ describe('line 3: another project, on request, for an orchestrator only', () => 
     const texts = {
       delegation: topic('delegation'),
       limits: topic('limits'),
-      team: teamSection(lead),
+      team: startSection(lead),
     };
     for (const [where, text] of Object.entries(texts)) {
       expect(text, where).toMatch(WHEN);
@@ -101,7 +101,7 @@ describe('line 3: another project, on request, for an orchestrator only', () => 
 
   it('X2. a worker is told it never sets allowCrossProject, and asks its orchestrator', () => {
     expect(topic('limits')).toMatch(/a worker never does/);
-    const worker = teamSection(put('dev'));
+    const worker = startSection(put('dev'));
     expect(worker).not.toContain('allowCrossProject');
   });
 });
@@ -155,7 +155,7 @@ describe('line 5: a worker knows its team, which gives it no right to hand work'
     put('lead', { role: 'orchestrator' });
     const worker = put('dev');
     expect(guideForPrompt(worker, getProvider('claude').configDir)).toBe('');
-    expect(teamSection(worker)).toMatch(/you hand none of them a task and stop none/);
+    expect(startSection(worker)).toMatch(/you hand none of them a task and stop none/);
   });
 });
 

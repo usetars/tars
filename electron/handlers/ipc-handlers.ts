@@ -51,17 +51,19 @@ import { writeAtomicSync } from '../utils/secret-file';
 import { getProvider, getAllProviders } from '../providers';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { planModeRefusal } from '../providers/plan-mode';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { withoutRetiredSettings } from '../services/telegram-retired';
 import { messagesWaiting, oweToFirstMessage, writeHumanInput, writeWindowRaw } from '../core/pty-manager';
 import { killPty } from '../core/pty-kill';
 import { agentStatusOnExit, refuseWhileQuitting } from '../core/quit-state';
-import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal } from '../core/agent-manager';
+import { killStalePty, notePtyKeys, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, launchIntoTerminal, cliStartRefusal, agentsRefusal } from '../core/agent-manager';
 import { extractStatusLine } from '../utils/ansi';
 import { scheduleTick } from '../utils/agents-tick';
 import { emitAgentStatus } from '../services/agent-events';
 import { loadCatalog, modelsForProvider, priceFor, catalogStatus } from '../services/model-catalog';
 import { promptMemoryBlock, needsPromptInjection, searchMemory, memoryStatus } from '../services/memory-hub';
 import { guideForPrompt } from '../services/agent-guide';
+import { QWEN_PROVIDER_ID } from '../services/qwen-code';
 import { notePromptInjection } from '../services/start-context';
 import { usableHermesConnection } from '../services/hermes-config';
 import { reviewDiff, fileDiff, repoSummary } from '../services/git-review';
@@ -335,6 +337,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   };
   // The one creation of an agent from the window: agent:create, and every member of teams:deploy (first-run-handlers.ts).
   const createAgentFromConfig = async (config: AgentCreateConfig) => {
+    // Before anything is made for it (BAC-1089).
+    const unread = agentsRefusal();
+    if (unread) throw new Error(unread);
     const id = uuidv4();
     // A saved template may still name a provider that takes no new agent (providers/not-offered.ts).
     const notOffered = notOfferedRefusal(config.provider);
@@ -352,6 +357,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // Plan on a provider that has none would run as normal (the Audit's Low 2 on #407).
     const noPlan = planModeRefusal(config.provider, config.permissionMode);
     if (noPlan) throw new Error(noPlan);
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+    const noAuto = endpointAutoRefusal(config.provider, config.permissionMode, config.endpointId);
+    if (noAuto) throw new Error(`Not created: ${noAuto}`);
     // Before anything is created: a refused role leaves no worktree or terminal behind.
     const role = requestedRole(config) ?? 'worker';
     // Every task the agent is given opens with its skills (gate of #204).
@@ -586,6 +594,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       throw new Error(`Invalid model name: ${options.model}`);
     }
 
+    // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+    // refused before anything is killed, opened or typed into.
+    const provider = agent.provider || options?.provider || 'claude';
+    const permissionMode = options?.permissionMode ?? agent.permissionMode ?? (agent.skipPermissions ? 'auto' : 'normal');
+    const noAuto = endpointAutoRefusal(provider, permissionMode, agent.endpointId);
+    if (noAuto) return { success: false, error: noAuto };
+
     // win32: a CLI typed by hand into the agent's shell, whose session
     // registered from it, is refused here, before anything below kills that
     // shell (a terminal left in another folder, the local provider's own).
@@ -622,8 +637,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       ptyJustCreated = true;
     }
 
-    // Determine provider: prefer agent-level, fallback to options, default to 'claude'
-    const provider = agent.provider || options?.provider || 'claude';
+    // Provider: agent-level, fallback to options, default to 'claude' (read above, before any refusal).
     const localModel = agent.localModel || options?.localModel;
 
     // ── For local provider, recreate PTY with Tasmania env vars baked in ──
@@ -789,9 +803,11 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       : undefined;
 
     // CLIs without Claude's SessionStart hook get the project's memory in the
-    // prompt instead - otherwise those agents start knowing nothing.
+    // prompt instead - otherwise those agents start knowing nothing. Qwen Code,
+    // started without a task, has it all from its own (services/qwen-code.ts).
+    const toldByItsHook = cliProvider.id === QWEN_PROVIDER_ID && !prompt.trim();
     let memory = '';
-    if (needsPromptInjection(cliProvider.configDir)) {
+    if (needsPromptInjection(cliProvider.configDir) && !toldByItsHook) {
       try {
         // Bounded (promptMemoryBlock): it goes in the command line.
         memory = await promptMemoryBlock({
@@ -812,7 +828,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // other CLI started a turn nobody asked for (the Audit's N1 on #448). They
     // are owed to the first message Tars types into that session instead
     // (oweToFirstMessage, below).
-    const preamble = [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
+    const preamble = toldByItsHook ? '' : [guideForPrompt(agent, cliProvider.configDir), memory].filter(Boolean).join('\n\n');
     let promptWithMemory = prompt.trim() ? [preamble, prompt].filter(Boolean).join('\n\n') : '';
 
     // Which conversation to continue. Without a word from the caller, the usual
@@ -2383,6 +2399,8 @@ function registerUpdateHandlers(): void {
     return downloadUpdate();
   });
 
+  // An update that goes through quits Tars, and its quit marks the run as ended (before-quit). Never here: an install
+  // that fails without a throw leaves Tars running, and a crash after it would read as a quit.
   ipcMain.handle('app:quitAndInstall', async () => quitAndInstall());
 
   // The update's download page, from Settings and the update banner: an https: page and nothing else.
