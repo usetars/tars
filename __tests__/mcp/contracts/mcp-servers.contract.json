@@ -10886,7 +10886,7 @@
                 },
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "required": [
@@ -10908,7 +10908,7 @@
               "properties": {
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "additionalProperties": false,
@@ -11739,7 +11739,7 @@
                 },
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "required": [
@@ -11761,7 +11761,7 @@
               "properties": {
                 "project_path": {
                   "type": "string",
-                  "description": "Defaults to this agent's project"
+                  "description": "Always this agent's own project; another one named here is not read"
                 }
               },
               "additionalProperties": false,
