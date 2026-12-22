@@ -33,6 +33,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { runFakeCommand } from './fake-command.mjs';
 
 // The specs run from the repository's root, as the others do (path.resolve('hooks')); Playwright loads this file
@@ -71,6 +72,8 @@ export function writeFakeClis(home, kinds = [...Object.keys(FAKE_KINDS), 'codex'
       `#!${process.execPath}`,
       `process.env.FAKE_CLI_KIND = ${JSON.stringify(kind)};`,
       `process.env.FAKE_CLI_LOG = ${JSON.stringify(path.join(home, 'fake-cli.jsonl'))};`,
+      // Where opencode's stand-in finds e2e/opencode-db.cjs: it runs in the agent's folder, and import.meta is not here.
+      ...(kind === 'opencode' ? [`process.env.FAKE_OPENCODE_DB = ${JSON.stringify(path.join(HERE, 'opencode-db.cjs'))};`] : []),
       ...(delegateTimeoutS ? [`process.env.FAKE_DELEGATE_TIMEOUT_S = '${delegateTimeoutS}';`] : []),
       `import(${JSON.stringify(path.join(HERE, 'fake-clis.mjs'))}).then((m) => m.run());`,
       '',
@@ -404,7 +407,15 @@ export async function run() {
           : null;
   if (transcript) fs.mkdirSync(path.dirname(transcript), { recursive: true });
   let n = 0;
+  // opencode's turns go into its database, where Tars reads them (e2e/opencode-db.cjs, as 1.19.6 writes it). Loaded
+  // for opencode only: no other stand-in needs node:sqlite.
+  let opencodeDb;
   const record = (type, text, usage) => {
+    if (kind === 'opencode') {
+      opencodeDb ??= createRequire(process.env.FAKE_OPENCODE_DB)(process.env.FAKE_OPENCODE_DB);
+      if (type === 'user') opencodeDb.beginTurn(text, { cwd }); else opencodeDb.endTurn(text);
+      return;
+    }
     if (!transcript || kind === 'gemini') return;
     n += 1;
     const at = new Date().toISOString();
@@ -780,25 +791,13 @@ export async function run() {
 
   // An opencode turn on the endpoint, through chat completions with opencode's bash tool. The calls one answer asks for
   // run together, as opencode 1.19.6 runs them, each read by e2e/fake-command.mjs (no shell), and go into its SQLite
-  // store as it keeps them (measured on 27/11, electron/services/tool-calls.ts): a `session` row with the folder it
-  // runs in, and a `part` row per call, `running` with its start, then `completed` with its end, exit code and cut.
-  let opencodeDb = null;
-  let opencodeSession = null;
+  // store as it keeps them (measured on 27/11, electron/services/tool-calls.ts): the same session and database that
+  // record() writes (e2e/opencode-db.cjs), a `part` row per call, `running` with its start, then `completed` with its
+  // end, exit code and cut, under a `tool-calls` assistant message per step.
   async function opencodeModelTurn(text) {
     const ep = opencodeEndpoint();
-    if (!opencodeDb) {
-      const { DatabaseSync } = await import('node:sqlite');
-      const file = path.join(process.env.XDG_DATA_HOME || path.join(HOME, '.local', 'share'), 'opencode', 'opencode.db');
-      fs.mkdirSync(path.dirname(file), { recursive: true });
-      opencodeDb = new DatabaseSync(file);
-      opencodeDb.exec(`CREATE TABLE IF NOT EXISTS session (id TEXT PRIMARY KEY, project_id TEXT, directory TEXT, title TEXT, time_created INTEGER, time_updated INTEGER);
-        CREATE TABLE IF NOT EXISTS part (id TEXT PRIMARY KEY, message_id TEXT, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT);`);
-    }
-    if (!opencodeSession) {
-      opencodeSession = `ses_${crypto.randomBytes(9).toString('hex')}`;
-      opencodeDb.prepare('INSERT INTO session VALUES (?, ?, ?, ?, ?, ?)').run(opencodeSession, 'global', cwd, 'stand-in', Date.now(), Date.now());
-    }
-    const put = opencodeDb.prepare('INSERT OR REPLACE INTO part VALUES (?, ?, ?, ?, ?, ?)');
+    opencodeDb ??= createRequire(process.env.FAKE_OPENCODE_DB)(process.env.FAKE_OPENCODE_DB);
+    opencodeDb.ensureSession(cwd);
     const tools = [{ type: 'function', function: { name: 'bash', description: 'Executes a given bash command.', parameters: { type: 'object', properties: { command: { type: 'string' }, description: { type: 'string' } }, required: ['command'] } } }];
     const messages = [{ role: 'system', content: 'You are a stand-in of opencode.' }, { role: 'user', content: text }];
     for (let step = 0; step < 6; step++) {
@@ -827,14 +826,14 @@ export async function run() {
       if (!calls.size) return content || 'no answer';
       const list = [...calls.values()].map((c) => { let command = ''; try { command = JSON.parse(c.arguments).command ?? ''; } catch { /* none */ } return { ...c, command }; });
       messages.push({ role: 'assistant', content: null, tool_calls: list.map((c) => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.arguments } })) });
-      const message = `msg_${crypto.randomBytes(6).toString('hex')}`;
+      const message = opencodeDb.assistantMessage({ model: ep.model || 'DeepSeek-V4.1-Flash-1214', finish: 'tool-calls' });
       const ran = await Promise.all(list.map(async (c) => {
         const partId = `prt_${crypto.randomBytes(6).toString('hex')}`;
         const start = Date.now();
-        put.run(partId, message, opencodeSession, start, start, JSON.stringify({ type: 'tool', tool: 'bash', callID: c.id, state: { status: 'running', input: { command: c.command }, title: c.command, time: { start } } }));
+        opencodeDb.putPart(partId, message, start, start, { type: 'tool', tool: 'bash', callID: c.id, state: { status: 'running', input: { command: c.command }, title: c.command, time: { start } } });
         const r = await runFakeCommand(c.command);
         const end = Date.now();
-        put.run(partId, message, opencodeSession, start, end, JSON.stringify({ type: 'tool', tool: 'bash', callID: c.id, state: { status: 'completed', input: { command: c.command }, output: r.out || '(no output)', metadata: { output: r.out || '(no output)', exit: r.code, truncated: false }, title: c.command, time: { start, end } } }));
+        opencodeDb.putPart(partId, message, start, end, { type: 'tool', tool: 'bash', callID: c.id, state: { status: 'completed', input: { command: c.command }, output: r.out || '(no output)', metadata: { output: r.out || '(no output)', exit: r.code, truncated: false }, title: c.command, time: { start, end } } });
         log({ command: true, callId: c.id, ms: end - start, exit: r.code });
         return { c, r };
       }));
@@ -864,6 +863,9 @@ export async function run() {
   else if (question === 'api-key') out('\nDetected a custom API key in your environment\nDo you want to use this API key?\n  1. Yes\n> 2. No (recommended)\n');
   else if (question === 'update') out(`\nUpdate available · ${spec.version} → ${newer}\n› 1. Update now\n  2. Skip\n\n  enter continue · esc skip\n`);
   else out(`${kind} stand-in ready\n> `);
+  // opencode's bar, as 1.19.6 draws it, which Tars waits for before it types into opencode (opencode-provider.ts,
+  // upOnScreen): its folder, by its name (a full path wraps in a 120-column terminal), then its keys.
+  if (kind === 'opencode' && !question) out(`\n  ${path.basename(cwd)}  tab agents  ctrl+p commands\n`);
   if (opts.prompt && !question) queue(opts.prompt);
   else if (opts.prompt) log({ lost: 'the first prompt went to the question', question });
 
@@ -899,6 +901,7 @@ export async function run() {
     queue(text);
   };
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
+  log({ ready: true });
   process.stdin.on('data', (chunk) => {
     let data = chunk.toString('utf8');
     if (dialog) {

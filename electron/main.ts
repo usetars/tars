@@ -170,6 +170,7 @@ import { filesOpenBy, openFilesReadable } from './platform/open-files';
 import { startCodexSessionWatch, type HookPost } from './services/codex-sessions';
 import { startAgyDialogWatch } from './services/agy-dialogs';
 import { startPiSessionWatch, piSessionDir } from './services/pi-sessions';
+import { startOpencodeSessionWatch } from './services/opencode-sessions';
 import { codexHome, codexSignInGap, loginShellCodexHome } from './providers/codex-cli';
 import { codexKeyConfig } from './services/cli-keys';
 import { getProvider } from './providers';
@@ -1100,6 +1101,11 @@ app.whenReady().then(async () => {
     interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
     // Each tool call pi logs, for the traced session's gaps (trace feature C1).
     toolCall: noteToolCall,
+  });
+  // opencode's turns, answers and tokens, read from its database (services/opencode-sessions.ts).
+  startOpencodeSessionWatch({
+    post: postAsTerminal('opencode-sessions'),
+    interrupted: (agentId, sessionId) => { if (turnInterrupted(agentId, sessionId)) noteCliInterrupt(agentId); },
   });
   // agy's permission questions, which no hook of its reports, read from its screen (services/agy-dialogs.ts).
   startAgyDialogWatch({

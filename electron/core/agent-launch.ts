@@ -2,7 +2,8 @@ import { hasClaudeHooks } from './end-of-turn';
 import type { AgentPermissionMode, AgentProvider } from '../types';
 import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
-import { dialogOnScreen, kiloTuiReady } from './terminal-mirror';
+import { dialogOnScreen, kiloTuiReady, launchLineOf, rowsSinceLaunch } from './terminal-mirror';
+import { getProvider } from '../providers';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -242,7 +243,11 @@ function sessionUp(agent: StartingAgent, launch: { since: number; withTask: bool
     }
     return kiloTuiReady(terminal) !== false;
   }
-  if (!hasClaudeHooks(agent)) return true;
+  if (!hasClaudeHooks(agent)) {
+    const provider = getProvider(agent.provider);
+    if (provider.upOnScreen) return provider.upOnScreen(rowsSinceLaunch(terminal) ?? [], launchLineOf(terminal));
+    return true;
+  }
   const at = launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt;
   return !!at && Date.parse(at) >= launch.since;
 }

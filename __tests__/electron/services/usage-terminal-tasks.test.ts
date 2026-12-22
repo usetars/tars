@@ -17,8 +17,8 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  * was in neither, so the page's totals left codex out entirely.
  *
  * How it can fail, written before the code:
- * U1. A terminal task of a CLI that writes no Claude Code transcript (codex, Qwen Code, the Antigravity CLI) is in no
- *     total of the page.
+ * U1. A terminal task of a CLI that writes no Claude Code transcript (codex, Qwen Code, the Antigravity CLI, and
+ *     opencode from its own turns) is in no total of the page.
  * U2. A claude task is counted twice: its replies are in Claude Code's transcripts already, which the page reads; so is
  *     an API-key provider's, which runs the claude binary. An ACP run is in the ledger already.
  * U3. A row whose tokens have no known price reads $0, the same as a free one: nothing tells the window that 0 is
@@ -163,5 +163,40 @@ describe('the Usage page counts the tasks of the terminals', () => {
     const tasks = [task({ sessionIds: [] })];
 
     expect(terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }))).toEqual([]);
+  });
+
+  it('U6. an opencode task is in the totals at its tokens and its price, read from its turns', async () => {
+    const catalog = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'model-catalog.json'), 'utf8'));
+    catalog.opencode = { models: { 'DeepSeek-V4.1-Flash-1214': { id: 'DeepSeek-V4.1-Flash-1214', name: 'DeepSeek V4.1 Flash', cost: { input: 1, output: 2, cache_read: 0.5 } } } };
+    fs.writeFileSync(path.join(DATA_DIR, 'model-catalog.json'), JSON.stringify(catalog));
+    resetCatalogCache();
+    const tasks = [task({
+      id: 'oc', provider: 'opencode', sessionIds: ['ses_open'],
+      usageByModel: { 'DeepSeek-V4.1-Flash-1214': { input: M, output: M, cacheRead: 2 * M, cacheWrite: 0 } },
+      usageTurns: 1, sessionedTurns: 1,
+    })];
+
+    const extra = terminalTaskUsage(tasks, await readTaskCosts(tasks, { homeDir: home }));
+    const usage = usageByProvider(undefined, extra);
+
+    const day = usage.daily.find((r) => r.provider === 'opencode')!;
+    expect(day).toMatchObject({ model: 'DeepSeek-V4.1-Flash-1214', inputTokens: M, outputTokens: M, cachedReadTokens: 2 * M, cachedWriteTokens: 0, costKnown: true });
+    // 1 M in at $1, 1 M out at $2, 2 M cached at $0.5.
+    expect(day.costUSD).toBeCloseTo(4, 9);
+    expect(usage.providers.find((p) => p.provider === 'opencode')).toMatchObject({ costKnown: true, models: ['DeepSeek-V4.1-Flash-1214'] });
+  });
+
+  it('U7. an opencode task on a model with no known price: its tokens are counted, its cost unknown, never 0', async () => {
+    const tasks = [task({
+      id: 'oc', provider: 'opencode', sessionIds: ['ses_open'],
+      usageByModel: { 'DeepSeek-V4.1-Flash-1214': { input: M, output: M, cacheRead: 0, cacheWrite: 0 } },
+      usageTurns: 1, sessionedTurns: 1,
+    })];
+
+    const costs = await readTaskCosts(tasks, { homeDir: home });
+    expect(costs.get('oc')).toMatchObject({ costUSD: null, tokens: { input: M, output: M } });
+    const usage = usageByProvider(undefined, terminalTaskUsage(tasks, costs));
+    expect(usage.daily.find((r) => r.provider === 'opencode')).toMatchObject({ inputTokens: M, outputTokens: M, costUSD: 0, costKnown: false });
+    expect(usage.providers.find((p) => p.provider === 'opencode')).toMatchObject({ costKnown: false });
   });
 });

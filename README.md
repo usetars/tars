@@ -235,12 +235,14 @@ is required; Node 18 fails at startup.
 
 The distinction matters. The agent that does the work is the one you see,
 with everything it already knows, and it is still there after the task.
-For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and Kilo the
-orchestrator learns how the task ended and what it cost; for codex, pi and
-gemini, how it ended without the cost; for grok, how it ended and its final
-answer, without the cost; for opencode and amp, which tell Tars nothing of their
-turns, it learns the task was delivered, and Tars says so rather than
-inventing an answer.
+For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and
+Kilo the orchestrator learns how the task ended, its final answer, and what it
+cost; for codex and opencode, its answer, how it ended, its tokens and its cost
+(unknown, never 0, when its model has no price); for pi and gemini, its answer
+and how it ended, without the cost; for grok, how it ended and its final
+answer, without the cost; for amp, which tells Tars nothing of its turns, it
+learns the task was delivered, and Tars says so rather than inventing an
+answer.
 
 ---
 
