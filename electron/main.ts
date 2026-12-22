@@ -150,6 +150,7 @@ import { registerVaultProjectFilesHandlers } from './handlers/vault-project-file
 import { registerReviewHandlers } from './handlers/review-handlers';
 import { registerAgentQueueHandlers } from './handlers/agent-queue-handlers';
 import { registerRemoteHostsHandlers } from './handlers/remote-hosts-handlers';
+import { registerMachineLinkHandlers } from './handlers/machine-link-handlers';
 import { sweepPrepFiles } from './services/remote-agents';
 import { registerTemplateHandlers } from './handlers/template-handlers';
 import { registerTeamTemplateHandlers } from './handlers/team-template-handlers';
@@ -919,6 +920,8 @@ app.whenReady().then(async () => {
   startLessonSummaries(lessonDelivery);
   // The owner's remote hosts, where agents may run their CLI over ssh (services/remote-hosts.ts, 2.0.7).
   registerRemoteHostsHandlers();
+  // Linked machines (3.0.0, BAC-968 and BAC-881; services/machine-link.ts): one key each, linked by the window only.
+  registerMachineLinkHandlers();
   // The files that prepare a host, left by a Tars that died mid-launch (each holds a token that died with it).
   const swept = sweepPrepFiles();
   if (swept) console.log(`[remote-agents] removed ${swept} file(s) a stopped Tars left to prepare a host`);

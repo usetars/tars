@@ -1775,6 +1775,21 @@ export interface RemoteHost {
   workRoot: string;
 }
 
+/** A linked machine (3.0.0, BAC-968 and BAC-881): one key Tars made, pinned to the fingerprint the user confirmed. */
+export interface LinkedMachine {
+  id: string;
+  name: string;
+  address: string;
+  fingerprint: string;
+  linkedAt: string;
+}
+
+export type MachineLinkAnswer<T> = ({ success: true } & T) | { success: false; error: string; code: string };
+
+export type MachineRevokeAnswer =
+  | { success: true; id: string; name: string; agents: number; stopped: number; remote: 'removed' | 'left'; removeLine?: string; error?: string }
+  | { success: false; error: string; code: string };
+
 export interface AgentQueue {
   agentId: string;
   paused?: { since: string; why: string };
@@ -3453,6 +3468,30 @@ export interface ElectronAPI {
     /** Refused with `code: 'host_in_use'` and an error naming them while agents are placed on the host (the Audit's M1 on PR 600). */
     remove: (id: string) => Promise<{ success: boolean; error?: string; code?: 'host_in_use' }>;
     onChanged: (callback: (hosts: RemoteHost[]) => void) => () => void;
+  };
+
+  /**
+   * Linked machines (3.0.0, main's services/machine-link.ts): one key per machine, made by Tars and kept in
+   * ~/.tars-private; a one-time line valid for ten minutes; the fingerprint shown before the first connection and
+   * pinned once the user confirms both codes match. Set by the window only: no route of the API links or revokes one.
+   */
+  machineLink: {
+    list: () => Promise<LinkedMachine[]>;
+    /** Makes one key and one line to paste on the Linux machine. */
+    begin: (name: string) => Promise<MachineLinkAnswer<{ id: string; command: string; expiresAt: number }>>;
+    /** Reads the machine's fingerprint before anything is trusted or changed. */
+    probe: (address: string) => Promise<MachineLinkAnswer<{ fingerprint: string }>>;
+    /** After the user confirms the fingerprint: reads the one-time secret and shows its short code. */
+    inspect: (input: { linkId: string; address: string; fingerprint: string }) => Promise<MachineLinkAnswer<{ fingerprint: string; code: string }>>;
+    /** After the user confirms both codes match: removes the expiry, deletes the secret and pins the machine. */
+    complete: (input: { linkId: string; address: string; fingerprint: string; code: string }) => Promise<MachineLinkAnswer<{ machine: LinkedMachine }>>;
+    cancel: (linkId: string) => Promise<{ success: boolean }>;
+    rename: (id: string, name: string) => Promise<MachineLinkAnswer<{ machine: LinkedMachine }>>;
+    /** How many agents run on the machine now, so the confirmation can name them before revoking. */
+    agents: (id: string) => Promise<MachineLinkAnswer<{ count: number }>>;
+    /** One act: stops the agents there, removes the key on both sides, deletes the pinned fingerprint and private half. */
+    revoke: (id: string) => Promise<MachineRevokeAnswer>;
+    onChanged: (callback: (machines: LinkedMachine[]) => void) => () => void;
   };
 
   keepAwake: {
