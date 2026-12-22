@@ -46,7 +46,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
-import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
+import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -2532,24 +2532,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const lines = [
-      `# Tars agent identity`,
-      ``,
-      `You are "${agent.name || agent.id}" (agent id: ${agent.id}), ${agent.kind === 'chat' ? 'orchestrator' : agent.role || 'worker'} of project ${agent.projectPath}.`,
-    ];
-    if (agent.worktreePath) {
-      lines.push(`You work in the worktree ${agent.worktreePath}${agent.branchName ? ` (branch ${agent.branchName})` : ''}: stay inside this directory.`);
-    }
-    // A chat's runner: which chat, and that others may run beside it (core/chat-identity.ts).
-    const inChat = chatIdentityOf(agent);
-    if (inChat) lines.push(inChat);
-    // Its role, its team and its rules (services/agent-guide.ts), the same words a CLI with no such hook starts on.
-    lines.push(``, teamSection(agent));
-
-    // How Tars works, for this role, and the project's folder (services/agent-guide.ts).
-    lines.push(``, agentGuideSection(agent));
-
-    const context = lines.join('\n');
+    // Its role, its rules, how Tars works and its team, the same words a CLI with no such hook starts on.
+    const context = req.callerAgentId === agent.id ? bootstrapForHook(agent) : bootstrapText(agent);
     // Part of what the agent's session starts from, when its own hook asks (services/start-context.ts).
     if (req.callerAgentId === agent.id) noteHookInjection(agent.id, 'bootstrap', context);
     sendJson({ context });
