@@ -23,6 +23,7 @@ import { maskEnv, unmaskEnv } from '../utils/masked-env';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
 import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
+import { endRun } from '../services/run-state';
 import { registerMemoryHandlers } from './memory-handlers';
 import { registerObsidianHandlers } from './obsidian-handlers';
 import { registerGwsHandlers } from './gws-handlers';
@@ -2393,7 +2394,11 @@ function registerUpdateHandlers(): void {
     return downloadUpdate();
   });
 
-  ipcMain.handle('app:quitAndInstall', async () => quitAndInstall());
+  ipcMain.handle('app:quitAndInstall', async () => {
+    const result = quitAndInstall();
+    if (result.started) endRun();
+    return result;
+  });
 
   // The update's download page, from Settings and the update banner: an https: page and nothing else.
   ipcMain.handle('app:openExternal', async (_event, url: unknown) => ({
