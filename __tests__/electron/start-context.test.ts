@@ -126,7 +126,9 @@ import {
  *     skills and the configs of its .kilo, .kilocode, .claude and .agents folders. Its AGENTS.md and rules are not
  *     read. Named `repo:{main-worktree}/`, never by the main worktree's path or folder name.
  * K7. An agent's own prompt is missing: the .md under agent, agents, mode and modes of its config folders, which
- *     replace or add an agent's prompt; an agent's `prompt` in a config is `unresolved`.
+ *     replace or add an agent's prompt, a linked file or folder too (Kilo follows links there), at any depth under agent
+ *     and agents, right under mode and modes; an agent's `prompt` in a config is `unresolved`. A folder linked to one
+ *     above it does not hold the walk.
  * K8. Kilo's memory of the project is missing when it is on, or listed when it is off (its default): its three files,
  *     under `{project}`, never the folder made of the project's name.
  * K9. Tars's own rules, ~/.tars/AGENTS.md or CLAUDE.md, are listed: Kilo does not read them.
@@ -938,6 +940,19 @@ describe('kilo (BAC-1075)', () => {
     ]));
     write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { model: 'x/y' } } }));
     expect(there()).not.toContain('repo:kilo.json#agent.prompt');
+  });
+
+  it('follows the links of its agents\' folders, and reads mode and modes one level deep (K7)', () => {
+    const shared = path.join(root, 'shared');
+    write(path.join(shared, 'code.md'), 'shared code agent');
+    write(path.join(shared, 'team', 'review.md'), 'shared review');
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(shared, 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.symlinkSync(path.join(shared, 'team'), path.join(project, '.kilo', 'agent', 'team'));
+    fs.symlinkSync(path.join(project, '.kilo', 'agent'), path.join(shared, 'team', 'loop'));
+    write(path.join(project, '.kilo', 'modes', 'sub', 'ask.md'), 'too deep');
+    expect(there()).toEqual(['repo:.kilo/agent/code.md', 'repo:.kilo/agent/team/review.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('shared code agent') });
   });
 
   it('reads its memory of the project when it is on, under a label that does not name the project (K8)', () => {
