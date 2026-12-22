@@ -3139,7 +3139,8 @@ export interface ElectronAPI {
           // repository and publishes it (2.1.0).
           | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
           | { state: 'not_github' | 'unknown_stack'; why: string };
-        claudeMd: { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
+        // `leads`: one line, by which an older Claude Code reads this file the project has (2.1.2).
+        claudeMd: { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
       }
     >;
     writeCi: (projectPath: string) => Promise<{ success: true; branch: string; worktree: string; file: string; pruned: string[] } | { success: false; error: string; code?: string; left?: string[] }>;

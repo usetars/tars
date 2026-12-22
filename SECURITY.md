@@ -972,7 +972,7 @@ The renderer's file channels (`fs:read-text-file`, `fs:write-text-file`,
 Since 2.0.4 (the Audit's Holes 1 and 2, `electron/utils/window-file-access.ts`)
 `fs:write-text-file` writes only the instruction files the Brain edits:
 the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, of `~/.tars`, and of a
-project or its `.claude`; it wrote any text under `~/.dorothy`, the CLIs' folders and
+project or its `.claude`, and a project's `AGENTS.override.md`; it wrote any text under `~/.dorothy`, the CLIs' folders and
 the projects, `statusline.sh` (which Claude Code runs every turn) and
 `bin/tars-mcp-node` (which every Tars MCP server runs on) included, so one call
 from a compromised page ran code in every agent. `fs:read-text-file` reads the

@@ -1182,7 +1182,7 @@ work.
 | `~/.tars/vault.db` | `electron/services/vault-db.ts` | SQLite, WAL, `foreign_keys=ON` |
 | `~/.tars/vault/` + `vault/attachments/` | same | vault file bodies |
 | `~/.tars/telegram-downloads/` | nothing since 2.0.5 (`telegram-bot.ts` until then) | the media Tars's own Telegram bot received; left in place when the bot went: your files, to keep or delete by hand |
-| `~/.tars/AGENTS.md`, `~/.tars/CLAUDE.md` | `electron/utils/index.ts` | the instructions every agent gets (`electron/resources/agent-instructions.md`), written at every boot. `CLAUDE.md` is a link to `AGENTS.md`, and the same text where Windows refuses a link: it is the one Claude Code loads through `--add-dir`, from which it reads no `AGENTS.md` (measured on 2.1.354) |
+| `~/.tars/AGENTS.md`, `~/.tars/CLAUDE.md` | `electron/utils/index.ts` | the instructions every agent gets (`electron/resources/agent-instructions.md`), written at every boot. `CLAUDE.md` is a link to `AGENTS.md`, and the same text where Windows refuses a link: it is the one Claude Code loads through `--add-dir`, from which it reads no `AGENTS.md` (measured on 2.1.354). An `AGENTS.md` that was there and is not Tars's is copied beside first, once: `AGENTS.before-tars-<date>.md` |
 | `~/.tars/statusline.sh` | `electron/utils/statusline.ts` | installed only when the statusline is enabled |
 | `~/.tars/rate-limits.d/<account>.json` | the `statusline.sh` it installs | each Claude account's last 5 h and weekly counters, `default` for account 1; what Tars chooses an agent's account from when several are on, and what the Usage page shows per account (`accountRateLimits` of `claude:getData`). With several accounts on, Tars also asks Claude Code itself every 10 minutes (`get_usage`, `usage-probe.ts`), so an account no agent ran on, or one used on claude.ai, is still read; a failed probe is a `[claude-accounts] the usage of <id> was not read` line in the main process's log, and the account keeps its status line's figures. An account whose own `projects/` is a real folder holding something gets no agent (they start on account 1, and Settings says why): move its contents into `~/.claude/projects` and delete it; an empty one is made the link at the next launch |
 | `~/.tars/token-stats.json` | the `statusline.sh` it installs | one entry per Claude session (tokens, cost, model, provider, account), rewritten at every render; anything that is not one JSON object starts again from `{}` |
@@ -1865,9 +1865,10 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
     workflow as it would be written on main, for the first run's "see it" before its list makes the repository and
     publishes it (2.1.0).
   - AGENTS.md: the checks, each agent of the project's area (its role's first sentences), the gate loop. Only for a
-    project with no instructions file of its own: `AGENTS.md`, `CLAUDE.md`, either in `.claude/`, or `CLAUDE.local.md`,
-    a link that leads nowhere included. Beside one of them, a second file would hide the first or be hidden by it. With a
-    Claude Code older than 2.1.277, which reads no AGENTS.md, a `CLAUDE.md` is offered instead (`instructionsFileFor`).
+    project with no instructions file of its own: `AGENTS.md`, `CLAUDE.md`, either in `.claude/`,
+    `AGENTS.override.md` or `CLAUDE.local.md`, a link that leads nowhere included. Beside one of them, a second file would hide the first or be hidden by it. With a
+    Claude Code older than 2.1.281, which reads no AGENTS.md in some sessions, or in any before 2.1.277, a `CLAUDE.md` is
+    offered instead (`instructionsFileFor`): whole, or one line, `@AGENTS.md`, when the project has an AGENTS.md alone.
 - `writeCi(projectPath)`: the workflow committed on `chore/ci` in a worktree of its own (`newWorktree`), the user's
   checkout untouched; never pushed: the project's agents deliver it through the gate loop. Refused when the project has
   a workflow or a `chore/ci` branch already. The worktrees agents work in (their own, their terminals' folders) are

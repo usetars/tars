@@ -14,7 +14,7 @@ import { inCredentialPlace, landsUnderSafeRoot, realTarget } from './real-target
  *
  * Writes: the instruction files the Brain edits, by name, and nothing else:
  * the CLAUDE.md and the AGENTS.md (BAC-1071) of ~/.claude, of ~/.tars, and of
- * a project or its .claude. fs:write-text-file wrote any text under ~/.dorothy,
+ * a project or its .claude, and a project's AGENTS.override.md. fs:write-text-file wrote any text under ~/.dorothy,
  * ~/.claude, ~/.codex, ~/.gemini, ~/.grok and every project: statusline.sh
  * (which Claude Code runs), bin/tars-mcp-node (which every Tars MCP server
  * runs on), a CLI's hooks or config, a project's git hooks. One call from a
@@ -116,8 +116,13 @@ export function windowMayRead(target: string, projects: string[]): boolean {
 
 /** The instruction files the Brain edits, and only those. */
 export function instructionFiles(projects: string[]): string[] {
-  return [path.join(home(), '.claude'), DATA_DIR, ...projectRoots(projects).flatMap((p) => [p, path.join(p, '.claude')])]
-    .flatMap((dir) => INSTRUCTION_NAMES.map((n) => path.join(dir, n)));
+  const roots = projectRoots(projects);
+  return [
+    ...[path.join(home(), '.claude'), DATA_DIR, ...roots.flatMap((p) => [p, path.join(p, '.claude')])]
+      .flatMap((dir) => INSTRUCTION_NAMES.map((n) => path.join(dir, n))),
+    // What Codex and Pi read before a project's AGENTS.md, at its root.
+    ...roots.map((p) => path.join(p, 'AGENTS.override.md')),
+  ];
 }
 
 export function windowMayWrite(target: string, projects: string[]): boolean {

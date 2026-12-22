@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { safeGit } from '../utils/safe-git';
 import { localDefault, newWorktree } from './project-worktrees';
-import { versionAtLeast } from './state-mod';
+import { olderThan } from './state-mod';
 
 /**
  * What Tars offers a project so that the owner's workflow runs there with nothing set up by hand (2.0.7, W3 and W7
@@ -28,7 +28,8 @@ export type CiOffer =
   | { state: 'not_a_repository' | 'no_remote'; why: string; preview?: { content: string; checks: string[] } }
   | { state: 'not_github' | 'unknown_stack'; why: string };
 
-export type ClaudeMdOffer = { state: 'offer'; path: string; content: string } | { state: 'present'; path: string };
+/** `leads`: what is offered is one line that has an older Claude Code read this file of the project's. */
+export type ClaudeMdOffer = { state: 'offer'; path: string; content: string; leads?: string } | { state: 'present'; path: string };
 
 const CI_BRANCH = 'chore/ci';
 const CI_FILE = path.join('.github', 'workflows', 'ci.yml');
@@ -36,26 +37,29 @@ const CI_FILE = path.join('.github', 'workflows', 'ci.yml');
 const exists = (p: string) => fs.existsSync(p);
 
 /**
- * The project's own instructions file, the first of those a CLI reads there, or undefined (BAC-1071). Any of them, and
- * nothing is offered: Claude Code reads an AGENTS.md only where no CLAUDE.md nor CLAUDE.local.md is (from 2.1.277;
- * measured on 2.1.354), so a second file written beside the project's own would hide one of the two. A link that leads
- * nowhere is the project's too.
+ * The project's own instructions file, by its name: the first of those a CLI reads there, or undefined (BAC-1071). Any
+ * of them, and no second set of rules is offered: Claude Code reads an AGENTS.md only where no CLAUDE.md nor
+ * CLAUDE.local.md is (from 2.1.277; measured on 2.1.354), so one written beside the project's own would hide one of the
+ * two. A link that leads nowhere is the project's too. AGENTS.override.md is one: Codex and Pi read it before an
+ * AGENTS.md, which they then never open (Claude Code does not read it).
  */
-function instructionsOf(projectPath: string): string | undefined {
-  return ['AGENTS.md', 'CLAUDE.md', path.join('.claude', 'CLAUDE.md'), path.join('.claude', 'AGENTS.md'), 'CLAUDE.local.md']
-    .map(f => path.join(projectPath, f))
-    .find(f => fs.lstatSync(f, { throwIfNoEntry: false }) !== undefined);
+function instructionsOf(projectPath: string, file: InstructionsFile): string | undefined {
+  const claude = ['CLAUDE.md', path.join('.claude', 'CLAUDE.md'), 'CLAUDE.local.md'];
+  const agents = ['AGENTS.md', path.join('.claude', 'AGENTS.md'), 'AGENTS.override.md'];
+  // For a Claude Code that reads no AGENTS.md, the one it does read is named first.
+  return (file === 'CLAUDE.md' ? [...claude, ...agents] : [...agents, ...claude])
+    .find(f => fs.lstatSync(path.join(projectPath, f), { throwIfNoEntry: false }) !== undefined);
 }
 
 export type InstructionsFile = 'AGENTS.md' | 'CLAUDE.md';
 
 /**
- * The file a project with none is offered: AGENTS.md, which every CLI reads, but for a Claude Code older than 2.1.277,
- * which reads only a CLAUDE.md (measured on 2.1.276). A version that is not known is taken for a current one: Tars
- * updates Claude Code itself (cli-updater.ts).
+ * The file a project with none is offered: AGENTS.md, which every CLI reads, but for a Claude Code older than 2.1.281:
+ * 2.1.276 reads only a CLAUDE.md (measured), and so do some sessions up to 2.1.280, on Bedrock or with telemetry off
+ * (its documentation). A version that is not known is taken for a current one.
  */
 export function instructionsFileFor(claudeVersion: string | null): InstructionsFile {
-  return claudeVersion && /^\d+\.\d+\.\d+$/.test(claudeVersion) && !versionAtLeast(claudeVersion, '2.1.277') ? 'CLAUDE.md' : 'AGENTS.md';
+  return olderThan(claudeVersion, '2.1.281') ? 'CLAUDE.md' : 'AGENTS.md';
 }
 
 const read = (p: string) => { try { return fs.readFileSync(p, 'utf8'); } catch { return ''; } };
@@ -204,11 +208,15 @@ function claudeMd(projectPath: string, team: readonly TeamMember[], branch: stri
 
 /** What the window offers for a project: its CI workflow and its instructions file (`file`, instructionsFileFor), or why not. */
 export async function setupOffer(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ ci: CiOffer; claudeMd: ClaudeMdOffer }> {
-  const has = instructionsOf(projectPath);
+  const has = instructionsOf(projectPath, file);
+  // An AGENTS.md alone, and a Claude Code that does not read it: a CLAUDE.md that imports it, never a second set of rules.
+  const leads = file === 'CLAUDE.md' && has && path.basename(has) === 'AGENTS.md' && exists(path.join(projectPath, has)) ? has.split(path.sep).join('/') : undefined;
   const branch = (await isRepository(projectPath)) ? await localDefault(projectPath) : 'main';
   return {
     ci: await ciOffer(projectPath),
-    claudeMd: has ? { state: 'present', path: has } : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
+    claudeMd: leads ? { state: 'offer', path: path.join(projectPath, file), content: `@${leads}\n`, leads }
+      : has ? { state: 'present', path: path.join(projectPath, has) }
+        : { state: 'offer', path: path.join(projectPath, file), content: claudeMd(projectPath, team, branch) },
   };
 }
 
@@ -273,14 +281,14 @@ export function acceptedProject(value: unknown, knownProjects: readonly string[]
  * On the owner's yes: the offered file, at the project's root, never over an instructions file it has, nor beside
  * one. Refused, `path` is the file the project has.
  */
-export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string } | { error: string; code: 'exists'; path: string }> {
+export async function writeClaudeMd(projectPath: string, team: readonly TeamMember[], file: InstructionsFile = 'AGENTS.md'): Promise<{ path: string; leads?: string } | { error: string; code: 'exists'; path: string }> {
   const offer = (await setupOffer(projectPath, team, file)).claudeMd;
   if (offer.state === 'present') {
     const name = path.relative(projectPath, offer.path);
-    return { error: `The project has ${name === 'AGENTS.md' ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path };
+    return { error: `The project has ${name.startsWith('AGENTS') ? 'an' : 'a'} ${name} already: ${offer.path}. Tars writes nothing over it.`, code: 'exists', path: offer.path };
   }
   fs.writeFileSync(offer.path, offer.content, { flag: 'wx' });
-  return { path: offer.path };
+  return { path: offer.path, ...(offer.leads ? { leads: offer.leads } : {}) };
 }
 
 /** What the first run says of that step: the file written, or the one the project has, by its name. */
@@ -288,6 +296,7 @@ export function claudeMdSaid(projectPath: string, written: Awaited<ReturnType<ty
   const name = path.relative(projectPath, written.path);
   return { done: true, text: 'code' in written
     ? `It has its ${name} already: nothing was written over it.`
+    : written.leads ? `Wrote a one-line ${name}: your version of Claude Code reads ${written.leads} through it.`
     : `Wrote ${name}: the checks, each agent's area, and how a change is delivered.` };
 }
 

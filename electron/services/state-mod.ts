@@ -38,6 +38,11 @@ export function versionAtLeast(a: string, b: string): boolean {
   return true;
 }
 
+/** A known version older than `min`: one that is not known, or a pre-release, is taken for a current one, since Tars updates Claude Code itself (cli-updater.ts). */
+export function olderThan(version: string | null | undefined, min: string): boolean {
+  return !!version && /^\d+\.\d+\.\d+$/.test(version) && !versionAtLeast(version, min);
+}
+
 /**
  * The environment a launch adds for the mod: the folder, after any the user
  * named, and the switch. Nothing for another CLI, an older or unknown claude,
