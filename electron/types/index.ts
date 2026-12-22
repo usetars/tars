@@ -1,17 +1,27 @@
 import type { TaskRequest } from '../core/task-requests';
 export interface WorktreeConfig {
   enabled: boolean;
+  /** The folder's name under the project's .worktrees (or its full path), which is also the branch of a new one. */
   branchName: string;
+  /**
+   * Make a new git worktree there when no folder is: never without it on an agent's update (BAC-927), where a folder
+   * that exists is taken as it is (core/agent-worktree.ts). A new agent's (agent:create) is made as it always was.
+   */
+  create?: boolean;
 }
 
 export type AgentCharacter = 'robot' | 'ninja' | 'wizard' | 'astronaut' | 'knight' | 'pirate' | 'alien' | 'viking';
 
 export type AgentProvider =
   | 'amp'
+  /** Google's Antigravity CLI, the binary `agy` (2.0.7); `gemini` is the Gemini CLI. */
+  | 'antigravity'
   | 'claude'
   | 'codex'
   | 'gemini'
   | 'grok'
+  /** Kilo CLI, the binary `kilo` (2.1.2), a fork of OpenCode. */
+  | 'kilo'
   | 'opencode'
   | 'pi'
   | 'local'
@@ -124,9 +134,26 @@ export interface AgentStatus {
     withheld?: true;
     /** What was withheld and why, `<field>: <why>` joined by `; ` (the state mod's words). */
     withheldWhy?: string;
+    /** How the answer reaches the CLI (BAC-906): `hook`, the CLI's own hook waits for it (Claude Code with the state mod,
+     *  Qwen Code); `typed`, Tars types the CLI's own choice at its dialog, the screen read again just before (codex,
+     *  Antigravity, OpenCode). */
+    answerVia?: 'hook' | 'typed';
+    /** For a typed answer: the whole dialog as the screen showed it, the question the chef and the window decide. */
+    screen?: string;
+    /** The agent that may answer it, read from the fleet: its project's orchestrator, or the agent that handed the task
+     *  when it has an orchestrator's powers in that project. None, or the owner's switch off: only the person. */
+    chef?: { id: string; name: string };
+    /** The person took it back in the window (agent:keepPermission): the chef's answer is refused from then on. */
+    keptByPerson?: true;
   };
   /** The last start that undid a stop: the stop, and who started it again and when (core/agent-stop.ts). */
   lastRestartAfterStop?: { stoppedBy?: string; stoppedAt?: string; stopReason?: string; restartedBy: string; restartedAt: string };
+  /**
+   * Its last start carried a task and began a new conversation, since Claude Code would not have continued the last one
+   * without asking which account to continue it on (B2, utils/claude-session-owner.ts): when, why, and the session left.
+   * Told to whoever sent the task (`newConversation` in the answer); cleared by the next start.
+   */
+  newConversation?: { why: 'begun-on-another-claude-account'; previousSessionId: string; at: string };
   /** ISO: running, yet its transcript has had no write since then (30 minutes
    *  at least) and its CLI runs no tool (services/stall-watch.ts). Cleared by
    *  a write or by any other status. Not saved. */
@@ -141,6 +168,11 @@ export interface AgentStatus {
   secondaryProjectPath?: string;
   worktreePath?: string;
   branchName?: string;
+  /**
+   * Its worktree was a folder that existed, taken as it was (core/agent-worktree.ts, BAC-927): Tars did not make it,
+   * so it never removes it, nor saves its work on a wip/ branch, when the agent is deleted. Absent: Tars made it.
+   */
+  worktreeTaken?: boolean;
   skills: string[];
   currentTask?: string;
   output: string[];
@@ -152,6 +184,11 @@ export interface AgentStatus {
    *  whenever `status` changes, and when the agent joins the fleet. Not
    *  `lastActivity`, which every repaint of the terminal moves. */
   statusSince?: string;
+  /** When the current rest began (ISO): `idle`, `completed`, or `waiting` on
+   *  the idle prompt. Kept while the agent moves between rest states, cleared
+   *  when it leaves rest. Absent on a record written before it existed: count
+   *  from `statusSince`. */
+  restSince?: string;
   /** Set while `status` is `waiting` on a dialog (a permission or a question),
    *  from the hook that reports it; gone as soon as `status` changes. Not set
    *  for the idle prompt. */
@@ -339,7 +376,7 @@ export interface AgentStatus {
   stopProcesses?: { ended: string[]; kept: string[]; containers: string[] };
   /** What the agent's CLI last said of itself in its terminal, over OSC 7501 (the Program Status Protocol,
    *  services/program-status): its root record, from its current terminal only, gone with a clear, a new shell
-   *  prompt or a reset. It drives `status` only for a CLI Tars follows no other way (amp, grok, opencode); on
+   *  prompt or a reset. It drives `status` only for a CLI Tars follows no other way (amp, opencode); on
    *  the others the hooks or the session log win, and this adds the reason of a blocked state. Not saved. */
   programStatus?: {
     state: 'idle' | 'working' | 'done' | 'blocked' | 'error';
@@ -369,6 +406,16 @@ export interface AgentStatus {
   obsidianVaultPaths?: string[]; // Obsidian vault paths to mount via --add-dir (read-only)
   createdAt?: string;         // ISO timestamp when the agent was created
   cliPath?: string;              // Custom CLI binary path override
+  /** The inference endpoint this agent's harness runs on (with `model`, one of the endpoint's): Tars points the
+   *  harness at its endpoint proxy. Only claude, codex, pi, qwen-code, opencode and kilo. services/inference-endpoints.ts. */
+  endpointId?: string;
+  /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
+  traces?: boolean;
+  /**
+   * A load agent (trace feature C3): one of a project's fixed set of endpoint agents that run a load window's tasks,
+   * created by Tars from the owner's grant and kept between windows. services/load-window.ts.
+   */
+  load?: boolean;
 }
 
 /**
@@ -389,12 +436,14 @@ export interface AgentStatus {
  */
 export const CLI_PATH_KEYS = [
   'amp',
+  'antigravity',
   'claude',
   'codex',
   'gemini',
   'grok',
   'qwencode',
   'opencode',
+  'kilo',
   'pi',
   'gws',
   'gcloud',
@@ -468,9 +517,9 @@ export interface AppSettings {
   notifyOnStop: boolean;
   notifyOnError: boolean;
   /**
-   * The relay to the user's Telegram through their Hermes (services/hermes-relay.ts): off unless turned on in
-   * Settings, Hermes. The only way to their Telegram since 2.0.5, when Tars's own bot went: questions, reports, the
-   * Sentry go-ahead and the orchestrator's send_telegram go through it, and nothing does while it is off.
+   * The relay's switch until 2.1.0, read by nothing since (B2 of the Audit of #957): the relay to the user's Telegram
+   * through their Hermes (services/hermes-relay.ts) runs whenever a Hermes connection is saved. Kept in the settings
+   * file, without effect, for a way back.
    */
   hermesRelayEnabled?: boolean;
   /**
@@ -562,8 +611,9 @@ export interface AppSettings {
    * The shell a terminal runs on Windows: a path (Git Bash is
    * `C:\Program Files\Git\bin\bash.exe`; a bare `bash` finds WSL's first), or a
    * name on the PATH such as `pwsh`. Unset: pwsh.exe, else Windows PowerShell,
-   * else cmd.exe. Read on Windows only, where Settings > Terminal sets it (the
-   * Shell row: a shell it found, or a path typed in).
+   * else cmd.exe. Read on Windows only. Settings no longer shows its row (#966):
+   * cleared once at the first start of that build (traces-runtime.ts
+   * resetHiddenSettings); the window no longer writes it.
    */
   terminalShell?: string;
   /** Windows: the first close has explained that Tars keeps running in the tray. */
@@ -624,6 +674,16 @@ export interface AppSettings {
   customOpenAIBaseUrl?: string;
   customOpenAIApiKey?: string;
   customOpenAIModel?: string;
+  /** OpenAI-compatible inference endpoints an open harness (codex, pi, qwen-code, opencode, kilo) runs on, per agent,
+   *  through Tars's endpoint proxy (services/endpoint-proxy.ts). Their keys are in the settings' secrets
+   *  (`endpointKeys`), never here. services/inference-endpoints.ts. */
+  inferenceEndpoints?: InferenceEndpoint[];
+  /** Each endpoint's key by endpoint id: a secret (settings-secrets.ts), set through endpoints:setKey or an agent's
+   *  key drop file, never handed to an agent or a CLI. */
+  endpointKeys?: Record<string, string>;
+  /** Native traces (services/trace-store.ts): the projects opted in, the store's cap and retention, and the
+   *  harness and model pairs that may be traced (trace-gate.ts). Off for every project until the user opts one in. */
+  traces?: TraceSettings;
   /** Remote Hermes instance (external scheduler) */
   hermesGatewayUrl?: string;
   hermesGatewayToken?: string;
@@ -787,7 +847,7 @@ export interface BusMessage {
  *
  * `queued` waits for the target to leave `running`, `delivered` was written
  * into its session, `dropped` will never be sent and says why. `not_sent` is
- * the fourth state and the one that needs saying: amp, grok, opencode
+ * the fourth state and the one that needs saying: amp, opencode
  * and pi never leave `running` in an interactive session, so nothing can be
  * delivered to them at rest. A message aimed at one of those is neither queued
  * nor delivered on its own: it is kept, shown as NOT SENT with its reason, and
@@ -807,7 +867,7 @@ export type BusDeliveryState = 'queued' | 'held' | 'not_sent' | 'delivered' | 'd
  * wording change silently turns a visible state invisible. The sentence stays
  * beside it for a human to read.
  *
- * `no_end_of_turn` is the one that names the four: amp, grok, opencode
+ * `no_end_of_turn` is the one that names the three: amp, opencode
  * and pi never leave `running` in an interactive session. `session_replaced`
  * is a message queued for a session that was killed before it drained: it
  * belongs to that session and is not handed to whatever took its place.
@@ -1008,4 +1068,71 @@ export interface ClaudeAccountAgentChange {
   claudeAccountId: ClaudeAccountId | null;
   /** The account it is held to; null is automatic. */
   claudeAccountPin: ClaudeAccountId | null;
+}
+
+export interface InferenceEndpoint {
+  /** `ep-` and 6 hex. */
+  id: string;
+  name: string;
+  /** http(s), up to the routes (`.../v1`), no trailing slash. */
+  baseUrl: string;
+  /** The endpoint's own /v1/models, last read. */
+  models: string[];
+  modelsReadAt?: string;
+  modelsError?: string;
+  /** False while an agent added it or changed its base URL and the owner has not approved it in the window. */
+  approved: boolean;
+  /** The base URL the owner approved. */
+  approvedBaseUrl?: string;
+  /** The agent that last added it or changed its base URL or its extra headers. */
+  changedBy?: { agentId: string; agentName?: string; at: string };
+  /** How long the proxy holds a request while the endpoint pauses (503 and 429; 502 for a GET): 0 to 3600 s, 120 by default. */
+  holdMaxSeconds: number;
+  /**
+   * Fixed headers added to every request the proxy sends to it, at most 16 (inference-endpoints.ts cleanExtraHeaders).
+   * Not a secret: agents read them, so never a credential. An agent's change waits for the owner's approval.
+   */
+  extraHeaders?: Record<string, string>;
+  /** The extra headers the owner approved, as the base URL is (approvedBaseUrl). */
+  approvedExtraHeaders?: Record<string, string>;
+  /** The owner allowed plain http to this public address (window only); private addresses need no allowance. */
+  allowPlainHttp?: boolean;
+  /**
+   * The endpoint model's real context window and output cap, in tokens, set by the owner in the window: given to the
+   * harness at launch, through its own knob (endpoint-harness.ts). Unset: the harness keeps its own guess.
+   */
+  contextWindow?: number;
+  maxOutputTokens?: number;
+  health?: { ok: boolean; status?: number; latencyMs?: number; at: string; error?: string };
+}
+
+export interface TraceSettings {
+  /**
+   * The owner's switch (1): record my agents' sessions on this computer. Off until the owner turns it on, for settings an
+   * earlier 2.1.0 build wrote too, whatever projects they opted in (traces-runtime.ts traceSettingsOf).
+   */
+  record: boolean;
+  /** The projects an earlier 2.1.0 build traced: read by nothing since the two switches, kept on disk. */
+  projects: string[];
+  capBytes: number;
+  retentionDays: number;
+  /** The harness and model pairs that may be traced, in Advanced: empty (as it ships) lets every one through. */
+  pairs: Array<{ harness: string; models: string; note?: string }>;
+  /** Leave Claude, GPT, o-series, Gemini and Grok models out (on by default; their terms may forbid training on them). */
+  excludeClosedModels: boolean;
+  /** Where opted-in sessions are uploaded: the address the user set, '' once they emptied it; never set, the default (constants TRACES_UPLOAD_URL). */
+  uploadUrl: string;
+  /** The user has seen what leaves the machine, and when. */
+  uploadConsentAt?: string;
+  /** The owner allowed plain http to a public back-office address (private ones need no allowance). */
+  uploadAllowPlainHttp?: boolean;
+  /** When the user last deleted what was shared: only sessions started after it are ever sent again. */
+  uploadDeletedAt?: number;
+  /** A deletion asked for and not confirmed by the back-office yet: sharing stays off until it is. */
+  uploadDeletionOwed?: boolean;
+  /**
+   * Whose the latest deletion is, written with its moment: 'you', the user's "delete everything"; 'start', a start
+   * that found a consent its file no longer held, a withdrawal Tars could not write down, taken for a deletion.
+   */
+  uploadDeletionBy?: 'you' | 'start';
 }

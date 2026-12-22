@@ -1,5 +1,5 @@
 import { apiListening, notListening } from './api-listening';
-import { hasClaudeHooks } from './end-of-turn';
+import { hasClaudeHooks, typedOnlyAtRest } from './end-of-turn';
 import { keyPrintOf } from '../services/cli-keys';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
 import { agentRecovered, reportEvent } from '../services/event-reports';
@@ -15,14 +15,17 @@ import { dropRejectedTails, keysHandedToClaude, maskKeyFragments } from './key-f
 import { ensureDataDir, sendNotification } from '../utils';
 import { isSkillName } from '../utils/skill-name';
 import { quoted } from '../utils/reveal';
+import { setAsideCopy } from '../utils/set-aside';
 import { hasOrchestratorPowers, rolesOnLoad } from './agent-role';
 import { holdsMessages } from './one-task';
 import { deliveryVerdict, sessionTail, taskOnRecord } from './delivery-proof';
-import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
+import { oweToFirstMessage, ptyProcesses, setDialogProbe, setCliProbe, setTurnProbe, setTurnInProgressProbe, setRestOnlyProbe, writeProgrammaticInput, type MessageSender } from './pty-manager';
 import { keptSender } from '../services/agent-queues';
 import { dialogOpen, dialogShown } from './agent-launch';
 import type * as pty from 'node-pty';
 import { cliStoppedIn, spawnAgentPty, agentShell, codexLaunching } from './agent-pty';
+import { ensureAgyProjectTrusted } from '../providers/agy-trust';
+import { onAgyModelRefused } from '../providers/agy-models';
 import { killPty } from './pty-kill';
 import { withPath, type DirectLaunch, type Launch } from '../platform';
 import { buildFullPath } from '../utils/path-builder';
@@ -34,15 +37,18 @@ import { updateSharedJsonSync } from '../utils/shared-file';
 import { renameReplacingSync } from '../platform/rename-replacing';
 import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
+import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
+import { waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
-import { clearStop } from './agent-stop';
+import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
+import { isRest } from './waiting';
 import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../services/error-reports/handled';
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
-import { trustsTooMuch } from '../utils/trust-too-much';
+import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
 
 /**
@@ -64,24 +70,72 @@ function watchStatus(agent: AgentStatus, previous: AgentStatus | undefined): voi
   const descriptor = Object.getOwnPropertyDescriptor(agent, 'status');
   if (descriptor?.get) return;
   let value = agent.status;
+  let reason = agent.waitingReason;
   // An object replaced in the map keeps its time while its status is the same.
   agent.statusSince = previous && previous.status === value && previous.statusSince
     ? previous.statusSince
     : new Date().toISOString();
+  // Rest is idle, completed, or waiting on the idle prompt. Moving between
+  // those states keeps the rest clock; leaving rest clears it. A record with
+  // no restSince yet (an older one, or one just added) counts from its status.
+  if (previous) {
+    const wasRest = isRest(previous.status, previous.waitingReason);
+    if (wasRest && isRest(value, reason)) agent.restSince = previous.restSince ?? previous.statusSince;
+    else if (isRest(value, reason)) agent.restSince = agent.statusSince;
+    else agent.restSince = undefined;
+  }
   Object.defineProperty(agent, 'status', {
     enumerable: true,
     configurable: true,
     get: () => value,
     set: (next: AgentStatus['status']) => {
       if (next === value) return;
+      const wasRest = isRest(value, reason);
+      const oldRestSince = agent.restSince;
+      const oldStatusSince = agent.statusSince;
       value = next;
       agent.statusSince = new Date().toISOString();
       // agents.json says the status the window says, within the autosave's period.
       markAgentsDirty();
       // What it waited on belongs to that wait, whichever line ended it.
-      if (next !== 'waiting') agent.waitingOn = undefined;
+      if (next !== 'waiting') {
+        agent.waitingOn = undefined;
+        agent.waitingReason = undefined;
+        agent.dialogSince = undefined;
+      }
+      // Waiting's reason is written right after the status, so an unknown
+      // reason is settled by the waitingReason setter.
+      if (next === 'waiting' && reason === undefined) {
+        agent.restSince = wasRest ? (oldRestSince ?? oldStatusSince) : undefined;
+      } else if (isRest(next, reason)) {
+        agent.restSince = wasRest ? (oldRestSince ?? oldStatusSince) : agent.statusSince;
+      } else {
+        agent.restSince = undefined;
+      }
     },
   });
+  const reasonDescriptor = Object.getOwnPropertyDescriptor(agent, 'waitingReason');
+  if (!reasonDescriptor?.get) {
+    Object.defineProperty(agent, 'waitingReason', {
+      enumerable: true,
+      configurable: true,
+      get: () => reason,
+      set: (next: string | undefined) => {
+        if (next === reason) return;
+        reason = next;
+        if (value !== 'waiting') return;
+        if (reason === 'idle') {
+          if (!agent.restSince) {
+            agent.restSince = new Date().toISOString();
+            markAgentsDirty();
+          }
+        } else if (agent.restSince) {
+          agent.restSince = undefined;
+          markAgentsDirty();
+        }
+      },
+    });
+  }
 }
 
 class AgentMap extends Map<string, AgentStatus> {
@@ -113,6 +167,17 @@ export function wireDialogProbe(): void {
   });
   // The CLI's own turn, and nothing wider: what tells a message that opens a turn (pty-manager.ts, noteTurnCut).
   setTurnInProgressProbe(agentId => agents.get(agentId)?.status === 'running');
+  // A turn of a CLI whose dialogs Tars cannot see (agy's): nothing is typed into it, by any path. Its own turn, not
+  // holdsMessages: a delegated task whose turn has come holds the agent, and would wait for the very rest it opens.
+  // And a terminal the agent no longer owns: a stop or a restart took it (agent-stop.ts, agent-restart.ts) and its tree
+  // is being ended, seconds later. What it holds waits for its exit, which drops it and tells each sender, never typed
+  // into the CLI being ended (the Audit's M1 on #881).
+  setRestOnlyProbe((agentId, terminal) => {
+    const agent = agents.get(agentId);
+    if (!agent || !typedOnlyAtRest(agent)) return false;
+    if (!agent.ptyId || ptyProcesses.get(agent.ptyId) !== terminal) return true;
+    return agent.status === 'running';
+  });
 }
 
 /**
@@ -129,16 +194,23 @@ export function wireDialogProbe(): void {
  * Writing the flag ourselves before we spawn the claude process makes the
  * trust dialog never appear. Safe to call repeatedly and idempotent.
  *
+ * With it, the folder Tars itself hands every claude agent, ~/.tars (--add-dir): Claude Code asks "Adding a new
+ * directory" for one that is not trusted, before its session starts and at every start, on a machine whose home
+ * folder is not itself trusted (2.1.0). Only that one: a secondary project and the template's folders are the
+ * person's choice, read back from files any agent can write, so Claude Code goes on asking for them (SECURITY.md §5).
+ *
  * Every live Claude Code reads and rewrites this file, so it is changed through
  * updateSharedJsonSync: never in place, never when the flag is already there,
  * with its 0600 mode kept. See that function for the risk that remains.
  */
 export function ensureProjectTrusted(projectPath: string): void {
   if (!projectPath) return;
-  if (trustsTooMuch(projectPath)) {
-    console.warn(`ensureProjectTrusted: ${projectPath} would trust every folder below it, left for Claude Code to ask`);
-    return;
-  }
+  const folders = [projectPath, DATA_DIR].filter(folder => {
+    if (!trustsTooMuch(folder)) return true;
+    console.warn(`ensureProjectTrusted: ${folder} would trust every folder below it, left for Claude Code to ask`);
+    return false;
+  });
+  if (folders.length === 0) return;
   const claudeJsonPath = path.join(os.homedir(), '.claude.json');
   type ClaudeConfig = {
     projects?: Record<string, {
@@ -154,13 +226,7 @@ export function ensureProjectTrusted(projectPath: string): void {
   // macOS's /var or /tmp, a checkout linked elsewhere) trusted under the
   // spelling Tars saved alone still showed the dialog, and the agent's first
   // task answered it. Both are written; trustsTooMuch has judged both.
-  const keys = [projectPath];
-  try {
-    const real = fs.realpathSync.native(projectPath);
-    if (real !== projectPath) keys.push(real);
-  } catch {
-    // Not there yet: the saved spelling is all there is.
-  }
+  const keys = [...new Set(folders.flatMap(trustSpellings))];
 
   try {
     const outcome = updateSharedJsonSync<ClaudeConfig>(claudeJsonPath, config => {
@@ -177,11 +243,11 @@ export function ensureProjectTrusted(projectPath: string): void {
       return { ...config, projects };
     });
     if (outcome === 'written') {
-      console.log(`ensureProjectTrusted: marked ${projectPath} trusted in ~/.claude.json`);
+      console.log(`ensureProjectTrusted: marked ${folders.join(' and ')} trusted in ~/.claude.json`);
     } else if (outcome === 'unreadable') {
       console.warn(`ensureProjectTrusted: ${claudeJsonPath} is not valid JSON, left untouched`);
     } else if (outcome === 'busy') {
-      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${projectPath} not written`);
+      console.warn(`ensureProjectTrusted: ${claudeJsonPath} kept changing, trust for ${folders.join(' and ')} not written`);
     }
   } catch (err) {
     console.warn(`ensureProjectTrusted: failed to update ${claudeJsonPath}:`, err);
@@ -409,8 +475,17 @@ export function appendAgentOutput(agent: AgentStatus, chunk: string): void {
     const carried = carriedByTrim(agent.output.splice(0, agent.output.length - OUTPUT_RETAIN));
     if (carried) agent.output.unshift(carried);
   }
-  markAgentsDirty();
+  // Kept in its own file, written by the autosave (agentOutputFile), never in agents.json: a chunk is no reason to
+  // write the fleet (BAC-929).
+  outputDirty.add(agent.id);
 }
+
+// A launch that dropped a model agy's account does not run says so in the agent's output, which its panel and Logs
+// show (providers/agy-models.ts, BAC-701).
+onAgyModelRefused((agentId, sentence) => {
+  const agent = agents.get(agentId);
+  if (agent) appendAgentOutput(agent, `\r\n[Tars] ${sentence}.\r\n`);
+});
 
 interface AgentsFile {
   version: number;
@@ -488,13 +563,17 @@ function backupPreviousGeneration(): void {
   }
 }
 
-/** Runtime-only fields, stripped before writing. */
+/**
+ * Runtime-only fields, stripped before writing. The output is not one of the agent's records: it goes to its own file
+ * (agentOutputFile). It was 87% of agents.json, which every status change rewrote whole, with its backup: 4.2 MB
+ * twice, 0.31 GB a minute on the owner's Mac on 18/12 (BAC-929).
+ */
 function persistable(agent: AgentStatus): AgentStatus {
   return {
     ...agent,
     ptyId: undefined,
     pathMissing: undefined,
-    output: agent.output.slice(-100),
+    output: undefined,
     // The status as it is: a working agent written `idle`, with its running's
     // statusSince, read as resting to every reader of the file (15 of 19 working
     // agents on 28/10, the DB brief). A launch reads every agent at rest anyway
@@ -506,7 +585,17 @@ function persistable(agent: AgentStatus): AgentStatus {
     permissionAsk: undefined,
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
-  } as AgentStatus;
+    // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
+  } as unknown as AgentStatus;
+}
+
+/** Whether an entry of the list is no agent: the file is damaged. The log names its place and name, never what it holds. */
+function holdsNoAgent(list: unknown[]): boolean {
+  const at = list.findIndex(entry => !entry || typeof entry !== 'object' || typeof (entry as { id?: unknown }).id === 'object');
+  if (at < 0) return false;
+  const name = (list[at] as { name?: unknown } | null)?.name;
+  console.error(`[agents] entry ${at + 1} of ${list.length} is no agent${typeof name === 'string' ? `: ${quoted(name)}` : ''}`);
+  return true;
 }
 
 function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number } | null {
@@ -516,11 +605,51 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
   } catch {
     return null;
   }
-  if (Array.isArray(parsed)) return { agents: parsed as AgentStatus[], version: 1 };       // v1: bare array
+  if (Array.isArray(parsed)) return holdsNoAgent(parsed) ? null : { agents: parsed as AgentStatus[], version: 1 };       // v1: bare array
   const file = parsed as Partial<AgentsFile>;
-  if (!Array.isArray(file?.agents)) return null;
+  if (!Array.isArray(file?.agents) || holdsNoAgent(file.agents)) return null;
   return { agents: file.agents, version: typeof file.version === 'number' ? file.version : 1 };
 }
+
+/**
+ * What a restart reads back of an agent, as text: its record without what loadAgents throws away (the session it
+ * owned, the wait, the terminal's folder, the timers) or sets again (a status other than stopped or asleep is read
+ * `idle`), and without what only says the moment of a turn: its times (lastActivity, statusSince, the turn's, the idle
+ * prompt's, the dialog's, the sleep pass's, the session's registration and terminal, which die with the session a load
+ * forgets), what the terminal last showed (statusLine, programStatus, the status's last reconciliation) and the last
+ * answer's tail the hooks keep (lastCleanOutput, whose whole is the CLI's transcript). Two lists that give the same
+ * text differ only in what a crash may lose for an autosave period, as it always could (markAgentsDirty).
+ */
+function durableText(list: AgentStatus[]): string {
+  return JSON.stringify(list.map(a => ({
+    ...a,
+    status: a.status === 'stopped' || a.status === 'asleep' ? a.status : 'idle',
+    statusSince: undefined,
+    restSince: undefined,
+    sleepHeld: undefined,
+    lastActivity: undefined,
+    statusLine: undefined,
+    programStatus: undefined,
+    statusReconciled: undefined,
+    lastCleanOutput: undefined,
+    lastTurnStartedAt: undefined,
+    idlePromptAt: undefined,
+    dialogSince: undefined,
+    sessionRegisteredAt: undefined,
+    sessionPtyId: undefined,
+    currentSessionId: undefined,
+    lastKilledSessionId: undefined,
+    waitingReason: undefined,
+    ptyCwd: undefined,
+    pendingDelivery: undefined,
+    stalledSince: undefined,
+    restPending: undefined,
+  })));
+}
+
+/** The list last written, as compared (no savedAt), and its durable text: what tells a save with nothing new. */
+let lastWrittenBody: string | undefined;
+let lastWrittenDurable: string | undefined;
 
 /**
  * Writes the agent list.
@@ -530,22 +659,53 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
  * the previous generation, and only ever content known to be readable, so a
  * corrupt current file cannot overwrite the last good copy: see
  * backupPreviousGeneration, which is also where the cost of taking it went.
+ *
+ * Written only when something changed (BAC-929): sixty-three places call it, the hooks' at every turn. A change of
+ * what a restart reads back (durableText: an agent added, removed or set, its task, its conversation, a stop) is on
+ * disk before the call returns, with the previous generation as the backup. A change of the moment only (a status
+ * beat, the activity's time) is left to the autosave, at most FLUSH_INTERVAL_MS later, as the status setter already
+ * did: one write for every beat of the period, and no backup for it. A file somebody else wrote is always written
+ * over, its content backed up as before.
  */
 export function saveAgents() {
+  writeAgents('on-change');
+}
+
+/** The quit's save: whatever is newer than the file goes, the agents' output included. */
+export function flushAgents(): void {
+  writeAgents('now');
+  flushAgentOutputs();
+}
+
+function writeAgents(when: 'on-change' | 'now'): void {
   try {
+    // Before the load, and after one that failed: never over an agents.json Tars has not read.
     if (!agentsLoaded) {
       console.log('Skipping save - agents not loaded yet');
       return;
     }
 
     ensureDataDir();
+    const list = Array.from(agents.values()).map(persistable);
+    const body = JSON.stringify(list);
+    const ours = lastWrittenStamp !== undefined && fileStamp(AGENTS_FILE) === lastWrittenStamp;
+    if (ours && body === lastWrittenBody) {
+      agentsDirty = false;
+      return;
+    }
+    const durable = durableText(list);
+    const durableChanged = !ours || durable !== lastWrittenDurable;
+    if (!durableChanged && when === 'on-change') {
+      agentsDirty = true;
+      return;
+    }
     const payload: AgentsFile = {
       version: AGENTS_SCHEMA_VERSION,
       savedAt: new Date().toISOString(),
-      agents: Array.from(agents.values()).map(persistable),
+      agents: list,
     };
 
-    backupPreviousGeneration();
+    if (durableChanged) backupPreviousGeneration();
 
     const json = JSON.stringify(payload, null, 2);
     const tmp = `${AGENTS_FILE}.tmp`;
@@ -556,9 +716,79 @@ export function saveAgents() {
     const remember = payload.agents.length > 0;
     lastWrittenJson = remember ? json : undefined;
     lastWrittenStamp = remember ? fileStamp(AGENTS_FILE) : undefined;
+    lastWrittenBody = body;
+    lastWrittenDurable = durable;
     agentsDirty = false;
+    if (durableChanged) dropOutputsOfGoneAgents();
   } catch (err) {
     console.error('Failed to save agents:', err);
+  }
+}
+
+/* ── An agent's kept output ────────────────────────────────
+ * The last OUTPUT_KEPT chunks of each agent's terminal, which a restart gives back to its panel, the Logs page,
+ * get_agent_output and the overseer (loadAgents). One file per agent, ~/.tars/agent-output/<id>.json, where agents.json
+ * kept them until 2.1.0: written every OUTPUT_FLUSH_MS by the autosave for the agents whose terminal printed since,
+ * and at quit, never on a chunk or a status change. A crash loses at most that much scrollback; no agent, status or
+ * message is in it.
+ */
+const OUTPUT_KEPT = 100;
+const OUTPUT_FLUSH_MS = 120_000;
+let lastOutputFlush = 0;
+const outputDirty = new Set<string>();
+const OUTPUT_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+function agentOutputDir(): string {
+  return path.join(DATA_DIR, 'agent-output');
+}
+
+/** The file of an agent's output, or undefined for an id that could not be a file name (agents.json is any agent's to write). */
+export function agentOutputFile(id: string): string | undefined {
+  return OUTPUT_ID.test(id) ? path.join(agentOutputDir(), `${id}.json`) : undefined;
+}
+
+function readAgentOutput(id: string): string[] | undefined {
+  const file = agentOutputFile(id);
+  if (!file) return undefined;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(file, 'utf-8')) as unknown;
+    return Array.isArray(parsed) ? parsed.filter((c): c is string => typeof c === 'string') : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Writes the output of each agent whose terminal printed since its last write. */
+export function flushAgentOutputs(): void {
+  lastOutputFlush = Date.now();
+  if (!outputDirty.size) return;
+  const ids = [...outputDirty];
+  outputDirty.clear();
+  for (const id of ids) {
+    const agent = agents.get(id);
+    const file = agentOutputFile(id);
+    if (!agent || !file || !Array.isArray(agent.output)) continue;
+    try {
+      fs.mkdirSync(agentOutputDir(), { recursive: true });
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(agent.output.slice(-OUTPUT_KEPT)));
+      renameReplacingSync(tmp, file);
+    } catch (err) {
+      console.warn(`[agents] the output of ${id} was not kept:`, (err as Error).message);
+    }
+  }
+}
+
+/** An agent removed takes its output file with it, at the save that removed it. */
+function dropOutputsOfGoneAgents(): void {
+  // An empty fleet may be a file that did not parse, set aside for its user: its agents' output stays for them.
+  if (agents.size === 0) return;
+  let names: string[];
+  try { names = fs.readdirSync(agentOutputDir()); } catch { return; }
+  for (const name of names) {
+    const id = name.endsWith('.json') ? name.slice(0, -'.json'.length) : undefined;
+    if (!id || agents.has(id)) continue;
+    try { fs.rmSync(path.join(agentOutputDir(), name), { force: true }); } catch { /* the next save tries again */ }
   }
 }
 
@@ -578,7 +808,8 @@ export function markAgentsDirty(): void {
 export function startAgentAutosave(intervalMs = FLUSH_INTERVAL_MS): void {
   if (flushTimer) return;
   flushTimer = setInterval(() => {
-    if (agentsDirty) saveAgents();
+    if (agentsDirty) writeAgents('now');
+    if (Date.now() - lastOutputFlush >= OUTPUT_FLUSH_MS) flushAgentOutputs();
   }, intervalMs);
   flushTimer.unref?.();
 }
@@ -588,39 +819,116 @@ export function stopAgentAutosave(): void {
   flushTimer = null;
 }
 
-export function loadAgents() {
+/**
+ * Why Tars could not read its agents at the last load, and the file to show: null when it could (BAC-1089). While it
+ * is set nothing is saved over agents.json (writeAgents) and no agent is created (agentsRefusal); the window says so
+ * and offers to try again (core/agents-load-notice.ts). `reason` follows "The file": no name, no error code.
+ */
+export interface AgentsLoadFailure { reason: string; file: string }
+let loadFailure: AgentsLoadFailure | null = null;
+let backupUse: { damaged?: string } | null = null;
+let onLateLoad: (() => void) | undefined;
+
+export function agentsLoadFailure(): AgentsLoadFailure | null {
+  return loadFailure;
+}
+
+/** Why no agent can be created now, or null: it could not be saved. */
+export function agentsRefusal(): string | null {
+  return loadFailure && `Tars could not read your agents: the file ${loadFailure.reason}. No agent can be created until they can be read.`;
+}
+
+/** Once: that the backup's agents were used, with the copy of the damaged file, none when agents.json was gone. */
+export function takeBackupUse(): { damaged?: string } | null {
+  const use = backupUse;
+  backupUse = null;
+  return use;
+}
+
+/** What the launch does for the agents it reads, for those retryAgentsLoad reads after it. */
+export function onAgentsLoadedLate(step: () => void): void {
+  onLateLoad = step;
+}
+
+/** agents.json read again after a load that failed: null once it is read. */
+export function retryAgentsLoad(): AgentsLoadFailure | null {
+  if (!loadFailure) return null;
+  loadAgents();
+  if (!loadFailure) onLateLoad?.();
+  return loadFailure;
+}
+
+function failLoad(reason: string, file: string): void {
+  loadFailure = { reason, file };
+  console.error(`[agents] agents.json ${reason}: nothing is saved over it until it can be read (${file})`);
+}
+
+/** agents.json as it was read, beside it (utils/set-aside.ts), or undefined when no copy could be made. */
+function keepCopy(raw: Buffer): string | undefined {
   try {
-    if (!fs.existsSync(AGENTS_FILE)) {
+    return setAsideCopy(AGENTS_FILE, raw);
+  } catch (err) {
+    console.error('[agents] no copy of agents.json could be made:', err);
+    return undefined;
+  }
+}
+
+/** A file's bytes, undefined when there is none. Any other failure is thrown: the file is there. */
+function bytesOf(file: string): Buffer | undefined {
+  try {
+    return fs.readFileSync(file);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw err;
+  }
+}
+
+/** Reads the agents, all of them or none. A load that fails leaves agentsLoaded false, and says why (failLoad). */
+export function loadAgents() {
+  agentsLoaded = false;
+  loadFailure = null;
+  let raw: Buffer | undefined;
+  try {
+    raw = bytesOf(AGENTS_FILE);
+  } catch (err) {
+    console.error('[agents] agents.json:', err);
+    failLoad('could not be opened', AGENTS_FILE);
+    return;
+  }
+
+  let file = raw ? parseAgentsFile(raw.toString('utf-8')) : null;
+  const damaged = raw && !file ? keepCopy(raw) : undefined;
+  // Gone, damaged or empty: the backup's agents, when it holds some.
+  if (!file || file.agents.length === 0) {
+    let backup: ReturnType<typeof parseAgentsFile> = null;
+    try {
+      const bytes = bytesOf(backupFile());
+      backup = bytes ? parseAgentsFile(bytes.toString('utf-8')) : { agents: [], version: AGENTS_SCHEMA_VERSION };
+    } catch { /* there, and not readable: null, as a damaged one */ }
+    if (backup && backup.agents.length > 0) {
+      // The next save writes them over the damaged file: never before it is copied.
+      if (raw && !file && !damaged) {
+        failLoad('is damaged', AGENTS_FILE);
+        return;
+      }
+      if (!file) backupUse = damaged ? { damaged } : {};
+      console.warn(`agents.json unusable - restoring ${backup.agents.length} agents from backup`);
+      file = backup;
+    } else if (!raw && backup) {
       console.log('No agents file found, starting fresh');
       agentsLoaded = true;
       return;
     }
+  }
+  // The file to put right, never its copy: Try again reads this one.
+  const fail = () => failLoad(raw ? 'is damaged' : 'is missing, and its backup could not be read', raw ? AGENTS_FILE : backupFile());
+  if (!file) {
+    fail();
+    return;
+  }
 
-    const data = fs.readFileSync(AGENTS_FILE, 'utf-8');
-    let file = parseAgentsFile(data);
-
-    // Unparseable or empty: fall back to the backup rather than carrying on
-    // with an empty map, which the next save would then write over the file.
-    if (!file || file.agents.length === 0) {
-      const backup = backupFile();
-      if (fs.existsSync(backup)) {
-        const restored = parseAgentsFile(fs.readFileSync(backup, 'utf-8'));
-        if (restored && restored.agents.length > 0) {
-          console.warn(`agents.json unusable - restoring ${restored.agents.length} agents from backup`);
-          file = restored;
-        }
-      }
-    }
-
-    if (!file) {
-      // Keep the unreadable file for inspection instead of silently replacing it.
-      try {
-        fs.copyFileSync(AGENTS_FILE, `${AGENTS_FILE}.corrupt`);
-      } catch { /* best effort */ }
-      console.error('agents.json could not be parsed; kept a copy at agents.json.corrupt');
-      agentsLoaded = true;
-      return;
-    }
+  const read: AgentStatus[] = [];
+  try {
     const agentsArray = file.agents;
 
     for (const agent of rolesOnLoad(agentsArray, file.version)) {
@@ -648,6 +956,9 @@ export function loadAgents() {
       // Runtime only: a stall is measured on a live CLI (services/stall-watch.ts),
       // and what a Stop hook counted inside one died with it.
       agent.stalledSince = undefined;
+      // Nor is why the sleep pass left it awake true of an agent with no terminal: off the file too.
+      if (agent.sleepHeld) markAgentsDirty();
+      agent.sleepHeld = undefined;
       // A permission question held for the window died with the CLI that asked.
       agent.permissionAsk = undefined;
       agent.restPending = undefined;
@@ -656,7 +967,12 @@ export function loadAgents() {
       // Consumers that trusted the type crashed - fleetSummary did
       // `agent.output.length`, which took down the whole Logs page for anyone
       // who had agents and restarted the app.
-      agent.output = Array.isArray(agent.output) ? agent.output : [];
+      // Its own file since BAC-929 (agentOutputFile); a file written before keeps it in the record, moved out at the
+      // end of this load, before any save drops it.
+      const keptOutput = readAgentOutput(agent.id);
+      if (keptOutput) agent.output = keptOutput;
+      else if (Array.isArray(agent.output)) { if (agent.output.length) outputDirty.add(agent.id); }
+      else agent.output = [];
       // `skills` has the same shape of problem and was left out of that fix.
       // It IS written to agents.json, but only by versions that had the field,
       // so a file from an older build, a hand edit, or a restored backup
@@ -694,16 +1010,21 @@ export function loadAgents() {
         agent.createdAt = agent.lastActivity || new Date().toISOString();
       }
 
-      agents.set(agent.id, agent);
+      read.push(agent);
     }
-
-    console.log(`Loaded ${agents.size} agents from disk`);
-    agentsLoaded = true;
-    if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
   } catch (err) {
-    console.error('Failed to load agents:', err);
-    agentsLoaded = true;
+    console.error('[agents] an entry could not be read:', err);
+    backupUse = null;
+    fail();
+    return;
   }
+  for (const agent of read) agents.set(agent.id, agent);
+
+  console.log(`Loaded ${agents.size} agents from disk`);
+  agentsLoaded = true;
+  if (file.version < KEY_FRAGMENTS_GONE_SINCE) cleanKeyFragments();
+  // The output a file from before BAC-929 held, in its own files before the next save leaves it out.
+  flushAgentOutputs();
 }
 
 /**
@@ -724,8 +1045,11 @@ function cleanKeyFragments(): void {
     if (result.masked) {
       agent.output = result.chunks;
       masked += result.masked;
+      outputDirty.add(agent.id);
     }
   }
+  // The output first: the save leaves it out of agents.json.
+  flushAgentOutputs();
   saveAgents();
   // The backup this save has just filled with the generation before it.
   let inBackup = 0;
@@ -773,7 +1097,7 @@ function cleanKeyFragments(): void {
  * Every caller gets it whether or not it knows to ask, and a caller that arrives
  * while a live PTY already exists is handed that one rather than a second.
  */
-const ptyInitLocks = new Map<string, Promise<string>>();
+const ptyInitLocks = new Map<string, { run: Promise<string>; ended: () => string | undefined }>();
 
 
 /**
@@ -1100,11 +1424,18 @@ export async function initAgentPty(
   saveAgentsCallback: () => void
 ): Promise<string> {
   const inFlight = ptyInitLocks.get(agent.id);
-  if (inFlight) return inFlight;
+  if (inFlight && !inFlight.ended()) return inFlight.run;
 
-  const run = initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback);
+  const ended = watchEnds(agent);
+  const open = () => initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
+  // Asked after a stop that ended the one in flight, a start is not refused with it: it opens its own once that one is
+  // over, or takes the terminal it opened all the same (the Audit's B2 on #995).
+  const run = inFlight
+    ? inFlight.run.catch(() => undefined).then((opened) => (opened && ptyProcesses.has(opened) ? opened : open()))
+    : open();
   // Cleared however it ends, so a failed spawn does not wedge the agent.
-  ptyInitLocks.set(agent.id, run);
+  const lock = { run, ended };
+  ptyInitLocks.set(agent.id, lock);
   try {
     return await run;
   } catch (err) {
@@ -1112,7 +1443,7 @@ export async function initAgentPty(
     markNoTerminal(agent, err, saveAgentsCallback);
     throw err;
   } finally {
-    if (ptyInitLocks.get(agent.id) === run) ptyInitLocks.delete(agent.id);
+    if (ptyInitLocks.get(agent.id) === lock) ptyInitLocks.delete(agent.id);
   }
 }
 
@@ -1173,8 +1504,17 @@ export async function startCliInTerminal(
 ): Promise<pty.IPty> {
   const refused = cliStartRefusal(agent, launch);
   if (refused) throw new Error(refused);
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: refused here, the agent keeps its shell.
+  const notReady = await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
+  if (notReady) {
+    markNoTerminal(agent, notReady, saveAgents);
+    throw notReady;
+  }
   const shellId = agent.ptyId;
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
@@ -1219,19 +1559,37 @@ export async function launchIntoTerminal(
   // message gave it again, with the memory as it was then (the Audit's L-B and
   // QA's L1 on #448). A launch that owes it says so after (startAgentCli).
   oweToFirstMessage(ptyProcess, '');
+  // Nor its rest: the 30 minutes before a sleep (services/agent-sleep.ts) count from this CLI's start, or an agent
+  // resumed as Tars opens, at rest since the day before, would be put to sleep within the minute.
+  if (isRest(agent.status, agent.waitingReason)) agent.restSince = new Date().toISOString();
   if (start.platform === 'win32') return startCliInTerminal(agent, start, opts);
   if (opts.ready) await opts.ready(ptyProcess);
   // codex typed into a shell already there, one reused too: noted as it starts (core/agent-pty.ts).
   if (getProvider(agent.provider).binaryName === 'codex') codexLaunching(agent.id, start.cwd);
+  // agy typed into a shell already there: its folder trusted first, as at a spawn (providers/agy-trust.ts).
+  if (getProvider(agent.provider).binaryName === 'agy') ensureAgyProjectTrusted(start.cwd);
+  // A claude typed into a shell already there: its folder trusted again at the moment the command goes in (BAC-903).
+  // The trust was written when the shell opened (spawnShell), but any claude rewrites ~/.claude.json as it read it,
+  // `claude auth status` as Tars opens among them: the flag was gone by the time this claude read the file, and the
+  // agent stopped on the trust question, "No, exit" selected. Nothing is written when the trust is still there.
+  const claudeBinary = getProvider(agent.provider).binaryName === 'claude';
+  const type = () => {
+    if (claudeBinary) {
+      ensureProjectTrusted(start.cwd);
+      // And in the folder of the account its terminal started on, which its claude reads instead (the Audit's M1).
+      trustAgainInAccount(agent, start.cwd);
+    }
+    writeProgrammaticInput(ptyProcess, start.typedLine);
+  };
   if (opts.delayMs) {
     await new Promise<void>((resolve) => {
       setTimeout(() => {
-        writeProgrammaticInput(ptyProcess, start.typedLine);
+        type();
         resolve();
       }, opts.delayMs);
     });
   } else {
-    writeProgrammaticInput(ptyProcess, start.typedLine);
+    type();
   }
   return ptyProcess;
 }
@@ -1240,10 +1598,15 @@ async function initAgentPtyLocked(
   agent: AgentStatus,
   mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
-  saveAgentsCallback: () => void
+  saveAgentsCallback: () => void,
+  endedMeanwhile: () => string | undefined,
 ): Promise<string> {
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
+  await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
@@ -1337,7 +1700,7 @@ async function spawnShell(agent: AgentStatus): Promise<{ ptyProcess: pty.IPty; c
     agent.projectPath,
     agent.skills,
     savedSettings as unknown as AppSettings,
-    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent) },
+    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent), secondaryProjectPath: agent.secondaryProjectPath },
   );
 
   const ptyProcess = spawnAgentPty({

@@ -4,6 +4,7 @@ import * as os from 'os';
 import { StringDecoder } from 'string_decoder';
 import { createHash } from 'crypto';
 import { priceFor, catalogSync } from './model-catalog';
+import { liveTaskLedger } from './task-ledger';
 
 /**
  * Token usage read from the Claude Code transcripts themselves.
@@ -102,6 +103,12 @@ export interface TranscriptUsage {
   providerByModel: Record<string, string>;
   /** Most recent day with real activity */
   lastComputedDate: string | null;
+  /**
+   * The models a reply of which has no known price (knownPricingFor: neither the catalogue nor Tars knows this exact
+   * model), or ran on a server of the user's own: a local model, an inference endpoint. Such replies cost nothing in
+   * the figures above, which the window shows as unknown, never as $0, and never at Sonnet's rate as until 2.1.0 (BAC-906 line 9).
+   */
+  unpricedModels: string[];
 }
 
 /** How far back the hours go: a rolling day, and the day before it to compare. */
@@ -115,37 +122,25 @@ export interface Pricing {
   cache1h: number;
 }
 
-/** Used only when the live catalogue has never been reachable. */
-const FALLBACK: Record<string, Pricing> = {
-  fable: { input: 10, output: 50, cacheRead: 1, cache5m: 12.5, cache1h: 20 },
-  mythos: { input: 10, output: 50, cacheRead: 1, cache5m: 12.5, cache1h: 20 },
-  opus: { input: 5, output: 25, cacheRead: 0.5, cache5m: 6.25, cache1h: 10 },
-  sonnet: { input: 3, output: 15, cacheRead: 0.3, cache5m: 3.75, cache1h: 6 },
-  haiku: { input: 1, output: 5, cacheRead: 0.1, cache5m: 1.25, cache1h: 2 },
-};
-
 /**
- * Live price for a model. models.dev publishes input/output/cache_read and the
- * 5m cache_write; the 1h write is 2x base where the 5m one is 1.25x, which is
- * how Anthropic prices both, so it is derived rather than guessed.
+ * A model's price: the catalogue's for exactly this model, or the one Tars knows for a Claude model, and null for any
+ * other (model-catalog.ts priceFor), whose cost is then unknown rather than a neighbour's or Sonnet's (BAC-906 line 9,
+ * BAC-1059). `provider` is the one the model ran under. What a task's cost is priced by too (task-cost.ts).
+ *
+ * models.dev publishes input/output/cache_read and the 5m cache_write; the 1h write is 2x base where the 5m one is
+ * 1.25x, which is how Anthropic prices both, so it is derived rather than guessed.
  */
-export function pricingFor(modelId: string): Pricing {
-  const live = priceFor(modelId, 'claude');
-  if (live && typeof live.input === 'number' && typeof live.output === 'number') {
-    const input = live.input;
-    return {
-      input,
-      output: live.output,
-      cacheRead: live.cache_read ?? input * 0.1,
-      cache5m: live.cache_write ?? input * 1.25,
-      cache1h: input * 2,
-    };
-  }
-  const id = modelId.toLowerCase();
-  for (const key of Object.keys(FALLBACK)) {
-    if (id.includes(key)) return FALLBACK[key];
-  }
-  return FALLBACK.sonnet;
+export function knownPricingFor(modelId: string, provider = 'claude'): Pricing | null {
+  const live = priceFor(modelId, provider);
+  if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
+  const input = live.input;
+  return {
+    input,
+    output: live.output,
+    cacheRead: live.cache_read ?? input * 0.1,
+    cache5m: live.cache_write ?? input * 1.25,
+    cache1h: input * 2,
+  };
 }
 
 /** The raw counts on one usage block. */
@@ -274,6 +269,29 @@ function sessionsOf(homeDir: string): Map<string, { provider: string; account: s
     sessions.set(sid, { provider: plain(e.provider), account: plain(e.account) });
   }
   return sessions;
+}
+
+/** Who ran a session, as its tasks say it (task-ledger.ts): its provider, and whether it was on an inference endpoint. */
+interface SessionRun {
+  provider?: string;
+  endpoint: boolean;
+}
+
+function sessionRuns(): Map<string, SessionRun> {
+  const runs = new Map<string, SessionRun>();
+  for (const task of liveTaskLedger()?.tasks() ?? []) {
+    for (const sid of task.sessionIds) {
+      runs.set(sid, { provider: task.provider ?? undefined, endpoint: !!task.endpointId || !!runs.get(sid)?.endpoint });
+    }
+  }
+  return runs;
+}
+
+/** The session a transcript belongs to: its own name, or for a subagent's the session's folder it is under. */
+function sessionOfFile(file: string): string {
+  const parts = file.split(path.sep);
+  const at = parts.lastIndexOf('subagents');
+  return at > 0 ? parts[at - 1] : path.basename(file, '.jsonl');
 }
 
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
@@ -586,9 +604,12 @@ async function contributionFor(file: string): Promise<FileContribution | null> {
  * four megabytes with breaths, as readFileInSlices reads, and how many bytes
  * of whole lines that was. A line still being written waits for its end; a
  * last line with no newline after it is taken when it parses whole. Shared
- * with task-cost.ts, which reads the same transcripts the same way.
+ * with task-cost.ts, which reads the same transcripts the same way, and reads
+ * another CLI's (agy's) with that CLI's own `lineOf`.
  */
-export async function readGainedUsageLines(file: string, from: number, to: number): Promise<{ usage: UsageLine[]; consumed: number; lines: number } | null> {
+export async function readGainedUsageLines(
+  file: string, from: number, to: number, lineOf: (line: string) => UsageLine | null = usageLineOf,
+): Promise<{ usage: UsageLine[]; consumed: number; lines: number } | null> {
   const CHUNK = 4 * 1024 * 1024;
   let fd: number;
   try {
@@ -602,7 +623,7 @@ export async function readGainedUsageLines(file: string, from: number, to: numbe
   const take = (text: string) => {
     for (const line of text.split('\n')) {
       lines += 1;
-      const found = usageLineOf(line);
+      const found = lineOf(line);
       if (found) usage.push(found);
     }
   };
@@ -695,7 +716,7 @@ export function computeTranscriptUsage(homeDir = os.homedir()): Promise<Transcri
  * deleted, grown or rewritten changes it. A stat per file, 14 to 39 ms on
  * JeanBrasse's 1826 transcripts, where the adding up it can spare is 0.2 to 0.5 s.
  */
-async function fingerprintOf(homeDir: string): Promise<string> {
+async function fingerprintOf(homeDir: string, runs: Map<string, SessionRun>): Promise<string> {
   const hash = createHash('sha1');
   lastBreath = Date.now();
   // Who ran each session decides where its replies are filed: a provider or an
@@ -706,6 +727,8 @@ async function fingerprintOf(homeDir: string): Promise<string> {
   } catch {
     hash.update('sessions\0none\n');
   }
+  // And on what: a session the ledger says ran on an endpoint has no public price.
+  for (const [sid, run] of runs) hash.update(`run\0${sid}\0${run.provider ?? ''}\0${run.endpoint}\n`);
   for (const file of transcriptRoots(homeDir).flatMap(listTranscripts).sort()) {
     await breatheIfDue();
     try {
@@ -731,34 +754,37 @@ async function refresh(homeDir: string): Promise<TranscriptUsage> {
   // makes its result stale before it exists, and it must not be memoised.
   const startedAt = generation;
   const catalog = catalogSync();
-  const fingerprint = await fingerprintOf(homeDir);
+  const runs = sessionRuns();
+  const fingerprint = await fingerprintOf(homeDir, runs);
   const kept = cache;
   if (kept && kept.homeDir === homeDir && kept.fingerprint === fingerprint && kept.catalog === catalog && !kept.value.unreadable) {
     if (generation === startedAt) cache = { ...kept, at: Date.now() };
     return kept.value;
   }
-  return scanTranscripts(homeDir, { startedAt, fingerprint, catalog });
+  return scanTranscripts(homeDir, { startedAt, fingerprint, catalog, runs });
 }
 
 async function scanTranscripts(
   homeDir: string,
-  { startedAt, fingerprint, catalog }: { startedAt: number; fingerprint: string; catalog: unknown },
+  { startedAt, fingerprint, catalog, runs }: { startedAt: number; fingerprint: string; catalog: unknown; runs: Map<string, SessionRun> },
 ): Promise<TranscriptUsage> {
-  // A model's price, looked up once for this scan. costOf asked the catalogue
-  // at every turn, and priceFor walks every model it lists when the id is
-  // dated: about 608 thousand walks on JeanBrasse's transcripts, and with no
-  // catalogue in memory yet (a first launch, offline) a failed read of the
-  // cache file at each. The adding up took 5 to 16 s that way. Kept for the
+  // A model's price under a provider, looked up once for this scan. costOf
+  // asked the catalogue at every turn, about 608 thousand times on
+  // JeanBrasse's transcripts, and with no catalogue in memory yet (a first
+  // launch, offline) that is a failed read of the cache file at each. The adding up took 5 to 16 s that way. Kept for the
   // scan only, so the next one prices from the catalogue as it is then.
-  const prices = new Map<string, Pricing>();
-  const priceOf = (model: string): Pricing => {
-    let price = prices.get(model);
-    if (!price) {
-      price = pricingFor(model);
-      prices.set(model, price);
+  const prices = new Map<string, Pricing | null>();
+  const priceOf = (model: string, provider: string): Pricing | null => {
+    const key = `${provider}\0${model}`;
+    let price = prices.get(key);
+    if (price === undefined) {
+      price = knownPricingFor(model, provider);
+      prices.set(key, price);
     }
     return price;
   };
+  /** The models a reply of which had no known price: their cost is not known, and is not counted. */
+  const unpriced = new Set<string>();
   // Null-prototype: a transcript's model id is attacker-influenceable, and
   // `modelUsage[model] ||= …` on a plain object would let "__proto__" write
   // onto Object.prototype inside the main process.
@@ -839,6 +865,9 @@ async function scanTranscripts(
     await breatheIfDue();
     const session = sessions.get(path.basename(file, '.jsonl'));
     const account = session?.account ?? '';
+    const owner = sessionOfFile(file);
+    const run = runs.get(owner);
+    const provider = run?.provider || sessions.get(owner)?.provider || 'claude';
     for (const turn of turns) {
       let delta = turn.counts;
       // A key seen for the first time is a reply that has not been counted
@@ -866,7 +895,9 @@ async function scanTranscripts(
       modelBucket.cacheCreation5mTokens += delta.write5m;
       modelBucket.webSearchRequests += delta.searches;
 
-      const cost = costOf(priceOf(turn.model), delta);
+      const price = run?.endpoint ? null : priceOf(turn.model, provider);
+      if (!price) unpriced.add(turn.model);
+      const cost = price ? costOf(price, delta) : 0;
       modelBucket.costUSD += cost;
 
       if (turn.date) {
@@ -915,6 +946,7 @@ async function scanTranscripts(
     providerByModel: { ...providerByModel },
     lastComputedDate,
     unreadable,
+    unpricedModels: [...unpriced].sort(),
   };
 
   // Returned to whoever asked either way: they asked before the clear, and

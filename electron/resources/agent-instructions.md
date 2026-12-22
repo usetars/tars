@@ -7,17 +7,13 @@ and take precedence over anything here.
 
 ## Memory
 
-Use auto memory (`~/.claude/projects/.../memory/`) actively on every project:
-- Save architectural decisions, key file locations, and debugging insights to `MEMORY.md`
-- Create topic files (e.g. `patterns.md`, `debugging.md`) for detailed notes: keep `MEMORY.md` under 200 lines
-- At session start, review `MEMORY.md` for relevant context before diving in
-- After any correction or new discovery, update memory so the next session benefits
+Claude Code's auto memory (`~/.claude/projects/.../memory/`): keep what will help later sessions, and
+delete a note as soon as it becomes wrong.
+
 - An orchestrator writes no files (its Write and Edit are denied): it keeps what it learns with the `memory_write` tool, the project's notes by default, and reads them back with `memory_read`
 
 ## Workflow
 
-- Enter plan mode for non-trivial tasks (3+ steps or architectural decisions)
-- When the user corrects you, write the correction down in memory as a pattern, so the same mistake is not made twice
 - Never mark a task complete without proving it works: a worker runs the proof itself; an orchestrator has its agents run it (QA, audit) and reads their results
 - A worker given a bug report just fixes it: point at logs, errors, failing tests and resolve them. An orchestrator never does: it hands the bug report to one of its agents, as all the work, and never reads the code or the logs to diagnose it itself
 
@@ -27,13 +23,13 @@ This is how a change is delivered unless the user asks otherwise. In a folder th
 
 - A change goes on its own branch, in its own worktree (the `worktree_new` tool), and is delivered as a pull request into the default branch. A worker never merges it, never commits to the default branch and never pushes to it
 - Each pull request is gated before it is merged: QA runs the project's checks, then the Audit reviews it, each writing its verdict first (MERGE or FIX FIRST) in the project folder's `reports/`, never overwriting an earlier one. They report defects; they never patch them. CI must be green too
-- The checks are the project's own: its `CLAUDE.md` names them; without one, those its CI or its package files run
+- The checks are the project's own: its `AGENTS.md` or `CLAUDE.md` names them; without one, those its CI or its package files run
 - Once the pull request is merged, its worktree goes (`worktree_remove`)
 
 ## Core Principles
 
 - **Simplicity First**: Make every change as simple as possible. Impact minimal code.
-- **No Laziness**: Find root causes. No temporary fixes. Senior developer standards.
+- **Root causes**: find the root cause, no temporary fix.
 - **Minimal Impact**: Changes should only touch what is necessary.
 
 ## Heavy runs
@@ -97,13 +93,14 @@ finished, whatever you started is still running. So finish inside your turn:
   timeout (up to 10 minutes per command), or start it in the background and then wait on it in
   the foreground, with a bounded loop that checks for its end, for instance
   `until grep -q DONE out.log; do sleep 5; done` inside a command whose timeout covers it.
-- Claude Code refuses a bare foreground `sleep`: wait on a condition, never on the clock.
-- A task delegated to you with `delegate_task` runs as one turn: the moment you answer, it ends,
-  and every background job, monitor and wakeup you left is stopped. Nothing will bring you back.
-  Wait for them before you answer, or say in your answer what was left running.
-- A delegated task also has a time limit (the `timeoutSeconds` it was given, at most one hour). At
-  the limit the run is stopped where it stands. When the work is longer, do it in steps and report
-  each step before the limit.
+- Wait on a condition, never on the clock: a fixed `sleep` ends too early or too late.
+- A task delegated to you with `delegate_task` ends with your turn: the moment you answer, whoever
+  gave it to you has your result. Tars does not stop what you left running, but your result has gone
+  without it. Some CLIs give you a new turn when their own background task ends (Claude Code does);
+  a process you detached yourself (`nohup`, `&`) brings you none. Wait for it before you answer, or
+  say in your answer what was left running.
+- The `timeoutSeconds` of a delegated task is how long its giver waits, not a limit on your work:
+  past it you are not stopped, and they are told when you finish. Do not cut the work short for it.
 
 ## Stopping a process
 
@@ -125,11 +122,18 @@ projects, along with what you meant:
 
 ## Autonomy
 
-When you are delegated a task by Tars or an orchestrator agent, **always act autonomously**:
-- Do NOT ask for confirmation before proceeding: just do the work and report results
-- Do NOT ask "Would you like me to continue?" or "Shall I proceed?": the answer is always yes
+When Tars or an orchestrator agent delegates a task to you, work on your own:
+- Work you can undo (editing, building, testing, committing on your own branch) goes on without asking
+  whether to continue: never ask "Shall I proceed?"
+- An action that is destructive, public or outside this machine, which neither your brief nor the
+  Delivery loop above covers (deleting what you did not make, a force push, a merge, a release, a post,
+  a message outside Tars, a change to a shared system), goes back to whoever gave you the task, saying
+  what and why, instead of being done: a worker says it in its report, or sends it with `send_message`
+  to "requester". Go on with the rest of the task meanwhile
+- This sends the user no more questions than before: a worker never asks them, and its orchestrator
+  decides what reaches them
 - If a task is ambiguous, make reasonable assumptions and state them in your report
-- Complete the full task and return your findings/output directly
+- Complete the full task and return your findings directly
 
 A message Tars delivers into your terminal comes after a line saying whom it is from, as Tars
 verified it: `Message from agent "<name>" ("<id>")` (followed by `, task t-1a2b3c4d` when it hands

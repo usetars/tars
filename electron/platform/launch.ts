@@ -66,6 +66,27 @@ export class LaunchError extends Error {
   }
 }
 
+/** Linux: one argument at most MAX_ARG_STRLEN, 32 pages of 4096 bytes, its NUL included. */
+export const LINUX_ARGUMENT_MAX = 131072;
+/** macOS's ARG_MAX (`getconf ARG_MAX`): the arguments and the environment together. Linux takes more, held here too. */
+export const POSIX_ARGUMENTS_MAX = 1048576;
+
+/**
+ * Why a command is too long for this system to start, or null. Past these limits execve answers E2BIG, which
+ * node-pty reports as a bare "posix_spawnp failed." and the local API as a 500 with nothing in it (B1 of 18/12: a
+ * project's whole memory in a codex agent's prompt, 2.6 MB). Counted in bytes, each string with its NUL and its
+ * pointer, the environment included.
+ */
+function posixTooLong(args: string[], env: Env, platform: NodeJS.Platform): string | null {
+  const bytes = (s: string) => Buffer.byteLength(s) + 1;
+  const command = bytes(args[args.length - 1]);
+  if (platform === 'linux' && command > LINUX_ARGUMENT_MAX) return `${command} bytes, over the ${LINUX_ARGUMENT_MAX} Linux takes in one argument`;
+  const strings = ['/bin/bash', ...args, ...Object.entries(env).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}=${v}`)];
+  const total = strings.reduce((sum, s) => sum + bytes(s) + 8, 0);
+  if (total > POSIX_ARGUMENTS_MAX) return `${total} bytes with its environment, over the ${POSIX_ARGUMENTS_MAX} this system takes`;
+  return null;
+}
+
 export function toLaunch(
   cliCommand: string,
   cwd: string,
@@ -75,10 +96,16 @@ export function toLaunch(
 ): Launch {
   if (platform !== 'win32') {
     const quotedDir = cwd.replace(/'/g, "'\\''");
+    const args: PosixLaunch['args'] = ['-l', '-c', `cd '${quotedDir}' && exec ${cliCommand}`];
+    const tooLong = posixTooLong(args, env, platform);
+    if (tooLong) {
+      throw new LaunchError('command-line',
+        `The command that starts this agent is too long (${tooLong}): its task does not fit in it. Start the agent first, then send it the task.`);
+    }
     return {
       platform: 'posix',
       shell: '/bin/bash',
-      args: ['-l', '-c', `cd '${quotedDir}' && exec ${cliCommand}`],
+      args,
       typedLine: `cd '${quotedDir}' && ${cliCommand}`,
       cwd,
       env,

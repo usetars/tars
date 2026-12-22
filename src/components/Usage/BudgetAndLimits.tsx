@@ -5,6 +5,7 @@ import { Gauge } from 'lucide-react';
 import { PROVIDER_REGISTRY } from '@/lib/providers';
 import { ProviderIconRenderer } from '@/components/ui/ProviderBadge';
 import { LoadingState } from '@/components/ui';
+import { spendText } from '@/lib/usage-window';
 
 /**
  * Budget and limits, per provider.
@@ -65,7 +66,7 @@ export function buildBudgetRows(opts: {
    * Each Claude account in use, in the order of Settings (#277).
    */
   accounts?: AccountWindows[];
-  providerSpend: { provider: string; costUSD: number }[];
+  providerSpend: { provider: string; costUSD: number; unpriced?: boolean }[];
   budgets: Record<string, number>;
   installed: Record<string, boolean>;
 }): BudgetRow[] {
@@ -110,14 +111,16 @@ export function buildBudgetRows(opts: {
       continue;
     }
     const budget = opts.budgets[id];
+    // Some of it has no known price: unknown, or at least the priced part, never $0.00 (BAC-906 line 9).
+    const spent = spend.unpriced ? spendText(spend.costUSD, true) : `$${spend.costUSD.toFixed(2)}`;
     rows.push({
       providerId: id,
       label: labelFor(id),
       kind: 'pay-as-you-go',
       detail: budget
-        ? `$${spend.costUSD.toFixed(2)} of $${budget.toFixed(2)} this month`
-        : `$${spend.costUSD.toFixed(2)} this month · no budget set`,
-      percent: budget ? Math.min(999, Math.round((spend.costUSD / budget) * 100)) : null,
+        ? `${spent} of $${budget.toFixed(2)} this month`
+        : `${spent} this month · no budget set`,
+      percent: budget && !(spend.unpriced && spend.costUSD === 0) ? Math.min(999, Math.round((spend.costUSD / budget) * 100)) : null,
     });
   }
 
@@ -225,7 +228,7 @@ export const BudgetAndLimits = memo(function BudgetAndLimits({
 }: {
   rateLimits?: { five_hour?: RateWindow; seven_day?: RateWindow } | null;
   accounts?: AccountWindows[];
-  providerSpend: { provider: string; costUSD: number }[];
+  providerSpend: { provider: string; costUSD: number; unpriced?: boolean }[];
   /** The transcripts' read, which brings the limits, still under way. */
   reading?: boolean;
 }) {
@@ -301,7 +304,7 @@ export const BudgetAndLimits = memo(function BudgetAndLimits({
           const icon = PROVIDER_REGISTRY.find(p => p.id === row.providerId)?.icon;
           const over = row.percent !== null && row.percent >= 90;
           return (
-            <div key={`${row.providerId}-${i}`} className="border border-border-primary p-3 space-y-2">
+            <div key={`${row.providerId}-${i}`} data-budget={row.providerId} className="border border-border-primary p-3 space-y-2">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   {icon && <ProviderIconRenderer icon={icon} className="w-3.5 h-3.5 shrink-0" />}

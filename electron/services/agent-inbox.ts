@@ -21,7 +21,8 @@ import type { MessageSender } from '../core/pty-manager';
  * or not, and every message not typed yet or dropped. Whoever took the agent's token and reads with it hides nothing.
  *
  * Kept in ~/.tars-private (agents are not handed it: the messages carry the owner's words and the other agents' work),
- * written as the queue is (writeSecretFileSync: 0600, closed on Windows), a moment after the last change. Bounded per
+ * each change appended to its journal as it happens (0600, born closed on Windows) and folded into the file, written as
+ * the queue is (writeSecretFileSync), past INBOX_JOURNAL_MAX, at load and at quit (BAC-929). Bounded per
  * agent, in count and in age, and a message's text in size.
  */
 
@@ -57,32 +58,97 @@ export interface InboxEntry {
   /** The agent's session when it was typed in. */
   typedIntoSession?: string;
   /**
-   * The terminal it was typed into: what finds it again for a CLI that registers no session (opencode, amp, grok), and
+   * The terminal it was typed into: what finds it again for a CLI that registers no session (opencode, amp), and
    * for the prompt a session started on, typed before its session registered (the Audit's M1 and M2 on #713).
    */
   typedIntoTerminal?: string;
   /** The prompt a session started on, handed over with the launch rather than typed (the Audit's M1 on #713). */
   launch?: boolean;
   endedAt?: string;
+  /** Why it ended without being typed (dropped): what the sender is told and reads back. */
+  endedReason?: string;
   reads: Array<{ at: string; session: string }>;
 }
 
 export interface InboxDeps {
   file: string;
   now?: () => number;
-  /** How long after a change the file is written (0: at once). */
+  /** Kept for its callers: every change is in the journal at once now, and the file is written only when it is folded. */
   writeDelayMs?: number;
+  /** The journal's size past which it is folded into the file (bytes). */
+  journalMaxBytes?: number;
 }
+
+/**
+ * The journal beside the file (BAC-929): each change appended as one line, as it happens, and folded into the file
+ * past INBOX_JOURNAL_MAX bytes, at load and at quit. The file was written whole half a second after each change: 2.1 MB
+ * at every message handed over, read and typed, on the owner's Mac on 18/12. A line cut by a crash is the last one,
+ * and is skipped; every one before it is read back.
+ */
+export const inboxJournalOf = (file: string) => `${file.replace(/\.json$/, '')}.journal.jsonl`;
+export const INBOX_JOURNAL_MAX = 512 * 1024;
+
+type JournalLine =
+  | { add: InboxEntry }
+  | { id: string; set: Partial<InboxEntry> }
+  | { read: string[]; at: string; session: string };
 
 export function createAgentInbox(deps: InboxDeps) {
   const now = deps.now ?? Date.now;
-  const delay = deps.writeDelayMs ?? 500;
+  const journalMax = deps.journalMaxBytes ?? INBOX_JOURNAL_MAX;
+  const journal = inboxJournalOf(deps.file);
   const iso = () => new Date(now()).toISOString();
   let entries: InboxEntry[] = load(deps.file);
   let seq = 0;
-  let timer: NodeJS.Timeout | null = null;
+  let journalBytes = 0;
 
   const byId = (id: string) => entries.find(e => e.id === id);
+
+  /** Replays the journal a crash or a quit left, then folds it in: the file holds everything, the journal nothing. */
+  function replay(): void {
+    let text: string;
+    try { text = fs.readFileSync(journal, 'utf8'); } catch { return; }
+    for (const raw of text.split('\n')) {
+      if (!raw.trim()) continue;
+      let line: JournalLine;
+      try { line = JSON.parse(raw) as JournalLine; } catch { continue; }
+      if ('add' in line) {
+        if (line.add && typeof line.add.id === 'string' && typeof line.add.to === 'string' && !byId(line.add.id)) entries.push(line.add);
+      } else if ('set' in line) {
+        const e = byId(line.id);
+        if (e && (!ENDED.has(e.state) || (e.state === 'typed' && line.set.state === 'dropped'))) Object.assign(e, line.set);
+      } else if ('read' in line && Array.isArray(line.read)) {
+        for (const id of line.read) {
+          const e = byId(id);
+          if (e && !e.reads.some(r => r.at === line.at && r.session === line.session)) e.reads.push({ at: line.at, session: line.session });
+        }
+      }
+    }
+    prune();
+    try {
+      flush();
+    } catch (err) {
+      // Everything is in memory and still in the journal: the next fold writes it.
+      console.warn(`[agent-inbox] ${deps.file} could not be written (${(err as Error).message}): its journal is kept`);
+    }
+  }
+
+  function append(line: JournalLine): void {
+    // A journal this process did not start (a fold that failed) may end on a line a crash cut: a new line first.
+    const after = journalBytes === 0 && fs.existsSync(journal);
+    const text = `${after ? '\n' : ''}${JSON.stringify(line)}\n`;
+    try {
+      if (!after && !fs.existsSync(journal)) writeSecretFileSync(journal, '');
+      fs.appendFileSync(journal, text, { mode: 0o600 });
+      journalBytes += Buffer.byteLength(text);
+    } catch (err) {
+      // A journal that cannot be written: the whole file then, as before.
+      console.warn(`[agent-inbox] ${journal} could not be written (${(err as Error).message}): the inbox is written whole`);
+      flush();
+      return;
+    }
+    if (journalBytes > journalMax) flush();
+  }
 
   function prune(): void {
     const oldest = now() - INBOX_KEEP_MS;
@@ -95,25 +161,27 @@ export function createAgentInbox(deps: InboxDeps) {
     }
   }
 
-  function changed(): void {
-    if (delay <= 0) { flush(); return; }
-    if (timer) return;
-    timer = setTimeout(() => { timer = null; flush(); }, delay);
-    timer.unref?.();
-  }
-
+  /** Folds the journal in: the whole file, written atomically, then the journal emptied. A crash between the two replays it again, which changes nothing. */
   function flush(): void {
-    if (timer) { clearTimeout(timer); timer = null; }
-    writeSecretFileSync(deps.file, `${JSON.stringify({ version: 1, entries }, null, 2)}\n`);
+    writeSecretFileSync(deps.file, `${JSON.stringify({ version: 1, entries })}\n`);
+    try { fs.rmSync(journal, { force: true }); } catch { /* replayed at the next load, to the same result */ }
+    journalBytes = 0;
   }
 
-  /** Moves an entry forward; nothing moves one that has ended. */
-  function move(id: string, change: (e: InboxEntry) => void): void {
+  /** Moves an entry forward; nothing moves one that has ended, but neverSent, a typed one. */
+  function move(id: string, change: (e: InboxEntry) => void, typedToo = false): void {
     const e = byId(id);
-    if (!e || ENDED.has(e.state)) return;
+    if (!e || (ENDED.has(e.state) && !(typedToo && e.state === 'typed'))) return;
+    const before = { ...e };
     change(e);
-    changed();
+    const set: Partial<InboxEntry> = {};
+    for (const key of Object.keys(e) as Array<keyof InboxEntry>) {
+      if (e[key] !== before[key]) (set as Record<string, unknown>)[key] = e[key];
+    }
+    append({ id, set });
   }
+
+  replay();
 
   return {
     add(to: string, m: { sender: MessageSender; header: string; text: string; taskRef?: string; note?: boolean; launch?: boolean }): string {
@@ -129,7 +197,9 @@ export function createAgentInbox(deps: InboxDeps) {
         createdAt: iso(), state: 'waiting', reads: [],
       });
       prune();
-      changed();
+      // What the bound dropped leaves the file at the next fold; a load prunes the same way meanwhile.
+      const added = byId(id);
+      if (added) append({ add: added });
       return id;
     },
     held(id: string, by: 'dialog' | 'field'): void {
@@ -143,8 +213,21 @@ export function createAgentInbox(deps: InboxDeps) {
         if (terminal) e.typedIntoTerminal = terminal;
       });
     },
-    ended(id: string, how: 'dropped' | 'withdrawn' | 'refused'): void {
-      move(id, e => { e.state = how; e.endedAt = iso(); });
+    ended(id: string, how: 'dropped' | 'withdrawn' | 'refused', reason?: string, at?: number): void {
+      move(id, e => {
+        e.state = how;
+        e.endedAt = new Date(at ?? now()).toISOString();
+        if (reason) e.endedReason = reason;
+      });
+    },
+    /** A message pasted into a terminal that was gone before its Enter: typed, and never sent (BAC-909). */
+    neverSent(id: string, reason: string, at?: number): void {
+      if (byId(id)?.state !== 'typed') return;
+      move(id, e => {
+        e.state = 'dropped';
+        e.endedAt = new Date(at ?? now()).toISOString();
+        e.endedReason = reason;
+      }, true);
     },
     /**
      * What the agent reads (its own terminal's token, its current session and terminal): every message typed into that
@@ -158,7 +241,7 @@ export function createAgentInbox(deps: InboxDeps) {
         || (e.typedIntoSession ? e.typedIntoSession === session : !!terminal && e.typedIntoTerminal === terminal);
       const out = entries.filter(e => e.to === agentId && e.state !== 'withdrawn' && e.state !== 'refused' && ours(e));
       for (const e of out) e.reads.push({ at, session });
-      if (out.length) changed();
+      if (out.length) append({ read: out.map(e => e.id), at, session });
       return out.map(e => ({ ...e, reads: [...e.reads] }));
     },
     /** One entry, as a copy, or undefined: what a lesson's provenance is checked against (services/lessons.ts). Marks nothing. */

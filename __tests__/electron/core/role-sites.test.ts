@@ -83,14 +83,19 @@ interface Site {
 }
 
 const SITES: Site[] = [
+  // A worker's question answered by its lead (BAC-906, services/lead-answers.ts).
+  { file: 'electron/services/lead-answers.ts', line: 'const qualified = (a: A | undefined): a is A => !!a && a.id !== worker.id && …', is: 'powers', why: 'who may answer a worker\'s question: an agent with the orchestrator\'s powers in its project, in bypass (2.1.0)' },
+  { file: 'electron/services/lead-answers.ts', line: "const lead = all.find((a) => qualified(a) && … && a.kind !== 'chat');", is: 'identity', why: 'the project\'s orchestrator, the lead a worker\'s question goes to when nobody qualified handed the task (2.1.0)' },
+  { file: 'electron/services/agent-watch.ts', line: "const why = me && … && levelOf(me) !== 'bypass' && leadsAnswerWorkers()", is: 'powers', why: 'an orchestrator outside bypass is given no worker\'s question, and its note says why (2.1.0, the Audit\'s M1 on #926)' },
   // core/
   { file: 'electron/core/agent-manager.ts', line: 'const conversing = …;', is: 'powers', why: 'no desktop notification for the turns of the user\'s own conversations' },
-  { file: 'electron/core/agent-manager.ts', line: '{ model: agent.model, effort: agent.effort, orchestratorMode: … },', is: 'powers', why: 'a worker\'s door to other sessions shut: the role the settings of Tars\'s a CLI runs with are written for (Qwen Code)' },
+  { file: 'electron/core/agent-manager.ts', line: '{ model: agent.model, effort: agent.effort, orchestratorMode: …, secondaryProjectPath: agent.secondaryProjectPath },', is: 'powers', why: 'a worker\'s door to other sessions shut: the role the settings of Tars\'s a CLI runs with are written for (Qwen Code)' },
   { file: 'electron/core/agent-restart.ts', line: 'orchestrator: …,', is: 'powers', why: 'the launch flag a restart compares: the instructions and the denied tools' },
   { file: 'electron/services/api-routes/heavy-slot-routes.ts', line: 'if (…) return true;', is: 'powers', why: 'the heavy-run slot: who may ask for a release gate, ahead of ordinary work' },
   { file: 'electron/services/api-routes/heavy-slot-routes.ts', line: 'return !!by && … && by.projectPath === agent.projectPath;', is: 'powers', why: 'the heavy-run slot: the agent its project\'s orchestrator handed the work to may ask for a release gate too (2.0.7, the Audit\'s L1 on #579)' },
   { file: 'electron/services/api-routes/owner-words-routes.ts', line: 'id: agent.id, name: agent.name, projectPath: agent.projectPath, orchestrator: …,', is: 'powers', why: 'who may relay the owner\'s words, and receive them under Tars\'s mark (2.0.6): a chat\'s runner too, within its own chat (the Audit\'s M2 on #569)' },
   { file: 'electron/services/api-routes/owner-words-routes.ts', line: 'if (!… || !caller.projectPath) {', is: 'powers', why: 'who reads the owner\'s words of its project (2.0.6)' },
+  { file: 'electron/services/owner-answers.ts', line: 'if (!agent || !… || !agent.projectPath || !agent.currentSessionId) return false;', is: 'powers', why: 'whose answers to an AskUserQuestion Tars records as the owner\'s words (2.1.0): a chat\'s runner\'s too, for its own chat' },
   { file: 'electron/services/api-routes/lessons-routes.ts', line: 'learnedBy: { agentId: caller.id, agentName: caller.name ?? caller.id, role: … ? \'orchestrator\' : \'worker\' },', is: 'powers', why: 'the lessons: the role a lesson was drawn in, which its label says (a chat\'s runner draws as an orchestrator)' },
   { file: 'electron/services/api-routes/lessons-routes.ts', line: 'const projectLead = … && caller.kind !== \'chat\';', is: 'identity', why: 'the lessons: the owner\'s words addressed to the project, not to a chat, correct its orchestrator alone (a chat\'s runner learns from its own chat\'s)' },
   { file: 'electron/services/api-routes/mcp-routes.ts', line: 'if (ORCHESTRATOR_ONLY_MCP.includes(name) && !…) {', is: 'powers', why: 'the door to a shared server only the orchestrator\'s powers may call (x), a chat\'s runner included (QA-PR541 F1)' },
@@ -110,15 +115,17 @@ const SITES: Site[] = [
   { file: 'electron/core/chat-slots.ts', line: '? … && agent.kind !== \'chat\'', is: 'identity', why: 'the Audit\'s Info on #361: Main\'s record runs on the project\'s orchestrator, never on another agent it names' },
   { file: 'electron/core/reply-target.ts', line: 'const lead = [...fleet.values()].find((a) => … && a.kind !== \'chat\' && a.projectPath === caller.projectPath);', is: 'identity', why: 'R5: the project\'s orchestrator a reply to "orchestrator" falls back to' },
   { file: 'electron/core/reply-target.ts', line: 'if (asker && (toRequester || (asker.projectPath === caller.projectPath && …))) {', is: 'powers', why: 'R5: an asker of the caller\'s project with the orchestrator\'s powers takes a reply to "orchestrator", a chat\'s runner included; "requester" takes any asker, in any project (2.0.7)' },
+  { file: 'electron/core/agent-names.ts', line: 'if (!…) return `${you} Do it yourself, in this turn.`;', is: 'powers', why: 'a task handed to oneself: who leads is given its team, a worker, who hands work to nobody, is not' },
   { file: 'electron/core/one-task.ts', line: "return caller.kind === 'tars' || caller.agent.id === target.id || …;", is: 'powers', why: 'a worker never orders work from another agent, nor stops one: who hands an agent work and stops it' },
   { file: 'electron/core/one-task.ts', line: 'return caller.requestedBy?.agentId === target.id || (… && target.projectPath === caller.projectPath);', is: 'powers', why: 'a worker writing to whoever leads it reports: not a note' },
   { file: 'electron/services/agent-queues.ts', line: "if (… && agent.kind !== 'chat') return { ok: true, all: true };", is: 'identity', why: "2.0.5, lot 2: the project's persistent orchestrator acts on its agents' queues, as it cancels any chat's task (task-cancel.ts); a chat's runner only on what it sent" },
   { file: 'electron/core/task-cancel.ts', line: 'if (caller && … && caller.kind !== \'chat\' && caller.projectPath === workerProject) {', is: 'identity', why: 'R6: the project\'s persistent orchestrator may cancel any chat\'s task, with a reason: a request and a task waiting its turn alike (the Audit\'s L2 on #449)' },
+  { file: 'electron/core/task-requests.ts', line: 'return !!caller && caller.id !== worker.id && … && caller.kind !== \'chat\'', is: 'identity', why: 'a worker stuck in one turn on a chat\'s task: its project\'s persistent orchestrator may steer or restart it, with a reason, whoever\'s work it holds (17/12, #947; BAC-913)' },
 
   // handlers/
   { file: 'electron/handlers/chat-handlers.ts', line: 'const orchestrators = (): OrchestratorFacts[] => [...agents.values()].filter((a) => … && a.kind !== \'chat\').map((a) => ({', is: 'identity', why: 'the orchestrators whose conversation is their project\'s chat #1, Main' },
   { file: 'electron/handlers/ipc-handlers.ts', line: 'const isSuperAgentCheck = …;', is: 'powers', why: 'agent:start: the instructions, the skills prefix, the denied tools' },
-  { file: 'electron/handlers/ipc-handlers.ts', line: 'effort: config.effort, orchestratorMode: … });', is: 'powers', why: 'agent:create: the role the settings of Tars\'s a CLI runs with are written for (Qwen Code)' },
+  { file: 'electron/handlers/ipc-handlers.ts', line: 'effort: config.effort, orchestratorMode: …, secondaryProjectPath: config.secondaryProjectPath && fs.existsSync(config.secondaryProjectPath) ? config.secondaryProjectPath : undefined });', is: 'powers', why: 'agent:create: the role the settings of Tars\'s a CLI runs with are written for (Qwen Code)' },
   { file: 'electron/handlers/team-template-handlers.ts', line: 'if (… || member.role === \'worker\') return member;', is: 'identity', why: 'a template\'s orchestrator member' },
   { file: 'electron/services/team-deploy.ts', line: 'if (members.filter(m => m?.…).length > 1) invalid.push({ member: \'\', reason: \'a team has one orchestrator at most\' });', is: 'identity', why: 'a team deploy takes one orchestrator member at most (2.0.7)' },
   { file: 'electron/services/team-deploy.ts', line: 'const order = [...toMake.filter(m => …), ...toMake.filter(m => …)];', is: 'identity', why: 'a team deploy makes and starts its orchestrator member after its whole team (2.0.7)' },
@@ -137,6 +144,9 @@ const SITES: Site[] = [
   { file: 'electron/services/acp/delegate.ts', line: 'denyTools: … ? ORCHESTRATOR_DENY : undefined,', is: 'powers', why: 'the tools an ACP run is denied' },
   { file: 'electron/services/agent-guide.ts', line: 'const role: GuideRole = … ? \'orchestrator\' : \'worker\';', is: 'powers', why: 'the identity\'s How Tars works section: what an orchestrator uses, a chat\'s runner included' },
   { file: 'electron/services/agent-guide.ts', line: 'if (…) {', is: 'definition', why: 'identitySection: the role handed in by agentGuideSection, read from hasOrchestratorPowers' },
+  { file: 'electron/services/agent-guide.ts', line: 'const isOrchestrator = …;', is: 'powers', why: 'teamLines: the branches and skills a lead delegates by' },
+  { file: 'electron/services/agent-guide.ts', line: '.sort((a, b) => Number(…) - Number(…))', is: 'team-list', why: 'teamLines: the orchestrator first, whom a worker answers' },
+  { file: 'electron/services/agent-guide.ts', line: 'const orchestrates = …;', is: 'powers', why: 'roleRules: the orchestration rules or the working rules, in the bootstrap and in the start text of a CLI with no session hook' },
   { file: 'electron/services/agent-sleep.ts', line: 'orchestrator: …,', is: 'identity', why: 'the sleep rule: the orchestrator never sleeps' },
   { file: 'electron/services/agent-sleep.ts', line: "if (…) held(agent, 'orchestrator');", is: 'identity', why: 'who may be put to sleep, and why an orchestrator is not (sleepHeld)' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'const isSuperAgentApi = …;', is: 'powers', why: 'spawnAgentSession: the instructions, the denied tools' },
@@ -145,7 +155,6 @@ const SITES: Site[] = [
   { file: 'electron/services/api-routes/agent-routes.ts', line: '|| (… && agent.projectPath === caller.projectPath))) return undefined;', is: 'powers', why: 'a worker writing to it reports, and asks nothing' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'if (!caller || … || isReportTo(caller, agent)) return undefined;', is: 'powers', why: 'what a worker sends another worker is a note, typed once its turn ends' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'return caller && !… && isReportTo(caller, agent) ? caller : undefined;', is: 'powers', why: 'a worker writing to whoever leads it reports: information, never a task in that agent\'s queue' },
-  { file: 'electron/services/api-routes/agent-routes.ts', line: 'const isOrchestrator = …;', is: 'powers', why: 'the bootstrap\'s orchestration rules' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'if (…) {', is: 'identity', why: 'POST /api/agents never makes an orchestrator' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'if (driver.kind === \'agent\' && !…) {', is: 'powers', why: 'update_agent: who changes an agent\'s settings, as who hands it work' },
   { file: 'electron/services/api-routes/agent-routes.ts', line: 'const withPowers = …;', is: 'powers', why: 'update_agent: an agent with the orchestrator\'s powers is changed in the window only' },
@@ -170,6 +179,7 @@ const SITES: Site[] = [
   { file: 'electron/services/orchestrator-routing.ts', line: 'const orchestrators = [...agents.values()].filter(…);', is: 'identity', why: 'a message that names no project goes to the only orchestrator' },
   { file: 'electron/services/slack-bot.ts', line: 'const emoji = … ? \':crown:\' : face(agent);', is: 'identity', why: 'the crown on the answer to a start' },
   { file: 'electron/services/task-watch.ts', line: '|| (… && receiver.projectPath === sender.projectPath);', is: 'powers', why: 'the task ledger: a message to it is a report' },
+  { file: 'electron/services/traces-runtime.ts', line: "author = sender && … ? 'orchestrator' : 'agent';", is: 'powers', why: 'a typed turn\'s author in a trace: orchestrator for anyone with the orchestrator\'s powers, a chat\'s runner included' },
   { file: 'electron/services/user-questions.ts', line: 'if (!…) {', is: 'powers', why: 'who asks the user' },
 
   // types/

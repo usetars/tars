@@ -4,16 +4,15 @@ import * as path from 'path';
 import * as os from 'os';
 
 import { CMD_SHIM_EXE, CMD_SHIM_NODE, GCLOUD_CMD, SH_SHIM, fakeWinFs, pinPlatform } from '../providers/win-fake-disk';
+// The commands go through held-exec (BAC-670): read here as the exec and execFile calls this file mocks.
+vi.mock('../../../electron/core/held-exec', async () => (await import('../../setup/held-exec-through-child-process')).heldThroughChildProcess());
 
 /**
- * Settings > CLI paths: detecting the CLIs, and the PATH written for them to
- * ~/.tars/cli-paths.json (audit B/C-01..C-04).
+ * Settings > CLI paths: detecting the CLIs (audit B/C-01..C-04).
  *
  * How it fails, written before the code (2026-09-25):
- * 1. PATH split on `:` and joined with `:`: `C:\a;D:\b` is cut at the drive
- *    colons, in the shell PATH read for detection and in cli-paths.json's
- *    fullPath, which must read back through pathEntries with `C:\tools` and
- *    `D:\a b (x)` intact.
+ * 1. PATH split on `:` on Windows: `C:\a;D:\b` is cut at the drive colons in
+ *    the shell PATH read for detection.
  * 2. existsSync(dir\claude) with no PATHEXT: claude.exe and claude.cmd are
  *    missed, and npm's extensionless sh shim, which Windows cannot run, is
  *    taken for the CLI.
@@ -30,8 +29,6 @@ import { CMD_SHIM_EXE, CMD_SHIM_NODE, GCLOUD_CMD, SH_SHIM, fakeWinFs, pinPlatfor
  *    disk on Windows: drive-relative, a planting hole.
  * 8. darwin/linux: the detection result, the files probed, or the `which`
  *    asked (now execFile with an argv) differ from before.
- * 9. darwin/linux: the bytes of cli-paths.json's fullPath differ from before,
- *    an unset PATH included.
  */
 
 let tmpDir: string;
@@ -148,6 +145,10 @@ const WIN_DISK: Record<string, string> = {
   [`${WINGET}\\node.exe`]: 'MZ',
   [`${SDK}\\gcloud.cmd`]: GCLOUD_CMD,
   [`${TOOLS}\\grok.exe`]: 'MZ',
+  // The Antigravity CLI's installer (install.ps1): %LOCALAPPDATA%\agy\bin.
+  [`${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`]: 'MZ',
+  // Kilo's installer (kilo.ai/cli/install under Git Bash): %USERPROFILE%\.kilo\bin.
+  [`${HOME}\\.kilo\\bin\\kilo.exe`]: 'MZ',
   'C:\\cwd-plant\\bin\\qwen.exe': 'MZ',
   'C:\\cwd-plant\\opt\\homebrew\\bin\\amp.exe': 'MZ',
   'C:\\sh-only\\pi': SH_SHIM,
@@ -167,8 +168,8 @@ describe('win32 detection', () => {
     const found = detectWindowsCLIPaths(undefined, winEnv, disk);
 
     expect(found).toEqual({
-      amp: '', claude: `${LOCAL_BIN}\\claude.exe`, codex: `${NPM}\\codex.cmd`, gemini: '', grok: `${TOOLS}\\grok.exe`,
-      qwencode: '', opencode: '', pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
+      amp: '', antigravity: `${HOME}\\AppData\\Local\\agy\\bin\\agy.exe`, claude: `${LOCAL_BIN}\\claude.exe`, codex: `${NPM}\\codex.cmd`, gemini: '', grok: `${TOOLS}\\grok.exe`,
+      qwencode: '', opencode: '', kilo: `${HOME}\\.kilo\\bin\\kilo.exe`, pi: '', gws: '', gcloud: `${SDK}\\gcloud.cmd`, gh: `${SCOOP}\\gh.exe`,
       node: `${WINGET}\\node.exe`, minimax: '',
     });
     expect(disk.relativeProbes).toEqual([]);
@@ -198,37 +199,6 @@ describe('win32 detection', () => {
   });
 });
 
-describe('cli-paths.json fullPath on win32', () => {
-  it('round-trips through pathEntries: C:\\tools and D:\\a b (x) intact, first, in order', async () => {
-    unpin = pinPlatform('win32');
-    setEnv({ PATH: 'C:\\Windows\\System32;C:\\Windows', USERPROFILE: HOME, APPDATA: `${HOME}\\AppData\\Roaming` });
-    const mod = await register();
-    const { pathEntries } = await import('../../../electron/platform');
-
-    await handlers.get('cliPaths:save')!({}, { claude: '', additionalPaths: ['C:\\tools', 'D:\\a b (x)'] });
-
-    const written = JSON.parse(fs.readFileSync(path.join(tmpDir, '.tars', 'cli-paths.json'), 'utf-8'));
-    const entries = pathEntries(written.fullPath, 'win32');
-    expect(entries.slice(0, 2)).toEqual(['C:\\tools', 'D:\\a b (x)']);
-    expect(entries).toContain('C:\\Windows\\System32');
-    expect(entries).toContain(`${HOME}\\AppData\\Roaming\\npm`);
-    expect(entries.every((e) => /^[A-Z]:\\/i.test(e)), entries.join(' | ')).toBe(true);
-    expect(mod.getFullPath()).toBe(written.fullPath);
-  });
-
-  it('with no file yet, the default is a Windows PATH too', async () => {
-    unpin = pinPlatform('win32');
-    setEnv({ PATH: 'C:\\Windows\\System32;D:\\bin (x)', USERPROFILE: HOME, APPDATA: `${HOME}\\AppData\\Roaming` });
-    const mod = await register();
-    const { pathEntries } = await import('../../../electron/platform');
-
-    const entries = pathEntries(mod.getCLIPathsConfig().fullPath, 'win32');
-
-    expect(entries).toContain('D:\\bin (x)');
-    expect(entries.every((e) => /^[A-Z]:\\/i.test(e)), entries.join(' | ')).toBe(true);
-  });
-});
-
 // ── darwin / linux: the same as before, byte for byte ─────────────────────
 
 /**
@@ -240,7 +210,7 @@ describe('cli-paths.json fullPath on win32', () => {
  */
 function oldDetection(home: string, shellPath: string, processPath: string) {
   const commonPaths = ['/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local/bin'), path.join(home, '.grok/bin'),
-    path.join(home, 'Library/pnpm'), path.join(home, '.yarn/bin')];
+    path.join(home, '.kilo/bin'), path.join(home, 'Library/pnpm'), path.join(home, '.yarn/bin')];
   for (const dir of shellPath.split(':')) if (dir && !commonPaths.includes(dir)) commonPaths.push(dir);
   const nvmDir = path.join(home, '.nvm/versions/node');
   if (fs.existsSync(nvmDir)) for (const v of fs.readdirSync(nvmDir)) commonPaths.push(path.join(nvmDir, v, 'bin'));
@@ -249,13 +219,14 @@ function oldDetection(home: string, shellPath: string, processPath: string) {
   const order: Array<[string, string, string[], string[]]> = [
     ['claude', 'claude', commonPaths, commonPaths], ['codex', 'codex', commonPaths, commonPaths],
     ['gemini', 'gemini', commonPaths, commonPaths], ['grok', 'grok', commonPaths, commonPaths],
-    ['opencode', 'opencode', commonPaths, commonPaths], ['amp', 'amp', commonPaths, commonPaths],
+    ['opencode', 'opencode', commonPaths, commonPaths], ['kilo', 'kilo', commonPaths, commonPaths], ['amp', 'amp', commonPaths, commonPaths],
+    ['antigravity', 'agy', commonPaths, commonPaths],
     ['pi', 'pi', commonPaths, commonPaths], ['gws', 'gws', commonPaths, commonPaths],
     ['gcloud', 'gcloud', gcloudPaths, gcloudPaths], ['gh', 'gh', ['/opt/homebrew/bin', '/usr/local/bin'], commonPaths],
     ['node', 'node', commonPaths, commonPaths], ['qwencode', 'qwen', commonPaths, commonPaths],
     ['minimax', 'minimax', commonPaths, commonPaths],
   ];
-  const result: Record<string, string> = { amp: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const result: Record<string, string> = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
   const calls: Array<{ file: string; args: string[]; PATH?: string }> = [{ file: process.env.SHELL!, args: ['-ilc', 'echo $PATH'] }];
   for (const [key, bin, probe, whichDirs] of order) {
     const hit = probe.find((d) => fs.existsSync(path.join(d, bin)));
@@ -266,12 +237,14 @@ function oldDetection(home: string, shellPath: string, processPath: string) {
   return { result, calls };
 }
 
-describe.each(['darwin', 'linux'] as const)('%s: detection and fullPath as before', (platform) => {
+describe.each(['darwin', 'linux'] as const)('%s: detection as before', (platform) => {
   it('the same result, the same folders, the same `which` questions, now as argv', async () => {
     unpin = pinPlatform(platform);
     setEnv({ SHELL: '/bin/zsh', PATH: '/usr/bin:/bin' });
     fs.mkdirSync(path.join(tmpDir, '.local', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, '.local', 'bin', 'claude'), '#!/bin/sh\n');
+    // Where Google's installer puts agy.
+    fs.writeFileSync(path.join(tmpDir, '.local', 'bin', 'agy'), '');
     fs.mkdirSync(path.join(tmpDir, '.nvm', 'versions', 'node', 'v22.1.0', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(tmpDir, '.nvm', 'versions', 'node', 'v22.1.0', 'bin', 'node'), '');
     fakeExisting = new Set([path.join('/usr/local/bin', 'gh'), path.join('/shell/b', 'codex')]);
@@ -284,24 +257,5 @@ describe.each(['darwin', 'linux'] as const)('%s: detection and fullPath as befor
 
     expect(result).toEqual(expected.result);
     expect(spawned).toEqual(expected.calls);
-  });
-
-  it('the fullPath bytes, an empty entry and an unset PATH included', async () => {
-    unpin = pinPlatform(platform);
-    fs.mkdirSync(path.join(tmpDir, '.nvm', 'versions', 'node', 'v20.0.0'), { recursive: true });
-    const defaults = ['/opt/homebrew/bin', '/usr/local/bin', path.join(tmpDir, '.local/bin'), path.join(tmpDir, 'Library/pnpm'),
-      path.join(tmpDir, '.yarn/bin'), path.join(tmpDir, '.nvm/versions/node', 'v20.0.0', 'bin')];
-    const old = (extra: string[], envPath: string | undefined) => [...new Set([...extra, ...defaults, ...(envPath || '').split(':')])].join(':');
-    const mod = await register();
-    const file = path.join(tmpDir, '.tars', 'cli-paths.json');
-
-    for (const envPath of ['/usr/bin:/bin::/opt/x', undefined]) {
-      setEnv({ PATH: envPath });
-      await handlers.get('cliPaths:save')!({}, { claude: '', additionalPaths: ['/custom/bin', '/usr/bin'] });
-      expect(JSON.parse(fs.readFileSync(file, 'utf-8')).fullPath).toBe(old(['/custom/bin', '/usr/bin'], envPath));
-    }
-    fs.rmSync(file);
-    setEnv({ PATH: '/usr/bin:/bin' });
-    expect(mod.getCLIPathsConfig().fullPath).toBe(old([], '/usr/bin:/bin'));
   });
 });

@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { launchSandboxed, removeHome, seedSandbox, splashGone } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
+import { openSettingsBlock } from './settings-pages.mjs';
 
 /**
  * Saving the Settings page must not write back what nobody touched.
@@ -60,10 +61,8 @@ test('saving the Git toggle carries that key and nothing else', async () => {
   // allows, then holds the splash to its own cap.
   await splashGone(page);
   await page.waitForTimeout(1500);
-  const nav = page.getByTestId('settings-nav');
-  await nav.getByText('Workspace', { exact: true }).click();
-  await page.waitForTimeout(400);
-  await nav.getByText('Git', { exact: true }).click();
+  // The Git page since the redesign of 18 December (e2e/settings-pages.mjs).
+  const git = await openSettingsBlock(page, 'git');
   await page.waitForTimeout(1200);
 
   // Now something else writes the file, which is the whole scenario: the
@@ -72,11 +71,11 @@ test('saving the Git toggle carries that key and nothing else', async () => {
   // already protects hooks and would hide the difference.
   fs.writeFileSync(settings, JSON.stringify({ ...before, model: 'sonnet' }, null, 2));
 
-  // Toggle Co-authored-by, then Save.
-  await page.getByRole('switch').first().click();
-  await page.waitForTimeout(300);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.waitForTimeout(1500);
+  // Toggle Co-authored-by: since the redesign of 18 December a change to Claude Code's own file is written at once,
+  // with no Save on the page.
+  await git.getByRole('switch').first().click();
+  // Read again until the toggle has landed, not after a fixed wait (the Audit's NIT 3 on #954).
+  await expect.poll(() => JSON.parse(fs.readFileSync(settings, 'utf-8')).includeCoAuthoredBy, { timeout: 15_000 }).toBe(true);
 
   const after = JSON.parse(fs.readFileSync(settings, 'utf-8'));
   console.log('PARTIAL model     :', JSON.stringify(after.model), '(sonnet means the save left it alone)');

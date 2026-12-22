@@ -1,8 +1,10 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { AgentProvider } from '@/types/electron';
-import { PROVIDER_REGISTRY } from '@/lib/providers';
+import type { AgentProvider, EndpointView } from '@/types/electron';
+import { runsOnEndpoints } from './EndpointFields';
+import type { EndpointChoice } from './EndpointFields';
+import { PROVIDER_REGISTRY, offeredProviders } from '@/lib/providers';
 import { ProviderIconRenderer } from '@/components/ui/ProviderBadge';
 import { Button, Dropdown, PanelCaption, StatusSquare } from '@/components/ui';
 import { ClaudeAccountLoginModal } from '@/components/Settings/ClaudeAccountLoginModal';
@@ -15,8 +17,8 @@ interface ProviderModel {
   description: string;
 }
 
-/** The four everyday CLIs the frame draws as one row of tiles. */
-const CORE_PROVIDER_IDS = ['claude', 'codex', 'gemini', 'grok'];
+/** The everyday CLIs, first among the ready ones. */
+const CORE_PROVIDER_IDS = ['claude', 'codex', 'grok'];
 
 const PROVIDER_MODELS: Record<string, ProviderModel[]> = Object.fromEntries(
   PROVIDER_REGISTRY.map((p) => [p.id, p.models]),
@@ -59,27 +61,40 @@ async function fetchProviderModels(providerId: string): Promise<ProviderModel[] 
   }
 }
 
+/** A model server's model in the model list: its server's id, then the model, encoded (a model id may hold a slash). */
+const SERVER_MARK = '@server/';
+const serverValue = (id: string, m: string) => `${SERVER_MARK}${id}/${encodeURIComponent(m)}`;
+
 function modelOption(m: ProviderModel): DropdownOption {
   return { value: m.id, label: m.name, hint: m.description || undefined };
 }
 
 /**
- * "WHAT IT RUNS": the four provider tiles plus the model row underneath -
- * everything the old Model step held except the effort ladder, which moved
- * into Options since it modifies the task, not the model.
+ * "WHAT IT RUNS" and "MODEL", one list each (frames 2.10 and 2.11): the providers, then the models, the provider's
+ * own and those of your model servers under their names.
  */
 export function ProviderAndModel({
   provider,
+  ownProvider,
   onProviderChange,
   model,
   onModelChange,
   installedProviders,
+  endpoints,
+  endpointChoice,
+  onEndpointChoiceChange,
 }: {
   provider: AgentProvider;
+  /** The provider the agent being edited is on: its tile stays when it takes no new agent, so the agent can keep it. */
+  ownProvider?: AgentProvider;
   onProviderChange: (provider: AgentProvider) => void;
   model: string;
   onModelChange: (model: string) => void;
   installedProviders?: Record<string, boolean>;
+  /** Your model servers, whose models the model list offers to the providers that run on one. */
+  endpoints?: EndpointView[] | null;
+  endpointChoice?: EndpointChoice;
+  onEndpointChoiceChange?: (c: EndpointChoice) => void;
 }) {
   const [dynamicModels, setDynamicModels] = useState<ProviderModel[] | null>(null);
   // Account 1's `claude auth status`: an installed Claude Code that is signed out is not ready (QA's B3).
@@ -102,119 +117,90 @@ export function ProviderAndModel({
 
   const resolvedModels = dynamicModels || PROVIDER_MODELS[provider] || PROVIDER_MODELS.claude;
 
-  // The tile row only ever shows the everyday CLIs, plus whichever provider
-  // is actually selected, so editing an agent on e.g. openrouter still shows its
-  // own tile, disabled if it is no longer installed.
-  //
-  // The other thirteen are NOT reachable through the CLI binary override, which
-  // an earlier comment here claimed: that setting picks a binary, while the
-  // provider is what decides ANTHROPIC_BASE_URL and which API key is used. With
-  // only the four tiles there was no way to create an agent on DeepSeek, Ollama
-  // or Venice at all. They get one compact row of their own below the tiles,
-  // which keeps the frame's single row of four intact and still honours the
-  // rule that nothing works only for Claude.
-  const tiles = PROVIDER_REGISTRY.filter(
-    (p) => p.id === provider || CORE_PROVIDER_IDS.includes(p.id),
-  );
-
-  // Everything the tiles do not show. Ready ones first, because a provider with
-  // no key is a thing to go and fix rather than a thing to pick.
-  const others = PROVIDER_REGISTRY
-    .filter((p) => !tiles.some((t) => t.id === p.id))
+  // One list of what an agent can run on (frame 2.11): the providers offered, the one it is on even when retired,
+  // ready ones first. A provider that cannot run says why in its hint and cannot be picked.
+  const providers = PROVIDER_REGISTRY
+    .filter((p) => offeredProviders().some((o) => o.id === p.id) || p.id === provider || (p.retired && p.id === ownProvider))
     .map((p) => {
       const installed = installedProviders?.[p.id] === true;
+      const signedOut = installed && p.id === 'claude' && claudeSignedOut;
       return {
         value: p.id,
         label: p.label,
-        hint: installed ? (p.requiresCli ? 'ready · cli' : 'ready · api') : (p.requiresCli ? 'not installed' : 'no api key'),
-        disabled: !installed,
+        hint: signedOut ? 'signed out' : installed ? 'ready' : (p.requiresCli ? 'not installed' : 'no api key'),
+        hintClassName: signedOut ? 'text-status-waiting' : installed ? 'text-status-running' : undefined,
+        disabled: !installed && p.id !== provider,
         installed,
       };
     })
-    .sort((a, b) => Number(b.installed) - Number(a.installed) || a.label.localeCompare(b.label));
+    .sort((a, b) => Number(b.installed) - Number(a.installed) || Number(CORE_PROVIDER_IDS.indexOf(b.value) >= 0) - Number(CORE_PROVIDER_IDS.indexOf(a.value) >= 0) || a.label.localeCompare(b.label));
 
-  const readyOthers = others.filter((o) => o.installed).length;
+  // One list of models (frame 2.10, the owner's Q3): the provider's own, then each model server's under its name, for
+  // the providers that run on one. A server that waits for approval shows its models, not to be picked.
+  const servers = runsOnEndpoints(provider) ? (endpoints ?? []) : [];
+  const own = resolvedModels.map(modelOption);
+  const serverOptions: DropdownOption[] = servers.flatMap((e) => e.models.map((m, i) => ({
+    value: serverValue(e.id, m),
+    label: m,
+    hint: i === 0 ? (e.approved ? e.name : `${e.name} · waits for your approval`) : undefined,
+    hintClassName: i === 0 && !e.approved ? 'text-status-waiting' : undefined,
+    disabled: !e.approved,
+    dividerBefore: i === 0 && own.length > 0,
+  })));
+  const onServer = runsOnEndpoints(provider) && endpointChoice?.endpointId;
+  const modelValue = onServer ? serverValue(endpointChoice!.endpointId!, model) : model;
+  const modelOptions = [...own, ...serverOptions];
+  const pickModel = (value: string) => {
+    if (value.startsWith(SERVER_MARK)) {
+      const rest = value.slice(SERVER_MARK.length);
+      const id = rest.slice(0, rest.indexOf('/'));
+      const m = decodeURIComponent(rest.slice(rest.indexOf('/') + 1));
+      onEndpointChoiceChange?.({ endpointId: id, traces: endpointChoice?.traces ?? false });
+      onModelChange(m);
+      return;
+    }
+    if (endpointChoice?.endpointId) onEndpointChoiceChange?.({ endpointId: null, traces: false });
+    onModelChange(value);
+  };
+
+  const current = PROVIDER_REGISTRY.find((p) => p.id === provider);
 
   return (
     <div className="space-y-2.5">
       <PanelCaption>What it runs</PanelCaption>
-      <div className="grid gap-2 grid-cols-4">
-        {tiles.map(({ id, label, icon, requiresCli }) => {
-          const installed = installedProviders?.[id] === true;
-          const selected = provider === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              disabled={!installed}
-              onClick={() => {
-                if (!installed) return;
-                onProviderChange(id);
-                onModelChange(PROVIDER_DEFAULT_MODEL[id]);
-              }}
-              title={!installed ? (requiresCli ? 'Not installed' : 'Add API key in Settings > AI Providers') : undefined}
-              className={`h-[52px] px-2.5 border transition-colors text-left flex flex-col justify-center gap-0.5 ${
-                !installed
-                  ? 'opacity-40 cursor-not-allowed border-border'
-                  : selected
-                    ? 'border-primary bg-secondary'
-                    : 'border-border hover:bg-secondary'
-              }`}
-            >
-              <div className="flex items-center gap-1.5">
-                <ProviderIconRenderer icon={icon} className="w-4 h-4 text-muted-foreground" />
-                <span className="text-xs font-medium text-foreground truncate">{label}</span>
-              </div>
-              <span data-provider-state={id} className="font-mono text-[10px] text-muted-foreground truncate">
-                {installed && id === 'claude' && claudeSignedOut ? (
-                  <><span className="text-status-waiting">signed out</span>{' · cli'}</>
-                ) : installed ? (
-                  <><span className="text-status-running">ready</span>{` · ${requiresCli ? 'cli' : 'api'}`}</>
-                ) : requiresCli ? 'not installed' : 'no api key'}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <Dropdown
+        ariaLabel="What it runs"
+        searchable={providers.length > 12}
+        searchPlaceholder={`filter ${providers.length} providers`}
+        value={provider}
+        triggerLabel={current ? <span className="inline-flex items-center gap-1.5"><ProviderIconRenderer icon={current.icon} className="w-3.5 h-3.5 text-muted-foreground" />{current.label}</span> : provider}
+        options={providers.map(({ value, label, hint, hintClassName, disabled }) => ({ value, label, hint, hintClassName, disabled }))}
+        onChange={(id) => {
+          onProviderChange(id as typeof provider);
+          onModelChange(PROVIDER_DEFAULT_MODEL[id]);
+          if (endpointChoice?.endpointId) onEndpointChoiceChange?.({ endpointId: null, traces: false });
+        }}
+      />
 
       {/* Claude Code signed out, as `claude auth status` says it (frame `First run (2.0.7) · states`, its New agent row). */}
-      {claudeSignedOut && installedProviders?.claude === true && (
+      {claudeSignedOut && installedProviders?.claude === true && provider === 'claude' && (
         <div data-claude-signed-out className="flex items-center gap-2">
           <StatusSquare tone="waiting" />
-          <span className="flex-1 min-w-0 text-[11px] text-text-secondary">Claude Code is signed out: an agent on it cannot work until it is signed in.</span>
+          <span className="flex-1 min-w-0 text-[11px] text-text-secondary">Claude Code is signed out</span>
           <Button size="sm" className="font-mono lowercase" onClick={() => setSigningIn(true)}>sign in</Button>
         </div>
       )}
       {signingIn && <ClaudeAccountLoginModal accountId="default" onClose={() => setSigningIn(false)} />}
 
-      {others.length > 0 && (
-        <div className="flex items-center gap-2">
-          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">or</span>
-          <Dropdown
-            className="flex-1"
-            size="sm"
-            ariaLabel="Another provider"
-            placeholder={`another provider (${readyOthers} ready of ${others.length})`}
-            searchable={others.length > 12}
-            searchPlaceholder={`filter ${others.length} providers`}
-            value=""
-            options={others.map(({ value, label, hint, disabled }) => ({ value, label, hint, disabled }))}
-            onChange={(id) => {
-              onProviderChange(id as typeof provider);
-              onModelChange(PROVIDER_DEFAULT_MODEL[id]);
-            }}
-          />
-        </div>
-      )}
-
+      <PanelCaption>Model</PanelCaption>
       <Dropdown
         mono
         ariaLabel="Model"
-        searchable={resolvedModels.length > 12}
-        searchPlaceholder={`filter ${resolvedModels.length} models`}
-        value={model}
-        options={resolvedModels.map(modelOption)}
-        onChange={onModelChange}
+        searchable={modelOptions.length > 12}
+        searchPlaceholder={`filter ${modelOptions.length} models`}
+        value={modelValue}
+        options={modelOptions}
+        onChange={pickModel}
       />
     </div>
   );

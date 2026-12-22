@@ -95,6 +95,8 @@ beforeEach(() => {
   fs.rmSync(h.home, { recursive: true, force: true });
   fs.mkdirSync(h.home, { recursive: true });
   (agents as Map<string, AgentStatus>).clear();
+  // The hooks post observations with their agent's own token, which names its project (2.1.0, BAC-893).
+  (agents as Map<string, AgentStatus>).set('a1', makeAgent({ id: 'a1', projectPath: PROJECT }));
   app = makeRouteApp();
   // The routes read app settings to know which memory backends to consult.
   registerMemoryRoutes(app, { getAppSettings: () => ({}) } as unknown as RouteContext);
@@ -138,7 +140,7 @@ describe('GET /api/memory/context', () => {
 
     // Store an observation, then re-read
     const remember = findHandler(app, 'POST', '/api/memory/remember');
-    await call(remember, { body: { agent_id: 'a1', project_path: PROJECT, content: 'Edited src/index.ts', type: 'file_edit' } });
+    await call(remember, { body: { agent_id: 'a1', project_path: PROJECT, content: 'Edited src/index.ts', type: 'file_edit' }, callerAgentId: 'a1' });
 
     const withObs = await call(handler, { url: new URL(`http://x/api/memory/context?project_path=${encodeURIComponent(PROJECT)}`) });
     expect((withObs.data as { context: string }).context).toContain('Edited src/index.ts');
@@ -161,7 +163,7 @@ describe('GET /api/memory/context', () => {
 describe('POST /api/memory/remember', () => {
   it('appends observations to the per-project ledger and caps content length', async () => {
     const handler = findHandler(app, 'POST', '/api/memory/remember');
-    const { data } = await call(handler, { body: { agent_id: 'a1', project_path: PROJECT, content: 'y'.repeat(900), type: 'command' } });
+    const { data } = await call(handler, { body: { agent_id: 'a1', project_path: PROJECT, content: 'y'.repeat(900), type: 'command' }, callerAgentId: 'a1' });
     expect(data).toMatchObject({ success: true });
 
     const ledger = path.join(h.home, '.tars', 'observations', `${ENCODED}.jsonl`);
@@ -172,16 +174,16 @@ describe('POST /api/memory/remember', () => {
     expect(rec.agentId).toBe('a1');
   });
 
-  it('rejects missing content or project_path', async () => {
+  it('rejects missing content; the project is the caller\'s own, named or not', async () => {
     const handler = findHandler(app, 'POST', '/api/memory/remember');
-    expect((await call(handler, { body: { project_path: PROJECT } })).status).toBe(400);
-    expect((await call(handler, { body: { content: 'x' } })).status).toBe(400);
+    expect((await call(handler, { body: { project_path: PROJECT }, callerAgentId: 'a1' })).status).toBe(400);
+    expect((await call(handler, { body: { content: 'x' }, callerAgentId: 'a1' })).status).toBe(200);
   });
 
   it('content with quotes and newlines survives round-trip into context', async () => {
     const nasty = 'Ran command: git commit -m "fix: \\"quoted\\"" \n(second line)';
     const remember = findHandler(app, 'POST', '/api/memory/remember');
-    await call(remember, { body: { agent_id: 'a1', project_path: PROJECT, content: nasty, type: 'command' } });
+    await call(remember, { body: { agent_id: 'a1', project_path: PROJECT, content: nasty, type: 'command' }, callerAgentId: 'a1' });
 
     const context = findHandler(app, 'GET', '/api/memory/context');
     const { data } = await call(context, { url: new URL(`http://x/api/memory/context?project_path=${encodeURIComponent(PROJECT)}`) });

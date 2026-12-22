@@ -4,6 +4,20 @@ import * as path from 'path';
 import { isFilesystemRoot, isUnder, samePath } from '../platform/path-compare';
 
 /**
+ * A folder as it is spelled, and its real path when that differs: the spellings a trust record is written under.
+ * Claude Code reads one under the folder as the system names it.
+ */
+export function trustSpellings(folder: string): string[] {
+  try {
+    const real = fs.realpathSync.native(folder);
+    return real === folder ? [folder] : [folder, real];
+  } catch {
+    // Not there yet: the saved spelling is all there is.
+    return [folder];
+  }
+}
+
+/**
  * Whether marking this directory trusted would trust far more than a project.
  *
  * Claude Code reads `hasTrustDialogAccepted` for its working directory and

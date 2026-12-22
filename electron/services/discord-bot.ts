@@ -7,6 +7,7 @@ import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { orchestratorForMessage, whereToWrite } from './orchestrator-routing';
 import { chatTag } from './chat-addressing';
 import { deliverFromChannel } from './chat-senders';
+import { dropNotice } from './agent-inbox-recorder';
 import { agents, saveAgents, initAgentPty } from '../core/agent-manager';
 import { ptyProcesses } from '../core/pty-manager';
 import { projectName } from '../platform';
@@ -202,7 +203,7 @@ function agentLine(a: AgentStatus): string {
 function usageReport(stats: ClaudeUsageStats): string {
   const usage = priceUsage(stats);
   let text = `📊 **Usage & Cost Summary**\n\n`;
-  text += `💰 **Total Cost:** $${usage.cost.toFixed(2)}\n`;
+  text += `💰 **Total Cost:** ${usage.costText}\n`;
   text += `🔢 **Total Tokens:** ${((usage.input + usage.output) / 1_000_000).toFixed(2)}M\n`;
   text += `📥 Input: ${(usage.input / 1_000_000).toFixed(2)}M\n`;
   text += `📤 Output: ${(usage.output / 1_000_000).toFixed(2)}M\n`;
@@ -211,7 +212,7 @@ function usageReport(stats: ClaudeUsageStats): string {
     text += `**By Model:**\n`;
     usage.byModel.slice(0, 5).forEach(m => {
       const emoji = m.name.includes('Opus') ? '🟣' : m.name.includes('Sonnet') ? '🔵' : '🟢';
-      text += `${emoji} ${m.name}: $${m.cost.toFixed(2)}\n`;
+      text += `${emoji} ${m.name}: ${m.costText}\n`;
     });
   }
   if (stats.totalSessions || stats.totalMessages) {
@@ -246,6 +247,7 @@ async function startCommand(text: string, say: Say, appSettings: AppSettings): P
     // Resumes the agent's last conversation on its first start after a restart, as Telegram does.
     await startWithTask(fleetFor(appSettings), agent, task, 'Discord', {
       resume: true,
+      onDropped: info => say(dropNotice(agent.name || agent.id, info)).catch(err => console.error('[discord] could not say a message was not delivered:', err)),
       reply: outcome => {
         if (outcome === 'no-terminal') return say('❌ Failed to initialize agent terminal.');
         if (outcome === 'refused') return say(`❌ ${agent.name} has too many messages waiting for its terminal.`);
@@ -348,11 +350,14 @@ export async function sendToSuperAgentFromDiscord(channelId: string, message: st
             const superAgentInstructionsPath = getSuperAgentInstructionsPath();
             return fs.existsSync(superAgentInstructionsPath) ? superAgentInstructionsPath : undefined;
           },
-          reply: outcome => {
+          reply: (outcome, detail) => {
             if (outcome === 'no-terminal') return say('❌ Failed to connect to Super Agent terminal.');
+            // Held for an agy turn (pty-manager.ts setRestOnlyProbe): said, rather than "processing" while it waits.
+            if (outcome === 'typed' && detail?.heldBy === 'turn') return say('👑 Super Agent got it: it goes in when its turn ends.');
             if (outcome === 'typed') return say('👑 Super Agent is processing...');
             return say('👑 Super Agent is processing your request...');
           },
+          onDropped: info => say(dropNotice(superAgent.name || superAgent.id, info)).catch(err => console.error('[discord] could not say a message was not delivered:', err)),
         });
       },
     });

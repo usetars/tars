@@ -54,7 +54,7 @@ const PLAIN = 'Rebase onto main and say what fell';
  * which is the whole of this bug.
  */
 const VARIADIC = new Set(['--add-dir', '--mcp-config', '--disallowed-tools', '--allowed-tools', '--betas', '--file']);
-const TAKES_VALUE = new Set(['--model', '--permission-mode', '--effort', '--append-system-prompt-file', '--resume', '--output-format']);
+const TAKES_VALUE = new Set(['--model', '--permission-mode', '--effort', '--append-system-prompt-file', '--resume', '--output-format', '--settings']);
 const BOOLEAN = new Set(['--verbose', '--dangerously-skip-permissions', '--chrome', '--strict-mcp-config', '-p', '--print']);
 
 interface Parsed {
@@ -216,8 +216,9 @@ describe('the task reaches the CLI as its own argument', () => {
     const argv = argvOf(claude.buildInteractiveCommand(fullParams(PLAIN, false)));
     const parsed = parseLikeClaude(argv);
 
-    // #579's ten: the tools of the work, editing, subagents, searching the code and the web.
-    expect(parsed.values['--disallowed-tools']).toEqual(['Edit', 'Write', 'NotebookEdit', 'Task', 'Workflow', 'Grep', 'Glob', 'LSP', 'WebFetch', 'WebSearch']);
+    // #579's ten: the tools of the work, editing, subagents, searching the code and the web; then Claude Code's own
+    // computer-use server, denied to every agent (own-computer-use.test.ts).
+    expect(parsed.values['--disallowed-tools']).toEqual(['Edit', 'Write', 'NotebookEdit', 'Task', 'Workflow', 'Grep', 'Glob', 'LSP', 'WebFetch', 'WebSearch', 'mcp__computer-use']);
     expect(parsed.operands).toEqual([PLAIN]);
   });
 });

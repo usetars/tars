@@ -11,12 +11,13 @@ import type {
   HookConfig,
 } from './cli-provider';
 import { servedPathMatches, roleToolFlags, workerPeerFlags, promptOperand, effortFlag, resumeFlags, shellQuote } from './cli-provider';
+import { endpointLaunchForAgent } from '../services/traces-runtime';
 import { DATA_DIR } from '../constants';
 import { handedSecondaryFolder } from '../utils/handed-folder';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { addMcpServerToJson, removeMcpServerFromJson } from '../utils/mcp-json';
 import { isTarsBundleEntry } from '../services/mcp-roles';
-import { usesNodeHooks, mergeNodeHooks, legacyShCommand } from '../utils/hook-command';
+import { usesNodeHooks, mergeNodeHooks, mergeShHooks, legacyShCommand } from '../utils/hook-command';
 
 export class ClaudeProvider implements CLIProvider {
   readonly id = 'claude' as const;
@@ -149,6 +150,9 @@ export class ClaudeProvider implements CLIProvider {
       CLAUDE_AGENT_ID: agentId,
       CLAUDE_PROJECT_PATH: projectPath,
       CLAUDE_PROVIDER: this.id,
+      // On an inference endpoint, what points it at Tars's proxy (services/endpoint-harness.ts); the token comes last,
+      // at spawn (core/agent-pty.ts). Nothing for an agent on its own account.
+      ...(endpointLaunchForAgent(agentId, 'claude')?.env ?? {}),
     };
   }
 
@@ -203,35 +207,11 @@ export class ClaudeProvider implements CLIProvider {
         return mergeNodeHooks(settings.hooks, specs, hooksDir, 30) ? settings : undefined;
       }
 
-      let updated = false;
-
-      for (const { type, file, matcher } of hookFiles) {
-        const commandPath = path.join(hooksDir, file);
-        if (!fs.existsSync(commandPath)) continue;
-
-        const existing: HookEntry[] = settings.hooks[type] || [];
-        const entryIndex = existing.findIndex((h: HookEntry) =>
-          h.hooks?.some((hh: { command?: string }) => hh.command?.includes(file))
-        );
-
-        if (entryIndex >= 0) {
-          const entry: HookEntry = existing[entryIndex];
-          const hookIndex = entry.hooks.findIndex((hh: { command?: string }) => hh.command?.includes(file));
-          if (hookIndex >= 0 && entry.hooks[hookIndex].command !== commandPath) {
-            entry.hooks[hookIndex].command = commandPath;
-            updated = true;
-          }
-        } else {
-          const hookConfig: { matcher?: string; hooks: Array<{ type: string; command: string; timeout: number }> } = {
-            hooks: [{ type: 'command', command: commandPath, timeout: 30 }]
-          };
-          if (matcher) hookConfig.matcher = matcher;
-          settings.hooks[type] = [...existing, hookConfig];
-          updated = true;
-        }
-      }
-
-      return updated ? settings : undefined;
+      // darwin and linux: each .sh as one shell word, which /bin/sh does not
+      // cut at a space (".../Tars Sandbox.app/..."); an older Tars's bare
+      // path is recognised and replaced in its place (hook-command.ts).
+      const specs = hookFiles.map(({ type, file, matcher }) => ({ type, rel: file, matcher }));
+      return mergeShHooks(settings.hooks, specs, hooksDir, this.configDir, 30) ? settings : undefined;
     }, { createMode: 0o644 });
 
     if (outcome === 'written') {

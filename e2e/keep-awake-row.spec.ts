@@ -7,7 +7,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * The keep awake row of Settings, General, Preferences (2.0.5, on #511's setting and its keepAwake:state). Frames:
- * `Keep awake (2.0.5) · Settings, General, Preferences` and `· states`.
+ * `Keep awake (2.0.5) · Settings, General, Preferences` and `· states`. Since the settings redesign of 18 December
+ * (chapter c5, #955) the row is in General's Startup block, its choices While agents work, Always and Never. Since the
+ * owner's series 2 (#966: nothing under a label), the row says nothing of what main does but a refusal by the system,
+ * "· refused by the system" beside its label: the other steps prove main's state through keepAwake.state() alone.
  *
  * In the shell as it was and in the new interface: the row offers while working, always and never, while working
  * chosen when nothing was saved; always, picked, is saved in app-settings.json, main keeps the computer awake at once
@@ -37,7 +40,7 @@ for (const newInterface of [false, true]) {
     try {
       const page = await app.firstWindow();
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${DEV_URL}/settings?section=general`, { waitUntil: 'domcontentloaded' });
+      await page.goto(`${DEV_URL}/settings?section=startup`, { waitUntil: 'domcontentloaded' });
       const group = page.getByRole('radiogroup', { name: 'Keep this computer awake' });
       const radio = (name: string) => group.getByRole('radio', { name, exact: true });
       const line = page.locator('[data-keep-awake-line]');
@@ -46,18 +49,18 @@ for (const newInterface of [false, true]) {
 
       // Nothing saved: while working is chosen, and with no agent working the computer sleeps as usual.
       await expect(group).toBeVisible({ timeout: 60_000 });
-      await expect(radio('while working')).toHaveAttribute('aria-checked', 'true');
-      await expect(line).toHaveText('sleeps as usual · no agent is working');
-      seen.default = { line: await line.innerText(), state: await state() };
+      await expect(radio('While agents work')).toHaveAttribute('aria-checked', 'true');
+      await expect(line).toHaveCount(0);
+      seen.default = { state: await state() };
       await stepShot(page, `${tag}-01-while-working`);
 
       // Always: saved, and main keeps it awake at once.
-      await radio('always').click();
+      await radio('Always').click();
       await expect.poll(saved).toBe('always');
       await expect.poll(async () => (await state()).active).toBe(true);
-      await expect(radio('always')).toHaveAttribute('aria-checked', 'true');
-      await expect(line).toHaveText('awake while Tars is open', { timeout: 15_000 });
-      seen.always = { line: await line.innerText(), state: await state(), saved: saved() };
+      await expect(radio('Always')).toHaveAttribute('aria-checked', 'true');
+      await expect(line).toHaveCount(0);
+      seen.always = { state: await state(), saved: saved() };
       await stepShot(page, `${tag}-02-always`);
 
       // Two agents running, while working: awake, and the row counts them.
@@ -69,28 +72,29 @@ for (const newInterface of [false, true]) {
         return ids;
       }, { dist });
       seen.running = running;
-      await radio('while working').click();
+      await radio('While agents work').click();
       await expect.poll(saved).toBe('while-working');
       await expect.poll(async () => (await state()).active).toBe(true);
-      await expect(line).toHaveText('awake now · 2 agents working', { timeout: 15_000 });
-      seen.working = { line: await line.innerText(), state: await state() };
+      await expect(line).toHaveCount(0);
+      seen.working = { state: await state() };
       await stepShot(page, `${tag}-02b-working`);
 
       // Never: saved, and main lets it sleep.
-      await radio('never').click();
+      await radio('Never').click();
       await expect.poll(saved).toBe('never');
       await expect.poll(async () => (await state()).active).toBe(false);
-      await expect(line).toHaveText('sleeps as usual, even during a turn', { timeout: 15_000 });
-      seen.never = { line: await line.innerText(), state: await state(), saved: saved() };
+      await expect(line).toHaveCount(0);
+      seen.never = { state: await state(), saved: saved() };
       await stepShot(page, `${tag}-03-never`);
 
       // Refused by the system: always is kept, and the row says the computer may sleep.
       await app.evaluate(({ powerSaveBlocker }) => {
         powerSaveBlocker.start = (() => { throw new Error('refused by the e2e'); }) as typeof powerSaveBlocker.start;
       });
-      await radio('always').click();
+      await radio('Always').click();
       await expect.poll(async () => (await state()).refused).toBe(true);
-      await expect(line).toHaveText('cannot keep this computer awake here: the system refused', { timeout: 15_000 });
+      // Read again every five seconds by the block (GeneralStartup).
+      await expect(line).toHaveText('· refused by the system', { timeout: 15_000 });
       seen.refused = { line: await line.innerText(), state: await state(), saved: saved() };
       await stepShot(page, `${tag}-04-refused`);
       recordValues(seen);

@@ -1,3 +1,4 @@
+import { noteTarsEnding, noteTypedForTraces, noteWindowKeys } from '../services/traces-runtime';
 import * as fs from 'fs';
 import * as path from 'path';
 import { randomBytes } from 'crypto';
@@ -6,12 +7,12 @@ import { beginQuit, isQuitting, refuseWhileQuitting } from './quit-state';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
 import { resolveShell, shellArgs, childEnv } from '../platform';
-import { holdExitUntilTerminalsExit, killPty as endTerminal, shellStillRuns } from './pty-kill';
+import { holdExitUntilTerminalsExit, killPty as endTerminal, onBeforeKill, shellStillRuns } from './pty-kill';
 import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmSubmitted, emptyDraft, feedDraft, isKeystroke } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -58,9 +59,13 @@ const FIRST_READ_MS = 1_000;
  *   no exit is its agent's news;
  * - each agent, skill and plugin terminal's process tree is read while the
  *   parents that tie it together live (ProcessTree, as for the ACP runs), and
- *   every shell gets its hangup, both before this first gives the event loop
+ *   each job group gets one hangup, before this first gives the event loop
  *   back: a caller that does something synchronous next (the delegated runs'
- *   own grace) has both graces run at once;
+ *   own grace) has both graces run at once. A shell is hung up once its jobs
+ *   are gone, so it does not relay a second hangup to them; a root that is
+ *   the CLI itself (or a skill or plugin runner, with no interactive shell)
+ *   gets its hangup while frozen, with the other groups, so it takes it
+ *   before it can start anything more;
  * - the event loop turns, a pause at a time, until every exit was delivered
  *   and nothing of those trees is left, at most `graceMs`; then whatever is
  *   left in them gets SIGKILL.
@@ -71,10 +76,16 @@ const FIRST_READ_MS = 1_000;
  * left alone, or node-pty's waitpid would hold the quit on it for good (the
  * Audit's gate of #235).
  */
-export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
+export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS, rootIsCli: (t: pty.IPty) => boolean | undefined): Promise<void> {
   beginQuit();
+  // Each agent's session told first: the quit ends its terminal (trace feature B3).
+  for (const terminal of ptyProcesses.values()) {
+    const owner = terminalOwner.get(terminal);
+    if (owner) noteTarsEnding(owner, 'quit');
+  }
   const agentMaps = [ptyProcesses, skillPtyProcesses, pluginPtyProcesses];
-  const trees = agentMaps.flatMap(map => [...map.values()]);
+  const agents = new Set(ptyProcesses.values());
+  const trees = [...agents, ...skillPtyProcesses.values(), ...pluginPtyProcesses.values()];
   const shells = [...quickPtyProcesses.values()];
   for (const map of [...agentMaps, quickPtyProcesses]) map.clear();
   const count = trees.length + shells.length;
@@ -86,7 +97,10 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Prom
     once: (event, listener) => app.once(event, listener),
     exit: code => app.exit(code),
   });
-  await endTerminals(trees, shells, graceMs, { waitForExits: true });
+  // Skill and plugin runners (npx, a shell -c) have no interactive shell to
+  // relay a second hangup either: only an agent terminal's shell root waits
+  // for its jobs.
+  await endTerminals(trees, shells, graceMs, { waitForExits: true, rootIsCli: t => !agents.has(t) || rootIsCli(t) === true });
   console.log(`Ended ${count} terminal(s) on quit`);
 }
 
@@ -98,18 +112,19 @@ export async function endAllTerminals(graceMs: number = TERMINAL_GRACE_MS): Prom
  * 30/09 a stopped QA's bench ignored SIGTERM, when a stop sent the hangup and
  * nothing more. The caller takes the terminal out of its map first.
  */
-export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS): Promise<void> {
+export async function endTerminalTree(terminal: pty.IPty, graceMs: number = TERMINAL_GRACE_MS, rootIsCli: boolean): Promise<void> {
   // The app goes on: node-pty delivers the exit whenever it comes, which only
   // the quit has to wait for.
-  await endTerminals([terminal], [], graceMs, { waitForExits: false });
+  await endTerminals([terminal], [], graceMs, { waitForExits: false, rootIsCli: () => rootIsCli });
 }
 
 /**
  * The agent terminals' trees end, SIGKILL after the grace; the user's shells
- * get the hangup only (see endAllTerminals). Synchronous up to the hangups, so
- * a caller that does something synchronous next has both graces at once.
+ * get the hangup only (see endAllTerminals). The hangup to each job group is
+ * sent before the first await, so a caller that does something synchronous
+ * next has both graces at once.
  */
-async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean }): Promise<void> {
+async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: number, opts: { waitForExits: boolean; rootIsCli: (t: pty.IPty) => boolean }): Promise<void> {
   const terminals = [...trees, ...shells];
   // Only a terminal Tars started is a tree to end: its process is a child of
   // this one (node-pty's shell, or what spawn-helper executes in its place).
@@ -124,34 +139,77 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
   };
   const first = trees.length ? readBeforeHangup() : undefined;
   const ours = trees.map(t => t.pid).filter(pid => first?.some(row => row.pid === pid && row.ppid === process.pid));
-  const tree = new ProcessTree(ours);
-  if (ours.length) tree.grow(first);
   // Held still while read again (ProcessTree.freeze), as a delegated run's
   // stop is: a command the CLI started during that first read was in no
   // read, and once the CLI died at the hangup its shell relays, it was left
   // under launchd, tied to the terminal by nothing (the follow-up of the
   // QA's B1 on #358). Windows has no process groups to hold, nor ps to read.
   const held = ours.length > 0 && process.platform !== 'win32';
-  if (held) tree.freeze(readBeforeHangup);
+  // One tree per terminal, decided on its own: a shell root is hung up only
+  // once the jobs of its own terminal are gone, and a root that is the CLI
+  // (or a skill or plugin runner, with no interactive shell) is hung up while
+  // frozen with the other groups: thawed without its hangup, a CLI starts one
+  // command more before the next hangup can reach it (B1 of the Audit on #1028).
+  type HeldTree = { terminal: pty.IPty; tree: ProcessTree; rootGroup: number; deferRoot: boolean; hung: boolean };
+  const heldTrees: HeldTree[] = held ? trees.filter(t => ours.includes(t.pid)).map(terminal => ({
+    terminal,
+    tree: new ProcessTree([terminal.pid]),
+    rootGroup: first?.find(row => row.pid === terminal.pid)?.pgid ?? terminal.pid,
+    deferRoot: opts.rootIsCli(terminal) !== true,
+    hung: false,
+  })) : [];
+  for (const h of heldTrees) h.tree.grow(first);
+  for (const h of heldTrees) h.tree.freeze(readBeforeHangup);
+  const nonRootTargets = (h: HeldTree) => h.tree.targets.filter(group => group !== h.rootGroup);
+  const signalGroups = (groups: Iterable<number>, sig: NodeJS.Signals) => {
+    for (const group of groups) {
+      try { process.kill(-group, sig); } catch { /* the group is gone */ }
+    }
+  };
+  type Table = Parameters<ProcessTree['anyLeft']>[0];
+  const anyNonRootLeft = (h: HeldTree, table: Table) => {
+    const groups = new Set(nonRootTargets(h));
+    if (groups.size === 0) return false;
+    if (!table) return [...groups].some(group => { try { process.kill(-group, 0); return true; } catch { return false; } });
+    return table.some(row => groups.has(row.pgid) && !row.zombie);
+  };
   const ended = new Set<pty.IPty>();
   const exited = terminals.map(t => new Promise<void>(resolve => {
     const done = () => { ended.add(t); resolve(); };
     try { t.onExit(done); } catch { done(); }
   }));
+  const exitOf = new Map<pty.IPty, Promise<void>>();
+  terminals.forEach((t, i) => exitOf.set(t, exited[i]));
+  const hupRoot = (h: HeldTree, table: Table) => {
+    if (h.hung) return;
+    h.hung = true;
+    if (ended.has(h.terminal)) return;
+    // The root was Tars's child when its tree was read: once a read no longer
+    // shows it so, it is gone or its number is another process's, and it is
+    // not signalled (N1 of the Audit on #1028).
+    if (table && !table.some(row => row.pid === h.terminal.pid && row.ppid === process.pid)) return;
+    try { endTerminal(h.terminal); } catch { /* already gone */ }
+  };
   // win32: no ps, and no hangup for a shell to relay. Each agent terminal's
   // tree is ended while its shell still runs, then its console closed; the
   // user's own shells keep their jobs, as elsewhere.
   if (process.platform === 'win32') await Promise.all(trees.map(endTreeBeforeConsole));
+  const heldSet = new Set(heldTrees.map(h => h.terminal));
   for (const t of terminals) {
+    if (heldSet.has(t)) continue;
     try { endTerminal(t); } catch { /* already gone */ }
   }
-  // The hangup to every group of the trees, still held, and then they go on:
-  // each process takes it as it continues, before it can start anything more.
-  // A command in a group of its own, which no shell relays the hangup to,
-  // used to wait for the SIGKILL.
+  // One hangup per group: each job group gets it directly, still held, and
+  // then the jobs go on, taking it before they can start anything more. The
+  // root shells are hung up only once their jobs are gone: a shell relays its
+  // hangup to its jobs, and sending both would give a job two hangups and
+  // orphan what it started in the first one (quit-ends-terminals, case 8). A
+  // root that is the CLI gets its hangup with the other groups, so it takes
+  // it before it can start one command more.
   if (held) {
-    tree.signal('SIGHUP');
-    tree.signal('SIGCONT');
+    for (const h of heldTrees) signalGroups(h.deferRoot ? nonRootTargets(h) : h.tree.targets, 'SIGHUP');
+    for (const h of heldTrees) if (h.deferRoot && nonRootTargets(h).length === 0) hupRoot(h, undefined);
+    for (const h of heldTrees) h.tree.signal('SIGCONT');
   }
   // A stop with no tree of Tars's own to watch: the hangup is all there is to do.
   if (!opts.waitForExits && ours.length === 0) return;
@@ -166,18 +224,36 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
   // gone, is still the terminal's (ProcessTree, sessions). Judged on the
   // groups known before, the tree looked empty and the quit returned with it
   // running (case 13 of quit-ends-terminals.test.ts).
+  let lastTable: Table = undefined;
   const anyLeftOfTree = async () => {
     const table = ours.length ? await processTable() : undefined;
-    tree.grow(table);
-    return tree.anyLeft(table);
+    lastTable = table;
+    for (const h of heldTrees) h.tree.grow(table);
+    return heldTrees.some(h => h.tree.anyLeft(table));
   };
   while (Date.now() < deadline) {
     await pause(Math.min(QUIT_POLL_MS, Math.max(1, deadline - Date.now())));
-    if ((exitsIn || !opts.waitForExits) && !(await anyLeftOfTree())) break;
+    const treeLeft = await anyLeftOfTree();
+    for (const h of heldTrees) if (h.deferRoot && !h.hung && !anyNonRootLeft(h, lastTable)) hupRoot(h, lastTable);
+    if ((exitsIn || !opts.waitForExits) && !treeLeft) break;
   }
 
-  const treesLeft = await anyLeftOfTree();
-  if (treesLeft) tree.signal('SIGKILL');
+  let treesLeft = await anyLeftOfTree();
+  if (held && treesLeft) {
+    // What is left at the grace is a job that ignored the hangup: SIGKILL it
+    // first, then hang up the shell, so the shell's relay finds it gone. A
+    // shell that ignores the hangup is SIGKILLed below.
+    const waited: HeldTree[] = [];
+    for (const h of heldTrees) {
+      if (!h.deferRoot || h.hung) continue;
+      if (anyNonRootLeft(h, lastTable)) signalGroups(nonRootTargets(h), 'SIGKILL');
+      hupRoot(h, lastTable);
+      waited.push(h);
+    }
+    if (waited.length) await Promise.race([Promise.all(waited.map(h => exitOf.get(h.terminal)!)), pause(300)]);
+    treesLeft = await anyLeftOfTree();
+  }
+  if (treesLeft) for (const h of heldTrees) h.tree.signal('SIGKILL');
   const stubbornShells = shells.filter(t => !ended.has(t));
   for (const t of stubbornShells) {
     try { process.kill(t.pid, 'SIGKILL'); } catch { /* gone */ }
@@ -186,7 +262,12 @@ async function endTerminals(trees: pty.IPty[], shells: pty.IPty[], graceMs: numb
     // Until they are gone, and the leaders' exits delivered, while the event
     // loop still runs: half a second at most, SIGKILL is not refused.
     const until = Date.now() + 500;
-    while (Date.now() < until && tree.anyLeft(await processTable())) await pause();
+    while (Date.now() < until) {
+      const table = await processTable();
+      for (const h of heldTrees) h.tree.grow(table);
+      if (!heldTrees.some(h => h.tree.anyLeft(table))) break;
+      await pause();
+    }
     if (opts.waitForExits) await Promise.race([allExited, pause(300)]);
   }
 }
@@ -320,6 +401,15 @@ const REFILL_SLACK = 8;
  */
 export const FIELD_PROBE_MS = 1000;
 
+/** How long a message waits behind a dialog before the person is told once. */
+export const DIALOG_HOLD_ALERT_MS = 2 * 60_000;
+
+/** That delay, or a shorter one for an E2E run (DOROTHY_DIALOG_HOLD_ALERT_MS, under DOROTHY_E2E only, 200 ms at least). */
+export function dialogHoldAlertMs(env: Record<string, string | undefined> = process.env): number {
+  const asked = Number(env.DOROTHY_DIALOG_HOLD_ALERT_MS);
+  return env.DOROTHY_E2E === '1' && Number.isInteger(asked) && asked >= 200 ? asked : DIALOG_HOLD_ALERT_MS;
+}
+
 /**
  * Proof that an agent's field emptied without anybody Tars can see emptying
  * it: the time of the latest such proof, or undefined.
@@ -397,6 +487,38 @@ export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
 }
 
+/** Tells the person once that a message is still held behind a dialog. */
+export type HeldDialogAlert = (agentId: string, count: number, heldMs: number) => void;
+let heldDialogAlert: HeldDialogAlert | null = null;
+
+export function setHeldDialogAlert(alert: HeldDialogAlert | null): void {
+  heldDialogAlert = alert;
+}
+
+/**
+ * Whether this agent's CLI is in a turn where it may draw a dialog Tars cannot see: agy's, whose permission and trust
+ * dialogs are not measured (core/end-of-turn.ts typedOnlyAtRest). Nothing is typed into such a turn, by any path, the
+ * owner's own words included: it waits for the turn's end, as a dialog is waited out (the Audit's L6 on #871). And
+ * while the agent no longer owns this terminal (a stop or a restart took it, and its tree is being ended): it waits
+ * for the terminal's exit, which drops it and tells its sender (terminalExited), never typed into the CLI being
+ * ended (the Audit's M1 on #881). Set by agent-manager, which knows the agents; unset, nothing waits for it.
+ */
+export type RestOnlyProbe = (agentId: string, ptyProcess: pty.IPty) => boolean;
+let restOnlyProbe: RestOnlyProbe | null = null;
+
+export function setRestOnlyProbe(probe: RestOnlyProbe | null): void {
+  restOnlyProbe = probe;
+}
+
+/**
+ * Whether what this terminal holds waits for its CLI's turn to end, or for the terminal's exit (setRestOnlyProbe):
+ * for a sender's receipt, which says why (heldBy 'turn').
+ */
+export function waitsForTurnEnd(ptyProcess: pty.IPty): boolean {
+  const state = inputs.get(ptyProcess);
+  return !!state && !state.gone && unseenDialogPossibleIn(ptyProcess, state);
+}
+
 function turnRunning(agentId: string): boolean {
   try {
     return turnProbe!(agentId);
@@ -414,6 +536,19 @@ function dialogOpenIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   } catch (err) {
     // Refusing to write is the side that cannot answer a dialog.
     console.warn('[pty] could not read whether a dialog is open, holding the message:', err);
+    return true;
+  }
+}
+
+/** Whether this terminal's CLI is in a turn where it may draw a dialog Tars cannot see (setRestOnlyProbe). */
+function unseenDialogPossibleIn(ptyProcess: pty.IPty, state: TerminalInput): boolean {
+  const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (!restOnlyProbe || !agentId) return false;
+  try {
+    return restOnlyProbe(agentId, ptyProcess);
+  } catch (err) {
+    // As for a dialog: refusing to write is the side that cannot answer one.
+    console.warn('[pty] could not read whether a turn runs where a dialog cannot be seen, holding the message:', err);
     return true;
   }
 }
@@ -459,7 +594,7 @@ export type MessageSender =
    * record of them, never the relaying agent's text. Made by the relay route
    * and nowhere else.
    */
-  | { kind: 'owner-relay'; wordsId: string; at: number; via: 'window' | 'Telegram'; by: { id: string; name?: string };
+  | { kind: 'owner-relay'; wordsId: string; at: number; via: 'window' | 'Telegram' | 'terminal'; by: { id: string; name?: string };
     /** What the words were, in Tars's words (services/owner-words.ts): "an answer to a question", ... */
     about?: string };
 
@@ -499,9 +634,16 @@ export function headerOf(sender: MessageSender, taskRef?: string, mark?: string)
 export interface MessageTrack {
   written(): void;
   held(): void;
-  dropped(): void;
+  dropped(info?: DropInfo): void;
   withdrawn(): void;
   refused(): void;
+}
+
+/** Why a message was dropped before it could be typed: its terminal ended, its CLI stopped, or the write failed. */
+export type DropCause = 'terminal_exited' | 'cli_gone' | 'write_failed';
+export interface DropInfo {
+  at: number;
+  cause: DropCause;
 }
 type MessageRecorder = (origin: WriteOrigin & { sender: MessageSender }, data: string, ptyProcess: pty.IPty) => MessageTrack | undefined;
 let recordMessage: MessageRecorder | undefined;
@@ -515,9 +657,10 @@ export function setMessageRecorder(recorder: MessageRecorder | undefined): void 
 }
 
 /** A recorder's step, which can never stop the message or its caller's own callback. */
-function step(track: MessageTrack, what: keyof MessageTrack): void {
+function step(track: MessageTrack, what: keyof MessageTrack, info?: DropInfo): void {
   try {
-    track[what]();
+    if (what === 'dropped') track.dropped(info);
+    else track[what]();
   } catch (err) {
     console.error(`[pty] the inbox could not record a message as ${what}:`, err);
   }
@@ -529,7 +672,7 @@ function tracked(origin: WriteOrigin, track: MessageTrack): WriteOrigin {
     ...origin,
     onWritten: () => { step(track, 'written'); origin.onWritten?.(); },
     onHeld: () => { step(track, 'held'); origin.onHeld?.(); },
-    onDropped: () => { step(track, 'dropped'); origin.onDropped?.(); },
+    onDropped: (info) => { step(track, 'dropped', info); origin.onDropped?.(info); },
     onWithdrawn: () => { step(track, 'withdrawn'); origin.onWithdrawn?.(); },
   };
 }
@@ -561,11 +704,12 @@ export interface WriteOrigin {
    */
   onHeld?: () => void;
   /**
-   * Called if the message is never written: it was waiting when its terminal
-   * exited, and a terminal that is gone takes nothing. Without this, whoever
-   * recorded the wait would go on saying the message was on its way.
+   * Called once if the message never goes in: it was waiting when its terminal
+   * exited, and a terminal that is gone takes nothing, or a write of it failed.
+   * Without this, whoever recorded the wait would go on saying the message was
+   * on its way. After onWritten when it was pasted and its Enter never written.
    */
-  onDropped?: () => void;
+  onDropped?: (info?: DropInfo) => void;
   /**
    * Called if the message is taken back before it was written: its request
    * was cancelled (withdrawWaiting). Not onDropped: whoever cancelled it tells
@@ -590,7 +734,7 @@ export interface WriteOrigin {
   mark?: string;
 }
 
-/** What became of a message handed to a terminal. */
+/** What became of a message handed to a terminal. `held` too when its write failed at once: its onDropped comes right after. */
 export type WriteOutcome = 'written' | 'held' | 'refused';
 
 /** A message that has not been written into its terminal yet. */
@@ -601,6 +745,10 @@ interface Waiting {
   heldSince?: number;
   /** Its caller has been told it waits for a person (WriteOrigin.onHeld). */
   toldHeld?: boolean;
+  /** Its caller is still in writeProgrammaticInput: a drop is told once it has its answer (tellDropped). */
+  handing?: boolean;
+  /** It will never go in, and its caller is told so. */
+  dropped?: boolean;
 }
 
 /**
@@ -619,12 +767,26 @@ interface TerminalInput {
    * key typed after it went into the field (see fieldProvenEmpty).
    */
   lastKeyClosesPanel: boolean;
+  /** Text was typed since the field was last seen to empty: a session's start then settles nothing (noteSessionStarted). */
+  textTyped?: boolean;
+  /** While the CLI is owed its start (oweToFirstMessage): what a person typed since their last message (messageEnter). */
+  typed?: string;
   /** Its process has exited: nothing is written into it again (see terminalExited). */
   gone?: boolean;
   /** Non-null while Tars owns the field: keys typed meanwhile land here. */
   held: string[] | null;
+  /**
+   * Non-null while Tars types a lead's answer into the CLI's dialog (holdForAnswer, services/screen-questions.ts): every
+   * key or raw write from the window lands here, a dialog open or not, and is written in order once the answer is
+   * typed (the Audit's M3 on #926).
+   */
+  answering?: Array<{ data: string; raw: boolean }> | null;
+  /** When the window last wrote into this terminal, a held write left out, or 0. */
+  lastWindowAt?: number;
   /** Messages waiting for the field, oldest first. */
   queue: Waiting[];
+  /** The message taken from the queue, from its first write to its Enter: lost with the terminal, as those behind it. */
+  inFlight?: Waiting;
   /** Armed while something is queued and the field is not free. */
   timer?: ReturnType<typeof setTimeout>;
   /** The last thing the panel was told, so it is told only when it changes. */
@@ -633,6 +795,9 @@ interface TerminalInput {
   agentId?: string;
   /** When Tars last finished typing a message in, or 0. */
   lastWriteAt: number;
+  /** When a dialog first held a message in this terminal, and whether the person was told. */
+  dialogHeldSince?: number;
+  dialogAlerted?: boolean;
   /**
    * Since the last message Tars typed that opened a turn: how many characters
    * it typed, everything typed into the terminal after it, and whether another
@@ -661,13 +826,37 @@ export function rememberTerminalOwner(ptyProcess: pty.IPty, agentId: string): vo
   terminalOwner.set(ptyProcess, agentId);
 }
 
+// An agent's terminal Tars kills to replace it (a new folder, key, provider or account; a start over a terminal
+// still there) ends its session's requests too: Tars's cut, unless the caller named another cause just before (a
+// restart, core/agent-restart.ts). Trace feature B3.
+onBeforeKill((terminal) => {
+  const owner = terminalOwner.get(terminal as pty.IPty);
+  if (owner) noteTarsEnding(owner, 'replace', Date.now(), { ifNone: true });
+});
+
+/**
+ * The person's keys into the field, and the lines they sent from the pane that the draft model vouches for: in a
+ * traced session, the turn each opens is theirs (the Audit's M1 on #687). A line it is not sure of is noted by no one,
+ * and a turn it might open stays unattributed, as before; so are the keys held while Tars owns the field, replayed
+ * after its message (they go through feedDraft alone).
+ */
+function feedHumanKeys(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
+  const fed = feedDraftSubmitting(state.draft, data);
+  state.draft = fed.draft;
+  const agentId = terminalOwner.get(ptyProcess);
+  if (!agentId) return;
+  for (const line of fed.submitted) noteTypedForTraces({ agentId, sender: { kind: 'user', via: 'pane' } }, line);
+}
+
 /**
  * What the CLI in a terminal was started without and is owed: how Tars works
  * and the project's memory, for a CLI with no SessionStart hook that started
  * on no task (startAgentCli, ipc-handlers.ts). Given as a prompt, they made
  * `opencode run` and `amp -x` run once and exit, and every other CLI start a
- * turn nobody asked for (the Audit's N1 on #448). They go in once, ahead of the
- * first message Tars types into the terminal (takeField). Keyed by the
+ * turn nobody asked for (the Audit's N1 on #448). They go in once, with the
+ * first message that goes into the terminal, typed by Tars (takeField) or by a
+ * person (writeHumanInput; until 2.1.2 only Tars's carried them, and a codex
+ * agent its owner talked to never learned who it was: BAC-1054). Keyed by the
  * terminal, so a CLI started again in it, or in another, is owed afresh.
  */
 const owedToFirstMessage = new WeakMap<pty.IPty, string>();
@@ -685,6 +874,46 @@ function inputOf(ptyProcess: pty.IPty): TerminalInput {
     inputs.set(ptyProcess, state);
   }
   return state;
+}
+
+/**
+ * The terminal's input, held while Tars types a lead's answer into its CLI's dialog (BAC-906, the Audit's M3 on #926):
+ * from before the dialog is read again to after the last key, nothing the window sends goes in, so that the dialog
+ * Tars read is the one its keys reach. `quietFor` is how long ago the window last wrote into it, the keys held now left
+ * out: the answer is read and typed only once a second has passed, so a key sent just before is in the screen read.
+ * Undefined while another answer holds it, or once the terminal has exited. At `release(typed)`: when Tars typed
+ * nothing, what was held is written, in order; once it typed a key, what was held is dropped and counted (the Audit's
+ * N1 on #926), since it would go into what the CLI shows after the answer (codex's next queued dialog, where a held "1"
+ * says yes to a command nobody saw, or its field), and the caller tells the person.
+ */
+export function holdForAnswer(ptyProcess: pty.IPty): { release: (typed: boolean) => number; quietFor: () => number } | undefined {
+  const state = inputOf(ptyProcess);
+  if (state.answering || state.gone) return undefined;
+  state.answering = [];
+  return {
+    quietFor: () => Date.now() - (state.lastWindowAt ?? 0),
+    release: (typed: boolean) => {
+      const held = state.answering ?? [];
+      state.answering = null;
+      if (typed) return held.length;
+      for (const { data, raw } of held) {
+        if (raw) writeWindowRaw(ptyProcess, data);
+        else writeHumanInput(ptyProcess, data);
+      }
+      return 0;
+    },
+  };
+}
+
+/** A raw write from the window into a terminal by its id (pty:write): held, as a key is, while an answer is typed. */
+export function writeWindowRaw(ptyProcess: pty.IPty, data: string): void {
+  const state = inputOf(ptyProcess);
+  if (state.answering) {
+    state.answering.push({ data, raw: true });
+    return;
+  }
+  state.lastWindowAt = Date.now();
+  ptyProcess.write(data);
 }
 
 /** Test seam: a terminal the test is done with, and its armed timers. */
@@ -710,31 +939,65 @@ export function terminalExited(ptyProcess: pty.IPty): void {
   if (!state) return;
   state.gone = true;
   if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
-  if (state.queue.length > 0) {
+  const dropped = takeUnsent(state);
+  if (dropped.length > 0) {
     const who = state.agentId ?? terminalOwner.get(ptyProcess) ?? 'an agent';
-    console.log(`[pty] ${who}'s terminal exited with ${state.queue.length} message(s) held for it: dropped`);
+    console.log(`[pty] ${who}'s terminal exited with ${dropped.length} message(s) not sent into it: dropped`);
   }
-  const dropped = state.queue;
-  state.queue = [];
   state.held = null;
   announce(ptyProcess, state);
-  tellDropped(dropped);
+  tellDropped(dropped, 'terminal_exited');
+}
+
+/** Every message a terminal that is gone will never send, taken off it: the one being typed, then those behind it. */
+function takeUnsent(state: TerminalInput): Waiting[] {
+  const unsent = state.inFlight ? [state.inFlight, ...state.queue] : state.queue;
+  state.inFlight = undefined;
+  state.queue = [];
+  return unsent;
 }
 
 /** Each caller whose message a dead terminal will never take is told so. */
-function tellDropped(dropped: Waiting[]): void {
+function tellDropped(dropped: Waiting[], cause: DropCause): void {
+  const at = Date.now();
   for (const waiting of dropped) {
-    try {
-      waiting.origin?.onDropped?.();
-    } catch (err) {
-      console.error('[pty] a dropped message\'s hook failed:', err);
-    }
+    waiting.dropped = true;
+    const tell = () => {
+      try {
+        waiting.origin?.onDropped?.({ at, cause });
+      } catch (err) {
+        console.error('[pty] a dropped message\'s hook failed:', err);
+      }
+    };
+    // After its caller has read `held`, as any message dropped while it waits: told inside the call, the caller then
+    // wrote over it (a question marked answered just after it was opened again).
+    if (waiting.handing) setTimeout(tell, 0);
+    else tell();
   }
 }
 
 /** What Tars believes is in a terminal's field. Read by tests and by nothing else. */
 export function draftOf(ptyProcess: pty.IPty): Draft {
   return inputOf(ptyProcess).draft;
+}
+
+/**
+ * Who hears of the keys a person types into a dialog: the witness of the owner's answers (services/owner-answers.ts).
+ * Told before the key is written, so it can note the transcript before the CLI answers; never of what Tars types itself.
+ */
+let dialogKeysListener: ((agentId: string, data: string) => void) | null = null;
+
+export function onDialogKeys(listener: ((agentId: string, data: string) => void) | null): void {
+  dialogKeysListener = listener;
+}
+
+function tellDialogKeys(agentId: string | undefined, data: string): void {
+  if (!agentId || !dialogKeysListener) return;
+  try {
+    dialogKeysListener(agentId, data);
+  } catch (err) {
+    console.warn('[pty] the dialog keys listener failed:', err);
+  }
 }
 
 /**
@@ -747,10 +1010,17 @@ export function draftOf(ptyProcess: pty.IPty): Draft {
  */
 export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   const state = inputOf(ptyProcess);
+  // A lead's answer is being typed into the CLI's dialog: nothing from the window goes in between its read and its keys.
+  if (state.answering) {
+    state.answering.push({ data, raw: false });
+    return;
+  }
+  state.lastWindowAt = Date.now();
   // Counted before anything else, held keys included: a line the user types and
   // sends while Tars writes is replayed into the turn, which qwen queues and an
   // Esc moves back into the field (esc-cut-refilled-field.test.ts, F8).
   if (state.sinceTurnOpened) state.sinceTurnOpened.keys += data;
+  if (typesText(data)) state.textTyped = true;
   // A key typed while the CLI shows a dialog answers the dialog: the field
   // behind it is as it was. Read as a key in the field, the arrow and the Enter
   // that picked an option left a draft Tars could not vouch for, and what the
@@ -758,9 +1028,16 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
   // while Tars owns the field: a message whose Enter waits out a dialog must
   // not keep the person from answering it (takeField).
   if (dialogOpenIn(ptyProcess, state)) {
+    // Told first: the witness notes where the CLI's transcript ends before the CLI can take this key and write its
+    // answer there (QA's gate of #884, red on a fast machine when told after).
+    tellDialogKeys(state.agentId ?? terminalOwner.get(ptyProcess), data);
     ptyProcess.write(data);
     return;
   }
+  // A lone Esc or Ctrl-C into a traced agent's turn: an interruption, and the cause of the cut it makes (trace feature
+  // B3, services/traces-runtime.ts). Read here, before node-pty writes it, the same bytes on every system.
+  const owner = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (owner) noteWindowKeys(owner, data);
   if (isKeystroke(data)) {
     state.lastKeyAt = Date.now();
     state.lastKeyClosesPanel = data === '\r' || data === '\x1b';
@@ -769,10 +1046,36 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     state.held.push(data);
     return;
   }
-  state.draft = feedDraft(state.draft, data);
+  const owed = owedToFirstMessage.get(ptyProcess);
+  // Into its CLI only: the shell left by one that exited would run the text line by line.
+  if (owed && !(cliProbe && !cliProbe(ptyProcess))) {
+    const { at, toEnd, typed } = messageEnter(state.draft, state.typed ?? '', data);
+    state.typed = typed;
+    if (at !== undefined) {
+      sendWithOwed(ptyProcess, state, { before: data.slice(0, at), toEnd, after: data.slice(at + 1) }, owed);
+      return;
+    }
+  }
+  feedHumanKeys(ptyProcess, state, data);
   ptyProcess.write(data);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
+}
+
+/**
+ * A person's message, sent with what its CLI is owed after it, under Tars's own line. The field is Tars's from the paste
+ * to the Enter, which trails it as in takeField: the keys typed meanwhile are held, and go in after.
+ */
+function sendWithOwed(ptyProcess: pty.IPty, state: TerminalInput, keys: { before: string; toEnd: string; after: string }, owed: string): void {
+  owedToFirstMessage.delete(ptyProcess);
+  state.held = keys.after ? [keys.after] : [];
+  if (keys.before) {
+    feedHumanKeys(ptyProcess, state, keys.before);
+    write(ptyProcess, state, keys.before);
+  }
+  if (keys.toEnd) write(ptyProcess, state, keys.toEnd);
+  for (const piece of owedAfter(owed)) write(ptyProcess, state, piece);
+  enterWhenNoDialog(ptyProcess, state, () => feedHumanKeys(ptyProcess, state, '\r'));
 }
 
 /**
@@ -785,6 +1088,19 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
 export function noteSubmitted(ptyProcess: pty.IPty): void {
   const state = inputOf(ptyProcess);
   state.draft = confirmSubmitted(state.draft);
+  state.textTyped = !!state.draft.text;
+  if (state.queue.length > 0) pump(ptyProcess);
+  fieldChanged(ptyProcess);
+}
+
+/**
+ * The CLI in this terminal started or resumed a session: what the answer to a question it asked before that left in
+ * doubt is settled (confirmStarted), and a message held behind it goes in. Not when text was typed: the CLI may have
+ * kept it for its field, whatever Enter came after.
+ */
+export function noteSessionStarted(ptyProcess: pty.IPty): void {
+  const state = inputOf(ptyProcess);
+  if (!state.textTyped) state.draft = confirmStarted(state.draft);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
 }
@@ -882,6 +1198,30 @@ function noteHeld(state: TerminalInput, why: string): void {
   console.log(`[pty] a message${from}${who} is waiting for a terminal: ${why}`);
 }
 
+/** Say, once, when a message has waited behind a dialog past the limit. Never presses Enter. */
+function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
+  const now = Date.now();
+  if (state.dialogHeldSince === undefined) state.dialogHeldSince = now;
+  if (state.dialogAlerted) return;
+  const heldMs = now - state.dialogHeldSince;
+  if (heldMs < dialogHoldAlertMs()) return;
+  const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (!agentId || !heldDialogAlert) return;
+  state.dialogAlerted = true;
+  const count = state.queue.length + (state.held ? 1 : 0);
+  try {
+    heldDialogAlert(agentId, count, heldMs);
+  } catch (err) {
+    console.error('[pty] could not alert that a message is held behind a dialog:', err);
+  }
+}
+
+/** No dialog holds a message here any more: the next one starts its own time, and has its own alert. */
+function forgetDialogHold(state: TerminalInput): void {
+  state.dialogHeldSince = undefined;
+  state.dialogAlerted = false;
+}
+
 /**
  * Tell each caller whose message now waits for a person, once. Every message
  * in the queue, not only the first: they all wait on the same field.
@@ -922,6 +1262,7 @@ function fieldProvenEmpty(ptyProcess: pty.IPty, state: TerminalInput): boolean {
   if (emptiedAt === undefined || emptiedAt < state.lastKeyAt || !state.lastKeyClosesPanel) return false;
   console.log(`[pty] a command typed into ${agentId}'s terminal has finished: its field is empty`);
   state.draft = emptyDraft();
+  state.textTyped = false;
   return true;
 }
 
@@ -956,6 +1297,16 @@ function pump(ptyProcess: pty.IPty): void {
   // answer comes as a status change, not as a key in this terminal.
   if (dialogOpenIn(ptyProcess, state)) {
     noteHeld(state, 'its CLI shows a dialog, which the Enter would answer');
+    noteDialogHeld(ptyProcess, state);
+    announce(ptyProcess, state);
+    state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
+    return;
+  }
+  // Closed, whatever holds the message next: a draft, a turn, or nothing.
+  forgetDialogHold(state);
+  // A turn where the CLI may draw a dialog Tars cannot see (agy's): every message waits for its end, whoever sent it.
+  if (unseenDialogPossibleIn(ptyProcess, state)) {
+    noteHeld(state, 'its CLI is in a turn, where it may show a dialog Tars cannot see, which the Enter would answer');
     announce(ptyProcess, state);
     state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
     return;
@@ -1003,7 +1354,7 @@ function pump(ptyProcess: pty.IPty): void {
     state.queue = [];
     console.warn(`[pty] no CLI runs in the terminal any more: ${dropped.length} held message(s) not typed into its shell`);
     announce(ptyProcess, state);
-    tellDropped(dropped);
+    tellDropped(dropped, 'cli_gone');
     return;
   }
 
@@ -1024,6 +1375,7 @@ function pump(ptyProcess: pty.IPty): void {
  * would otherwise be submitted with the message, or lost.
  */
 function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): void {
+  state.inFlight = item;
   const refilled = state.draft.refilled;
   if (refilled !== undefined) state.draft = emptyDraft();
   state.held = [];
@@ -1036,18 +1388,6 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
     inTurn = true;
   }
   const opensTurn = !inTurn;
-
-  const done = () => {
-    const held = state.held ?? [];
-    state.held = null;
-    state.lastWriteAt = Date.now();
-    for (const data of held) {
-      state.draft = feedDraft(state.draft, data);
-      write(ptyProcess, state, data);
-    }
-    pump(ptyProcess);
-    fieldChanged(ptyProcess);
-  };
 
   // What the CLI may have put back after a cut turn: Tars's own message, no longer.
   if (refilled !== undefined) write(ptyProcess, state, '\x7f'.repeat(refilled + REFILL_SLACK));
@@ -1074,17 +1414,34 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
     const handOff = !item.origin ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
     if (item.origin && handOff) noteHandOff(item.origin.agentId, { ...handOff, text: item.origin.task ?? item.data, ref: taskRef });
   }
+  enterWhenNoDialog(ptyProcess, state);
+}
+
+/** The Enter that ends what Tars pasted into a field it holds, then the field given back with the keys held meanwhile. */
+function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: () => void): void {
   const enter = () => {
     // A dialog that opened after the paste would take this Enter as its answer
     // (the Audit's gate of #174, reachable by /dispatch into a running turn).
     // It waits until the dialog is gone; the person's keys meanwhile go to the
     // dialog (writeHumanInput).
     if (!state.gone && dialogOpenIn(ptyProcess, state)) {
+      noteDialogHeld(ptyProcess, state);
       setTimeout(enter, FIELD_PROBE_MS);
       return;
     }
+    before?.();
     write(ptyProcess, state, '\r');
-    done();
+    forgetDialogHold(state);
+    const held = state.held ?? [];
+    state.held = null;
+    state.inFlight = undefined;
+    state.lastWriteAt = Date.now();
+    for (const data of held) {
+      state.draft = feedDraft(state.draft, data);
+      write(ptyProcess, state, data);
+    }
+    pump(ptyProcess);
+    fieldChanged(ptyProcess);
   };
   setTimeout(enter, PROGRAMMATIC_SUBMIT_DELAY_MS);
 }
@@ -1253,11 +1610,13 @@ function writeBody(ptyProcess: pty.IPty, state: TerminalInput, data: string, sen
     data = quoteSenderLookAlikes(data);
   }
   paste(data);
-  if (owed && sender) {
-    paste('\n\n' + senderLine({ kind: 'tars' }) + '\n');
-    paste(asTypedText(owed));
-  }
+  if (owed && sender) for (const piece of owedAfter(owed)) type(piece);
   return chars;
+}
+
+/** What a CLI is owed as it is typed after a message, under Tars's own line: each piece a paste of its own (writeBody). */
+function owedAfter(owed: string): string[] {
+  return ['\n\n' + senderLine({ kind: 'tars' }) + '\n', asTypedText(owed)].map(text => '\x1b[200~' + text + '\x1b[201~');
 }
 
 /**
@@ -1266,20 +1625,22 @@ function writeBody(ptyProcess: pty.IPty, state: TerminalInput, data: string, sen
  * Everything in the window above is scheduled hundreds of milliseconds ahead,
  * and an agent can be killed in that time. A throw there would take down the
  * timer and leave the field owned by nobody, so the terminal is given up on
- * instead and whatever was queued for it stops pretending it is going out.
+ * instead and whatever was queued for it stops pretending it is going out,
+ * the message being typed with it. Nothing is written after a failure: the rest
+ * of a message without its start, or an Enter alone, would send something else.
  */
 function write(ptyProcess: pty.IPty, state: TerminalInput, data: string): void {
+  if (state.gone) return;
   try {
     ptyProcess.write(data);
   } catch (err) {
     console.warn('[pty] terminal gone mid-write, dropping what was queued for it:', err);
     state.gone = true;
     state.held = null;
-    const dropped = state.queue;
-    state.queue = [];
+    const dropped = takeUnsent(state);
     if (state.timer) { clearTimeout(state.timer); state.timer = undefined; }
     announce(ptyProcess, state);
-    tellDropped(dropped);
+    tellDropped(dropped, 'write_failed');
   }
 }
 
@@ -1384,6 +1745,8 @@ export function writeProgrammaticInput(
   // Sanitised once, for both shapes below: the short path has no paste to
   // break out of, and is exactly the one where a lone carriage return works.
   data = asTypedText(data);
+  // Who this is from, for a traced agent's session (services/traces-runtime.ts): the turn it opens is theirs.
+  noteTypedForTraces(origin, data);
   if (!bracketPaste) {
     // Plain shell command for a raw bash/zsh prompt: send directly, or through
     // a file when it holds a tab or a newline (shellLine). Nothing
@@ -1415,12 +1778,13 @@ export function writeProgrammaticInput(
     if (track) step(track, 'refused');
     return 'refused';
   }
-  const item: Waiting = { data, origin };
+  const item: Waiting = { data, origin, handing: true };
   state.queue.push(item);
   pump(ptyProcess);
+  item.handing = undefined;
   // The pump runs synchronously as far as the write, so the item has left the
-  // queue exactly when it went into the terminal.
-  return state.queue.includes(item) ? 'held' : 'written';
+  // queue exactly when it went into the terminal, or was given up.
+  return state.queue.includes(item) || item.dropped ? 'held' : 'written';
 }
 
 /**
@@ -1434,6 +1798,7 @@ export function withdrawWaiting(ptyProcess: pty.IPty, taskRef: string): number {
   const taken = state.queue.filter(item => item.origin?.taskRef === taskRef);
   if (!taken.length) return 0;
   state.queue = state.queue.filter(item => !taken.includes(item));
+  if (state.queue.length === 0 && !state.held) forgetDialogHold(state);
   for (const item of taken) {
     try {
       item.origin?.onWithdrawn?.();

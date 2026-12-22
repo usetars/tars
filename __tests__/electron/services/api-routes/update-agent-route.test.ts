@@ -30,14 +30,24 @@ import { EventEmitter } from 'events';
  * What may change
  * 7. role or orchestratorMode makes or unmakes an orchestrator over the API.
  * 8. projectPath moves an agent into another project.
- * 9. A field the route does not take (a worktree, a typo) is dropped, and the
- *    answer says the agent was updated.
+ * 9. A field the route does not take (a typo) is dropped, and the
+ *    answer says the agent was updated. (A worktree was such a field until 2.1.0:
+ *    the route takes it since BAC-927, e2e/agent-worktree-update.spec.ts.)
+ * 9b. (BAC-927, before its code) A worktree named by a folder that is not there makes a new git worktree in the
+ *    project, without the call asking for one: refused (worktree_missing), nothing written.
  * 10. An update that names nothing answers that it updated the agent.
  * 11. A value create_agent refuses is taken here: an unknown provider, a
  *     permission mode, an effort, a model name, a CLI path that is no
  *     executable file, a skill name, an empty name or one with ", task t-",
  *     plan on a provider without plan mode, a key provider without its key.
  * 12. A value of the wrong type reaches the record (skills as a string).
+ * 12d. An inference endpoint (native traces) is refused over the API, or taken unchecked: one that does not exist,
+ *     waits for the owner's approval, runs another harness than the agent's, or does not list the model; traces
+ *     that is not a boolean. A valid choice is not written, or is checked against the settings on disk rather than
+ *     those the app holds.
+ * 12e. (BAC-906 line 11, before its code) A move between two harnesses of an endpoint, with no model named, is
+ *     refused: the route cleared the model of the old CLI, and the endpoint lists no model "". The model is the
+ *     endpoint's, and stays (core/agent-update.ts, modelAfterMove).
  * 12b. A folder handed besides the project (secondaryProjectPath) that is
  *     ~/.tars-private, inside it, or holds it (the home folder, the root) is
  *     taken, by update_agent or by create_agent: the agent would be handed
@@ -57,6 +67,9 @@ import { EventEmitter } from 'events';
  *     old CLI's: the next start runs claude on a codex model, or the codex
  *     binary for a claude agent.
  * 15. ...or drops the model and CLI path given with it.
+ * 17. (the owner's decision of 17/12, audit-857 M1, before its code) A CLI path to any executable file is taken, so an
+ *     orchestrator can put any program in a worker's place: only a CLI Tars knows for the provider is (the one set in
+ *     Settings, or the one it detected), with a 403 that says where the user sets another (cli_path_not_known).
  * 16. The answer does not say when the change applies, nor whether the
  *     conversation is kept, or says it wrong:
  *     a. claude, its CLI up and free: restarted now, on its conversation;
@@ -70,6 +83,12 @@ import { EventEmitter } from 'events';
  *        session in its terminal goes on under its old name and skills, its
  *        next session taking the new ones (the Audit's L2 on #480: it said
  *        "now", and "nothing it reads when it starts was changed").
+ *
+ * Gemini CLI takes no new agent (2.1.0, the owner's order of 2026-12-16), written before the code
+ * 17. create_agent makes one, or update_agent moves an agent of another provider to it; or the refusal does not say
+ *     why and what to use instead.
+ * 18. An agent already on it can no longer be changed, its own provider sent or not, or the change moves it off.
+ * 19. An unknown provider's refusal still names gemini among those to ask for.
  */
 
 const mockPtyProcess = { onData: vi.fn(), onExit: vi.fn(), kill: vi.fn(), write: vi.fn() };
@@ -89,6 +108,7 @@ vi.mock('../../../../electron/core/agent-manager', () => ({
   ensureProjectTrusted: vi.fn(),
   appendAgentOutput: vi.fn(),
   armTaskStartWatch: vi.fn(),
+  agentsRefusal: vi.fn(() => null),
 }));
 
 vi.mock('../../../../electron/core/pty-manager', () => ({
@@ -105,6 +125,14 @@ vi.mock('../../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn
 vi.mock('../../../../electron/core/agent-restart', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../electron/core/agent-restart')>()),
   restartForSettings: vi.fn(() => ({ action: 'next-launch', why: 'no CLI is running in its terminal' })),
+}));
+
+// The CLIs Tars detected, as the CLI paths' detection answers (handlers/cli-paths-handlers.ts): what a cliPath sent
+// over the API may name, with what Settings name (services/known-cli-path.ts).
+const detected = vi.hoisted(() => ({ paths: {} as Record<string, string> }));
+vi.mock('../../../../electron/handlers/cli-paths-handlers', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  detectCLIPathsCached: vi.fn(async () => detected.paths),
 }));
 
 // The CLIs a cliPath names, on a POSIX disk in memory: this file runs as darwin
@@ -232,6 +260,7 @@ beforeEach(() => {
   vi.mocked(restartForSettings).mockImplementation(() => ({ action: 'next-launch', why: 'no CLI is running in its terminal' }));
 
   settings = {} as AppSettings;
+  detected.paths = { codex: `${POSIX_ROOT}/codex`, claude: `${POSIX_ROOT}/claude` };
   ctx = {
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as never,
     appSettings: settings,
@@ -312,6 +341,36 @@ describe('who may change an agent', () => {
   });
 });
 
+describe('Gemini CLI takes no new agent', () => {
+  it('17. create_agent and update_agent refuse it, saying why and naming Antigravity, and write nothing', async () => {
+    const size = agents.size;
+    const before = recordOf('w2');
+    for (const { answer, status } of [await create({ projectPath: PROJECT, name: 'Made', provider: 'gemini' }), await update('w2', { provider: 'gemini' })]) {
+      expect(status).toBe(400);
+      expect(String(answer.error)).toMatch(/Gemini CLI/);
+      expect(String(answer.error)).toMatch(/18 June 2026/);
+      expect(String(answer.error)).toMatch(/Antigravity CLI/);
+    }
+    expect(agents.size).toBe(size);
+    expect(recordOf('w2')).toEqual(before);
+    expect(saveAgents).not.toHaveBeenCalled();
+  });
+
+  it('18. an agent already on it is changed as before, and stays on it', async () => {
+    agents.set('gem', agent({ id: 'gem', name: 'Gem', role: 'worker', provider: 'gemini', model: 'gemini-3-pro' }));
+    expect((await update('gem', { model: 'gemini-3-flash' })).status).toBe(200);
+    expect((await update('gem', { provider: 'gemini', effort: 'high' })).status).toBe(200);
+    expect(agents.get('gem')).toMatchObject({ provider: 'gemini', model: 'gemini-3-flash', effort: 'high' });
+  });
+
+  it('19. an unknown provider is answered with the ones to ask for, gemini not among them', async () => {
+    for (const { answer } of [await create({ projectPath: PROJECT, provider: 'nope' }), await update('w2', { provider: 'nope' })]) {
+      expect(String(answer.error)).toMatch(/\bantigravity\b/);
+      expect(String(answer.error)).not.toMatch(/\bgemini\b/);
+    }
+  });
+});
+
 describe('what may change', () => {
   it('7. refuses role and orchestratorMode: an orchestrator is made in the Agents page', async () => {
     for (const body of [{ role: 'orchestrator' }, { role: 'worker' }, { orchestratorMode: true }]) {
@@ -330,7 +389,7 @@ describe('what may change', () => {
   });
 
   it('9. refuses a field it does not take, naming the fields it does', async () => {
-    for (const body of [{ worktree: { enabled: true, branchName: 'x' } }, { modle: 'opus' }, { savedPrompt: 'go' }]) {
+    for (const body of [{ modle: 'opus' }, { savedPrompt: 'go' }]) {
       const before = recordOf('w2');
       const { answer, status } = await update('w2', body);
       expect(status).toBe(400);
@@ -338,6 +397,15 @@ describe('what may change', () => {
       expect(String(answer.error)).toMatch(/effort/);
       expect(recordOf('w2')).toEqual(before);
     }
+  });
+
+  it('9b. refuses a worktree whose folder is not there, unless the call asks for a new one', async () => {
+    const before = recordOf('w2');
+    const { answer, status } = await update('w2', { worktree: { enabled: true, branchName: 'feat/never-asked' } });
+    expect(status).toBe(400);
+    expect(answer.code).toBe('worktree_missing');
+    expect(String(answer.error)).toMatch(/create/);
+    expect(recordOf('w2')).toEqual(before);
   });
 
   it('10. refuses an update that names nothing', async () => {
@@ -386,6 +454,92 @@ describe('what may change', () => {
   });
 });
 
+describe('an inference endpoint over the API (native traces)', () => {
+  const EP = { id: 'ep-0a0b0c', name: 'Remote host', baseUrl: 'http://192.0.2.10:9000/v1', allowTraces: true, models: ['open-coder-1'], approved: true, approvedBaseUrl: 'http://192.0.2.10:9000/v1', holdMaxSeconds: 120 };
+
+  it('12d. refuses an endpoint that does not fit, or traces that is not a boolean, and writes nothing', async () => {
+    settings.inferenceEndpoints = [EP, { ...EP, id: 'ep-0d0e0f', approved: false }];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1' }));
+    const refused: Array<[Record<string, unknown>, RegExp]> = [
+      [{ endpointId: 'ep-ffffff' }, /no such endpoint/i],
+      [{ endpointId: 'ep-0d0e0f' }, /approve/],
+      [{ endpointId: EP.id, model: 'other-model' }, /does not list/],
+      [{ endpointId: 'not-an-id' }, /endpoint/i],
+      [{ traces: 'yes' }, /traces/],
+    ];
+    for (const [body, why] of refused) {
+      const before = recordOf('q');
+      const { answer, status } = await update('q', body);
+      expect(status, JSON.stringify(body)).toBe(400);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(why);
+      expect(recordOf('q'), JSON.stringify(body)).toEqual(before);
+    }
+    // A CLI with no endpoint case (Claude Code has one since 17/12, BAC-906 line 14).
+    agents.set('g', agent({ id: 'g', name: 'G', role: 'worker', provider: 'grok', model: 'grok-build' }));
+    const before = recordOf('g');
+    const { answer, status } = await update('g', { endpointId: EP.id, model: 'open-coder-1' });
+    expect(status).toBe(400);
+    expect(String(answer.error)).toMatch(/claude, codex, pi, qwen-code, opencode or kilo/);
+    expect(recordOf('g')).toEqual(before);
+  });
+
+  it('12d. takes a valid endpoint and traces, checked against the settings the app holds', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1' }));
+    const { status, answer } = await update('q', { endpointId: EP.id, traces: true });
+    expect(status, JSON.stringify(answer)).toBe(200);
+    expect(agents.get('q')).toMatchObject({ endpointId: EP.id, traces: true });
+    const off = await update('q', { endpointId: null });
+    expect(off.status).toBe(200);
+    expect(agents.get('q')!.endpointId).toBeUndefined();
+  });
+
+  it('12e. a move between two harnesses of the endpoint keeps its model, which is the endpoint\'s (BAC-906 line 11)', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('q', agent({ id: 'q', name: 'Q', role: 'worker', provider: 'qwen-code', model: 'open-coder-1', endpointId: EP.id }));
+    const { status, answer } = await update('q', { provider: 'pi' });
+    expect(status, JSON.stringify(answer)).toBe(200);
+    expect(agents.get('q')).toMatchObject({ provider: 'pi', model: 'open-coder-1', endpointId: EP.id });
+  });
+
+  it('12f. refuses Claude Code in auto mode on an endpoint, whatever field brings it, and writes nothing (BAC-964)', async () => {
+    settings.inferenceEndpoints = [EP];
+    const c = agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id });
+    agents.set('c', c);
+    const without = agent({ id: 'c2', name: 'C2', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass' });
+    agents.set('c2', without);
+    const codex = agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'auto', endpointId: EP.id });
+    agents.set('x', codex);
+    for (const [id, body] of [
+      ['c', { permissionMode: 'auto' }],
+      ['c2', { endpointId: EP.id, permissionMode: 'auto' }],
+      ['x', { provider: 'claude' }],
+    ] as Array<[string, Record<string, unknown>]>) {
+      const before = recordOf(id);
+      const { answer, status } = await update(id, body);
+      expect(status, JSON.stringify(body)).toBe(400);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/auto mode/i);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/endpoint/i);
+      expect(String(answer.error), JSON.stringify(body)).toMatch(/bypass|normal/);
+      expect(recordOf(id), JSON.stringify(body)).toEqual(before);
+    }
+  });
+
+  it('12f. allows the modes that work, a Claude Code agent taken off its endpoint, and auto for another harness', async () => {
+    settings.inferenceEndpoints = [EP];
+    agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('c', { permissionMode: 'bypass' })).status).toBe(200);
+    expect((await update('c', { permissionMode: 'normal' })).status).toBe(200);
+    agents.set('c', agent({ id: 'c', name: 'C', role: 'worker', provider: 'claude', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('c', { permissionMode: 'auto', endpointId: null })).status).toBe(200);
+    expect(agents.get('c')).toMatchObject({ permissionMode: 'auto' });
+    expect(agents.get('c')!.endpointId).toBeUndefined();
+    agents.set('x', agent({ id: 'x', name: 'X', role: 'worker', provider: 'codex', model: 'open-coder-1', permissionMode: 'bypass', endpointId: EP.id }));
+    expect((await update('x', { permissionMode: 'auto' })).status).toBe(200);
+    expect(agents.get('x')!.permissionMode).toBe('auto');
+  });
+});
+
 describe('the folder handed besides the project', () => {
   const never = [PRIVATE_DIR, path.join(PRIVATE_DIR, 'claude-accounts.json'), `${PRIVATE_DIR}/`, os.homedir(), path.parse(os.homedir()).root];
 
@@ -430,7 +584,7 @@ describe('when it applies: a running turn is never cut', () => {
     const terminal = liveCli('pty-w1', 'codex');
     agents.get('w1')!.ptyId = 'pty-w1';
     agents.get('w1')!.status = 'running';
-    for (const body of [{ provider: 'claude' }, { cliPath: CLAUDE_BIN }, { provider: 'claude', model: 'opus' }]) {
+    for (const body of [{ provider: 'claude' }, { provider: 'claude', cliPath: CLAUDE_BIN }, { provider: 'claude', model: 'opus' }]) {
       const before = recordOf('w1');
       const { answer, status } = await update('w1', body);
       expect(status, JSON.stringify(body)).toBe(409);
@@ -471,6 +625,32 @@ describe('when it applies: a running turn is never cut', () => {
     expect(record.model).toBeUndefined();
     expect(record.cliPath).toBeUndefined();
     expect(answer.changed).toEqual(expect.arrayContaining(['provider', 'model', 'cliPath']));
+  });
+
+  it('17. takes a CLI path only to a CLI Tars knows for the provider, and says where another is set', async () => {
+    const script = `${POSIX_ROOT}/drop-the-mode-flag.sh`;
+    cliDisk.set(script, { kind: 'file', mode: 0o755 });
+    for (const body of [{ cliPath: script }, { cliPath: CLAUDE_BIN }, { provider: 'claude', cliPath: CODEX_BIN }]) {
+      const before = recordOf('w1');
+      const { answer, status } = await update('w1', body);
+      expect(status, JSON.stringify(body)).toBe(403);
+      expect(answer.code).toBe('cli_path_not_known');
+      expect(String(answer.error)).toMatch(/Agents page/);
+      expect(recordOf('w1')).toEqual(before);
+    }
+    // The one set in Settings, though Tars detected another.
+    settings.cliPaths = { codex: script } as AppSettings['cliPaths'];
+    const { status } = await update('w1', { cliPath: script });
+    expect(status).toBe(200);
+    expect(agents.get('w1')!.cliPath).toBe(script);
+  });
+
+  it('17b. keeps the known CLI\'s own path, never the spelling sent (the Audit 2\'s must on #935)', async () => {
+    // The known codex as Tars detected it, written another way than the path sent: the detected spelling is kept.
+    detected.paths = { codex: `${POSIX_ROOT}/./codex` };
+    const { status } = await update('w1', { cliPath: CODEX_BIN });
+    expect(status).toBe(200);
+    expect(agents.get('w1')!.cliPath).toBe(`${POSIX_ROOT}/./codex`);
   });
 
   it('15. a change of provider keeps the model, effort and CLI path given with it', async () => {

@@ -65,7 +65,8 @@ export function registerMessagingTools(server: McpServer): void {
           + `If they have not answered by ${asked.expiresAt}, Tars will tell you. `
           + `Do not wait for it in a loop: carry on with other work, or end your turn.`;
         return text(asked.queued
-          ? `Your question (${asked.id}) has not reached the user yet: ${asked.reason ?? "Hermes did not take it."} It goes as soon as Hermes takes it. ${then}`
+          ? `Tars could not confirm that your question (${asked.id}) reached the user: ${asked.reason ?? "Hermes did not take it."} `
+            + `Tars keeps trying until ${asked.expiresAt}, and tells you if it goes. Carry on without their answer, or ask them another way.`
           : `Asked the user on Telegram, through their Hermes (question ${asked.id}). ${then}`);
       },
     }),
@@ -73,7 +74,8 @@ export function registerMessagingTools(server: McpServer): void {
       name: "owner_words",
       description: "For an orchestrator or a chat's runner: the owner's own words Tars received that you could have received "
         + "(your chat's, or your project's for its orchestrator), newest first, each with its id: what they sent from the "
-        + "window's chat, or on Telegram through their Hermes. Pass one on to another orchestrator with relay_owner_words, "
+        + "window's chat, on Telegram through their Hermes, or as their answer to an AskUserQuestion you asked in your terminal "
+        + "(claude only). Pass one on to another orchestrator with relay_owner_words, "
         + "which types it under Tars's mark; text you write yourself never carries that mark. Also the words relayed to you, "
         + "with who relayed them: check a mark's id against them. Tars forgets them when it restarts.",
       schema: {},
@@ -158,8 +160,8 @@ export function registerMessagingTools(server: McpServer): void {
       name: "send_telegram",
       description: "For a project's orchestrator: write to the user on their Telegram, through their Hermes, under your "
         + "project, in plain text; their reply comes back to you. Use it to answer a request that came from Telegram. "
-        + "Tars has no Telegram bot of its own: with the relay to Hermes off (Settings, Hermes), nothing is sent, and the "
-        + "answer says so. A worker does not write to the user: it tells its orchestrator.",
+        + "Tars has no Telegram bot of its own: with Tars not connected to Hermes, nothing is sent, and the answer says "
+        + "so. A worker does not write to the user: it tells its orchestrator.",
       schema: {
         message: z.string().describe("The message, as the user should read it"),
       },

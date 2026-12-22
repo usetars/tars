@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   chooseIdentity, NOTARY_PROFILE, notaryCredentials, parseIdentities, preflight, Refusal, rewriteDmgEntry,
   signatureProblems, signingEnv, spctlVerdict, staplerValid, startCheck, verifyQuarantined,
+  entitlementGranted, MICROPHONE_ENTITLEMENT, microphoneUsageProblem, screenLocked,
 } from '../../scripts/mac-signing.mjs';
 
 /**
@@ -56,6 +57,21 @@ import {
  *     passes.
  * 20. A binary that could not be run passes, or the check runs in the release's own environment (a stray
  *     ELECTRON_ or NODE_ variable of the shell changing what it proves).
+ * Written before the code of the microphone (the Audit's I2 on #965, 18/12):
+ * 21. A build that lost com.apple.security.device.audio-input passes: on the app, on a Helper, or on node-pty's
+ *     spawn-helper, which starts the agents' shells. Read from `codesign -d --entitlements - --xml`: a key set to
+ *     false, a key absent, another key true, an empty answer, or the key only inside a comment or a string count as
+ *     absent; codesign's other output form ([Key] ... [Bool] true) is read the same.
+ * 22. The app's NSMicrophoneUsageDescription is Electron's generic text, empty, or differs from package.json's by a
+ *     character, and the build passes.
+ * Written before the code of the locked screen (BAC-1063, 22/12):
+ * 23. The screen is locked, notarytool cannot read the keychain and says the profile does not exist, and the refusal
+ *     sends the owner to store it again, which asks for an app-specific password for nothing (20/12 and 21/12).
+ * 24. The screen is unlocked and the profile is missing, and the refusal no longer says how to store it.
+ * 25. Another user's session, locked behind the one on the console, reads as this screen locked: the refusal would
+ *     say to unlock a Mac that is unlocked, for ever.
+ * 26. ioreg does not answer, and the refusal says one of the two as if it knew.
+ * 27. ioreg's output, which names the user, is repeated in the refusal; or it is asked when notarytool answered.
  */
 
 type Answer = { code: number; stdout?: string; stderr?: string; missing?: boolean };
@@ -148,6 +164,14 @@ describe('the notary credentials', () => {
     }
     expect(base).not.toHaveProperty('CSC_NAME');
   });
+
+  it('BAC-684. the release build looks for its identity even when run from an agent, which Tars hands "false"', () => {
+    // Every agent's terminal has CSC_IDENTITY_AUTO_DISCOVERY=false (core/agent-pty.ts), so that a bench build never
+    // signs itself with the owner's Developer ID; the release's own build, and it alone, turns it back on.
+    const env = signingEnv({ PATH: '/bin', CSC_IDENTITY_AUTO_DISCOVERY: 'false' }, { hash: HASH_A, name: ID_A, team: 'TEAMONE111' }, { kind: 'profile', profile: 'Tars' });
+    expect(env.CSC_IDENTITY_AUTO_DISCOVERY).toBe('true');
+    expect(env.CSC_NAME).toBe(HASH_A);
+  });
 });
 
 describe('the preflight, before anything is built', () => {
@@ -181,6 +205,58 @@ describe('the preflight, before anything is built', () => {
     try { await preflight({ run: m.run, env: {}, platform: 'darwin' }); } catch (err) { message = (err as Error).message; expect(err).toBeInstanceOf(Refusal); }
     expect(message).toMatch(/notarytool store-credentials/);
     expect(message).not.toContain('someone@example.invalid');
+  });
+
+  /** `ioreg -n Root -d1` as macOS 26 prints it (22/12), the sessions given, everything that is not read left out. */
+  const ioreg = (...sessions: string[]) => `+-o Root  <class IORegistryEntry, id 0x100000100, retain 45>\n    {\n      "IOConsoleLocked" = Yes\n      "IOConsoleUsers" = (${sessions.map(s => `{${s}}`).join(',')})\n      "IOKitBuildVersion" = "Darwin Kernel Version 25.6.0"\n    }\n`;
+  const LOCKED = '"kCGSSessionOnConsoleKey"=Yes,"kCGSSessionUserNameKey"="someone","CGSSessionScreenLockedTime"=1,"CGSSessionScreenIsLocked"=Yes';
+  const OPEN = '"kCGSSessionOnConsoleKey"=Yes,"kCGSSessionUserNameKey"="someone"';
+  const BEHIND = '"kCGSSessionOnConsoleKey"=No,"kCGSSessionUserNameKey"="another","CGSSessionScreenIsLocked"=Yes';
+  const noProfile = { code: 69, stderr: 'Error: No Keychain password item found for profile: Tars' };
+  const refusedWith = async (root?: Answer) => {
+    const m = machine({
+      'security find-identity -v -p codesigning': findOne,
+      'xcrun notarytool history --keychain-profile Tars': noProfile,
+      ...(root ? { 'ioreg -n Root -d1': root } : {}),
+    });
+    const err = await preflight({ run: m.run, env: {}, platform: 'darwin' }).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(Refusal);
+    return (err as Error).message;
+  };
+
+  it('23, 27. behind a locked screen: refused, saying to unlock the Mac, and nothing about storing the profile', async () => {
+    const message = await refusedWith({ code: 0, stdout: ioreg(LOCKED) });
+    expect(message).toMatch(/screen is locked: unlock this Mac and run this again/);
+    expect(message).not.toMatch(/store-credentials/);
+    expect(message).not.toContain('someone');
+  });
+
+  it('24, 25. with the screen unlocked, another user\'s locked session behind it or not: how to store the profile', async () => {
+    for (const sessions of [[OPEN], [OPEN, BEHIND], [BEHIND, OPEN]]) {
+      const message = await refusedWith({ code: 0, stdout: ioreg(...sessions) });
+      expect(message).toMatch(/notarytool store-credentials/);
+      expect(message).not.toMatch(/unlock/);
+    }
+    expect(screenLocked(ioreg(BEHIND, LOCKED))).toBe(true);
+    expect(screenLocked('')).toBe(false);
+  });
+
+  it('26. when ioreg does not answer: both, each with its condition', async () => {
+    for (const root of [undefined, { code: 1, stderr: 'boom' }]) {
+      const message = await refusedWith(root);
+      expect(message).toMatch(/does not say whether the screen is locked/);
+      expect(message).toMatch(/unlock this Mac/);
+      expect(message).toMatch(/notarytool store-credentials/);
+    }
+  });
+
+  it('27. the screen is not asked about when the profile answers', async () => {
+    const m = machine({
+      'security find-identity -v -p codesigning': findOne,
+      'xcrun notarytool history --keychain-profile Tars': { code: 0 },
+    });
+    await preflight({ run: m.run, env: {}, platform: 'darwin' });
+    expect(m.asked.some(l => l.startsWith('ioreg'))).toBe(false);
   });
 
   it('passes with one identity and a profile that answers, and hands the build its environment', async () => {
@@ -225,7 +301,7 @@ describe('the manifest after the dmg is stapled', () => {
   });
 
   it('10. refuses a manifest that names no such dmg, or whose dmg entry lacks its sha512 or size', () => {
-    expect(() => rewriteDmgEntry(YML, 'Tars-2.0.8-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
+    expect(() => rewriteDmgEntry(YML, 'Tars-2.1.0-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    size: 200\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
     expect(() => rewriteDmgEntry(YML.replace('    sha512: OLDDMG==\n', ''), 'Tars-2.0.7-arm64.dmg', { sha512: 'X', size: 1 })).toThrow(Refusal);
   });
@@ -320,5 +396,34 @@ describe('what a quarantined copy is judged', () => {
     expect(result.ok).toBe(false);
     expect(result.failures.join('\n')).toMatch(/Team ID/);
     expect(m.asked).toEqual([]);
+  });
+});
+
+describe('the microphone of a signed build', () => {
+  const xml = (body: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0"><dict>${body}</dict></plist>`;
+  const JIT = '<key>com.apple.security.cs.allow-jit</key><true/>';
+
+  it('21. the entitlement counts only when it is the key itself, set to true', () => {
+    expect(MICROPHONE_ENTITLEMENT).toBe('com.apple.security.device.audio-input');
+    expect(entitlementGranted(xml(`${JIT}<key>${MICROPHONE_ENTITLEMENT}</key><true/>`), MICROPHONE_ENTITLEMENT)).toBe(true);
+    expect(entitlementGranted(xml(`${JIT}\n\t<key>${MICROPHONE_ENTITLEMENT}</key>\n\t<true />`), MICROPHONE_ENTITLEMENT)).toBe(true);
+    expect(entitlementGranted(xml(`${JIT}<key>${MICROPHONE_ENTITLEMENT}</key><false/>`), MICROPHONE_ENTITLEMENT)).toBe(false);
+    expect(entitlementGranted(xml(JIT), MICROPHONE_ENTITLEMENT)).toBe(false);
+    expect(entitlementGranted('', MICROPHONE_ENTITLEMENT)).toBe(false);
+    expect(entitlementGranted(xml(`<!-- <key>${MICROPHONE_ENTITLEMENT}</key><true/> -->${JIT}`), MICROPHONE_ENTITLEMENT)).toBe(false);
+    expect(entitlementGranted(xml(`<key>note</key><string>&lt;key&gt;${MICROPHONE_ENTITLEMENT}&lt;/key&gt;</string>${JIT}`), MICROPHONE_ENTITLEMENT)).toBe(false);
+    expect(entitlementGranted(xml(`<key>${MICROPHONE_ENTITLEMENT}.extra</key><true/>`), MICROPHONE_ENTITLEMENT)).toBe(false);
+    // codesign's other form, without --xml.
+    expect(entitlementGranted(`[Dict]\n\t[Key] com.apple.security.cs.allow-jit\n\t[Value]\n\t\t[Bool] true\n\t[Key] ${MICROPHONE_ENTITLEMENT}\n\t[Value]\n\t\t[Bool] true\n`, MICROPHONE_ENTITLEMENT)).toBe(true);
+    expect(entitlementGranted(`[Dict]\n\t[Key] ${MICROPHONE_ENTITLEMENT}\n\t[Value]\n\t\t[Bool] false\n`, MICROPHONE_ENTITLEMENT)).toBe(false);
+  });
+
+  it('22. the usage description is package.json\'s, to the character', () => {
+    const ours = "Lets your agents use the microphone, for example Claude Code's voice mode.";
+    expect(microphoneUsageProblem(`${ours}\n`, ours)).toBeNull();
+    expect(microphoneUsageProblem('This app needs access to the microphone\n', ours)).toMatch(/This app needs access to the microphone/);
+    expect(microphoneUsageProblem('', ours)).toMatch(/none|empty/);
+    expect(microphoneUsageProblem(`${ours.slice(0, -1)}\n`, ours)).not.toBeNull();
+    expect(microphoneUsageProblem(`${ours}\n`, '')).toMatch(/package\.json/);
   });
 });

@@ -35,9 +35,13 @@ import {
   apiUrl, appendLog, authHeader, codePoints, curl, echoHead, finish, headBytes, isFile, jqRaw, jqToString,
   lastAssistantMessage, logPaths, parseInput, postJson, postWithRetry, stamp, subst, tarsProvesInstance, tokenForReads,
 } from './tars-hook-lib.mjs';
+import { execFileSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 
 const CONTINUE = '{"continue":true,"suppressOutput":true}\n';
 const env = process.env;
+import { cliPidOf } from './tars-hook-lib.mjs';
 
 function readStdin() {
   return new Promise(resolve => {
@@ -104,16 +108,17 @@ async function sessionStart(input) {
   return CONTINUE;
 }
 
-// user-prompt-submit.sh
-async function userPromptSubmit(input) {
+// user-prompt-submit.sh. `currentTask` is the prompt as the CLI's hook sends it:
+// Claude Code's `echo "$PROMPT" | head -c 200` keeps the newline echo adds;
+// grok's `printf '%s' "$PROMPT" | head -c 200` does not.
+async function userPromptSubmit(input, currentTask = (text) => echoHead(text, 200)) {
   const { hookLog } = logPaths();
   const sessionId = jqRaw(input, ['session_id']);
   const prompt = jqRaw(input, ['prompt']);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT hook. AGENT_ID=${env.CLAUDE_AGENT_ID || 'unset'} SESSION_ID=${sessionId}`);
   const body = JSON.stringify({
     agent_id: claudeAgent(sessionId), session_id: sessionId, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
-    // `echo "$PROMPT" | head -c 200 | jq -Rs .`: the newline echo adds is kept.
-    current_task: echoHead(prompt, 200),
+    current_task: currentTask(prompt),
   });
   const result = await postWithRetry(`${apiUrl()}/api/hooks/status`, token(), body);
   appendLog(hookLog, `[${stamp()}] USER_PROMPT_SUBMIT curl result: ${result}`);
@@ -346,6 +351,41 @@ async function permissionRequest(input) {
   return CONTINUE;
 }
 
+// qwen-permission.sh: Qwen Code's PermissionRequest, held by Tars and answered with its decision (BAC-906).
+async function qwenPermission(input) {
+  const { hookLog } = logPaths();
+  const agentId = env.CLAUDE_AGENT_ID || '';
+  appendLog(hookLog, `[${stamp()}] QWEN_PERMISSION hook. AGENT_ID=${agentId || 'unset'}`);
+  const stdin = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const t = stdin.tool_input && typeof stdin.tool_input === 'object' && !Array.isArray(stdin.tool_input) ? stdin.tool_input : {};
+  const fields = {};
+  const jsonFields = [];
+  for (const [key, value] of Object.entries(t)) {
+    if (typeof value === 'string') fields[key] = value;
+    else { fields[key] = JSON.stringify(value) ?? 'null'; jsonFields.push(key); }
+  }
+  const asText = (v) => (v === undefined || v === null ? '' : String(v));
+  const ask = JSON.stringify({
+    agent_id: agentId, session_id: asText(stdin.session_id), tool: codePoints(asText(stdin.tool_name), 200),
+    tool_use_id: asText(stdin.tool_use_id ?? stdin.tool_call_id ?? `qwen-${Date.now()}`), input: fields, json_fields: jsonFields,
+  });
+  let answer = {};
+  if (agentId) {
+    // At most 172 asks of 21 s, inside the 61 minutes Qwen Code gives this hook (qwen-permission.sh says why).
+    for (let i = 0; i < 172; i++) {
+      try { answer = JSON.parse(await postJson(`${apiUrl()}/api/hooks/permission`, token(), ask, 21000) || '{}'); } catch { answer = {}; }
+      if (answer.decision !== 'pending') break;
+    }
+  }
+  if (answer.decision === 'allow' || answer.decision === 'deny') {
+    appendLog(hookLog, `[${stamp()}] QWEN_PERMISSION decided: ${answer.decision}`);
+    return `${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PermissionRequest',
+      decision: { behavior: answer.decision, message: typeof answer.reason === 'string' ? answer.reason : `Tars: ${answer.decision}` } } })}\n`;
+  }
+  // Qwen Code's own dialog, as before 2.1.0.
+  return permissionRequest(input);
+}
+
 // task-completed.sh
 async function taskCompleted(input) {
   const { debugLog } = logPaths();
@@ -369,7 +409,7 @@ async function taskCompleted(input) {
 async function geminiSessionStart(input) {
   const sessionId = jqRaw(input, ['session_id']);
   await postJson(`${apiUrl()}/api/hooks/status`, token(),
-    JSON.stringify({ agent_id: geminiAgent(sessionId), session_id: sessionId, status: 'running', source: 'startup' }));
+    JSON.stringify({ agent_id: geminiAgent(sessionId), session_id: sessionId, status: 'running', source: 'startup', cli_pid: env.CLAUDE_PID ?? '' }));
   return CONTINUE;
 }
 
@@ -461,6 +501,123 @@ async function geminiNotification(input) {
   return CONTINUE;
 }
 
+/**
+ * `$DOROTHY_AGENT_ID`, the Antigravity scripts' only name for the agent. Their hooks are agy's global ones: an agy the
+ * user runs by hand runs them too, has no agent id, and posts nothing.
+ */
+const agyAgent = () => {
+  if (!env.DOROTHY_AGENT_ID) return '';
+  // Which CLI posts (authHeader sends it as X-Tars-Cli-Pid, the registration as cli_pid), as the .sh name it: agy sets
+  // no CLAUDE_PID, so agy itself (cliAboveShell). Never one inherited: an agy started inside another agent's terminal
+  // must not pass for that terminal's CLI and take its session (the Audit's L1 on #871). On Windows, none: agy runs
+  // its commands through cmd /c, whose parent Node cannot read without starting PowerShell, and the route reads no
+  // parent there either (core/terminal-cli.ts), so a post that names no CLI is the terminal's, as before.
+  const pid = process.platform === 'win32' ? '' : cliAboveShell(process.ppid);
+  if (pid) env.CLAUDE_PID = pid;
+  else delete env.CLAUDE_PID;
+  return env.DOROTHY_AGENT_ID;
+};
+
+/**
+ * tars-hook.sh's tars_cli_above_shell: the hook's parent, or that parent's own parent when it is a shell. agy runs its
+ * commands through `sh -c`: macOS's sh is bash, which execs a lone command, so the parent is agy (measured); Linux's
+ * dash stays between them (seen on our VM). Digits, or '' when nothing can be read.
+ */
+function cliAboveShell(pid) {
+  let comm = '';
+  let ppid = '';
+  try {
+    if (fs.existsSync(`/proc/${pid}/stat`)) {
+      comm = fs.readFileSync(`/proc/${pid}/comm`, 'utf-8').trim();
+      // After the name in parentheses, which may hold spaces: the state, then the parent.
+      ppid = fs.readFileSync(`/proc/${pid}/stat`, 'utf-8').replace(/^.*\) /s, '').split(' ')[1] ?? '';
+    } else {
+      const line = execFileSync('ps', ['-o', 'ppid=,comm=', '-p', String(pid)], { encoding: 'utf-8', timeout: 2000 }).trim();
+      const m = /^(\d+)\s+(.*)$/.exec(line);
+      if (m) { ppid = m[1]; comm = m[2]; }
+    }
+  } catch {
+    return String(pid);
+  }
+  const name = path.basename(comm).replace(/^-/, '');
+  return ['sh', 'dash', 'bash', 'zsh', 'ksh', 'ash'].includes(name) && /^[0-9]+$/.test(ppid) ? ppid : String(pid);
+}
+
+// antigravity/session-start.sh: a conversation's first prompt (not sent on a resume, agy 1.5.27)
+async function agySessionStart(input) {
+  const agentId = agyAgent();
+  if (!agentId) return '';
+  const { hookLog } = logPaths();
+  const sessionId = jqRaw(input, ['conversationId']);
+  appendLog(hookLog, `[${stamp()}] AGY SESSION_START hook. AGENT_ID=${agentId} SESSION_ID=${sessionId}`);
+  await postJson(`${apiUrl()}/api/hooks/status`, token(),
+    JSON.stringify({ agent_id: agentId, session_id: sessionId, status: 'running', source: 'startup', cli_pid: env.CLAUDE_PID }));
+  return '';
+}
+
+// antigravity/turn-start.sh (wired on PreInvocation): the first call of a turn opens it, with its prompt
+async function agyTurnStart(input) {
+  const agentId = agyAgent();
+  if (!agentId) return '';
+  if (jqRaw(input, ['invocationNum'], '0') !== '0') return '';
+  const { hookLog } = logPaths();
+  const sessionId = jqRaw(input, ['conversationId']);
+  appendLog(hookLog, `[${stamp()}] AGY TURN_START hook. AGENT_ID=${agentId} SESSION_ID=${sessionId}`);
+  await postJson(`${apiUrl()}/api/hooks/status`, token(),
+    JSON.stringify({
+      agent_id: agentId, session_id: sessionId, status: 'running', event: 'UserPromptSubmit', hook: 'UserPromptSubmit',
+      current_task: headBytes(jqRaw(input, ['lastUserInput']), 200),
+    }));
+  return '';
+}
+
+// antigravity/on-stop.sh: the turn's end (its answer is read from agy's transcript by Tars)
+async function agyOnStop(input) {
+  const agentId = agyAgent();
+  if (!agentId) return '';
+  const { hookLog } = logPaths();
+  const sessionId = jqRaw(input, ['conversationId']);
+  appendLog(hookLog, `[${stamp()}] AGY STOP hook. AGENT_ID=${agentId} SESSION_ID=${sessionId}`);
+  await postJson(`${apiUrl()}/api/hooks/status`, token(),
+    JSON.stringify({ agent_id: agentId, hook: 'Stop', session_id: sessionId, status: 'idle' }));
+  return '';
+}
+
+// grok/<event> (2.1.0): grok 2.0.21's payload read as Claude Code says it, then Claude Code's handler; what differs,
+// and why, is in hooks/grok/tars-grok.sh, which macOS and Linux run. Undefined: the post is not the agent's to make.
+function grokAsClaude(event, input) {
+  if (!env.CLAUDE_AGENT_ID || !input || typeof input !== 'object') return undefined;
+  if ((input.subagentType ?? input.subagent_type) != null) return undefined;
+  const read = { ...input };
+  if (event === 'session-start') read.source = ({ new: 'startup', load: 'resume' })[input.source ?? ''] ?? input.source;
+  if (event === 'on-stop') {
+    if (input.reason !== 'end_turn') return undefined;
+    read.background_tasks = input.backgroundTasks ?? input.background_tasks;
+    read.session_crons = input.sessionCrons ?? input.session_crons;
+  }
+  return read;
+}
+const grok = (event, handler) => async (input) => {
+  const read = grokAsClaude(event, input);
+  return read === undefined ? '' : handler(read);
+};
+
+/** grok's UserPromptSubmit: `printf '%s' "$PROMPT" | head -c 200`, with no newline added. */
+function grokUserPromptSubmit(input) {
+  return userPromptSubmit(input, (prompt) => headBytes(prompt, 200));
+}
+
+// grok/turn-cancelled (StopCancelled, a turn cut with Ctrl+C): the turn ended, with no answer
+async function grokTurnCancelled(input) {
+  if (grokAsClaude('turn-cancelled', input) === undefined) return '';
+  const { hookLog } = logPaths();
+  const sessionId = jqRaw(input, ['session_id']) || jqRaw(input, ['sessionId']);
+  appendLog(hookLog, `[${stamp()}] GROK STOP_CANCELLED hook. AGENT_ID=${env.CLAUDE_AGENT_ID} SESSION_ID=${sessionId}`);
+  await postJson(`${apiUrl()}/api/hooks/status`, token(),
+    JSON.stringify({ agent_id: env.CLAUDE_AGENT_ID, hook: 'StopCancelled', session_id: sessionId, status: 'idle' }));
+  return '';
+}
+
 const EVENTS = {
   'session-start': sessionStart,
   'user-prompt-submit': userPromptSubmit,
@@ -470,6 +627,7 @@ const EVENTS = {
   'session-end': sessionEnd,
   notification,
   'permission-request': permissionRequest,
+  'qwen-permission': qwenPermission,
   'task-completed': taskCompleted,
   'gemini/session-start': geminiSessionStart,
   'gemini/user-prompt-submit': geminiUserPromptSubmit,
@@ -477,6 +635,15 @@ const EVENTS = {
   'gemini/on-stop': geminiOnStop,
   'gemini/session-end': geminiSessionEnd,
   'gemini/notification': geminiNotification,
+  'antigravity/session-start': agySessionStart,
+  'antigravity/turn-start': agyTurnStart,
+  'antigravity/on-stop': agyOnStop,
+  'grok/session-start': grok('session-start', sessionStart),
+  'grok/user-prompt-submit': grok('user-prompt-submit', grokUserPromptSubmit),
+  'grok/on-stop': grok('on-stop', onStop),
+  'grok/stop-failure': grok('stop-failure', stopFailure),
+  'grok/notification': grok('notification', notification),
+  'grok/turn-cancelled': grokTurnCancelled,
 };
 
 const event = process.argv[2];
@@ -489,6 +656,14 @@ if (!handler) {
 try {
   // Asked once, as tars-hook.sh does when a hook sources it.
   tokenOk = await tarsProvesInstance(env);
+  // Which CLI posts, as the gemini .sh name it (tars_cli_pid_of, BAC-668): gemini itself, never a CLAUDE_PID inherited.
+  // grok's hooks cannot name the CLI that runs them (hooks/grok/tars-grok.sh): never a CLAUDE_PID inherited.
+  if (event.startsWith('grok/')) delete env.CLAUDE_PID;
+  if (event.startsWith('gemini/')) {
+    const cli = cliPidOf(process.ppid, 'gemini');
+    if (cli) env.CLAUDE_PID = cli;
+    else delete env.CLAUDE_PID;
+  }
   const input = parseInput(await readStdin());
   finish(await handler(input));
 } catch (error) {

@@ -6,6 +6,9 @@ import type { AgentEffort, AgentPermissionMode } from '@/types/agent';
 import type { AgentProvider } from '@/types/electron';
 import { AgentMark, Button, Dropdown, Input, PanelCaption, Textarea } from '@/components/ui';
 import { ProviderAndModel } from './ProviderAndModel';
+import { EndpointFields } from './EndpointFields';
+import type { EndpointChoice } from './EndpointFields';
+import type { EndpointView, HarnessSupport } from '@/types/electron';
 import { OptionsRow } from './OptionsRow';
 import { AgentOptionsBody } from './AgentOptionsBody';
 import { agentOptionsSummary } from './logic';
@@ -27,6 +30,8 @@ export function AgentPanel(props: {
   defaultProjectPath: string;
 
   provider: AgentProvider;
+  /** The provider of the agent being edited, as saved. */
+  ownProvider?: AgentProvider;
   onProviderChange: (p: AgentProvider) => void;
   model: string;
   onModelChange: (m: string) => void;
@@ -45,17 +50,17 @@ export function AgentPanel(props: {
   onEffortChange: (e: AgentEffort) => void;
   permissionMode: AgentPermissionMode;
   onPermissionModeChange: (m: AgentPermissionMode) => void;
-  useWorktree: boolean;
-  onToggleWorktree: () => void;
-  worktreeLocked?: boolean;
-  branchName: string;
-  onBranchNameChange: (b: string) => void;
   isOrchestrator: boolean;
   onOrchestratorToggle: (v: boolean) => void;
   /** Editing an agent that exists, which a save restarts to apply the role. */
   editing?: boolean;
   cliPath: string;
   onCliPathChange: (p: string) => void;
+  endpointChoice: EndpointChoice;
+  onEndpointChoiceChange: (c: EndpointChoice) => void;
+  onEndpointBlocked: (why: string | null) => void;
+  endpoints: EndpointView[] | null;
+  harnesses: HarnessSupport[];
 }) {
   const orderedProjects = useMemo(() => {
     const rank = (p: Project) =>
@@ -71,7 +76,7 @@ export function AgentPanel(props: {
   const summary = agentOptionsSummary({
     skillsCount: props.selectedSkills.length,
     effort: props.effort,
-    useWorktree: props.useWorktree,
+    useWorktree: false,
     permissionMode: props.permissionMode,
   });
 
@@ -139,10 +144,23 @@ export function AgentPanel(props: {
 
       <ProviderAndModel
         provider={props.provider}
+        ownProvider={props.ownProvider}
         onProviderChange={props.onProviderChange}
         model={props.model}
         onModelChange={props.onModelChange}
         installedProviders={props.installedProviders}
+        endpoints={props.endpoints}
+        endpointChoice={props.endpointChoice}
+        onEndpointChoiceChange={props.onEndpointChoiceChange}
+      />
+
+      <EndpointFields
+        provider={props.provider}
+        model={props.model}
+        choice={props.endpointChoice}
+        onBlocked={props.onEndpointBlocked}
+        endpoints={props.endpoints}
+        harnesses={props.harnesses}
       />
 
       {/* THE TASK - the hero. Everything above it exists to be set once and
@@ -171,11 +189,6 @@ export function AgentPanel(props: {
           onEffortChange={props.onEffortChange}
           permissionMode={props.permissionMode}
           onPermissionModeChange={props.onPermissionModeChange}
-          useWorktree={props.useWorktree}
-          onToggleWorktree={props.onToggleWorktree}
-          worktreeLocked={props.worktreeLocked}
-          branchName={props.branchName}
-          onBranchNameChange={props.onBranchNameChange}
           isOrchestrator={props.isOrchestrator}
           onOrchestratorToggle={props.onOrchestratorToggle}
           editing={props.editing}

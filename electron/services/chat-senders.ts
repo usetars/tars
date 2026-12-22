@@ -2,6 +2,7 @@ import type { MessageSender } from '../core/pty-manager';
 import { agents } from '../core/agent-manager';
 import { allChats, chatById, namedChatRunBy, sendToChat } from './chat-runners';
 import { chatTag, routeChannelMessage } from './chat-addressing';
+import { dropNotice } from './agent-inbox-recorder';
 import type { Chat } from './chats';
 
 /**
@@ -61,7 +62,12 @@ export async function deliverFromChannel(args: {
     await args.tell('The chat you replied to was deleted, so your reply reached nobody.');
     return;
   }
-  const answer = await sendToChat(route.chat.id, args.context ? `${args.context} ${route.text}` : route.text, { sender: args.sender });
+  const answer = await sendToChat(
+    route.chat.id,
+    args.context ? `${args.context} ${route.text}` : route.text,
+    { sender: args.sender },
+    (info) => { if (info) void args.tell(dropNotice(`chat #${route.chat.number} "${route.chat.title}"`, info), route.chat); },
+  );
   if ('error' in answer) await args.tell(`Not delivered: ${answer.reason}`, route.chat);
   else await args.tell(receiptOf(chatById(route.chat.id) ?? route.chat, answer.how), route.chat);
 }

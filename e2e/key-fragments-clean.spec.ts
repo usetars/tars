@@ -20,7 +20,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * Asserted, both shells: no file of the home holds the key's 20 characters but the settings' secrets, where the key
  * is (~/.tars-private/settings-secrets.json, where the first start of 2.0.4 moves it since #466);
- * the agent's kept output keeps everything else; ~/.claude.json keeps the user's own entry and its other fields, in
+ * the agent's kept output keeps everything else, in its own file (~/.tars/agent-output/<id>.json, BAC-929), and so
+ * does the backup's when it still holds the seeded generation, and agents.json holds none; ~/.claude.json keeps the user's own entry and its other fields, in
  * 0600, and the account folder's its own; agents.json is at version 4; the gone Tars's run token folder is removed,
  * and the running one's is kept. The artefact: values.json (where the tail was found, before and after) and the
  * screenshot.
@@ -113,7 +114,15 @@ for (const newInterface of [false, true]) {
         .toEqual(['.tars-private/settings-secrets.json']);
       await stepShot(page, newInterface ? 'cleaned-new-interface' : 'cleaned');
 
-      const saved = (file: string) => (JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8')).agents as Array<{ output: string[] }>)[0].output.join('');
+      // The kept output: in the agent's own file since BAC-929 (agents.json holds none). The backup is the generation
+      // before the last save: the seeded one, output and all, until a second save of the start replaces it with one
+      // that holds none. Either way the key's tail is in neither (holding, above).
+      const keptFile = path.join(dir, 'agent-output', `${agents[0].id}.json`);
+      const backupOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.backup.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
+      const saved = (file: string) => (file === keptFile
+        ? JSON.parse(fs.readFileSync(keptFile, 'utf8')) as string[]
+        : backupOutput as string[]).join('');
+      const recordOutput = (JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).agents as Array<{ output?: unknown }>)[0].output;
       const config = JSON.parse(fs.readFileSync(claudeJson, 'utf8'));
       const account = JSON.parse(fs.readFileSync(accountJson, 'utf8'));
       const agentsVersion = JSON.parse(fs.readFileSync(path.join(dir, 'agents.json'), 'utf8')).version;
@@ -126,7 +135,9 @@ for (const newInterface of [false, true]) {
         '.claude/backups/.claude.json.backup.1792350644690', '.claude.json.tmp.78791.84efb0c4c9ae', '.claude-accounts/acct-0a1b2c/backups/.claude.json.backup.1792350644614']));
       expect.soft(JSON.parse(fs.readFileSync(homeBackup, 'utf8')).customApiKeyResponses?.rejected, "Claude Code's backup: the user's own entry").toEqual([tail(users)]);
       expect.soft(agentsVersion, 'agents.json').toBe(4);
-      for (const file of ['agents.json', 'agents.backup.json']) {
+      expect.soft(recordOutput, "agents.json: the agent's record holds no output").toBeUndefined();
+      keep({ backupHoldsOutput: Array.isArray(backupOutput) });
+      for (const file of [keptFile, ...(Array.isArray(backupOutput) ? ['agents.backup.json'] : [])]) {
         expect.soft(saved(file), `${file}: the rest of the output`).toContain('the session began');
         expect.soft(saved(file), file).toContain('and went on');
         expect.soft(saved(file), file).toContain('\x1b[1mDetected\x1b[12Ga');

@@ -7,6 +7,8 @@ import NewSidebar from './NewSidebar';
 import { PageCard } from './PageCard';
 import { MORE_PAGES, type MorePageId } from './more-pages';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
+import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
+import { useStore } from '@/store';
 
 /**
  * The new shell (plan 2.0.0), while Settings, Preferences, "New interface" is
@@ -23,6 +25,13 @@ export default function NewShell({ children }: { children: ReactNode }) {
     setOpen(null);
   }, [pathname]);
 
+  // A page of More asked for from a page (`requestMore`); one that More does not list opens nothing.
+  const moreRequest = useStore(s => s.moreRequest);
+  useEffect(() => {
+    const asked = MORE_PAGES.find(p => p.id === moreRequest?.page);
+    if (asked) setOpen(asked.id);
+  }, [moreRequest]);
+
   const page = open ? MORE_PAGES.find(p => p.id === open) : undefined;
 
   return (
@@ -32,6 +41,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
       <NewSidebar onOpenPage={setOpen} />
       <main className="min-h-screen ml-[240px] px-[26px] pb-[22px] pt-[22px]">
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
+        <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
         {children}
       </main>
       {page && <PageCard page={page} onClose={close} />}

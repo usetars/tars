@@ -53,6 +53,7 @@ vi.mock('../../../electron/core/pty-manager', () => ({
   }),
   rememberTerminalOwner: vi.fn(),
   noteSubmitted: vi.fn(),
+  noteSessionStarted: vi.fn(),
 }));
 vi.mock('../../../electron/services/agent-watch', () => ({ tellStartUnconfirmed: vi.fn() }));
 vi.mock('../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn(() => '/usr/bin') }));

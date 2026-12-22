@@ -4,7 +4,7 @@ import type { AgentStatus } from '../types';
 /**
  * Providers whose interactive session never leaves `running`.
  *
- * amp, grok, opencode and pi have no native hooks, so their status only
+ * amp, opencode and pi have no native hooks, so their status only
  * changes when the process exits (codex's turns are read from its session log
  * since 2.0.4, services/codex-sessions.ts): a queue that waits for them to be at rest
  * would never drain. Read from the provider's own hook configuration rather
@@ -21,6 +21,18 @@ import type { AgentStatus } from '../types';
  * claude and the providers that run it; Qwen Code, which fires the same hooks
  * with the same fields (measured on 0.25.2, services/qwen-code.ts).
  */
+/**
+ * Whether this CLI's terminal is typed into only at rest (the Audit's M1 and L6 on #871): agy draws its permission
+ * questions within a turn, and a message typed while one is drawn would answer it for the user. Two of them are
+ * measured and recognised since 2.1.0 (agyDialogOnScreen, core/terminal-mirror.ts), a file created and a command; the
+ * others it may have are not. So nothing is typed into an agy terminal during a turn, by any path: the terminals' writer waits for the
+ * turn's end (pty-manager.ts, setRestOnlyProbe, wired in agent-manager.ts), and /dispatch and /message take `auto` as
+ * `queue`. Until every question it draws is measured and recognised.
+ */
+export function typedOnlyAtRest(agent: Pick<AgentStatus, 'provider'>): boolean {
+  return agent.provider === 'antigravity' || agent.provider === 'kilo';
+}
+
 export function hasClaudeHooks(agent: Pick<AgentStatus, 'provider'>): boolean {
   try {
     const provider = getProvider(agent.provider);

@@ -295,15 +295,21 @@ export async function assembleDigest(opts: {
   projectPath: string;
   settings: MemorySettings;
   hermes?: HermesConnection | null;
+  /** The most characters the digest may hold: a command line's (promptMemoryBlock), a hook's (hookMemory); none for memory_read. */
+  budget?: number;
+  /** The session loads MEMORY.md, the index, itself: it is left out. */
+  withoutIndex?: boolean;
 }): Promise<string> {
   const { projectPath, settings, hermes } = opts;
+  const project: { file: string; text: string }[] = [];
   const sections: string[] = [];
 
   for (const { file, content } of readProjectMemory(projectPath)) {
+    if (opts.withoutIndex && file === 'MEMORY.md') continue;
     const body = content.length > MAX_SECTION_CHARS
       ? `${content.slice(0, MAX_SECTION_CHARS)}\n…(truncated, read memory/${file} for the rest)`
       : content;
-    sections.push(`## Project memory: ${file}\n${body.trim()}`);
+    project.push({ file, text: `## Project memory: ${file}\n${body.trim()}` });
   }
 
   const observations = readObservations(projectPath, MAX_OBSERVATIONS);
@@ -342,7 +348,42 @@ export async function assembleDigest(opts: {
     );
   }
 
-  return sections.join('\n\n');
+  if (opts.budget === undefined) return [...project.map(p => p.text), ...sections].join('\n\n');
+  return fitDigest(project, sections, opts.budget, projectMemoryDir(projectPath));
+}
+
+/**
+ * The memory a SessionStart hook hands its CLI after a bootstrap of `taken` characters: what is left of the one text it
+ * may say (agent-guide.ts HOOK_TEXT_MAX_CHARS, BAC-1048).
+ */
+export async function hookMemory(opts: { projectPath: string; settings: MemorySettings; hermes?: HermesConnection | null; withoutIndex?: boolean; taken: number; max: number }): Promise<string> {
+  // The two are joined by an empty line.
+  return assembleDigest({ ...opts, budget: opts.max - opts.taken - (opts.taken ? 2 : 0) });
+}
+
+/**
+ * The digest under a budget: MEMORY.md, the index, first and whole (up to its own MAX_SECTION_CHARS); then the
+ * project's other files in their order while they fit, with one line for those left out, how many and where;
+ * then the recent activity, Hermes's files and the backends' line, which are kept. Should what is kept still
+ * pass the budget, the digest is cut at it, and says so.
+ */
+function fitDigest(project: { file: string; text: string }[], others: string[], budget: number, dir: string | null): string {
+  const join = (parts: string[]) => parts.join('\n\n');
+  const pointer = (n: number) =>
+    `## Project memory: ${n} more file${n === 1 ? '' : 's'} not included here\nRead them in ${dir}, or search them with the memory_search tool.`;
+  const kept = project.filter(p => p.file === 'MEMORY.md').map(p => p.text);
+  const files = project.filter(p => p.file !== 'MEMORY.md');
+  let taken = 0;
+  for (; taken < files.length; taken++) {
+    const left = files.length - taken - 1;
+    if (join([...kept, files[taken].text, ...(left ? [pointer(left)] : []), ...others]).length > budget) break;
+    kept.push(files[taken].text);
+  }
+  const omitted = files.length - taken;
+  const digest = join([...kept, ...(omitted ? [pointer(omitted)] : []), ...others]);
+  if (digest.length <= budget) return digest;
+  const cut = `\n…(cut here to fit the command line or the hook that carries it: the memory_read tool gives all of it)`;
+  return digest.slice(0, Math.max(0, budget - cut.length)) + cut;
 }
 
 /** How far up a hit's ancestry is read: past it, the hit is left out. */
@@ -702,11 +743,34 @@ export async function memoryStatus(opts: {
 /**
  * Providers whose config dir is ~/.claude inherit Claude Code's SessionStart
  * hook, so the digest already reaches them. The others (codex, gemini, grok,
- * opencode, pi) have no such hook: for them the digest has to travel in the
- * prompt, otherwise those agents start with no memory at all.
+ * opencode, pi) have no SessionStart hook that injects context (grok's own
+ * fires but adds none): for them the digest has to travel in the prompt,
+ * otherwise those agents start with no memory at all.
  */
 export function needsPromptInjection(providerConfigDir: string): boolean {
   return path.resolve(providerConfigDir) !== path.resolve(path.join(os.homedir(), '.claude'));
+}
+
+/**
+ * The most characters of memory a CLI's command line carries, wrapper included. Windows sets it: CreateProcess
+ * takes 32766 characters for the whole line, which also holds the CLI's own arguments, the agent's header and
+ * guide and its task (multi-cli-guide.test.ts T4). macOS and Linux take far more (platform/launch.ts), but
+ * one budget holds everywhere. B1 of 18/12: with no total, 1077 files of a project's memory made 2.6 MB, and no
+ * codex agent of that project could start with a task.
+ */
+export const PROMPT_MEMORY_MAX_CHARS = 8000;
+
+/**
+ * The project's memory for the prompt of a CLI with no SessionStart hook (needsPromptInjection), wrapped, at most
+ * PROMPT_MEMORY_MAX_CHARS. The one source of it for the local API's starts and the window's.
+ */
+export async function promptMemoryBlock(opts: {
+  projectPath: string;
+  settings: MemorySettings;
+  hermes?: HermesConnection | null;
+}): Promise<string> {
+  const wrapper = wrapDigestForPrompt('x').length - 1;
+  return wrapDigestForPrompt(await assembleDigest({ ...opts, budget: PROMPT_MEMORY_MAX_CHARS - wrapper }));
 }
 
 /** The digest wrapped so a CLI reads it as context, not as the task. */

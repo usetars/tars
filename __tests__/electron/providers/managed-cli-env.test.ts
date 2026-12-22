@@ -91,7 +91,7 @@ afterAll(() => { Object.defineProperty(process, 'platform', hostPlatform); });
  * about it. It now fails naming the provider and asking the question that
  * decides: does this CLI run the claude binary?
  */
-const FOREIGN_BINARIES = ['amp', 'codex', 'gemini', 'grok', 'opencode', 'pi', 'qwen'];
+const FOREIGN_BINARIES = ['agy', 'amp', 'codex', 'gemini', 'grok', 'kilo', 'opencode', 'pi', 'qwen'];
 
 /**
  * What a CLI running the claude binary is given, written out rather than read
@@ -189,8 +189,10 @@ describe('which CLIs the variable is for', () => {
         claudeFamily.push(provider.id);
       } else {
         // Setting it on a binary that never reads it would only look like
-        // coverage. codex/gemini/grok/opencode/pi update themselves.
-        expect(vars, `${provider.id} does not run claude and must not have it`).toEqual({});
+        // coverage. Each of these gets its own updater's switch instead,
+        // which cli-updates-off.test.ts holds; never Claude's variables.
+        expect(vars.DISABLE_AUTOUPDATER, `${provider.id} does not run claude and must not have it`).toBeUndefined();
+        expect(vars.CLAUDE_CODE_DISABLE_MOUSE_CLICKS, `${provider.id} does not run claude and must not have it`).toBeUndefined();
         foreign.push(provider.binaryName);
       }
     }

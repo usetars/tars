@@ -21,7 +21,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. a member's role is lost;
  * 3. the brief is lost: a member of a team with no orchestrator does not keep it as its first task;
  * 4. New team does not say that the brief is a first task, never kept as a role, and every member's with no
- *    orchestrator;
+ *    orchestrator (series 2, #974: its caption says it is the orchestrator's first task, and nothing is said under it;
+ *    the rest is what 1 to 3 read on disk);
  * 5. an uncaught error in the page.
  * Once with the classic shell and once with the new interface (New team from the Agents page, or its dialog).
  * Red on main (58f2863b4): each role is the brief and the role. Red on a mutant of the train that saves the brief and
@@ -93,12 +94,13 @@ for (const newInterface of [false, true]) {
       await page.getByRole('option').filter({ hasText: 'projects/harbor' }).first().click();
       await modal.getByPlaceholder('What should this team ship? The orchestrator starts on it and splits the work.').fill(BRIEF);
 
-      // 4. The brief is a first task, never a role, and every member's with no orchestrator: said under it. Soft, so
-      // the run still reaches the roles (1 to 3).
+      // 4. The brief is a first task: its caption says it. Series 2 (#974, one label and nothing under it; QA's port of
+      // 18/12): the two lines under it ("never kept as its role", "A team with no orchestrator: every member gets it.")
+      // are gone, and what they said is what 1 to 3 check on disk. Soft, so the run still reaches the roles.
+      seen.briefCaption = await modal.getByText('The orchestrator\'s first task', { exact: true }).count();
+      expect.soft(seen.briefCaption, 'the brief is said to be the orchestrator\'s first task').toBe(1);
       seen.briefNote = await modal.getByText('never kept as its role', { exact: false }).count();
-      expect.soft(seen.briefNote, 'the brief says it is never kept as a role').toBe(1);
-      seen.leaderlessNote = await modal.getByText('A team with no orchestrator: every member gets it.', { exact: false }).count();
-      expect.soft(seen.leaderlessNote, 'the brief says every member gets it with no orchestrator').toBe(1);
+      expect.soft(seen.briefNote, 'one label and nothing under it').toBe(0);
       await modal.getByRole('button', { name: /skills per role/ }).click();
       const start = modal.getByText('Start on deploy', { exact: true }).locator('xpath=../..').getByRole('switch');
       await start.click();

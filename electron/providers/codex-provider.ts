@@ -1,3 +1,5 @@
+import { endpointLaunchForAgent } from '../services/traces-runtime';
+import { codexModelCatalog } from '../services/endpoint-harness';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -5,7 +7,7 @@ import { execCliSync, cliFailureText, CliNotRunnableError } from './cli-exec';
 import type { AppSettings } from '../types';
 import { codexKeyConfig, keyEnvFor } from '../services/cli-keys';
 import { handedSecondaryFolder } from '../utils/handed-folder';
-import { updateSharedTextSync } from '../utils/shared-file';
+import { updateSharedTextSync, writeSharedJsonSync } from '../utils/shared-file';
 import { removeTomlTable } from '../utils/toml-tables';
 import { parse as parseToml } from 'smol-toml';
 import type {
@@ -17,8 +19,9 @@ import type {
 } from './cli-provider';
 import { readAppSettingsFromDisk, shellQuote } from './cli-provider';
 import { codexRoleArgs } from '../services/mcp-roles';
-import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, readCodexFlags, readCodexModels } from './codex-cli';
-import { agentCodexDbDir } from '../services/agent-tmp';
+import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexInstructionArgs, codexPermissionArgs, codexSqliteHomeArg, codexWithoutConnectors, readCodexFeatures, readCodexFlags, readCodexModels } from './codex-cli';
+import { agentCodexCatalogFile, agentCodexDbDir } from '../services/agent-tmp';
+import { cliPathDirs } from '../utils/cli-path-dirs';
 
 /**
  * The models of a ChatGPT account as codex-cli 0.163.0 listed them on 2026-10-18, in its order: what Tars offers
@@ -34,6 +37,27 @@ const CODEX_MODELS_FLOOR: ProviderModel[] = [
   { id: 'gpt-5.6-terra', name: 'GPT-5.6-Terra', description: 'Older balanced model for straightforward work.' },
   { id: 'gpt-5.6-luna', name: 'GPT-5.6-Luna', description: 'Older fast and efficient model.' },
 ];
+
+/** The folders Settings adds to the CLIs' PATH: codex is asked on the PATH its agents' terminals get (codex-cli.ts). */
+const settingsCliDirs = () => cliPathDirs((readAppSettingsFromDisk() as Partial<AppSettings>).cliPaths);
+
+/**
+ * `-c model_catalog_json=<file>`, the file written first: the endpoint's model alone, so codex's automatic review falls
+ * back to it instead of asking the endpoint for codex-auto-review (codexModelCatalog, services/endpoint-harness.ts). None
+ * when it cannot be written: the agent starts, its escalations refused as they were before the catalogue.
+ */
+function reviewCatalogArgs(agentId: string | undefined, model: string | undefined, contextWindow: number | null): string[] {
+  if (!model) return [];
+  try {
+    const file = agentCodexCatalogFile(agentId);
+    const outcome = writeSharedJsonSync(file, codexModelCatalog(model, contextWindow), { createMode: 0o600 });
+    if (outcome === 'written' || outcome === 'unchanged') return ['-c', `model_catalog_json=${JSON.stringify(file)}`];
+    console.warn(`[codex] the model catalogue of ${agentId} was not written (${outcome}): its escalations will be refused`);
+  } catch (err) {
+    console.warn(`[codex] the model catalogue of ${agentId} was not written (${(err as Error).message}): its escalations will be refused`);
+  }
+  return [];
+}
 
 export class CodexProvider implements CLIProvider {
   readonly id = 'codex' as const;
@@ -63,11 +87,13 @@ export class CodexProvider implements CLIProvider {
   }
 
   /**
-   * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts): in auto
-   * only, the one mode whose flag depends on them.
+   * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts), in every
+   * mode since every line may carry `--no-daemon` (below), and the features it knows; kept per binary and version, so
+   * codex is asked once.
    */
-  async prepareLaunch(binaryPath: string, permissionMode?: string): Promise<void> {
-    if (permissionMode === 'auto') await readCodexFlags(binaryPath);
+  async prepareLaunch(binaryPath: string): Promise<void> {
+    await readCodexFlags(binaryPath, undefined, settingsCliDirs());
+    await readCodexFeatures(binaryPath, undefined, settingsCliDirs());
   }
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
@@ -95,26 +121,61 @@ export class CodexProvider implements CLIProvider {
     // A key from Settings: its interactive session reads none from its
     // environment (0.163), so a model provider of Tars's names CODEX_API_KEY,
     // by name only. None: Codex keeps its own login (services/cli-keys.ts).
-    for (const arg of codexKeyConfig(params.appSettings ?? (readAppSettingsFromDisk() as AppSettings))) {
+    // On an inference endpoint, a model provider of Tars's on the endpoint proxy instead
+    // (services/endpoint-harness.ts): the terminal's proxy token by variable name only, never a key.
+    const endpoint = endpointLaunchForAgent(params.agentId, 'codex');
+    for (const arg of endpoint ? endpoint.args : codexKeyConfig(params.appSettings ?? (readAppSettingsFromDisk() as AppSettings))) {
       command += ` ${shellQuote(arg)}`;
     }
+    // On an endpoint, without the connectors of the user's ChatGPT account: its model would read and send their mail,
+    // and codex hands it all their tools whole, some 80,000 tokens of every first request (codexWithoutConnectors).
+    if (endpoint) command += codexWithoutConnectors(params.binaryPath, settingsCliDirs()).map(arg => ` ${shellQuote(arg)}`).join('');
 
     command += this.modelAndEffort(params.model, params.effort);
 
+    // No update check, this run only (measured on 0.163): with a newer version out, codex draws its update menu before
+    // the session, "1. Update now (runs `npm install -g @openai/codex`)" selected, and the Enter of a message typed
+    // there runs that global install from the agent's terminal. Never
+    // written to config.toml: updating codex stays the user's, from their own terminal. `codex exec`
+    // (buildOneShotCommand) starts no screen.
+    command += ' -c check_for_update_on_startup=false';
+
+    // A project's rules in a CLAUDE.md alone, and those past 32 KiB, for this run only (codexInstructionArgs).
+    for (const arg of codexInstructionArgs(this.configDir, params.workingDir)) command += ` ${arg === '-c' ? arg : shellQuote(arg)}`;
+
     // The mode in flags the installed codex has: 0.163 refuses --full-auto, and
     // every agent in auto or bypass died at launch on it (codex-cli.ts).
-    const permission = codexPermissionArgs(params.permissionMode, codexAccepts(params.binaryPath));
+    const accepts = codexAccepts(params.binaryPath, settingsCliDirs());
+    const permission = codexPermissionArgs(params.permissionMode, accepts);
     if (permission.length) command += ` ${permission.join(' ')}`;
+    // On an endpoint, the catalogue that has codex's automatic review ask the endpoint's own model. Only for a launch
+    // that asks for that review: a codex too old for it refuses the catalogue, and stops there.
+    if (endpoint && permission.includes('--approve-for-me')) {
+      command += reviewCatalogArgs(params.agentId, params.model && params.model !== 'default' ? params.model : endpoint.model, endpoint.given.contextWindow)
+        .map(arg => ` ${shellQuote(arg)}`).join('');
+    }
+
+    // The turns in this terminal, not in codex's shared background server, which the first codex of a CODEX_HOME
+    // starts and the next ones join: a stop ended the terminal and the turn went on in that other agent's server, its
+    // shell calls in that agent's environment (measured on 0.163.0 for an orchestrator's line as main built it). A line
+    // with a `-c` of Tars's, the update check's above, neither starts nor joins it there: codex 0.163.0's own rule
+    // (config_exclusion, codex-rs/tui/src/daemon_startup.rs), which it may change, so the flag says it outright.
+    // codex-commands.test.ts 9. Only where the installed codex lists the flag:
+    // an unknown one is exit 2, and one that did not answer is not known to have it.
+    const outOfTheDaemon = accepts('--no-daemon');
+    if (outOfTheDaemon) command += ' --no-daemon';
 
     // A worker's codex starts without the orchestrator's own servers, Telegram and X (services/mcp-roles.ts):
     // `-c mcp_servers.<name>.enabled=false`, this run only (measured on 0.163, `codex mcp list` says disabled).
-    const role = codexRoleArgs(params.orchestratorMode === true);
+    const role = codexRoleArgs(params.orchestratorMode === true, path.join(this.configDir, 'config.toml'));
     for (let i = 0; i < role.length; i += 2) command += ` ${role[i]} ${shellQuote(role[i + 1])}`;
 
     // A worker's codex on databases of its own: out of reach of `codex queue` from any other session, which writes
     // into the queue every codex of a CODEX_HOME reads, and off the shared daemon (services/agent-tmp.ts,
-    // agentCodexDbDir). An orchestrator keeps the shared ones.
-    if (params.orchestratorMode !== true) command += ` -c ${shellQuote(codexSqliteHomeArg(agentCodexDbDir(params.agentId)))}`;
+    // agentCodexDbDir). An orchestrator keeps the shared ones, but not without --no-daemon (its flags unknown, or a
+    // codex that has no such switch): only codex's rule on `-c`, above, would then keep it out of that daemon, and off
+    // another agent's identity.
+    if (params.orchestratorMode !== true || !outOfTheDaemon) command += ` -c ${shellQuote(codexSqliteHomeArg(agentCodexDbDir(params.agentId)))}`;
 
     // Secondary project, never ~/.tars-private (utils/handed-folder.ts)
     const secondary = handedSecondaryFolder(params.secondaryProjectPath);

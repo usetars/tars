@@ -72,12 +72,12 @@ only the people you let in, and take the same commands: the fleet's status, an
 agent started on a task, and messages to the orchestrator, which answers there. A
 message goes to the orchestrator of the project it names, as in "@tars fix the
 build", or to your only orchestrator; with several and no name, the bot answers
-with the list of your projects. Telegram goes through your own Hermes: turn on
-Telegram through Hermes in Settings, Hermes, Connection, and Hermes is the only
-voice on your Telegram. Your orchestrators' questions and the event reports reach
+with the list of your projects. Telegram goes through your own Hermes: once Tars
+is connected to a Hermes with the tars-relay plugin, Hermes is the only voice on
+your Telegram. Your orchestrators' questions and the event reports reach
 you there, and your reply reaches the orchestrator it answers, or the project you
-name with @project. It needs the tars-relay plugin on your Hermes. Tars has no
-Telegram bot of its own since 2.0.5: with the relay off, nothing reaches your
+name with @project. Tars has no
+Telegram bot of its own since 2.0.5: without that connection, nothing reaches your
 Telegram.
 
 **A whole team in one click.** An orchestrator, frontend, backend, QA, audit and
@@ -91,9 +91,10 @@ installs them as before. Deleting an agent that works in a worktree keeps what i
 had not committed, on a branch named wip/ and the agent's name, then removes the
 worktree. A worktree holding what no branch can carry, such as a .env, a repository
 the agent cloned into it or a submodule with commits or changes its remote does not
-have, is left where it is, and Tars says why.
+have, is left where it is, and Tars says why. So is one another agent, a chat or a
+project of your list still works in, or in a folder inside it, even through a link.
 
-**Your disk, in view.** Settings, System says how much your disk has free, in the
+**Your disk, in view.** Settings, General says how much your disk has free, in the
 waiting ink below 30 GB, and lists the folders under your projects' .worktrees that
 git no longer knows and no agent owns, with why, their size and when they last
 changed. Tars never removes them on its own: remove asks first, then removes the
@@ -170,8 +171,9 @@ its transcript. Spend per provider, hour by hour over the last 24 hours or day b
 day, against a budget you set, beside each Claude account's 5 h and weekly
 limits. And, under the Usage page's charts, what each task cost: who handed it
 over, the agent, the model, its turns and tokens, its own cost, and its total with
-the work it handed on to other agents. A task whose CLI writes no transcript reads
-not counted rather than $0.00. On Claude Code 2.1.289 or newer, a Claude agent's
+the work it handed on to other agents. A task whose CLI left no tokens to read
+reads not counted, and one whose model has no known price reads unknown, never
+$0.00. On Claude Code 2.1.289 or newer, a Claude agent's
 task stays counted once its transcript is cleaned up: Tars keeps what each of its
 turns used as it ends. A switch at the head of the list shows the same tasks by
 agent: one row each, with its project, provider and Claude account, its tasks,
@@ -233,9 +235,10 @@ is required; Node 18 fails at startup.
 
 The distinction matters. The agent that does the work is the one you see,
 with everything it already knows, and it is still there after the task.
-For claude agents, the API-key providers and Qwen Code the orchestrator learns
-how the task ended and what it cost; for codex, pi and gemini, how it ended
-without the cost; for opencode, amp and grok, which tell Tars nothing of their
+For claude agents, the API-key providers, Qwen Code, the Antigravity CLI and Kilo the
+orchestrator learns how the task ended and what it cost; for codex, pi and
+gemini, how it ended without the cost; for grok, how it ended and its final
+answer, without the cost; for opencode and amp, which tell Tars nothing of their
 turns, it learns the task was delivered, and Tars says so rather than
 inventing an answer.
 
@@ -243,11 +246,14 @@ inventing an answer.
 
 ## Providers
 
-Eight CLIs (Claude Code, Codex, Gemini, Grok, opencode, Pi, Amp and Qwen Code),
+Nine CLIs (Claude Code, Codex, Google's Antigravity CLI, Grok, opencode, Kilo CLI, Pi, Amp and Qwen Code),
 twelve reached by API key through Claude Code: DeepSeek, Kimi (Moonshot), MiniMax,
 Mimo, NVIDIA, Nous Portal, Ollama Cloud, OpenRouter, Qwen, Venice AI, Zhipu and any OpenAI-compatible
 endpoint you point Tars at yourself, plus Ollama for whatever you run
 locally. Local models also run through Tasmania.
+
+Gemini CLI takes no new agent since 2.1.0: Google stopped serving it to free, AI Pro and AI Ultra
+accounts on 18 June 2026, and points to the Antigravity CLI. An agent already on it keeps working as before.
 
 They are equal citizens. A feature that works only for Claude is a bug here.
 That principle is written down in [ETHOS.md](ETHOS.md) because it kept being
@@ -311,7 +317,7 @@ without leaving Tars. Without a gateway the rest of Tars works fine.
 ## A preview: projects and chats
 
 Tars 2.0.0 carries a new interface as a preview, off by default: Settings,
-Preferences, **New interface**. Until you turn it on, Tars looks and works
+General, **New interface**. Until you turn it on, Tars looks and works
 exactly as before, and turning it off brings that back at once.
 
 ![Settings, Preferences: the New interface row, on, in Settings as a card above the app](screenshots/new-interface-settings.png)
@@ -412,7 +418,7 @@ from it.
 | [DESIGN.md](DESIGN.md) | Tokens, type scale, components, and the rules the design lints |
 | [OPERATIONS.md](OPERATIONS.md) | Runbook: build, release, storage, troubleshooting |
 | [ETHOS.md](ETHOS.md) | How decisions get made here |
-| [CLAUDE.md](CLAUDE.md) | Instructions for AI agents working in this repo |
+| [AGENTS.md](AGENTS.md) | Instructions for AI agents working in this repo |
 
 ---
 

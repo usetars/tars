@@ -1,6 +1,7 @@
 import type { ClaudeStats } from '@/lib/claude-code';
 import type { ElectronAPI } from '@/types/electron';
 import { localDayKey } from '@/lib/usage-dates';
+import { fmtUsd } from '@/lib/usage-format';
 
 /**
  * The timeframe the Usage page is read over, and every figure on it.
@@ -171,6 +172,9 @@ export interface UsageRow {
   cost: number;
   /** Replies, which only the transcripts count. */
   messages: number;
+  /** Some of its tokens have no known price (PR 929: a ledger row's costKnown false, a model of unpricedModels): its
+   *  cost is only the priced part. Absent when all is priced. */
+  unpriced?: true;
 }
 
 /**
@@ -208,11 +212,12 @@ export function providerOf(model: string, providerByModel?: Record<string, strin
 }
 
 type Bucketed = Pick<TranscriptDay, 'breakdownByModel' | 'costByModel' | 'messagesByModel'> & { key: string };
-type LedgerTurn = Pick<LedgerDay, 'provider' | 'model' | 'inputTokens' | 'outputTokens' | 'cachedReadTokens' | 'cachedWriteTokens' | 'costUSD'> & { key: string };
+type LedgerTurn = Pick<LedgerDay, 'provider' | 'model' | 'inputTokens' | 'outputTokens' | 'cachedReadTokens' | 'cachedWriteTokens' | 'costUSD'> & { key: string; costKnown?: boolean };
 
 /** Both sources' buckets, days or hours, as rows under each bucket's key. */
-function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Record<string, string>): UsageRow[] {
+function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Record<string, string>, unpricedModels?: readonly string[]): UsageRow[] {
   const rows: UsageRow[] = [];
+  const unpriced = new Set(unpricedModels ?? []);
   for (const bucket of buckets) {
     const models = new Set([
       ...Object.keys(bucket.breakdownByModel ?? {}),
@@ -231,6 +236,7 @@ function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Rec
         cacheWrite: split?.cacheWrite ?? 0,
         cost: bucket.costByModel?.[model] ?? 0,
         messages: bucket.messagesByModel?.[model] ?? 0,
+        ...(unpriced.has(model) ? { unpriced: true as const } : {}),
       });
     }
   }
@@ -246,6 +252,8 @@ function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Rec
       cacheWrite: turn.cachedWriteTokens,
       cost: turn.costUSD,
       messages: 0,
+      // A row from before PR 929 carries no costKnown: priced, as it was read then.
+      ...(turn.costKnown === false ? { unpriced: true as const } : {}),
     });
   }
   return rows;
@@ -266,11 +274,12 @@ function rowsOf(buckets: Bucketed[], ledger: LedgerTurn[], providerByModel?: Rec
  * tokens leave out the cache and it carries no price, so it has nothing to add
  * to figures defined as above.
  */
-export function usageRows(days: TranscriptDay[] | undefined, ledger: LedgerDay[], providerByModel?: Record<string, string>): UsageRow[] {
+export function usageRows(days: TranscriptDay[] | undefined, ledger: LedgerDay[], providerByModel?: Record<string, string>, unpricedModels?: readonly string[]): UsageRow[] {
   return rowsOf(
     (days ?? []).map(day => ({ ...day, key: day.date })),
     ledger.map(turn => ({ ...turn, key: turn.date })),
     providerByModel,
+    unpricedModels,
   );
 }
 
@@ -281,11 +290,12 @@ export function usageRows(days: TranscriptDay[] | undefined, ledger: LedgerDay[]
  * Claude's ACP turns, which its transcripts hold already (#275's gate), and
  * counted here they would count twice in the last 24 hours.
  */
-export function usageHourRows(hours: TranscriptHour[] | undefined, ledger: LedgerHour[] | undefined, providerByModel?: Record<string, string>): UsageRow[] {
+export function usageHourRows(hours: TranscriptHour[] | undefined, ledger: LedgerHour[] | undefined, providerByModel?: Record<string, string>, unpricedModels?: readonly string[]): UsageRow[] {
   return rowsOf(
     (hours ?? []).map(hour => ({ ...hour, key: String(hour.hour) })),
     (ledger ?? []).map(turn => ({ ...turn, key: String(turn.hour) })),
     providerByModel,
+    unpricedModels,
   );
 }
 
@@ -317,6 +327,7 @@ export interface ModelTotals {
   cacheWrite: number;
   cost: number;
   messages: number;
+  unpriced?: true;
 }
 
 export interface BucketTotals {
@@ -325,6 +336,8 @@ export interface BucketTotals {
   tokens: number;
   messages: number;
   models: ModelTotals[];
+  /** A model of it, with tokens, has no known price: its cost is only the priced part. */
+  unpriced?: true;
 }
 
 export interface WindowTotals {
@@ -334,7 +347,9 @@ export interface WindowTotals {
   cacheRead: number;
   buckets: BucketTotals[];
   /** Per provider, with the models that did anything in the window. */
-  providers: Array<{ provider: string; tokensIn: number; tokensOut: number; cost: number; models: Array<string | null> }>;
+  providers: Array<{ provider: string; tokensIn: number; tokensOut: number; cost: number; models: Array<string | null>; unpriced?: true }>;
+  /** A model of the window, with tokens, has no known price. */
+  unpriced?: true;
 }
 
 const emptyModel = (key: string, provider: string, model: string | null): ModelTotals =>
@@ -355,6 +370,8 @@ export function windowTotals(rows: UsageRow[], window: UsageWindow): WindowTotal
     m.cacheWrite += row.cacheWrite;
     m.cost += row.cost;
     m.messages += row.messages;
+    // A row of no tokens (a synthetic id) says nothing of a price.
+    if (row.unpriced && row.input + row.output + row.cacheRead + row.cacheWrite > 0) m.unpriced = true;
     models.set(key, m);
   }
 
@@ -374,6 +391,7 @@ export function windowTotals(rows: UsageRow[], window: UsageWindow): WindowTotal
       p.tokensIn += tokensIn;
       p.tokensOut += m.output;
       p.cost += m.cost;
+      if (m.unpriced) { p.unpriced = true; bucket.unpriced = true; totals.unpriced = true; }
       // A model that did nothing here is not named: transcripts carry a few
       // synthetic ids with no tokens at all.
       if ((tokensIn + m.output > 0 || m.cost > 0) && !p.models.includes(m.model)) p.models.push(m.model);
@@ -386,6 +404,24 @@ export function windowTotals(rows: UsageRow[], window: UsageWindow): WindowTotal
     .filter(p => p.cost > 0 || p.tokensIn + p.tokensOut > 0)
     .sort((a, b) => b.cost - a.cost || (b.tokensIn + b.tokensOut) - (a.tokensIn + a.tokensOut));
   return totals;
+}
+
+/** A cost as the page writes it: `unknown` when nothing of it is priced, `≥ $X` when part is, never $0.00 for either. */
+export function spendText(cost: number, unpriced?: boolean): string {
+  if (!unpriced) return fmtUsd(cost);
+  return cost > 0 ? `≥ ${fmtUsd(cost)}` : 'unknown';
+}
+
+/** The providers with tokens of no known price from the first of this month to today: their budget rows say so. */
+export function unpricedThisMonth(rows: UsageRow[], today: Date): Set<string> {
+  const from = localDayKey(new Date(today.getFullYear(), today.getMonth(), 1));
+  const to = localDayKey(today);
+  const out = new Set<string>();
+  for (const row of rows) {
+    if (row.date < from || row.date > to || !row.unpriced) continue;
+    if (row.input + row.output + row.cacheRead + row.cacheWrite > 0) out.add(row.provider);
+  }
+  return out;
 }
 
 /**

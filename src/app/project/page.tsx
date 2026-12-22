@@ -9,6 +9,8 @@ import { useElectronAgents } from '@/hooks/useElectron';
 import { projectNameOf, useChats } from '@/hooks/useChats';
 import { sectionOf } from '@/lib/chat-sections';
 import { AgentSquare, StateWord, clockOf } from '@/components/NewShell/chat-bits';
+import PermissionAskNotice from '@/components/PermissionAskNotice';
+import { ProjectPermissionDecisions } from '@/components/PermissionDecisionsList';
 
 /**
  * A project's page, under Projects (`Shell · chats · project page, from the
@@ -98,7 +100,8 @@ function ProjectPageInner() {
           <section aria-label="Team" className="border border-border bg-card">
             <div className="px-4 pt-3 pb-2"><PanelCaption>Team</PanelCaption></div>
             {team.map(agent => (
-              <div key={agent.id} data-team-member className="flex items-center gap-2.5 px-4 py-[9px] border-t border-border">
+              <div key={agent.id} data-team-member className="border-t border-border">
+              <div className="flex items-center gap-2.5 px-4 py-[9px]">
                 <AgentSquare agent={agent} />
                 <span className="flex-1 min-w-0 flex flex-col gap-0.5">
                   <span className="flex items-center gap-2 min-w-0">
@@ -112,8 +115,18 @@ function ProjectPageInner() {
                 </span>
                 <StateWord status={agent.status} />
               </div>
+              {/* A permission question Tars holds for it, its lead named when one may answer, the person's answers
+                  and take it back (BAC-906). Frame: `Permission asked of Tars · new interface, its lead answers`. */}
+              {agent.status === 'waiting' && agent.permissionAsk && (
+                <div className="mx-4 mb-2.5 max-h-[280px] flex flex-col border border-border">
+                  <PermissionAskNotice agent={agent} layout="window" />
+                </div>
+              )}
+              </div>
             ))}
           </section>
+
+          <ProjectPermissionDecisions agentIds={team.map(agent => agent.id)} />
 
           <section aria-label="Dashboard terminals" className="border border-border bg-card">
             <div className="flex items-center justify-between px-4 pt-3 pb-2">

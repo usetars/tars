@@ -104,8 +104,30 @@ export function signingEnv(baseEnv, identity, credentials) {
 }
 
 /**
- * Before anything is built. The keychain profile is asked with `notarytool history`, which needs only the profile
- * and the network.
+ * Whether the Mac's screen is locked, from `ioreg -n Root -d1`: in the session on the console, not in another user's
+ * left open behind it. The key is there only while the screen is locked (measured on 21/12 and 22/12).
+ */
+export function screenLocked(text) {
+  const sessions = String(text).match(/\{[^{}]*\}/g) ?? [];
+  return sessions.some(s => /"kCGSSessionOnConsoleKey"\s*=\s*Yes/.test(s) && /"CGSSessionScreenIsLocked"\s*=\s*Yes/.test(s));
+}
+
+/**
+ * Why notarytool did not answer with the profile. Behind a locked screen it cannot read the keychain and says "No
+ * Keychain password item found", as for a profile never stored: on 20/12 and 21/12 the refusal sent the owner to
+ * store it again when unlocking was enough. ioreg's output names the user, and is never repeated.
+ */
+async function profileRefusal(run, code) {
+  const failed = `notarytool does not answer with the keychain profile "${NOTARY_PROFILE}" (exit ${code})`;
+  const root = await run('ioreg', ['-n', 'Root', '-d1']);
+  if (root.missing || root.code !== 0) return `${failed}, and ioreg does not say whether the screen is locked. If it is, unlock this Mac and run this again; if not, ${OWNER_PROFILE}`;
+  if (screenLocked(root.stdout)) return `${failed} because the screen is locked: unlock this Mac and run this again. The profile does not need to be stored again`;
+  return `${failed}: ${OWNER_PROFILE}`;
+}
+
+/**
+ * Before anything is built. The keychain profile is asked with `notarytool history`, which needs only the profile,
+ * an unlocked screen and the network.
  */
 export async function preflight({ run = defaultRun, env = process.env, platform = process.platform } = {}) {
   if (platform !== 'darwin') throw new Refusal(`a mac release is signed and notarized on macOS only, and this is ${platform}`);
@@ -115,7 +137,7 @@ export async function preflight({ run = defaultRun, env = process.env, platform 
   const credentials = notaryCredentials(env);
   const asked = await run('xcrun', ['notarytool', 'history', '--keychain-profile', NOTARY_PROFILE]);
   if (asked.missing || asked.code !== 0) {
-    throw new Refusal(`notarytool does not answer with the keychain profile "${NOTARY_PROFILE}" (exit ${asked.code}): ${OWNER_PROFILE}`);
+    throw new Refusal(await profileRefusal(run, asked.code));
   }
   return { identity, credentials, env: signingEnv(env, identity, credentials) };
 }
@@ -166,6 +188,40 @@ export function signatureProblems(output, team) {
 /** stapler validate: its success line and exit 0. */
 export function staplerValid(code, output) {
   return code === 0 && /The validate action worked!/.test(String(output));
+}
+
+/**
+ * The key that lets macOS ask for the microphone for Tars and the CLIs its agents run (Claude Code's voice mode),
+ * build/entitlements.mac.plist since #965. A build that loses it signs, notarizes and starts, and the microphone is
+ * refused without a word: verifyQuarantined reads it on the app, a Helper and node-pty's spawn-helper.
+ */
+export const MICROPHONE_ENTITLEMENT = 'com.apple.security.device.audio-input';
+
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Whether `codesign -d --entitlements - [--xml]`'s output grants `key`, set to true (comments left out). */
+export function entitlementGranted(output, key) {
+  const text = String(output ?? '').replace(/<!--[\s\S]*?-->/g, '');
+  const k = escapeRegExp(key);
+  if (new RegExp(`<key>${k}</key>\\s*<true\\s*/>`).test(text)) return true;
+  return new RegExp(`^\\s*\\[Key\\] ${k}\\s*\\n\\s*\\[Value\\]\\s*\\n\\s*\\[Bool\\] true\\s*$`, 'm').test(text);
+}
+
+/** What is wrong with the app's NSMicrophoneUsageDescription (plutil -extract ... raw), against package.json's, or null. */
+export function microphoneUsageProblem(actual, expected) {
+  if (!expected) return 'package.json gives no NSMicrophoneUsageDescription (build.mac.extendInfo) to compare with';
+  const got = String(actual ?? '').replace(/\n$/, '');
+  if (!got) return 'the app has no NSMicrophoneUsageDescription: none in its Info.plist';
+  return got === expected ? null : `the app's NSMicrophoneUsageDescription is "${got}", not package.json's "${expected}"`;
+}
+
+/** package.json's NSMicrophoneUsageDescription, the text the app must carry. */
+function expectedMicrophoneUsage() {
+  try {
+    return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).build?.mac?.extendInfo?.NSMicrophoneUsageDescription ?? '';
+  } catch {
+    return '';
+  }
 }
 
 const MACHO = new Set(['feedface', 'feedfacf', 'cefaedfe', 'cffaedfe', 'cafebabe', 'bebafeca']);
@@ -229,7 +285,7 @@ const quarantine = () => `0083;${Math.floor(Date.now() / 1000).toString(16)};Saf
  * ID of the identity that signed them. Every check runs; the result lists what passed and what failed, and a step
  * that could not run is a failure.
  */
-export async function verifyQuarantined({ dmg, team, run = defaultRun, platform = process.platform, log = () => {} }) {
+export async function verifyQuarantined({ dmg, team, run = defaultRun, platform = process.platform, log = () => {}, microphoneUsage = expectedMicrophoneUsage() }) {
   const failures = [];
   const passed = [];
   if (platform !== 'darwin') return { ok: false, failures: [`the checks run on macOS only, and this is ${platform}`], passed };
@@ -294,6 +350,23 @@ export async function verifyQuarantined({ dmg, team, run = defaultRun, platform 
       if (problems.length) { nestedBad++; failures.push(`${file.slice(app.length + 1)}: ${problems.join(', ')}`); }
     }
     if (binaries.length && nestedBad === 0) passed.push(`${binaries.length} Mach-O files, each signed with a Developer ID Application identity of team ${team}, a secure timestamp and the hardened runtime`);
+
+    // The microphone (#965): the key on the app, a Helper and node-pty's spawn-helper (which starts the agents'
+    // shells), and the usage text macOS shows, package.json's to the character.
+    const spawnHelpers = binaries.filter(f => basename(f) === 'spawn-helper');
+    if (spawnHelpers.length === 0) failures.push('no node-pty spawn-helper in the app, to read its entitlements');
+    for (const target of [app, join(app, 'Contents', 'Frameworks', `${basename(app, '.app')} Helper.app`), ...spawnHelpers]) {
+      const rel = target === app ? appName : target.slice(app.length + 1);
+      const shown = await step(`entitlements of ${rel}`, 'codesign', ['-d', '--entitlements', '-', '--xml', target]);
+      if (shown.missing) break;
+      const granted = shown.code === 0 && entitlementGranted(`${shown.stdout}`, MICROPHONE_ENTITLEMENT);
+      (granted ? passed : failures).push(`${rel}: ${MICROPHONE_ENTITLEMENT} ${granted ? 'granted' : `missing (codesign exit ${shown.code})`}`);
+    }
+    const usage = await step('the microphone usage text', 'plutil', ['-extract', 'NSMicrophoneUsageDescription', 'raw', '-o', '-', join(app, 'Contents', 'Info.plist')]);
+    if (!usage.missing) {
+      const problem = microphoneUsageProblem(usage.code === 0 ? usage.stdout : '', microphoneUsage);
+      (problem ? failures : passed).push(problem ?? `NSMicrophoneUsageDescription is package.json's: "${microphoneUsage}"`);
+    }
     log(`checked a quarantined copy of ${basename(dmg)} and of ${appName}`);
   } finally {
     if (mounted) await run('hdiutil', ['detach', mount]);

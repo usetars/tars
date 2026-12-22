@@ -1,4 +1,5 @@
-import { execFile, execFileSync, type ExecFileOptions, type StdioOptions } from 'child_process';
+import { execFileSync, spawn, type ExecFileOptions, type StdioOptions } from 'child_process';
+import { execFileHeld } from '../core/held-exec';
 import * as os from 'os';
 import { gitCommand } from '../platform/git-command';
 
@@ -137,13 +138,20 @@ export interface SafeGitOptions {
   env?: GitEnv;
   maxBuffer?: number;
   timeout?: number;
+  /** How stdout is decoded (utf8 by default); latin1 keeps every byte, for a blob read back as a Buffer. */
+  encoding?: BufferEncoding;
 }
 
 /** git, asynchronously, with no program of the repository's: what execFile('git', ...) promisified gave. */
 export async function safeGit(cwd: string, args: string[], opts: SafeGitOptions = {}): Promise<{ stdout: string; stderr: string }> {
   const env = safeGitEnv(process.env, opts.env);
+  // The bound is held-exec's (core/held-exec.ts), not execFile's own `timeout`, which cut git's output off at its time
+  // and handed back a git that exited 0 then (it was ending as the bound fell, or it was told to stop and stopped
+  // cleanly) as a success with its output lost. Past its time the call fails, whatever git exits with, what it wrote
+  // kept, and git and what it started are ended whole (G12).
+  const bound = opts.timeout ?? 30_000;
   const call = (argv: string[], o: ExecFileOptions = {}) => new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-    execFile(gitCommand(), argv, { cwd, env, encoding: 'utf8', maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, timeout: opts.timeout ?? 30_000, windowsHide: true, ...o }, (err, stdout, stderr) => {
+    execFileHeld(gitCommand(), argv, { cwd, env, encoding: opts.encoding ?? 'utf8', maxBuffer: opts.maxBuffer ?? 8 * 1024 * 1024, timeout: bound, windowsHide: true, ...o }, (err, stdout, stderr) => {
       if (err) reject(Object.assign(err, { stdout: String(stdout ?? ''), stderr: String(stderr ?? '') }));
       else resolve({ stdout: String(stdout), stderr: String(stderr) });
     });
@@ -154,6 +162,34 @@ export async function safeGit(cwd: string, args: string[], opts: SafeGitOptions 
     filters = filterOverrides(await call(['--no-optional-locks', ...globals(), ...LOOKUP]).then((r) => r.stdout, () => ''));
   }
   return call(argvOf(args, filters));
+}
+
+/**
+ * git, the same way, in a process group of its own (a console group on Windows) and with no time limit: what must
+ * finish even if Tars quits or its group is signalled halfway, a worktree's removal (core/agent-remove.ts). It never
+ * rejects: its exit code (null when a signal ended it) and its stderr. `lastLook` is asked right before git starts,
+ * once the filters are read, with nothing awaited between: a reason it gives starts nothing and comes back as
+ * `refused` (who uses the worktree, BAC-648: an agent could come to work in it while the filters were read).
+ */
+export async function safeGitDetached(
+  cwd: string,
+  args: string[],
+  opts: Pick<SafeGitOptions, 'env'> & { lastLook?: () => string | undefined } = {},
+): Promise<{ code: number | null; stderr: string; refused?: string }> {
+  const env = safeGitEnv(process.env, opts.env);
+  let filters: string[] = [];
+  if (needsFilters(args)) {
+    filters = await safeGit(cwd, [...LOOKUP], { env: opts.env }).then((r) => filterOverrides(r.stdout), () => []);
+  }
+  const refused = opts.lastLook?.();
+  if (refused) return { code: null, stderr: '', refused };
+  return new Promise((resolve) => {
+    let stderr = '';
+    const child = spawn(gitCommand(), argvOf(args, filters), { cwd, env, detached: true, windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    child.stderr?.on('data', (chunk: Buffer) => { if (stderr.length < 64 * 1024) stderr += chunk.toString('utf8'); });
+    child.on('error', (err) => resolve({ code: -1, stderr: `fatal: ${err.message}` }));
+    child.on('close', (code) => resolve({ code, stderr }));
+  });
 }
 
 /** git, synchronously, the same way: what execFileSync('git', ...) gave (a Buffer, unless an encoding is asked for). */

@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { ChatList } from './ChatList';
 import { Brand, BrandMark } from '@/components/Brand';
-import { Button } from '@/components/ui';
+import { Button, FloatingPanel } from '@/components/ui';
 import { useWhatsNewBadge } from '@/components/Sidebar';
 import { useAppPathname } from '@/hooks/useAppPathname';
 import { useElectronAgents } from '@/hooks/useElectron';
@@ -63,6 +63,9 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const { vaultUnreadCount, pendingUpdateVersion, setUpdateBannerDismissed } = useStore();
   const [moreOpen, setMoreOpen] = useState(false);
   const moreArea = useRef<HTMLDivElement>(null);
+  // The menu floats up over the sidebar from the More button (FloatingPanel), outside moreArea: a press in it is not elsewhere.
+  const moreButton = useRef<HTMLButtonElement>(null);
+  const morePanel = useRef<HTMLDivElement | null>(null);
   const router = useRouter();
   const [filter, setFilter] = useState<string | null>(null);
   useEffect(() => setFilter(readFilter()), []);
@@ -81,21 +84,15 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const hrefOf = (item: (typeof MAIN)[number]) =>
     item.place === 'projects' && filter ? `/project?path=${encodeURIComponent(filter)}` : item.href;
 
-  // A click anywhere else, or Escape, puts the menu away.
+  // A click anywhere else puts the menu away; Escape does too, in FloatingPanel.
   useEffect(() => {
     if (!moreOpen) return;
     const onDown = (event: MouseEvent) => {
-      if (!moreArea.current?.contains(event.target as Node)) setMoreOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMoreOpen(false);
+      const target = event.target as Node;
+      if (!moreArea.current?.contains(target) && !morePanel.current?.contains(target)) setMoreOpen(false);
     };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('mousedown', onDown);
   }, [moreOpen]);
 
   const tarsCurrent = place === 'tars';
@@ -182,10 +179,17 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
 
       <div ref={moreArea} className="relative px-2 pt-2 pb-0.5 border-t border-border shrink-0">
         {moreOpen && (
-          <div
+          <FloatingPanel
+            anchor={moreButton}
+            panelRef={morePanel}
+            drop="up"
+            gap={6}
+            fitAnchor={false}
+            takeFocus
+            onLeave={() => setMoreOpen(false)}
             role="menu"
-            aria-label="More"
-            className="absolute left-2 bottom-full mb-1.5 w-[224px] p-1 bg-secondary border border-border-accent flex flex-col gap-px"
+            ariaLabel="More"
+            className="w-[224px] p-1 bg-secondary border border-border-accent flex flex-col gap-px overflow-y-auto"
           >
             {MORE_PAGES.map(page => (
               <Fragment key={page.id}>
@@ -212,9 +216,10 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
                 </button>
               </Fragment>
             ))}
-          </div>
+          </FloatingPanel>
         )}
         <button
+          ref={moreButton}
           type="button"
           aria-haspopup="menu"
           aria-expanded={moreOpen}

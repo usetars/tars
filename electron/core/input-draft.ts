@@ -76,7 +76,7 @@ export function emptyDraft(): Draft {
 type Token =
   | { k: 'text'; s: string }
   | { k: 'paste'; s: string }
-  | { k: 'enter' }
+  | { k: 'enter'; at?: number }
   | { k: 'newline' }
   | { k: 'backspace' }
   | { k: 'delete' }
@@ -209,7 +209,7 @@ function tokenize(data: string): Token[] {
     const code = ch.charCodeAt(0);
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
       flush();
-      tokens.push({ k: CONTROL[ch] ?? 'other' } as Token);
+      tokens.push({ k: CONTROL[ch] ?? 'other', at: i } as Token);
       i++;
       continue;
     }
@@ -319,6 +319,64 @@ export function feedDraft(d: Draft, data: string): Draft {
 }
 
 /**
+ * The same draft, and the lines this chunk sent that the model can vouch for: an Enter on a field whose keys it
+ * followed, `known`, or `pending` (after an Enter it could not vouch for, /clear for one: every key since is
+ * followed on top of the emptied field), holding text, that is neither a slash command (it may run a command or open
+ * a dialog) nor a backslash before Enter (a newline), on a field the CLI cannot have refilled with Tars's own message.
+ * A field it lost track of (`unknown`) sends no one's line (a traced session's turn author, the Audit's M1 on #687).
+ */
+export function feedDraftSubmitting(d: Draft, data: string): { draft: Draft; submitted: string[] } {
+  const submitted: string[] = [];
+  let draft = d;
+  for (const t of tokenize(data)) {
+    if (t.k === 'enter' && draft.state !== 'unknown' && !draft.refilled && draft.text.trim() && !draft.text.startsWith('/')
+      && !(draft.cursor === draft.text.length && draft.text.endsWith('\\'))) {
+      submitted.push(draft.text);
+    }
+    draft = apply(draft, t);
+  }
+  return { draft, submitted };
+}
+
+/** A line a CLI runs rather than sends to its model: a slash command (a path has a second slash), or a shell one. */
+const COMMAND = /^(?:\/[\w:-]*(?:\s|$)|!)/;
+/** Ends in a file or a skill being named (a price, "$5", is neither): the CLIs list what fits under it, and an Enter there picks one. */
+const PICKING = /(?:^|\s)(?:@|\$(?!\d))\S*$/;
+/** Keys that take text back and that the draft does not follow: Ctrl+U, Ctrl+K, Ctrl+W, Alt+Backspace. */
+const ERASES = ['\x15', '\x0b', '\x17', '\x1b\x7f'];
+
+/**
+ * Where, in this chunk, an Enter sends the CLI's model a message a person typed, and what brings the caret to the
+ * message's end first: what the CLI is owed goes in there (pty-manager.ts, writeHumanInput). Not an Enter that runs a
+ * command, picks from a list, or answers a menu: arrows alone, or one character ("1", "y").
+ *
+ * `typed` is what was typed and pasted since the last message, for a field the draft model lost track of (a long
+ * paste): the caller keeps it from one chunk to the next, and it is not followed as a draft is. Text taken back there
+ * may be all of it: only what is typed after counts, or the next message does, never an Enter on an empty field.
+ */
+export function messageEnter(d: Draft, typed: string, data: string): { typed: string; at?: number; toEnd: string } {
+  let draft = d;
+  for (const t of tokenize(data)) {
+    if (t.k === 'enter') {
+      const followed = draft.state !== 'unknown' && !!draft.text;
+      const text = (followed ? draft.text : typed).replace(/^\s+/, '');
+      const newline = followed && draft.cursor === draft.text.length && draft.text.endsWith('\\');
+      if (PICKING.test(text)) typed += ' ';
+      else if (!newline) {
+        if (text.trim().length > 1 && !COMMAND.test(text)) {
+          return { typed: '', at: t.at, toEnd: followed ? '\x1b[C'.repeat(draft.text.length - draft.cursor) : '\x05' };
+        }
+        typed = '';
+      }
+    } else if (t.k === 'clear') typed = '';
+    else if (t.k === 'backspace' || t.k === 'delete' || (t.k === 'other' && ERASES.some(key => data.includes(key)))) typed = COMMAND.test(typed) ? typed : '';
+    else if (t.k === 'text' || t.k === 'paste') typed += t.s;
+    draft = apply(draft, t);
+  }
+  return { typed, toEnd: '' };
+}
+
+/**
  * A submission was seen (UserPromptSubmit): the field did empty.
  *
  * `pending` is the ordinary case, an Enter this could not vouch for, and the
@@ -336,4 +394,27 @@ export function feedDraft(d: Draft, data: string): Draft {
 export function confirmSubmitted(d: Draft): Draft {
   if (d.state === 'pending') return { ...d, state: 'known' };
   return d.state === 'unknown' ? emptyDraft() : d;
+}
+
+/** Whether a person typed text in this chunk, or pasted some: not an arrow, an Enter nor a terminal's reply. */
+export function typesText(data: string): boolean {
+  return tokenize(data).some(t => t.k === 'text' || t.k === 'paste' || t.k === 'newline');
+}
+
+/**
+ * The terminal's CLI started a session (SessionStart, `startup` or `resume`), and no text was typed into it before
+ * that: the field it shows is new, and empty.
+ *
+ * A CLI may ask something before its session, with no hook to say so: Claude Code's "Adding a new directory" for a
+ * folder handed with --add-dir. The arrow and the Enter that answered it were read as keys in the field, which left
+ * it `pending`, and no submission ever came to settle it: every task sent to that agent waited for good (2.1.0,
+ * found on a first start).
+ *
+ * Only for a terminal with no text typed (pty-manager.ts, noteSessionStarted). Claude Code 2.1.347 keeps what is
+ * typed at its question and shows it in the field once the session is up ("your text is kept", it says there), so an
+ * Enter that answered says nothing about a field that text went into: it stays in doubt until the person sends it or
+ * clears it. An `unknown` field stays unknown too: no Enter came since the key that could not be followed.
+ */
+export function confirmStarted(d: Draft): Draft {
+  return d.state === 'pending' ? { ...d, state: 'known' } : d;
 }

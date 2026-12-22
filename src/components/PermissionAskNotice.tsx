@@ -7,6 +7,7 @@ import type { AgentStatus, PermissionQuestionWhole } from '@/types/electron';
 import { ANOTHER_QUESTION, lineNamesEveryField, permissionAskLine, questionFields, refusalStep } from '@/lib/permission-ask';
 import { ipcReason } from '@/lib/ipc-error';
 import { flat } from '@/lib/stop-line';
+import { leadNote, screenLines } from '@/lib/permission-decisions';
 import { TERMINAL_SURFACE_CLASS } from '@/lib/terminal-theme';
 
 const ACTION = 'font-mono lowercase';
@@ -17,6 +18,8 @@ const MAX_REASON = 200;
 const LATE_WHO = 'Tars no longer holds this question:';
 const LATE_REST = 'if its terminal asks, answer there.';
 const TERMINAL_TITLE = 'Claude Code\'s own dialog, for what only it offers: allowing a command for the rest of the session, for instance';
+/** Take it back: the lead can no longer answer this question; the person's answer always wins anyway (BAC-906). */
+const TAKE_BACK_TITLE = 'Stop the orchestrator from answering while you read it. Your own answer always wins.';
 
 type Decision = 'allow' | 'deny' | 'ask';
 /** answers: the three; reason: deny's field; sending and sent: off until the agent's next state; late: Tars held nothing. */
@@ -41,6 +44,8 @@ interface State {
   readFailed?: string;
   /** The askedAt an allow was refused on, while the agent's copy still carries it: this state is the new question's. */
   alias?: string;
+  /** Taken back from the lead in this window, until the agent's copy says keptByPerson (BAC-906). */
+  keeping?: boolean;
 }
 
 const fresh = (of: string | undefined): State => ({ of, phase: 'answers', reason: '', fits: false, shown: false });
@@ -146,6 +151,12 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
 
   const line = permissionAskLine(agent);
   if (!line || !ask) return null;
+  // The worker's lead, when one may answer (BAC-906): named while it holds the question, 'taken back' once the person
+  // kept it. The person's answers stay offered meanwhile: theirs always wins.
+  const leadOf = leadNote(ask);
+  const lead = leadOf && state.keeping && !leadOf.kept ? { ...leadOf, label: 'taken back', kept: true } : leadOf;
+  // A typed question (codex, Antigravity, OpenCode): its whole dialog, as the screen showed it, is the question decided.
+  const screen = ask.answerVia === 'typed' ? screenLines(ask.screen) : [];
 
   // What is shown, and the fingerprint every answer names: the whole question once read, else the view when it holds
   // the question whole (main gives its fingerprint then).
@@ -210,6 +221,22 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
   };
   const deny = () => answer('deny', state.reason.trim() || undefined);
   const back = () => update({ phase: 'answers', reason: '' });
+  const keepFingerprint = fingerprint ?? ask.fingerprint;
+  const takeBack = async () => {
+    if (busy || !keepFingerprint) return;
+    let result: { success: boolean; error?: string } | undefined;
+    try {
+      result = await window.electronAPI?.agent?.keepPermission?.(agent.id, keepFingerprint);
+    } catch (err) {
+      result = { success: false, error: ipcReason(err, 'the call failed') };
+    }
+    if (result?.success) update({ keeping: true, said: undefined });
+    else update({ said: { text: `Not taken back: ${(result?.error ?? 'this window cannot ask Tars for it').replace(/[.\s]+$/, '')}.`, tone: 'idle' }, shown: true });
+  };
+  const takeBackButton = (variant: 'ghost' | undefined) => lead && !lead.kept ? (
+    <Button variant={variant} size="sm" className={ACTION} disabled={busy || !keepFingerprint} onClick={takeBack}
+      title={keepFingerprint ? TAKE_BACK_TITLE : 'Read the whole question first'}>take it back</Button>
+  ) : null;
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -271,6 +298,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
             <p className="min-w-0 flex-1 flex items-baseline gap-1 text-[11px] leading-tight text-muted-foreground">
               <span className="shrink-0 text-foreground">{line.who}</span>
               <span ref={measure} data-subject className="min-w-0 truncate whitespace-pre font-mono">{withheld ? `${line.subject} · ${withheldWhy ? 'withheld' : 'content withheld'}` : line.subject}</span>
+              {lead && <span data-ask-lead className="ml-auto pl-2 min-w-0 shrink-[4] truncate" title={lead.kept ? `Taken back from ${lead.name}` : `${lead.name} may answer it`}>{lead.label}</span>}
             </p>
             <div className="shrink-0 flex items-center">
               {withheld ? null : allowHere ? (
@@ -280,6 +308,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
               )}
               <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => update({ phase: 'reason' })}>deny</Button>
               <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={TERMINAL_TITLE}>ask in terminal</Button>
+              {takeBackButton('ghost')}
             </div>
           </>
         )}
@@ -324,6 +353,11 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
         </p>
       )}
       <div data-ask-details className="min-h-0 flex flex-col gap-2 overflow-y-auto">
+        {screen.length > 0 && (
+          <pre data-ask-screen className={`px-2.5 py-[7px] border border-border ${TERMINAL_SURFACE_CLASS} font-mono text-xs leading-[18px] text-foreground whitespace-pre overflow-x-auto select-text`}>
+            {screen.join('\n')}
+          </pre>
+        )}
         {withheld ? (
           <>
             {line.subject && (
@@ -356,7 +390,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
             <Button size="sm" className={`shrink-0 ${ACTION}`} onClick={() => update({ readFailed: undefined })}>read again</Button>
           </div>
         )}
-        {(why || rule) && (
+        {(why || rule || lead) && (
           <dl className="grid grid-cols-[30px_minmax(0,1fr)] gap-x-2.5 gap-y-[3px] text-[11px] leading-[15px] select-text">
             {why && (
               <>
@@ -368,6 +402,12 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
               <>
                 <dt className="font-mono text-text-muted">rule</dt>
                 <dd className="font-mono text-muted-foreground break-all">{rule}</dd>
+              </>
+            )}
+            {lead && (
+              <>
+                <dt className="font-mono text-text-muted">orchestrator</dt>
+                <dd data-ask-lead className="text-muted-foreground break-words">{lead.kept ? `taken back from ${lead.name}` : `${lead.name} answers it`}</dd>
               </>
             )}
           </dl>
@@ -384,6 +424,7 @@ export default function PermissionAskNotice({ agent, layout, onAskedInTerminal }
           {!withheld && !state.noAllow && shown && fingerprint && <Button size="sm" className={ACTION} disabled={busy} onClick={() => answer('allow')}>allow</Button>}
           <Button size="sm" className={ACTION} disabled={busy} onClick={() => update({ phase: 'reason' })}>deny</Button>
           <Button variant="ghost" size="sm" className={ACTION} disabled={busy} onClick={() => answer('ask')} title={TERMINAL_TITLE}>ask in terminal</Button>
+          {takeBackButton('ghost')}
         </div>
       )}
     </div>

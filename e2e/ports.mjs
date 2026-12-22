@@ -29,7 +29,18 @@ export const DEV_PORT = 3100 + PORT_OFFSET;
 /** The renderer every spec opens: DOROTHY_DEV_URL when the caller set one, else this run's `next dev`. */
 export const DEV_URL = process.env.DOROTHY_DEV_URL || `http://localhost:${DEV_PORT}`;
 
-/** A suite's API port for this run: its own base, moved by the offset. */
+/** What an installed Tars listens on: its API, the OpenAI bridge and the endpoint proxy (electron/constants/index.ts). */
+const INSTALLED_TARS = [31415, 31416, 31417];
+
+/**
+ * A suite's API port for this run: its own base, moved by the offset. The app
+ * under test takes the two ports after it as well. A base that meets the
+ * installed Tars's ports is refused: with a Tars open on the machine, that
+ * suite could never start, and only said that its page did not come
+ * (note-message and waits-digest, 21/12).
+ */
 export function apiPort(base) {
+  const meets = INSTALLED_TARS.find(port => port >= base && port <= base + 2);
+  if (meets) throw new Error(`apiPort(${base}) takes ${base} to ${base + 2}, and ${meets} is the installed Tars's: give this suite another base`);
   return String(base + PORT_OFFSET);
 }

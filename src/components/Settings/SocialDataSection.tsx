@@ -2,10 +2,12 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui';
+import type { StatusTone } from '@/components/ui';
 import { secretIsSet } from '@/lib/secret-settings';
 import { Toggle } from './Toggle';
 import { SettingsRow } from './SettingsRow';
 import { SecretRow } from './SecretRow';
+import { GroupCaption, SectionState, StateBlock } from './IntegrationParts';
 import type { AppSettings } from './types';
 
 interface SocialDataSectionProps {
@@ -31,7 +33,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
     try {
       const result = await window.electronAPI.socialData.test();
       if (result.success) {
-        setTestResult({ success: true, message: 'API key is valid! Connected to SocialData.' });
+        setTestResult({ success: true, message: 'SocialData accepted the key.' });
       } else {
         setTestResult({ success: false, message: result.error || 'Connection failed' });
       }
@@ -47,13 +49,13 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
     setTestXResult(null);
     try {
       if (!window.electronAPI?.xApi?.test) {
-        setTestXResult({ success: false, message: 'X API bridge not available. Please restart the app.' });
+        setTestXResult({ success: false, message: 'Restart Tars to check X.' });
         return;
       }
 
       const result = await window.electronAPI.xApi.test();
       if (result.success) {
-        setTestXResult({ success: true, message: result.username ? `Authenticated as @${result.username}` : 'X API credentials are valid!' });
+        setTestXResult({ success: true, message: result.username ? `X answers as @${result.username}` : 'X accepted the keys.' });
       } else {
         setTestXResult({ success: false, message: result.error || 'Connection failed' });
       }
@@ -67,13 +69,12 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   const canEnable = secretIsSet(appSettings, 'socialDataApiKey');
   const canEnableXPosting = (['xApiKey', 'xApiSecret', 'xAccessToken', 'xAccessTokenSecret'] as const)
     .every((field) => secretIsSet(appSettings, field));
-  const xKey = (field: 'xApiKey' | 'xApiSecret' | 'xAccessToken' | 'xAccessTokenSecret', label: string, noun: 'key' | 'secret' | 'token', description: string) => (
+  const xKey = (field: 'xApiKey' | 'xApiSecret' | 'xAccessToken' | 'xAccessTokenSecret', label: string, noun: 'key' | 'secret' | 'token') => (
     <SecretRow
       field={field}
       label={label}
       noun={noun}
       set={secretIsSet(appSettings, field)}
-      description={description}
       clearWarning={`Clear the ${label.toLowerCase()}? Posting stops until it is set again.`}
       onChanged={onSecretChanged}
     />
@@ -84,84 +85,67 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
   // credential comes from is one line on the row that asks for it, and each
   // key has its row (frame `Secrets · states`): a set key says so, and a pair
   // of them no longer fits the 300px column.
+  const reading = appSettings.socialDataEnabled;
+  const posting = appSettings.xPostingEnabled;
+  const result = (r: { success: boolean; message: string } | null) => r && (
+    <StateBlock tone={r.success ? 'running' : 'error'} title={r.message} />
+  );
+  const tone: StatusTone = reading || posting ? 'running' : 'idle';
+  const line = !reading && !posting && !canEnable && !canEnableXPosting
+    ? 'not connected'
+    : `reading ${reading ? 'on' : 'off'} · posting ${posting ? 'on' : 'off'}`;
+
+  // Frame c4 4.08: two parts that read on their own, search with its one key, post with its four keys under it; one
+  // label per row, nothing under it but Posting's 2.1.0 consent.
   return (
     <>
+      <SectionState tone={tone}>{line}</SectionState>
+
+      <GroupCaption>Search X</GroupCaption>
       <SettingsRow
-        label="Read access"
-        description={
-          testResult ? (
-            <span className={testResult.success ? 'text-status-running' : 'text-status-error'}>
-              {testResult.message}
-            </span>
-          ) : (
-            <>Search and analyse X through SocialData.</>
-          )
-        }
-        control={
-          <Button
-            size="sm"
-            variant="ghost"
-            className="font-mono"
-            onClick={handleTestConnection}
-            disabled={!canEnable || testing}
-          >
-            test
-          </Button>
-        }
+        label="Search and read"
+        control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing} title={canEnable ? undefined : 'Set the SocialData key first.'}>Check</Button>}
         secondaryControl={
           <Toggle
-            enabled={appSettings.socialDataEnabled}
-            onChange={() => onSaveAppSettings({ socialDataEnabled: !appSettings.socialDataEnabled })}
+            enabled={reading}
+            label="Search and read X"
+            onChange={() => onSaveAppSettings({ socialDataEnabled: !reading })}
             disabled={!canEnable}
           />
         }
       />
-
+      {result(testResult)}
       <SecretRow
         field="socialDataApiKey"
         label="SocialData key"
         set={canEnable}
-        description="From socialdata.tools."
         placeholder="sd_..."
         clearWarning="Clear SocialData's key? Your agents can no longer search X until a key is set."
         onChanged={onSecretChanged}
       />
 
+      <GroupCaption>Post on X</GroupCaption>
+      {/* 2.1.0's consent, word for word (settings-1812/consentements-210.md, F): never shortened. */}
       <SettingsRow
         label="Posting"
-        description={
-          testXResult ? (
-            <span className={testXResult.success ? 'text-status-running' : 'text-status-error'}>
-              {testXResult.message}
-            </span>
-          ) : (
-            <>Post, reply and delete on your behalf. OAuth 1.0a, from the X developer portal.</>
-          )
-        }
-        control={
-          <Button
-            size="sm"
-            variant="ghost"
-            className="font-mono"
-            onClick={handleTestXConnection}
-            disabled={!canEnableXPosting || testingX}
-          >
-            test
-          </Button>
-        }
+        description="Post, reply and delete on your behalf. OAuth 1.0a, from the X developer portal."
+        wrap
+        control={<Button size="sm" onClick={handleTestXConnection} disabled={!canEnableXPosting || testingX}>Check</Button>}
         secondaryControl={
           <Toggle
-            enabled={appSettings.xPostingEnabled}
-            onChange={() => onSaveAppSettings({ xPostingEnabled: !appSettings.xPostingEnabled })}
+            enabled={posting}
+            label="Post on X"
+            onChange={() => onSaveAppSettings({ xPostingEnabled: !posting })}
             disabled={!canEnableXPosting}
           />
         }
       />
 
-      {xKey('xApiKey', 'Consumer key', 'key', "The X app's API key.")}
-      {xKey('xApiSecret', 'Consumer secret', 'secret', "The X app's API secret.")}
-      {xKey('xAccessToken', 'Access token', 'token', 'Needs Read and Write permissions, or posting fails at the API.')}
-      {xKey('xAccessTokenSecret', 'Access token secret', 'secret', 'Comes with the access token.')}
+      {result(testXResult)}
+      {xKey('xApiKey', 'Consumer key', 'key')}
+      {xKey('xApiSecret', 'Consumer secret', 'secret')}
+      {xKey('xAccessToken', 'Access token', 'token')}
+      {xKey('xAccessTokenSecret', 'Access token secret', 'secret')}
     </>
   );
 };

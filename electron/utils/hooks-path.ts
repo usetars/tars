@@ -13,10 +13,20 @@ import * as path from 'path';
  * compiled build at all.
  */
 export function getHooksPath(): string {
-  let appPath = app.getAppPath();
-  // If running from asar, use unpacked path
-  if (appPath.includes('app.asar')) {
-    appPath = appPath.replace('app.asar', 'app.asar.unpacked');
-  }
-  return path.join(appPath, 'hooks');
+  return hooksPathFor(app.getAppPath());
+}
+
+/**
+ * `<appPath>/hooks`, the app's own `app.asar` turned into its unpacked folder: worked out on the path's segments, not
+ * on its text. Only a segment named exactly `app.asar`, the last one, the app's archive: a folder above it whose name
+ * holds `app.asar` (`app.asar.backups`) is left as it is, and a path already in `app.asar.unpacked` is not given the
+ * suffix twice (`replace` took the first `app.asar` in the text, QA's H2 and H5 on #902). On Windows both separators
+ * are read; `p` names the system's rules, which the tests give for each system.
+ */
+export function hooksPathFor(appPath: string, p: path.PlatformPath = path): string {
+  const { root } = p.parse(appPath);
+  const segments = appPath.slice(root.length).split(p.sep === '\\' ? /[\\/]+/ : /\/+/).filter(Boolean);
+  const archive = segments.lastIndexOf('app.asar');
+  if (archive >= 0) segments[archive] = 'app.asar.unpacked';
+  return p.join(root, ...segments, 'hooks');
 }

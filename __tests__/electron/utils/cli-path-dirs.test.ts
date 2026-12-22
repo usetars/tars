@@ -3,6 +3,7 @@ import * as path from 'node:path';
 
 import { cliPathDirs } from '../../../electron/utils/cli-path-dirs';
 import { CLI_PATH_KEYS } from '../../../electron/types';
+import { pinPlatform } from '../providers/win-fake-disk';
 
 /**
  * The four hand-written key lists, and what they had stopped agreeing on.
@@ -58,7 +59,7 @@ describe('the four lists this replaced', () => {
     for (const key of EVERY_OLD_KEY) expect(dirs).toContain(`/opt/${key}/bin`);
   });
 
-  it.each(['gcloud', 'minimax'])(
+  it.each(['gcloud', 'kilo', 'minimax'])(
     'now reaches the PATH with %s, which none of the four had',
     key => {
       // The drift was worse than "they disagree": these two were missing from
@@ -70,10 +71,10 @@ describe('the four lists this replaced', () => {
     },
   );
 
-  it('is a strict superset: every old key survives and two are added', () => {
+  it('is a strict superset: every old key survives and two are added, then the Antigravity CLI\'s (2.0.7) and Kilo\'s (2.1.2)', () => {
     for (const key of EVERY_OLD_KEY) expect(CLI_PATH_KEYS).toContain(key);
     expect([...CLI_PATH_KEYS].filter(k => !EVERY_OLD_KEY.includes(k)).sort())
-      .toEqual(['gcloud', 'minimax']);
+      .toEqual(['antigravity', 'gcloud', 'kilo', 'minimax']);
   });
 });
 
@@ -141,5 +142,18 @@ describe('the directories the user added by hand', () => {
     });
 
     expect(dirs).toEqual(['/good', '/also-good']);
+  });
+});
+
+describe('Windows executable paths', () => {
+  it('takes the folder with the Windows rules, not the host POSIX path module', () => {
+    const unpin = pinPlatform('win32');
+    try {
+      expect(cliPathDirs({ claude: 'C:\\tools\\claude.exe' })).toEqual(['C:\\tools']);
+      expect(cliPathDirs({ claude: 'D:\\a b (x)\\gh.cmd', additionalPaths: ['E:\\extra'] }))
+        .toEqual(['D:\\a b (x)', 'E:\\extra']);
+    } finally {
+      unpin();
+    }
   });
 });

@@ -121,8 +121,8 @@ export function getClaudeStatsNow(): Promise<ClaudeStats | null> {
 }
 
 /** Started once the app is ready, so the first page to ask finds the scan done or under way. */
-export function prewarmClaudeStats(): void {
-  void getClaudeStats();
+export function prewarmClaudeStats(): Promise<ClaudeStats | null> {
+  return getClaudeStats();
 }
 
 async function computeClaudeStats(): Promise<ClaudeStats | null> {
@@ -166,6 +166,8 @@ async function computeClaudeStats(): Promise<ClaudeStats | null> {
         // so a figure built from fewer transcripts than exist can say so
         // rather than read as a smaller bill.
         unreadable,
+        // The models whose cost is not known, and counts as nothing: shown as unknown, never $0 (BAC-906 line 9).
+        unpricedModels: usage.unpricedModels,
       } as ClaudeStats;
       statsMemo = { at: Date.now(), value: merged };
       return merged;

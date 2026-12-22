@@ -1,5 +1,6 @@
 import type { ElectronAPI } from '@/types/electron';
 import type { StatusTone } from '@/components/ui';
+import { lastPathPart } from '@/lib/display-path';
 
 /**
  * What the window says of a project's setup offers (2.0.7; PR 586's electronAPI.projectSetup; frame `First run
@@ -21,10 +22,15 @@ function inProject(file: string, projectPath: string): string {
   return file.startsWith(root + '/') || file.startsWith(root + '\\') ? file.slice(root.length + 1) : file;
 }
 
+/** The branch a CI workflow's pull requests go into, read from the workflow itself; none when it names none. */
+export function ciBranch(content: string): string | undefined {
+  return /pull_request:\s*\n\s*branches:\s*\[([^\]]+)\]/.exec(content)?.[1]?.trim() || undefined;
+}
+
 /** The CI offer: its checks and the branch its pull requests go into; what the project has; or main's reason. */
 export function ciLine(ci: Offer['ci'], projectPath: string): OfferLine {
   if (ci.state === 'offer') {
-    const branch = /pull_request:\s*\n\s*branches:\s*\[([^\]]+)\]/.exec(ci.content)?.[1]?.trim();
+    const branch = ciBranch(ci.content);
     return { tone: 'waiting', text: `A CI workflow for GitHub: ${ci.checks.join(', ')} on each pull request${branch ? ` into ${branch}` : ''}.`, offer: true };
   }
   if (ci.state === 'present') return { tone: 'running', text: `Has a CI workflow: ${inProject(ci.path, projectPath)}`, offer: false };
@@ -44,14 +50,19 @@ export function ciDoneLine(a: CiAnswer, projectPath: string): SetupLine & { note
   };
 }
 
-export function claudeMdLine(c: Offer['claudeMd']): OfferLine {
+/** What is said of the one line that has an older Claude Code read the AGENTS.md the project has. */
+export const leadsLine = (file: string, leads: string) => `A one-line ${file}: your version of Claude Code reads ${leads} through it.`;
+
+/** The instructions file main offers or found, by its own name: AGENTS.md, or CLAUDE.md (BAC-1071). */
+export function claudeMdLine(c: Offer['claudeMd'], projectPath: string): OfferLine {
+  const file = inProject(c.path, projectPath);
   return c.state === 'offer'
-    ? { tone: 'waiting', text: 'A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.', offer: true }
-    : { tone: 'running', text: 'Has its CLAUDE.md.', offer: false };
+    ? { tone: 'waiting', text: c.leads ? leadsLine(file, c.leads) : `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true }
+    : { tone: 'running', text: `Has its ${file}.`, offer: false };
 }
 
 export function claudeMdDoneLine(a: ClaudeMdAnswer): SetupLine {
-  return a.success ? { tone: 'running', text: 'Wrote CLAUDE.md.' } : { tone: 'error', text: a.error };
+  return a.success ? { tone: 'running', text: `Wrote ${lastPathPart(a.path)}.` } : { tone: 'error', text: a.error };
 }
 
 /** The agents main sets to one level: the project's own, never a chat's runner (services/project-setup.ts teamOf). */

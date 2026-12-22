@@ -24,7 +24,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    conversation, and codex is not touched (same process, no second launch);
  * 3. a move to claude while codex runs is refused (cli_running), naming stop_agent, and nothing is written;
  * 4. stopped and started again, codex runs on model-b;
- * 5. stopped, the agent moves to claude (model opus, effort max, the stand-in as its CLI path): taken, said to apply
+ * 5. stopped, the agent moves to claude (model opus, effort max, the stand-in as its CLI path, the one Settings name
+ *    for claude: over the API a CLI path is one Tars knows, 2.1.0): taken, said to apply
  *    at its next start on a new conversation; agents.json has it;
  * 6. started, claude runs with --model opus and --effort max, on a new session (no --resume);
  * 7. its effort changed to low once its turn has ended: taken, its conversation kept, and claude is restarted with
@@ -129,7 +130,7 @@ setInterval(() => {}, 1 << 30);
       seeded('o1', 'Lead', 'orchestrator', project), seeded('w9', 'Helper', 'worker', project), seeded('far', 'Far', 'worker', elsewhere),
     ], null, 2));
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project, elsewhere]));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, cliPaths: { codex: codexCli }, newInterface }));
+    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, cliPaths: { codex: codexCli, claude: claudeCli }, newInterface }));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
     const port = apiPort(31447);
     const dist = path.resolve('electron', 'dist');

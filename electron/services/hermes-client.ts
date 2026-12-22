@@ -235,6 +235,8 @@ export function hermesRequest(
     const mod = target.protocol === 'https:' ? https : http;
     const req = mod.request(target, { method, headers, timeout: timeoutMs }, res => {
       let raw = '';
+      // An answer cut after its headers ends in neither 'end' nor an error of the request: the promise would never settle.
+      res.on('error', reject);
       res.on('data', c => { raw += c; });
       res.on('end', () => {
         const setCookies = (res.headers['set-cookie'] as string[] | undefined) ?? [];

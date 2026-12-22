@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { HookPost } from './codex-sessions';
 import { reportOf } from './terminal-answer';
+import { piToolLineOfEntry, type ToolCallPart } from './tool-calls';
 
 export type { HookPost };
 
@@ -31,7 +32,8 @@ export type { HookPost };
 export type PiEvent =
   | { kind: 'session'; id: string }
   | { kind: 'user'; text: string }
-  | { kind: 'assistant'; stop: string; text: string; error?: string };
+  /** `call`: it stopped to run the tool calls it holds, which is what tells an action. */
+  | { kind: 'assistant'; stop: string; text: string; call?: true; error?: string };
 
 /** How long an error waits for pi's retry before it ends the turn. */
 const RETRY_GRACE_MS = 20_000;
@@ -49,6 +51,11 @@ function textOf(content: unknown): string {
 export function piEventOf(line: string): PiEvent | null {
   let entry: unknown;
   try { entry = JSON.parse(line); } catch { return null; }
+  return piEventOfEntry(entry);
+}
+
+/** The same, from the line already parsed: the watcher parses each line once, for its event and its tool call. */
+export function piEventOfEntry(entry: unknown): PiEvent | null {
   if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return null;
   const e = entry as { type?: unknown; id?: unknown; message?: unknown };
   if (e.type === 'session') return typeof e.id === 'string' && e.id ? { kind: 'session', id: e.id } : null;
@@ -56,16 +63,14 @@ export function piEventOf(line: string): PiEvent | null {
   const m = e.message as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown };
   if (m.role === 'user') return { kind: 'user', text: textOf(m.content) };
   if (m.role === 'assistant' && typeof m.stopReason === 'string') {
-    return { kind: 'assistant', stop: m.stopReason, text: textOf(m.content), ...(typeof m.errorMessage === 'string' ? { error: m.errorMessage } : {}) };
+    const call = m.stopReason === 'toolUse' && Array.isArray(m.content) && m.content.some((c) => (c as { type?: unknown } | null)?.type === 'toolCall');
+    return { kind: 'assistant', stop: m.stopReason, text: textOf(m.content), ...(call ? { call: true as const } : {}), ...(typeof m.errorMessage === 'string' ? { error: m.errorMessage } : {}) };
   }
   return null;
 }
 
-/** The session folder of one pi agent, in Tars's data folder. */
-export function piSessionDir(dataDir: string, agentId: string): string {
-  if (!/^[A-Za-z0-9._-]+$/.test(agentId) || agentId === '.' || agentId === '..') throw new Error(`not an agent id: ${agentId}`);
-  return path.join(dataDir, 'pi', 'sessions', agentId);
-}
+/** The session folder of one pi agent, in Tars's data folder (providers/pi-session-file.ts, which the resume rule reads too). */
+export { piSessionDir } from '../providers/pi-session-file';
 
 export interface PiSessionWatchDeps {
   /** The agent's session folder (production: piSessionDir of the data folder). */
@@ -75,6 +80,8 @@ export interface PiSessionWatchDeps {
   post: (agentId: string, post: HookPost) => Promise<void>;
   /** Told a turn was interrupted, before the rest is posted (production: task-watch.ts, turnInterrupted). */
   interrupted?: (agentId: string, sessionId: string) => void;
+  /** Told what a line of the agent's session says of a tool call (production: traces-runtime.ts, noteToolCall). */
+  toolCall?: (agentId: string, part: ToolCallPart) => void;
 }
 
 interface Followed {
@@ -86,8 +93,10 @@ interface Followed {
   registered: boolean;
   turnOpen: boolean;
   pendingError?: { at: number; message: string };
-  /** What pi wrote in the open turn, in order: the turn's answer is its report (reportOf), not its last line alone. */
+  /** What pi wrote since its last tool call, in order: the turn's answer is its report (reportOf), not its last line alone. */
   said?: string[];
+  /** When the assistant line asking for the calls being run was written: where pi starts them, all at once. */
+  batchAt?: number;
 }
 
 interface Launch {
@@ -208,7 +217,14 @@ export class PiSessionWatch {
     const lines = text.split('\n');
     f.partial = lines.pop() ?? '';
     for (const line of lines) {
-      const event = piEventOf(line);
+      // A batch of tool calls begun, or one call's result, for the agent's traced session (trace feature C1).
+      // Each line parsed once, for its tool call and its event.
+      let entry: unknown;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const call = this.deps.toolCall ? piToolLineOfEntry(entry) : null;
+      if (call && 'batchAt' in call) f.batchAt = call.batchAt;
+      else if (call) this.deps.toolCall!(agentId, f.batchAt === undefined ? call.part : { ...call.part, startedAt: f.batchAt });
+      const event = piEventOfEntry(entry);
       if (!event) continue;
       if (event.kind === 'session') {
         if (!f.registered) {
@@ -226,7 +242,9 @@ export class PiSessionWatch {
         f.said = [];
         await this.post(agentId, f, { status: 'running', event: 'UserPromptSubmit', current_task: event.text });
       } else if (f.turnOpen) {
-        if (event.text) (f.said ??= []).push(event.text);
+        // Written beside a tool call: no final answer, nor is anything before it (BAC-1072).
+        if (event.call) f.said = [];
+        else if (event.text) (f.said ??= []).push(event.text);
         if (event.stop === 'error') {
           f.pendingError = { at: this.deps.now(), message: event.error || 'the turn failed' };
         } else if (event.stop === 'stop' || event.stop === 'length') {
@@ -262,7 +280,7 @@ export const piSessionWatch = new PiSessionWatch({
 let timer: ReturnType<typeof setInterval> | undefined;
 
 /** Reads the pi agents' sessions every second while one is launched. */
-export function startPiSessionWatch(deps: Pick<PiSessionWatchDeps, 'dirOf' | 'post' | 'interrupted'>): void {
+export function startPiSessionWatch(deps: Pick<PiSessionWatchDeps, 'dirOf' | 'post' | 'interrupted' | 'toolCall'>): void {
   piSessionWatch.setDeps(deps);
   if (timer) return;
   let busy = false;

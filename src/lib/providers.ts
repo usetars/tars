@@ -51,6 +51,11 @@ export interface ProviderDef {
    * Checked via cliPaths.detect() for claude/codex/gemini; others default to available.
    */
   requiresCli?: boolean;
+  /**
+   * Takes no new agent: offered nowhere, and kept for the name, the logo and the models of the agents already on it.
+   * Main refuses it by the same id (electron/providers/not-offered.ts).
+   */
+  retired?: true;
   models: ProviderModel[];
   defaultModel: string;
 }
@@ -110,6 +115,8 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     icon: { type: 'svg-gemini' },
     accent: 'purple-500',
     requiresCli: true,
+    // Google stopped serving it to free, AI Pro and AI Ultra accounts on 2026-06-18, and points to Antigravity (2.1.0).
+    retired: true,
     models: [
       { id: 'gemini-3-pro', name: 'Gemini 3 Pro', description: 'Most capable' },
       { id: 'gemini-3-flash', name: 'Gemini 3 Flash', description: 'Fast & capable' },
@@ -117,6 +124,28 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
       { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', description: 'Balanced' },
     ],
     defaultModel: 'gemini-3-flash',
+  },
+  {
+    id: 'antigravity',
+    label: 'Antigravity',
+    // Google's Antigravity CLI (agy). No vector mark in the tree: a lettered badge, teal as the CLIs with no brand
+    // colour of their own (Amp's rule above).
+    icon: { type: 'text', content: 'AG' },
+    accent: 'teal-500',
+    requiresCli: true,
+    // The slugs agy 1.5.27 runs (measured), each carrying its effort: agy refuses an effort its model lacks, so the
+    // level is in the model and Tars passes none. Default: agy's own choice, /model in its terminal.
+    models: [
+      { id: 'default', name: 'Default', description: "agy's own choice" },
+      { id: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)', description: 'Google' },
+      { id: 'gemini-4-neon-xhigh', name: 'Gemini 4 Neon (XHigh)', description: 'Google' },
+      { id: 'gemini-4-carbon-high', name: 'Gemini 4 Carbon (High)', description: 'Google' },
+      { id: 'gemini-4-hydrogen-high', name: 'Gemini 4 Hydrogen (High)', description: 'Google' },
+      { id: 'gemini-4-argon-medium', name: 'Gemini 4 Argon (Medium)', description: 'Google' },
+      { id: 'gemini-3.8-flash-medium', name: 'Gemini 3.8 Flash (Medium)', description: 'Fast' },
+      { id: 'gemini-3.1-pro-high', name: 'Gemini 3.1 Pro (High)', description: 'Google' },
+    ],
+    defaultModel: 'default',
   },
   {
     id: 'grok',
@@ -138,6 +167,17 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     requiresCli: true,
     models: [
       { id: 'default', name: 'Default', description: 'Use configured default' },
+    ],
+    defaultModel: 'default',
+  },
+  {
+    id: 'kilo',
+    label: 'Kilo',
+    icon: { type: 'text', content: 'KL' },
+    accent: 'primary',
+    requiresCli: true,
+    models: [
+      { id: 'default', name: 'Default', description: 'The model set in Kilo' },
     ],
     defaultModel: 'default',
   },
@@ -341,6 +381,8 @@ export const PROVIDER_REGISTRY: ProviderDef[] = [
     label: 'Custom (OpenAI)',
     icon: { type: 'text', content: 'API' },
     accent: 'foreground',
+    // Your own model servers took its place, in Settings, AI providers, Custom (OpenAI-compatible) (18 December).
+    retired: true,
     // No catalogue, no curated floor: a private endpoint has exactly one
     // model, whatever was typed into Settings. This placeholder id is never
     // actually reachable - computeProviderAvailability below keeps the
@@ -400,10 +442,13 @@ export function computeProviderAvailability(
     claude: !!paths?.claude,
     codex: !!paths?.codex,
     gemini: !!paths?.gemini,
+    // Under its provider id, which every reader looks it up by; its CLI Paths key is the same word.
+    antigravity: !!paths?.antigravity,
     grok: !!paths?.grok,
     // By provider id, as every reader looks it up; its CLI Paths key is `qwencode`.
     'qwen-code': !!paths?.qwencode,
     opencode: !!paths?.opencode,
+    kilo: !!paths?.kilo,
     amp: !!paths?.amp,
     pi: !!paths?.pi,
     local: true,
@@ -421,6 +466,11 @@ export function computeProviderAvailability(
     'ollama-cloud': keyed(settings?.ollamaCloudEnabled, 'ollamaCloudApiKey'),
     'custom-openai': !!(settings?.customOpenAIEnabled && settings?.customOpenAIBaseUrl && settings?.customOpenAIModel),
   };
+}
+
+/** The providers a new agent may have: every one but those that take none. */
+export function offeredProviders(): ProviderDef[] {
+  return PROVIDER_REGISTRY.filter((p) => !p.retired);
 }
 
 /** Look up a provider definition by ID. */

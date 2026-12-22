@@ -14,13 +14,18 @@ import {
   agentName,
   agentOptions,
   averagesBy,
+  costNote,
   dominantModel,
   durationLabel,
   endLabel,
   filterTasks,
   inWindow,
+  modelKey,
+  modelKeyName,
   moneyText,
   moreLabel,
+  priceUnknown,
+  priceUnknownKeys,
   projectOptions,
   providerText,
   sinceDaysFor,
@@ -29,6 +34,7 @@ import {
   taskText,
   tokensTotal,
   totalText,
+  uncountedText,
 } from '@/lib/task-costs';
 import type { AverageRow, FilterOption, TaskFilter } from '@/lib/task-costs';
 import { ROWS_CHOICES, ROWS_KEYS, pageButtons, pageRows, pagerShown, pagesShown, rangeText } from '@/lib/pager';
@@ -36,9 +42,6 @@ import { useTablePages } from '@/hooks/useTablePages';
 
 /** The value of "All projects" and "All agents" in the pickers. */
 const ALL = '__all__';
-
-const NOT_COUNTED_NOTE =
-  'Not counted: a CLI in a terminal that writes no transcript, such as Codex or Gemini. Over ACP, a task is counted at what the run reports.';
 
 /**
  * What an agent's row holds: its tasks begun in the timeframe, each at its own
@@ -170,10 +173,13 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
   const counts = useMemo(() => viewCounts(inTimeframe, filter), [inTimeframe, filter]);
   const agents = useMemo(() => (view === 'agent' ? totalsByAgent(listed, accountLabels) : []), [view, listed, accountLabels]);
   const byAgent = useMemo(() => averagesBy(listed, t => t.agentId), [listed]);
-  const byModel = useMemo(() => averagesBy(listed, t => dominantModel(t) ?? t.provider ?? 'claude'), [listed]);
+  const byModel = useMemo(() => averagesBy(listed, modelKey), [listed]);
+  // The agents and models whose cost, when none of their tasks has one, is unknown rather than not counted.
+  const unpricedAgents = useMemo(() => priceUnknownKeys(listed, t => t.agentId), [listed]);
+  const unpricedModels = useMemo(() => priceUnknownKeys(listed, modelKey), [listed]);
 
   const now = new Date();
-  const notCounted = listed.filter(t => t.costUSD === null).length;
+  const note = costNote(listed);
   const more = moreLabel(Math.min(shown, listed.length), listed.length);
   const projectLabel = (value: string) => value.split(/[\\/]/).filter(Boolean).pop() ?? value;
 
@@ -197,9 +203,9 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
   } else if (view === 'agent') {
     body = (
       <>
-        <AgentTable rows={agents} names={names} listKey={listKey} />
+        <AgentTable rows={agents} names={names} listKey={listKey} unpriced={unpricedAgents} />
         <p className="text-[11px] text-muted-foreground">{AGENT_ROWS_NOTE}</p>
-        {notCounted > 0 && <p className="text-[11px] text-muted-foreground">{NOT_COUNTED_NOTE}</p>}
+        {note && <p className="text-[11px] text-muted-foreground">{note}</p>}
       </>
     );
   } else {
@@ -258,7 +264,7 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
                   <td data-cell="turns" className={`py-[7px] pl-2.5 ${MONO} text-right ${WIDE}`}>{t.turns}</td>
                   <td data-cell="tokens" className={`py-[7px] pl-2.5 ${MONO} text-right ${MID}`}>{tokens === null ? '-' : fmtTokens(tokens)}</td>
                   <td data-cell="own" className={`py-[7px] pl-2.5 font-mono text-[11px] text-right whitespace-nowrap ${t.costUSD === null ? 'text-muted-foreground' : 'text-status-running'}`}>
-                    {moneyText(t.costUSD)}
+                    {moneyText(t.costUSD, priceUnknown(t))}
                   </td>
                   <td data-cell="total" className="py-[7px] pl-2.5 text-right whitespace-nowrap">
                     <p className={`font-mono text-[11px] ${t.costUSD === null && t.totalCostUSD === 0 ? 'text-muted-foreground' : 'text-status-running'}`}>{total.text}</p>
@@ -269,9 +275,9 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
             })}
           </tbody>
         </table>
-        {(notCounted > 0 || more) && (
+        {(note || more) && (
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] text-muted-foreground">{notCounted > 0 ? NOT_COUNTED_NOTE : ''}</p>
+            <p className="text-[11px] text-muted-foreground">{note ?? ''}</p>
             {more && (
               <div className="flex items-center gap-2 shrink-0">
                 <span className="font-mono text-[11px] text-muted-foreground">{`${shown} of ${listed.length}`}</span>
@@ -308,8 +314,8 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
             <div className="flex items-center gap-2">
               <span className="font-mono text-[11px] text-muted-foreground">
                 {view === 'agent'
-                  ? `${agentsOf(agents.length)}${notCounted > 0 ? ` · ${countOf(notCounted)} not counted` : ''}`
-                  : `${countOf(listed.length)}${notCounted > 0 ? ` · ${notCounted} not counted` : ''}`}
+                  ? `${agentsOf(agents.length)}${uncountedText(listed, true)}`
+                  : `${countOf(listed.length)}${uncountedText(listed)}`}
               </span>
               <Dropdown
                 value={filter.projectPath ?? ALL}
@@ -340,8 +346,8 @@ export const TaskCosts = memo(function TaskCosts({ start, length, control }: {
       {/* The averages of the tasks listed: the timeframe, then the project picked, and by task the agent picked. */}
       {listed.length > 0 && !error && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
-          <Averages which="agent" caption={`AVERAGE PER AGENT · ${length}`} rows={byAgent} listKey={listKey} nameOf={key => agentName(key, names)} known={key => key in names} />
-          <Averages which="model" caption={`AVERAGE PER MODEL · ${length}`} rows={byModel} listKey={listKey} nameOf={getModelDisplayName} mono />
+          <Averages which="agent" caption={`AVERAGE PER AGENT · ${length}`} rows={byAgent} listKey={listKey} unpriced={unpricedAgents} nameOf={key => agentName(key, names)} known={key => key in names} />
+          <Averages which="model" caption={`AVERAGE PER MODEL · ${length}`} rows={byModel} listKey={listKey} unpriced={unpricedModels} nameOf={modelKeyName} mono />
         </div>
       )}
     </>
@@ -366,7 +372,7 @@ function TablePager({ label, total, pages }: { label: string; total: number; pag
   );
 }
 
-function Averages({ which, caption, rows, listKey, nameOf, known, mono = false }: {
+function Averages({ which, caption, rows, listKey, unpriced, nameOf, known, mono = false }: {
   which: 'agent' | 'model';
   caption: string;
   rows: AverageRow[];
@@ -375,6 +381,8 @@ function Averages({ which, caption, rows, listKey, nameOf, known, mono = false }
   nameOf: (key: string) => string;
   /** False for an agent deleted since: its name is gone, and it reads muted. */
   known?: (key: string) => boolean;
+  /** The rows whose tasks without a cost include one at an unknown price. */
+  unpriced: Set<string>;
   mono?: boolean;
 }) {
   const pages = useTablePages(which === 'agent' ? ROWS_KEYS.perAgent : ROWS_KEYS.perModel, listKey, rows.length);
@@ -401,7 +409,7 @@ function Averages({ which, caption, rows, listKey, nameOf, known, mono = false }
               <td data-cell="tasks" className={`pl-2.5 ${MONO} text-right`}>{row.tasks}</td>
               <td data-cell="counted" className={`pl-2.5 ${MONO} text-right`}>{row.counted}</td>
               <td data-cell="cost" className={`pl-2.5 font-mono text-[11px] text-right whitespace-nowrap ${row.costUSD === null ? 'text-muted-foreground' : 'text-status-running'}`}>
-                {moneyText(row.costUSD)}
+                {moneyText(row.costUSD, unpriced.has(row.key))}
               </td>
               <td data-cell="time" className={`pl-2.5 ${MONO} text-right whitespace-nowrap`}>{durationLabel(row.durationMs)}</td>
             </tr>
@@ -424,7 +432,7 @@ function Averages({ which, caption, rows, listKey, nameOf, known, mono = false }
  * the tasks keeps it. Five rows a page (`Usage · pages`): every row is sorted,
  * then the page cut, and a new sort starts at page 1.
  */
-function AgentTable({ rows, names, listKey }: { rows: AgentTotal[]; names: Record<string, string>; listKey: string }) {
+function AgentTable({ rows, names, listKey, unpriced }: { rows: AgentTotal[]; names: Record<string, string>; listKey: string; unpriced: Set<string> }) {
   const [sort, setSort] = useState<AgentSort | null>(null);
   const sorted = useMemo(() => sortAgentRows(rows, sort, names), [rows, sort, names]);
   const pages = useTablePages(ROWS_KEYS.agents, `${listKey}|${sort?.key ?? ''}|${sort?.direction ?? ''}`, sorted.length);
@@ -478,7 +486,7 @@ function AgentTable({ rows, names, listKey }: { rows: AgentTotal[]; names: Recor
                   <p data-value className={MONO}>{row.tokens === null ? '-' : fmtTokens(row.tokens)}</p>
                 </td>
                 <td data-cell="cost" className="py-[7px] pl-2.5 text-right whitespace-nowrap">
-                  <p data-value className={`font-mono text-[11px] ${row.costUSD === null ? 'text-muted-foreground' : 'text-status-running'}`}>{moneyText(row.costUSD)}</p>
+                  <p data-value className={`font-mono text-[11px] ${row.costUSD === null ? 'text-muted-foreground' : 'text-status-running'}`}>{moneyText(row.costUSD, unpriced.has(row.agentId))}</p>
                   {row.partial && <p data-sub className="mt-0.5 font-mono text-[10.5px] text-muted-foreground">partial</p>}
                 </td>
               </tr>

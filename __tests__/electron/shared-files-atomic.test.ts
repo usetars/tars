@@ -78,6 +78,7 @@ type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 const handlers = new Map<string, Handler>();
 
 import { ensureProjectTrusted } from '../../electron/core/agent-manager';
+import { trustSpellings } from '../../electron/utils/trust-too-much';
 import { registerIpcHandlers, type IpcHandlerDependencies } from '../../electron/handlers/ipc-handlers';
 import { registerMcpConfigHandlers } from '../../electron/handlers/mcp-config-handlers';
 import { ClaudeProvider } from '../../electron/providers/claude-provider';
@@ -85,9 +86,11 @@ import { getAllProviders } from '../../electron/providers';
 import { setupMemoryBackends, setupOrchestratorSetupHandler, setupOrchestratorRemoveHandler } from '../../electron/services/mcp-orchestrator';
 import { enableStatusLine, disableStatusLine } from '../../electron/utils/statusline';
 import { nodeHookCommand } from '../../electron/utils/hook-command';
-import { KANBAN_FILE, dataPath } from '../../electron/constants';
+import { DATA_DIR, KANBAN_FILE, dataPath } from '../../electron/constants';
 import type { AppSettings } from '../../electron/types';
 import { cannotSymlink } from '../setup/symlink-privilege';
+// The commands go through held-exec (BAC-670): read here as the exec and execFile calls this file mocks.
+vi.mock('../../electron/core/held-exec', async () => (await import('../setup/held-exec-through-child-process')).heldThroughChildProcess());
 
 const nodeFs = createRequire(import.meta.url)('node:fs') as typeof fs;
 const home = () => os.homedir();
@@ -257,7 +260,10 @@ describe('~/.claude.json, through ensureProjectTrusted', () => {
   });
 
   it('writes nothing when the project is already trusted', async () => {
-    claudeConfig();
+    const config = claudeConfig();
+    // And ~/.tars with it, which every launch trusts too.
+    const handed = Object.fromEntries(trustSpellings(DATA_DIR).map(dir => [dir, { hasTrustDialogAccepted: true }]));
+    fs.writeFileSync(claudeJson(), JSON.stringify({ ...config, projects: { ...config.projects, ...handed } }, null, 2));
     const before = fs.statSync(claudeJson());
 
     const writes = await writesUnder(home(), () => ensureProjectTrusted('/work/project-3'));
@@ -369,10 +375,10 @@ describe("Claude's settings.json, through the hooks Tars installs at every launc
   const settingsNow = { env: { A: '1' }, permissions: { allow: ['Bash(git:*)'], deny: [] }, statusLine: { type: 'command', command: 'statusline.sh' } };
   const configureHooks = () => new ClaudeProvider().configureHooks(HOOKS_DIR);
   const stopHook = () => (readAsJson(claudeSettings()) as { hooks?: { Stop?: Array<{ hooks: Array<{ command: string }> }> } }).hooks?.Stop?.[0]?.hooks?.[0]?.command;
-  /** What the Stop entry runs: the .sh on darwin and linux, the Node runner on win32 (hook-command.ts). */
+  /** What the Stop entry runs: the .sh on darwin and linux, as one shell word since 2.1.0, the Node runner on win32 (hook-command.ts). */
   const OUR_STOP = process.platform === 'win32'
     ? nodeHookCommand(path.join(HOOKS_DIR, 'tars-hook.mjs'), 'on-stop')
-    : path.join(HOOKS_DIR, 'on-stop.sh');
+    : `'${path.join(HOOKS_DIR, 'on-stop.sh')}'`;
 
   beforeEach(() => {
     fs.mkdirSync(path.dirname(claudeSettings()), { recursive: true });
@@ -595,7 +601,7 @@ describe("Claude's settings.json, through the status line Tars turns on at every
    */
   const OUR_STATUS_LINE = process.platform === 'win32'
     ? nodeHookCommand(path.join(process.cwd(), 'hooks', 'statusline.mjs'))
-    : dataPath('statusline.sh');
+    : `'${dataPath('statusline.sh')}'`;
   const withoutStatusLine = () => {
     const rest = { ...(readAsJson(claudeSettings()) as Record<string, unknown>) };
     delete rest.statusLine;

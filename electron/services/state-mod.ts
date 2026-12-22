@@ -2,7 +2,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { app } from 'electron';
 import { classifyInstall, locate } from './cli-updater';
+import { buildFullPath } from '../utils/path-builder';
+import { cliPathDirs } from '../utils/cli-path-dirs';
 import { readAppSettingsFromDisk } from '../providers/cli-provider';
+import { olderThan, versionAtLeast } from '../utils/version';
+
+export { olderThan, versionAtLeast };
 
 /**
  * The state mod: Claude Code reports an agent's state to Tars from inside the
@@ -25,16 +30,6 @@ import { readAppSettingsFromDisk } from '../providers/cli-provider';
 
 /** The first version the mod was measured on. */
 export const MOD_MIN_CLAUDE = '2.1.289';
-
-/** a >= b, for plain x.y.z versions; anything else (a pre-release, nothing) is not. */
-export function versionAtLeast(a: string, b: string): boolean {
-  const parse = (v: string) => (/^\d+\.\d+\.\d+$/.test(v) ? v.split('.').map(Number) : null);
-  const x = parse(a);
-  const y = parse(b);
-  if (!x || !y) return false;
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i];
-  return true;
-}
 
 /**
  * The environment a launch adds for the mod: the folder, after any the user
@@ -59,8 +54,9 @@ export function stateModEnv(opts: {
 /**
  * The version of the claude a launch runs, read the way the updater reads it
  * (cli-updater.ts): the path Settings names first, then `claude` on the
- * launch's PATH, followed to the native installer's versions/<x.y.z> or an npm
- * package's manifest. Null when none is found or its version cannot be read.
+ * launch's PATH, followed to the native installer's versions/<x.y.z> (itself a
+ * link into versions/bundles since 2.1.347 on a Mac) or an npm package's
+ * manifest. Null when none is found or its version cannot be read.
  */
 export function launchedClaudeVersion(opts: { settingsPath: string | undefined; envPath: string }): string | null {
   const launcher = locate(opts.settingsPath || 'claude', opts.envPath);
@@ -71,6 +67,12 @@ export function launchedClaudeVersion(opts: { settingsPath: string | undefined; 
   } catch {
     return null;
   }
+}
+
+/** The claude Tars's agents run, as Settings and Tars's own PATH name it: null when it cannot be told. */
+export function installedClaudeVersion(): string | null {
+  const { cliPaths } = readAppSettingsFromDisk();
+  return launchedClaudeVersion({ settingsPath: cliPaths?.claude, envPath: buildFullPath(cliPathDirs(cliPaths)) });
 }
 
 /** Where the mod ships: beside the bundled MCP servers in a packaged app (extraResources), the repository's root otherwise. */

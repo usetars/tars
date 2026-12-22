@@ -184,10 +184,10 @@ const orchestratorAgent = [
 
   { name: "send_telegram", tool: "send_telegram", args: { message: "Short" }, tars: [ok({ success: true })] },
   { name: "send_telegram, long", tool: "send_telegram", args: { message: long }, tars: [ok({ success: true })] },
-  // Tars has no Telegram bot of its own since 2.0.5: with the relay to Hermes off, Tars says how to turn it on.
+  // Tars has no Telegram bot of its own since 2.0.5: with Tars not connected to Hermes, Tars says to connect it.
   {
     name: "send_telegram, the relay to Hermes off", tool: "send_telegram", args: { message: "Hi" },
-    tars: [fail(409, { error: "telegram_through_hermes", reason: "Telegram goes through Hermes: turn on Telegram through Hermes in Settings, Hermes, Connection." })],
+    tars: [fail(409, { error: "telegram_through_hermes", reason: "Telegram goes through Hermes, and Tars is not connected to Hermes: connect it, with the tars-relay plugin installed on Hermes, and send again." })],
   },
   { name: "send_slack", tool: "send_slack", args: { message: long }, tars: [ok({ success: true })] },
   { name: "send_slack, error", tool: "send_slack", args: { message: "Hi" }, tars: [fail(503, { error: "Slack is not connected" })] },
@@ -242,6 +242,17 @@ const orchestratorAgent = [
     tars: [ok({ messages: [{ authorName: "Dune", authorKind: "agent", text: "Done.", createdAt: "2026-09-24T09:00:00.000Z", mentions: [] }], threads: [{ id: "t1", state: "bounded", round: 3, agentMessageCount: 10 }] })],
   },
   { name: "room_read, error", tool: "room_read", tars: [fail(500, { error: "The bus is not ready" })] },
+
+  { name: "worker_questions, none", tool: "worker_questions", tars: [ok({ questions: [] })] },
+  {
+    name: "worker_questions, a codex worker's dialog", tool: "worker_questions",
+    tars: [ok({ questions: [{ workerId: "a1", workerName: "Dune", cli: "codex", tool: "codex", subject: "Would you like to run the following command?", fields: { dialog: "  Would you like to run the following command?\n  $ npm publish" }, answerVia: "typed", fingerprint: "abababababababababababababababababababababababababababababababab", askedAt: "2026-12-17T09:00:00.000Z", until: "2026-12-17T09:10:00.000Z" }] })],
+  },
+  { name: "worker_questions, no identity", tool: "worker_questions", tars: [fail(403, { error: "A worker's questions are read by its lead, with its own token: this call names no agent.", code: "needs_identity" })] },
+  { name: "answer_worker_question, allowed", tool: "answer_worker_question", args: { worker_id: "a1", decision: "allow", fingerprint: "abababababababababababababababababababababababababababababababab" }, tars: [ok({ success: true })] },
+  { name: "answer_worker_question, denied with a reason", tool: "answer_worker_question", args: { worker_id: "a1", decision: "deny", fingerprint: "abababababababababababababababababababababababababababababababab", reason: "publish from CI only" }, tars: [ok({ success: true })] },
+  { name: "answer_worker_question, another question", tool: "answer_worker_question", args: { worker_id: "a1", decision: "allow", fingerprint: "abababababababababababababababababababababababababababababababab" }, tars: [fail(409, { error: "This fingerprint is not the question held for this worker: read it again with worker_questions, and answer the one it shows", code: "another-question" })] },
+  { name: "answer_worker_question, an always refused by the schema", tool: "answer_worker_question", args: { worker_id: "a1", decision: "always", fingerprint: "abababababababababababababababababababababababababababababababab" } },
 
   { name: "a tool that does not exist", tool: "no_such_tool" },
 ];

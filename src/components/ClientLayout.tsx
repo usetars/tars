@@ -9,7 +9,9 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { usePathname } from 'next/navigation';
 import NewShell from '@/components/NewShell/NewShell';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
+import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { useNewInterface } from '@/hooks/useNewInterface';
+import { useOpenPageFromMain } from '@/hooks/useOpenPageFromMain';
 import { Splash } from '@/components/Splash';
 import { Button, BrandSpinner } from '@/components/ui';
 import { WindowsCaption } from '@/components/WindowsCaption';
@@ -195,6 +197,10 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
   // (src/lib/error-reports.ts); the switch starts them itself when turned on.
   useEffect(() => { void followErrorReportsSetting(window.electronAPI); }, []);
 
+  // The page the main process opens: the macOS menu's Settings... (Cmd+comma),
+  // and only a route the hook knows (src/hooks/useOpenPageFromMain.ts).
+  useOpenPageFromMain();
+
   // Initialize dark mode from localStorage on mount. Dark is the launch
   // default: only an explicit 'light' pref moves off it. The old
   // 'dorothy-dark-mode' key is deliberately not migrated - it carries the
@@ -306,6 +312,7 @@ function ClientLayoutInner({ children }: { children: React.ReactNode }) {
         >
           {/* Across the top of the column, above the page's own 22px header gutter. */}
           <DataFolderNotice className="-mx-4 -mt-4 mb-4 lg:-mx-[26px] lg:-mt-[22px] lg:mb-[22px]" />
+          <EndpointProxyNotice className="-mx-4 mb-4 first:-mt-4 lg:-mx-[26px] lg:mb-[22px] lg:first:-mt-[22px]" />
           {children}
         </motion.main>
         </>

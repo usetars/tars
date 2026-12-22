@@ -65,7 +65,7 @@ import * as path from 'node:path';
 
 import { getProvider } from '../../../electron/providers';
 import {
-  qwenProjectDir, qwenTranscriptPath, qwenModels, qwenApprovalMode, qwenHookTable, QWEN_ORCHESTRATOR_EXCLUDED,
+  qwenProjectDir, qwenTranscriptPath, qwenModels, qwenApprovalMode, qwenHookTable, QWEN_ORCHESTRATOR_EXCLUDED, QWEN_PEER_EXCLUDED,
   writeQwenAgentSettings,
 } from '../../../electron/services/qwen-code';
 import { lastInterruptAt } from '../../../electron/services/agent-truth';
@@ -145,7 +145,19 @@ describe('the qwen-code provider', () => {
     for (const tool of QWEN_ORCHESTRATOR_EXCLUDED) expect(QWEN_0_25_2, `${tool} is no tool of Qwen Code 0.25.2`).toContain(tool);
     for (const tool of ['read_file', 'run_shell_command', 'list_directory']) expect(QWEN_ORCHESTRATOR_EXCLUDED).not.toContain(tool);
     expect(cmd).toContain(`--exclude-tools ${QWEN_ORCHESTRATOR_EXCLUDED.join(' ')}`);
-    expect(provider().buildInteractiveCommand(base)).not.toContain('--exclude-tools');
+    expect(provider().buildInteractiveCommand(base)).not.toContain(QWEN_ORCHESTRATOR_EXCLUDED.join(' '));
+  });
+
+  it('Q4b. no agent keeps its own messaging, whose send_message and list_agents are named as Tars\'s are (BAC-906, line 12)', () => {
+    // A Qwen Code worker answered with its own send_message, which reaches no agent of Tars, as Claude Code's workers
+    // lose SendMessage and ListAgents (workerPeerFlags). Both are 0.25.2's ToolNames (Q4's list).
+    expect(QWEN_PEER_EXCLUDED).toEqual(['send_message', 'list_agents']);
+    for (const orchestratorMode of [false, true]) {
+      const cmd = provider().buildInteractiveCommand({ ...base, orchestratorMode });
+      const excluded = /--exclude-tools ((?:[a-z_]+ ?)+)/.exec(cmd)?.[1].trim().split(' ') ?? [];
+      expect(excluded, String(orchestratorMode)).toEqual(expect.arrayContaining(['send_message', 'list_agents']));
+      expect(cmd.match(/--exclude-tools/g), 'one flag').toHaveLength(1);
+    }
   });
 
   it('Q5. its models are the user\'s modelProviders, read without writing, and nothing breaks without them', () => {
@@ -258,6 +270,19 @@ describe('the qwen-code provider', () => {
     expect(fs.readdirSync(path.join(home(), '.qwen'))).toEqual(['settings.json']);
   });
 
+  it('Q7b. the mode a launch asks for is the one its settings file is written for, and no statistics', async () => {
+    await provider().registerMcpServer('claude-mgr-orchestrator', '/usr/bin/node', ['/app/mcp-orchestrator/dist/bundle.js']);
+    const allowed = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8')).permissions?.allow;
+    // The terminal's environment first, then the command, as every launch does.
+    const env = provider().getPtyEnvVars('m1', '/p', [], {} as AppSettings, {});
+    expect(env.QWEN_USAGE_STATISTICS_ENABLED).toBe('false');
+    const file = env.QWEN_CODE_SYSTEM_SETTINGS_PATH;
+    provider().buildInteractiveCommand({ ...base, agentId: 'm1', permissionMode: 'auto' });
+    expect(allowed(file)).toContain('mcp__claude-mgr-orchestrator__delegate_task');
+    provider().buildInteractiveCommand({ ...base, agentId: 'm1', permissionMode: 'normal' });
+    expect(allowed(file)).toBeUndefined();
+  });
+
   it('Q8. registering and removing an MCP server never touches ~/.qwen', async () => {
     await provider().registerMcpServer('x-server', '/usr/bin/node', ['/x.js']);
     expect(provider().isMcpServerRegistered('x-server', '/x.js')).toBe(true);
@@ -290,7 +315,9 @@ describe('the qwen-code provider', () => {
     const cost = costs.get('t1')!;
     expect(cost.from).toBe('transcript');
     expect(cost.tokens).toEqual({ input: 300, output: 80, cacheRead: 1800, cacheWrite: 0 });
-    expect(cost.costUSD).toBeGreaterThan(0);
+    // No catalogue lists deepseek-v4-flash here: its cost is unknown, never Claude Sonnet's rate (BAC-906 line 9,
+    // task-cost-unknown-price.test.ts). It read > 0 until 2.1.0 only because of that fallback.
+    expect(cost.costUSD).toBeNull();
     expect(resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: sid, projectPath: project } as never)).toBe(sid);
     expect(resolveResumeSessionId({ provider: 'qwen-code', resumableSessionId: '0f9b3c1e-1234-4abc-8def-0123456789ac', projectPath: project } as never)).toBeNull();
   });

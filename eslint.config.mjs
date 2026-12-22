@@ -59,6 +59,9 @@ const eslintConfig = defineConfig([
     "**/out/**",
     "build/**",
     "**/next-env.d.ts",
+    // The landing site's Worker build (OpenNext) and wrangler's local state.
+    "landing/.open-next/**",
+    "landing/.wrangler/**",
 
     // What `claude plugin validate` writes beside a mod it checks: Claude
     // Code's own declarations and a tsconfig that extends them.

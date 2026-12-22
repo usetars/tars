@@ -239,14 +239,15 @@ describe('loadAgents', () => {
     expect(manager.agents.has('saved')).toBe(true);
   });
 
-  it('keeps the corrupt file instead of writing an empty list over it', () => {
+  it('leaves the corrupt file as it is instead of writing an empty list over it, and keeps a copy', () => {
     fs.writeFileSync(AGENTS_FILE, 'not json at all');
 
     manager.loadAgents();
     manager.saveAgents();
 
-    expect(fs.existsSync(`${AGENTS_FILE}.corrupt`)).toBe(true);
-    expect(fs.readFileSync(`${AGENTS_FILE}.corrupt`, 'utf-8')).toBe('not json at all');
+    expect(fs.readFileSync(AGENTS_FILE, 'utf-8')).toBe('not json at all');
+    const copies = fs.readdirSync(tmp).filter(name => name.startsWith('agents.json.unreadable-'));
+    expect(copies.map(name => fs.readFileSync(path.join(tmp, name), 'utf-8'))).toEqual(['not json at all']);
   });
 
   it('infers the orchestrator role from the name once, then keeps it', () => {
@@ -255,6 +256,19 @@ describe('loadAgents', () => {
     manager.loadAgents();
 
     expect(manager.agents.get('o1')?.role).toBe('orchestrator');
+  });
+
+  it('keeps a saved restSince, and leaves an older record without one to count from statusSince', () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, agents: [
+      agent('rested', { restSince: '2026-10-01T00:00:00.000Z' }),
+      agent('legacy'),
+    ] }));
+
+    manager.loadAgents();
+
+    expect(manager.agents.get('rested')?.restSince).toBe('2026-10-01T00:00:00.000Z');
+    expect(manager.agents.get('legacy')?.restSince).toBeUndefined();
+    expect(manager.agents.get('legacy')?.statusSince).toBeTruthy();
   });
 });
 
@@ -431,6 +445,22 @@ describe('output rehydration', () => {
     manager.loadAgents();
 
     expect(manager.agents.get('p4')!.output).toEqual([]);
+  });
+});
+
+describe('loadAgents and why an agent was kept awake (the Audit of #996)', () => {
+  // It fails if the reason of a terminal that died with the last run is read back as true now, or if agents.json goes
+  // on saying it after the load.
+  it('reads none back, and the autosave takes it out of the file', async () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, savedAt: new Date().toISOString(), agents: [
+      agent('held', { sleepHeld: { why: 'busy', at: '2026-12-21T20:00:00.000Z' } }),
+    ] }));
+
+    manager.loadAgents();
+    expect(manager.agents.get('held')!.sleepHeld).toBeUndefined();
+
+    manager.startAgentAutosave(10);
+    await vi.waitFor(() => expect(fs.readFileSync(AGENTS_FILE, 'utf-8')).not.toContain('sleepHeld'), { timeout: 2_000 });
   });
 });
 

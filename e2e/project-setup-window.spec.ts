@@ -12,11 +12,11 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * what is not offered`, `see it` and `a project's panel, its team there`).
  *
  * How it can fail, written before the window's change:
- * 1. the first run says nothing of the CI workflow or the CLAUDE.md a ready project is offered;
+ * 1. the first run says nothing of the CI workflow or the AGENTS.md a ready project is offered;
  * 2. see it does not show what the yes would write;
  * 3. the CI's yes does not commit it on chore/ci, or touches the checkout (off main, or dirty), or the window does
  *    not say where it went and that nothing was pushed;
- * 4. the CLAUDE.md's yes does not write it, or the window does not say so;
+ * 4. the AGENTS.md's yes does not write it, or the window does not say so;
  * 5. a project added on the Projects page does not open its panel with its offers, nor say why a CI is not offered
  *    (no remote);
  * 6. a project's panel offers no single permission level for its team, or counts a chat's runner among the agents it
@@ -27,7 +27,13 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    (the Audit's L3 on PR 587);
  * 9. a folder Claude Code has seen, never added to Tars, shows main's refusal with no way on (the Audit's L1 on PR 587),
  *    where the panel offers to add it to Tars and then its offers.
+ * 10. (BAC-1071) a project that has an AGENTS.md, or only a CLAUDE.md, is offered a file, or its panel names the other
+ *    one; the yes writes a CLAUDE.md, which would hide the project's AGENTS.md from Claude Code.
  * Once with the new interface and once with the classic shell.
+ * Ways 1 to 4 and 8 were the first run's, tested here on this panel until 2.1.0's first run replaced it with its own
+ * list, applied at the deploy (#888). They are tested with that window, in first-run-window.spec.ts: its ways 2 and 3
+ * (offered, nothing written before the yes), 12 (see it is what is written), 13 (chore/ci, main untouched, never
+ * pushed, and the window says so) and 7 (the CI's delivery is the orchestrator's first task).
  * Red on 71a90a4c3 (the frames, PR 586's channels and the first run, no window change): no offer is shown.
  * The artefact: values.json (each line read, git's state, each agent's mode), screenshots.
  */
@@ -61,73 +67,6 @@ function seed(home: string, newInterface: boolean, agents: unknown[], projects: 
 for (const newInterface of [true, false]) {
   const tag = newInterface ? 'new-' : 'classic-';
 
-  test(`the first run offers a ready project its CI and CLAUDE.md, written on a yes${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-setup-window-')));
-    const project = path.join(home, 'projects', 'harbor');
-    nodeProject(project, 'git@github.com:someone/harbor.git');
-    seed(home, newInterface, [], [project]);
-    const seen: Record<string, unknown> = { newInterface };
-    const errors: string[] = [];
-    const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31585 : 31586), DOROTHY_E2E: '1' },
-    });
-    try {
-      const page = await app.firstWindow();
-      listenForErrors(page, errors);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(newInterface ? `${DEV_URL}/chats` : `${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
-      const panel = page.getByRole('region', { name: 'First run' });
-      await expect(panel).toBeVisible({ timeout: 60_000 });
-
-      // 1. Offered under the folder step.
-      const ci = panel.locator('[data-setup="ci"]');
-      const md = panel.locator('[data-setup="claude-md"]');
-      await expect(ci).toContainText('A CI workflow for GitHub: npm ci, npm run lint, npm run test on each pull request into main.', { timeout: 30_000 });
-      await expect(md).toContainText('A short CLAUDE.md');
-      await expect(panel).toContainText('New team, Options, Permissions');
-      seen.offered = [await ci.innerText(), await md.innerText()];
-      await stepShot(page, `${tag}1-offered`);
-
-      // 2. see it.
-      await ci.getByRole('button', { name: 'see it' }).click();
-      const preview = panel.locator('[data-setup-preview="ci"]');
-      await expect(preview).toContainText('pull_request:');
-      await expect(preview).toContainText('branches: [main]');
-      await stepShot(page, `${tag}2-see-it`);
-
-      // 3. The CI's yes.
-      await ci.getByRole('button', { name: 'add the CI workflow' }).click();
-      await expect(ci).toContainText('Committed .github/workflows/ci.yml on chore/ci, in .worktrees/chore/ci, not pushed', { timeout: 30_000 });
-      // 8.
-      await expect(ci).toContainText('Ask your orchestrator to deliver it as a pull request.');
-      seen.ci = await ci.innerText();
-      seen.git = {
-        head: git(project, 'rev-parse', '--abbrev-ref', 'HEAD'),
-        status: git(project, 'status', '--porcelain', '--untracked-files=no'),
-        ciBranch: git(project, 'rev-parse', '--verify', '-q', 'refs/heads/chore/ci') !== '',
-        upstream: git(project, 'for-each-ref', '--format=%(upstream)', 'refs/heads/chore/ci'),
-      };
-      expect(seen.git).toEqual({ head: 'main', status: '', ciBranch: true, upstream: '' });
-
-      // 4. The CLAUDE.md's yes.
-      await md.getByRole('button', { name: 'write CLAUDE.md' }).click();
-      await expect(md).toContainText('Wrote CLAUDE.md.', { timeout: 30_000 });
-      expect(fs.existsSync(path.join(project, 'CLAUDE.md'))).toBe(true);
-      seen.claudeMd = await md.innerText();
-      await stepShot(page, `${tag}3-after-yes`);
-
-      // 7.
-      seen.errors = errors;
-      expect(errors).toEqual([]);
-    } finally {
-      recordValues(seen);
-      await app.close().catch(() => {});
-      removeHome(home);
-    }
-  });
-
   test(`a project added or opened on the Projects page is offered its setup, and its team takes one permission level${newInterface ? ' (new interface)' : ''}`, async () => {
     test.setTimeout(240_000);
     const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-setup-panel-')));
@@ -135,6 +74,13 @@ for (const newInterface of [true, false]) {
     const dock = path.join(home, 'projects', 'dock');
     nodeProject(harbor, 'git@github.com:someone/harbor.git');
     nodeProject(dock, null);
+    // 10. What each project has already: an AGENTS.md, a CLAUDE.md, both.
+    const has = { pier: ['AGENTS.md'], quay: ['CLAUDE.md'], wharf: ['AGENTS.md', 'CLAUDE.md'] };
+    const named = (name: string) => path.join(home, 'projects', name);
+    for (const [name, files] of Object.entries(has)) {
+      nodeProject(named(name), null);
+      for (const f of files) fs.writeFileSync(path.join(named(name), f), `# ${name}, in its ${f}\n`);
+    }
     // 9. A folder Claude Code has seen (its transcripts' folder), never added to Tars.
     const oldwork = path.join(home, 'projects', 'oldwork');
     nodeProject(oldwork, null);
@@ -150,7 +96,7 @@ for (const newInterface of [true, false]) {
       agent('lead', 'Harbor Lead', { role: 'orchestrator', orchestratorMode: true }),
       agent('fe', 'Frontend Engineer', {}),
       agent('chat', 'Harbor chat', { kind: 'chat', chatId: HARBOR_CHAT, teamOrchestratorId: 'lead', permissionMode: 'auto' }),
-    ], [harbor]);
+    ], [harbor, ...Object.keys(has).map(named)]);
     // The chat that names its runner: without it, main makes the runner a worker at boot (chat-runners.ts
     // startChatRunners), and the team is three.
     // Its chat is number 2: number 1, Main, is the orchestrator's own (core/chat-slots.ts recordedRunner).
@@ -180,12 +126,33 @@ for (const newInterface of [true, false]) {
       await expect(page.locator('h2').filter({ hasText: 'dock' })).toBeVisible();
       await expect(setup.locator('[data-setup="ci"]')).toContainText('The project has no remote: QA runs its checks locally at each gate.', { timeout: 30_000 });
       await expect(setup.locator('[data-setup="ci"]').getByRole('button')).toHaveCount(0);
-      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short CLAUDE.md');
+      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
       await expect(setup.locator('[data-setup="permission"]')).toHaveCount(0);
       seen.added = (await setup.innerText()).replace(/\s+/g, ' ');
       await stepShot(page, `${tag}4-added`);
+      // 4, 10. Its yes writes an AGENTS.md, and nothing beside it.
+      await setup.locator('[data-setup="claude-md"]').getByRole('button', { name: 'write AGENTS.md' }).click();
+      await expect(setup.locator('[data-setup="claude-md"]')).toHaveText('Wrote AGENTS.md.', { timeout: 30_000 });
+      expect(fs.readFileSync(path.join(dock, 'AGENTS.md'), 'utf8')).toContain('# dock');
+      expect(fs.existsSync(path.join(dock, 'CLAUDE.md'))).toBe(false);
+      await stepShot(page, `${tag}4-written`);
       await page.getByRole('button', { name: 'close' }).first().click();
       await expect(setup).toHaveCount(0);
+
+      // 10. What a project has is named as it is, and nothing is offered nor written.
+      const present: Record<string, string> = {};
+      for (const [name, files] of Object.entries(has)) {
+        await page.locator(`[data-project-card="${named(name)}"]`).getByRole('button', { name: 'open' }).click();
+        const line = page.locator(`[data-project-setup="${named(name)}"] [data-setup="claude-md"]`);
+        await expect(line).toHaveText(`Has its ${files[0]}.`, { timeout: 30_000 });
+        await expect(line.getByRole('button')).toHaveCount(0);
+        present[name] = await line.innerText();
+        await stepShot(page, `${tag}4-has-${name}`);
+        await page.getByRole('button', { name: 'close' }).first().click();
+        expect(['AGENTS.md', 'CLAUDE.md'].filter(f => fs.existsSync(path.join(named(name), f)))).toEqual(files);
+        for (const f of files) expect(fs.readFileSync(path.join(named(name), f), 'utf8')).toBe(`# ${name}, in its ${f}\n`);
+      }
+      seen.present = present;
 
       // 6. harbor's panel: one level for its team.
       await page.locator(`[data-project-card="${harbor}"]`).getByRole('button', { name: 'open' }).click();
@@ -211,12 +178,12 @@ for (const newInterface of [true, false]) {
       await page.locator(`[data-project-card="${oldwork}"]`).getByRole('button', { name: 'open' }).click();
       setup = page.locator('[data-project-setup]');
       const unknown = setup.locator('[data-setup="unknown"]');
-      await expect(unknown).toContainText('Tars does not know this folder yet', { timeout: 30_000 });
+      await expect(unknown).toContainText('Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.', { timeout: 30_000 });
       await expect(setup).not.toContainText('not one of Tars');
       seen.unknown = await unknown.innerText();
       await stepShot(page, `${tag}6-not-known`);
       await unknown.getByRole('button', { name: 'add it to Tars' }).click();
-      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short CLAUDE.md', { timeout: 30_000 });
+      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md', { timeout: 30_000 });
       const added = await page.evaluate(() => window.electronAPI!.fs!.listProjects());
       expect(added.find(p => p.path === oldwork)?.custom).toBe(true);
       seen.afterAdd = (await setup.innerText()).replace(/\s+/g, ' ');

@@ -39,6 +39,8 @@ export interface ProviderTotals {
   models: string[];
   /** true when at least one entry carried a cost from the agent itself */
   measured: boolean;
+  /** false when some of its entries have no known price: `costUSD` is then only what is known, never a free row's 0. */
+  costKnown: boolean;
 }
 
 export function recordUsage(entry: Omit<UsageEntry, 'ts'>): void {
@@ -131,7 +133,9 @@ function totalsOf(entries: UsageEntry[]): ProviderTotals[] {
       turns: 0,
       models: [],
       measured: false,
+      costKnown: true,
     };
+    if (entry.costUSD == null) totals.costKnown = false;
     totals.inputTokens += entry.inputTokens || 0;
     totals.outputTokens += entry.outputTokens || 0;
     totals.costUSD += entry.costUSD || 0;
@@ -175,6 +179,8 @@ export interface LedgerDay {
   cachedWriteTokens: number;
   /** As recorded: the agent's own figure, or the catalogue's at record time. */
   costUSD: number;
+  /** false when some of its turns have no known price: `costUSD` is then only what is known, never a free row's 0. */
+  costKnown: boolean;
   turns: number;
 }
 
@@ -195,6 +201,7 @@ function daysOf(entries: UsageEntry[]): { daily: LedgerDay[]; oldest: string | n
       cachedReadTokens: 0,
       cachedWriteTokens: 0,
       costUSD: 0,
+      costKnown: true,
       turns: 0,
     };
     row.inputTokens += entry.inputTokens || 0;
@@ -202,6 +209,7 @@ function daysOf(entries: UsageEntry[]): { daily: LedgerDay[]; oldest: string | n
     row.cachedReadTokens += entry.cachedReadTokens || 0;
     row.cachedWriteTokens += entry.cachedWriteTokens || 0;
     row.costUSD += entry.costUSD || 0;
+    if (entry.costUSD == null) row.costKnown = false;
     row.turns += 1;
     rows.set(key, row);
     if (!oldest || date < oldest) oldest = date;
@@ -245,6 +253,7 @@ function hoursOf(entries: UsageEntry[]): LedgerHour[] {
       cachedReadTokens: 0,
       cachedWriteTokens: 0,
       costUSD: 0,
+      costKnown: true,
       turns: 0,
     };
     row.inputTokens += entry.inputTokens || 0;
@@ -252,6 +261,7 @@ function hoursOf(entries: UsageEntry[]): LedgerHour[] {
     row.cachedReadTokens += entry.cachedReadTokens || 0;
     row.cachedWriteTokens += entry.cachedWriteTokens || 0;
     row.costUSD += entry.costUSD || 0;
+    if (entry.costUSD == null) row.costKnown = false;
     row.turns += 1;
     rows.set(key, row);
   }
@@ -278,14 +288,16 @@ function hoursOf(entries: UsageEntry[]): LedgerHour[] {
  * is about 4 MB, and three reads of it took 247 ms where this takes 136, what
  * the two reads before `daily` existed took (medians of 25 interleaved runs).
  */
-export function usageByProvider(sinceDays?: number): {
+export function usageByProvider(sinceDays?: number, extra: UsageEntry[] = []): {
   providers: ProviderTotals[];
   dailyCost: Record<string, number>;
   daily: LedgerDay[];
   oldest: string | null;
   hourly: LedgerHour[];
 } {
-  const all = readAll();
+  // `extra`: what is in no ledger line and no Claude Code transcript, the tasks typed into the terminal of a CLI that
+  // writes its own (task-cost.ts terminalTaskUsage), so the page's totals count them too (BAC-906 line 9).
+  const all = extra.length ? [...readAll(), ...extra] : readAll();
   return {
     providers: totalsOf(within(all, sinceDays)),
     dailyCost: dailyCostOf(within(all, sinceDays ?? 30)),

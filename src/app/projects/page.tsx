@@ -320,6 +320,7 @@ export default function ProjectsPage() {
     effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max',
     role?: 'orchestrator' | 'worker',
     cliPath?: string,
+    endpoint?: { endpointId: string | null; traces: boolean },
   ) => {
     try {
       const resolvedModel = (provider !== 'local' && model && model !== 'default') ? model : undefined;
@@ -338,6 +339,8 @@ export default function ProjectsPage() {
         obsidianVaultPaths,
         role,
         cliPath,
+        endpointId: endpoint?.endpointId ?? undefined,
+        traces: endpoint?.traces,
       });
 
       if (prompt) {

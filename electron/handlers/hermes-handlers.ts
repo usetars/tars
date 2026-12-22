@@ -1,6 +1,5 @@
 import { app, ipcMain } from 'electron';
-import { execFile } from 'child_process';
-import { promisify } from 'util';
+import { execFileHeldAsync } from '../core/held-exec';
 import * as fs from 'fs';
 import * as path from 'path';
 import { hermesDesktopConfigPath, tailscaleCandidates } from '../platform';
@@ -66,7 +65,8 @@ import {
   HERMES_DEFAULT_PORT,
 } from '../types/hermes';
 
-const execFileAsync = promisify(execFile);
+// Held for the quit (BAC-670): `tailscale status` asked as the quit began ran on after it.
+const execFileAsync = execFileHeldAsync;
 
 /** Where Hermes Desktop keeps its own connection config (per platform: see electron/platform). */
 const HERMES_DESKTOP_CONFIG = hermesDesktopConfigPath(
@@ -381,7 +381,7 @@ export function registerHermesHandlers(): void {
 
   // The relay to the user's Telegram through their Hermes, as Settings, Hermes
   // shows it (services/hermes-relay.ts). Its changes are pushed on the same
-  // channel name; the switch is hermesRelayEnabled, saved with app:saveSettings.
+  // channel name. It has no switch: it runs while a Hermes connection is saved.
   ipcMain.handle('hermes:relay:status', async () => relayStatus());
 
   // Tars's Hermes session as the watch knows it (services/hermes-session-watch.ts):

@@ -264,7 +264,7 @@ import { broadcastToAllWindows } from '../../../electron/utils/broadcast';
 import { agentForToken } from '../../../electron/core/agent-tokens';
 import { API_PORT } from '../../../electron/constants';
 // A worker's line carries the worker's flags (worker-peer-channels.test.ts) after its permission mode.
-import { workerPeerFlags } from '../../../electron/providers/cli-provider';
+import { roleToolFlags } from '../../../electron/providers/cli-provider';
 import { posixWords } from '../../../electron/platform/posix-words';
 import { agents, initAgentPty } from '../../../electron/core/agent-manager';
 import { ptyProcesses, createQuickPty, senderLine } from '../../../electron/core/pty-manager';
@@ -276,6 +276,8 @@ import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/ser
 import { DATA_DIR } from '../../../electron/constants';
 import { quoteWindowsArg } from '../../../electron/platform/windows-command-line';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
+// The commands go through held-exec (BAC-670): read here as the exec and execFile calls this file mocks.
+vi.mock('../../../electron/core/held-exec', async () => (await import('../../setup/held-exec-through-child-process')).heldThroughChildProcess());
 
 const project = path.join(tmpHome, "o'neil project");
 const platformBefore = Object.getOwnPropertyDescriptor(process, 'platform')!;
@@ -343,7 +345,7 @@ const launchedLine = (typedLine: string): string => {
   const script = /^\. '([^']+)'\r$/.exec(typedLine)?.[1];
   return script ? fs.readFileSync(script, 'utf8').split('\n').slice(1).join('\n').replace(/\n$/, '') : typedLine.replace(/\r$/, '');
 };
-const claudeCommand = (prompt: string) => `'claude' --permission-mode default${workerPeerFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(prompt)}`;
+const claudeCommand = (prompt: string) => `'claude' --permission-mode default${roleToolFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(prompt)}`;
 
 beforeEach(() => {
   resetLaunches();
@@ -401,7 +403,7 @@ describe.each(['darwin', 'linux'] as const)('1. on %s, what each call site start
     expect(spawned).toHaveLength(2);
     expect([spawned[1].file, spawned[1].args]).toEqual(['/bin/bash', ['-l']]);
     expect(spawned[1].opts.env.PATH).toBe(withSlotBin(POSIX_PATH));
-    expect(typed(spawned[1])).toBe(`cd ${q(project)} && 'claude' --permission-mode default${workerPeerFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(TASK)}\r`);
+    expect(typed(spawned[1])).toBe(`cd ${q(project)} && 'claude' --permission-mode default${roleToolFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(TASK)}\r`);
   });
 
   it('8. the local switch\'s terminal, once replaced, exits without a completion; while named, with one', async () => {
@@ -646,7 +648,7 @@ describe('2-6. on win32', () => {
     expect(shell.kill).toHaveBeenCalled();
     expect(spawned).toHaveLength(2);
     expect([spawned[1].file, spawned[1].args, spawned[1].opts.cwd])
-      .toEqual([CLAUDE_EXE, cliLine('--permission-mode', 'default', ...posixWords(workerPeerFlags(false)), '--add-dir', DATA_DIR, '--', TASK), project]);
+      .toEqual([CLAUDE_EXE, cliLine('--permission-mode', 'default', ...posixWords(roleToolFlags(false)), '--add-dir', DATA_DIR, '--', TASK), project]);
     expect(ptyProcesses.get(agent.ptyId!)).toBe(spawned[1]);
     expect(pathOf(spawned[1].opts.env)).toEqual({ value: withSlotBin(WIN_PATH), keys: 1 });
   });
@@ -793,7 +795,7 @@ describe('2-6. on win32', () => {
     expect(reply).toHaveBeenCalledWith('started');
     expect(spawned.every(t => typed(t) === '')).toBe(true);
     const cli = spawned.at(-1)!;
-    expect([cli.file, cli.args, cli.opts.cwd]).toEqual([CLAUDE_EXE, cliLine('--permission-mode', 'default', ...posixWords(workerPeerFlags(false)), '--add-dir', DATA_DIR, '--', BOT_TASK), project]);
+    expect([cli.file, cli.args, cli.opts.cwd]).toEqual([CLAUDE_EXE, cliLine('--permission-mode', 'default', ...posixWords(roleToolFlags(false)), '--add-dir', DATA_DIR, '--', BOT_TASK), project]);
     expect(ptyProcesses.get(agent.ptyId!)).toBe(cli);
   });
 
@@ -930,7 +932,7 @@ const API_PROMPT = 'from the api';
 function apiCommand(): string {
   const header = `[Tars: you are agent "${API_AGENT.name}" (id ${API_AGENT.id}), worker of project ${project}. `
     + 'Work autonomously without asking for confirmation and end with a clear report of your results: an orchestrator reads your final message.]';
-  return `'claude' --permission-mode default${workerPeerFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(`${header}\n\n${API_PROMPT}`)}`;
+  return `'claude' --permission-mode default${roleToolFlags(false)} --add-dir ${q(DATA_DIR)} -- ${q(`${header}\n\n${API_PROMPT}`)}`;
 }
 
 async function apiStart(): Promise<{ file: string; args: string[] | string; env: Record<string, string>; cwd: string }> {

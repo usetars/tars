@@ -131,9 +131,9 @@ for (const newInterface of [false, true]) {
       expect(JSON.stringify(asked)).not.toContain(TOKEN);
 
       // 4. Another project's agent: unknown to get_agent, named only by list_agents' all.
-      expect(asked.other).toEqual({ error: 'Agent not found' });
-      expect(asked.otherOutput).toEqual({ error: 'Agent not found' });
-      expect(asked.otherWait).toEqual({ error: 'Agent not found' });
+      expect(String(asked.other.error)).toMatch(/^Agent not found/);
+      expect(String(asked.otherOutput.error)).toMatch(/^Agent not found/);
+      expect(String(asked.otherWait.error)).toMatch(/^Agent not found/);
       expect(asked.all.agents.find(a => a.id === 'c')).toEqual({ id: 'c', name: 'Cove Worker', status: 'idle', projectPath: cove, role: 'worker' });
       expect(JSON.stringify(asked)).not.toContain('rotate the cove');
     } finally {

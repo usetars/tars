@@ -1,10 +1,11 @@
+import { endpointLaunchForAgent } from '../services/traces-runtime';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
 import type { AppSettings } from '../types';
 import { keyEnvFor } from '../services/cli-keys';
 import { DATA_DIR } from '../constants';
-import { piSessionDir } from '../services/pi-sessions';
+import { piSessionDir, piSessionFileOf } from './pi-session-file';
 import type {
   CLIProvider,
   InteractiveCommandParams,
@@ -63,6 +64,18 @@ export class PiProvider implements CLIProvider {
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
     let command = `'${params.binaryPath.replace(/'/g, "'\\''")}'`;
+
+    // On an inference endpoint: Tars's provider in pi's models.json, on the endpoint proxy (services/endpoint-harness.ts).
+    for (const arg of endpointLaunchForAgent(params.agentId, 'pi')?.args ?? []) command += ` '${arg.replace(/'/g, "'\\''")}'`;
+
+    // Its own conversation, woken or restarted: the file of its session folder whose header names the id to resume
+    // (providers/pi-session-file.ts). An id with no file there names none, and pi starts a new session. Not on a
+    // restart's fork: pi goes on under the session's own id, the one the restart just killed, whose every post Tars
+    // refuses (hooks-routes.ts, the tombstone), as agy does. Such a restart starts a new session.
+    if (params.agentId && params.resumeSessionId && !params.forkSession && /^[0-9a-fA-F-]{36}$/.test(params.resumeSessionId)) {
+      const file = piSessionFileOf(piSessionDir(DATA_DIR, params.agentId), params.resumeSessionId);
+      if (file) command += ` --session '${file.replace(/'/g, "'\\''")}'`;
+    }
 
     // For interactive PTY sessions, launch the TUI (no subcommand).
     if (params.model && params.model !== 'default') {

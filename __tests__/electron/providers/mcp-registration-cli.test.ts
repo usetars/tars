@@ -129,7 +129,7 @@ const ADD_ARGV: Record<Cli, string[]> = {
   claude: ['mcp', 'remove', '-s', 'user', 'claude-mgr-telegram'],
   codex: ['mcp', 'add', NAME, '--', 'node', '<server>'],
   gemini: ['mcp', 'add', '-s', 'user', NAME, 'node', '<server>'],
-  grok: ['mcp', 'add', NAME, 'node', '--', '<server>'],
+  grok: ['mcp', 'add', NAME, '--', 'node', '<server>'],
 };
 const REMOVE_ARGV: Record<Cli, string[]> = {
   claude: ['mcp', 'remove', '-s', 'user', NAME],

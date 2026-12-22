@@ -16,8 +16,8 @@ import { orchestratorToolFlags, workerPeerFlags } from '../../../electron/provid
  * 1. A worker's claude starts with its inbox open: a post from any other process of the user's reaches it, and
  *    between two sessions in bypass with no review at all (measured on 2.1.332).
  * 2. A worker keeps ListAgents and SendMessage, the tools that list and reach the other sessions.
- * 3. An orchestrator loses its channel, or is handed a setting the user did not choose: nothing of the kind is on its
- *    line, and its own settings decide.
+ * 3. An orchestrator loses its channel: nothing of the kind is on its line, and its own settings decide. (The one
+ *    setting it does get, BAC-1071, is of its instruction files: claude-instruction-files.test.ts.)
  * 4. The setting is written into a file of the user's (~/.claude/settings.json) rather than a source Tars owns: it
  *    rides on the command line, and building one writes nothing under ~/.claude.
  * 5. The setting's JSON is split or altered on its way to claude: by the shell on macOS and Linux, by the closed
@@ -29,7 +29,8 @@ import { orchestratorToolFlags, workerPeerFlags } from '../../../electron/provid
  * 9. A codex worker reached through the queue every codex of a CODEX_HOME reads (`codex queue --thread <id>`, a
  *    table in queue_1.sqlite), or through the shared app-server daemon it joins. Measured on 0.163: with its databases
  *    in a folder of its own (`-c sqlite_home=`) neither reaches it, and `codex resume <id>` still finds its thread
- *    from the rollout files, with those databases or without them. An orchestrator keeps the shared ones.
+ *    from the rollout files, with those databases or without them. An orchestrator keeps the shared ones, where its
+ *    codex starts outside that daemon (`--no-daemon`, codex-commands.test.ts 11).
  * 10. Two workers sharing that folder, or its path not read as one TOML string (a Windows path's backslashes).
  * 11. A Qwen Code worker's inbox open (an orchestrator's took another yolo session's post unreviewed, measured on
  *     0.25.2): the settings file of Tars's that it runs with says agents.crossSessionMessaging false, and with it
@@ -73,12 +74,12 @@ describe('every provider that runs the claude binary', () => {
       const worker = wordsOf(provider.buildInteractiveCommand({ ...params, orchestratorMode: false }));
       const at = worker.indexOf('--settings');
       expect(at, `${provider.id} starts a worker with its inbox open`).toBeGreaterThan(0);
-      expect(worker[at + 1], `${provider.id}: the setting altered on its way`).toBe(SETTING);
+      expect(JSON.parse(worker[at + 1]), `${provider.id}: the setting altered on its way`).toMatchObject({ crossSessionInbound: 'refuse' });
       expect(worker, `${provider.id} leaves a worker ListAgents`).toContain('ListAgents');
       expect(worker, `${provider.id} leaves a worker SendMessage`).toContain('SendMessage');
 
       const orchestrator = wordsOf(provider.buildInteractiveCommand({ ...params, orchestratorMode: true }));
-      expect(orchestrator, `${provider.id} hands an orchestrator a setting`).not.toContain('--settings');
+      expect(orchestrator.join(' '), `${provider.id} shuts an orchestrator's door`).not.toContain('crossSessionInbound');
       expect(orchestrator, `${provider.id} takes an orchestrator's ListAgents`).not.toContain('ListAgents');
     }
   });
@@ -122,11 +123,16 @@ describe('a codex worker', () => {
 
   async function line(params: { agentId?: string; orchestratorMode?: boolean }) {
     const { CodexProvider } = await import('../../../electron/providers/codex-provider');
+    const { readCodexFlags } = await import('../../../electron/providers/codex-cli');
+    // A codex that has --no-daemon, as 0.163 does.
+    const bin = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-codex-peer-')), 'codex');
+    fs.writeFileSync(bin, '#!/bin/sh\necho "      --no-daemon"\n', { mode: 0o755 });
+    if (process.platform !== 'win32') await readCodexFlags(bin);
     const was = Object.getOwnPropertyDescriptor(process, 'platform')!;
     // The Windows line: the binary first, no `env` (codex-commands.test.ts, 8), so posix-words reads all of it.
     Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
     try {
-      return new CodexProvider().buildInteractiveCommand({ binaryPath: 'codex', prompt: 'Fix the build', permissionMode: 'bypass', ...params });
+      return new CodexProvider().buildInteractiveCommand({ binaryPath: bin, prompt: 'Fix the build', permissionMode: 'bypass', ...params });
     } finally {
       Object.defineProperty(process, 'platform', was);
     }
