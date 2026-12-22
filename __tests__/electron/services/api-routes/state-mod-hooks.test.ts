@@ -25,6 +25,19 @@
  *    it is not a usage.
  * 7. It is refused when it arrives after the Stop that ended its task: it
  *    always does (measured: 8 to 14 ms after).
+ *
+ * The shell's word of a permission question whose turn already ended (BAC-1092, after the Audit's B1 on #1033): the
+ * mod's Stop drops the question Tars held, the shell hook then posts it, and nothing ever ends that wait. How setting
+ * it aside fails, written before the code:
+ * 8. An agent at rest whose background work opens a real dialog is left at rest: no question was dropped, so its post
+ *    is no late one.
+ * 9. More than the one late post is set aside: the next question of the same tool is ignored too.
+ * 10. The post of another tool, of another command, or of another session is taken for the late one.
+ * 11. A question dropped long ago still sets a post aside.
+ * 12. A post is set aside while the screen shows a dialog.
+ * 13. A turn began since the question was dropped, and a post after it is still set aside.
+ * 14. A message pasted right after the Stop has the agent read `running` by Tars's own word (/message, /dispatch),
+ *     with no turn begun: the late post is taken for a dialog of that turn, and holds the message's Enter for good.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
@@ -36,6 +49,11 @@ vi.mock('../../../../electron/core/agent-manager', () => ({
   noteTurnStarted: vi.fn(),
 }));
 vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: vi.fn(() => []) } }));
+const screen = vi.hoisted(() => ({ dialog: false }));
+vi.mock('../../../../electron/core/terminal-mirror', async (original) => ({
+  ...await original<typeof import('../../../../electron/core/terminal-mirror')>(),
+  dialogOnScreen: () => screen.dialog,
+}));
 
 import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
 import { agents } from '../../../../electron/core/agent-manager';
@@ -84,6 +102,7 @@ beforeEach(() => {
   agents.clear();
   resetStateMod();
   resetPermissionAsks();
+  screen.dialog = false;
   const appSettings = { notifyOnWaiting: true } as AppSettings;
   ctx = {
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as never,
@@ -104,6 +123,94 @@ beforeEach(() => {
 
 afterEach(() => {
   resetPermissionAsks();
+});
+
+/** An agent at rest whose turn just ended on a question Tars held for `ls`: the question went back to its CLI. */
+async function restAfterDroppedAsk(): Promise<AgentStatus> {
+  const a = agent();
+  await register('mod');
+  await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'x', via: 'mod' });
+  const pending = post('/api/hooks/permission', {
+    agent_id: 'a1', session_id: S1, tool: 'Bash', tool_use_id: 'toolu_1', input: { command: 'ls' }, via: 'mod',
+  });
+  await Promise.resolve();
+  expect(a).toMatchObject({ status: 'waiting', waitingReason: 'permission' });
+  await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'idle', via: 'mod' });
+  expect(await pending).toEqual({ decision: 'ask' });
+  expect(a.status).toBe('idle');
+  return a;
+}
+
+/** The shell hook's post of a permission dialog (hooks/permission-request.sh). */
+const shellAsks = (tool = 'Bash', input: Record<string, string> = { command: 'ls' }, session = S1) => post('/api/hooks/status', {
+  agent_id: 'a1', session_id: session, status: 'waiting', waiting_reason: 'permission',
+  hook: 'PermissionRequest', opened_at: Date.now(), tool_name: tool, tool_input: input,
+});
+
+describe('a permission post that reaches an agent at rest', () => {
+  const waits = { status: 'waiting', waitingReason: 'permission' };
+
+  it('8. makes it wait when no question was dropped: its background work opened a real dialog', async () => {
+    const a = agent();
+    await register('mod');
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'x', via: 'mod' });
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'idle', via: 'mod' });
+    expect(await shellAsks()).not.toHaveProperty('ignored');
+    expect(a).toMatchObject(waits);
+  });
+
+  it('9. is set aside once for the question its Stop dropped, and the next one makes it wait', async () => {
+    const a = await restAfterDroppedAsk();
+    expect(await shellAsks()).toMatchObject({ ignored: 'late-permission', agent: { id: 'a1', status: 'idle' } });
+    expect(a.status).toBe('idle');
+    expect(await shellAsks()).not.toHaveProperty('ignored');
+    expect(a).toMatchObject(waits);
+  });
+
+  it.each([
+    ['another tool', () => shellAsks('Edit', { file_path: '/p/a.ts' })],
+    ['another command of the same tool', () => shellAsks('Bash', { command: 'rm -r build' })],
+    ['another session', async () => { await register('mod', S2); return shellAsks('Bash', { command: 'ls' }, S2); }],
+  ])('10. makes it wait when it is about %s', async (_what, ask) => {
+    const a = await restAfterDroppedAsk();
+    expect(await ask()).not.toHaveProperty('ignored');
+    expect(a).toMatchObject(waits);
+  });
+
+  it('11. makes it wait when the question was dropped a minute ago', async () => {
+    const a = await restAfterDroppedAsk();
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + 60_000);
+    try {
+      expect(await shellAsks()).not.toHaveProperty('ignored');
+    } finally {
+      vi.mocked(Date.now).mockRestore();
+    }
+    expect(a).toMatchObject(waits);
+  });
+
+  it('12. makes it wait while its screen shows a dialog', async () => {
+    const a = await restAfterDroppedAsk();
+    screen.dialog = true;
+    expect(await shellAsks()).not.toHaveProperty('ignored');
+    expect(a).toMatchObject(waits);
+  });
+
+  it('13. makes it wait when a turn began and ended since', async () => {
+    const a = await restAfterDroppedAsk();
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'y', via: 'mod' });
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'idle', via: 'mod' });
+    expect(await shellAsks()).not.toHaveProperty('ignored');
+    expect(a).toMatchObject(waits);
+  });
+
+  it('14. is set aside too once Tars pasted a message: the agent reads running, and no turn began', async () => {
+    const a = await restAfterDroppedAsk();
+    a.status = 'running';
+    expect(await shellAsks()).toMatchObject({ ignored: 'late-permission', agent: { id: 'a1', status: 'running' } });
+    expect(a.status).toBe('running');
+    expect(a.waitingReason).toBeUndefined();
+  });
 });
 
 describe('a session the mod registered', () => {

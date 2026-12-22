@@ -10,6 +10,10 @@ import type { IPty } from 'node-pty';
  * 3. A message queued before its paste, behind an open dialog, is not alerted, or is counted wrong.
  * 4. A dialog that closes before the limit alerts anyway.
  * 5. Once the held message goes in, a later dialog-held message is not alerted again.
+ * 6. (the Audit's F1 on #1033) The dialog closes but a draft still holds the message, or the queue is dropped because
+ *    the CLI stopped: the next dialog inherits the first one's time, and alerts at once with a wrong number of minutes,
+ *    or never alerts.
+ * 7. The E2E delay (DOROTHY_DIALOG_HOLD_ALERT_MS) is read outside DOROTHY_E2E, or takes a value that is no delay.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -17,8 +21,8 @@ vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: () => [] } }));
 vi.mock('../../../electron/utils/broadcast', () => ({ broadcastToAllWindows: vi.fn() }));
 
 import {
-  DIALOG_HOLD_ALERT_MS, FIELD_PROBE_MS, PROGRAMMATIC_SUBMIT_DELAY_MS,
-  rememberTerminalOwner, resetTerminalInput, setDialogProbe, setHeldDialogAlert, writeProgrammaticInput,
+  DIALOG_HOLD_ALERT_MS, FIELD_PROBE_MS, PROGRAMMATIC_SUBMIT_DELAY_MS, dialogHoldAlertMs, writeHumanInput,
+  rememberTerminalOwner, resetTerminalInput, setDialogProbe, setFieldProbe, setHeldDialogAlert, writeProgrammaticInput,
 } from '../../../electron/core/pty-manager';
 
 let written: string[];
@@ -40,6 +44,7 @@ beforeEach(() => {
 afterEach(() => {
   setHeldDialogAlert(null);
   setDialogProbe(null);
+  setFieldProbe(null);
   resetTerminalInput(pty);
   vi.useRealTimers();
 });
@@ -88,5 +93,34 @@ describe('a message held behind a dialog', () => {
     writeProgrammaticInput(pty, 'second', true, { agentId: 'a-1', from: 'Tars' });
     vi.advanceTimersByTime(PROGRAMMATIC_SUBMIT_DELAY_MS + DIALOG_HOLD_ALERT_MS);
     expect(alert).toHaveBeenCalledTimes(2);
+  });
+
+  it('6. a dialog that closes over a draft gives the next one its own time, and its own alert', () => {
+    // As main.ts sets it: with it, a message behind a draft is looked at again every FIELD_PROBE_MS.
+    setFieldProbe(() => undefined);
+    writeHumanInput(pty, 'half a sentence');
+    open = true;
+    writeProgrammaticInput(pty, 'note', true, { agentId: 'a-1', from: 'Tars' });
+    vi.advanceTimersByTime(DIALOG_HOLD_ALERT_MS);
+    expect(alert).toHaveBeenCalledTimes(1);
+    // Answered: the draft holds the message now, and no Enter goes.
+    open = false;
+    vi.advanceTimersByTime(FIELD_PROBE_MS * 60);
+    expect(written).not.toContain('\r');
+    // Another dialog, much later.
+    open = true;
+    vi.advanceTimersByTime(FIELD_PROBE_MS * 2);
+    expect(alert).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(DIALOG_HOLD_ALERT_MS);
+    expect(alert).toHaveBeenCalledTimes(2);
+    const [, , heldMs] = alert.mock.calls[1] as [string, number, number];
+    expect(heldMs).toBeLessThan(DIALOG_HOLD_ALERT_MS + FIELD_PROBE_MS * 2);
+  });
+
+  it('7. the E2E delay is read under DOROTHY_E2E only, and never below 200 ms', () => {
+    const ms = (value: string | undefined, e2e = '1') => dialogHoldAlertMs({ DOROTHY_E2E: e2e, DOROTHY_DIALOG_HOLD_ALERT_MS: value });
+    expect(ms('1000')).toBe(1000);
+    for (const bad of [undefined, '', ' ', '199', 'soon', '-1', 'Infinity']) expect(ms(bad)).toBe(DIALOG_HOLD_ALERT_MS);
+    expect(ms('1000', '0')).toBe(DIALOG_HOLD_ALERT_MS);
   });
 });
