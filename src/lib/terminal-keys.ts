@@ -102,6 +102,16 @@ export function pageShortcutDigit(e: KeyLike, platform: string, target: Shortcut
 }
 
 /**
+ * Whether a key opens the search window: Cmd+K on macOS, from a terminal too, which sends nothing for it; Ctrl+K
+ * elsewhere, but in a terminal, where it is the program's (it cuts the end of a line).
+ */
+export function searchShortcut(e: KeyLike, platform: string, target: ShortcutTarget): boolean {
+  if (e.key.toLowerCase() !== 'k' || e.altKey || e.shiftKey) return false;
+  if (platform === 'darwin') return e.metaKey && !e.ctrlKey;
+  return e.ctrlKey && !e.metaKey && !isTerminalInput(target);
+}
+
+/**
  * The Dashboard panel a shortcut focuses, as an index, or null. darwin/linux:
  * Ctrl plus 1..9 without Shift, as always. win32: Alt plus 1..9 alone, since
  * Ctrl plus a digit is the page there.

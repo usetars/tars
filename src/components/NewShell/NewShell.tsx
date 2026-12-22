@@ -9,29 +9,16 @@ import { bandOf } from '@/lib/machine-alerts';
 import NewSidebar from './NewSidebar';
 import { PageCard } from './PageCard';
 import { MachineBand } from './MachineBand';
-import { MORE_PAGES, type MorePageId } from './more-pages';
+import { MORE_PAGES, PAGE_KEYS, type MorePageId } from './more-pages';
+import { SearchWindow } from './SearchWindow';
+import { NewAgentDialog } from '@/components/NewAgentDialog';
 import { DataFolderNotice } from '@/components/DataFolderNotice';
 import { EndpointProxyNotice } from '@/components/EndpointProxyNotice';
 import { WindowsCaption } from '@/components/WindowsCaption';
-import { pageShortcutDigit, rendererPlatform } from '@/lib/terminal-keys';
+import type { PaletteOpen } from '@/lib/palette';
+import { pageShortcutDigit, rendererPlatform, searchShortcut } from '@/lib/terminal-keys';
+import { ipcReason } from '@/lib/ipc-error';
 import { useStore } from '@/store';
-
-/**
- * Cmd and a digit (Ctrl on Windows, pageShortcutDigit), the digits the classic sidebar gave each page: a page of
- * the main menu is navigated to, a page of More opens as its card above the page, which does not move.
- */
-const SHORTCUTS: Record<string, { href: string } | { card: MorePageId }> = {
-  '1': { href: '/' },
-  '2': { card: 'agents' },
-  '3': { href: '/kanban' },
-  '4': { href: '/crons' },
-  '5': { card: 'review' },
-  '6': { card: 'logs' },
-  '7': { card: 'vault' },
-  '8': { href: '/projects' },
-  '9': { card: 'extensions' },
-  '0': { card: 'usage' },
-};
 
 /**
  * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of design/b/shell-home.pen, 264 wide, the
@@ -62,7 +49,7 @@ export default function NewShell({ children }: { children: ReactNode }) {
     const platform = rendererPlatform();
     const onKey = (e: KeyboardEvent) => {
       const digit = pageShortcutDigit(e, platform, e.target as HTMLElement | null);
-      const to = digit === null ? undefined : SHORTCUTS[digit];
+      const to = digit === null ? undefined : PAGE_KEYS[digit];
       if (!to) return;
       e.preventDefault();
       if ('card' in to) setOpen(to.card);
@@ -70,6 +57,38 @@ export default function NewShell({ children }: { children: ReactNode }) {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
+  }, [router]);
+
+  const [searching, setSearching] = useState(false);
+  const [newAgent, setNewAgent] = useState(false);
+  const closeSearch = useCallback(() => setSearching(false), []);
+  useEffect(() => {
+    const platform = rendererPlatform();
+    const onKey = (e: KeyboardEvent) => {
+      if (!searchShortcut(e, platform, e.target as HTMLElement | null)) return;
+      // A dialog that asks or is being filled in keeps its place: only a page's card may be left for a result.
+      if ([...document.querySelectorAll('[role="dialog"]')].some(d => !d.matches('[data-page-card], [data-search]'))) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) setSearching(was => !was);
+    };
+    // Before the page and its terminals, which would write the key.
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  const openFound = useCallback(async (to: PaletteOpen): Promise<string | null> => {
+    if ('reveal' in to) {
+      try {
+        const answer = await window.electronAPI?.shell?.reveal(to.reveal);
+        if (!answer?.success) return `Not shown: ${answer?.error ?? 'the app did not answer'}.`;
+      } catch (error) {
+        return `Not shown: ${ipcReason(error, 'the call failed')}.`;
+      }
+    } else if ('act' in to) { setOpen(null); setNewAgent(true); }
+    else if ('card' in to) setOpen(MORE_PAGES.find(p => p.id === to.card)?.id ?? null);
+    else { setOpen(null); router.push(to.href); }
+    setSearching(false);
+    return null;
   }, [router]);
 
   const machine = useMachineAlerts();
@@ -90,6 +109,8 @@ export default function NewShell({ children }: { children: ReactNode }) {
         {children}
       </main>
       {page && <PageCard page={page} onClose={close} />}
+      {searching && <SearchWindow onOpen={openFound} onClose={closeSearch} />}
+      {newAgent && <NewAgentDialog onClose={() => setNewAgent(false)} />}
     </>
   );
 }

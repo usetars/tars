@@ -222,8 +222,11 @@ control's title says where the agent came from. Frames: Settings · Claude
 accounts, Settings · Claude accounts · states,
 Agent · Claude account (and their light copies).
 
-## Overlays and dialogs (17)
+## Overlays and dialogs (18)
 
+- The search, opened by Cmd+K (Ctrl+K on Windows and Linux, but in a terminal): chats, agents, pages and
+  actions under Everything, chats and agents under Chats, the projects' files under Files.
+  Frames: `b/shell-home.pen`, 4.43 to 4.45, and the tabs of 4.75
 - More: Agents, Review, Logs, Vault, Extensions, Usage, Resources, Brain, Settings and
   What's New, opened above the sidebar's foot. Frames: Shell · chats · More open (and its
   light copy)

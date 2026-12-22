@@ -4,7 +4,7 @@ import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, HTMLAttributes } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { CalendarClock, Ellipsis, FolderPlus, House, LayoutGrid, Search, Settings, SquareKanban, SquarePen, X } from 'lucide-react';
+import { Ellipsis, FolderPlus, Search, Settings, SquarePen, X } from 'lucide-react';
 import { Brand } from '@/components/Brand';
 import { Menu, MenuItem, MenuRule, useDisabledReason, useNameTip, type DisabledReason } from '@/components/ui';
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
@@ -13,20 +13,12 @@ import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
 import { shellPlaceFor, type ShellPlace } from '@/lib/new-shell';
 import { rendererPlatform } from '@/lib/terminal-keys';
 import { useStore } from '@/store';
-import { MORE_MENU, type MorePageId } from './more-pages';
+import { FOOT_PAGES, MORE_MENU, PAGE_KEYS, type MorePageId } from './more-pages';
 import { SidebarList } from './SidebarList';
 import { UpdateLine } from './UpdateLine';
 import { hoverEnd, hoverStart } from '@/lib/prefetch-on-hover';
 
 type Icon = ComponentType<{ className?: string }>;
-
-/** The pages of the row at the foot, each with the digit that opens it. Home has none: the ten are taken. */
-const PAGES: Array<{ place: ShellPlace; href: string; label: string; icon: Icon; digit?: string }> = [
-  { place: 'home', href: '/home', label: 'Home', icon: House },
-  { place: 'dashboard', href: '/', label: 'Workspace', icon: LayoutGrid, digit: '1' },
-  { place: 'kanban', href: '/kanban', label: 'Kanban', icon: SquareKanban, digit: '3' },
-  { place: 'schedules', href: '/crons', label: 'Schedules', icon: CalendarClock, digit: '4' },
-];
 
 const footClass = (current: boolean, open = false) =>
   `relative w-9 h-9 shrink-0 flex items-center justify-center transition-colors ${
@@ -35,7 +27,7 @@ const footClass = (current: boolean, open = false) =>
 const headClass = 'window-no-drag w-8 h-8 flex items-center justify-center text-text-muted hover:text-foreground transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 
 /** A page's icon, its name and the keys that open it in a tip. */
-function PageLink({ page, current, keys }: { page: (typeof PAGES)[number]; current: boolean; keys?: string }) {
+function PageLink({ page, current, keys }: { page: (typeof FOOT_PAGES)[number]; current: boolean; keys?: string }) {
   const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, page.label, keys);
   return (
     <>
@@ -187,9 +179,10 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
 
       {/* Tars Cloud's account goes here, above the pages, once the app has one. */}
       <nav aria-label="Main menu" className="shrink-0 h-[60px] flex items-center gap-0.5 border-t border-border">
-        {PAGES.map(page => (
-          <PageLink key={page.href} page={page} current={place === page.place} keys={page.digit && (windows ? `Ctrl ${page.digit}` : `⌘${page.digit}`)} />
-        ))}
+        {FOOT_PAGES.map(page => {
+          const digit = Object.keys(PAGE_KEYS).find(key => { const to = PAGE_KEYS[key]; return 'href' in to && to.href === page.href; });
+          return <PageLink key={page.href} page={page} current={place === page.place} keys={digit && (windows ? `Ctrl ${digit}` : `⌘${digit}`)} />;
+        })}
         <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} className={footClass(false, moreOpen)} {...more.control}>
           <Ellipsis aria-hidden className="w-[18px] h-[18px]" />
           {whatsNewHasNew && <span aria-hidden className="absolute top-1 right-1 w-1.5 h-1.5 bg-primary" />}

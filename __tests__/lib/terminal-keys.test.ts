@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { Terminal } from 'xterm';
 
-import { terminalKeyAction, pageShortcutDigit, panelShortcutIndex, type KeyLike } from '@/lib/terminal-keys';
+import { terminalKeyAction, pageShortcutDigit, panelShortcutIndex, searchShortcut, type KeyLike } from '@/lib/terminal-keys';
 import { attachShiftEnterHandler } from '@/lib/terminal';
 
 /**
@@ -30,6 +30,9 @@ import { attachShiftEnterHandler } from '@/lib/terminal';
  * 7. win32: Alt+digit is taken from the program when no panel answers it (a
  *    terminal outside the Dashboard, or a digit past the last panel), so the
  *    key is lost: a program's Meta+N never arrives and nothing is focused.
+ * 8. The search's key (3.0.0): Cmd+K does not open it from a terminal or a field on macOS; Ctrl+K there, or in a
+ *    terminal elsewhere, is taken from the program, whose key it is to cut the end of a line; it fires with one more
+ *    modifier held, or on another letter's key.
  */
 
 type Target = { tagName: string; isContentEditable?: boolean; className?: string } | null;
@@ -179,5 +182,29 @@ describe('the terminal\'s key handler (attachShiftEnterHandler)', () => {
     expect(handlerOn('win32', (i) => i < 2)(key('2', { altKey: true }))).toBe(false);
     expect(handlerOn('win32', (i) => i < 2)(key('3', { altKey: true }))).toBe(true);
     expect(handlerOn('darwin', () => true)(key('1', { altKey: true }))).toBe(true);
+  });
+});
+
+describe('the search (8)', () => {
+  it('darwin: Cmd+K from anywhere, never Ctrl+K', () => {
+    for (const target of [BODY, XTERM, ...FIELDS, null]) {
+      expect(searchShortcut(key('k', { metaKey: true }), 'darwin', target)).toBe(true);
+      expect(searchShortcut(key('k', { ctrlKey: true }), 'darwin', target)).toBe(false);
+    }
+  });
+
+  it('win32 and linux: Ctrl+K from anywhere but a terminal', () => {
+    for (const p of ['win32', 'linux']) {
+      for (const target of [BODY, ...FIELDS]) expect(searchShortcut(key('k', { ctrlKey: true }), p, target)).toBe(true);
+      expect(searchShortcut(key('k', { ctrlKey: true }), p, XTERM)).toBe(false);
+      expect(searchShortcut(key('k', { metaKey: true }), p, BODY)).toBe(false);
+    }
+  });
+
+  it('no other modifier, no other key, and K with the caps on', () => {
+    expect(searchShortcut(key('k', { metaKey: true, shiftKey: true }), 'darwin', BODY)).toBe(false);
+    expect(searchShortcut(key('k', { ctrlKey: true, altKey: true }), 'win32', BODY)).toBe(false);
+    expect(searchShortcut(key('j', { metaKey: true }), 'darwin', BODY)).toBe(false);
+    expect(searchShortcut(key('K', { metaKey: true }), 'darwin', BODY)).toBe(true);
   });
 });
