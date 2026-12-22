@@ -23,10 +23,10 @@ const VARIANTS: Record<Variant, string> = {
   danger: 'border border-danger text-danger hover:bg-danger/10',
 };
 
-// Selected is a box, never an inverted fill and never an accent rule: the
-// surface lifts one step, as B draws a chosen segment. Tabs, filter chips and
-// segmented controls all read the same because they all come through here.
-const ACTIVE = 'border border-transparent bg-secondary text-foreground';
+// Selected is a box, the accent's tint with its ink (the owner's 29-A): never
+// an accent rule, never the raised surface, which is what a hover looks like.
+// Tabs, filters, chips and segments all read the same.
+const ACTIVE = 'border border-transparent bg-accent-dim text-accent-ink';
 
 // Three heights, fixed: 32 small, 40 standard, 44 for the answer to an ask.
 // Padding-driven heights drifted with the content: an icon made a button taller

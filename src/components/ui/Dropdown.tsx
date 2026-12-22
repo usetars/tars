@@ -232,7 +232,7 @@ export function Dropdown<T extends string = string>({
         } ${
           open
             ? 'border-primary'
-            : quiet ? '' : 'border-border-accent'
+            : quiet ? '' : 'border-field'
         } ${mono ? 'font-mono' : ''}`}
       >
         <span className={`truncate ${current || quiet ? '' : 'text-muted-foreground'}`}>

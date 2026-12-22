@@ -14,10 +14,10 @@ export interface SegmentedOption<T extends string = string> {
  * A row of choices - Hermes/Local, Manual|Auto|Bypass, the effort ladder,
  * Dark|Light|System.
  *
- * Direction B (`segmented` in `B · pieces`, design/modern-a.pen): the options
- * are words 2px apart, with no outline; the chosen one sits on the raised
- * surface, a box rather than an orange fill or a rule. The accent is reserved
- * for actions, never for "you are here".
+ * Direction B (row 8 of `C · The pieces, every state`, design/b/components.pen):
+ * the options are words 2px apart, with no outline; the chosen one is the
+ * accent's tint with its ink, as a chosen tab or filter is (29-A), a box and
+ * never a rule.
  */
 export function SegmentedControl<T extends string>({
   options,
@@ -50,7 +50,7 @@ export function SegmentedControl<T extends string>({
             onClick={() => onChange(option.value)}
             className={`inline-flex items-center justify-center ${size === 'md' ? 'h-10' : 'h-9'} px-3.5 text-[14.5px] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
               active
-                ? 'bg-secondary text-foreground'
+                ? 'bg-accent-dim text-accent-ink'
                 : 'text-muted-foreground hover:text-foreground hover:bg-secondary'
             }`}
           >

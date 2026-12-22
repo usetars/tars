@@ -4,8 +4,9 @@ import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
 
-// Direction B: a field is the page's own background in a box of the strong
-// line, its value at 15 (`field` in `B · pieces`, design/modern-a.pen).
+// Direction B: a field is the page's own background in a line of its own token,
+// 3:1 against whatever it sits on, its value at 15 (rows 11 and 12 of `C · The
+// pieces, every state`, design/b/components.pen).
 const BASE = 'px-3.5 bg-background border text-[15px] text-foreground placeholder:text-muted-foreground outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
 /** Same 40px as a md Button, so a field and the button beside it share edges. */
 const CONTROL_HEIGHT = 'h-10';
@@ -46,7 +47,7 @@ const READ_ONLY = 'read-only:enabled:bg-card read-only:enabled:text-text-seconda
 // BASE because the browser owns it, read-only in READ_ONLY; the other three
 // are all border colour.
 const border = (error?: boolean) =>
-  error ? 'border-danger focus:border-danger' : 'border-border-accent focus:border-primary';
+  error ? 'border-danger focus:border-danger' : 'border-field focus:border-primary';
 
 export function Label({ children }: { children: ReactNode }) {
   return <label className="block text-[13.5px] font-medium text-text-secondary mb-2">{children}</label>;

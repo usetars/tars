@@ -11,6 +11,7 @@ colors:
     term-bg: "#0A0A09"
     border: "#2A2926"
     border-strong: "#3B3935"
+    field: "#736F68"
     text-primary: "#F4F2EE"
     text-secondary: "#ABA79F"
     text-muted: "#8A857D"
@@ -32,6 +33,7 @@ colors:
     term-bg: "#F3F0EA"
     border: "#E3DED5"
     border-strong: "#CBC4B8"
+    field: "#86827A"
     text-primary: "#171614"
     text-secondary: "#55514A"
     text-muted: "#6B665E"
@@ -103,12 +105,12 @@ components:
   field:
     height: 40
     background: "{bg}"
-    border: "1px solid {border-strong}"
+    border: "1px solid {field}"
     focus-border: "{accent}"
     text: 15
   field-read-only:
     background: "{surface}"
-    border: "1px solid {border-strong}"
+    border: "1px solid {field}"
     focus-border: "{accent}"
     text: "{text-secondary}"
     cursor: default
@@ -121,11 +123,12 @@ components:
     background: "{accent} @ 20%"
     text: "{accent}"
   tab-active:
-    background: "{surface}"
-    text: "{text-primary}"
+    background: "{accent-tint}"
+    text: "{accent-ink}"
   segmented-active:
     height: 36
-    background: "{surface-raised}"
+    background: "{accent-tint}"
+    text: "{accent-ink}"
   toggle:
     track: 46x26
     knob: 18x18
@@ -200,15 +203,16 @@ re-exported to Tailwind through `@theme inline`.
 |---|---|---|---|---|
 | `bg` | `#0E0E0D` | `#FBFAF7` | `--background`, `--bg-primary`, `--input` | The page, a field's fill |
 | `surface` | `#161615` | `#F3F0EA` | `--card`, `--popover`, `--bg-secondary`, `--bg-elevated` | Cards, menus, dialogs, the composer, a terminal's head |
-| `surface-raised` | `#1F1E1C` | `#EAE6DE` | `--secondary`, `--muted`, `--bg-tertiary` | The chosen segment, an off toggle, hover |
+| `surface-raised` | `#1F1E1C` | `#EAE6DE` | `--secondary`, `--muted`, `--bg-tertiary` | An off toggle, hover |
 | `term-bg` | `#0A0A09` | `#F3F0EA` | `--term-bg` | The terminal, a command to approve |
 | `border` | `#2A2926` | `#E3DED5` | `--border`, `--border-primary` | Hairlines |
-| `border-strong` | `#3B3935` | `#CBC4B8` | `--border-accent` | Outline buttons, fields, dialogs, the scrollbar thumb |
+| `border-strong` | `#3B3935` | `#CBC4B8` | `--border-accent` | Outline buttons, dialogs, the scrollbar thumb |
+| `field` | `#736F68` | `#86827A` | `--field` | A field's line |
 | `text-primary` | `#F4F2EE` | `#171614` | `--foreground`, `--text-primary` | Titles, values, active labels |
 | `text-secondary` | `#ABA79F` | `#55514A` | `--muted-foreground`, `--text-secondary` | The sentence under a title, inactive labels |
 | `text-muted` | `#8A857D` | `#6B665E` | `--text-muted` | Meta, times, section labels |
 | `accent` | `#FF9E42` | `#C76A0E` | `--primary`, `--accent`, `--ring`, `--info` | The mark, the primary button, the focus ring |
-| `accent-tint` | `#2A1C0F` | `#F8EBDC` | `--accent-dim` | The current page or chat, an ask, a chosen chip: opaque |
+| `accent-tint` | `#2A1C0F` | `#F8EBDC` | `--accent-dim` | The current page or chat, an ask, a chosen tab, filter, chip or segment: opaque |
 | `accent-ink` | `#FFB066` | `#8F4C06` | `--accent-ink` | Text and icons on the tint |
 | `on-accent` | `#141210` | `#171614` | `--primary-foreground`, `--knob` | Text on an accent fill, the toggle's knob when on |
 | `scrim` | `#000000` @ 70% | `#171614` @ 40% | `--scrim` | Behind a dialog or a card of More |
@@ -262,15 +266,15 @@ Fills, and what the light theme has to respect:
   darker than B's first values: `#1A7F37`, `#9A6700` and `#CF222E` measured 4.08,
   3.91 and 4.30 on `surface-raised`; `#187734`, `#8D5E00` and `#C9212D` measure
   4.53, 4.52 and 4.51 there (the Audit of #755, M1).
-- **The chosen segment is told apart by its fill and its ink, not by a line.**
-  B draws it on `surface-raised` with no stroke (`B · The pieces`, segmented):
-  raised against `bg` is 1.19:1 light and 1.16 dark, where the same fill with the
-  strong line measured 1.84 and 1.65. Its label turns from `text-secondary` to
-  `text-primary`, which carries the state with it. Neither reaches 3:1; it is
-  written down so it is known, not found.
-- **The strong line is not a boundary by contrast**: `border-strong` is 1.68:1 on
-  `bg` dark and 1.66 light, as the line it replaced was. A field is told apart by
-  its label above it, never by its outline alone.
+- **A chosen tab, filter, chip or segment is the tint with its ink** (the owner's
+  29-A), and nothing else is: the raised surface is a hover. The tint against
+  `bg` is 1.17:1 dark and 1.12 light, so the fill alone says little; its label in
+  `accent-ink`, at 9.17:1 dark and 5.59 light on it, carries the state, and
+  `aria-checked`, `aria-pressed` or `aria-selected` says it.
+- **A field's line is a boundary by contrast**: `field` is 3.87:1 on `bg`, 3.62 on
+  `surface` and 3.33 on `surface-raised` dark; 3.67, 3.36 and 3.07 light. It takes
+  the place of `border-strong`, 1.68 and 1.66 on `bg`, which outlines buttons and
+  dialogs, whose words say what they are.
 - Light `text-muted` was `#736E66` in the first sketch of B: 4.45:1 on
   `surface`, under AA, so it is `#6B665E`.
 
@@ -393,20 +397,25 @@ an accent fill with `on-accent` text; `secondary` is an outline in
 border; `danger` is red text in a red outline, no fill. Every variant carries a
 border (transparent or of its own fill where it should not show) because a fill
 with no border renders 2px shorter than the outlined button beside it. Labels
-are 13 (`sm`) or 13.5, weight 500. Frame: `B · pieces`, its buttons.
+are 13 (`sm`) or 13.5, weight 500. A disabled button never explains itself in
+the page: its reason is in its tooltip only. Frames: rows 1 to 6 of
+`design/b/components.pen`.
 
 ### Fields: `ui/Field`
 `Label`, `Input`, `PasswordInput`, `Select`, `Textarea` and `FieldError`. 40px
 tall (32 `compact`, in dense tables), the page's own `bg` as fill, a 1px
-`border-strong` outline, the value at 15, `border-strong` → `accent` on focus.
+`field` outline, the value at 15, `field` → `accent` on focus.
 The label sits 8 above, 13.5/500 in `text-secondary`. Pass `error` and the
 border goes `danger`; pair it with a `FieldError` caption (one short 12.5px line
 of red text under the field), never a tooltip. Disabled is the browser's own
-state at 40% opacity. Read-only (`readOnly` on `Input`, `PasswordInput` or
+state at 40% opacity; why it is disabled is said in a tooltip and nowhere else,
+as for a button. Read-only (`readOnly` on `Input`, `PasswordInput` or
 `Textarea`) reads as read-only: the `surface` fill, the value in
 `text-secondary` and the default cursor; the text stays selectable, and on focus
 it takes the accent border like any field. `Select` never takes it, since the
-browser matches `:read-only` on it. Frame: `B · pieces`, its fields.
+browser matches `:read-only` on it. Frames: rows 10 to 12 of
+`design/b/components.pen`, which draw the field underlined, with no box: the box
+goes with that change.
 
 ### Chips: `ui/Chip`
 A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen
@@ -424,26 +433,26 @@ as wide as its own content, at least as wide as the trigger and at most 24rem:
 sized to the trigger alone it left the model picker in a team's member grid too
 narrow to read a model name in, and uncapped a long label would widen the page.
 Its trigger is the same box as `ui/Field` (`B · New agent`): 40 tall, or 32 in a
-dense row (`size="sm"`), on `bg` in the strong line, the primary edge while open,
+dense row (`size="sm"`), on `bg` in the `field` line, the primary edge while open,
 its chevron 16 (14 when small).
 
 ### Pager: `ui/Pager`
 Under a table that holds more rows than a page: the rows a page (a small
 `Dropdown`, 32px, the height of its page buttons), which rows show and of how many (`6 to 10 of 23`, `all 7` when one page
-holds them), and the pages, `icon` buttons, the one shown a box (`active`:
-`surface-raised` and `border-strong`), never an underline. Past seven pages, the
+holds them), and the pages, `icon` buttons, the one shown a box (`active`: the
+tint and its ink), never an underline. Past seven pages, the
 first, the last, the one shown and its neighbours, a gap between. Narrower than
 520px (a container query on the pager itself), previous, `2 / 5` and next. The
 words and the pages come from `src/lib/pager.ts`; the pager only draws them.
 Frames `Usage · pages · five rows a card`, `· states`, `· narrowest window`.
 
 ### Tabs and the segmented control
-Project tabs on the Dashboard: the active tab is a `surface` box against the
-`bg` strip. `ui/Button`'s `active` prop is the segmented cell: the cell lifts to
-`surface-raised` on a transparent border, never an accent fill.
+The Dashboard's project tabs, like every tab, are `ui/Button` with its `active`
+prop: the chosen one is the accent's tint with `accent-ink`, on a transparent
+border, never the full accent.
 `ui/SegmentedControl` draws the options as words 2px apart at 14.5, 36 tall (40
-beside a 40 control), the chosen one on `surface-raised` in `text-primary`, the
-others in `text-secondary` (`segmented` in `B · pieces`). The seven layout presets (`single 2-col 2-row 2x2 3x2 3x3 focus`, in
+beside a 40 control), the chosen one in the tint and `accent-ink`, the
+others in `text-secondary` (row 8 of `design/b/components.pen`). The seven layout presets (`single 2-col 2-row 2x2 3x2 3x3 focus`, in
 `TerminalsView/constants.ts`) are offered nowhere: `LayoutPresetSelector.tsx`,
 their chevron dropdown, is rendered by no page. A project's board follows its
 agent count, a custom tab its own preset, and a project's board with its
@@ -459,7 +468,7 @@ underline and no bar.
 `ui/SortHeader`, on the Usage page's agent table (`Usage · cost per agent`, its
 `col header states`): the column's name in the header's 10px capitals on a
 26px button that overhangs its column by its own 6px padding, so the name stays
-in line with the values under it. Sorted, it is the selected cell's box,
+in line with the values under it. Sorted, it is a box,
 `surface-raised` and `border-strong`, with a 12px lucide `arrow-down` (figures
 highest first, words Z to A) or `arrow-up` (figures lowest first, words A to Z,
 which a word column's first click gives), before the name over a column of
@@ -565,14 +574,11 @@ progress.
 ## Do's and Don'ts
 
 - **Don't use an accent rule.** Never a 2px orange bar to the left of, or under,
-  an active item. Active state is carried by the *box*: an `accent-dim` fill for
-  nav and menu rows, or `surface` + `border` for tabs and segmented cells. The
-  label of an active nav item should stay `text-primary`: measured off the frames,
-  the active and inactive rows differ only by fill and by `text-primary` vs
-  `text-secondary`. `NewShell/NewSidebar.tsx` reads right: its current row is an
-  `accent-dim` box with an accent edge, under a `text-primary` label, and
-  `Dropdown` marks its row at `bg-primary/10` with `bg-primary/5` on hover. Never
-  an orange label on an accent fill: in light it fails contrast. Orange rules and
+  an active item. Active state is carried by the *box*: the `accent-dim` tint, for
+  a nav or menu row as for a chosen tab, filter, chip or segment, whose label
+  takes `accent-ink` with it. The current row of `NewShell/NewSidebar.tsx` is an
+  `accent-dim` box with an accent edge, under a `text-primary` label. Never the
+  plain accent as a label on the tint: in light it fails contrast. Orange rules and
   orange labels are AI design slop.
 - **Don't use `>_` as a mark.** The mark is an orange **square**. Loaders and the
   app icon are a 4×4 grid of them that fills. `src/components/Brand.tsx` is the

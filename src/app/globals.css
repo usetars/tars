@@ -57,6 +57,7 @@
   /* Borders & inputs */
   --border: #E3DED5;
   --input: #FBFAF7;
+  --field: #86827A;              /* a field's line: 3.67:1 on bg, 3.36 on a card, 3.07 on a raised surface */
   --ring: #C76A0E;
 
   /* Legacy variables for backwards compatibility */
@@ -144,6 +145,7 @@
   /* Borders & inputs */
   --border: #2A2926;
   --input: #0E0E0D;
+  --field: #736F68;              /* 3.87:1 on bg, 3.62 on a card, 3.33 on a raised surface */
   --ring: #FF9E42;
 
   /* Legacy variables */
@@ -219,6 +221,7 @@
   --color-destructive: var(--destructive);
   --color-border: var(--border);
   --color-input: var(--input);
+  --color-field: var(--field);
   --color-ring: var(--ring);
 
   /* Chrome surfaces */

@@ -3,8 +3,9 @@
 Every surface the app can render today. A frame must exist for each line here;
 `npm run e2e:guard` checks the routed ones are covered by the visual suite too.
 
-The frames live in two Pencil documents, and the second is a fork of the first
-rather than a companion to it. `design/tars-redesign.pen` holds 496 root frames, among them every page in NewShell (32, `Shell · …`) and the note of the retired classic frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
+The app's pages live in two Pencil documents, the second a fork of the first
+rather than a companion to it; the Chat, the site and the shared pieces have
+theirs, named below. `design/tars-redesign.pen` holds 496 root frames, among them every page in NewShell (32, `Shell · …`) and the note of the retired classic frames, 83 of them drawn and not built yet: the 72 listed at the end, and the 11 of the Usage activity grid in their own section. Every frame but the app icon, the launch pictures, the library sheet and the two of 2.1.0 (the window's own page and the macOS menu, below: direction B's dark values written as plain colours, and macOS's own menu colours) uses the tokens, so each has its light version.
 `design/chat-design.pen` holds 72 of those, the other two hundred and eighty-seven being newer than the
 fork; the two panel history frames this document dropped with the history view;
 and the eleven frames of the Chat
@@ -38,6 +39,14 @@ legal pages, drawn once: they share one layout), and `Landing · social image`,
 the picture link previews show. It was forked from `tars-redesign.pen` on 2026-09-23 with
 only the landing kept, and the landing frame left the first two documents in the
 same change. Draw anything for the site in `landing.pen`.
+
+A fifth, `design/b/components.pen`, is direction B's component library (3.0.0): the 36
+shared pieces of `src/components/ui/`, every state of each, on four frames, `C · The pieces,
+every state` and `C · More pieces, every state`, dark and light. **For a shared piece it is
+the document that decides**, over `B · pieces` in `modern-a.pen` it was made from and over
+any page's frame that draws the piece differently. It draws pieces the app does not have yet
+(the tooltip, the menu with its keys, the toast, the banner, the ask band, the empty state),
+each built with its own change. A page's layout stays its page's frame.
 
 `design/modern-a.pen` is a proposal, not a specification: a modern direction for the
 whole app, desktop and phone alike, square as before, with Geist, taller controls and
