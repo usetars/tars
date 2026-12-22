@@ -34,6 +34,10 @@ import { EventEmitter } from 'node:events';
  *  6. The interrupt is recorded in its time but read late, after the route gave
  *     up: the same false news. And an Esc of a person, an hour later, is told
  *     as the orchestrator's.
+ * B2. A request linked by an older Tars, with no id (no `taskRef`):
+ *  7. The steer neither ends it nor tells its asker, and the steer's own request
+ *     cannot take the link: its answer goes to the old asker.
+ *  8. Not interrupted, it is ended all the same.
  */
 
 type FakePty = { pid: number; process: string; write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; onData: ReturnType<typeof vi.fn>; onExit: ReturnType<typeof vi.fn> };
@@ -285,6 +289,38 @@ describe("the asker is told once, and only of an interrupt that took (B1)", () =
     endInterruptedTurnsNow();
     await later(2_000);
     expect(times(c.terminal, 'was interrupted by "LEAD"')).toBe(0);
+    expect(times(c.terminal, 'has finished its turn')).toBe(1);
+  });
+});
+
+describe('a request linked with no id, by an older Tars (B2)', () => {
+  beforeEach(() => {
+    w.agent.taskQueue = [];
+    w.agent.requestedBy = { agentId: 'c', ptyId: 'pty-w' };
+  });
+
+  it("7. interrupted: it is ended, its asker told once, and the steer's request takes the link", async () => {
+    onEsc = () => recordInterrupt();
+    const s = steer();
+    await later(2_000);
+    await s.done;
+    expect(times(c.terminal, TOLD)).toBe(1);
+    expect(w.agent.requestedBy).toMatchObject({ agentId: 'lead' });
+    begin(envelope('lead', w.agent.requestedBy!.taskRef!));
+    await later(1_000);
+    rest();
+    await later(2_000);
+    expect(times(c.terminal, 'has finished its turn'), "the steer's end told the old asker").toBe(0);
+  });
+
+  it('8. not interrupted: it stays in hand, and its asker is told only the end of its turn', async () => {
+    const s = steer();
+    await later(6_000);
+    await s.done;
+    expect(w.agent.requestedBy).toMatchObject({ agentId: 'c' });
+    expect(times(c.terminal, 'interrupted')).toBe(0);
+    rest();
+    await later(2_000);
     expect(times(c.terminal, 'has finished its turn')).toBe(1);
   });
 });

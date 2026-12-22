@@ -329,6 +329,15 @@ export function endWorkerRequests(
       requestsEnded?.(worker, [linked], why === 'deleted' ? 'deleted' : why === 'steered' ? 'steered' : 'cut', detail);
       ended.unshift(linked);
     }
+  } else if (opts.withLinked && why === 'steered' && worker.requestedBy) {
+    // Linked by an older Tars, before requests had ids: the work in hand all the same, so its asker is told and the
+    // steer's request can take the link. Not for the other ends: such a link, already spent, is left on many saved
+    // agents, and a launch would tell each of them.
+    const { agentId } = worker.requestedBy;
+    worker.requestedBy = undefined;
+    const linked: TaskRequest = { ref: '', requesterAgentId: agentId, queuedAt: '', state: 'delivered' };
+    requestsEnded?.(worker, [linked], 'steered', detail);
+    ended.unshift(linked);
   }
   return ended;
 }

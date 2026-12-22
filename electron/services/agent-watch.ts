@@ -430,7 +430,7 @@ function tellRequestsEnded(worker: RequestWorker, requests: TaskRequest[], why: 
   for (const request of requests) {
     if (request.requesterAgentId === child.id) continue;
     handToRequester(request.requesterAgentId, child, {
-      kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, taskRef: request.ref,
+      kind: 'not_delivered', status: child.status, reason: why, handedAt: child.workHandedAt, ...(request.ref ? { taskRef: request.ref } : {}),
       ...(why === 'steered' && detail?.by ? { by: detail.by } : {}),
       ...(why === 'steered' && reason ? { detail: reason } : {}),
     });
