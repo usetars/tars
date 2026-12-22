@@ -3,11 +3,12 @@
  * son resultat, et l'agent a qui la session appartient. Les lignes de la matrice jugent la-dessus, jamais sur un ecran :
  * un ecran porte aussi la consigne, donc le mot attendu, meme quand la reponse n'est pas revenue (run du 20/12).
  *
- * - Une session est lue par sa structure (codex, claude, qwen), jamais par le nom de son fichier ; celles d'opencode et
+ * - Une session est lue par sa structure (codex, claude, qwen, pi), jamais par le nom de son fichier ; celles d'opencode et
  *   de kilo, son derive, dans leur base SQLite.
  * - Elle appartient a l'agent que `.tars/agents.json` lui donne (`currentSessionId`, `resumableSessionId`). Une session
  *   que deux agents reclament n'est a personne. Tars ne connait pas les sessions d'opencode : la leur va a l'agent
  *   opencode du meme dossier dont le banc a ecrit le premier message (`noterEnvoi`). Un sous-agent suit sa mere.
+ *   Tars donne a chaque agent pi un dossier de sessions a lui : tout ce qui s'y trouve est a cet agent.
  * - Un appel et son resultat vont ensemble par leur identifiant.
  * - Ce qui n'a pas pu etre lu est note (`Bac.anomalies`), avec la cause et le fichier : une ligne jugee la-dessus est
  *   « illisible », jamais verte ni rouge.
@@ -17,7 +18,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo'] as const;
+export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo', 'pi'] as const;
 export type CliLue = (typeof CLIS_LUES)[number];
 /** Le banc sait lire les sessions de cette CLI ; sans cela, rien ne prouve un retour et ses lignes ne sont pas jouees. */
 export const sessionsLues = (cli: string): boolean => (CLIS_LUES as readonly string[]).includes(cli);
@@ -59,6 +60,8 @@ export type Session = {
   anomalies: string[];
   /** D'une base SQLite, ou plusieurs sessions ont un seul fichier : ses lignes en JSONL, son dossier, sa mere, sa naissance. */
   brut?: string; dossier?: string; mere?: string; creee?: number;
+  /** L'agent dont c'est le dossier de sessions (pi). */
+  proprietaire?: string;
 };
 
 type Json = Record<string, unknown>;
@@ -81,8 +84,9 @@ const argsDe = (v: unknown): { args: Json; brut: string } => {
 const nomEtServeur = (nom: string, espace = ''): { serveur: string; nom: string } => {
   const tirets = (s: string) => s.replace(/^mcp__/, '').replace(/_/g, '-');
   if (espace.startsWith('mcp__')) return { serveur: tirets(espace), nom };
-  // opencode et kilo : `serveur_outil`, dont rien ne dit ou finit le serveur ; seul celui de Tars est cherche.
-  if (nom.startsWith(`${SERVEUR_TARS}_`)) return { serveur: SERVEUR_TARS, nom: nom.slice(SERVEUR_TARS.length + 1) };
+  // opencode, kilo et pi : `serveur_outil`, dont rien ne dit ou finit le serveur ; seul celui de Tars est cherche.
+  const deTars = /^claude[-_]mgr[-_]orchestrator_{1,2}([^_].*)$/.exec(nom);
+  if (deTars) return { serveur: SERVEUR_TARS, nom: deTars[1] };
   const m = /^mcp__(.+)__([^_].*)$/.exec(nom);
   return m ? { serveur: tirets(m[1]), nom: m[2] } : { serveur: '', nom };
 };
@@ -190,6 +194,26 @@ const lireClaude = (l: Lecture, j: Json): void => {
   }
 };
 
+const lirePi = (l: Lecture, j: Json): void => {
+  if (j.type !== 'message') return;
+  const m = objet(j.message);
+  l.porteuses++;
+  if (!['system', 'user', 'assistant', 'toolResult'].includes(chaine(m.role))) return;
+  l.connues++;
+  if (m.role === 'user') l.texte('utilisateur', texteDe(m.content));
+  if (m.role === 'toolResult') l.resultat(chaine(m.toolCallId), texteDe(m.content), m.isError === true);
+  if (m.role !== 'assistant') return;
+  for (const brut of liste(m.content)) {
+    const b = objet(brut);
+    if (b.type === 'text') l.texte('assistant', chaine(b.text));
+    if (b.type !== 'toolCall') continue;
+    l.appel(chaine(b.id), chaine(b.name), b.arguments);
+    // pi peut appeler un outil de Tars depuis un outil a lui : ce que Tars a rendu n'est alors plus lisible a part.
+    const a = l.appels[l.appels.length - 1];
+    if (a.serveur !== SERVEUR_TARS && /\b(delegate_task|task_status|send_message)\b/.test(a.brut)) l.anomalies.push(`outil de Tars cite dans un appel de ${a.nom} (${a.id})`);
+  }
+};
+
 /** Une session, ou rien si le fichier est vide. `racine` : la CLI dont c'est le dossier, quand aucune ligne ne la dit. */
 const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
   const l = new Lecture();
@@ -209,7 +233,9 @@ const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
       const p = objet(j.payload);
       id = id || chaine(p.id) || chaine(p.session_id);
     }
+    if (j.type === 'session' && racine === 'pi') { cli = 'pi'; id = chaine(j.id); }
     l.ts = Date.parse(chaine(j.timestamp));
+    if (racine === 'pi') { lirePi(l, j); continue; }
     if (cli === 'codex') { lireCodex(l, j); continue; }
     l.lateral = j.isSidechain === true;
     id = chaine(j.sessionId) || id;
@@ -222,7 +248,8 @@ const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
     else { cli = cli ?? 'claude'; lireClaude(l, j); }
   }
   if (!id || (l.porteuses > 0 && l.connues === 0)) l.anomalies.unshift('format de session inconnu');
-  return { id, cli: cli ?? racine, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies };
+  const proprietaire = racine === 'pi' ? { proprietaire: path.basename(path.dirname(fichier)) } : {};
+  return { id, cli: cli ?? racine, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies, ...proprietaire };
 };
 
 type Rangee = Record<string, unknown>;
@@ -285,7 +312,7 @@ const lireBase = (fichier: string, cli: CliLue): Session[] => {
 
 /** Les bases SQLite des CLI qui en ont une, depuis le bac. */
 const BASES: Partial<Record<CliLue, string[]>> = { opencode: ['.local', 'share', 'opencode', 'opencode.db'], kilo: ['.local', 'share', 'kilo', 'kilo.db'] };
-const RACINES: Partial<Record<CliLue, string[]>> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'] };
+const RACINES: Partial<Record<CliLue, string[]>> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'], pi: ['.tars', 'pi', 'sessions'] };
 
 /** Tous les fichiers de session du bac, lisibles ou non, hors des bases SQLite. */
 export function fichiersDeSession(home: string): { fichier: string; cli: CliLue }[] {
@@ -368,6 +395,7 @@ export function lireBac(home: string, codes: string[] = []): Bac {
   const aQui = (s: Session, vues = new Set<string>()): string | undefined => {
     const mere = s.mere && !vues.has(s.id) ? parId.get(s.mere) : undefined;
     if (mere) return aQui(mere, vues.add(s.id));
+    if (s.proprietaire) return s.proprietaire;
     if (disputees.has(s.id)) return undefined;
     return agentDe.get(s.id) ?? (s.cli === 'opencode' ? agentParEnvoi(s, (agents ?? []).map(objet), envois) : undefined);
   };

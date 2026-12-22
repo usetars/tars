@@ -123,14 +123,17 @@ const lireSessions = (home: string): Session[] => {
   return out;
 };
 
-/** La derniere place prise dans une session lue d'une base SQLite (opencode, kilo). */
+/** Les sessions que ce fichier ne lit pas lui-meme : celles d'une base SQLite (opencode, kilo), et celles de pi. */
+const autresSessions = (home: string) => lireToutes(home).filter((s) => s.brut !== undefined || s.cli === 'pi');
+
+/** La derniere place prise dans une de ces sessions. */
 const dernierRang = (s: { textes: { rang: number }[]; appels: { rang: number; rangResultat?: number }[] }): number =>
   Math.max(0, ...s.textes.map((t) => t.rang), ...s.appels.flatMap((a) => [a.rang, a.rangResultat ?? 0]));
 
 const compteLignes = (home: string): Map<string, number> => {
   const m = new Map<string, number>();
   for (const s of lireSessions(home)) m.set(s.fichier, s.lignes.length);
-  for (const s of lireToutes(home)) if (s.brut !== undefined) m.set(s.id, dernierRang(s));
+  for (const s of autresSessions(home)) m.set(s.id, dernierRang(s));
   return m;
 };
 
@@ -152,8 +155,7 @@ const tourDepuis = (home: string, avant: Map<string, number>, question: string):
       outils.push(...outilsDe(j));
     }
   }
-  for (const s of lireToutes(home)) {
-    if (s.brut === undefined) continue;
+  for (const s of autresSessions(home)) {
     const debut = s.textes.find((t) => t.rang > (avant.get(s.id) ?? 0) && t.qui === 'utilisateur' && norm(t.texte).includes(q))?.rang;
     if (debut === undefined) continue;
     textes.push(...s.textes.filter((t) => t.qui === 'assistant' && t.rang > debut).map((t) => t.texte));
