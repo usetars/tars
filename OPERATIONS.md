@@ -336,6 +336,16 @@ Layout mirrors the source tree: `__tests__/electron/services/api-routes/*.test.t
 print stack traces on success (`team-template-handlers` corrupt-store case, the security
 suites); a stderr block is not a failure, read the final summary line.
 
+**The trace store and the main thread.** `__tests__/electron/traces-main-thread.test.ts` compiles the main process and
+runs its traces runtime, in a process of its own, on a store seeded as 2.1.0 leaves one: it fails when the main thread
+is held more than 100 ms, or runs any statement of its own on the store. 64 MiB in `npm test`; at a gate, the cap's
+5 GiB (about 2 minutes, 8 GB of disk), and the real app at the owner's size:
+
+```bash
+TRACES_STORE_GIB=5 npx vitest run __tests__/electron/traces-main-thread.test.ts
+TRACES_STORE_GIB=2 npx playwright test e2e/traces-main-thread.spec.ts
+```
+
 `npm test` reaches `src/` through the 25 test files of `__tests__/components/`, several of which
 call a component as a function under `__tests__/components/hook-runtime.ts`. The renderer in a
 real window is the E2E specs' to prove.
@@ -1161,7 +1171,6 @@ work.
 | `~/.tars/templates.json` + `templates.backup.json` | `electron/handlers/template-handlers.ts` | agent templates |
 | `~/.tars/team-templates.json` | `electron/handlers/team-template-handlers.ts` | team blueprints |
 | `~/.tars/projects.json` | `ipc-handlers.ts` (`CUSTOM_PROJECTS_FILE`) | manually added projects |
-| `~/.tars/cli-paths.json` | `electron/handlers/cli-paths-handlers.ts` | resolved binary paths, readable by MCP |
 | `~/.tars/skills-marketplace.json` | `electron/services/skills-marketplace.ts` | the last skills.sh listing, served first; delete it to fetch afresh |
 | `~/.tars/cli-updates.log` + `.1` | `electron/services/cli-updater.ts` | one line per CLI update result; moved to `.1` past 256 KB |
 | `~/.tars/usage-ledger.jsonl` | `electron/services/usage-ledger.ts` | one line per turn; capped 20 000 → trimmed to 12 000 |
@@ -1472,12 +1481,12 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 | Endpoints | `inferenceEndpoints` in `~/.tars/app-settings.json` |
 | Their keys | `endpointKeys` in `~/.tars-private/settings-secrets.json` |
 | The key drop folder | `~/.tars/endpoint-keys/` (0700) |
-| The traces | `~/.tars/traces/traces.db` (SQLite, WAL) |
+| The traces | `~/.tars/traces/traces.db` (SQLite, WAL), opened by the store's own thread alone |
 | The reader token | `~/.tars-private/traces-reader-token` (0600) |
 
 **Add an endpoint.**
 1. In Settings: a name, a base URL up to the routes (`https://host.example.com/v1`) and the key, then Refresh models.
-2. Then, in an agent's panel: claude, codex, pi, qwen-code or opencode, the endpoint and one of its models. Claude
+2. Then, in an agent's panel: claude, codex, pi, qwen-code, opencode or kilo, the endpoint and one of its models. Claude
    Code needs an endpoint that speaks Anthropic Messages (`/v1/messages`), such as Ollama 0.14 or later.
 
 The agent's next terminal runs on it. A change of endpoint, model or traces ends the current terminal, so that the new
@@ -1991,7 +2000,7 @@ kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone i
   - 403 without an agent's own token, and for x to an agent without the orchestrator's powers;
   - 404 for a server that is not shared;
   - 503 while it is not running.
-- **The other CLIs** (codex, gemini, Qwen Code, opencode, pi, amp, grok) keep their per-agent copies, registered as
+- **The other CLIs** (codex, gemini, Qwen Code, opencode, kilo, pi, amp, grok) keep their per-agent copies, registered as
   before. So does claude for a shared server that did not start, or that gave up later (five ends in a minute): its
   HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
   (`writeClaudeCopy`): in `~/.claude/mcp.json`, and in `mcp-worker.json` only for a server workers may have. Never
@@ -2357,7 +2366,7 @@ orchestrator a whole turn to read what it has been handed. Every other way it is
 | a codex agent in auto starts with `--ask-for-approval never --sandbox workspace-write`, not `--approve-for-me` | that codex has no `--approve-for-me` (`codex --help \| grep approve-for-me`), or it did not answer `--help` at that launch: more than 10 s on a loaded machine, or no node found for it (the log has `[codex] ... did not answer --help:` and why; add node's folder in Settings, CLI Paths). The answer is read beside the window before each launch's line is built, kept per binary and version, and a codex that did not answer is asked again at the next launch: restart the agent |
 | a codex agent exits as it starts, `Error: invalid transport in mcp_servers.<name>` on its screen, and its task lands in the shell | codex was told to switch off a server its config.toml does not define, which it refuses. Tars switches off only the servers that file defines (`services/mcp-roles.ts`); a line typed by hand with such a `-c mcp_servers.<name>.enabled=false` fails the same way |
 | a codex agent's commands go on after it was stopped, or `codex app-server` processes outlive Tars | that codex was started without `--no-daemon`: its turn ran in codex's shared background server, not in the terminal Tars ended. Tars passes it since 2.1.0 where `codex --help` lists it, read before the launch; a codex that did not answer `--help` starts on databases of its own instead, which keeps it out of that server too (the log says why it did not answer). The user's own codex, in a terminal of theirs, starts that server too, and it is theirs. `ps -axo pid,command \| grep 'codex app-server'` shows the daemon: stop it by its pid |
-| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi, grok; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
+| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
 | a delegated task's answer stops at 4000 characters | the transcript was not found, and the hooks' copy was returned: an API-key provider whose CLI keeps its transcripts outside `~/.claude` and the Claude account folders. `GET /api/tasks/<id>` shows what was read |
 | a delegated task never started: "its turn did not begin within 15 minutes" | the task was typed into the terminal but no UserPromptSubmit came: a field or a dialog held it, or the CLI's hooks are not installed. The queue moved on |
 | an orchestrator never hears that its agent finished | the link and the queue. `jq '.agents[] \| select(.id=="<child>") \| {requestedBy, taskQueue}' ~/.tars/agents.json`: `requestedBy` absent means spent, a `ptyId` that is not the agent's current one is inert by design, and `taskQueue` lists the requests still out, `queued` (not typed yet) or `delivered` (waiting for their turn) |
@@ -2952,13 +2961,12 @@ and shown as a notification; the folder stays where it was, with what git could 
 additions, then probes the common directories above for
 `claude, codex, gemini, grok, qwencode, opencode, pi, gws, gcloud, gh, node, minimax`.
 A path you set by hand in Settings, AI providers, Program location wins, provided the file exists.
-Results are cached to `~/.tars/cli-paths.json` so MCP servers can read them too.
+Results are cached in memory until the saved paths change or a refresh is asked; no `cli-paths.json` is written.
 Settings, AI providers shows this detection as it opens, says a CLI is ready
 where it found one and asks that very file its version (`src/hooks/useCliDetection.ts`, since 2.0.4),
 and `Find installed apps` looks again.
 
 ```bash
-jq . ~/.tars/cli-paths.json
 zsh -ilc 'echo $PATH' | tr ':' '\n'
 ```
 

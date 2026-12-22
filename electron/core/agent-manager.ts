@@ -82,7 +82,11 @@ function watchStatus(agent: AgentStatus, previous: AgentStatus | undefined): voi
       // agents.json says the status the window says, within the autosave's period.
       markAgentsDirty();
       // What it waited on belongs to that wait, whichever line ended it.
-      if (next !== 'waiting') agent.waitingOn = undefined;
+      if (next !== 'waiting') {
+        agent.waitingOn = undefined;
+        agent.waitingReason = undefined;
+        agent.dialogSince = undefined;
+      }
     },
   });
 }
@@ -1530,7 +1534,7 @@ async function spawnShell(agent: AgentStatus): Promise<{ ptyProcess: pty.IPty; c
     agent.projectPath,
     agent.skills,
     savedSettings as unknown as AppSettings,
-    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent) },
+    { model: agent.model, effort: agent.effort, orchestratorMode: hasOrchestratorPowers(agent), secondaryProjectPath: agent.secondaryProjectPath },
   );
 
   const ptyProcess = spawnAgentPty({

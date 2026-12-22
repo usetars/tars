@@ -21,6 +21,9 @@ import { sid } from '../../fixtures/session-id';
  *    terminal controls or a bidirectional override that turns the sentence
  *    around on screen, or be as long as a file. It is flattened and cut.
  * 6. It never reaches the renderer: agents:tick names its fields one by one.
+ * 7. A question from the CLI itself (a confirmation, a choice, a sign-in
+ *    prompt) reads as a permission or without its words, or is not taken for
+ *    a dialog the writer must not type into (BAC-870).
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-waiting-on-'));
@@ -108,6 +111,40 @@ describe('what a waiting agent waits on', { timeout: 20_000 }, () => {
     expect(a1().waitingOn).toEqual({ kind: 'question', text: 'Which port? (and 1 more)' });
   });
 
+  it('names a question the CLI itself asks, from its waiting_on or its tool input', async () => {
+    await post({
+      status: 'waiting', waiting_reason: 'question', opened_at: Date.now(),
+      waiting_on: { kind: 'question', text: 'Sign in with ChatGPT to use Codex' },
+    });
+    expect(a1().waitingOn).toEqual({ kind: 'question', text: 'Sign in with ChatGPT to use Codex' });
+
+    await post({ status: 'running', event: 'PostToolUse' });
+    await post({
+      status: 'waiting', waiting_reason: 'question', tool_name: 'ask',
+      tool_input: { question: 'Which port should it listen on?' },
+    });
+    expect(a1().waitingOn).toEqual({ kind: 'question', text: 'Which port should it listen on?' });
+  });
+
+  it('keeps a question published while it is asked, and closes it when the wait ends', async () => {
+    const { publishedWaitingOn } = await import('../../../electron/utils/waiting-on');
+    await post({
+      status: 'waiting', waiting_reason: 'question', opened_at: Date.now(),
+      waiting_on: { kind: 'question', text: 'Which branch?' },
+    });
+    expect(publishedWaitingOn(a1())).toEqual({ kind: 'question', text: 'Which branch?' });
+
+    await post({
+      status: 'waiting', waiting_reason: 'question', opened_at: Date.now(),
+      waiting_on: { kind: 'question', text: 'Which remote?' },
+    });
+    expect(a1().waitingOn).toEqual({ kind: 'question', text: 'Which remote?' });
+
+    await post({ status: 'completed' });
+    expect(a1().waitingOn).toBeUndefined();
+    expect(a1().dialogSince).toBeUndefined();
+  });
+
   it('is gone once the agent stops waiting, whichever line moved it', async () => {
     await post({ status: 'waiting', waiting_reason: 'permission', tool_name: 'Bash', tool_input: { command: 'ls' } });
     await post({ status: 'running', event: 'PostToolUse' });
@@ -146,6 +183,9 @@ describe('what a waiting agent waits on', { timeout: 20_000 }, () => {
     const file = transcriptPath(tmp, sid('sess-1'));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 1000).toISOString(), message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } }) + '\n');
+    // A tick scheduled by an earlier test's module instance may still fire;
+    // let it pass before watching the ticks of this test.
+    await new Promise(r => setTimeout(r, 600));
     pushed.length = 0;
     const { scheduleTick } = await import('../../../electron/utils/agents-tick');
     scheduleTick();

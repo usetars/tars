@@ -746,9 +746,9 @@ export function landingNote(filer: KanbanCaller, task: AgentTask): { message: st
 /**
  * When a hand-off (work) or a note may be typed into an agent.
  *
- * Never mid-turn and never into a permission dialog: both wait for the agent to
- * rest. A stopped agent is started for work, as handing work to it means, and
- * never for a note.
+ * Never mid-turn and never into a question from its CLI (a permission, a
+ * choice, a sign-in prompt): both wait for the agent to rest. A stopped agent
+ * is started for work, as handing work to it means, and never for a note.
  */
 export function whenToType(
   agent: { cliRunning: boolean; status?: string; waitingReason?: string },
@@ -756,7 +756,7 @@ export function whenToType(
 ): 'now' | 'at-rest' | 'start' | 'skip' {
   if (!agent.cliRunning) return purpose === 'work' ? 'start' : 'skip';
   if (agent.status === 'running') return 'at-rest';
-  if (agent.status === 'waiting' && agent.waitingReason === 'permission') return 'at-rest';
+  if (agent.status === 'waiting' && agent.waitingReason && agent.waitingReason !== 'idle') return 'at-rest';
   return 'now';
 }
 

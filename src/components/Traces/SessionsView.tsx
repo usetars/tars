@@ -23,7 +23,7 @@ const RANGES: readonly SegmentedOption<Range>[] = [
   { value: 'all', label: 'all' },
 ];
 const RANGE_MS: Record<Range, number | undefined> = { '24h': 864e5, '7d': 7 * 864e5, '30d': 30 * 864e5, all: undefined };
-const HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode'];
+const HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode', 'kilo'];
 const ALL = '';
 
 /** The table's columns, as the frame sets them; the outcome takes what is left. */

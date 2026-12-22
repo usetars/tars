@@ -292,6 +292,8 @@ describe('windowsCliDirs and windowsGcloudDirs', () => {
       `${HOME}\\AppData\\Local\\Programs`,
       `${HOME}\\scoop\\shims`,
       `${HOME}\\AppData\\Local\\Microsoft\\WinGet\\Links`,
+      // Kilo's installer (~/.kilo/bin; the same folder under Git Bash on Windows).
+      `${HOME}\\.kilo\\bin`,
     ]));
     expect(windowsGcloudDirs(winEnv('', { 'ProgramFiles(x86)': 'C:\\Program Files (x86)', ProgramFiles: 'C:\\Program Files' }))).toEqual([
       `${HOME}\\AppData\\Local\\Google\\Cloud SDK\\google-cloud-sdk\\bin`,

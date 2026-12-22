@@ -176,6 +176,8 @@ type TaskView = {
   how?: "typed" | "started"; deliveredAt?: string;
   /** Running: the line the agent last wrote about itself during this task (checkpoint). */
   checkpoint?: { line: string; at: string };
+  /** What its CLI reported for the task, when it ended. */
+  usage?: { totalTokens?: number; inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; costUSD?: number | null };
 };
 
 /** A task waiting its turn, said for its asker: behind which task, from whom, since when, and how to follow it. */
@@ -215,6 +217,21 @@ function notStartedText(task: TaskView, err: unknown): string | null {
   return null;
 }
 
+/** Tokens and cost of an ended task, or what is unknown. */
+function usageText(task: TaskView): string {
+  const usage = task.usage;
+  const parts = (usage?.inputTokens ?? 0) + (usage?.outputTokens ?? 0) + (usage?.cachedReadTokens ?? 0) + (usage?.cachedWriteTokens ?? 0);
+  const total = typeof usage?.totalTokens === "number" && usage.totalTokens > 0 ? usage.totalTokens : parts;
+  const tokens = Number.isFinite(total) && total > 0
+    ? `${total} tokens (${usage?.inputTokens ?? 0} input, ${usage?.outputTokens ?? 0} output)`
+    : "tokens unknown";
+  const cost = usage?.costUSD;
+  const money = typeof cost === "number" && Number.isFinite(cost) && cost > 0
+    ? cost < 0.0001 ? "< $0.0001" : `$${cost.toFixed(4)}`
+    : "cost unknown";
+  return `${tokens} | ${money}`;
+}
+
 /** A delegated task as the ledger keeps it, said for the caller. */
 function taskText(task: TaskView): string {
   if (task.outcome === "queued" || task.outcome === "starting") return queuedText(task);
@@ -224,13 +241,14 @@ function taskText(task: TaskView): string {
       + "it is that agent's work now. Follow it with wait_for_agent and get_agent_output.";
   }
   const head = `Task ${task.id} on agent ${task.agentId}: ${task.outcome}${task.stopReason ? ` (${task.stopReason})` : ""}.`;
+  const withUsage = task.outcome === "running" ? head : `${head} ${usageText(task)}`;
   if (task.outcome === "running") {
     const said = task.checkpoint ? ` Its last checkpoint, at ${task.checkpoint.at}: ${task.checkpoint.line}` : "";
-    return `${head} It is still working: ask task_status again later.${said}`;
+    return `${withUsage} It is still working: ask task_status again later.${said}`;
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
-  if (task.error && !task.result) return `${head} ${task.error}`;
-  return task.result ? `${head}\n\n${task.result}` : `${head} It left no answer.`;
+  if (task.error && !task.result) return `${withUsage} ${task.error}`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} It left no answer.`;
 }
 
 /**
@@ -523,7 +541,7 @@ export function keepCallerListening(
 const CROSS_PROJECT = "Only when the user, or the task you were given, names that project: true then lets you act on its agent. A worker never sets it: it asks its orchestrator. Without it, another project is refused.";
 
 /** The providers by id, as create_agent and update_agent name them. */
-const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
+const PROVIDERS = "The provider, by id. Its own CLI: claude, codex, antigravity (Google's Antigravity CLI, the binary agy, signed in with Google in its terminal), grok, kilo (Kilo, the CLI kilo), opencode, pi, amp, qwen-code (Qwen Code, the CLI qwen, on the models of its own settings). Claude Code run against another provider, with the key set in Tars's Settings (refused without it): openrouter, deepseek, mimo, moonshot, qwen (the Qwen API), zhipu, minimax, nvidia, nous-portal, ollama, ollama-cloud, venice.";
 
 const CHARACTERS = ["robot", "ninja", "wizard", "astronaut", "knight", "pirate", "alien", "viking"] as const;
 
@@ -736,6 +754,7 @@ const AGENT_TOOLS: Tool[] = [
       name: z.string().min(1).optional().describe("Its new name"),
       provider: z.string().optional().describe(PROVIDERS),
       model: z.string().nullable().optional().describe("The model, as the provider's CLI names it (e.g. 'opus' or 'sonnet' for claude); null for the provider's default."),
+      endpointId: z.string().regex(/^ep-[0-9a-f]{6}$/).nullable().optional().describe("The inference endpoint ID, or null to remove it; take the id from endpoint_list and give the endpoint's model in model."),
       effort: z.enum(["low", "medium", "high", "xhigh", "max"]).nullable().optional().describe("Reasoning effort; null for the CLI's own."),
       permissionMode: z
         .enum(["plan", "normal", "auto", "bypass"])

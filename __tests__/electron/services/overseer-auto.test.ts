@@ -68,6 +68,17 @@ describe('nudging an agent that is waiting', () => {
     expect(auto.findAutoRule(on, { agentId: 'a1' }, NOW)).toBeNull();
   });
 
+  it('refuses one stopped on a question from its CLI, however long it has been', () => {
+    // Typed text cannot answer a choice or a sign-in prompt either.
+    put({ status: 'waiting', waitingReason: 'question', lastActivity: minutesAgo(120) });
+    expect(auto.findAutoRule(on, { agentId: 'a1' }, NOW)).toBeNull();
+  });
+
+  it('authorises one waiting at its prompt on the idle reason', () => {
+    put({ status: 'waiting', waitingReason: 'idle', lastActivity: minutesAgo(10) });
+    expect(auto.findAutoRule(on, { agentId: 'a1' }, NOW)?.id).toBe('nudge-waiting');
+  });
+
   it('refuses one that is running', () => {
     put({ status: 'running', lastActivity: minutesAgo(120) });
     expect(auto.findAutoRule(on, { agentId: 'a1' }, NOW)).toBeNull();

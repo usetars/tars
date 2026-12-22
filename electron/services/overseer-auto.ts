@@ -15,10 +15,10 @@ import { agents } from '../core/agent-manager';
  *
  * - **Never write to a running agent.** Typing into a session mid-task
  *   interleaves with what it is doing.
- * - **Never write to one blocked on a permission dialog.** That dialog wants
- *   arrow keys, and the delayed carriage return Tars sends could accept the
- *   permission it is asking about. `/dispatch` refuses this too; a rule must
- *   not be the thing that gets around it.
+ * - **Never write to one blocked on a question from its CLI.** A permission, a
+ *   choice or a sign-in prompt wants its own keys, and the delayed carriage
+ *   return Tars sends could answer it. `/dispatch` refuses this too; a rule
+ *   must not be the thing that gets around it.
  *
  * An automatic send is never silent: the message in the chat says which rule
  * sent it, so a rule doing the wrong thing is visible rather than inferred.
@@ -44,14 +44,14 @@ export const AUTO_ACTION_RULES: AutoActionRule[] = [
     id: 'nudge-waiting',
     label: 'Nudge an agent that is waiting for you',
     description:
-      'Sends the overseer\'s message on its own when the agent has been waiting for an answer for more than five minutes and is not blocked on a permission dialog. It has already asked to go on; this stops the fleet stalling on a question nobody saw.',
+      'Sends the overseer\'s message on its own when the agent has been waiting for an answer for more than five minutes and is not blocked on a question from its CLI. It has already asked to go on; this stops the fleet stalling on a question nobody saw.',
     matches: ({ agentId }, now) => {
       const agent = agents.get(agentId);
       if (!agent) return false;
       if (agent.status !== 'waiting') return false;
-      // A permission dialog cannot be answered with text, and trying could
+      // A question from its CLI cannot be answered with text, and trying could
       // accept it. This is the one state a nudge must never touch.
-      if (agent.waitingReason === 'permission') return false;
+      if (agent.waitingReason && agent.waitingReason !== 'idle') return false;
       const since = Date.parse(agent.lastActivity || '');
       if (!Number.isFinite(since)) return false;
       return now - since >= STUCK_AFTER_MS;

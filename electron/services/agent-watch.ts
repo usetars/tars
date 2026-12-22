@@ -157,6 +157,9 @@ function ranHandedWork(agent: AgentStatus): boolean {
 }
 
 function newsOf(agent: AgentStatus): News | undefined {
+  // A stall is reported by stall-watch.ts itself; its error status is not a
+  // turn that failed, and must not be announced as an outcome.
+  if (agent.stalledSince) return undefined;
   const handedAt = agent.workHandedAt;
   const taskRef = agent.requestedBy?.taskRef;
   const task = taskRef ? { taskRef } : {};
@@ -520,6 +523,7 @@ function endInterruptedTurns(): void {
     console.log(`[agent-watch] ${agent.name || agent.id}'s turn was interrupted (transcript): idle`);
     agent.status = 'idle';
     agent.waitingReason = undefined;
+    agent.stalledSince = undefined;
     agent.lastActivity = new Date().toISOString();
     emitAgentStatus(agent.id);
     broadcastToAllWindows('agent:status', { agentId: agent.id, status: agent.status });
@@ -772,7 +776,7 @@ function stillNews(childId: string, news: News, requesterId: string): boolean {
   // it: another's request is another task (core/task-requests.ts).
   if (child.workHandedAt !== news.handedAt && (!child.requestedBy || child.requestedBy.agentId === requesterId)) return false;
   if (news.kind === 'wait') return child.status === 'waiting' && child.waitingReason === news.reason;
-  if (news.kind === 'stalled') return child.status === 'running' && !!child.stalledSince;
+  if (news.kind === 'stalled') return !!child.stalledSince;
   return true;
 }
 
