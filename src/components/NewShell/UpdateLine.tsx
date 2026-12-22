@@ -55,7 +55,7 @@ export function UpdateLine() {
           )}
           {why && <p className="pl-[23px] pb-0.5 text-[11.5px] text-text-muted [overflow-wrap:anywhere]">{why}</p>}
           {/* Under its reason: beside these words it would cut the one that says it failed. */}
-          {at === 'refused' && <div className="pb-1 flex justify-end">{retry}</div>}
+          {at === 'refused' && <div className="pl-[23px] py-1 flex">{retry}</div>}
         </div>
       )}
     </section>

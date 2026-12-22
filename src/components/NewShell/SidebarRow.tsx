@@ -224,7 +224,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
   return (
     <div ref={area} data-chat-row className="group relative">
       {renaming ? (
-        <div className="px-3 py-1.5 bg-secondary">
+        <div className="px-3 py-1.5">
           <input
             autoFocus
             aria-label={`Title of ${title}`}
@@ -240,7 +240,7 @@ export function ChatRow({ row, current, at, onDeleted }: {
           <p className="mt-1 truncate font-mono text-[11.5px] text-text-muted">{name} #{chat.number}</p>
         </div>
       ) : (
-        <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen)}>
+        <Link href={`/chats?chat=${encodeURIComponent(chat.id)}`} aria-current={current ? 'page' : undefined} className={boxClass(current, menuOpen || showing)}>
           <Face {...row} dots />
         </Link>
       )}
