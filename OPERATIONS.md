@@ -1590,9 +1590,12 @@ the agents rather than raising the ceiling.
   copy. To check what an endpoint is told: the share switch, and the upload state, which says whether the install is
   registered and its id sent. After a deletion nothing is
   sent until sharing is turned on again and a pass registers a new install, whose new id then goes.
-- The cap and the retention are swept every hour and after any write that crosses the cap: the oldest ended sessions
-  go first, and open sessions are never deleted by retention. Past the cap with only open sessions left, request
-  metadata is still written and bodies are not (`bodiesDropped`).
+- The cap and the retention are swept every hour and after any write that crosses the cap: the ended sessions already
+  sent to the back-office go first, then those never sent, the oldest first in each, and neither deletes an
+  open session. Past the cap with only open sessions left, request metadata is still written and bodies are not
+  (`bodiesDropped`). The cap counts the contents, 512 bytes per request, the tool calls and the file versions kept, not
+  the links from each request to its messages, so `traces.db` is larger than the size it is held to; each request keeps
+  the weight of its links in `requests.link_bytes`.
 - Export: the back-office writes JSONL in the reader's trace format tables (`traces`, `turns`, `requests`,
   `request_messages`, `messages`), each message once.
 - Each session keeps what started it and its task's queue times, the commit it started from, the ledger's tasks it

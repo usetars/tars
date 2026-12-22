@@ -396,9 +396,11 @@ below). A session is traced only when all of these hold (`trace-gate.ts`):
 The trace store lives on a thread of its own (`trace-db.ts`, `trace-db-worker.ts`), which alone opens
 `~/.tars/traces/traces.db`: the main thread sends it one message per call and never waits for it, so the window answers
 while agents work, whatever the store's size. Its size is kept as it is written, by the store's own triggers, never
-summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. It counts the links from each
-request to its messages for the requests recorded since, and those 2.1.0 wrote as 2.1.0 counted them, so an update
-deletes no session.
+summed; a store an earlier Tars wrote is counted once, a piece at a time, on that thread. The cap is held
+on what 2.1.1 counted: the contents, 512 bytes per request, the tool calls and the file versions kept. The links from
+each request to its messages are left out, though they are most of the file, so an update never makes a session go
+sooner; each request keeps their weight (`link_bytes`). At the cap, the ended sessions the back-office holds go first,
+then those never sent, the oldest first in each.
 
 `~/.tars/traces/traces.db` holds one row per terminal session:
 - turns open on a user instruction, never on a tool result or a harness's reminder, and side calls (a title, a memory
