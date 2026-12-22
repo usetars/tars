@@ -30,9 +30,10 @@ import type { StartContext } from './start-context';
  *   (noteTypedInput). A turn takes the author whose words its instruction holds; a closed model's words set `mixed`;
  *   a turn nobody can be found for is `unknown` and counted in `unknown_turns`, which an external trace
  *   reader may filter out. Unknown never sets `mixed`.
- * - **Cap and retention**: sweep() deletes the oldest ended sessions until the store is under its cap, and any
- *   ended session past its days; an open session is never deleted by retention. Past the cap with only open
- *   sessions left, bodies are no longer written (setBodiesDropped) and the requests' metadata still is.
+ * - **Cap and retention**: sweep() deletes ended sessions until the store is under its cap, the ones the back-office
+ *   holds before the ones never sent and the oldest first in each, and any ended session past its days; an open session
+ *   is never deleted by either. Past the cap with only open sessions left, bodies are no longer written
+ *   (setBodiesDropped) and the requests' metadata still is.
  * - **Tombstones**: every session deleted (the user's delete, retention, the cap) leaves its id, why it went and when,
  *   in the same transaction, and nothing else of it, so every copy can follow: a reader of the loopback read API
  *   (deletions(), GET /api/traces/deletions) and the back-office, which the uploader owes a per-session delete for a
@@ -47,6 +48,8 @@ import type { StartContext } from './start-context';
  *
  * - **Size** (P0 of 20/12): kept in `store_totals` by the store's own triggers, in the transaction of each write, never
  *   summed: at 2 GB a sum read the whole table, for each request. What 2.1.0 wrote is counted once, a piece at a time.
+ *   It is the count of 2.1.1, which leaves the links between requests and messages out (COUNTED says why): the file is
+ *   larger than its size here.
  * - **Thread**: every call here is synchronous, so in Tars the store lives in a worker thread of its own
  *   (trace-db.ts), which alone opens the file: nothing of it runs on the main thread.
  *
@@ -621,7 +624,8 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   ['traces', 'compactions_omitted', 'INTEGER'],
   // A store made before the training stamp (trace feature A5) gets its column; its sessions then read false.
   ['traces', 'training', 'INTEGER'],
-  // What a request's links to its messages, its history keys and its parameters weigh; none on a request 2.1.0 wrote.
+  // What a request's links to its messages, its history keys and its parameters weigh, which the cap leaves out
+  // (COUNTED); none on a request 2.1.0 or 2.1.1 wrote.
   ['requests', 'link_bytes', 'INTEGER'],
   // Why a session's branch is not checked again (state 'never'), and its checks begun in a row that never ended: none
   // for the rows of 2.1.1, whose tries all ended.
@@ -633,13 +637,16 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
 const ROW_BYTES = 512;
 
 /**
- * What the store's size is made of, per table: the bytes a row counts for (`X` is the row). A request counts its row and
- * what its links to its messages weigh (`link_bytes`); one 2.1.0 wrote has none said, and counts as it did then, so an
- * update takes no store past its cap (the orchestrator's rule of 20/12: it deletes no session).
+ * What the store's size is made of, per table: the bytes a row counts for (`X` is the row). It is what 2.1.1 counted, so
+ * the same work reaches the cap when it did then: an update never makes a session go sooner (BAC-1113).
+ *
+ * Left out: what a request's links to its messages, its history keys and its parameters weigh. They are most of the
+ * file, a history being linked again by every request, and counting them would bring the cap several times sooner and
+ * delete sessions 2.1.1 kept, some never sent. The weight stays written with each request (`link_bytes`), to be read.
  */
 const COUNTED: Readonly<Record<string, string>> = {
   blobs: 'X.stored',
-  requests: `(${ROW_BYTES} + COALESCE(X.link_bytes, 0))`,
+  requests: `${ROW_BYTES}`,
   tool_calls: '(length(CAST(X.tool_call_id AS BLOB)) + length(CAST(X.part_json AS BLOB)))',
   workspace_versions: 'COALESCE(length(X.data), 0)',
 };
@@ -673,6 +680,15 @@ CREATE TRIGGER IF NOT EXISTS workspace_versions_total_replaced BEFORE INSERT ON 
       WHERE v.trace_id = NEW.trace_id AND v.idx = NEW.idx AND v.path = NEW.path AND (v.rowid <= scanned OR v.rowid > upto));
 END;
 `;
+
+/**
+ * A trial build of 2.1.2 counted the links too, in the totals and in the triggers it left in the store, which
+ * TOTALS_SCHEMA would keep: its two triggers go before the schema is read, and after it the requests' size is said again
+ * from their number, exact wherever the count of an older store's rows has got.
+ */
+const LINKS_COUNTED = `SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND tbl_name = 'requests' AND sql LIKE '%link_bytes%'`;
+const DROP_LINKS_COUNT = 'DROP TRIGGER IF EXISTS requests_total_after_new; DROP TRIGGER IF EXISTS requests_total_after_old;';
+const REQUESTS_TOTAL = `UPDATE store_totals SET bytes = n * ${ROW_BYTES} WHERE src = 'requests' AND bytes <> n * ${ROW_BYTES}`;
 
 /**
  * Read by key on every request or deletion, where 2.1.0 went over every request: a turn's requests, and whether a
@@ -944,7 +960,11 @@ export class TraceStore {
     this.db.exec(TOOL_CALLS_SCHEMA);
     this.db.exec(INDEXES);
     // In one transaction: the count of an older store's rows begins where its triggers do.
-    this.db.transaction(() => { this.db.exec(TOTALS_SCHEMA); }).immediate();
+    this.db.transaction(() => {
+      if (this.db.prepare(LINKS_COUNTED).get()) this.db.exec(DROP_LINKS_COUNT);
+      this.db.exec(TOTALS_SCHEMA);
+      this.db.exec(REQUESTS_TOTAL);
+    }).immediate();
   }
 
   /** How long a write waits for another program that holds the store (better-sqlite3's 5 s unless said). */
@@ -2049,7 +2069,7 @@ export class TraceStore {
       tokens_cached = tokens_cached + ?, tokens_out = tokens_out + ?, mixed = ?, unknown_turns = ?, main_system_hash = ?,
       last_end_at = CASE WHEN ? THEN last_end_at ELSE ? END, bytes = bytes + ?, updated_seq = ? WHERE trace_id = ?`).run(
       heldOnly ? 0 : 1, turnCount, resp.usage.input, resp.usage.cached, resp.usage.output, mixed ? 1 : 0, unknownTurns, mainSystem ?? null,
-      side ? 1 : 0, rec.endedAt, added + ROW_BYTES + linkBytes, this.nextSeq(), rec.traceId);
+      side ? 1 : 0, rec.endedAt, added + ROW_BYTES, this.nextSeq(), rec.traceId);
     // A compaction or a truncation the wire saw, until the harness's log names it (applyHarnessCompactions).
     if (reset && reset.kind !== 'new') {
       const list = jsonOf<TraceCompaction[]>(trace.compactions_json) ?? [];
@@ -2355,8 +2375,9 @@ export class TraceStore {
   }
 
   /**
-   * Retention, then the cap, oldest ended session first. Past the cap with only open sessions, bodies stop. Then the
-   * tombstones past TOMBSTONE_DAYS go, but for those still owed to the back-office.
+   * Retention, then the cap: the ended sessions sent whole, then those sent in part, then those never sent, the oldest
+   * first in each. Past the cap with only open sessions, bodies stop. Then the tombstones past TOMBSTONE_DAYS go, but
+   * for those still owed to the back-office.
    */
   sweep(o: { capBytes: number; retentionDays: number; now: number }): { deleted: number; bodiesDropped: boolean } {
     while (!this.scanTotals(SCAN_ROWS)) { /* the size first: the cap is held on the whole of it */ }
@@ -2377,8 +2398,11 @@ export class TraceStore {
       const size = this.bytes();
       const expired = this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL AND ended_at < ? LIMIT 1').get(o.now - o.retentionDays * 86_400_000) as Row | undefined;
       const over = size !== undefined && size > o.capBytes;
-      const oldest = !expired && over ? this.db.prepare('SELECT trace_id FROM traces WHERE ended_at IS NOT NULL ORDER BY started_at ASC LIMIT 1').get() as Row | undefined : undefined;
-      const next = expired ?? oldest;
+      // What the back-office holds goes first: a session never sent is nowhere else. Sequence 0 is a sending only begun
+      // (markSending).
+      const first = !expired && over ? this.db.prepare(`SELECT t.trace_id FROM traces t LEFT JOIN uploads u ON u.trace_id = t.trace_id WHERE t.ended_at IS NOT NULL
+        ORDER BY CASE WHEN COALESCE(u.uploaded_seq, 0) = 0 THEN 2 WHEN u.uploaded_seq < t.updated_seq THEN 1 ELSE 0 END, t.started_at ASC LIMIT 1`).get() as Row | undefined : undefined;
+      const next = expired ?? first;
       if (next) return { deleted: this.deleteTraces([String(next.trace_id)], expired ? 'retention' : 'cap', o.now), bodiesDropped: this.bodiesDropped, more: true };
       this.db.prepare('DELETE FROM tombstones WHERE owed = 0 AND at < ?').run(o.now - TOMBSTONE_DAYS * 86_400_000);
       if (size !== undefined) this.bodiesDropped = over;
