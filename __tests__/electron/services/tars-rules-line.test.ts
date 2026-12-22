@@ -21,7 +21,7 @@ import * as path from 'node:path';
  *  R6. An agent in a worktree is told of the project's file instead of its own folder's.
  *  R7. A project with both an AGENTS.md and a CLAUDE.md: codex and Qwen Code, which read the first only, are not told of
  *      the second; or are told of it when it says the same, a link to the first (either way) or the one line @AGENTS.md.
- *  R8. Qwen Code, started without a task, has its start text from its hook alone: the line is not in it; or the line takes
+ *  R8. Qwen Code has its start text from its hook in a conversation begun by /clear: the line is not in it; or it takes
  *      the hook's text past the 10,000 characters Claude Code lets through, which the same bootstrap is held to.
  */
 

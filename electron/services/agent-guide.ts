@@ -503,7 +503,7 @@ function teamSection(agent: AgentStatus, max: number): string {
   const head = `## Your team (project ${agent.projectPath})\n`;
   const team = teamLines(agent);
   if (!team.length) return `${head}(no other agents in this project)`;
-  const short = '- (shortened: list_agents gives the CLI and the status of each)';
+  const short = '- (shortened: get_agent gives the CLI of each, list_agents the status)';
   for (const lines of [team.map(l => l.full), [...team.map(l => l.short), short]]) {
     const text = head + lines.join('\n');
     if (text.length <= max) return text;

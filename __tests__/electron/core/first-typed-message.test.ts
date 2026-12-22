@@ -25,6 +25,9 @@ import type { IPty } from 'node-pty';
  *       second line goes with the first.
  *  F11. A dialog opens in the delay: the Enter answers it.
  *  F12. A message of Tars's that waits for the field goes in between the text and its Enter, or never goes.
+ *  F14. (the Audit's P2 on #1014, before its fix) a long paste taken back with the keyboard still counts as a message:
+ *       the Enter that follows sends the text alone, in a turn nobody asked for.
+ *  F15. (the same) a sentence that ends on a price ("it costs $5") is taken for a skill being picked, and goes without it.
  *  F13. A terminal owed nothing is written anything else than the keys.
  */
 
@@ -152,6 +155,29 @@ describe('the first message a person types into a CLI that is owed its start', (
   it('F7. a long paste that is a command does not', () => {
     pastes(`/review ${'x'.repeat(2000)}`); writeHumanInput(pty, '\r'); settle();
     expect(times(written.join(''))).toBe(0);
+  });
+
+  it.each([['Backspace', '\x7f'], ['Delete', '\x1b[3~'], ['Ctrl+U', '\x15'], ['Ctrl+W', '\x17']])('F14. a long paste taken back with %s is no message, and the next one carries it', (_name, key) => {
+    pastes('a line of a brief that folds. '.repeat(60)); writeHumanInput(pty, key); writeHumanInput(pty, '\r'); settle();
+    expect(times(written.join(''))).toBe(0);
+    types('bonjour'); writeHumanInput(pty, '\r'); settle();
+    expect(times(written.join(''))).toBe(1);
+    expect(sent().out.at(-1)).toContain(`bonjour\n\n${LINE}`);
+  });
+
+  it('F14. what is typed after it was taken back is a message', () => {
+    pastes('a line of a brief that folds. '.repeat(60)); writeHumanInput(pty, '\x7f'); types('bonjour'); writeHumanInput(pty, '\r'); settle();
+    expect(times(written.join(''))).toBe(1);
+  });
+
+  it('F14. a long command that was edited is still a command', () => {
+    pastes(`/review ${'x'.repeat(2000)}`); writeHumanInput(pty, '\x7f'); types('now'); writeHumanInput(pty, '\r'); settle();
+    expect(times(written.join(''))).toBe(0);
+  });
+
+  it('F15. a sentence that ends on a price carries it', () => {
+    types('it costs $5'); writeHumanInput(pty, '\r'); settle();
+    expect(times(sent().out[0])).toBe(1);
   });
 
   it('F8. the caret goes back to the end first, over the characters a person sees', () => {
