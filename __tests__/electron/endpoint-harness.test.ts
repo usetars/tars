@@ -37,13 +37,17 @@ import { endpointLaunchFor, piModelsWithEndpoint, codexModelCatalog, ENDPOINT_TO
  * Added before the code, 19/12 (BAC-918: a Codex agent on an endpoint in auto mode gets --approve-for-me, and Codex's
  * automatic approval review asks the endpoint for codex-auto-review, which it does not serve: 404 No such model, and
  * the escalation is refused, a memory_write among them):
- * 14. A Codex launch on an endpoint carries no `-c model_catalog_json="<path>"`, or carries one when it has no catalogue
- *     to name.
+ * 14. The launch here names a catalogue: which Codex takes one, and in which mode, is known where its line is built
+ *     (codex-provider.ts; trace-context-limits.test.ts, L12 to L15).
  * 15. The catalogue Tars writes lists anything but the endpoint model, includes `codex-auto-review`, or lacks a field
  *     Codex 0.178 requires of a ModelInfo, or the instructions template without which it refuses the catalogue.
  * 16. The catalogue entry keeps Codex's 272,000-token fallback when the endpoint's owner set another window, or drops
  *     the window when none was set.
  * 17. A model slug with metacharacters reaches the catalogue: it is refused as the launch is.
+ *
+ * Added before the code, 22/12 (the Audit's B1 on #997):
+ * 18. The entry lacks `supports_parallel_tool_calls`, which Codex 0.147 requires: it refuses the catalogue, "failed to
+ *     parse model_catalog_json", and stops at launch.
  */
 
 const BASE = 'http://127.0.0.1:31417/v1';
@@ -155,14 +159,10 @@ describe('endpoint launches', () => {
     expect(none.given).toEqual({ contextWindow: null, outputCap: null, autoCompaction: null });
   });
 
-  it('14: codex on an endpoint is given the model catalogue file, and only when it has one', () => {
-    const file = '/tmp/tars-codex-123/model-catalog.json';
-    const l = endpointLaunchFor('codex', { proxyBase: BASE, model: 'open-coder-1', modelCatalogFile: file })!;
-    const joined = l.args.join(' ');
-    expect(joined).toContain(`-c model_catalog_json=${JSON.stringify(file)}`);
+  it('14: the launch names no catalogue, and says which model it is for', () => {
+    const l = endpointLaunchFor('codex', { proxyBase: BASE, model: 'open-coder-1' })!;
+    expect(l.args.join(' ')).not.toContain('model_catalog_json');
     expect(l.model).toBe('open-coder-1');
-    const none = endpointLaunchFor('codex', { proxyBase: BASE, model: 'open-coder-1' })!;
-    expect(none.args.join(' ')).not.toContain('model_catalog_json');
   });
 
   it('15: the codex model catalogue lists the endpoint model alone, with the fields Codex 0.178 requires', () => {
@@ -190,6 +190,10 @@ describe('endpoint launches', () => {
   it('16: the catalogue carries the endpoint window, else Codex 0.178 fallback of 272,000 tokens', () => {
     expect(codexModelCatalog('open-coder-1').models[0]).toMatchObject({ context_window: 272_000, max_context_window: 272_000 });
     expect(codexModelCatalog('open-coder-1', 65_536).models[0]).toMatchObject({ context_window: 65_536, max_context_window: 65_536 });
+  });
+
+  it('18: the entry has the field Codex 0.147 requires, with the value 0.147 gives a model it does not know', () => {
+    expect(codexModelCatalog('open-coder-1').models[0]).toMatchObject({ supports_parallel_tool_calls: false });
   });
 
   it('17: a model id with metacharacters is refused by the catalogue as it is by the launch', () => {
