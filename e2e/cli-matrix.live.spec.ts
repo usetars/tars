@@ -3,13 +3,24 @@ import { echecDuRun, loadMatrice, neverGreen } from './qa-matrice/matrix-live';
 import { matrixEnv, runCli, selectedClis } from './qa-matrice/matrix-run';
 
 /**
- * Le banc live de la matrice 2.1.1 : les cas sont lus dans e2e/qa-matrice/matrice.json.
+ * Le banc live de la matrice 2.1.1, avec de vraies CLI et de vrais modeles : les cas sont dans e2e/qa-matrice/matrice.json.
  *
- * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI, comme chef et comme
- * ouvrier. Chaque ligne est rapportee vert, rouge ou pas joue avec sa raison : provider missing, requires mac et la
- * ligne 15 ne sont jamais verts. A l'etape 1b, seule la ligne 1 est outillee ; les lignes 2 a 14 restent pas jouees.
- * Les artefacts du run sont values.json (le tableau par CLI et par ligne, plus le resume), matrix.json, matrix.md,
- * summary.txt et reproduce.txt, dans le dossier de sortie de Playwright.
+ *   npx tsc -p electron/tsconfig.json && (cd mcp-orchestrator && npm run build)
+ *   TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=codex npm run e2e:matrix -- e2e/cli-matrix.live.spec.ts
+ *
+ * TARS_CLI_MATRIX_CLI choisit une CLI, chef et ouvrier ; sans elle, toutes. Les autres variables sont en tete de
+ * qa-matrice/matrix-live.ts : l'endpoint et la connexion de claude n'ont pas de valeur par defaut.
+ *
+ * Quatre lignes sur quinze sont outillees : 1 (chaque chef avec chaque ouvrier, d'une meme CLI et de deux CLI
+ * differentes), 2 (trois niveaux), 4 (deux ou trois taches cote a cote) et 5 (le role et l'equipe). Les autres sont
+ * « pas joue », avec leur raison. Les CLI jouees sont claude, codex et qwen-code, dont le banc lit les sessions.
+ *
+ * Les lignes 1, 2 et 4 ne sont vertes que si la reponse finale de l'ouvrier est dans le resultat de `delegate_task` ou de
+ * `task_status`, chez l'agent qui l'a demandee : lue dans leurs sessions (qa-matrice/sessions.ts), jamais a l'ecran.
+ *
+ * Le test echoue sur une ligne rouge, et quand rien n'a ete joue, une fois les artefacts ecrits : values.json,
+ * matrix.json, matrix.md, summary.txt, reproduce.txt, screens.txt, sessions.json et une copie de chaque session, dans le
+ * dossier de sortie de Playwright, les secrets du bac remplaces par <secret>.
  */
 
 const env = matrixEnv();
