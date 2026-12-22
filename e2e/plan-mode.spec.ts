@@ -107,9 +107,9 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
       const { dialog, group } = await windowModes('Codex worker');
       const plan = group.getByRole('radio', { name: 'Plan', exact: true });
       await expect(plan).toBeDisabled({ timeout: 30_000 });
-      await expect(plan).toHaveAttribute('title', 'Codex has no plan mode here: plan would run as manual.');
+      await expect(plan).toHaveAccessibleDescription('Codex has no plan mode here: plan would run as manual.');
       await expect(group.getByRole('radio', { name: 'Manual', exact: true })).toHaveAttribute('aria-checked', 'true');
-      seen.windowCodex = await plan.getAttribute('title');
+      seen.windowCodex = await page.locator(`[id="${await plan.getAttribute('aria-describedby')}"]`).textContent();
       await stepShot(page, '02-window-codex');
       await dialog.getByRole('button', { name: 'close', exact: true }).click();
       await expect(dialog).toHaveCount(0);
@@ -137,9 +137,9 @@ test('plan, a permission mode: chosen for Claude Code in New agent and passed to
     await page.locator('[role="option"][data-value="openrouter"]').click();
     const dimmed = group.getByRole('radio', { name: 'plan', exact: true });
     await expect(dimmed).toBeDisabled();
-    await expect(dimmed).toHaveAttribute('title', 'OpenRouter has no plan mode here: plan would run as manual.');
+    await expect(dimmed).toHaveAccessibleDescription('OpenRouter has no plan mode here: plan would run as manual.');
     await expect(group.getByRole('radio', { name: 'manual', exact: true })).toHaveAttribute('aria-checked', 'true');
-    seen.openRouterPlan = await dimmed.getAttribute('title');
+    seen.openRouterPlan = await page.locator(`[id="${await dimmed.getAttribute('aria-describedby')}"]`).textContent();
     await stepShot(page, '04-new-agent-openrouter');
 
     // Back on Claude Code: plan again, then create and start.
