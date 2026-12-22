@@ -12,7 +12,7 @@ import { stopAcpRuns } from '../services/acp/delegate';
 import { dropPermissionAsks } from '../services/permission-asks';
 import { ignoredNotCaches, saveUncommittedWork, submodulesWithWork } from '../services/save-worktree-work';
 import { gitRefusal } from './chat-slots';
-import { endBornOf } from './agent-stop';
+import { endBornOf, noteEndAsked } from './agent-stop';
 import { folderUsers, userInside } from './worktree-users';
 import { markRemoving } from './worktree-removing';
 
@@ -56,6 +56,7 @@ export interface RemovedAgent {
 export async function removeAgent(id: string): Promise<RemovedAgent> {
   const agent = agents.get(id);
   agents.delete(id);
+  noteEndAsked(id);
   if (agent) await stopAcpRuns(agent.id, 'the agent was deleted');
   dropPermissionAsks(id);
   if (agent?.ptyId) {

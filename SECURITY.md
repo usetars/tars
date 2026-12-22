@@ -1772,7 +1772,8 @@ traces, opt-in, for an external trace reader. This adds one outbound flow, two c
 
 The harness never talks to the endpoint directly. It talks to Tars's endpoint proxy on loopback
 (`services/endpoint-proxy.ts`, `API_PORT + 2`), which sends the request to the endpoint's approved base URL and to no
-other address.
+other address. No terminal of such an agent opens while the proxy does not listen (`endpointProxyRefusal`, before its
+tokens are minted): until 2.1.2, a program holding that port received the terminal's token and the agent's prompts.
 
 **The user's ChatGPT connectors stay out of it** (BAC-1047). Signed in with ChatGPT, codex gives every session the
 account's connectors (Gmail, GitHub, ChatGPT Space), whatever provider its model runs on. Until 2.1.0 an agent on an

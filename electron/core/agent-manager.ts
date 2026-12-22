@@ -39,8 +39,9 @@ import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
 import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
+import { waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
-import { clearStop } from './agent-stop';
+import { clearStop, watchEnds } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
@@ -1096,7 +1097,7 @@ function cleanKeyFragments(): void {
  * Every caller gets it whether or not it knows to ask, and a caller that arrives
  * while a live PTY already exists is handed that one rather than a second.
  */
-const ptyInitLocks = new Map<string, Promise<string>>();
+const ptyInitLocks = new Map<string, { run: Promise<string>; ended: () => string | undefined }>();
 
 
 /**
@@ -1423,11 +1424,18 @@ export async function initAgentPty(
   saveAgentsCallback: () => void
 ): Promise<string> {
   const inFlight = ptyInitLocks.get(agent.id);
-  if (inFlight) return inFlight;
+  if (inFlight && !inFlight.ended()) return inFlight.run;
 
-  const run = initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback);
+  const ended = watchEnds(agent);
+  const open = () => initAgentPtyLocked(agent, mainWindow, handleStatusChangeNotificationCallback, saveAgentsCallback, ended);
+  // Asked after a stop that ended the one in flight, a start is not refused with it: it opens its own once that one is
+  // over, or takes the terminal it opened all the same (the Audit's B2 on #995).
+  const run = inFlight
+    ? inFlight.run.catch(() => undefined).then((opened) => (opened && ptyProcesses.has(opened) ? opened : open()))
+    : open();
   // Cleared however it ends, so a failed spawn does not wedge the agent.
-  ptyInitLocks.set(agent.id, run);
+  const lock = { run, ended };
+  ptyInitLocks.set(agent.id, lock);
   try {
     return await run;
   } catch (err) {
@@ -1435,7 +1443,7 @@ export async function initAgentPty(
     markNoTerminal(agent, err, saveAgentsCallback);
     throw err;
   } finally {
-    if (ptyInitLocks.get(agent.id) === run) ptyInitLocks.delete(agent.id);
+    if (ptyInitLocks.get(agent.id) === lock) ptyInitLocks.delete(agent.id);
   }
 }
 
@@ -1496,8 +1504,17 @@ export async function startCliInTerminal(
 ): Promise<pty.IPty> {
   const refused = cliStartRefusal(agent, launch);
   if (refused) throw new Error(refused);
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: refused here, the agent keeps its shell.
+  const notReady = await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
+  if (notReady) {
+    markNoTerminal(agent, notReady, saveAgents);
+    throw notReady;
+  }
   const shellId = agent.ptyId;
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
@@ -1581,10 +1598,15 @@ async function initAgentPtyLocked(
   agent: AgentStatus,
   mainWindow: BrowserWindow | null,
   handleStatusChangeNotificationCallback: (agent: AgentStatus, newStatus: string) => void,
-  saveAgentsCallback: () => void
+  saveAgentsCallback: () => void,
+  endedMeanwhile: () => string | undefined,
 ): Promise<string> {
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
+  await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) throw new Error(ended);
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
