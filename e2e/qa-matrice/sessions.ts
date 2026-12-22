@@ -3,9 +3,11 @@
  * son resultat, et l'agent a qui la session appartient. Les lignes de la matrice jugent la-dessus, jamais sur un ecran :
  * un ecran porte aussi la consigne, donc le mot attendu, meme quand la reponse n'est pas revenue (run du 20/12).
  *
- * - Une session est lue par sa structure (codex, claude, qwen), jamais par le nom de son fichier.
+ * - Une session est lue par sa structure (codex, claude, qwen), jamais par le nom de son fichier ; celles d'opencode et
+ *   de kilo, son derive, dans leur base SQLite.
  * - Elle appartient a l'agent que `.tars/agents.json` lui donne (`currentSessionId`, `resumableSessionId`). Une session
- *   que deux agents reclament n'est a personne.
+ *   que deux agents reclament n'est a personne. Tars ne connait pas les sessions d'opencode : la leur va a l'agent
+ *   opencode du meme dossier dont le banc a ecrit le premier message (`noterEnvoi`). Un sous-agent suit sa mere.
  * - Un appel et son resultat vont ensemble par leur identifiant.
  * - Ce qui n'a pas pu etre lu est note (`Bac.anomalies`), avec la cause et le fichier : une ligne jugee la-dessus est
  *   « illisible », jamais verte ni rouge.
@@ -15,7 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-export const CLIS_LUES = ['claude', 'codex', 'qwen-code'] as const;
+export const CLIS_LUES = ['claude', 'codex', 'qwen-code', 'opencode', 'kilo'] as const;
 export type CliLue = (typeof CLIS_LUES)[number];
 /** Le banc sait lire les sessions de cette CLI ; sans cela, rien ne prouve un retour et ses lignes ne sont pas jouees. */
 export const sessionsLues = (cli: string): boolean => (CLIS_LUES as readonly string[]).includes(cli);
@@ -55,6 +57,8 @@ export type Session = {
   id: string; cli: CliLue; fichier: string; textes: Texte[]; appels: Appel[];
   /** Ce que le banc n'a pas su y lire. */
   anomalies: string[];
+  /** D'une base SQLite, ou plusieurs sessions ont un seul fichier : ses lignes en JSONL, son dossier, sa mere, sa naissance. */
+  brut?: string; dossier?: string; mere?: string; creee?: number;
 };
 
 type Json = Record<string, unknown>;
@@ -77,6 +81,8 @@ const argsDe = (v: unknown): { args: Json; brut: string } => {
 const nomEtServeur = (nom: string, espace = ''): { serveur: string; nom: string } => {
   const tirets = (s: string) => s.replace(/^mcp__/, '').replace(/_/g, '-');
   if (espace.startsWith('mcp__')) return { serveur: tirets(espace), nom };
+  // opencode et kilo : `serveur_outil`, dont rien ne dit ou finit le serveur ; seul celui de Tars est cherche.
+  if (nom.startsWith(`${SERVEUR_TARS}_`)) return { serveur: SERVEUR_TARS, nom: nom.slice(SERVEUR_TARS.length + 1) };
   const m = /^mcp__(.+)__([^_].*)$/.exec(nom);
   return m ? { serveur: tirets(m[1]), nom: m[2] } : { serveur: '', nom };
 };
@@ -219,9 +225,69 @@ const lireFichier = (fichier: string, racine: CliLue): Session | undefined => {
   return { id, cli: cli ?? racine, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies };
 };
 
-const RACINES: Record<CliLue, string[]> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'] };
+type Rangee = Record<string, unknown>;
+type Base = { prepare(sql: string): { all(...p: unknown[]): Rangee[] }; exec(sql: string): void; close(): void };
 
-/** Tous les fichiers de session du bac, lisibles ou non. */
+/** Le SQLite de Node, sans module natif : celui du depot est compile pour Electron. */
+const ouvrirBase = (fichier: string): Base => {
+  const { DatabaseSync } = process.getBuiltinModule('node:sqlite') as unknown as { DatabaseSync: new (f: string, o: object) => Base };
+  return new DatabaseSync(fichier, { readOnly: true, timeout: 1000 });
+};
+
+const json = (v: unknown): Json | undefined => { try { return objet(JSON.parse(chaine(v))); } catch { return undefined; } };
+
+/** Un message d'opencode : ses textes et ses appels, chacun une `part`. Un appel et son resultat sont la meme. */
+const lireMessageBase = (l: Lecture, role: string, parts: Rangee[], quand: number): void => {
+  for (const r of parts) {
+    const p = json(r.data);
+    if (!p) { l.anomalies.push(`part ${chaine(r.id)} illisible (JSON invalide)`); continue; }
+    l.ts = Number(objet(p.time).end) || quand;
+    if (p.type === 'text' && p.synthetic !== true) l.texte(role === 'user' ? 'utilisateur' : 'assistant', chaine(p.text));
+    if (p.type !== 'tool') continue;
+    const etat = objet(p.state);
+    const id = chaine(p.callID);
+    l.appel(id, chaine(p.tool), etat.input);
+    if (etat.status === 'completed') l.resultat(id, chaine(etat.output), false);
+    else if (etat.status === 'error') l.resultat(id, chaine(etat.error), true);
+  }
+};
+
+/** Toutes les sessions d'une base d'opencode ou de kilo, d'un seul regard : leurs CLI y ecrivent pendant la lecture. */
+const lireBase = (fichier: string, cli: CliLue): Session[] => {
+  let db: Base | undefined;
+  try {
+    db = ouvrirBase(fichier);
+    db.exec('BEGIN');
+    const messages = db.prepare('SELECT id, time_created, data FROM message WHERE session_id = ? ORDER BY time_created, id');
+    const parts = db.prepare('SELECT id, data FROM part WHERE message_id = ? ORDER BY id');
+    return db.prepare('SELECT id, parent_id, directory, time_created FROM session ORDER BY time_created, id').all().map((s): Session => {
+      const l = new Lecture();
+      const brut = [JSON.stringify({ session: s })];
+      const mere = chaine(s.parent_id);
+      l.lateral = !!mere;
+      for (const m of messages.all(s.id)) {
+        const siennes = parts.all(m.id);
+        brut.push(JSON.stringify({ message: m }), ...siennes.map((p) => JSON.stringify({ part: p })));
+        const role = chaine(json(m.data)?.role);
+        l.porteuses++;
+        if (role !== 'user' && role !== 'assistant') { l.anomalies.push(`message ${chaine(m.id)} sans role connu`); continue; }
+        lireMessageBase(l, role, siennes, Number(m.time_created));
+      }
+      return {
+        id: chaine(s.id), cli, fichier, textes: l.textes, appels: l.appels, anomalies: l.anomalies,
+        brut: `${brut.join('\n')}\n`, dossier: chaine(s.directory), creee: Number(s.time_created), ...(mere ? { mere } : {}),
+      };
+    });
+  } catch (err) {
+    return [{ id: '', cli, fichier, textes: [], appels: [], anomalies: [`base illisible (${err instanceof Error ? err.message : String(err)})`], brut: '' }];
+  } finally { db?.close(); }
+};
+
+/** Les bases SQLite des CLI qui en ont une, depuis le bac. */
+const BASES: Partial<Record<CliLue, string[]>> = { opencode: ['.local', 'share', 'opencode', 'opencode.db'], kilo: ['.local', 'share', 'kilo', 'kilo.db'] };
+const RACINES: Partial<Record<CliLue, string[]>> = { codex: ['.codex', 'sessions'], claude: ['.claude', 'projects'], 'qwen-code': ['.qwen', 'projects'] };
+
+/** Tous les fichiers de session du bac, lisibles ou non, hors des bases SQLite. */
 export function fichiersDeSession(home: string): { fichier: string; cli: CliLue }[] {
   const out: { fichier: string; cli: CliLue }[] = [];
   const walk = (dir: string, cli: CliLue) => {
@@ -232,13 +298,38 @@ export function fichiersDeSession(home: string): { fichier: string; cli: CliLue 
       else if (ent.name.endsWith('.jsonl')) out.push({ fichier: full, cli });
     }
   };
-  for (const cli of CLIS_LUES) walk(path.join(home, ...RACINES[cli]), cli);
+  for (const cli of CLIS_LUES) { const racine = RACINES[cli]; if (racine) walk(path.join(home, ...racine), cli); }
   return out;
 }
 
 /** Toutes les sessions des CLI du bac. */
-export const lireSessions = (home: string): Session[] =>
-  fichiersDeSession(home).map(({ fichier, cli }) => lireFichier(fichier, cli)).filter((s): s is Session => !!s);
+export const lireSessions = (home: string): Session[] => [
+  ...fichiersDeSession(home).map(({ fichier, cli }) => lireFichier(fichier, cli)).filter((s): s is Session => !!s),
+  ...CLIS_LUES.flatMap((cli) => {
+    const base = BASES[cli] && path.join(home, ...BASES[cli]);
+    return base && fs.existsSync(base) ? lireBase(base, cli) : [];
+  }),
+];
+
+/** Ce que le banc ecrit a chaque agent, avant de le taper : la preuve de qui a ouvert une session que Tars ne connait pas. */
+type Envoi = { agent: string; texte: string; a: number };
+const fichierEnvois = (home: string): string => path.join(home, '.matrice-envois.jsonl');
+export function noterEnvoi(home: string, agent: string, texte: string, a = Date.now()): void {
+  fs.appendFileSync(fichierEnvois(home), `${JSON.stringify({ agent, texte, a })}\n`);
+}
+const lireEnvois = (home: string): Envoi[] =>
+  (fs.existsSync(fichierEnvois(home)) ? fs.readFileSync(fichierEnvois(home), 'utf8').split('\n').filter(Boolean).map((x) => JSON.parse(x) as Envoi) : []);
+
+const plie = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const reel = (d: string): string => { try { return fs.realpathSync(d); } catch { return d; } };
+
+/** L'agent d'une session d'opencode : un agent opencode de son dossier, a qui le banc a ecrit son premier message en dernier avant elle. */
+const agentParEnvoi = (s: Session, agents: Json[], envois: Envoi[]): string | undefined => {
+  const premier = plie(s.textes.find((t) => t.qui === 'utilisateur')?.texte ?? '');
+  if (!premier || s.creee === undefined) return undefined;
+  const siens = agents.filter((a) => a.provider === s.cli && reel(chaine(a.projectPath)) === reel(s.dossier ?? '')).map((a) => chaine(a.id));
+  return envois.filter((e) => siens.includes(e.agent) && e.a <= s.creee! && plie(e.texte) === premier).pop()?.agent;
+};
 
 /** Ce que le banc n'a pas su lire : la cause, le fichier depuis le bac, et l'agent quand on le connait. */
 export type Anomalie = { cause: string; fichier: string; agent?: string };
@@ -272,12 +363,20 @@ export function lireBac(home: string, codes: string[] = []): Bac {
     }
   }
   const sessions = lireSessions(home);
+  const envois = lireEnvois(home);
+  const parId = new Map(sessions.map((s) => [s.id, s]));
+  const aQui = (s: Session, vues = new Set<string>()): string | undefined => {
+    const mere = s.mere && !vues.has(s.id) ? parId.get(s.mere) : undefined;
+    if (mere) return aQui(mere, vues.add(s.id));
+    if (disputees.has(s.id)) return undefined;
+    return agentDe.get(s.id) ?? (s.cli === 'opencode' ? agentParEnvoi(s, (agents ?? []).map(objet), envois) : undefined);
+  };
   for (const s of sessions) {
-    const agent = disputees.has(s.id) ? undefined : agentDe.get(s.id);
+    const agent = aQui(s);
     if (agent) out.set(agent, [...(out.get(agent) ?? []), s]);
     const causes = [...s.anomalies, ...formesInconnues(s)];
     if (!agent && agents && codes.length) {
-      const brut = fs.readFileSync(s.fichier, 'utf8');
+      const brut = s.brut ?? fs.readFileSync(s.fichier, 'utf8');
       if (codes.some((c) => brut.includes(c))) causes.push('session sans agent dans agents.json, qui porte un mot de la ligne');
     }
     anomalies.push(...causes.map((cause) => ({ cause, fichier: path.relative(home, s.fichier), agent })));

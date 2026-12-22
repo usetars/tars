@@ -141,9 +141,9 @@ export const ligne04: ModuleLigne = {
     const dossier = plan.project;
     return {
       agents: [
-        memeCli(plan.lead, un, `${cli} l4 un`, 'worker', dossier),
-        memeCli(plan.lead, deux, `${cli} l4 deux`, 'worker', dossier),
-        memeCli(plan.lead, trois, `${cli} l4 trois`, 'worker', dossier),
+        memeCli(plan.ouvriers, un, `${cli} l4 un`, 'worker', dossier),
+        memeCli(plan.ouvriers, deux, `${cli} l4 deux`, 'worker', dossier),
+        memeCli(plan.ouvriers, trois, `${cli} l4 trois`, 'worker', dossier),
       ],
       fichiers: {
         [path.join(dossier, FICHIERS.p1un)]: `${CODES.p1un}\n`,

@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { plain } from '../matrix-live';
 import type { AgentSpec } from '../matrix-live';
-import { anomaliesDe, direAnomalies, lireBac } from '../sessions';
+import { anomaliesDe, direAnomalies, lireBac, lireSessions as lireToutes } from '../sessions';
 import type { IssueRole, ModuleLigne } from './contrat';
 
 const QUESTION =
@@ -123,9 +123,14 @@ const lireSessions = (home: string): Session[] => {
   return out;
 };
 
+/** La derniere place prise dans une session lue d'une base SQLite (opencode, kilo). */
+const dernierRang = (s: { textes: { rang: number }[]; appels: { rang: number; rangResultat?: number }[] }): number =>
+  Math.max(0, ...s.textes.map((t) => t.rang), ...s.appels.flatMap((a) => [a.rang, a.rangResultat ?? 0]));
+
 const compteLignes = (home: string): Map<string, number> => {
   const m = new Map<string, number>();
   for (const s of lireSessions(home)) m.set(s.fichier, s.lignes.length);
+  for (const s of lireToutes(home)) if (s.brut !== undefined) m.set(s.id, dernierRang(s));
   return m;
 };
 
@@ -146,6 +151,13 @@ const tourDepuis = (home: string, avant: Map<string, number>, question: string):
       if (t) textes.push(t);
       outils.push(...outilsDe(j));
     }
+  }
+  for (const s of lireToutes(home)) {
+    if (s.brut === undefined) continue;
+    const debut = s.textes.find((t) => t.rang > (avant.get(s.id) ?? 0) && t.qui === 'utilisateur' && norm(t.texte).includes(q))?.rang;
+    if (debut === undefined) continue;
+    textes.push(...s.textes.filter((t) => t.qui === 'assistant' && t.rang > debut).map((t) => t.texte));
+    outils.push(...s.appels.filter((a) => a.rang > debut).map((a) => a.nom));
   }
   return { textes, outils };
 };

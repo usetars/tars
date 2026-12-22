@@ -12,6 +12,7 @@ import {
   apprendreSecrets, buildReport, claudeSurEndpoint, copierSessions, ecrireTotal, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
+import { noterEnvoi } from './sessions';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
 
 type Electron = typeof import('@playwright/test')._electron;
@@ -255,7 +256,7 @@ const contexteLigne = (
   numero, page, api, plan, entry, env, home, projet: plan.project, agents,
   ecran: (id) => api.screen(id),
   etat: async (id) => (await api.get(id))?.status ?? '',
-  envoyer: async (id, texte) => { await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
+  envoyer: async (id, texte) => { noterEnvoi(home, id, texte); await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
   demarrer: (ids) => demarrer(page, api, ids),
   arreter: (ids) => arreter(page, api, ids),
   attendre: (condition, delaiMs) => attendre(page, condition, delaiMs),

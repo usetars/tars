@@ -3,8 +3,8 @@
  *
  * Les couples (`plan.couples`) : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. La ligne
  * est verte si tous sont verts. Un couple injouable sur cette machine (binaire, connexion) reste « pas joue » avec sa
- * raison, et la ligne avec lui. Une CLI dont le banc ne lit pas les sessions, ou que la matrice ecarte, est nommee dans
- * le tableau des couples sans peser sur la ligne : elle n'y sera jamais jouable.
+ * raison, et la ligne avec lui. Un couple que la matrice ecarte (une CLI dont le banc ne lit pas les sessions, un defaut
+ * connu) est nomme dans le tableau des couples sans peser sur la ligne : il n'y est pas jouable.
  *
  * Quatre cellules par couple, lues dans les sessions des deux agents (../sessions.ts), jamais sur leurs ecrans :
  * - delegate.reaches : la session de l'ouvrier porte la tache, au nom du chef ;
@@ -17,7 +17,7 @@
  */
 import { plain } from '../matrix-live';
 import type { AgentSpec, Couple, CoupleState } from '../matrix-live';
-import { anomaliesDe, contientDansLOrdre, direAnomalies, enveloppe, lireBac, reponseRendue, retoursDe, retoursFaux, sessionsLues, toursDe } from '../sessions';
+import { anomaliesDe, contientDansLOrdre, direAnomalies, enveloppe, lireBac, reponseRendue, retoursDe, retoursFaux, toursDe } from '../sessions';
 import type { Anomalie, Bac } from '../sessions';
 import type { CellCheck, IssueRole, LigneContexte, ModuleLigne } from './contrat';
 
@@ -80,7 +80,7 @@ const nomDe = (c: { chef: string; ouvrier: string }) => `${c.chef} -> ${c.ouvrie
 async function jouerUn(ctx: LigneContexte, c: Couple): Promise<Issue> {
   const noms = { chef: c.cliChef, ouvrier: c.cliOuvrier };
   const issue = (etat: Issue['etat'], raison: string, detail = '', cellules: CellCheck[] = []): Issue =>
-    ({ ...noms, etat, raison, detail, cellules, compte: sessionsLues(c.cliChef) && sessionsLues(c.cliOuvrier) });
+    ({ ...noms, etat, raison, detail, cellules, compte: !c.ecarte });
   if (c.raison) return issue('pas joue', c.raison);
   const aDemarrer = [c.chef, c.ouvrier].filter((a) => a.differe).map((a) => a.id);
   try {
@@ -105,7 +105,10 @@ function verdict(issues: Issue[]): IssueRole {
   const manquants = issues.filter((x) => x.compte && x.etat === 'pas joue');
   if (manquants.length) return { etat: 'pas joue', raison: `couple non joue : ${dire(manquants)}` };
   // Verte pour les couples joues, et elle dit de qui elle ne parle pas.
-  const sans = [...new Set(issues.filter((x) => !x.compte).map((x) => (sessionsLues(x.chef) ? x.ouvrier : x.chef)))];
+  const joues = new Set(issues.filter((x) => x.etat === 'vert').flatMap((x) => [x.chef, x.ouvrier]));
+  const ecartes = issues.filter((x) => !x.compte);
+  if (!joues.size) return { etat: 'pas joue', raison: `aucun couple joue : ${dire(ecartes)}` };
+  const sans = [...new Set(ecartes.map((x) => (joues.has(x.chef) && !joues.has(x.ouvrier) ? x.ouvrier : joues.has(x.ouvrier) && !joues.has(x.chef) ? x.chef : nomDe(x))))];
   return { etat: 'vert', ...(sans.length ? { raison: `non joue avec : ${sans.join(', ')}` } : {}) };
 }
 

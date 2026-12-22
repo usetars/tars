@@ -68,8 +68,8 @@ export const ligne02: ModuleLigne = {
     return {
       projets: [projet],
       agents: [
-        memeCli(plan.lead, milieu, `${cli} milieu`, 'lead', projet),
-        memeCli(plan.lead, bas, `${cli} bas`, 'worker', projet),
+        memeCli(plan.ouvriers, milieu, `${cli} milieu`, 'lead', projet),
+        memeCli(plan.ouvriers, bas, `${cli} bas`, 'worker', projet),
       ],
       fichiers: { [path.join(projet, FICHIER)]: `premiere ligne\n${CODE}\ntroisieme ligne\n` },
     };

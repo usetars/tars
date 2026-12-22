@@ -22,6 +22,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { fichiersDeSession, lireBac, sessionsLues } from './sessions';
+import type { Session } from './sessions';
 
 export type Role = 'lead' | 'worker';
 export type Etat = 'vert' | 'rouge' | 'illisible' | 'pas joue';
@@ -32,6 +33,8 @@ export type Cas = {
 export type Cote = { via?: string; model?: string; effort?: string; note?: string };
 export type CliEntry = {
   cli: string; nom: string; provider?: string; statut?: string; raison?: string; requires?: string; note?: string;
+  /** La CLI de ses ouvriers aux lignes 2 et 4, quand Tars ne lit pas encore ses propres reponses. */
+  ouvriers?: string;
   lead?: Cote; worker?: Cote; cas: Cas[];
 };
 export type Matrice = {
@@ -178,12 +181,14 @@ export type AgentSpec = { id: string; name: string; role: Role; provider: string
   /** Demarre et arrete par sa ligne, pas avec le bac : les couples de la ligne 1 ne tournent pas tous a la fois. */
   differe?: boolean;
 };
-/** Un couple de la ligne 1. `raison` dit pourquoi il ne se joue pas ; vide, il se joue. */
-export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string };
+/** Un couple de la ligne 1. `raison` dit pourquoi il ne se joue pas ; vide, il se joue. `ecarte` : la matrice l'ecarte, pas cette machine. */
+export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string; ecarte: boolean };
 export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
 export type CliPlan = {
   entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
   cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
+  /** Le modele des ouvriers des lignes 2 et 4 : le chef lui-meme, ou un agent de `entry.ouvriers`. */
+  ouvriers: AgentSpec;
   /** Les couples de la ligne 1 : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. */
   couples: Couple[];
 };
@@ -219,20 +224,23 @@ export function agentDe(entry: CliEntry, role: Role, a: { id: string; name: stri
 /** Les couples de la ligne 1. Un chef d'une autre CLI a son propre projet : un chef ne delegue qu'aux agents du sien. */
 function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentSpec, worker: AgentSpec): Couple[] {
   const x = entry.cli;
-  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: '' }];
+  const ecart = (cli: CliEntry, role: Role) => cli.cas.filter((c) => c.ligne === 1 && c.role === role).map((c) => classify(c, cli).raison).find(Boolean) ?? '';
+  const soi = ecart(entry, 'worker');
+  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: soi, ecarte: !!soi }];
   for (const autre of matrice.clis) {
     const y = autre.cli;
     if (y === x) continue;
-    const refus = autre.cas.filter((c) => c.ligne === 1).map((c) => classify(c, autre).raison).find(Boolean) ?? '';
-    const raison = refus || manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
+    const manque = manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
+    const chezLui = ecart(autre, 'worker');
+    const deLui = ecart(autre, 'lead') || soi;
     const project = path.join(home, 'projects', `${x}-l1-${y}`);
     out.push({
-      chef: lead, cliChef: x, cliOuvrier: y, raison,
+      chef: lead, cliChef: x, cliOuvrier: y, raison: chezLui || manque, ecarte: !!chezLui,
       ouvrier: agentDe(autre, 'worker', { id: `mx-${x}-l1-${y}-ouvrier`, name: `${x} l1 ${y} ouvrier`, project: lead.project, differe: true }),
     }, {
       chef: agentDe(autre, 'lead', { id: `mx-${x}-l1-${y}-chef`, name: `${x} l1 ${y} chef`, project, differe: true }),
       ouvrier: agentDe(entry, 'worker', { id: `mx-${x}-l1-${y}-face`, name: `${x} l1 face a ${y}`, project, differe: true }),
-      cliChef: y, cliOuvrier: x, raison,
+      cliChef: y, cliOuvrier: x, raison: deLui || manque, ecarte: !!deLui,
     });
   }
   return out;
@@ -243,7 +251,9 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string, outille
   const project = path.join(home, 'projects', entry.cli);
   const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry, outillees); return { cas, etat: k.etat, raison: k.raison }; });
   const aJouer = cases.filter((c) => c.etat === 'a jouer');
-  const manque = aJouer.length ? manqueA(entry, aJouer.map((c) => c.cas.via)) : '';
+  const second = entry.ouvriers ? matrice.clis.find((c) => c.cli === entry.ouvriers) : undefined;
+  if (entry.ouvriers && !second) throw new Error(`ouvriers: ${entry.ouvriers} n est pas une CLI de la matrice`);
+  const manque = aJouer.length ? manqueA(entry, aJouer.map((c) => c.cas.via)) || (second ? manqueA(second, [coteDe(second, 'worker').via]) : '') : '';
   if (manque) for (const c of aJouer) { c.etat = 'pas joue'; c.raison = manque; }
   const endpointUrl = lue('TARS_CLI_MATRIX_ENDPOINT_URL');
   const spec = (role: Role) => agentDe(entry, role, { id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, project });
@@ -251,6 +261,7 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string, outille
   const worker = spec('worker');
   return {
     entry, def, bin: resolveBin(entry.cli), project, playable: aJouer.length > 0 && !manque, endpointUrl, cases, lead, worker,
+    ouvriers: second ? agentDe(second, 'worker', { id: '', name: '', project }) : lead,
     couples: couplesDe(entry, matrice, home, lead, worker),
   };
 }
@@ -432,15 +443,21 @@ export function copierSessions(home: string, out: string): void {
   const agentsJson = path.join(home, '.tars', 'agents.json');
   if (fs.existsSync(agentsJson)) copier(agentsJson, 'agents.json');
   const { sessions, par, anomalies } = lireBac(home);
-  const agentDe = new Map([...par].flatMap(([agent, siennes]) => siennes.map((x) => [x.fichier, agent] as const)));
-  const index = fichiersDeSession(home).map(({ fichier, cli }, i) => {
-    const agent = agentDe.get(fichier) ?? null;
+  const agentDe = new Map([...par].flatMap(([agent, siennes]) => siennes.map((x) => [x, agent] as const)));
+  // Un fichier par session ; d'une base SQLite, qui en tient plusieurs, les lignes de chacune.
+  const sources: { fichier: string; cli: string; s?: Session }[] = [
+    ...fichiersDeSession(home).map(({ fichier, cli }) => ({ fichier, cli, s: sessions.find((x) => x.fichier === fichier) })),
+    ...sessions.filter((s) => s.brut !== undefined).map((s) => ({ fichier: s.fichier, cli: s.cli, s })),
+  ];
+  const index = sources.map(({ fichier, cli, s }, i) => {
+    const agent = (s && agentDe.get(s)) ?? null;
     const source = path.relative(home, fichier);
     const copie = `session-${i + 1}-${agent ?? 'sans-agent'}.jsonl`.replace(/[^a-zA-Z0-9._-]/g, '_');
-    copier(fichier, copie);
+    if (s?.brut === undefined) copier(fichier, copie);
+    else fs.writeFileSync(path.join(out, copie), redactSecrets(s.brut));
     return {
-      fichier: copie, source, session: sessions.find((x) => x.fichier === fichier)?.id ?? '', cli, agent,
-      anomalies: anomalies.filter((a) => a.fichier === source).map((a) => a.cause),
+      fichier: copie, source, session: s?.id ?? '', cli, agent,
+      anomalies: anomalies.filter((a) => a.fichier === source && (s?.brut === undefined || !a.agent || a.agent === agent)).map((a) => a.cause),
     };
   });
   fs.writeFileSync(path.join(out, 'sessions.json'), JSON.stringify(index, null, 2));
