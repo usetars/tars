@@ -710,7 +710,7 @@ function markHiddenSettingsReset(home) {
   fs.writeFileSync(file, `${JSON.stringify({ at: new Date().toISOString(), by: 'e2e fixture' })}\n`, { mode: 0o600 });
 }
 
-export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, ...options } = {}) {
+export async function launchSandboxed(electron, sandboxHome, { env = {}, profile = 'electron-profile', appDir = '.', ownerApprovedSeed = true, hiddenSettingsReset = false, onLaunch, ...options } = {}) {
   writeSandboxGitIdentity(sandboxHome);
   if (!hiddenSettingsReset) markHiddenSettingsReset(sandboxHome);
   if (ownerApprovedSeed) recordSeededApprovals(sandboxHome);
@@ -720,6 +720,8 @@ export async function launchSandboxed(electron, sandboxHome, { env = {}, profile
     args: [...(options.executablePath ? [] : [appDir]), `--user-data-dir=${path.join(sandboxHome, profile)}`, ...KEYCHAIN_ARGS, ...RENDERING_ARGS],
     env: withSandboxPath({ ...inheritable(process.env), ...sandboxXdg(sandboxHome), PATH: sandboxPath(sandboxHome), DOROTHY_TAILSCALE_BIN: writeFakeTailscale(sandboxHome), ...env, ...windowsHome(sandboxHome), HOME: sandboxHome, CFFIXED_USER_HOME: sandboxHome }, env),
   });
+  // A spec that listens to the app from its first moment: its start does not wait for the questions below.
+  onLaunch?.(app);
   // What the app inherited, checked the way its folders are below: a run
   // started by an agent inside Tars carries that agent's CLAUDE_MGR_API_URL
   // (the live Tars, 31415) and its token, and handed them to the app until
