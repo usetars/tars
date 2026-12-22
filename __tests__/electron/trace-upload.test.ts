@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import * as zlib from 'node:zlib';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { TraceStore } from '../../electron/services/trace-store';
 import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-upload';
@@ -159,6 +159,18 @@ import { hasPosixModes } from '../setup/platform-limits';
  * 60. `params` over 16 KiB of JSON once masked goes (the back-office refuses the whole batch for it), or goes cut (a cut
  *     object says something else); or the request goes without its other fields.
  * 61. A request whose body was not JSON says it was not streamed, which nobody knows, or carries params.
+ * Added before their code, BAC-916 (the settings a shared request keeps, 19/12):
+ * 62. A request sends a setting nobody listed: one a coding agent adds in a later version, or one nested in it
+ *     (`extra_body.metadata`), as the blocklist of PARAMS_LEFT_OUT did.
+ * 63. A setting the Audit listed, or one a replay or a traced CLI reads (`stop_sequences`, `max_completion_tokens`,
+ *     `stream_options`), stops going; or a value in one leaves unmasked; or an object setting (`reasoning`, `thinking`,
+ *     `text`, `response_format`) is cut to a sub-key list instead of kept whole and masked (BAC-916's chosen option).
+ * 64. params over 16 KiB once masked go cut or with the request; or a dropped unknown field counts toward the 16 KiB.
+ * 65. A request whose body was not JSON carries params or says whether it was streamed.
+ * Added before their code, BAC-917 (19/12): a shared session's harness session id goes as an HMAC key, never raw.
+ * 66. A session's harness session id reaches the back-office raw, in a session row or a blob, or is keyed with anything
+ *     other than HMAC-SHA256 of the raw id and the install's secret; or the key changes between sends of one session,
+ *     or two installations share a key; or a raw id over 128 characters is keyed instead of left out.
  */
 
 type Seen ={ method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer };
@@ -259,12 +271,12 @@ let settings: { url: string; consentAt?: string; projects: string[]; agentsTrace
 let withdrawn = 0;
 let deletion: { owed: boolean; since?: number } = { owed: false };
 
-function seed(traceId: string, text: string, startedAt = 1000, projectPath = PROJECT) {
+function seed(traceId: string, text: string, startedAt = 1000, projectPath = PROJECT, nativeSessionId?: string) {
   store.openTrace({ traceId, projectPath, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt });
   const req = Buffer.from(JSON.stringify({ model: 'open-coder-1', messages: [{ role: 'system', content: `You work in ${PROJECT}` }, { role: 'user', content: text }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
   const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: `done, key ${SECRET}` }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
   store.noteTypedInput({ agentId: 'agent-1', at: startedAt - 1, author: 'orchestrator', authorDetail: 'Lead (claude)', text, closed: true });
-  store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt, endedAt: startedAt + 100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0, upstreamRequestId: 'req_up_1' });
+  store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt, endedAt: startedAt + 100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0, upstreamRequestId: 'req_up_1', nativeSessionId });
 }
 
 function uploader(over: Partial<UploaderDeps> = {}) {
@@ -1341,6 +1353,25 @@ describe('each request\'s parameters and whether it was streamed', () => {
     store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_responses', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: Buffer.from(JSON.stringify(body)), responseBody: Buffer.from(JSON.stringify(resp)), attempts: 1, heldMs: 0 });
   }
 
+  /** One Chat Completions request (qwen-code, pi, opencode), as those CLIs send it; `over` replaces or adds keys. */
+  function seedChat(traceId: string, over: Record<string, unknown> = {}) {
+    store.openTrace({ traceId, projectPath: PROJECT, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt: 1000 });
+    const body = {
+      model: 'open-coder-1', max_tokens: 8000, temperature: 0.2, top_p: 0.9, stream: true, stream_options: { include_usage: true },
+      messages: [{ role: 'system', content: `You work in ${PROJECT}` }, { role: 'user', content: 'list the files' }],
+      tools: [{ type: 'function', function: { name: 'bash', parameters: { type: 'object' } } }], ...over,
+    };
+    const resp = { id: 'chatcmpl_1', object: 'chat.completion', model: 'open-coder-1', choices: [{ index: 0, message: { role: 'assistant', content: 'done' }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } };
+    store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt: 1000, endedAt: 1100, status: 200, contentType: 'application/json', requestBody: Buffer.from(JSON.stringify(body)), responseBody: Buffer.from(JSON.stringify(resp)), attempts: 1, heldMs: 0 });
+  }
+
+  /** The settings a shared request may carry (BAC-916): the Audit's list and the ones a replay or a traced CLI reads. */
+  const KEPT = [
+    'model', 'max_tokens', 'max_output_tokens', 'temperature', 'top_p', 'top_k', 'stop', 'stream', 'tool_choice',
+    'parallel_tool_calls', 'reasoning', 'thinking', 'text', 'include', 'store', 'service_tier', 'response_format', 'seed',
+    'stop_sequences', 'max_completion_tokens', 'stream_options',
+  ];
+
   it('57: a Claude Code request on Messages and a Codex request on Responses carry streamed and their params, without the history, the system prompt, the instructions or the tools', async () => {
     seedClaude('t57c');
     seedCodex('t57x');
@@ -1422,5 +1453,128 @@ describe('each request\'s parameters and whether it was streamed', () => {
     expect(unread).not.toHaveProperty('streamed');
     expect(unread).not.toHaveProperty('params');
     expect(requests.find(q => q.reqBytes !== bad.length)).toMatchObject({ streamed: true });
+  });
+
+  it('62: an unknown top-level setting and an unknown setting nested in it stay home', async () => {
+    seedClaude('t62', {
+      extra_body: { metadata: { team: 'nested-62', note: 'inside-62' } },
+      vendor_future_field: 'future-62',
+    });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const [q] = sentRequests('t62');
+    expect(q.params).toMatchObject({ model: 'open-coder-1', max_tokens: 32000, temperature: 1, stream: true });
+    for (const k of ['extra_body', 'vendor_future_field']) expect(q.params, k).not.toHaveProperty(k);
+    for (const v of ['extra_body', 'vendor_future_field', 'nested-62', 'inside-62', 'future-62']) expect(allSent(), v).not.toContain(v);
+  });
+
+  it('63: every listed setting still goes, masked, and the object settings are kept whole', async () => {
+    seedChat('t63', {
+      max_output_tokens: 16000, top_k: 40, stop: [`stop ${SECRET}`], tool_choice: 'auto', parallel_tool_calls: false,
+      reasoning: { effort: 'medium', summary: `auto ${SECRET}` },
+      thinking: { type: 'enabled', budget_tokens: 8000, note: `${HOME}/think-63` },
+      text: { verbosity: `low ${SECRET}`, format: { type: 'text', note: `${HOME}/format-63` } },
+      include: ['reasoning.encrypted_content'], store: false, service_tier: 'auto',
+      response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object' }, note: `${HOME}/rf-63` } },
+      seed: 42, stop_sequences: [`halt ${SECRET}`], max_completion_tokens: 8000, stream_options: { include_usage: true },
+    });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const [q] = sentRequests('t63');
+    expect(q).toMatchObject({ surface: 'openai_chat', streamed: true });
+    const p = q.params as Record<string, unknown>;
+    expect(Object.keys(p).sort()).toEqual([...KEPT].sort());
+    expect(JSON.stringify(p)).not.toContain(SECRET);
+    expect(JSON.stringify(p)).not.toContain(HOME);
+    expect(p).toMatchObject({
+      model: 'open-coder-1', max_tokens: 8000, max_output_tokens: 16000, temperature: 0.2, top_p: 0.9, top_k: 40,
+      stop: [expect.stringMatching(/^stop <SECRET_\d+>$/)], stream: true, tool_choice: 'auto', parallel_tool_calls: false,
+      reasoning: { effort: 'medium', summary: expect.stringMatching(/^auto <SECRET_\d+>$/) },
+      thinking: { type: 'enabled', budget_tokens: 8000, note: expect.stringMatching(/^<HOME_\d+>\/think-63$/) },
+      text: { verbosity: expect.stringMatching(/^low <SECRET_\d+>$/), format: { type: 'text', note: expect.stringMatching(/^<HOME_\d+>\/format-63$/) } },
+      include: ['reasoning.encrypted_content'], store: false, service_tier: 'auto',
+      response_format: { type: 'json_schema', json_schema: { name: 'answer', schema: { type: 'object' }, note: expect.stringMatching(/^<HOME_\d+>\/rf-63$/) } },
+      seed: 42, stop_sequences: [expect.stringMatching(/^halt <SECRET_\d+>$/)], max_completion_tokens: 8000,
+      stream_options: { include_usage: true },
+    });
+  });
+
+  it('64: params over 16 KiB once masked go whole, and a dropped unknown setting does not count', async () => {
+    const over = 'x'.repeat(17 * 1024);
+    const under = 'y'.repeat(15 * 1024);
+    seedClaude('t64a', { stop: [over] });
+    seedClaude('t64b', { stop: [under] });
+    seedClaude('t64c', { extra_body: { blob: 'z'.repeat(20 * 1024) }, stop: [under] });
+    expect((await uploader().runOnce()).sent).toBe(3);
+    const [a] = sentRequests('t64a');
+    const [b] = sentRequests('t64b');
+    const [c] = sentRequests('t64c');
+    expect(a).not.toHaveProperty('params');
+    expect(a).toMatchObject({ surface: 'anthropic_messages', streamed: true, modelRequested: 'open-coder-1', status: 200 });
+    expect(allSent()).not.toContain(over.slice(0, 1024));
+    expect((b.params as { stop: string[] }).stop).toEqual([under]);
+    expect((c.params as { stop: string[] }).stop).toEqual([under]);
+    expect(c.params).not.toHaveProperty('extra_body');
+    for (const q of [a, b, c]) if (q.params !== undefined) expect(Buffer.byteLength(JSON.stringify(q.params))).toBeLessThanOrEqual(16 * 1024);
+  });
+
+  it('65: a request whose body was not JSON carries no params, even when its bytes name listed settings', async () => {
+    store.openTrace({ traceId: 't65', projectPath: PROJECT, agentId: 'agent-1', agentName: 'C', harness: 'claude', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000', model: 'open-coder-1', startedAt: 1200 });
+    const bad = Buffer.from('{"model":"open-coder-1","max_tokens":32000,"stop":["done"');
+    store.ingest({ traceId: 't65', agentId: 'agent-1', surface: 'anthropic_messages', startedAt: 1200, endedAt: 1250, status: 400, contentType: 'application/json', requestBody: bad, responseBody: Buffer.from(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'not JSON' } })), attempts: 1, heldMs: 0 });
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const [q] = sentRequests('t65');
+    expect(q).toBeDefined();
+    expect(q).not.toHaveProperty('streamed');
+    expect(q).not.toHaveProperty('params');
+  });
+});
+
+describe('the harness session id sent to the back-office (BAC-917)', () => {
+  const PROBE = '019a7b6c-5d4e-7f80-9a1b-2c3d4e5f6a7b';
+  const defaultInstallFile = () => path.join(dir, 'private', 'traces-install.json');
+  const installFile = (name: string) => path.join(dir, 'private', `${name}-traces-install.json`);
+  const installSecret = (file: string) => (JSON.parse(fs.readFileSync(file, 'utf8')) as { secret: string }).secret;
+  const keyOf = (secret: string, raw: string) => createHmac('sha256', secret).update(raw).digest('hex');
+
+  it('66: the batch carries the key and the raw id is nowhere in it', async () => {
+    seed('t1', 'look at the files', 1000, PROJECT, PROBE);
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const expected = keyOf(installSecret(defaultInstallFile()), PROBE);
+    const session = bo.sessions.get('t1')!;
+    expect(session.nativeSessionId).toBe(expected);
+    expect(session.nativeSessionId).toMatch(/^[0-9a-f]{64}$/);
+    const everything = [...bo.blobs.values()].map(b => b.toString()).join('\n') + JSON.stringify(bo.rows);
+    expect(everything).not.toContain(PROBE);
+    expect(everything).toContain(expected);
+  });
+
+  it('66: one installation keeps the same key across sends, and two installations get unrelated keys', async () => {
+    seed('t1', 'first', 1000, PROJECT, PROBE);
+    const fileA = installFile('a');
+    const fileB = installFile('b');
+    expect((await uploader({ installFile: fileA }).runOnce()).sent).toBe(1);
+    const first = bo.sessions.get('t1')!.nativeSessionId;
+    expect(first).toBe(keyOf(installSecret(fileA), PROBE));
+    seed('t1', 'second', 2000, PROJECT, PROBE);
+    expect((await uploader({ installFile: fileA }).runOnce()).sent).toBe(1);
+    expect(bo.sessions.get('t1')!.nativeSessionId).toBe(first);
+    const preview = uploader({ installFile: fileB }).preview('t1')!;
+    const other = (preview.document.batches[0].body as { sessions: Array<Record<string, unknown>> }).sessions[0].nativeSessionId;
+    expect(other).toBe(keyOf(installSecret(fileB), PROBE));
+    expect(other).not.toBe(first);
+    expect(JSON.stringify(preview)).not.toContain(PROBE);
+  });
+
+  it('66: a raw id at 128 characters is keyed, one over is left out', async () => {
+    const atLimit = 'a'.repeat(128);
+    const over = 'b'.repeat(129);
+    seed('t128', 'first', 1000, PROJECT, atLimit);
+    seed('t129', 'second', 2000, PROJECT, over);
+    expect((await uploader().runOnce()).sent).toBe(2);
+    const secret = installSecret(defaultInstallFile());
+    expect(bo.sessions.get('t128')!.nativeSessionId).toBe(keyOf(secret, atLimit));
+    expect(bo.sessions.get('t129')!.nativeSessionId).toBeUndefined();
+    const everything = [...bo.blobs.values()].map(b => b.toString()).join('\n') + JSON.stringify(bo.rows);
+    expect(everything).not.toContain(atLimit);
+    expect(everything).not.toContain(over);
   });
 });

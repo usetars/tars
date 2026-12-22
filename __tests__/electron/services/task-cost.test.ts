@@ -28,6 +28,7 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  *     ask a minute early, cut at its window's start itself, and work its averages out again over what it kept.
  *     An exact start, `since`, must keep the tasks started from it and no other, and the report's averages must then
  *     be those of the tasks listed.
+ * 19. A transcript with no reply of the task (the CLI gave no usage) is counted as 0 tokens and $0 instead of unknown.
  */
 
 const T0 = Date.UTC(2026, 9, 4, 18, 0, 0);
@@ -159,6 +160,16 @@ describe('what a task cost', () => {
     const page = await computeTranscriptUsage(home);
 
     expect(costs.get('a')!.costUSD).toBeCloseTo(page.modelUsage[MODEL].costUSD, 9);
+  });
+
+  it('19. a transcript with no reply of the task is unknown, never 0 tokens or $0', async () => {
+    transcript('-work-tars', 'sess-1.jsonl', [
+      { type: 'user', timestamp: new Date(T0 + 1_000).toISOString(), message: { role: 'user', content: 'hi' } },
+    ]);
+
+    const costs = await readTaskCosts([task({ id: 'a' })], { homeDir: home });
+
+    expect(costs.get('a')).toMatchObject({ costUSD: null, tokens: null, from: null });
   });
 });
 

@@ -16,9 +16,9 @@ import { endpointLaunchFor, piModelsWithEndpoint, ENDPOINT_TOKEN_VAR, ENDPOINT_P
  * 4. A model id with TOML, JSON or shell metacharacters reaches a config value unescaped.
  * 5. opencode is given the bare model id, which it reads as a provider of its own.
  * 6. Qwen Code keeps the key a user set for its own provider: OPENAI_API_KEY must be the proxy token, filled at spawn.
- * 7. A harness that is not one of the four gets a launch.
+ * 7. A harness that is not one of the five gets a launch.
  *
- * Added before the code, 17/12 (BAC-906 line 14: Claude Code on an endpoint is traced as the four are, through the same
+ * Added before the code, 17/12 (BAC-906 line 14: Claude Code on an endpoint is traced as the others are, through the same
  * proxy, which already relays Anthropic Messages):
  * 8. Claude Code is pointed anywhere but the proxy, or at the proxy with /v1, which it doubles (it appends
  *    /v1/messages itself).
@@ -31,7 +31,7 @@ import { endpointLaunchFor, piModelsWithEndpoint, ENDPOINT_TOKEN_VAR, ENDPOINT_P
  * 11. Its nonessential traffic is left on: the count_tokens preflight, which Ollama answers 404 (and then degrades).
  * 12. The endpoint's output cap is not passed (CLAUDE_CODE_MAX_OUTPUT_TOKENS), or a context window is said given when
  *     no knob of claude's for it is measured.
- * 13. A model id with metacharacters reaches claude's environment; or gemini, custom-openai, grok, kilo, omp or
+ * 13. A model id with metacharacters reaches claude's environment; or gemini, custom-openai, grok, omp or
  *     antigravity gets a launch before its own case is written and measured.
  */
 
@@ -70,6 +70,22 @@ describe('endpoint launches', () => {
     expect(l.tokenVars).toEqual([ENDPOINT_TOKEN_VAR]);
   });
 
+  it('3 and 5: kilo (a fork of opencode) gets the same inline provider, in KILO_CONFIG_CONTENT', () => {
+    // kilo 7.9.0 reads no OPENCODE_* variable (none is in its bundle) and resolves {env:} in KILO_CONFIG_CONTENT
+    // (measured without a model on 17/12, `kilo debug config`).
+    const l = endpointLaunchFor('kilo', { proxyBase: BASE, model: 'GLM', contextWindow: 131072, maxOutputTokens: 8192 })!;
+    expect(l.env.OPENCODE_CONFIG_CONTENT).toBeUndefined();
+    const config = JSON.parse(l.env.KILO_CONFIG_CONTENT);
+    const provider = config.provider[ENDPOINT_PROVIDER_ID];
+    expect(provider.npm).toBe('@ai-sdk/openai-compatible');
+    expect(provider.options).toEqual({ baseURL: BASE, apiKey: `{env:${ENDPOINT_TOKEN_VAR}}` });
+    expect(provider.models.GLM).toMatchObject({ tool_call: true, limit: { context: 131072, output: 8192 } });
+    expect(l.modelArg).toBe(`${ENDPOINT_PROVIDER_ID}/GLM`);
+    expect(l.tokenVars).toEqual([ENDPOINT_TOKEN_VAR]);
+    expect(l.args).toEqual([]);
+    expect(JSON.stringify(l)).not.toMatch(KEYISH);
+  });
+
   it('3: pi gets a provider of Tars in its models.json, and the user\'s own providers stay as they were', () => {
     const l = endpointLaunchFor('pi', { proxyBase: BASE, model: 'GLM' })!;
     expect(l.args).toEqual(['--provider', ENDPOINT_PROVIDER_ID]);
@@ -85,7 +101,7 @@ describe('endpoint launches', () => {
 
   it('4: a model id with metacharacters is refused rather than escaped into a config', () => {
     for (const model of ['a"b', "a'b", 'a b', 'a\nb', 'a$b', 'a`b', 'a\\b', '']) {
-      for (const h of ['codex', 'qwen-code', 'pi', 'opencode', 'claude'] as const) {
+      for (const h of ['codex', 'qwen-code', 'pi', 'opencode', 'claude', 'kilo'] as const) {
         expect(endpointLaunchFor(h, { proxyBase: BASE, model }), `${h} ${JSON.stringify(model)}`).toBeNull();
       }
     }
@@ -93,7 +109,7 @@ describe('endpoint launches', () => {
   });
 
   it('7 and 13: only the harnesses whose case is written', () => {
-    for (const h of ['gemini', 'custom-openai', 'grok', 'kilo', 'omp', 'antigravity', 'deepseek', 'ollama']) {
+    for (const h of ['gemini', 'custom-openai', 'grok', 'omp', 'antigravity', 'deepseek', 'ollama']) {
       expect(endpointLaunchFor(h, { proxyBase: BASE, model: 'GLM' }), h).toBeNull();
     }
   });

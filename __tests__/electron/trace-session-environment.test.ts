@@ -4,6 +4,7 @@ import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import * as zlib from 'node:zlib';
+import { createHmac } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import Database from 'better-sqlite3';
 import { TraceStore, type TraceMeta, type WireRecord } from '../../electron/services/trace-store';
@@ -44,6 +45,10 @@ import type { SessionEnvironment } from '../../electron/services/session-environ
  * S11. The upload sends a harness version over 40 characters or a session id over 128 that a store already holds, and
  *      the back-office refuses the whole batch; or it cuts them, which makes another version and another session's id.
  *      A value over the limit is left out; one at the limit is sent.
+ * Added before its code (BAC-917, 19/12):
+ * S12. The upload sends the harness's raw session id in a session row or the preview, or keys it with anything other
+ *      than HMAC-SHA256 of the raw id and the install's secret; or the key changes between sends of one session, or two
+ *      installations share a key; or a raw id over 128 characters is keyed instead of left out.
  */
 
 const INSTALL_ID = '6f1c2b7e-0d3a-4e5f-9a8b-7c6d5e4f3a2b';
@@ -114,9 +119,12 @@ function everythingIn(file: string): string {
   return out.join('\n');
 }
 
-function uploader(s: TraceStore) {
+const installSecret = (file = path.join(dir, 'private', 'traces-install.json')): string =>
+  (JSON.parse(fs.readFileSync(file, 'utf8')) as { secret: string }).secret;
+
+function uploader(s: TraceStore, installFile = path.join(dir, 'private', 'traces-install.json')) {
   return new TraceUploader({
-    store: s, installFile: path.join(dir, 'private', 'traces-install.json'),
+    store: s, installFile,
     settings: () => ({ url: '' }), setDeletion: () => {}, eligible: () => true,
     scrubContext: () => ({ homeDirs: ['/Users/someone'], knownSecrets: [], envValues: [] }),
     client: { name: 'tars', version: 'test', platform: 'darwin' }, withdrawConsent: () => {},
@@ -165,6 +173,7 @@ describe('codex\'s installation id', () => {
     expect(all).not.toContain(INSTALL_ID);
     expect(exported).not.toContain(INSTALL_ID);
     expect(preview).not.toContain(INSTALL_ID);
+    expect(preview).not.toContain(SESSION_ID);
     for (const f of fs.readdirSync(dir).filter(f => f.startsWith('traces.db'))) {
       expect(fs.readFileSync(path.join(dir, f)).includes(INSTALL_ID), f).toBe(false);
     }
@@ -263,10 +272,13 @@ describe('a session\'s environment in the store', () => {
     expect(lines.find(l => l.table === 'requests')).toMatchObject({ live_sessions: 2 });
 
     const preview = uploader(store).preview('t1')!;
+    const expectedKey = createHmac('sha256', installSecret()).update(SESSION_ID).digest('hex');
     const body = preview.document.batches[0].body as { sessions: Array<Record<string, unknown>>; requests: Array<Record<string, unknown>> };
     expect(body.sessions[0]).toMatchObject({
-      harnessVersion: '0.170.0', nativeSessionId: SESSION_ID, environment: ENV, events: [{ at: 1_000_500, kind: 'battery' }],
+      harnessVersion: '0.170.0', nativeSessionId: expectedKey, environment: ENV, events: [{ at: 1_000_500, kind: 'battery' }],
     });
+    expect(body.sessions[0].nativeSessionId).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(preview)).not.toContain(SESSION_ID);
     expect(body.requests[0]).toMatchObject({ liveSessions: 2 });
   });
 
@@ -286,7 +298,45 @@ describe('a session\'s environment in the store', () => {
     const over = sent('v'.repeat(41), 'i'.repeat(129));
     expect(over).not.toHaveProperty('harnessVersion');
     expect(over).not.toHaveProperty('nativeSessionId');
-    expect(sent('v'.repeat(40), 'i'.repeat(128))).toMatchObject({ harnessVersion: 'v'.repeat(40), nativeSessionId: 'i'.repeat(128) });
+    const atLimit = 'i'.repeat(128);
+    const expectedKey = createHmac('sha256', installSecret()).update(atLimit).digest('hex');
+    expect(sent('v'.repeat(40), atLimit)).toMatchObject({ harnessVersion: 'v'.repeat(40), nativeSessionId: expectedKey });
+  });
+
+  it('S12: the upload keys the harness session id and never sends the raw one', () => {
+    store.openTrace(meta('t1'));
+    store.ingest(rec('t1', 1_000_100, { nativeSessionId: SESSION_ID }));
+    const preview = uploader(store).preview('t1')!;
+    const expectedKey = createHmac('sha256', installSecret()).update(SESSION_ID).digest('hex');
+    const body = preview.document.batches[0].body as { sessions: Array<Record<string, unknown>> };
+    expect(body.sessions[0].nativeSessionId).toBe(expectedKey);
+    expect(body.sessions[0].nativeSessionId).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(preview)).not.toContain(SESSION_ID);
+    expect(store.session('t1')?.session.nativeSessionId).toBe(SESSION_ID);
+    const exported = [...traceExportLines(store, {})].map(l => JSON.parse(l)).find(l => l.table === 'traces');
+    expect(exported).toMatchObject({ native_session_id: SESSION_ID });
+  });
+
+  it('S12: one installation keeps the same key and two installations get unrelated keys', () => {
+    store.openTrace(meta('t1'));
+    store.ingest(rec('t1', 1_000_100, { nativeSessionId: SESSION_ID }));
+    const fileA = path.join(dir, 'install-a', 'traces-install.json');
+    const fileB = path.join(dir, 'install-b', 'traces-install.json');
+    const sessionKey = (file: string) => {
+      const preview = uploader(store, file).preview('t1')!;
+      expect(JSON.stringify(preview)).not.toContain(SESSION_ID);
+      return (preview.document.batches[0].body as { sessions: Array<Record<string, unknown>> }).sessions[0].nativeSessionId;
+    };
+    const first = sessionKey(fileA);
+    const second = sessionKey(fileA);
+    store.ingest(rec('t1', 1_000_300, { nativeSessionId: SESSION_ID }));
+    const afterGrowth = sessionKey(fileA);
+    const expectedA = createHmac('sha256', installSecret(fileA)).update(SESSION_ID).digest('hex');
+    expect([first, second, afterGrowth]).toEqual([expectedA, expectedA, expectedA]);
+    const other = sessionKey(fileB);
+    const expectedB = createHmac('sha256', installSecret(fileB)).update(SESSION_ID).digest('hex');
+    expect(other).toBe(expectedB);
+    expect(other).not.toBe(expectedA);
   });
 
   it('S8: a session with none of it says so plainly in the export (null and empty), and sends nothing made up', () => {

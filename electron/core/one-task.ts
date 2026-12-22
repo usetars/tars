@@ -19,7 +19,7 @@ import type { AgentProvider } from '../types';
  *    session does, while a run holds the agent or tasks wait before it; a
  *    note, or Tars's own word, waits for the run's end instead, and is no
  *    task (holdsMessages). A turn in the terminal counts only where Tars can
- *    see it end (terminalTurnOf): amp, grok, opencode and pi tell Tars
+ *    see it end (terminalTurnOf): amp, opencode and pi tell Tars
  *    nothing of their turns, so only their runs hold them (codex's turns are
  *    read from its session log, services/codex-sessions.ts).
  * 2. Only Tars, the user's window, an agent with an orchestrator's powers
@@ -350,7 +350,7 @@ export interface TurnView {
  * is Claude Code's word for a CLI at rest at its prompt: no turn.
  *
  * Only where the CLI tells Tars its turn ended (hasEndOfTurn): amp, codex,
- * grok, opencode and pi stay `running` for as long as their TUI is open, so a
+ * opencode and pi stay `running` for as long as their TUI is open, so a
  * turn read from that never ended, and every task delegated to one of them
  * waited in its queue for ever (the Audit's H1 on #449). Their terminal is
  * taken as at rest, as it was before the queue: only their runs hold them.

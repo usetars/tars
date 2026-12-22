@@ -620,7 +620,7 @@ export default function NewChatModal({
               ownProvider={editAgent?.provider}
               onProviderChange={(next) => {
                 setProvider(next);
-                // Only the four open harnesses run on an endpoint: another provider runs on its own account.
+                // Only the five open harnesses run on an endpoint: another provider runs on its own account.
                 if (!runsOnEndpoints(next)) setEndpointChoice({ endpointId: null, traces: false });
                 // Plan runs on Claude Code only: another CLI keeps manual (frame: Permissions · plan mode · states).
                 setPermissionMode(mode => modeForProvider(mode, next));
