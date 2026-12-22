@@ -29,11 +29,17 @@ import * as path from 'path';
  *     still damaged, nothing changes;
  * U4. no agents.json and a backup that cannot be read: not a new install, nothing is written over either.
  * U5. the backup used in place of a file that is damaged or gone is said once a start, with the damaged file's copy; an
- *     empty list Tars read is not one it could not read, and is not said.
+ *     empty list Tars read is not one it could not read, and is not said;
+ * U6. one entry that is no agent is a damaged file (the Audit's M1): the backup is used, and a save never makes that
+ *     file the new backup; the log names the entry's place and name, never what it holds; the same entry in both
+ *     leaves the list unread;
+ * U7. a copy that could not be written whole (a full disk) leaves no piece behind, and the backup is not used, since
+ *     the next save would write it over a file kept nowhere;
+ * U8. starts that fail leave the backup as it was.
  */
 
 /** Errors the next reads of a file get, by its name. */
-const refused = vi.hoisted(() => ({ reads: {} as Record<string, string[]> }));
+const refused = vi.hoisted(() => ({ reads: {} as Record<string, string[]>, copies: false }));
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
   const readFileSync = ((file: fs.PathOrFileDescriptor, ...rest: unknown[]) => {
@@ -41,7 +47,15 @@ vi.mock('fs', async (importOriginal) => {
     if (code) throw Object.assign(new Error(`${code}: refused, open '${String(file)}'`), { code });
     return (actual.readFileSync as (...a: unknown[]) => unknown)(file, ...rest);
   }) as typeof fs.readFileSync;
-  return { ...actual, readFileSync, default: { ...actual, readFileSync } };
+  // A full disk, for the copies set aside alone: a piece is written, then the error.
+  const writeFileSync = ((file: fs.PathOrFileDescriptor, data: Buffer, ...rest: unknown[]) => {
+    const copy = typeof file === 'number' || String(file).includes('.unreadable-');
+    const write = actual.writeFileSync as (...a: unknown[]) => void;
+    if (!refused.copies || !copy) return write(file, data, ...rest);
+    write(file, data.subarray(0, 10), ...rest);
+    throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' });
+  }) as typeof fs.writeFileSync;
+  return { ...actual, readFileSync, writeFileSync, default: { ...actual, readFileSync, writeFileSync } };
 });
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-agents-kept-'));
@@ -81,6 +95,7 @@ const run = () => {
 
 beforeEach(async () => {
   refused.reads = {};
+  refused.copies = false;
   for (const f of fs.readdirSync(tmp)) fs.rmSync(path.join(tmp, f), { recursive: true, force: true });
   await start();
 });
@@ -237,5 +252,60 @@ describe('while agents.json is unread', () => {
     fs.writeFileSync(BACKUP_FILE, listOf(agent('a')));
     run();
     expect(manager.takeBackupUse()).toBeNull();
+  });
+
+  it('U6. one entry that is no agent: the backup is used and stays as it was, and the log names the entry', () => {
+    const withBad = listOf(agent('a'), { ...agent('b'), name: 'Reviewer', id: { secret: 'never said' } }, agent('c'));
+    const backup = listOf(agent('a'), agent('b'));
+    fs.writeFileSync(AGENTS_FILE, withBad);
+    fs.writeFileSync(BACKUP_FILE, backup);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    run();
+    const lines = said.mock.calls.map(call => call.map(String).join(' ')).join('\n');
+    said.mockRestore();
+    expect(ids()).toEqual(['a', 'b']);
+    expect(copies().map(name => fs.readFileSync(path.join(tmp, name), 'utf-8'))).toEqual([withBad]);
+    expect(fs.readFileSync(BACKUP_FILE, 'utf-8')).toBe(backup);
+    expect(lines).toMatch(/entry 2 .*Reviewer/);
+    expect(lines).not.toContain('never said');
+  });
+
+  it('U6. the same entry in both: the list stays unread, and neither is written', () => {
+    const withBad = listOf(agent('a'), null);
+    fs.writeFileSync(AGENTS_FILE, withBad);
+    fs.writeFileSync(BACKUP_FILE, withBad);
+    run();
+    expect(manager.agentsLoadFailure()?.reason).toBe('is damaged');
+    expect(onDisk()).toBe(withBad);
+    expect(fs.readFileSync(BACKUP_FILE, 'utf-8')).toBe(withBad);
+  });
+
+  it('U7. no room for the copy: no piece is left, and the backup is not written over the damaged file', () => {
+    fs.writeFileSync(AGENTS_FILE, cut);
+    fs.writeFileSync(BACKUP_FILE, listOf(agent('a')));
+    refused.copies = true;
+    run();
+    expect(manager.agentsLoadFailure()).toEqual({ reason: 'is damaged', file: AGENTS_FILE });
+    expect(onDisk()).toBe(cut);
+    expect(copies()).toEqual([]);
+
+    refused.copies = false;
+    expect(manager.retryAgentsLoad(), 'room again').toBeNull();
+    expect(ids()).toEqual(['a']);
+    expect(copies()).toHaveLength(1);
+  });
+
+  it('U8. two starts that fail leave the backup as it was', async () => {
+    const backup = listOf(agent('a'), agent('b'));
+    fs.writeFileSync(AGENTS_FILE, good);
+    fs.writeFileSync(BACKUP_FILE, backup);
+    for (let n = 0; n < 2; n += 1) {
+      await start();
+      refused.reads = { 'agents.json': ['EACCES'] };
+      run();
+      expect(manager.agentsLoadFailure()).not.toBeNull();
+    }
+    expect(fs.readFileSync(BACKUP_FILE, 'utf-8')).toBe(backup);
+    expect(onDisk()).toBe(good);
   });
 });

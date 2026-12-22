@@ -14,15 +14,16 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 1. the window says so: what could not be read, that Tars will not write over it, Try again, Show the file and Close;
  * 2. creating an agent is refused, with why;
  * 3. agents.json is byte for byte as it was once the window has loaded and after Tars has quit, and a copy is beside it;
- *    so is the file of the tasks that wait for the agents (~/.tars-private/agent-queues.json);
  * 4. at the next start, Show the file opens its folder and the dialog is still there; the file is put right, Try again
- *    is pressed: both agents are listed and saved again, the waiting task is back in its agent's line, and an agent
- *    marked a chat's that no chat names loses the mark, as at any start (services/chat-runners.ts);
+ *    is pressed: both agents are listed and saved again, and an agent marked a chat's that no chat names loses the mark,
+ *    as at any start (services/chat-runners.ts);
  * 5. a start on a damaged file with a good backup lists the backup's agents and says so, once, with the damaged file.
+ * And, in a test of its own, a task that waited for one of them (~/.tars-private/agent-queues.json): its file is byte
+ * for byte as it was after the start and after the quit, and it is back in its agent's line, paused, after Try again.
  *
  * Red on the train before the fix (ccdd8517a3): the launch's save writes an empty list over the file, nothing is said.
- * Red with the queues taken back on the empty list (the fix's first head, c64295fcd4): the waiting task is cancelled as
- * its agent gone, and its file written without it.
+ * The second is red on the fix's first head too (c64295fcd4): the queues were taken back on the empty list, the task
+ * cancelled as its agent gone, and its file written without it.
  *
  * The dialog is stood in for from the main process, or it would wait on the screen for a click. Playwright holds the
  * app's ready until the launch returns: the stand-in is in place long before the window's first load, and the spec
@@ -94,11 +95,12 @@ async function standInForTheDialog(app: ElectronApplication, answers: Answer[]) 
 }
 const asked = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __asked: Asked[] }).__asked);
 const shown = (app: ElectronApplication) => app.evaluate(() => (globalThis as unknown as { __shown: string[] }).__shown);
-/** The tasks that wait in the live main process: each one's id and agent. */
+/** The tasks that wait in the live main process: each one's id and agent, and the agents whose line is paused. */
 const inLine = (app: ElectronApplication) => app.evaluate((_e, dist) => {
   const { oneTaskQueue } = process.mainModule!.require(`${dist}/core/one-task.js`) as
-    { oneTaskQueue: { snapshot(): { items: { ref: string; agentId: string }[] } } };
-  return oneTaskQueue.snapshot().items.map(item => [item.ref, item.agentId]);
+    { oneTaskQueue: { snapshot(): { items: { ref: string; agentId: string }[]; paused: Record<string, unknown> } } };
+  const { items, paused } = oneTaskQueue.snapshot();
+  return { items: items.map(item => [item.ref, item.agentId]), paused: Object.keys(paused) };
 }, DIST);
 
 const listed = (page: Page) => page.evaluate(() => window.electronAPI!.agent.list().then(list => list.map(a => a.id).sort()))
@@ -156,9 +158,6 @@ test('tars leaves a list of agents it could not read as it was, says so, and rea
     app = undefined;
     keep({ afterTheQuit: { bytes: bytes().length, asBefore: bytes().equals(s.cut) }, firstErrors: first.errors });
     expect(bytes().equals(s.cut), 'agents.json after the quit').toBe(true);
-    const queues = fs.readFileSync(s.queuesFile);
-    keep({ queuesAfterTheQuit: { bytes: queues.length, asBefore: queues.equals(s.queues) } });
-    expect(queues.equals(s.queues), 'the waiting tasks after the quit').toBe(true);
 
     const second = await launch(s.home, 31501, [
       { response: 1 },
@@ -174,12 +173,10 @@ test('tars leaves a list of agents it could not read as it was, says so, and rea
     await stepShot(second.page, '02-read-after-try-again');
     const dialogs = (await asked(second.app)).length;
     const folders = await shown(second.app);
-    const waiting = await inLine(second.app);
-    keep({ afterTryAgain: { saved, dialogs, waiting, folders: folders.map(f => path.basename(f)), copies: s.copies().length }, secondErrors: second.errors });
+    keep({ afterTryAgain: { saved, dialogs, folders: folders.map(f => path.basename(f)), copies: s.copies().length }, secondErrors: second.errors });
     expect(saved).toEqual(['e2e-kept-a', 'e2e-kept-b']);
     expect(folders, 'the folder opened on the damaged file').toEqual(copies);
     expect(dialogs, 'still there after Show the file, and not once read').toBe(2);
-    expect(waiting, 'the waiting task back in its agent\'s line').toEqual([['t-e2ekept', 'e2e-kept-a']]);
     expect(s.copies(), 'the same bytes are copied once').toEqual(copies);
     await second.app.close();
     app = undefined;
@@ -200,6 +197,39 @@ test('tars leaves a list of agents it could not read as it was, says so, and rea
       buttons: ['Show the damaged file', 'Close'],
     }]);
     expect([...first.errors, ...second.errors, ...third.errors]).toEqual([]);
+  } finally {
+    await app?.close();
+    await removeHome(s.home);
+  }
+});
+
+test('a task that waits for an agent tars could not read is kept, and back in its line once it is read', async () => {
+  test.setTimeout(300_000);
+  const s = seed();
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  const asBefore = () => fs.readFileSync(s.queuesFile).equals(s.queues);
+  let app: ElectronApplication | undefined;
+  try {
+    const first = await launch(s.home, 31503);
+    app = first.app;
+    // The dialog comes once the window has loaded, after the start took the queues back or not.
+    await expect.poll(() => asked(first.app), { timeout: 90_000 }).toHaveLength(1);
+    await expect.poll(() => listed(first.page), { timeout: 60_000 }).toEqual([]);
+    keep({ afterTheStart: { asBefore: asBefore() } });
+    expect(asBefore(), 'the waiting tasks after the start').toBe(true);
+    await first.app.close();
+    app = undefined;
+    keep({ afterTheQuit: { asBefore: asBefore() } });
+    expect(asBefore(), 'the waiting tasks after the quit').toBe(true);
+
+    const second = await launch(s.home, 31504, [{ response: 0, repair: { file: s.agentsFile, base64: s.good.toString('base64') } }]);
+    app = second.app;
+    await expect.poll(() => listed(second.page), { timeout: 90_000 }).toEqual(['e2e-kept-a', 'e2e-kept-b']);
+    const waiting = await inLine(second.app);
+    keep({ afterTryAgain: waiting });
+    expect(waiting).toEqual({ items: [['t-e2ekept', 'e2e-kept-a']], paused: ['e2e-kept-a'] });
+    expect((JSON.parse(fs.readFileSync(s.queuesFile, 'utf8')) as { items: { ref: string }[] }).items.map(i => i.ref)).toEqual(['t-e2ekept']);
   } finally {
     await app?.close();
     await removeHome(s.home);
