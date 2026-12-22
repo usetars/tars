@@ -248,7 +248,7 @@ function taskText(task: TaskView): string {
   }
   if (task.outcome === "delivered") return `Task ${task.id} on agent ${task.agentId}: delivered. ${task.error ?? ""}`.trim();
   if (task.error && !task.result) return `${withUsage} ${task.error}`;
-  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} It left no answer.`;
+  return task.result ? `${withUsage}\n\n${task.result}` : `${withUsage} Its final answer is missing.`;
 }
 
 /**
@@ -669,7 +669,7 @@ const AGENT_TOOLS: Tool[] = [
         if (!task) return text(`No task ${taskId} is known to you.`);
         if (task.agentId && task.agentId !== id) return text(`Task ${task.id} is not "${id}"'s: it is "${task.agentId}"'s. Ask with that agent's id.`);
         if (task.result) return text(`Task ${task.id} (${task.outcome}):\n\n${task.result}`);
-        return text(`Task ${task.id} (${task.outcome}) has no answer${task.outcome === "running" || task.outcome === "queued" || task.outcome === "starting" ? " yet" : ""}.`);
+        return text(`Task ${task.id} (${task.outcome}) has no final answer${task.outcome === "running" || task.outcome === "queued" || task.outcome === "starting" ? " yet" : ""}.`);
       }
       const data = (await apiRequest(`/api/agents/${id}`)) as {
         agent: {

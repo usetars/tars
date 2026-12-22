@@ -49,6 +49,8 @@ export type CodexEvent =
   | { kind: 'user'; text: string }
   /** A message codex wrote in the turn (an `AgentMessage` item): its answer is the turn's report (reportOf). */
   | { kind: 'agent'; text: string }
+  /** A tool call in the turn (`response_item` `function_call`): narration written before it is not the final answer. */
+  | { kind: 'tool' }
   | { kind: 'turn_complete'; turnId: string; message: string | null; error: string | null }
   | { kind: 'turn_aborted'; turnId: string };
 
@@ -87,6 +89,10 @@ export function codexEventOfEntry(entry: unknown): CodexEvent | null {
     // `codex fork <id>` names the session it forks (measured on 0.163).
     const forkedFrom = typeof p.forked_from_id === 'string' ? p.forked_from_id : undefined;
     return { kind: 'session', id, cwd: p.cwd, subagent, at: Number.isFinite(at) ? at : 0, ...(forkedFrom ? { forkedFrom } : {}) };
+  }
+  if (type === 'response_item') {
+    const kind = typeof p.type === 'string' ? p.type : '';
+    return kind === 'function_call' || kind === 'custom_tool_call' || kind === 'local_shell_call' ? { kind: 'tool' } : null;
   }
   if (type !== 'event_msg') return null;
   if (p.type === 'task_started') return { kind: 'turn_started', turnId: typeof p.turn_id === 'string' ? p.turn_id : '' };
@@ -235,7 +241,7 @@ interface Bound {
   turnOpen: boolean;
   startPosted: boolean;
   asking: boolean;
-  /** What codex wrote in the open turn, in order: the turn's answer is its report (reportOf), not its last line alone. */
+  /** What codex wrote since its last tool call, in order: the turn's answer is its report (reportOf), not its last line alone. */
   said?: string[];
   /** Bound as resumed: no session_meta comes, so its registration is posted at its first lines. */
   resumed?: boolean;
@@ -534,6 +540,8 @@ export class CodexSessionWatch {
         b.said = [];
       } else if (event.kind === 'agent') {
         (b.said ??= []).push(event.text);
+      } else if (event.kind === 'tool') {
+        b.said = [];
       } else if (event.kind === 'user') {
         if (b.turnOpen && !b.startPosted) {
           b.startPosted = true;

@@ -23,10 +23,24 @@ import { grokHome } from '../providers/grok-home';
 
 /** Slack after the end the ledger heard of: the Stop's post is made after the CLI wrote the record. */
 const END_SLACK_MS = 2_000;
+/** How long a finished task waits for the last transcript line to appear (BAC-1072): bounded, then the answer is missing. */
+export const FINAL_ANSWER_WAIT_MS = 3_000;
+/** How often the transcript is read again while waiting for that last line. */
+const FINAL_ANSWER_POLL_MS = 100;
 /** What an answer keeps: a million characters, far past any final message, under the API's 4 MB body. */
 export const ANSWER_MAX = 1_000_000;
 
 type Window = { since: number; until: number };
+
+function clipAnswer(text: string): string {
+  const whole = Array.from(text);
+  return whole.length <= ANSWER_MAX ? text : `${whole.slice(0, ANSWER_MAX).join('')}\n[cut at ${ANSWER_MAX} of ${whole.length} characters]`;
+}
+
+function joinFinal(parts: readonly string[]): string | null {
+  const said = parts.filter((p) => p.trim());
+  return said.length ? clipAnswer(said.join('\n\n')) : null;
+}
 
 /**
  * A task's answer from the messages the agent wrote in it, in order: its report, the longest of them (the later of
@@ -41,19 +55,49 @@ export function reportOf(messages: readonly string[]): string | null {
   if (!said.length) return null;
   let at = 0;
   for (let i = 1; i < said.length; i++) if (Array.from(said[i]).length >= Array.from(said[at]).length) at = i;
-  const whole = Array.from(said.slice(at).join('\n\n'));
-  return whole.length <= ANSWER_MAX ? whole.join('') : `${whole.slice(0, ANSWER_MAX).join('')}\n[cut at ${ANSWER_MAX} of ${whole.length} characters]`;
+  return clipAnswer(said.slice(at).join('\n\n'));
 }
 
-/** Reads lines one by one, keeping the task's messages in order, each message's text blocks joined. */
+type SaidMessage = { id: string | null; texts: string[]; tool: boolean; stop: string | null; qwen: boolean };
+
+/**
+ * The final answer among the task's messages (BAC-1072): only what the agent wrote after its last action.
+ * - Claude Code says why a message stopped (`stop_reason`): a message with `tool_use` is narration beside a tool call,
+ *   never the answer; the final messages are the non-tool messages after the last tool call, joined in order.
+ * - Qwen Code writes no `stop_reason`: a message with a `functionCall` part is a tool call, and only text-only
+ *   messages after the last one are final.
+ * - A transcript with no `stop_reason` at all keeps the 2.0.5 rule (reportOf), so older logs and stand-ins read as before.
+ */
+function finalAnswerOfMessages(messages: readonly SaidMessage[]): string | null {
+  if (!messages.length) return null;
+  if (messages.some((m) => m.qwen)) {
+    let lastTool = -1;
+    for (let i = 0; i < messages.length; i++) if (messages[i].tool) lastTool = i;
+    const finals = messages.slice(lastTool + 1).filter((m) => !m.tool && m.texts.some((t) => t.trim()));
+    return joinFinal(finals.map((m) => m.texts.join('\n\n')));
+  }
+  if (messages.some((m) => m.stop !== null)) {
+    let lastTool = -1;
+    for (let i = 0; i < messages.length; i++) if (messages[i].tool || messages[i].stop === 'tool_use') lastTool = i;
+    const finals = messages.slice(lastTool + 1)
+      .filter((m) => !m.tool && m.stop !== null && m.stop !== 'tool_use' && m.texts.some((t) => t.trim()));
+    return joinFinal(finals.map((m) => m.texts.join('\n\n')));
+  }
+  return reportOf(messages.map((m) => m.texts.join('\n\n')));
+}
+
+/** Reads lines one by one, keeping the task's messages in order, each message's text blocks joined, and whether it called a tool. */
 function answerReader(window: Window) {
-  let id: string | null = null;
-  let parts: string[] = [];
-  const messages: string[] = [];
+  let current: SaidMessage | null = null;
+  const messages: SaidMessage[] = [];
+  const flush = () => {
+    if (current) messages.push(current);
+    current = null;
+  };
   return {
     line(line: string): void {
       if (!line.includes('"assistant"')) return;
-      let rec: { type?: unknown; timestamp?: unknown; isSidechain?: unknown; isMeta?: unknown; uuid?: unknown; message?: { id?: unknown; content?: unknown; parts?: unknown } };
+      let rec: { type?: unknown; timestamp?: unknown; isSidechain?: unknown; isMeta?: unknown; uuid?: unknown; message?: { id?: unknown; content?: unknown; parts?: unknown; stop_reason?: unknown } };
       try {
         rec = JSON.parse(line);
       } catch {
@@ -64,22 +108,43 @@ function answerReader(window: Window) {
       if (!Number.isFinite(at) || at < window.since || at > window.until) return;
       const content = Array.isArray(rec.message?.content) ? rec.message.content as Array<{ type?: unknown; text?: unknown }> : [];
       // Qwen Code writes `parts` (Gemini's shape), a part of thinking marked `thought`.
-      const qwenParts = Array.isArray(rec.message?.parts) ? rec.message.parts as Array<{ text?: unknown; thought?: unknown }> : [];
-      const texts = [
-        ...content.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string),
-        ...qwenParts.filter((b) => b && b.thought !== true && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string),
-      ];
-      if (!texts.length) return;
+      const qwenParts = Array.isArray(rec.message?.parts) ? rec.message.parts as Array<{ text?: unknown; thought?: unknown; functionCall?: unknown; function_call?: unknown }> : [];
+      const stop = typeof rec.message?.stop_reason === 'string' ? rec.message.stop_reason : null;
       const messageId = typeof rec.message?.id === 'string' ? rec.message.id : typeof rec.uuid === 'string' ? rec.uuid : null;
-      if (messageId === null || messageId !== id) {
-        if (parts.length) messages.push(parts.join('\n\n'));
-        id = messageId;
-        parts = [];
+      if (!current || messageId === null || current.id !== messageId) {
+        flush();
+        current = { id: messageId, texts: [], tool: false, stop: null, qwen: qwenParts.length > 0 };
       }
-      parts.push(...texts);
+      const message: SaidMessage = current;
+      // A text written with stop_reason tool_use is narration beside the tool call, not the final answer.
+      const narration = stop === 'tool_use';
+      if (narration) {
+        message.tool = true;
+        message.texts = [];
+      }
+      for (const block of content) {
+        if (!block || typeof block !== 'object') continue;
+        if (block.type === 'tool_use' || block.type === 'server_tool_use' || block.type === 'mcp_tool_use') {
+          message.tool = true;
+          message.texts = [];
+        } else if (block.type === 'text' && typeof block.text === 'string' && block.text.trim() && !narration) {
+          message.texts.push(block.text);
+        }
+      }
+      for (const part of qwenParts) {
+        if (!part || typeof part !== 'object') continue;
+        if (part.functionCall !== undefined || part.function_call !== undefined) {
+          message.tool = true;
+          message.texts = [];
+        } else if (part.thought !== true && typeof part.text === 'string' && part.text.trim()) {
+          message.texts.push(part.text);
+        }
+      }
+      if (stop !== null) message.stop = stop;
     },
     answer(): string | null {
-      return reportOf(parts.length ? [...messages, parts.join('\n\n')] : messages);
+      flush();
+      return finalAnswerOfMessages(messages);
     },
   };
 }
@@ -99,7 +164,7 @@ export function finalAnswerOf(lines: Iterable<string>, window: Window): string |
  * second, comes before it). Without that prompt, the replies from that second on.
  */
 function agyAnswerReader(window: Window) {
-  const messages: string[] = [];
+  const replies: string[] = [];
   const fromSecond = Math.floor(window.since / 1000) * 1000;
   let opened = false;
   const early: string[] = [];
@@ -111,10 +176,12 @@ function agyAnswerReader(window: Window) {
         opened = true;
         return;
       }
-      (opened ? messages : early).push(step.text);
+      (opened ? replies : early).push(step.text);
     },
     answer(): string | null {
-      return reportOf(opened ? messages : early);
+      const said = opened ? replies : early;
+      const last = said[said.length - 1];
+      return last && last.trim() ? clipAnswer(last) : null;
     },
   };
 }
@@ -199,9 +266,9 @@ const GROK_SYNTHETIC_PROMPTS = [
 ] as const;
 
 type GrokSegment = { flat: string; messages: string[] };
-type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string };
+type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string } | { kind: 'tool' };
 
-/** One line of grok's transcript: a real user prompt, or an assistant message that is not beside a tool call. */
+/** One line of grok's transcript: a real user prompt, an assistant message, or a tool call/result (which resets the answer). */
 function grokEventOf(line: string): GrokEvent | null {
   if (!line.trim()) return null;
   let rec: { role?: unknown; content?: unknown; message?: { role?: unknown; content?: unknown } };
@@ -218,7 +285,7 @@ function grokEventOf(line: string): GrokEvent | null {
     if (typeof content === 'string') raw = content;
     else if (Array.isArray(content)) {
       const blocks = content as Array<{ type?: unknown; text?: unknown }>;
-      if (blocks.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      if (blocks.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_use' || b.type === 'tool_call'))) return { kind: 'tool' };
       const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
       if (texts.length) raw = texts.join('\n');
     }
@@ -238,7 +305,7 @@ function grokEventOf(line: string): GrokEvent | null {
     else if (Array.isArray(content)) {
       const blocks = content as Array<{ type?: unknown; text?: unknown }>;
       // Narration written beside a tool call is not the final answer.
-      if (blocks.some((b) => b && (b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      if (blocks.some((b) => b && (b.type === 'tool_use' || b.type === 'tool_call'))) return { kind: 'tool' };
       const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string);
       if (texts.length) text = texts.join('\n\n');
     }
@@ -278,6 +345,7 @@ export function finalGrokAnswerOf(lines: Iterable<string>, task?: { ref?: string
     const event = grokEventOf(line);
     if (!event) continue;
     if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
+    else if (segments.length && event.kind === 'tool') segments[segments.length - 1].messages = [];
     else if (segments.length) segments[segments.length - 1].messages.push(event.text);
   }
   return grokAnswerOfSegments(segments, task);
@@ -294,6 +362,7 @@ async function grokAnswerInFile(file: string, task?: { ref?: string; text?: stri
       const event = grokEventOf(line);
       if (!event) continue;
       if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
+      else if (segments.length && event.kind === 'tool') segments[segments.length - 1].messages = [];
       else if (segments.length) segments[segments.length - 1].messages.push(event.text);
     }
   } catch {
@@ -353,4 +422,25 @@ export async function readFinalAnswer(
     }
   }
   return null;
+}
+
+/**
+ * The final answer, waiting up to `waitMs` (FINAL_ANSWER_WAIT_MS by default) for the last transcript line to be
+ * written: the CLI sometimes writes it just after the Stop that ends the task (BAC-1072). While it waits, the window
+ * reaches the present, so a line written after endedAt is seen. Null when no final answer came in time.
+ */
+export async function readFinalAnswerWhenReady(
+  task: Parameters<typeof readFinalAnswer>[0],
+  homeDir = os.homedir(),
+  waitMs = FINAL_ANSWER_WAIT_MS,
+): Promise<string | null> {
+  const deadline = Date.now() + waitMs;
+  for (;;) {
+    const now = Date.now();
+    const answer = await readFinalAnswer({ ...task, endedAt: Math.max(task.endedAt ?? 0, now) }, homeDir);
+    if (answer !== null) return answer;
+    const left = deadline - Date.now();
+    if (left <= 0) return null;
+    await new Promise((r) => setTimeout(r, Math.min(FINAL_ANSWER_POLL_MS, left)));
+  }
 }

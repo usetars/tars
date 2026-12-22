@@ -32,7 +32,7 @@ export type { HookPost };
 export type PiEvent =
   | { kind: 'session'; id: string }
   | { kind: 'user'; text: string }
-  | { kind: 'assistant'; stop: string; text: string; error?: string };
+  | { kind: 'assistant'; stop: string; text: string; error?: string; tool?: boolean };
 
 /** How long an error waits for pi's retry before it ends the turn. */
 const RETRY_GRACE_MS = 20_000;
@@ -62,7 +62,9 @@ export function piEventOfEntry(entry: unknown): PiEvent | null {
   const m = e.message as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown };
   if (m.role === 'user') return { kind: 'user', text: textOf(m.content) };
   if (m.role === 'assistant' && typeof m.stopReason === 'string') {
-    return { kind: 'assistant', stop: m.stopReason, text: textOf(m.content), ...(typeof m.errorMessage === 'string' ? { error: m.errorMessage } : {}) };
+    const calls = m.stopReason === 'toolUse' && Array.isArray(m.content)
+      && m.content.some((c) => c && typeof c === 'object' && ((c as { type?: unknown }).type === 'toolCall' || (c as { type?: unknown }).type === 'tool_call'));
+    return { kind: 'assistant', stop: m.stopReason, text: textOf(m.content), ...(typeof m.errorMessage === 'string' ? { error: m.errorMessage } : {}), ...(calls ? { tool: true } : {}) };
   }
   return null;
 }
@@ -91,7 +93,7 @@ interface Followed {
   registered: boolean;
   turnOpen: boolean;
   pendingError?: { at: number; message: string };
-  /** What pi wrote in the open turn, in order: the turn's answer is its report (reportOf), not its last line alone. */
+  /** What pi wrote since its last tool call, in order: the turn's answer is its report (reportOf), not its last line alone. */
   said?: string[];
   /** When the assistant line asking for the calls being run was written: where pi starts them, all at once. */
   batchAt?: number;
@@ -240,7 +242,8 @@ export class PiSessionWatch {
         f.said = [];
         await this.post(agentId, f, { status: 'running', event: 'UserPromptSubmit', current_task: event.text });
       } else if (f.turnOpen) {
-        if (event.text) (f.said ??= []).push(event.text);
+        if (event.tool) f.said = [];
+        else if (event.text) (f.said ??= []).push(event.text);
         if (event.stop === 'error') {
           f.pendingError = { at: this.deps.now(), message: event.error || 'the turn failed' };
         } else if (event.stop === 'stop' || event.stop === 'length') {
