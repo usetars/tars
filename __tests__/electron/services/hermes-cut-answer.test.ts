@@ -58,6 +58,8 @@ beforeAll(async () => {
         if (kind === 'cut') setTimeout(() => res.destroy(), 100);
       });
     });
+    // The stand-in drops the connection in its mode 'down': the gateway drops Tars's too, as one that is off does.
+    onward.on('error', () => res.destroy());
     req.pipe(onward);
   });
   await new Promise<void>(resolve => gateway.listen(0, '127.0.0.1', () => resolve()));
