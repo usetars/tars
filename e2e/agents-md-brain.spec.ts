@@ -107,7 +107,7 @@ for (const newInterface of [false, true]) {
       const want = onDisk();
       const edit = async (file: string, project: string, lands: string) => {
         await box(file, project).click();
-        await scope.getByRole('button', { name: 'write', exact: true }).click();
+        await scope.getByRole('button', { name: 'edit', exact: true }).click();
         const area = scope.locator('textarea');
         await expect(area).toHaveValue(want[project][lands], { timeout: 15_000 });
         const text = `${want[project][lands]}\nEdited from the ${file} box.\n`;
