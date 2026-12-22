@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
     ],
   },
   {

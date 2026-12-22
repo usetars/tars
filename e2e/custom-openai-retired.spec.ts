@@ -26,6 +26,10 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. create_agent with provider custom-openai is refused, with the reason that names the model servers;
  * 4. the agent already on custom-openai starts from the window, its CLI pointed at Tars's translator (/custom), as
  *    before.
+ * 5. a link to a block lands on it however long main takes to read the settings (BAC-1058, written before its fix): it
+ *    opened AI providers' list, not Custom's page, and left General at its top, when the read took over 200 ms, the
+ *    page having forgotten the block while it still said « Loading your settings ». The read is slowed by 1.5 s here
+ *    (main's own settings:get, wrapped), so that the machine's speed decides nothing.
  * Red on feat/settings-redesign at 84fa9889b2: 3 (the agent is created) and 1 and 2 (the row holds the old fields).
  * 1 and 2 need #961's row (Tars-Frontend); 3 and 4 are fix/custom-openai-not-offered's.
  * The artefact: values.json (create_agent's answer, the launch's argv and env, what each home's row shows) and the
@@ -199,6 +203,48 @@ test('a home with the old setting filled: its block is there, and its agent stil
     await stepShot(page, 'custom-row-old-setting');
     expect.soft(await legacy.count(), 'the old setting\'s block is gone for a user who filled it').toBe(1);
     expect.soft(address, 'the saved address is not shown in it').toContain(ADDRESS);
+  } finally {
+    await app?.close();
+    await sleep(500);
+    await removeHome(home);
+  }
+});
+
+test('a link to a block of Settings lands on it however long main takes to read the settings', async () => {
+  test.setTimeout(3 * 60_000);
+  const { home } = seedHome('dorothy-e2e-settings-link-', false);
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31698), DOROTHY_E2E: '1' } });
+    const page = await app.firstWindow();
+    // A window small enough that General's last block is out of sight until it is scrolled to.
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#settings-block-system')).toBeAttached({ timeout: 60_000 });
+    await expect(page.locator('#settings-block-system'), 'General fits in the window: a scroll would prove nothing').not.toBeInViewport();
+    await app.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
+      const read = handlers.get('settings:get');
+      if (!read) throw new Error('no settings:get handler to slow');
+      handlers.set('settings:get', async (...a: unknown[]) => { await new Promise(r => setTimeout(r, 1_500)); return read(...a); });
+    });
+
+    // A block inside a provider's page: the page opens.
+    await page.goto(`${DEV_URL}/settings?section=inference-endpoints`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator('[data-provider-page]')).toBeVisible({ timeout: 30_000 });
+    await expect.soft(page.locator('[data-model-servers]'), 'the link to the model servers does not open them').toBeVisible({ timeout: 5_000 });
+    keep({ modelServersLink: await page.locator('[data-provider-page]').first().getAttribute('data-provider-page') });
+    await stepShot(page, 'link-model-servers');
+
+    // A block of a stacked page: scrolled to.
+    await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
+    const system = page.locator('#settings-block-system');
+    await expect(system).toBeAttached({ timeout: 30_000 });
+    await expect.soft(system, 'the link to a block at the end of General leaves it out of sight').toBeInViewport({ timeout: 5_000 });
+    keep({ systemLinkTop: Math.round((await system.boundingBox())?.y ?? -1) });
+    await stepShot(page, 'link-this-computer');
   } finally {
     await app?.close();
     await sleep(500);
