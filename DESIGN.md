@@ -325,16 +325,19 @@ identical on every page: `Shell · Dashboard`, `Shell · Kanban`, `Shell · Sche
 `Shell · <page> card` around a page of More. The classic shell (a 216 sidebar listing
 every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
 
-- **Sidebar: 240px, fixed, no collapse** (`NewShell/NewSidebar.tsx`). `surface`
-  fill, `border` on its right edge. From the top: the brand row, 54 tall, `18`
-  from the edge (13px square + 20px serif wordmark), which is also a window drag
-  region; the main menu, `8` in, rows 32 tall: Chat and Projects, a divider, then
-  Dashboard, Kanban and Schedules, the current row a box (`accent-dim` fill,
-  `accent` border); New chat, a standard button the sidebar's width; the fixed
-  entry Tars, all projects; the chat list, which takes the height left and
-  scrolls in it; the update row while there is one to install; More, 32 tall
-  over a `border` rule, its menu opening above it; the connection line (a 6px
-  square and the word `Connected`), `18` in and `14` from the bottom.
+- **Sidebar: 264px, fixed, no collapse** (`NewShell/NewSidebar.tsx`, 4.01 to
+  4.08 of `design/b/shell-home.pen`). The page's own fill, no edge, `12` in on
+  both sides. From the top: the brand row, 36 tall, also a window drag region,
+  with Add a project and New chat as icons on its right; the search, 40 tall on a
+  `field` rule, whose key is `/`; the list, which takes the height left and
+  scrolls in it: Tars, all projects, the pinned chats, then each project with its
+  agents and chats, the snoozed and settled ones folded last; the update row
+  while there is one to install; the foot, 60 tall over a `border` rule:
+  Workspace, Kanban, Schedules and More, then Settings on the right, icons of 18
+  in boxes of 36, each with its name in a tip.
+- **A row of the list** is a title and a line under it (an agent's CLI, model and
+  branch), its state on the right. The current one is an `accent-dim` box. Where
+  a press on an agent leads is one function, `lib/open-agent.ts`.
 - **The drag strip**: 28 tall across the sidebar's width (`window-drag`, the macOS
   traffic lights' column). On Windows, `WindowsCaption` adds its band up to the
   native buttons (32 tall, `Shell · Windows caption`) and makes the page header a
@@ -343,10 +346,10 @@ every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
   17 in `text-secondary` 10 below it saying what the screen is for, and the
   page's actions aligned to its foot on the right, ending `pb-8` (32). It has no
   fixed height; the top gutter is the main column's.
-- **Main column: margin-left 240, padding 22 top, 26 on the sides, 22 at the
-  bottom** (`ml-[240px] px-[26px] pt-[22px] pb-[22px]`, `NewShell.tsx`). So the
-  left edge of content is x=266: 240 + 26. The window's minimum width is 1200,
-  so the column is never under 960 and there is no mobile layout.
+- **Main column: margin-left 264, padding 22 top, 26 on the sides, 22 at the
+  bottom** (`ml-[264px] px-[26px] pt-[22px] pb-[22px]`, `NewShell.tsx`). So the
+  left edge of content is x=290: 264 + 26. The window's minimum width is 1200,
+  so the column is never under 936 and there is no mobile layout.
 - **A page of More is a card** above the app (`NewShell/PageCard.tsx`): over the
   `scrim`, `min(1080, viewport - 64)` wide and `viewport - 128` tall, `surface`
   fill, `border-accent` edge. Its head, padded `22` on the left and `14` on the
@@ -611,8 +614,8 @@ progress.
 - **Don't use an accent rule.** Never a 2px orange bar to the left of, or under,
   an active item. Active state is carried by the *box*: the `accent-dim` tint, for
   a nav or menu row as for a chosen tab, filter, chip or segment, whose label
-  takes `accent-ink` with it. The current row of `NewShell/NewSidebar.tsx` is an
-  `accent-dim` box with an accent edge, under a `text-primary` label. Never the
+  takes `accent-ink` with it. The current row of `NewShell/SidebarRow.tsx` is an
+  `accent-dim` box under its own label. Never the
   plain accent as a label on the tint: in light it fails contrast. Orange rules and
   orange labels are AI design slop.
 - **Don't use `>_` as a mark.** The mark is an orange **square**. Loaders and the

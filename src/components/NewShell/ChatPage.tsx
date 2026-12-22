@@ -346,7 +346,7 @@ export function ChatPage({ chat }: { chat: ChatView }) {
             What this chat delegates shows here once a task names the chat it came from.
           </p>
           <p className="px-4 py-3 border-t border-border text-[11.5px] leading-[1.45] text-status-idle">
-            Each task runs in its agent&apos;s terminal on the Dashboard. The room shows what this project and Tars say to each other.
+            Each task runs in its agent&apos;s own session, in Workspace. The room shows what this project and Tars say to each other.
           </p>
         </aside>
       </div>
