@@ -87,14 +87,48 @@ const PROVIDER_KEYS: Record<string, string> = {
   // per model. `amp usage` is where its spend lives, on Amp's side.
 };
 
-/** Prices of last resort, used only when the catalogue is unreachable and no
- *  copy was ever cached. Kept small on purpose: the catalogue is the source. */
-const FLOOR: Record<string, ModelCost> = {
-  fable: { input: 10, output: 50, cache_read: 1, cache_write: 12.5 },
-  opus: { input: 5, output: 25, cache_read: 0.5, cache_write: 6.25 },
-  sonnet: { input: 3, output: 15, cache_read: 0.3, cache_write: 3.75 },
-  haiku: { input: 1, output: 5, cache_read: 0.1, cache_write: 1.25 },
-};
+/**
+ * Who else is asked for a model its agent's own provider does not list: the companies that make models before the
+ * services that resell them, so an exact id is priced by its maker when the maker lists it.
+ */
+const SEARCH_ORDER = [
+  'anthropic', 'openai', 'google', 'xai', 'deepseek', 'moonshotai', 'zai', 'minimax', 'xiaomi', 'alibaba',
+  'openrouter', 'nvidia', 'opencode', 'venice', 'ollama-cloud',
+];
+
+/** The providers that run a model on a server of the user's own (`local` is Tasmania): no public price is theirs. */
+const OWN_SERVERS = new Set(['ollama', 'local', 'custom-openai']);
+
+/**
+ * Claude's models at their own prices, for when the catalogue cannot be read or no longer lists one: exact ids, never
+ * a family, whose models do not share a price (Haiku 5.5 is a tenth of Haiku 4.5). From models.dev on 2026-12-21; the
+ * last five, which it has dropped, are Anthropic's list prices the bots' own table held until 2.1.2.
+ */
+const cost = (input: number, output: number, cache_read: number, cache_write: number): ModelCost => ({ input, output, cache_read, cache_write });
+const FLOOR = new Map<string, ModelCost>([
+  ['claude-fable-5-2', cost(8, 40, 0.2, 10)],
+  ['claude-fable-5-1', cost(10, 50, 0.25, 12.5)],
+  ['claude-fable-5', cost(10, 50, 1, 12.5)],
+  ['claude-opus-5-6', cost(4, 20, 0.2, 5)],
+  ['claude-opus-5-5', cost(4, 20, 0.2, 5)],
+  ['claude-opus-5', cost(5, 25, 0.5, 6.25)],
+  ['claude-opus-4-8', cost(5, 25, 0.5, 6.25)],
+  ['claude-opus-4-7', cost(5, 25, 0.5, 6.25)],
+  ['claude-opus-4-6', cost(5, 25, 0.5, 6.25)],
+  ['claude-opus-4-5', cost(5, 25, 0.5, 6.25)],
+  ['claude-sonnet-5-6', cost(2, 10, 0.1, 2.5)],
+  ['claude-sonnet-5-5', cost(2, 10, 0.1, 2.5)],
+  ['claude-sonnet-5', cost(2, 10, 0.2, 2.5)],
+  ['claude-sonnet-4-6', cost(3, 15, 0.3, 3.75)],
+  ['claude-sonnet-4-5', cost(3, 15, 0.3, 3.75)],
+  ['claude-haiku-5-5', cost(0.1, 0.5, 0.01, 0.125)],
+  ['claude-haiku-4-5', cost(1, 5, 0.1, 1.25)],
+  ['claude-opus-4-1', cost(15, 75, 1.5, 18.75)],
+  ['claude-opus-4', cost(15, 75, 1.5, 18.75)],
+  ['claude-sonnet-4', cost(3, 15, 0.3, 3.75)],
+  ['claude-3-7-sonnet', cost(3, 15, 0.3, 3.75)],
+  ['claude-3-5-haiku', cost(0.8, 4, 0.08, 1)],
+]);
 
 let memo: Catalog | null = null;
 let memoAt = 0;
@@ -253,43 +287,66 @@ export function modelsForProvider(providerId: string): ResolvedModel[] {
     .sort((a, b) => (b.releaseDate || '').localeCompare(a.releaseDate || ''));
 }
 
+/** Each section's priced models by lower-cased id, made once per catalogue. */
+let priced: { catalog: Catalog; sections: Map<string, Map<string, ModelCost>> } | null = null;
+
+function pricedModels(catalog: Catalog, key: string): Map<string, ModelCost> {
+  if (priced?.catalog !== catalog) priced = { catalog, sections: new Map() };
+  let section = priced.sections.get(key);
+  if (!section) {
+    section = new Map();
+    for (const [id, model] of Object.entries(catalog[key]?.models ?? {})) {
+      if (model.cost && !section.has(id.toLowerCase())) section.set(id.toLowerCase(), model.cost);
+    }
+    priced.sections.set(key, section);
+  }
+  return section;
+}
+
 /**
- * Price for a model id. Tries the exact id first, then a longest-prefix match
- * (transcripts carry dated ids like claude-haiku-4-5-20251001 that the
- * catalogue lists undated), then the family floor.
+ * What may follow a model's id and still name that model: a full date (`-20251001`, `-2025-12-11`, Vertex's
+ * `@20251001`), Bedrock's version (`-v1:0`) and Claude Code's long context mark (`[1m]`). Not a month and a day
+ * (`-0731`): vendors price those builds apart.
+ */
+const VERSION_SUFFIX = /(?:\[1m\]|-v\d+:\d+|[-@]20\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])|-20\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))$/;
+/** Claude's ids as OpenRouter and Bedrock write them: `anthropic/claude-...`, `us.anthropic.claude-...`. */
+const CLAUDE_VENDOR = /^(?:anthropic\/|(?:[a-z-]+\.)?anthropic\.)(?=claude-)/;
+
+/** The names an id is looked up by, itself first, then without what does not change the model. */
+function namesOf(modelId: string): string[] {
+  const names = [modelId.toLowerCase()];
+  const add = (name: string) => { if (name && !names.includes(name)) names.push(name); };
+  let name = names[0];
+  for (let next = name.replace(VERSION_SUFFIX, ''); next !== name; next = name.replace(VERSION_SUFFIX, '')) {
+    name = next;
+    add(name);
+  }
+  for (const known of [...names]) add(known.replace(CLAUDE_VENDOR, ''));
+  return names;
+}
+
+/**
+ * The price of exactly this model, or null: a neighbour's is never taken (BAC-1059). The id is looked up as it is, at
+ * the agent's own provider then at the others, then the same without its date or version (transcripts carry
+ * claude-haiku-4-5-20251001, which the catalogue may list undated), then among Claude's models Tars knows itself.
+ * A model on a server of the user's own has no public price, and a provider's free offer is no price elsewhere.
  */
 export function priceFor(modelId: string, providerId?: string): ModelCost | null {
+  if (providerId && OWN_SERVERS.has(providerId)) return null;
   const catalog = catalogSync();
-  const id = modelId.toLowerCase();
-
-  const search = (key: string): ModelCost | null => {
-    const models = catalog?.[key]?.models;
-    if (!models) return null;
-    if (models[modelId]?.cost) return models[modelId].cost!;
-
-    let best: { len: number; cost: ModelCost } | null = null;
-    for (const [candidate, model] of Object.entries(models)) {
-      if (!model.cost) continue;
-      const c = candidate.toLowerCase();
-      if (id.startsWith(c) || c.startsWith(id)) {
-        const len = Math.min(c.length, id.length);
-        if (!best || len > best.len) best = { len, cost: model.cost };
-      }
+  const own = providerId ? PROVIDER_KEYS[providerId] : undefined;
+  const names = namesOf(modelId);
+  for (const name of catalog ? names : []) {
+    const hit = own ? pricedModels(catalog!, own).get(name) : undefined;
+    if (hit) return hit;
+    for (const key of SEARCH_ORDER) {
+      const elsewhere = key === own ? undefined : pricedModels(catalog!, key).get(name);
+      if (elsewhere && (elsewhere.input || elsewhere.output)) return elsewhere;
     }
-    return best?.cost ?? null;
-  };
-
-  if (providerId && PROVIDER_KEYS[providerId]) {
-    const hit = search(PROVIDER_KEYS[providerId]);
-    if (hit) return hit;
   }
-  for (const key of new Set(Object.values(PROVIDER_KEYS))) {
-    const hit = search(key);
-    if (hit) return hit;
-  }
-
-  for (const [family, cost] of Object.entries(FLOOR)) {
-    if (id.includes(family)) return cost;
+  for (const name of names) {
+    const known = FLOOR.get(name);
+    if (known) return known;
   }
   return null;
 }

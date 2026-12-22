@@ -12,8 +12,8 @@ import { ptyProcesses } from '../core/pty-manager';
 import { getMainWindow } from '../core/window-manager';
 import { getClaudeStats as readClaudeStats } from './claude-service';
 import {
-  findAgent, forwardToOrchestrator, listedAgents, projectsReport, startWithTask, statusReport, stopNow,
-  type BotFleet, type StatusGroup,
+  findAgent, forwardToOrchestrator, listedAgents, priceUsage, projectsReport, startWithTask, statusReport, stopNow,
+  type BotFleet, type ClaudeUsageStats, type StatusGroup,
 } from './bot-core';
 
 /**
@@ -242,72 +242,30 @@ const HELP =
   `• \`help\` - Show this help message\n\n` +
   `Or just send a message to talk to the Super Agent!`;
 
-// ============== `usage`, with Slack's own price table ==============
-
-/** The part of Claude's stats `usage` reads, each field of it defensively. */
-interface SlackClaudeStats {
-  modelUsage?: Record<string, {
-    inputTokens: number;
-    outputTokens: number;
-    cacheReadInputTokens?: number;
-    cacheCreationInputTokens?: number;
-  }>;
-}
+// ============== `usage` ==============
 
 // Another reader of Claude's stats, for tests; the app uses the Usage page's own.
-let getClaudeStatsRef: (() => Promise<SlackClaudeStats | undefined>) | null = null;
+let getClaudeStatsRef: (() => Promise<ClaudeUsageStats | undefined>) | null = null;
 
-export function setGetClaudeStatsRef(fn: () => Promise<SlackClaudeStats | undefined>): void {
+export function setGetClaudeStatsRef(fn: () => Promise<ClaudeUsageStats | undefined>): void {
   getClaudeStatsRef = fn;
 }
 
-async function getClaudeStats(): Promise<SlackClaudeStats | undefined> {
+async function getClaudeStats(): Promise<ClaudeUsageStats | undefined> {
   if (!getClaudeStatsRef) {
     // The stats the Usage page and Telegram's /usage read. Nothing in the app
     // set a reader, and `usage` said "No usage data" whatever the data (#176).
-    return ((await readClaudeStats()) ?? undefined) as SlackClaudeStats | undefined;
+    return ((await readClaudeStats()) ?? undefined) as ClaudeUsageStats | undefined;
   }
   return getClaudeStatsRef();
 }
 
-// Fewer models than Telegram's: every model but Opus 4.5 is priced as Sonnet 4.
-const MODEL_PRICING: Record<string, { inputPerMTok: number; outputPerMTok: number; cacheHitsPerMTok: number; cache5mWritePerMTok: number }> = {
-  'claude-opus-4-5-20251101': { inputPerMTok: 5, outputPerMTok: 25, cacheHitsPerMTok: 0.5, cache5mWritePerMTok: 6.25 },
-  'claude-opus-4-5': { inputPerMTok: 5, outputPerMTok: 25, cacheHitsPerMTok: 0.5, cache5mWritePerMTok: 6.25 },
-  'claude-sonnet-4': { inputPerMTok: 3, outputPerMTok: 15, cacheHitsPerMTok: 0.3, cache5mWritePerMTok: 3.75 },
-};
-
-function modelPricing(modelId: string) {
-  if (MODEL_PRICING[modelId]) return MODEL_PRICING[modelId];
-  const lower = modelId.toLowerCase();
-  if (lower.includes('opus-4-5') || lower.includes('opus-4.5')) return MODEL_PRICING['claude-opus-4-5'];
-  return MODEL_PRICING['claude-sonnet-4'];
-}
-
-function usageReport(stats: SlackClaudeStats): string {
-  let totalCost = 0;
-  let totalInput = 0;
-  let totalOutput = 0;
-  Object.entries(stats.modelUsage ?? {}).forEach(([modelId, usageUnknown]) => {
-    const usage = usageUnknown as Record<string, unknown>;
-    const input = (usage.inputTokens as number) || 0;
-    const output = (usage.outputTokens as number) || 0;
-    const cacheRead = (usage.cacheReadInputTokens as number) || 0;
-    const cacheWrite = (usage.cacheCreationInputTokens as number) || 0;
-    totalInput += input;
-    totalOutput += output;
-    const pricing = modelPricing(modelId);
-    const inputCost = (input * pricing.inputPerMTok) / 1000000;
-    const outputCost = (output * pricing.outputPerMTok) / 1000000;
-    const cacheReadCost = (cacheRead * pricing.cacheHitsPerMTok) / 1000000;
-    const cacheWriteCost = (cacheWrite * pricing.cache5mWritePerMTok) / 1000000;
-    totalCost += inputCost + outputCost + cacheReadCost + cacheWriteCost;
-  });
-
+function usageReport(stats: ClaudeUsageStats): string {
+  const usage = priceUsage(stats);
   let statsText = ':bar_chart: *Usage Stats*\n\n';
-  statsText += `Input Tokens: ${totalInput.toLocaleString()}\n`;
-  statsText += `Output Tokens: ${totalOutput.toLocaleString()}\n`;
-  statsText += `Total Cost: $${totalCost.toFixed(2)}\n`;
+  statsText += `Input Tokens: ${usage.input.toLocaleString()}\n`;
+  statsText += `Output Tokens: ${usage.output.toLocaleString()}\n`;
+  statsText += `Total Cost: ${usage.costText}\n`;
   return statsText;
 }
 

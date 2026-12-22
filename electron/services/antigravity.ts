@@ -205,8 +205,8 @@ const AGY_EFFORT_SUFFIX = /-(?:low|medium|high|xhigh|max)$/i;
 
 /**
  * A reply's price, from the model catalogue's Google entry (models.dev), its effort taken off the slug; null when
- * the catalogue does not know the model. Never Claude's fallback rate (transcript-usage.ts pricingFor), which would
- * price a Gemini model as Sonnet: an unknown price is said to be unknown.
+ * the catalogue does not know the model. Never another model's rate: an unknown price is
+ * said to be unknown.
  */
 export function agyPricing(model: string): Pricing | null {
   const live = priceFor(model.replace(AGY_EFFORT_SUFFIX, ''), 'gemini');
