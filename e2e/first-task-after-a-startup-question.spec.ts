@@ -301,8 +301,13 @@ for (const newInterface of [false, true]) {
  * 2. the same for an agent on a second Claude account, whose claude reads its account's own file (CLAUDE_CONFIG_DIR),
  *    where the trust is written again only in ~/.claude.json (the Audit's M1 on #938);
  * 3. the race not played: the writer never saw the trust, or wrote nothing, and the test proves nothing (each round
- *    asserts the writer's write).
- * Red on a0869fb3d8 (1 and 2: the question, the task never arrives); red on 10814d648e for 2 only.
+ *    asserts the writer's write);
+ * 4. (BAC-1060) a project reached through a link: Claude Code reads the trust under the folder's real path, and the
+ *    second account got it under the path Tars saved alone. It asks at every start there, and no first task arrives.
+ *    On macOS every temporary folder is behind such a link (/var), so the plain round shows it too; on Linux only the
+ *    round with a link of its own does. So the test runs once on each.
+ * Red on a0869fb3d8 (1 and 2: the question, the task never arrives); red on 10814d648e for 2 only; red on e305039b2d for
+ * 4, on the second account.
  * The artefact: values.json (each round's launches with the trust read, the questions, the writer's writes, the tasks).
  */
 const TRUST_WRITER = String.raw`
@@ -395,7 +400,7 @@ if (!trusted) {
 }
 `;
 
-test('a claude agent takes its first task though a claude rewrote its settings file as Tars opened, on either account (BAC-903)', async () => {
+for (const throughALink of [false, true]) test(`a claude agent takes its first task though a claude rewrote its settings file as Tars opened, on either account (BAC-903)${throughALink ? ', in a project reached through a link (BAC-1060)' : ''}`, async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-trust-race-'));
   const project = path.join(home, 'projects', 'demo');
@@ -403,7 +408,9 @@ test('a claude agent takes its first task though a claude rewrote its settings f
   const bin = path.join(home, 'bin');
   const accounts = path.join(home, '.claude-accounts');
   const account2 = path.join(accounts, 'acct-0000a2');
-  for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
+  const checkout = path.join(home, 'checkout');
+  for (const d of [throughALink ? checkout : project, path.dirname(project), dir, bin]) fs.mkdirSync(d, { recursive: true });
+  if (throughALink) fs.symlinkSync(checkout, project);
   fs.mkdirSync(account2, { recursive: true, mode: 0o700 });
   fs.chmodSync(accounts, 0o700);
   fs.mkdirSync(path.join(home, '.tars-private'), { recursive: true, mode: 0o700 });

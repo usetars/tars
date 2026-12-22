@@ -24,6 +24,9 @@ import * as path from 'node:path';
  *      CLAUDE_CONFIG_DIR=~/.claude-accounts/<id>, and its claude reads that folder's .claude.json, not ~/.claude.json.
  *      Tars's own claude runs rewrite that file the same way (the sign-in check 30 s after the start, the usage probe
  *      every 10 minutes): the trust is written again there too, as the terminal's opening wrote it.
+ *  T7. (BAC-1060) The same agent, its project reached through a link: Claude Code reads the trust under the folder's
+ *      real path. Written there in ~/.claude.json, and copied into the account under the saved path alone, it is not
+ *      found: the agent asks at every start on that account, and its first task never arrives.
  */
 
 /** Each line Tars typed, and whether the folder was trusted in ~/.claude.json at that moment. */
@@ -73,7 +76,7 @@ function trustedNow(file: string = claudeJson()): boolean {
 const rewrittenWithoutTrust = () => fs.writeFileSync(claudeJson(), JSON.stringify({ numStartups: 3, projects: {} }));
 
 const agent = (provider: string): AgentStatus => ({ id: `a-${provider}`, name: 'A', provider, status: 'idle', projectPath: cwd, skills: [], output: [], lastActivity: new Date().toISOString() } as AgentStatus);
-const launch = (line: string): Launch => ({ platform: 'posix', shell: '/bin/bash', args: ['-l', '-c', `cd '${cwd}' && exec ${line}`], typedLine: `cd '${cwd}' && ${line}`, cwd, env: {} } as Launch);
+const launch = (line: string, folder = cwd): Launch => ({ platform: 'posix', shell: '/bin/bash', args: ['-l', '-c', `cd '${folder}' && exec ${line}`], typedLine: `cd '${folder}' && ${line}`, cwd: folder, env: {} } as Launch);
 const terminals = { ptyProcesses: new Map(), initAgentPty: vi.fn(async () => 'x') };
 const pty = {} as IPty;
 
@@ -118,7 +121,14 @@ describe('the folder is trusted when the claude command is typed', () => {
   });
 
   // Several Claude accounts are off on Windows until they are ported (claude-accounts/registry.ts).
-  it.skipIf(process.platform === 'win32')('T6: an agent on account 2, whose account file was rewritten without the trust after its shell opened', async () => {
+  it.skipIf(process.platform === 'win32').each([
+    ['T6: an agent on account 2, whose account file was rewritten without the trust after its shell opened', false],
+    ['T7: the same agent, its project reached through a link', true],
+  ])('%s', async (_name, throughALink) => {
+    const link = path.join(os.homedir(), 'linked-project');
+    fs.rmSync(link, { force: true });
+    if (throughALink) fs.symlinkSync(cwd, link);
+    const saved = throughALink ? link : cwd;
     fs.mkdirSync(accountDir(), { recursive: true, mode: 0o700 });
     fs.chmodSync(path.dirname(accountDir()), 0o700);
     fs.mkdirSync(path.join(os.homedir(), '.tars-private'), { recursive: true, mode: 0o700 });
@@ -129,12 +139,12 @@ describe('the folder is trusted when the claude command is typed', () => {
         { id: 'acct-0000a2', label: 'Account 2', configDir: accountDir(), enabled: true },
       ],
     }), { mode: 0o600 });
-    ensureProjectTrusted(cwd);
+    ensureProjectTrusted(saved);
     // What the terminal's opening left (claude-accounts/launch.ts provisionAccountDir), then a claude of Tars's rewrote it.
     fs.writeFileSync(accountJson(), JSON.stringify({ hasCompletedOnboarding: true, projects: {} }), { mode: 0o600 });
-    const onAccount2 = { ...agent('claude'), id: 'a-acc2', claudeAccountId: 'acct-0000a2' } as AgentStatus;
-    await launchIntoTerminal(onAccount2, pty, launch('claude'), { ...terminals, delayMs: 0 });
-    expect(typed).toEqual([{ line: `cd '${cwd}' && claude`, trusted: true, inAccount: true }]);
+    const onAccount2 = { ...agent('claude'), id: 'a-acc2', projectPath: saved, claudeAccountId: 'acct-0000a2' } as AgentStatus;
+    await launchIntoTerminal(onAccount2, pty, launch('claude', saved), { ...terminals, delayMs: 0 });
+    expect(typed).toEqual([{ line: `cd '${saved}' && claude`, trusted: true, inAccount: true }]);
   });
 
   it('T5: another CLI\'s launch leaves Claude Code\'s file alone', async () => {
