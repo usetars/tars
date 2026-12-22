@@ -281,13 +281,13 @@ test('a link to a block of Settings still waiting is forgotten when the window g
       const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
       const read = handlers.get('settings:get');
       if (!read) throw new Error('no settings:get handler to slow');
-      const g = globalThis as unknown as { __settingsReads?: number; __settingsFailNext?: boolean };
+      const g = globalThis as unknown as { __settingsReads?: number; __settingsFail?: boolean };
       g.__settingsReads = 0;
-      g.__settingsFailNext = false;
+      g.__settingsFail = false;
       handlers.set('settings:get', async (...a: unknown[]) => {
         g.__settingsReads = (g.__settingsReads ?? 0) + 1;
         await new Promise(r => setTimeout(r, 2_500));
-        if (g.__settingsFailNext) { g.__settingsFailNext = false; throw new Error('settings read failed (E2E)'); }
+        if (g.__settingsFail) throw new Error('settings read failed (E2E)');
         return read(...a);
       });
     });
@@ -351,9 +351,10 @@ test('a link to a block of Settings still waiting is forgotten when the window g
     await stepShot(page, 'second-link-model-servers');
 
     // 5. The read fails, the error screen shows, Retry succeeds: the waiting link still lands on its block.
-    await app.evaluate(() => { (globalThis as unknown as { __settingsFailNext?: boolean }).__settingsFailNext = true; });
+    await app.evaluate(() => { (globalThis as unknown as { __settingsFail?: boolean }).__settingsFail = true; });
     await page.goto(`${DEV_URL}/settings?section=system`, { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Could not read your settings.'), 'the error screen did not show').toBeVisible({ timeout: 30_000 });
+    await app.evaluate(() => { (globalThis as unknown as { __settingsFail?: boolean }).__settingsFail = false; });
     await page.getByRole('button', { name: 'Retry' }).click();
     await expect.soft(system, 'Retry did not land on the block the link named').toBeInViewport({ timeout: 10_000 });
     keep({ retrySystemTop: Math.round((await system.boundingBox())?.y ?? -1) });
