@@ -48,6 +48,11 @@ import { EventEmitter } from 'node:events';
  *    prompt's start: a CLI whose hooks report the prompt (gemini's BeforeAgent,
  *    its first 200 bytes) never shows whose task the turn is, nor its id, and
  *    the task is filed as nobody's, its asker answered 404.
+ * 13. (22/12, the first request of a real Qwen Code 0.25.2, written before the fix) Qwen Code reads what its SessionStart
+ *    hook answers: the role, the rules and the team are in its system prompt already, and the first message, typed by a
+ *    person or by Tars, carries them a second time.
+ * 14. (the same day) a lead on Qwen Code, told once by its hook, is not told how to have tasks run at once on a CLI that
+ *    makes its calls one at a time; or a lead on Claude Code, which does not, is.
  *
  * 12. (22/12, BAC-1054, written after the fix and shown red on the code before it) the first message is typed by a
  *    person, in the window: it carries none of this, on any of these CLIs.
@@ -132,7 +137,7 @@ import { resetAgentRestarts } from '../../../electron/core/agent-restart';
 import { resetLaunches } from '../../../electron/core/agent-launch';
 import { resetAgentWatch } from '../../../electron/services/agent-watch';
 import { registerAgentRoutes } from '../../../electron/services/api-routes/agent-routes';
-import { agentGuideSection } from '../../../electron/services/agent-guide';
+import { agentGuideSection, bootstrapText } from '../../../electron/services/agent-guide';
 import { readCodexFlags } from '../../../electron/providers/codex-cli';
 import { projectFilesDir } from '../../../electron/utils/project-files';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/services/api-routes/types';
@@ -322,7 +327,7 @@ describe('a CLI without Claude\'s hook started from the window with no task', ()
     expect(agent.status).toBe('idle');
   });
 
-  it.each([...NO_HOOK, 'kilo', 'qwen-code', 'antigravity'] as const)('%s gets the section and its memory with the first message its owner types, once (12)', async (provider) => {
+  it.each([...NO_HOOK, 'kilo', 'antigravity'] as const)('%s gets the section and its memory with the first message its owner types, once (12)', async (provider) => {
     const { agent, terminal } = await startedFromWindow('', { provider });
     const types = async (text: string) => {
       for (const key of [...text, '\r']) await handlers.get('agent:input')!({}, { id: agent.id, input: key });
@@ -451,6 +456,27 @@ describe('a start that carries a task, and a claude agent', () => {
     const first = typedInto(terminal);
     expect(first).toContain('FIRST>> rebase onto main');
     expect(count(first)).toBe(0);
+  });
+});
+
+describe('Qwen Code, whose SessionStart hook tells it (13, 14)', () => {
+  it('neither in its command nor with its first message (13)', async () => {
+    const { agent, terminal, command } = await startedFromWindow('', { provider: 'qwen-code' });
+    expect(count(command), command).toBe(0);
+    // Its hooks register its session before it counts as up, as claude's do.
+    agent.sessionRegisteredAt = new Date().toISOString();
+    expect(await dispatch(agent.id, 'FIRST>> rebase onto main')).toMatchObject({ success: true, mode: 'message' });
+    const first = typedInto(terminal);
+    expect(first).toContain('FIRST>> rebase onto main');
+    expect(count(first), first).toBe(0);
+    expect(first).not.toContain(MEMORY);
+    expect(first).not.toContain('Message from Tars: ');
+  });
+
+  it('a lead\'s bootstrap says how to have tasks run at once, and a claude lead\'s does not (14)', () => {
+    const line = 'If your CLI makes its tool calls one at a time';
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'qwen-code' }))).toContain(line);
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'claude' }))).not.toContain(line);
   });
 });
 

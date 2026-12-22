@@ -5,11 +5,11 @@ import * as path from 'node:path';
 /**
  * An agent whose CLI reads nothing in Tars's own folder is told where Tars's rules are, and to read them first (BAC-1048).
  *
- * Claude Code loads ~/.tars/CLAUDE.md itself, handed with --add-dir. Codex and Qwen Code were measured to read no file
- * there (22/12): the start text is all they have of Tars's rules, and it holds the delivery rules, not the others.
+ * Claude Code loads ~/.tars/CLAUDE.md itself, handed with --add-dir. Codex, Qwen Code and Kilo read no file there
+ * (22/12): the start text is all they have of Tars's rules, and it holds the delivery rules, not the others.
  *
  * The ways it fails, written before the code:
- *  R1. The start text of a codex or Qwen Code agent does not name the file, or names it after its role and its rules, or
+ *  R1. The start text of a codex, Qwen Code or Kilo agent does not name the file, or names it after its role and its rules, or
  *      only when Tars gives it a task (`identity: false`), or only to a worker.
  *  R2. It names a file that is not there: CLAUDE.md once Tars writes AGENTS.md, AGENTS.md before it does, or either when
  *      the folder has none. Or a path that is not absolute.
@@ -19,6 +19,10 @@ import * as path from 'node:path';
  *  R5. Qwen Code, which reads QWEN.md and AGENTS.md, is not told of a project's CLAUDE.md when that is all it has; or is
  *      told of it beside one of the others; or codex is told of it, which reads it by its own setting.
  *  R6. An agent in a worktree is told of the project's file instead of its own folder's.
+ *  R7. A project with both an AGENTS.md and a CLAUDE.md: codex and Qwen Code, which read the first only, are not told of
+ *      the second; or are told of it when it says the same, a link to the first (either way) or the one line @AGENTS.md.
+ *  R8. Qwen Code, started without a task, has its start text from its hook alone: the line is not in it; or the line takes
+ *      the hook's text past the 10,000 characters Claude Code lets through, which the same bootstrap is held to.
  */
 
 const h = vi.hoisted(() => {
@@ -38,7 +42,7 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({ app: { getPath: () => h.home, getAppPath: () => process.cwd(), getVersion: () => '0' }, BrowserWindow: { getAllWindows: () => [] } }));
 
 const { agents } = await import('../../../electron/core/agent-manager');
-const { bootstrapText, guideForPrompt } = await import('../../../electron/services/agent-guide');
+const { bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../electron/services/agent-guide');
 const { getProvider } = await import('../../../electron/providers');
 
 const TARS = path.join(h.home, '.tars');
@@ -57,7 +61,7 @@ beforeEach(() => {
 });
 
 describe('where Tars\'s rules are, for a CLI that reads nothing in its folder', () => {
-  for (const cli of ['codex', 'qwen-code']) {
+  for (const cli of ['codex', 'qwen-code', 'kilo']) {
     it.each([['worker', true], ['worker', false], ['orchestrator', true]] as const)(`R1. ${cli}, %s, identity %s: named above its role, to be read first`, (role, identity) => {
       const text = told(cli, { role }, identity);
       const at = text.indexOf(path.join(TARS, 'CLAUDE.md'));
@@ -84,22 +88,47 @@ describe('where Tars\'s rules are, for a CLI that reads nothing in its folder', 
   }
 
   it('R4. no other CLI is told, and claude\'s text is the same', () => {
-    for (const cli of ['opencode', 'pi', 'grok', 'gemini', 'kilo', 'amp']) expect(told(cli), cli).not.toMatch(/read it before you start|Never stop a process/);
+    for (const cli of ['opencode', 'pi', 'grok', 'gemini', 'amp']) expect(told(cli), cli).not.toMatch(/read it before you start|Never stop a process/);
     expect(told('claude')).toBe('');
     expect(bootstrapText(agents.get('a')!)).not.toMatch(/read it before you start|Never stop a process/);
   });
 
-  it('R5. Qwen Code is told of a project\'s CLAUDE.md when it has nothing else, codex never', () => {
+  it('R5. Qwen Code is told of a project\'s CLAUDE.md when it has nothing else, codex and Kilo are not', () => {
     const own = path.join(PROJECT, 'CLAUDE.md');
     expect(told('qwen-code')).not.toContain(own);
     put(own);
     expect(told('qwen-code')).toContain(own);
-    expect(told('codex')).not.toContain(own);
-    for (const read of ['AGENTS.md', 'QWEN.md']) {
-      put(path.join(PROJECT, read));
-      expect(told('qwen-code'), read).not.toContain(own);
-      fs.rmSync(path.join(PROJECT, read));
+    for (const cli of ['codex', 'kilo']) expect(told(cli), cli).not.toContain(own);
+    put(path.join(PROJECT, 'QWEN.md'));
+    expect(told('qwen-code')).not.toContain(own);
+  });
+
+  it('R7. a project with both files: codex and Qwen Code are told of its CLAUDE.md, unless it says the same', () => {
+    const [own, theirs] = ['CLAUDE.md', 'AGENTS.md'].map(name => path.join(PROJECT, name));
+    put(theirs);
+    fs.writeFileSync(own, 'other rules\n');
+    for (const cli of ['codex', 'qwen-code']) expect(told(cli), cli).toContain(`This project has rules of its own in ${own}`);
+    expect(told('kilo')).not.toContain(own);
+    fs.writeFileSync(own, '\n@AGENTS.md\n');
+    for (const cli of ['codex', 'qwen-code']) expect(told(cli), `${cli}, one line`).not.toContain(own);
+    // Windows makes a link for an administrator only.
+    for (const [link, target] of process.platform === 'win32' ? [] : [[own, theirs], [theirs, own]]) {
+      fs.rmSync(own, { force: true });
+      fs.rmSync(theirs, { force: true });
+      put(target);
+      fs.symlinkSync(path.basename(target), link);
+      for (const cli of ['codex', 'qwen-code']) expect(told(cli), `${cli}, a link`).not.toContain(own);
     }
+  });
+
+  it('R8. Qwen Code\'s hook says it, above its role, within the hook\'s 10,000 characters', () => {
+    told('qwen-code', { savedPrompt: 'You keep the parser. '.repeat(1000) });
+    const text = bootstrapText(agents.get('a')!);
+    const at = text.indexOf(`Tars's working rules are in ${path.join(TARS, 'CLAUDE.md')}: read it before you start.`);
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(text.indexOf('## Your role'));
+    expect(text).toContain('Never stop a process by a name or a pattern');
+    expect(text.length).toBeLessThanOrEqual(HOOK_TEXT_MAX_CHARS);
   });
 
   it('R6. in a worktree, it is told of that folder\'s file', () => {

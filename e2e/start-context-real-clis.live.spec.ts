@@ -22,18 +22,19 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *    Claude Code: they are in a file, behind `<persisted-output>`. Codex and Qwen Code: nothing gave them.
  * 2. The start text is over what the CLI lets through: 10,000 characters for Claude Code's hook.
  * 3. What the person typed is not in that request, or is not what opens their message.
- * 4. The second message carries the start text again (Codex, Qwen Code).
- * 5. Codex and Qwen Code, which read no file of Tars's own folder, are not told above their role to read the one it has,
+ * 4. The conversation holds the start text twice: with the second message again (Codex), or from the hook and in the
+ *    first message too (Qwen Code, 22/12).
+ * 5. Codex, Qwen Code and Kilo, which read no file of Tars's own folder, are not told above their role to read the one it has,
  *    by a path that is there; or Claude Code, which reads it, is. On a home Tars never ran in, and on one 2.1.1 left.
  * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
  * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
- *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
+ *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> E2E_KILO=<kilo> npx playwright test e2e/start-context-real-clis.live.spec.ts
  */
 
 const KEY = `sk-ant-api03-e2e-live-${'0'.repeat(80)}-AAAAAAAA`;
 const MODEL = 'stand-in-coder';
 const DIST = path.resolve('electron', 'dist');
-const BINS: Record<string, string> = { claude: process.env.E2E_CLAUDE ?? '', codex: process.env.TARS_HARNESS_CODEX ?? '', 'qwen-code': process.env.E2E_QWEN ?? '' };
+const BINS: Record<string, string> = { claude: process.env.E2E_CLAUDE ?? '', codex: process.env.TARS_HARNESS_CODEX ?? '', 'qwen-code': process.env.E2E_QWEN ?? '', kilo: process.env.E2E_KILO ?? '' };
 /** Claude Code's cap on what one hook says; the others' texts are messages, which none of them caps near this. */
 const HOOK_CAP = 10_000;
 
@@ -118,7 +119,7 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
   test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1');
   test.skip(process.platform === 'win32', 'macOS and Linux');
   const present = Object.entries(BINS).filter(([, bin]) => bin && fs.existsSync(bin)).map(([cli]) => cli);
-  test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN');
+  test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN, E2E_KILO');
   test.setTimeout(12 * 60_000);
 
   const out = test.info().outputPath();
@@ -155,12 +156,13 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
     { id: 'bbbb1111-0000-4000-8000-000000001054', name: 'Bela', cli: 'codex', role: 'worker', project: beta },
     { id: 'bbbb2222-0000-4000-8000-000000001054', name: 'Bruno', cli: 'claude', role: 'orchestrator', project: beta },
     { id: 'bbbb3333-0000-4000-8000-000000001054', name: 'Berta', cli: 'qwen-code', role: 'worker', project: beta },
+    { id: 'bbbb4444-0000-4000-8000-000000001054', name: 'Basil', cli: 'kilo', role: 'worker', project: beta },
   ];
   const crew = [alpha, beta].flatMap((p, n) => Array.from({ length: 10 }, (_, i) => agent(`cccc${n}000-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`, `Teammate ${n}-${i}`, p)));
   const all = [
     ...typed.map(t => agent(t.id, t.name, t.project, {
       role: t.role, provider: t.cli, savedPrompt: roleOf(t.name), ...(BINS[t.cli] ? { cliPath: BINS[t.cli] } : {}),
-      ...(t.cli === 'qwen-code' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
+      ...(t.cli === 'qwen-code' || t.cli === 'kilo' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
     })),
     ...crew,
   ];
@@ -169,7 +171,7 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
-    cliPaths: { claude: BINS.claude, codex: BINS.codex, qwencode: BINS['qwen-code'], additionalPaths: present.map(c => path.dirname(BINS[c])) },
+    cliPaths: { claude: BINS.claude, codex: BINS.codex, qwencode: BINS['qwen-code'], kilo: BINS.kilo, additionalPaths: present.map(c => path.dirname(BINS[c])) },
     inferenceEndpoints: [{ id: 'ep-0c1048', name: 'Stand-in', baseUrl: `${server.url}/v1`, models: [MODEL], approved: true, approvedBaseUrl: `${server.url}/v1`, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
   }, null, 2));
 
@@ -210,9 +212,9 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
         if (now !== shown) { shown = now; since = Date.now(); }
         await page.waitForTimeout(300);
       }
-      // The Dashboard shows one project at a time.
-      await page.getByText(path.basename(who.project), { exact: true }).first().click();
       const panel = page.locator(`[data-agent-panel="${who.id}"]`);
+      // The Dashboard shows one project at a time, and a click on the tab already open closes it.
+      if (!await panel.count()) await page.getByText(path.basename(who.project), { exact: true }).first().click();
       await panel.scrollIntoViewIfNeeded();
       const types = async (words: string) => {
         await panel.locator('.xterm-screen').click();
@@ -234,10 +236,12 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
       fs.writeFileSync(path.join(out, 'requests', `${who.name}-${who.cli}-${who.role}.json`), JSON.stringify(hit.body, null, 1));
 
       const texts = textsOf(hit.body);
-      const opening = who.cli === 'claude' ? '# Tars agent identity' : '[Tars: you are agent "';
+      // Claude Code and Qwen Code have it from Tars's SessionStart hook, Codex and Kilo with the person's first message.
+      const byHook = who.cli === 'claude' || who.cli === 'qwen-code';
+      const opening = byHook ? '# Tars agent identity' : '[Tars: you are agent "';
       const holder = texts.find(t => t.includes(opening)) ?? '';
-      // Claude Code puts a block of its own (its environment) after what the hook said, in the same text.
-      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>/)[0];
+      // Claude Code puts a block of its own (its environment) after what the hook said, and Qwen Code its closing tag.
+      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>|\n?<\/qwen:session-start-context>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
       const rules = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(dir, name)).find(f => fs.existsSync(f)) ?? 'none';
       const toldAt = start.indexOf(`Tars's working rules are in ${rules}: read it before you start.`);
@@ -248,14 +252,14 @@ for (const from of ['a new install', 'an update from 2.1.1']) test(`the first me
         delivery: DELIVERY[who.role].filter(rule => !start.includes(rule)),
         guide: start.includes('tars_guide gives the details') ? [] : ['the pointer to tars_guide'],
       };
-      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
+      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: who.cli === 'claude' && texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
       recordValues(values);
       expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
       expect.soft(said.aboveItsRole, `5: ${who.name} (${who.cli}), told above its role to read ${said.rulesFile}`).toBe(who.cli !== 'claude');
       if (who.cli === 'claude') {
         expect.soft(said.persistedToAFile, `1: ${who.name}, put in a file`).toBe(false);
         expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
-      } else {
+      } else if (!byHook) {
         expect.soft(holder.startsWith(first), `3: ${who.name}, the person's words open their message`).toBe(true);
       }
 

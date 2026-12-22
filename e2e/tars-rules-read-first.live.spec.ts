@@ -10,7 +10,7 @@ import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * A real Codex and a real Qwen Code, each on a real model, open the file of Tars's rules their start text names before
+ * A real Codex, a real Qwen Code and a real Kilo, each on a real model, open the file of Tars's rules their start text names before
  * they do anything else, and can cite it (BAC-1048). The first request of each is start-context-real-clis.live.spec.ts's.
  *
  * The ways it fails, written before the run:
@@ -20,7 +20,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * The task says nothing of the file nor of reading: it asks for a small file and for one of Tars's rules, word for word.
  *
  * Opt-in: E2E_LIVE=1, E2E_REAL_BASE_URL, E2E_REAL_KEY (or TARS_TESTS_KEY_1), and for each CLI its binary and its model:
- * TARS_HARNESS_CODEX and E2E_REAL_CODEX_MODEL, E2E_QWEN and E2E_REAL_QWEN_MODEL. Neither the address nor the key is
+ * TARS_HARNESS_CODEX and E2E_REAL_CODEX_MODEL, E2E_QWEN and E2E_REAL_QWEN_MODEL, E2E_KILO and E2E_REAL_KILO_MODEL. Neither the address nor the key is
  * written in an artefact. macOS and Linux. The artefact: values.json (each tool called in order, the answer), app.log.
  */
 
@@ -139,7 +139,7 @@ function callsOf(body: string): Call[] {
   return (json.messages ?? []).flatMap(m => m.tool_calls ?? []).map(c => ({ tool: String(c.function?.name), args: String(c.function?.arguments) }));
 }
 
-for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, process.env.E2E_REAL_CODEX_MODEL], ['qwen-code', process.env.E2E_QWEN, process.env.E2E_REAL_QWEN_MODEL]] as const) {
+for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, process.env.E2E_REAL_CODEX_MODEL], ['qwen-code', process.env.E2E_QWEN, process.env.E2E_REAL_QWEN_MODEL], ['kilo', process.env.E2E_KILO, process.env.E2E_REAL_KILO_MODEL]] as const) {
   test(`a real ${cli} on a real model reads the file of Tars's rules before anything else, and cites one`, async () => {
     test.skip(process.env.E2E_LIVE !== '1' || !BASE_URL || !KEY, 'live: E2E_LIVE=1, E2E_REAL_BASE_URL and a key');
     test.skip(process.platform === 'win32', 'macOS and Linux');
@@ -160,7 +160,7 @@ for (const [cli, bin, model] of [['codex', process.env.TARS_HARNESS_CODEX, proce
     fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
     fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
-      autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { [cli === 'codex' ? 'codex' : 'qwencode']: bin, additionalPaths: [path.dirname(bin!)] },
+      autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { [cli === 'qwen-code' ? 'qwencode' : cli]: bin, additionalPaths: [path.dirname(bin!)] },
       inferenceEndpoints: [{ id: 'ep-0c1048', name: 'Real', baseUrl: relay.baseUrl, models: [model], approved: true, approvedBaseUrl: relay.baseUrl, holdMaxSeconds: 60, extraHeaders: {}, approvedExtraHeaders: {} }],
     }));
     const values: Record<string, unknown> = { cli, version: execFileSync(bin!, ['--version'], { encoding: 'utf8' }).trim(), model, task: TASK };
