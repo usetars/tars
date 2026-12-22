@@ -19,5 +19,6 @@ for (let n = 0; n < Number(count); n++) {
   store.setSurvival(traceId, [{ startedAt: at, changedLines: 1, survivedLines: 1, reverted: false }], 'session_end', at + 1000);
   store.endTrace(traceId, at + 2000, { branch, head });
 }
-console.log(store.workspaceToFinalize(100).length);
+// As text: Playwright sets FORCE_COLOR, and console.log colours a number.
+console.log(String(store.workspaceToFinalize(100).length));
 store.close();
