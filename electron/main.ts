@@ -193,7 +193,8 @@ import { migrateLocalTasks, setKanbanAgentDirectory } from './services/kanban-bo
 import { hermesKanban, tellAgentAsTars, tellOrchestratorAsTars } from './services/api-routes/kanban-routes';
 import { memoryFolderOwners, startMemoryGuard } from './services/memory-guard';
 import { homedir } from 'os';
-import { giveSlotBackForOwner, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { giveSlotBackForOwner, machineNow, startHeavySlot, stopHeavySlot, slotStatus } from './services/heavy-slot-runtime';
+import { machineAlertsEveryMs, machineAlertsReader, machineAlertsStatus, startMachineAlerts } from './services/machine-alerts';
 import { chatNameOf, inboxAgentOf } from './core/chat-inbox';
 import { installSlotShims } from './services/heavy-slot-cli';
 import { startErrorTriage, stopErrorTriage } from './services/error-triage';
@@ -939,6 +940,20 @@ app.whenReady().then(async () => {
   host().handle('heavySlot:status', () => slotStatus());
   // The owner gives a lease back from the window (the Audit's M2 on #537); its holder and orchestrator are told.
   host().handle('heavySlot:giveBack', (_e, id: unknown) => typeof id === 'string' && giveSlotBackForOwner(id));
+  // The machine's disk, memory and swap, always watched: every project's orchestrator told once per level crossed,
+  // and Tars stops nothing (services/machine-alerts.ts, 3.0.0). Read from the slot's shared reading.
+  startMachineAlerts(machineAlertsEveryMs(process.env), {
+    read: machineAlertsReader(process.env, app.isPackaged, async () => {
+      const m = await machineNow();
+      return { at: Date.parse(m.at), diskFreeGb: m.diskFreeGb, memFreePct: m.memFreePct, swapUsedMb: m.swapUsedMb };
+    }),
+    projects: () => [...new Set([...agents.values()].map((a) => a.projectPath))],
+    tell: tellOrchestratorAsTars,
+    orchestratorName: (project) => inboxAgentOf(project, agents.values())?.name ?? null,
+    log: (line) => retentionLog(`[machine-alerts] ${line}`, path.join(DATA_DIR, 'logs', 'machine-alerts.log')),
+    changed: (view) => broadcastToAllWindows('machineAlerts:changed', view),
+  });
+  host().handle('machineAlerts:status', () => machineAlertsStatus());
   // codex's turns, read from its session log and posted as its terminal's hooks
   // would post them, with that terminal's own token (services/codex-sessions.ts).
   // What a CLI without Tars's hooks would have posted, posted as its terminal,

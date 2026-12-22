@@ -9,6 +9,8 @@ import { isHardLinkInto, isWithinDir } from '../../utils/path-identity';
 import { landsUnderSafeRoot } from '../../utils/real-target';
 import { unlinkRetryingSync } from '../../platform/rename-replacing';
 import { resolveVaultId } from '../vault-ids';
+import { callerId } from './utils';
+import { agents } from '../../core/agent-manager';
 
 /**
  * The whole id of the document or folder `given` names (its whole id, or the 8 characters the Vault's tools print,
@@ -62,9 +64,9 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
   app.post('/api/vault/documents', (req, sendJson) => {
     try {
       const db = getVaultDb();
-      const { title, content, folder_id, author, agent_id, tags } = req.body as {
+      const { title, content, folder_id, tags } = req.body as {
         title: string; content: string; folder_id?: string;
-        author?: string; agent_id?: string; tags?: string[];
+        tags?: string[];
       };
 
       if (!title) {
@@ -81,11 +83,14 @@ export function registerVaultRoutes(app: RouteApp, ctx: RouteContext): void {
       const id = uuidv4();
       const now = new Date().toISOString();
       const tagsJson = JSON.stringify(tags || []);
+      const callerAgent = callerId(req);
+      const author = callerAgent ? (agents.get(callerAgent)?.name ?? callerAgent) : 'user';
+      const agent_id = callerAgent ?? null;
 
       db.prepare(`
         INSERT INTO documents (id, title, content, folder_id, author, agent_id, tags, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(id, title, content || '', folderId, author || 'api', agent_id || null, tagsJson, now, now);
+      `).run(id, title, content || '', folderId, author, agent_id, tagsJson, now, now);
 
       const document = db.prepare('SELECT * FROM documents WHERE id = ?').get(id);
 
