@@ -380,7 +380,7 @@ describe('main.ts, at quit', () => {
   it('12. begins the quit and sends the hangups before the delegated runs\' own grace, so the two graces run together', () => {
     // Called at once, on a line of its own: deferred by a then() or a timer,
     // its hangups would wait for the synchronous steps.
-    const ending = quit.search(/\n\s*const \w+ = endAllTerminals\(\);\n/);
+    const ending = quit.search(/\n\s*const \w+ = endAllTerminals\([^)]*\);\n/);
     expect(ending, 'endAllTerminals is not called directly').toBeGreaterThan(-1);
     expect(ending, 'endAllTerminals starts after the steps, so its grace adds to endAcpRunsOnQuit\'s').toBeLessThan(quit.indexOf("['endAcpRunsOnQuit'"));
   });

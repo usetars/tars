@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import type { AgentStatus } from '../types';
 import { agents, saveAgents } from './agent-manager';
 import { ptyProcesses, endTerminalTree } from './pty-manager';
+import { terminalIsTheCli } from './agent-pty';
 import { noteTarsEnding } from '../services/traces-runtime';
 import { endWorkerRequests } from './task-requests';
 import { forgetRestart } from './agent-restart';
@@ -68,7 +69,7 @@ export async function removeAgent(id: string): Promise<RemovedAgent> {
     if (ptyProcess) {
       // Its traced session told first: the cut of a request in flight is Tars's (trace feature B3).
       noteTarsEnding(id, 'remove');
-      await endTerminalTree(ptyProcess);
+      await endTerminalTree(ptyProcess, undefined, terminalIsTheCli(ptyProcess) === true);
     }
   }
   // What it started outside its terminal, as a stop ends it: once it has left the fleet, nothing would ever
