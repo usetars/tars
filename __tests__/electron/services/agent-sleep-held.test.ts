@@ -11,6 +11,9 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
  *    rewrites agents.json for nothing.
  * 3. Putting an agent to sleep clears sleepHeld without marking the list
  *    dirty, so a reader of the file still sees it held awake.
+ * 4. (the Audit's B1 on #996) An agent with no terminal keeps the reason it was held for when it had one, and the API
+ *    serves it as if it were true now: its terminal ended between two passes, or while a pass waits on ps. Or its
+ *    clearing is not marked, or marked again at every pass.
  */
 
 vi.mock('../../../electron/core/agent-manager', () => ({
@@ -109,6 +112,33 @@ describe('sleepHeld marks agents.json dirty (BAC-920)', () => {
     await checkSleep(later + 60_000);
     expect(busy.sleepHeld?.why).toBe('no-cli');
     expect(vi.mocked(markAgentsDirty)).toHaveBeenCalledTimes(1);
+  });
+
+  it('4. clears it once the agent has no terminal, and marks the list once', async () => {
+    const held = agent('held', { status: 'running', ptyId: 'p-held' });
+    agents.set('held', held);
+    await checkSleep(NOW);
+    expect(held.sleepHeld?.why).toBe('not-at-rest');
+
+    held.ptyId = undefined;
+    held.status = 'stopped';
+    vi.mocked(markAgentsDirty).mockClear();
+    await checkSleep(NOW + 60_000);
+    expect(held.sleepHeld).toBeUndefined();
+    expect(vi.mocked(markAgentsDirty)).toHaveBeenCalledTimes(1);
+    await checkSleep(NOW + 120_000);
+    expect(vi.mocked(markAgentsDirty)).toHaveBeenCalledTimes(1);
+  });
+
+  it('4. leaves none to an agent whose terminal ends while the pass waits on ps', async () => {
+    const ending = agent('ending', { ptyId: 'p-end', sleepHeld: { why: 'busy', at: ago(1) } });
+    agents.set('ending', ending);
+    ptyProcesses.set('p-end', {} as never);
+
+    const outcomes = await checkSleep(NOW, { procs: async () => { ending.ptyId = undefined; return []; } });
+
+    expect(outcomes).toEqual([{ agentId: 'ending', slept: false, why: 'no-cli' }]);
+    expect(ending.sleepHeld).toBeUndefined();
   });
 
   it('3. marks it when putting an agent to sleep clears sleepHeld', async () => {

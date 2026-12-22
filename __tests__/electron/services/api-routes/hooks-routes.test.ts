@@ -18,6 +18,9 @@ import { EventEmitter } from 'events';
  * 6. The window is told a stale waiting reason from the request rather than
  *    the one the agent holds, and a metadata change while status stays
  *    waiting tells it nothing.
+ * 8. (the Audit's m1 on #996) A CLI typed by hand in an agent's terminal registers its session, and the rest of the
+ *    CLI before it goes on: resumed after a night, it is put to sleep within the minute. Or an agent at work gets a
+ *    rest, or a `/clear`, which starts no CLI, begins one.
  * 7. An idle prompt notification after a failed turn, or while a question is
  *    being asked, tells the person the agent is waiting for them.
  */
@@ -229,6 +232,23 @@ describe('hooks-routes', () => {
       expect(emitSpy.mock.calls.map(c => String(c[0])).filter(name => name.startsWith('status:'))).toEqual([]);
       expect(emitSpy.mock.calls.map(c => String(c[0]))).toEqual(['fleet-change']);
       expect(sendJson).toHaveBeenCalledWith({ success: true, registered: true, agent: { id: 'a1', status: 'running' } });
+    });
+
+    it.each([
+      ['startup', 'idle', true], ['resume', 'completed', true], ['clear', 'idle', false], ['startup', 'running', false],
+    ] as const)('8. a session registered by %s on an agent that is %s begins a rest of its own: %s', async (source, status, begins) => {
+      const old = '2026-09-23T08:00:00.000Z';
+      const agent = makeAgent({ id: 'a1', status, currentSessionId: undefined, restSince: status === 'running' ? undefined : old });
+      agents.set('a1', agent);
+      const app = makeRouteApp();
+      registerHooksRoutes(app, ctx);
+      const before = Date.now();
+
+      await getHandler(app, '/api/hooks/status')(makeReq({ agent_id: 'a1', session_id: sid('fresh-sess'), status: 'idle', source }), vi.fn(), ctx);
+
+      expect(agent.currentSessionId).toBe(sid('fresh-sess'));
+      if (begins) expect(Date.parse(agent.restSince!)).toBeGreaterThanOrEqual(before);
+      else expect(agent.restSince).toBe(status === 'running' ? undefined : old);
     });
 
     it('a new session clears the stall mark and its error', async () => {

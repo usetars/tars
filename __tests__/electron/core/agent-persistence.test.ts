@@ -447,6 +447,22 @@ describe('output rehydration', () => {
   });
 });
 
+describe('loadAgents and why an agent was kept awake (the Audit of #996)', () => {
+  // It fails if the reason of a terminal that died with the last run is read back as true now, or if agents.json goes
+  // on saying it after the load.
+  it('reads none back, and the autosave takes it out of the file', async () => {
+    fs.writeFileSync(AGENTS_FILE, JSON.stringify({ version: 4, savedAt: new Date().toISOString(), agents: [
+      agent('held', { sleepHeld: { why: 'busy', at: '2026-12-21T20:00:00.000Z' } }),
+    ] }));
+
+    manager.loadAgents();
+    expect(manager.agents.get('held')!.sleepHeld).toBeUndefined();
+
+    manager.startAgentAutosave(10);
+    await vi.waitFor(() => expect(fs.readFileSync(AGENTS_FILE, 'utf-8')).not.toContain('sleepHeld'), { timeout: 2_000 });
+  });
+});
+
 describe('loadAgents and skill names (gate of #204)', () => {
   // A skill is written into the start of every task's prompt. One saved
   // before names were checked, or written into agents.json by hand, is
