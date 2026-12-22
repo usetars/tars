@@ -299,10 +299,12 @@ screens still using them move to B, screen by screen; nothing new goes under 11.
 | 13 | term-mono | Terminal (`xterm` `fontSize: 13`) |
 | 11.5 to 12.5 | mono | Meta: times, paths, models, an agent's state |
 
-`Geist`, `Geist Mono` and `Instrument Serif` are pulled through
-`next/font/google` in `src/app/layout.tsx` and self-hosted at build time, so
-there is no runtime request to Google and the app types correctly offline, on
-macOS, Windows and Linux alike. They bind to `--font-sans-loaded` /
+`Geist`, `Geist Mono` and `Instrument Serif` are committed files under
+`public/fonts` (their README gives their origin, licences and hashes), declared
+in `src/app/fonts.css` and preloaded by `src/app/layout.tsx`. No build fetches
+them, so a build with no network works and no build draws them differently, on
+macOS, Windows and Linux alike. Change a file only on purpose, with the surfaces
+references re-recorded. They bind to `--font-sans-loaded` /
 `--font-mono-loaded` / `--font-serif-loaded`, which `@theme inline` maps to
 `--font-sans` / `--font-mono` / `--font-serif`.
 
