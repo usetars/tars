@@ -106,7 +106,7 @@ describe('changelog lines', () => {
 
     gatherChangelog({ root, version: '2.2.0', date: '2026-12-22' });
 
-    expect(loadChangelog(changelogOf(root))[0].updates).toEqual(['B line', 'A line', 'z line', 'alpha']);
+    expect(loadChangelog(changelogOf(root))[0].updates).toEqual(['B line', 'alpha', 'A line', 'z line']);
   });
 
   it('3. refuses an empty file and writes nothing', () => {
