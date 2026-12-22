@@ -18,8 +18,9 @@ import type { TaskRecord } from '../../../electron/services/task-ledger';
  * P2. The same for an API-key provider that runs the claude binary (Kimi, GLM, DeepSeek...): its replies are in
  *     Claude Code's transcript, under the provider's model id, and priced as Sonnet.
  * P3. A model the catalogue does know keeps its price: a Qwen model the catalogue lists, and a Claude model.
- * P4. A Claude model the catalogue has not loaded (offline, a first launch) keeps its family's built-in rate, as
- *     the Usage page prices it: that rate is Anthropic's own, not a guess.
+ * P4. A Claude model the catalogue has not loaded (offline, a first launch) keeps its own built-in price, as the Usage
+ *     page prices it. One Tars does not know reads unknown: a family has no one rate, Haiku 5.5 is a tenth of Haiku
+ *     4.5 (BAC-1059).
  * P5. One reply of an unknown model in a task makes the task's cost unknown, not the sum of the others.
  */
 
@@ -103,15 +104,14 @@ describe('a task whose model has no known price', () => {
     expect(cost.costUSD).toBeCloseTo(3, 9);
   });
 
-  it('P4. a Claude model the catalogue has not loaded keeps its family\'s built-in rate', async () => {
+  it('P4. a Claude model the catalogue has not loaded keeps its own built-in price', async () => {
     fs.rmSync(path.join(DATA_DIR, 'model-catalog.json'));
     resetCatalogCache();
-    claudeTranscript([claudeReply('m1', T0 + 5_000, 'claude-opus-9-20271201', M, 0)]);
+    claudeTranscript([claudeReply('m1', T0 + 5_000, 'claude-opus-4-5-20251101', M, 0)]);
 
     const cost = (await readTaskCosts([task({})], { homeDir: home })).get('task-a')!;
 
-    expect(cost.costUSD).not.toBeNull();
-    expect(cost.costUSD!).toBeGreaterThan(0);
+    expect(cost.costUSD).toBeCloseTo(5, 9);
   });
 
   it('P5. one reply of an unknown model makes the whole task\'s cost unknown', async () => {

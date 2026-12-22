@@ -29,6 +29,8 @@ export interface Proc {
 export class World {
   readonly procs = new Map<number, Proc>();
   readonly signals: Array<{ target: number; sig: string }> = [];
+  /** Signals actually delivered to a running process (after SIGCONT for those taken while stopped), for tests of how often one arrives. */
+  readonly received: Array<{ pid: number; sig: string }> = [];
   reads = 0;
   private readonly afterRead = new Map<number, () => void>();
   private everyRead: (() => void) | undefined;
@@ -87,6 +89,7 @@ export class World {
       return;
     }
     if (p.state === 'stopped') { p.pending.push(sig); return; }
+    this.received.push({ pid: p.pid, sig });
     if (p.ignores.includes(sig)) return;
     if (sig === 'SIGHUP' && p.jobs.length) {
       const jobs = [...p.jobs];

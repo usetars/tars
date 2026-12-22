@@ -259,7 +259,9 @@ const HELD_PEER_MESSAGE = /^(?:❯\s*)?Deliver\s+this\s+message\s+to\b|\bto\s+al
  * back` under its panels (measured on 2.1.346 and 2.1.347, 2026-12-16). In small letters, only beside another hint of
  * the same footer: the words alone end the last row of a turn that runs on the Antigravity CLI ("esc to cancel", then
  * the model), and Qwen Code writes "(esc to cancel, 4s)" in one; a person's keys typed then go into the field, where the
- * draft model must follow them. `footer` is those rows joined: in a narrow terminal claude cuts a footer between words.
+ * draft model must follow them. Read in Claude's terminal alone: Qwen Code's own question ends on "4. No, suggest
+ * changes (esc)" and its spinner on "(esc can cancel, 4s)", neither Claude's footer (measured 2026-12-20). `footer` is
+ * those rows joined: in a narrow terminal claude cuts a footer between words.
  */
 function claudeDialogFooter(footer: string): boolean {
   return /\bEsc\s+to\s+cancel\b/.test(footer) || /·\s*esc\s+to\s+(?:cancel|close|go\s+back)\b|\besc\s+to\s+cancel\s*·/.test(footer)
@@ -297,12 +299,15 @@ const ACCOUNT_QUESTION_TITLE = /^\s*This session belongs to another account\s*$/
  * last rows are its options and a footer, "❯ Deny ... / Deliver this message
  * to Claude / ctrl+x a to always deliver ›", and an Enter typed there denies
  * or delivers that message. A worker refuses such messages and never shows it;
- * an orchestrator keeps the channel, and can.
+ * an orchestrator keeps the channel, and can. Both the footer and that dialog
+ * belong to Claude's terminal alone: a codex agent at rest quotes them on the
+ * last row of its answer, where they are only words.
  */
 export function dialogOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
   if (!rows) return false;
-  return claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row) || (runs(pty, 'agy') && AGY_PICKER_FOOTER.test(row)))
+  return (runs(pty, 'claude') && (claudeDialogFooter(joined(rows)) || rows.some(row => HELD_PEER_MESSAGE.test(row))))
+    || (runs(pty, 'agy') && rows.some(row => AGY_PICKER_FOOTER.test(row)))
     || codexDialogOnScreen(pty) !== undefined || agyDialogOnScreen(pty) !== undefined;
 }
 
@@ -344,8 +349,8 @@ export function askQuestionOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
   if (!rows) return false;
   const footer = joined(rows);
-  if (/\btab\s+to\s+amend\b/i.test(footer) || rows.some(row => HELD_PEER_MESSAGE.test(row))) return false;
-  return /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
+  if (/\btab\s+to\s+amend\b/i.test(footer) || (runs(pty, 'claude') && rows.some(row => HELD_PEER_MESSAGE.test(row)))) return false;
+  return runs(pty, 'claude') && /\benter\s+to\s+select\b/i.test(footer) && claudeDialogFooter(footer);
 }
 
 /**
@@ -355,7 +360,7 @@ export function askQuestionOnScreen(pty: IPty | undefined): boolean {
  */
 export function accountQuestionOnScreen(pty: IPty | undefined): boolean {
   const rows = bottomRows(pty);
-  if (!rows || !ACCOUNT_QUESTION_FOOTER.test(joined(rows))) return false;
+  if (!rows || !runs(pty, 'claude') || !ACCOUNT_QUESTION_FOOTER.test(joined(rows))) return false;
   return (screenText(pty) ?? '').split('\n').some((row) => ACCOUNT_QUESTION_TITLE.test(row));
 }
 
@@ -541,7 +546,8 @@ function codexDialogRead(pty: IPty | undefined): { line: string; block: string; 
     // What it asks about lies between the title and its first option: below that, a row is an option or the end
     // of one, carried onto a row of its own in a terminal narrower than the dialog.
     const options = below.findIndex(row => CODEX_DIALOG_OPTION.test(row) || CODEX_DIALOG_ANSWER.test(row));
-    const subject = below.slice(0, options).find(row => row && !/\b(?:enter|esc)\b/i.test(row));
+    const subject = below.slice(0, options).find(row =>
+      row && !/^(?:Environment|Reason):/i.test(row) && !/\b(?:enter|esc)\b/i.test(row));
     let last = below.length - 1;
     while (last >= 0 && !below[last]) last--;
     const block = lines.slice(at, found.end + 1 + last + 1).map(row => row.trimEnd()).join('\n');

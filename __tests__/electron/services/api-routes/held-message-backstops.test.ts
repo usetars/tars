@@ -27,6 +27,9 @@ import { EventEmitter } from 'node:events';
  * 14. (the per-task requester link, PR A of ORCHESTRATOR-PER-CHAT.md v2.2, written before the code, 07/10) Two agents
  *     message one busy worker: the second's send overwrites the first's link (`recordRequester`), and the first's
  *     result goes to the second; or the sender line Tars types carries no task id, so the turn cannot be told apart.
+ * 15. (BAC-909, after the Audit of #998) The write into the terminal fails: the agent reads running, or the caller of a
+ *     dispatch hears nothing, or hears it twice. And the next message, which that terminal refuses, is answered as sent.
+ *     Or the agent that asked is told its request waited behind text typed in the field, which it never did.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -55,6 +58,7 @@ const broadcasts: Array<{ channel: string; payload: unknown }> = [];
 import * as pty from 'node-pty';
 import { HELD_RETELL_MS, performDispatch, registerAgentRoutes, resetWaitsDigest } from '../../../../electron/services/api-routes/agent-routes';
 import { agents } from '../../../../electron/core/agent-manager';
+import { resetAgentWatch, startAgentWatch, stopAgentWatch } from '../../../../electron/services/agent-watch';
 import { spawnAgentPty } from '../../../../electron/core/agent-pty';
 import {
   PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, messagesWaiting, ptyProcesses, resetTerminalInput, terminalExited, writeHumanInput,
@@ -195,16 +199,16 @@ describe('a held message, and the status of the agent it is for', () => {
   });
 });
 
-describe('the caller of a dispatch', () => {
-  const dispatchHeard = async (heard: string[]) => {
-    const worker = agents.get('worker')!;
-    await performDispatch(worker, {
-      message: 'the triage note', from: 'Tars', sender: { kind: 'tars' },
-      onWritten: () => heard.push(`written, the agent ${worker.status}`),
-      onDropped: () => heard.push(`dropped, the agent ${worker.status}`),
-    }, ctx, () => undefined);
-  };
+const dispatchHeard = async (heard: string[]) => {
+  const worker = agents.get('worker')!;
+  await performDispatch(worker, {
+    message: 'the triage note', from: 'Tars', sender: { kind: 'tars' },
+    onWritten: () => heard.push(`written, the agent ${worker.status}`),
+    onDropped: () => heard.push(`dropped, the agent ${worker.status}`),
+  }, ctx, () => undefined);
+};
 
+describe('the caller of a dispatch', () => {
   it('12. hears its message went in once it is in, the agent then working', async () => {
     agents.get('worker')!.status = 'idle';
     const heard: string[] = [];
@@ -223,6 +227,57 @@ describe('the caller of a dispatch', () => {
     await dispatchHeard(heard);
     terminalExited(terminal as never);
     expect(heard).toEqual(['dropped, the agent idle']);
+  });
+});
+
+describe('a terminal that takes no write any more', () => {
+  const breaks = () => { terminal.write = () => { throw new Error('EIO: terminal gone'); }; };
+
+  it('15. the caller of a dispatch hears it was dropped, once, and the agent never read working', async () => {
+    agents.get('worker')!.status = 'idle';
+    const heard: string[] = [];
+    breaks();
+    await dispatchHeard(heard);
+    vi.advanceTimersByTime(1000);
+    terminalExited(terminal as never);
+    vi.advanceTimersByTime(1000);
+    expect(heard).toEqual(['dropped, the agent idle']);
+  });
+
+  it.each(['message', 'dispatch'])('15. /%s: the agent that asked is told the write failed, once', async (route) => {
+    orchTerminal();
+    agents.get('worker')!.status = 'idle';
+    startAgentWatch();
+    try {
+      breaks();
+      await call('POST', `/api/agents/worker/${route}`, { message: 'run the gate' }, 'orch');
+      vi.advanceTimersByTime(5000);
+      terminalExited(terminal as never);
+      vi.advanceTimersByTime(HELD_RETELL_MS * 2);
+      expect(told()).toMatch(/never ran what you asked of it: Tars could not write it into its terminal at \d\d:\d\d UTC/);
+      expect(told().match(/never ran what you asked of it/g)).toHaveLength(1);
+      expect(told()).not.toMatch(/waiting behind text|not delivered/i);
+    } finally {
+      stopAgentWatch();
+      resetAgentWatch();
+    }
+  });
+
+  it.each(['message', 'dispatch'])('15. /%s: the request is given up, and the next one is answered as not taken', async (route) => {
+    const worker = agents.get('worker')!;
+    worker.status = 'idle';
+    breaks();
+    const first = await call('POST', `/api/agents/worker/${route}`, { message: 'run the gate' }, 'orch');
+    vi.advanceTimersByTime(1000);
+    expect(first?.data.held).toBe(true);
+    expect(worker.status).toBe('idle');
+    expect(worker.taskQueue ?? []).toEqual([]);
+
+    const next = await call('POST', `/api/agents/worker/${route}`, { message: 'and the lint' }, 'orch');
+    expect(next?.status).toBe(409);
+    expect(String(next?.data.error)).toMatch(/1212-Backend's terminal takes no message now: nothing was typed/);
+    expect(worker.status).toBe('idle');
+    expect(worker.taskQueue ?? []).toEqual([]);
   });
 });
 

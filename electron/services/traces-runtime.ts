@@ -3,12 +3,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { randomBytes, timingSafeEqual } from 'crypto';
 import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, DATA_DIR, ENDPOINT_PROXY_PORT, TRACES_UPLOAD_URL, privatePath } from '../constants';
-import type { AgentStatus, AppSettings, TraceSettings } from '../types';
+import type { AgentStatus, AppSettings, InferenceEndpoint, TraceSettings } from '../types';
 import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-file';
 import { hasOrchestratorPowers } from '../core/agent-role';
+import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
+import { isQuitting } from '../core/quit-state';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
-import { startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
+import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
 import { endpointLaunchFor, piModelsWithEndpoint, type EndpointLaunch } from './endpoint-harness';
 import { ENDPOINT_HARNESSES, endpointTarget, ensureDropFolder, transportOf } from './inference-endpoints';
 import {
@@ -1154,14 +1156,14 @@ export function startTracesRuntime(d: TracesDeps): void {
 }
 
 /**
- * The proxy on its port, started with the first terminal of an agent on an endpoint, not at boot: an install with no
- * endpoint binds no port of it (the Audit's I2 on #596).
+ * The proxy on its port. It binds at launch when an approved endpoint exists, and when one is approved in the window
+ * (ensureEndpointProxy): an install with no endpoint binds no port of it (the Audit's I2 on #596). An endpoint terminal
+ * asks for it again, for the start that comes after a give-up.
+ * startEndpointProxy itself keeps one server and one retry schedule across repeated calls.
  */
-let proxyStarted = false;
 function ensureProxy(): void {
   const d = deps;
-  if (proxyStarted || !d) return;
-  proxyStarted = true;
+  if (!d) return;
   try { ensureDropFolder(); } catch { /* made again when an agent drops a key */ }
   startEndpointProxy(ENDPOINT_PROXY_PORT, {
     sessionOf: (token) => sessions.get(token),
@@ -1247,7 +1249,6 @@ function requestRecorded(rec: WireRecord): boolean {
 }
 
 export function stopTracesRuntime(): void {
-  proxyStarted = false;
   stopEndpointProxy();
   unwatchPower?.();
   unwatchPower = null;
@@ -1350,6 +1351,66 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
   return launch;
 }
 
+const isApproved = (e: InferenceEndpoint): boolean => e.approved === true && !!e.approvedBaseUrl && e.approvedBaseUrl === e.baseUrl;
+
+/**
+ * Binds the endpoint proxy when an approved endpoint exists: at launch (main.ts, initApiServer) and as the window
+ * approves one (handlers/traces-handlers.ts), so that it listens before the first agent on it starts and that start is
+ * not refused. An install with no endpoint binds no port of it.
+ */
+export function ensureEndpointProxy(): void {
+  const d = deps;
+  if (!d) return;
+  if (!(d.getSettings().inferenceEndpoints ?? []).some(isApproved)) return;
+  ensureProxy();
+}
+
+/** The agent, when its harness is pointed at the endpoint proxy. */
+function agentOnProxy(agentId: string | undefined): AgentStatus | null {
+  if (!deps || !agentId) return null;
+  const agent = agentOf(agentId);
+  if (!onEndpoint(agent) || !agent.model) return null;
+  return endpointLaunchFor(String(agent.provider), { proxyBase: PROXY_BASE, model: agent.model, ...endpointLimitsOf(agent.endpointId) }) ? agent : null;
+}
+
+/** The refusal of an agent on the proxy while it does not listen: the approval its endpoint lacks, else to try again. */
+function refusalNow(agent: AgentStatus): ModelServersNotReady | null {
+  if (isEndpointProxyListening()) return null;
+  const name = agent.name || agent.id;
+  console.warn(`[endpoint-proxy] ${name} was not started: nothing of Tars's listens on 127.0.0.1:${ENDPOINT_PROXY_PORT} yet, and its token would go to whatever holds that port.`);
+  const e = (deps?.getSettings().inferenceEndpoints ?? []).find(x => x.id === agent.endpointId);
+  return new ModelServersNotReady(e && !isApproved(e) ? notApprovedWords(e.name) : notReadyWords(name));
+}
+
+/**
+ * Before a start ends or opens a terminal: waits for the endpoint proxy as the start waits for the local API, for as
+ * long as endpointProxySettled says, then answers the refusal, or null when the agent may start. The proxy is started
+ * first, so a start after a give-up begins a fresh schedule and waits for it. No token is minted meanwhile. An agent on
+ * no endpoint does not wait.
+ */
+export async function waitForEndpointProxy(agentId: string | undefined): Promise<ModelServersNotReady | null> {
+  const agent = agentOnProxy(agentId);
+  // Quitting, the proxy is stopped for good, and the spawn refuses by itself (core/quit-state.ts).
+  if (!agent || isQuitting()) return null;
+  ensureProxy();
+  await endpointProxySettled();
+  return isQuitting() ? null : refusalNow(agent);
+}
+
+/**
+ * Why an endpoint agent may not start yet, or null when it may (core/agent-pty.ts, beside refuseOnFullDisk, before
+ * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
+ * token of its terminal's, so it must not start while whatever holds that port could receive both. The last guard,
+ * whoever spawns: the starts have waited before it (waitForEndpointProxy). The words are the ones drawn for the
+ * Dashboard's line (frame S2sGq); the port and the attempts are in the log.
+ */
+export function endpointProxyRefusal(agentId: string | undefined): ModelServersNotReady | null {
+  const agent = agentOnProxy(agentId);
+  if (!agent) return null;
+  ensureProxy();
+  return refusalNow(agent);
+}
+
 /**
  * At an agent terminal's spawn: its endpoint session, minted, and the variables that carry its token. Empty for an
  * agent on no endpoint. The token is revoked by closeEndpointSession when the terminal exits.
@@ -1385,7 +1446,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     try {
       const start = startOf(agent, note);
       // What it starts from: the instruction files its harness loads now, and what Tars injected into its prompt.
-      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({ ...places, dataDir: DATA_DIR })) : []);
+      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({
+        ...places, dataDir: DATA_DIR,
+      })) : []);
       start.startContext = startContextOf(harness, live.startFiles);
       live.readsHookContext = places?.binary === 'claude';
       const notOpened = (err: unknown) => {

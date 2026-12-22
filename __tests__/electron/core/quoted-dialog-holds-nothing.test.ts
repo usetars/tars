@@ -20,11 +20,22 @@ import * as os from 'node:os';
  *  Q2. A codex agent whose conversation quotes its own dialog, its field under it, reads as showing one.
  *  Q3. The same for agy's permission question quoted in a claude agent's conversation.
  *  Q4. codex's real dialogs, and agy's, are no longer seen in their own terminals: an Enter typed into one answers it.
+ *
+ * Added with BAC-909 (2.1.1), written before the code:
+ *  Q5. A codex agent at rest whose last answer row quotes "Deliver this message to Claude" reads as showing a dialog:
+ *      every message to it is held. Claude's held-message dialog is Claude's alone.
+ *  Q6. The same when that row quotes "to always deliver" or "Esc to cancel": Claude's dialog footer is Claude's alone.
+ *  Q7. agy's permission question drawn as the last rows of another CLI's terminal is taken for agy's dialog: every
+ *      message to that other CLI is held. The agy gate must bite.
+ *
+ * Added after the Audit and QA of #998, written before the fix:
+ *  Q8. A codex agent at rest whose last rows quote Claude's AskUserQuestion footer reads as asking it: askQuestionOnScreen
+ *      takes it for Claude's own question. The footer must be Claude's terminal's alone.
  */
 
 vi.mock('electron', () => ({ app: { getPath: () => os.tmpdir() } }));
 
-import { attachTerminalMirror, codexDialogOnScreen, agyDialogOnScreen, dialogOnScreen } from '../../../electron/core/terminal-mirror';
+import { attachTerminalMirror, codexDialogOnScreen, agyDialogOnScreen, askQuestionOnScreen, dialogOnScreen } from '../../../electron/core/terminal-mirror';
 import type { IPty } from 'node-pty';
 
 function mirrored(rows: string[], cli: string): IPty {
@@ -95,6 +106,19 @@ const CODEX_COMMAND = [
   '  Press enter to confirm or esc to cancel',
 ];
 
+/** A codex terminal at rest whose last answer row quotes one of Claude's held-message phrases. */
+const CODEX_QUOTING = (quote: string) => [
+  ' >_ OpenAI Codex (v0.178.0)',
+  '',
+  '› Explain what you will show.',
+  '',
+  quote,
+  '',
+  '› Ask Codex to do anything',
+  '',
+  '  100% context left · ? for shortcuts',
+];
+
 /** agy 1.5.32's question before a command (measured 2026-12-16), and the same quoted in a claude agent's conversation. */
 const AGY_QUESTION = [
   '──────────────────────────────────────────',
@@ -143,10 +167,40 @@ describe('a dialog quoted in a conversation holds nothing', () => {
 
   it('Q4: codex\'s dialog and agy\'s question in their own terminals are still seen', () => {
     const codex = mirrored(CODEX_COMMAND, 'codex');
-    expect(codexDialogOnScreen(codex)).toBe('Would you like to run the following command? Environment: local');
+    expect(codexDialogOnScreen(codex)).toBe('Would you like to run the following command? $ npm test');
     expect(dialogOnScreen(codex)).toBe(true);
     const agy = mirrored(AGY_QUESTION, 'agy');
     expect(agyDialogOnScreen(agy)).toBe('Allow this command to run? npm test');
     expect(dialogOnScreen(agy)).toBe(true);
+  });
+
+  it('Q5: a codex agent at rest quoting "Deliver this message to" shows no dialog', () => {
+    const pty = mirrored(CODEX_QUOTING('Deliver this message to Claude'), 'codex');
+    expect(dialogOnScreen(pty)).toBe(false);
+  });
+
+  it('Q6: a codex agent at rest quoting "to always deliver" or "Esc to cancel" shows no dialog', () => {
+    expect(dialogOnScreen(mirrored(CODEX_QUOTING('ctrl+x a to always deliver ›'), 'codex'))).toBe(false);
+    expect(dialogOnScreen(mirrored(CODEX_QUOTING('Esc to cancel'), 'codex'))).toBe(false);
+  });
+
+  it('Q7: agy\'s question as the bottom rows of another CLI\'s terminal shows no dialog', () => {
+    const pty = mirrored(AGY_QUESTION, 'codex');
+    expect(agyDialogOnScreen(pty)).toBeUndefined();
+    expect(dialogOnScreen(pty)).toBe(false);
+  });
+
+  it('Q8: a codex agent at rest quoting Claude\'s AskUserQuestion footer is no question of Claude\'s', () => {
+    const codex = mirrored(CODEX_QUOTING('Enter to select · ↑/↓ to navigate · Esc to cancel'), 'codex');
+    expect(askQuestionOnScreen(codex)).toBe(false);
+    const claude = mirrored([
+      ' ▐▛███▜▌   Claude Code v2.1.347',
+      '',
+      '☐ Which colour?',
+      '  1. Blue',
+      '  2. Green',
+      'Enter to select · ↑/↓ to navigate · Esc to cancel',
+    ], 'claude');
+    expect(askQuestionOnScreen(claude)).toBe(true);
   });
 });

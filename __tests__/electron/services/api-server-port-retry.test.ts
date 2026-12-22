@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The local API when its port is already taken.
@@ -41,27 +41,17 @@ import * as path from 'path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-api-port-'));
 /**
- * A port nothing else holds, picked by the system once for this file. It was
- * 31961, fixed, and a suite run by another agent at the same moment took it
- * first: the squatter below then raced a stranger instead of the server. The
- * system never hands out 31415 or 31499, so a running Tars or sandbox still
- * cannot fail this.
+ * A port nothing else holds, picked once for this file, and one the system
+ * hands to nobody while it is given back (setup/held-port.ts). It was 31961,
+ * fixed, and a suite run by another agent at the same moment took it first:
+ * the squatter below then raced a stranger instead of the server. 31415 and
+ * 31499 are out of its reach, so a running Tars or sandbox still cannot fail
+ * this.
  */
 let port = 0;
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
 });
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
@@ -225,25 +215,26 @@ describe('the local API when the port is busy', () => {
 
 describe('the local API when it has given up', () => {
   /**
-   * The full schedule spans about ninety seconds of wall clock, which no unit
-   * test should sit through. Fake timers skip the waiting; the bind failures
-   * themselves are still real EADDRINUSE errors from a real occupied port.
+   * The full schedule spans about ninety seconds of wall clock. A test build
+   * shortens it through DOROTHY_API_RETRY_MS, with real timers: fake timers
+   * also move the timeout of the holder lookup's netstat/lsof, so on macOS the
+   * lookup was killed before it answered and the notification could not name
+   * the pid (P2).
    */
   async function runToGiveUp(): Promise<void> {
     await occupyPort();
-    // Only the backoff is faked. Date.now() and setImmediate stay real so the
-    // loop can still yield to the event loop and let each bind actually fail.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const savedE2E = process.env.DOROTHY_E2E;
+    const savedRetry = process.env.DOROTHY_API_RETRY_MS;
+    process.env.DOROTHY_E2E = '1';
+    process.env.DOROTHY_API_RETRY_MS = '200';
+    vi.resetModules();
+    api = await import('../../../electron/services/api-server');
     try {
       start();
-      for (let i = 0; i < 40; i++) {
-        if (api.getApiServerState().phase === 'failed') return;
-        await new Promise((r) => setImmediate(r));
-        await vi.advanceTimersByTimeAsync(60_000);
-      }
-      throw new Error(`never gave up, stuck at ${api.getApiServerState().phase}`);
+      await waitForPhase(['failed'], 10_000);
     } finally {
-      vi.useRealTimers();
+      if (savedE2E === undefined) delete process.env.DOROTHY_E2E; else process.env.DOROTHY_E2E = savedE2E;
+      if (savedRetry === undefined) delete process.env.DOROTHY_API_RETRY_MS; else process.env.DOROTHY_API_RETRY_MS = savedRetry;
     }
   }
 

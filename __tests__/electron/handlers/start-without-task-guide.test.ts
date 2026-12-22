@@ -48,6 +48,8 @@ import { EventEmitter } from 'node:events';
  *    prompt's start: a CLI whose hooks report the prompt (gemini's BeforeAgent,
  *    its first 200 bytes) never shows whose task the turn is, nor its id, and
  *    the task is filed as nobody's, its asker answered 404.
+ * 12. (22/12, BAC-1054, written after the fix and shown red on the code before it) the first message is typed by a
+ *    person, in the window: it carries none of this, on any of these CLIs (Qwen Code has it from its hook: 13).
  * 13. (22/12, the first request of a real Qwen Code 0.25.2, written before the fix) Qwen Code, started without a task,
  *    reads what its SessionStart hook answers: the role, the rules and the team are in its system prompt already, and
  *    the first message, typed by a person or by Tars, carries them a second time.
@@ -344,6 +346,24 @@ describe('a CLI without Claude\'s hook started from the window with no task', ()
     if (provider === 'amp') expect(command).not.toMatch(/ -x '/);
     // And Tars shows it as what it is: at its prompt.
     expect(agent.status).toBe('idle');
+  });
+
+  it.each([...NO_HOOK, 'kilo', 'antigravity'] as const)('%s gets the section and its memory with the first message its owner types, once (12)', async (provider) => {
+    const { agent, terminal } = await startedFromWindow('', { provider });
+    // Up and registered, as a CLI whose hooks or plugin say so is.
+    agent.sessionRegisteredAt = new Date().toISOString();
+    const types = async (text: string) => {
+      for (const key of [...text, '\r']) await handlers.get('agent:input')!({}, { id: agent.id, input: key });
+      await vi.advanceTimersByTimeAsync(2_000);
+    };
+    await types('bonjour');
+    const first = typedInto(terminal);
+    expect(count(first), first).toBe(1);
+    expect(first).toContain(MEMORY);
+    expect(first).toContain(`(id ${agent.id})`);
+    expect(first.startsWith('bonjour\n\nMessage from Tars: ')).toBe(true);
+    await types('and then');
+    expect(count(typedInto(terminal))).toBe(1);
   });
 
   it('gets the section and its memory with the first task typed in, once, under Tars\'s line (2, 3, 4, 5)', async () => {

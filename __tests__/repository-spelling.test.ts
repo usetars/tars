@@ -24,7 +24,7 @@ import * as path from 'path';
  * Written before the move to usetars/tars (2026-12-10), which 1 to 5 would not
  * have caught in full:
  * 6. A document a contributor or an agent acts on (README, SPECS, OPERATIONS,
- *    SECURITY, CLAUDE.md, the landing's README) still sends them to an older
+ *    SECURITY, AGENTS.md, the landing's README) still sends them to an older
  *    owner: a link, a `gh ... --repo <owner>/Tars`, a `gh api repos/<owner>/Tars`.
  *    The redirect hides it until somebody creates a repository at the old name,
  *    and then the command reaches that one. A document that says where the
@@ -73,7 +73,7 @@ const TEXT = ['.ts', '.tsx', '.js', '.mjs', '.cjs', '.sh', '.py', '.yaml', '.yml
 const TARS_LINK = /(?:github|githubusercontent)\.com\/(?:repos\/)?([\w.-]+\/tars)\b/gi;
 
 /** The documents whose addresses somebody follows or runs. */
-const DOCUMENTS = ['README.md', 'SPECS.md', 'OPERATIONS.md', 'SECURITY.md', 'CLAUDE.md', 'landing/README.md'];
+const DOCUMENTS = ['README.md', 'SPECS.md', 'OPERATIONS.md', 'SECURITY.md', 'AGENTS.md', 'landing/README.md'];
 
 /**
  * A repository a command names: `--repo <owner>/Tars`, `-R <owner>/Tars`, and a
@@ -119,7 +119,7 @@ describe("the repository's address, one spelling", () => {
       const text = read(file);
       for (const m of [...text.matchAll(TARS_LINK), ...text.matchAll(TARS_COMMAND)]) found.push({ file, repo: m[1] });
     }
-    // Six when this was written: CLAUDE.md's Repo line and its gh release list,
+    // Six when this was written: AGENTS.md's Repo line and its gh release list,
     // README's two release links and its fork link, OPERATIONS's gh api runs.
     expect(found.length, 'fewer addresses than the documents held').toBeGreaterThanOrEqual(6);
     expect(found.filter(f => f.repo !== repo), `addresses of another spelling than ${repo}`).toEqual([]);

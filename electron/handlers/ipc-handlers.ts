@@ -1,5 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
-import { clearPreRegistered, preRegisterAgent } from '../services/traces-runtime';
+import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, waitForEndpointProxy } from '../services/traces-runtime';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -97,7 +97,7 @@ import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
-import { isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
+import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { bindOnWindowName } from '../services/default-correctors';
@@ -205,7 +205,7 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
-  registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings });
+  registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
   registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, getMainWindow: deps.getMainWindow, projects: knownProjects });
 }
@@ -421,6 +421,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // Its endpoint, known to the launch before the record is: the terminal spawned below is the one its harness
     // reads the endpoint session's token from (services/traces-runtime.ts).
     if (config.endpointId) preRegisterAgent({ id, name: config.name, projectPath: config.projectPath, provider: config.provider, model: config.model, endpointId: config.endpointId, traces: config.traces === true });
+    // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
+    await waitForEndpointProxy(id);
     const providerEnvVars = agentProvider.getPtyEnvVars(id, config.projectPath, allSkills, currentSettings, { model: config.model, effort: config.effort, orchestratorMode: hasOrchestratorPowers({ role }), secondaryProjectPath: config.secondaryProjectPath && fs.existsSync(config.secondaryProjectPath) ? config.secondaryProjectPath : undefined });
 
     // BUG 6: pre-accept Claude Code's workspace trust dialog for this cwd so
@@ -873,6 +875,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       resumeSessionId: resumeSessionId ?? undefined,
       forkSession,
       binaryPath,
+      workingDir: agent.worktreePath || agent.projectPath,
       prompt: promptWithMemory,
       model: resolvedModel,
       verbose: appSettingsForCommand.verboseModeEnabled,
@@ -2458,8 +2461,9 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
    */
   ipcMain.handle('fs:read-text-file', async (_event, filePath: string) => {
     try {
-      const target = path.resolve(String(filePath || '').replace(/^~/, os.homedir()));
-      if (!windowMayRead(target, readCustomProjects())) return { content: '', error: 'Path outside allowed roots' };
+      const asked = path.resolve(String(filePath || '').replace(/^~/, os.homedir()));
+      if (!windowMayRead(asked, readCustomProjects())) return { content: '', error: 'Path outside allowed roots' };
+      const target = editedFile(asked, readCustomProjects());
       if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return { content: '', error: 'Not found' };
       return { content: fs.readFileSync(target, 'utf-8') };
     } catch (err) {
@@ -2469,9 +2473,9 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
 
   ipcMain.handle('fs:write-text-file', async (_event, params: { filePath: string; content: string }) => {
     try {
-      const target = path.resolve(String(params?.filePath || '').replace(/^~/, os.homedir()));
-      if (!windowMayWrite(target, readCustomProjects())) return { success: false, error: 'Only an instruction file (CLAUDE.md) is written from here' };
-      fs.writeFileSync(target, String(params?.content ?? ''), 'utf-8');
+      const asked = path.resolve(String(params?.filePath || '').replace(/^~/, os.homedir()));
+      if (!windowMayWrite(asked, readCustomProjects())) return { success: false, error: 'Only an instruction file (AGENTS.md or CLAUDE.md) is written from here' };
+      fs.writeFileSync(editedFile(asked, readCustomProjects()), String(params?.content ?? ''), 'utf-8');
       return { success: true };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : String(err) };

@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
-import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
+import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
@@ -23,7 +23,7 @@ import { killPty } from '../../core/pty-kill';
 import { removeAgent } from '../../core/agent-remove';
 import { hasEndOfTurn, typedOnlyAtRest } from '../../core/end-of-turn';
 import { agentStatusOnExit, isQuitting } from '../../core/quit-state';
-import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf } from '../../core/agent-stop';
+import { clearStop, noteRestartAfterStop, stopAgent, stopReasonOf, watchEnds } from '../../core/agent-stop';
 import { diskRefusal, freeSpace } from '../../core/disk-space';
 import { noteWaker, wakeFromSleep } from '../../core/agent-asleep';
 import { VIA_OF_CHANNEL, clearSessionStart, noteSessionStart, type StartNote } from '../../core/session-start';
@@ -48,7 +48,7 @@ import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
-import { noteHookInjection } from '../traces-runtime';
+import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -58,7 +58,7 @@ import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
 import { readTaskCosts } from '../task-cost';
-import { readFinalAnswer } from '../terminal-answer';
+import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
@@ -212,6 +212,7 @@ async function spawnAgentSession(
   ctx: RouteContext,
   sendJson: SendJson
 ): Promise<boolean> {
+  const endedMeanwhile = watchEnds(agent);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
   // Never wider than the agent's own mode, whoever asked (modeRefusal): the one
@@ -240,6 +241,20 @@ async function spawnAgentSession(
   }
   if (isQuitting()) {
     sendJson({ error: 'Tars is quitting: no new session is started.', quitting: true }, 503);
+    return false;
+  }
+  // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
+  // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
+  const notReady = await waitForEndpointProxy(agent.id);
+  const ended = endedMeanwhile();
+  if (ended) {
+    sendJson({ error: ended }, 409);
+    return false;
+  }
+  if (notReady) {
+    if (agent.status !== 'running' && agent.status !== 'waiting') markNoTerminal(agent, notReady, saveAgents);
+    // Answered, not thrown: a task or a message that waited its turn has nobody left to catch it (the Audit's M3).
+    sendJson({ error: notReady.message, code: notReady.code }, 503);
     return false;
   }
   // A chat's runner starts within the RAM's limit, whoever starts it (core/agent-launch.ts).
@@ -430,6 +445,7 @@ async function spawnAgentSessionInSlot(
       resumeSessionId,
       forkSession,
       binaryPath,
+      workingDir: rawWorkingDir,
       prompt: taskPrompt,
       model: resolvedModel && resolvedModel !== 'default' ? resolvedModel : undefined,
       permissionMode: effectiveMode,
@@ -924,10 +940,18 @@ function dropped(agent: AgentStatus, ref: string | undefined): void {
   saveAgents();
 }
 
+/** The answer when a terminal refused a message, gone or holding all it can: until 2.1.2 the caller read it as sent. */
+function takesNoMessage(agent: AgentStatus): Record<string, unknown> {
+  return {
+    error: `${agent.name || agent.id}'s terminal takes no message now: nothing was typed. Send it again once it does.`,
+    code: 'terminal_takes_no_message',
+  };
+}
+
 /** Given up before it went in: off the queue, and its requester told it never ran (the Audit's R2). */
-function givenUp(agent: AgentStatus, ref: string | undefined): void {
+function givenUp(agent: AgentStatus, ref: string | undefined, info?: DropInfo): void {
   if (!ref) return;
-  requestGivenUp(agent, ref);
+  requestGivenUp(agent, ref, info?.at, info?.cause === 'write_failed' ? 'not-written' : 'given-up');
   saveAgents();
 }
 
@@ -1311,15 +1335,28 @@ function undoRunning(agent: AgentStatus, handedAt: number): void {
   }
 }
 
+/** Gives the agent's turn back, once: a second time, it would be the turn of the task that went in since. */
+function turnToGiveBack(agent: AgentStatus): () => void {
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    oneTaskQueue.runEnded(agent.id);
+    announceTask(agent.id);
+  };
+}
+
 /**
  * The task, typed into the agent's permanent terminal (or the session it
  * starts with it), followed to its end there: the turn it opens, the rest that
  * ends it (or an interrupt, for which Claude Code sends no hook), then its
  * final answer from the transcript. The answer the route gives at the end.
+ * `giveBackTurn` (turnToGiveBack) is called sooner when that answer is waited
+ * for: the agent rests, and its next task does not wait with it (BAC-1072).
  */
 async function runInTerminal(
   agent: AgentStatus, req: RouteRequest, ctx: RouteContext, job: { task: string; ref: string; model?: string; gate?: true; asSent?: { from?: string; sender?: MessageSender; mark?: string } },
-  onHanded: (start: Record<string, unknown>) => void,
+  onHanded: (start: Record<string, unknown>) => void, giveBackTurn: () => void,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const ledger = liveTaskLedger();
   const never = (why: string, status = 502, more: Record<string, unknown> = {}) => {
@@ -1329,6 +1366,7 @@ async function runInTerminal(
   // The turn this task opens: the first the agent begins once it is typed,
   // the one whose prompt carries this task's id when the sender line has one.
   let turnTask: string | undefined;
+  let answerRead: (() => void) | undefined;
   const stopWatching = watchTurns((agentId, taskId, prompt) => {
     if (agentId !== agent.id || turnTask) return;
     const tagged = taskOfPrompt(prompt);
@@ -1339,6 +1377,7 @@ async function runInTerminal(
     // Followed by its first id, it is the ledger's task from this moment on,
     // and open until its answer is read, however soon its turn ends.
     answering.add(taskId);
+    answerRead = answerToRead(agent.id, () => ledger?.task(taskId)?.endedAt ?? null);
     oneTaskQueue.runNamed(agent.id, taskId);
     const asked = taskModels.get(job.ref);
     if (asked) taskModels.set(taskId, asked);
@@ -1473,11 +1512,19 @@ async function runInTerminal(
       const steer = outcome === 'stopped' && ended && cutAt !== undefined && cutAt >= ended.startedAt ? steerOf(agent.id, cutAt) : undefined;
       if (steer) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
-      const result = (ended && transcriptRead(agent) ? await readFinalAnswer({ ...ended, configDir: accountFolderOf(ended.accountId) }) : null)
-        ?? agent.lastCleanOutput ?? undefined;
+      // A finished task's final answer is waited for a moment, then missing: never a sentence from before the agent's
+      // last action (BAC-1072). The hooks' copy is for a CLI, or a folder, whose transcript Tars does not read.
+      const read = ended && transcriptRead(agent) ? { ...ended, configDir: accountFolderOf(ended.accountId) } : null;
+      // What the agent holds of this task, read before its answer is waited for: the next task may be in by then.
+      const hooksCopy = agent.lastCleanOutput;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
       const error = steer ? `interrupted by ${envelopeValue(steer.by)}: ${steer.reason}` : outcome === 'error' && agent.error ? agent.error : undefined;
+      const found: AnswerRead = !read ? { answer: null, spoke: false }
+        : stopReason === 'end_turn' ? await readFinalAnswerWhenReady(read, undefined, undefined, giveBackTurn)
+          : { answer: await readFinalAnswer(read, undefined, true), spoke: false };
+      answerRead?.();
+      const result = found.answer ?? (found.spoke ? undefined : hooksCopy) ?? undefined;
       if (error || backgroundLeft.length) {
         noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
       }
@@ -1501,6 +1548,7 @@ async function runInTerminal(
     }
   } finally {
     stopWatching();
+    answerRead?.();
   }
 }
 
@@ -1642,7 +1690,7 @@ export interface DispatchOpts {
    * (WriteOrigin).
    */
   onWritten?: () => void;
-  onDropped?: () => void;
+  onDropped?: (info?: DropInfo) => void;
   onWithdrawn?: () => void;
   /** `queue` mode: written only once the agent's turn is over (WriteOrigin.untilRest). */
   untilRest?: boolean;
@@ -1793,7 +1841,7 @@ async function performDispatchLocked(
       // Both: the agent reads working once the message is in (#314), and the
       // caller hears it went in or was given up (#292).
       onWritten: () => { handedOver(!opts.noteOnly && delivered(agent, taskRef)); opts.onWritten?.(); },
-      onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); opts.onDropped?.(); },
+      onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); opts.onDropped?.(info); },
       // Cancelled before it went in (task-routes.ts): whoever cancelled it tells the asker.
       onWithdrawn: () => { cancelRetell?.(); opts.onWithdrawn?.(); },
       taskRef: taskRef ?? opts.taskId,
@@ -1804,9 +1852,11 @@ async function performDispatchLocked(
     if (outcome === 'refused') {
       dropped(agent, taskRef);
       opts.onDropped?.();
+      sendJson(takesNoMessage(agent), 409);
+      return;
     }
     // A note hands nothing over: the turn in hand stays the handed work, and its end is told its asker (2.0.6).
-    if (outcome !== 'held' && outcome !== 'refused') handedOver(!opts.noteOnly && delivered(agent, taskRef));
+    if (outcome !== 'held') handedOver(!opts.noteOnly && delivered(agent, taskRef));
     // Waiting for the turn, or the run, it was sent to wait out: nobody's field holds it.
     const waitsForTurn = outcome === 'held' && untilRest && holdsMessages(agent);
     if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, opts.sender, Date.now());
@@ -1914,13 +1964,13 @@ export function replayQueuedItem(item: QueuedTask): void {
     void (async () => {
       if (!(await waitTurn(agent, item.ref))) { announceTask(agent.id); return; }
       announceTask(agent.id);
+      const giveBackTurn = turnToGiveBack(agent);
       try {
-        await runInTerminal(agent, replayRequest(replay.requesterId), ctx, replayJobOf(item)!, () => undefined);
+        await runInTerminal(agent, replayRequest(replay.requesterId), ctx, replayJobOf(item)!, () => undefined, giveBackTurn);
       } catch (err) {
         console.warn(`[queue] ${item.ref} for ${agent.name || agent.id} did not go in:`, err);
       } finally {
-        oneTaskQueue.runEnded(agent.id);
-        announceTask(agent.id);
+        giveBackTurn();
       }
     })();
     return;
@@ -1952,7 +2002,7 @@ function awaitTurnAndDispatch(agent: AgentStatus, opts: DispatchOpts, ctx: Route
       await performDispatch(agent, {
         ...opts, onAccepted: () => taskRef, turnTaken: true,
         onWritten: () => { settle('typed'); opts.onWritten?.(); },
-        onDropped: () => { settle(null, 'its terminal gave it up'); opts.onDropped?.(); },
+        onDropped: (info) => { settle(null, 'its terminal gave it up'); opts.onDropped?.(info); },
         // Taken back by its asker while held there: the turn it kept is given
         // back, or every later task waited behind one that no longer exists
         // (the Audit's M-B on 8f4f1fd7).
@@ -2480,6 +2530,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       } } : {}),
       memMb: resources.get(a.id)?.memMb ?? null,
       statusSince: a.statusSince,
+      ...(a.sleepHeld ? { sleepHeld: a.sleepHeld } : {}),
       // What its ended session left running (#523's records): how many processes and containers, 0 when none.
       outlived: (a.leftRunning?.pids.length ?? 0) + (a.leftRunning?.containers.length ?? 0),
     }));
@@ -3164,13 +3215,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       announceTask(agent.id);
+      const giveBackTurn = turnToGiveBack(agent);
       try {
-        const end = await runInTerminal(agent, req, ctx, { task, ref: queued.ref, ...(typeof model === 'string' ? { model } : {}), ...asGate }, answerNow);
+        const end = await runInTerminal(agent, req, ctx, { task, ref: queued.ref, ...(typeof model === 'string' ? { model } : {}), ...asGate }, answerNow, giveBackTurn);
         receipt.update({ outcome: end.body.outcome, ok: end.body.ok, ...(end.body.taskId ? { taskId: end.body.taskId } : {}) });
         if (!answered) sendJson(end.body, end.status);
       } finally {
-        oneTaskQueue.runEnded(agent.id);
-        announceTask(agent.id);
+        giveBackTurn();
       }
     });
   });
@@ -3407,7 +3458,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           from: senderName(agent, req),
           sender,
           onWritten: () => handedOver(!noteBy && delivered(agent, taskRef)),
-          onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); },
+          onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); },
           onWithdrawn: () => cancelRetell?.(),
           taskRef,
           mark: markFor(agent, req),
@@ -3415,8 +3466,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           untilRest: restHolds,
           note: !!noteBy,
         });
-        if (outcome === 'refused') dropped(agent, taskRef);
-        if (outcome !== 'held' && outcome !== 'refused') handedOver(!noteBy && delivered(agent, taskRef));
+        if (outcome === 'refused') {
+          dropped(agent, taskRef);
+          sendJson(takesNoMessage(agent), 409);
+          return;
+        }
+        if (outcome !== 'held') handedOver(!noteBy && delivered(agent, taskRef));
         const waitsForTurn = outcome === 'held' && restHolds && holdsMessages(agent);
         if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, sender, Date.now());
         sendJson({

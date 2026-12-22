@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canSave, openedFile, openSequence } from '../../src/components/Memory/AgentKnowledgeGraph';
+import { canSave, instructionsBox, notSaved, openedFile, openSequence } from '../../src/components/Memory/AgentKnowledgeGraph';
 
 /**
  * A file the Brain graph's panel opens, from memory:read-file or fs:read-text-file's answer: `{ content }`, or
@@ -23,6 +23,13 @@ import { canSave, openedFile, openSequence } from '../../src/components/Memory/A
  * opened, filled B's panel with A's text, which save then wrote to B's path. Its ways to fail:
  * 9. an answer to an open that is no longer the latest is taken;
  * 10. the latest open's answer is dropped.
+ *
+ * And the box of an instructions file, and its save (BAC-1071; frame `Brain · Agents · a project's instructions file ·
+ * states`). Its ways to fail:
+ * 11. a project's AGENTS.md and CLAUDE.md read as one word, or under a path too long to show which file it is;
+ * 12. two projects' files cannot be told apart, or a file is said to be of the project above its own;
+ * 13. a file of no project loses its path;
+ * 14. a save main refused, or that was never answered, reads as saved: the change is lost when the panel closes.
  */
 
 describe('a file the graph opens', () => {
@@ -67,6 +74,30 @@ describe('whether the panel may save', () => {
   it('only for a change to a file read whole (8)', () => {
     expect(canSave({ ...read, draft: read.content })).toBe(false);
     expect(canSave(read)).toBe(true);
+  });
+});
+
+describe('the box of an instructions file', () => {
+  const projects = ['/u/projects/harbor', '/u/projects/harbor/orchard', 'C:\\work\\dock'];
+
+  it('names the file the project has, and its project under it (11, 12)', () => {
+    expect(instructionsBox('/u/projects/harbor/AGENTS.md', projects)).toEqual({ label: 'AGENTS.md', sub: 'instructions · harbor' });
+    expect(instructionsBox('/u/projects/harbor/orchard/CLAUDE.md', projects)).toEqual({ label: 'CLAUDE.md', sub: 'instructions · orchard' });
+    expect(instructionsBox('/u/projects/harbor/.claude/CLAUDE.md', projects)).toEqual({ label: '.claude/CLAUDE.md', sub: 'instructions · harbor' });
+    expect(instructionsBox('C:\\work\\dock\\AGENTS.md', projects)).toEqual({ label: 'AGENTS.md', sub: 'instructions · dock' });
+  });
+
+  it('keeps the path of a file of no project (13)', () => {
+    expect(instructionsBox('/u/projects/harbors/AGENTS.md', projects)).toEqual({ label: '/u/projects/harbors/AGENTS.md', sub: 'instructions' });
+  });
+});
+
+describe('a save main refused', () => {
+  it('is not saved, in main\'s own words; no answer is not saved either (14)', () => {
+    expect(notSaved({ success: false, error: 'Path outside allowed roots' })).toBe('Path outside allowed roots');
+    expect(notSaved({ success: false })).not.toBeNull();
+    expect(notSaved(undefined)).not.toBeNull();
+    expect(notSaved({ success: true })).toBeNull();
   });
 });
 

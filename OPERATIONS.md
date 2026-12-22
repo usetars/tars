@@ -218,7 +218,7 @@ npm run lint:design     # design guardrail, see below
 
 ## Tests and guardrails
 
-The rules are in CLAUDE.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
+The rules are in AGENTS.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
 proven end to end in the real app, every E2E run leaves an artefact, a unit tested in isolation
 is written failures first, and the vitest suite stays as the regression net. Below, how to prove
 a feature, then the four gates. They do not overlap.
@@ -268,7 +268,9 @@ is not built. No suite takes the ports of the installed Tars (31415 to 31417): `
 
 Stand-ins a spec may point the app at, read only under `DOROTHY_E2E=1`: `TARS_CHAT_RAM_GB` (the RAM the
 chats' limit is computed from), `DOROTHY_HEALTH_EVERY_MS` (how often the health samples are taken,
-200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_STATUS_EVERY_MS` (how often a status is
+200 ms at least; `e2e/health-reports.spec.ts` takes one a second), `DOROTHY_DIALOG_HOLD_ALERT_MS` (how long a message
+waits behind a dialog before the notification, a whole number of ms, 200 at least, else 2 minutes;
+`e2e/late-permission-wait.spec.ts`), `DOROTHY_STATUS_EVERY_MS` (how often a status is
 set against its CLI's record, 200 ms at least) and `DOROTHY_SLEEP_AFTER_MS` (the sleep's delay, 2 s at least;
 both in `e2e/status-from-events.spec.ts`). `DOROTHY_TELEGRAM_API_URL`, a stand-in of Telegram's Bot API that 2.0.4's
 bot read, is read by nothing since the bot went in 2.0.5: `e2e/telegram-through-hermes.spec.ts` still sets it, to show
@@ -706,6 +708,22 @@ electron-builder config lives inline in `package.json` under `"build"`:
   everything read from disk by path at runtime
 - `extraResources`: one entry per `mcp-*` directory, filtered to `package.json` +
   `dist/bundle.js`, landing in `process.resourcesPath/<name>/`
+- `dmg`: the window the dmg opens on, frame 1.02 (the owner's decision of 2026-12-11: Tars's
+  background and an arrow from the app to Applications). It is light, `#FBFAF7` with a dark
+  arrow, and must stay so: over a picture, Finder writes the icons' names in black in both
+  appearances, and no setting changes that. `background` is
+  `build/dmg-background.png`, 660 x 372, with `build/dmg-background@2x.png`, 1320 x 744, beside
+  it: the frame's window body without its two icons and their names, which Finder draws.
+  electron-builder joins the two into one HiDPI tiff and sizes the window to the 1x picture, in
+  points (`window` says the same size). `iconSize` 96, the app at (172, 174) and the link to
+  `/Applications` at (488, 174), each the centre of its icon. `__tests__/dmg-background.test.ts`
+  holds the config, both pictures and the frame together, and refuses a picture on which black
+  names could not be read. A new picture carries the fill and the arrow only, at scale 1 and 2.
+  Only a Mac builds a dmg; the window is checked on the first dmg built with it, at the release gate:
+  `hdiutil attach -readonly -nobrowse` on `release/Tars-<version>-arm64.dmg`, `tiffutil -info`
+  on the tiff under the volume's `.background/` lists 660 x 372 and 1320 x 744, `hdiutil
+  detach`; then the dmg opened once in Finder, in dark and in light appearance, against the
+  frame, the icon names readable in both
 
 If `hooks/` or `out/` were left in the asar, `getHooksPath()` and `getAppBasePath()` (both of
 which do `appPath.replace('app.asar', 'app.asar.unpacked')`) would resolve to nothing and the
@@ -1510,7 +1528,7 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 
 | What | Where |
 |---|---|
-| The endpoint proxy | `http://127.0.0.1:<API_PORT + 2>/v1` (31417), loopback only |
+| The endpoint proxy | `http://127.0.0.1:<API_PORT + 2>/v1` (31417), loopback only. Held by another program: `lsof -nP -iTCP:31417 -sTCP:LISTEN` names it; the log's `[endpoint-proxy]` lines count the attempts |
 | Endpoints | `inferenceEndpoints` in `~/.tars/app-settings.json` |
 | Their keys | `endpointKeys` in `~/.tars-private/settings-secrets.json` |
 | The key drop folder | `~/.tars/endpoint-keys/` (0700) |
@@ -1847,7 +1865,8 @@ report):
   instructions (`agent-instructions.md`, `~/.tars/CLAUDE.md`): each piece on its own branch; the worker delivers a
   pull request and never merges; QA gates it, then the Audit, each a verdict first (MERGE or FIX FIRST) in the
   project folder's `reports/`, never overwriting an earlier one, never patching; CI green (`gh pr checks`); only
-  then the merge, by the orchestrator or by the user when they said so.
+  then the merge, by the orchestrator or by the user when they said so. In this repository, the merge follows
+  rule 2 of `AGENTS.md`: HQ merges once QA and the Audit are green on the exact head, and no team agent merges.
 - **The built-in Full Project Team** tells each member its part: the developers their area, a PR and never a merge;
   QA and the Audit that they are the gates. No member has a branch of its own any more. The models are the user's
   defaults: the orchestrator at high effort, the others at their CLI's own (opus at max for every new user's
@@ -1889,7 +1908,7 @@ The window's channels `electronAPI.projectSetup` (`handlers/project-setup-handle
 IPC only: no agent's token reaches them, so a write is always the owner's yes. Each takes a project Tars knows (one
 added on the Projects page, or an agent's), never the home folder nor a root (`acceptedProject`).
 
-- `offer(projectPath)`: the CI workflow and the CLAUDE.md the project would get, or why not.
+- `offer(projectPath)`: the CI workflow and the AGENTS.md the project would get, or why not.
   - CI: only for a git repository whose `origin` is on GitHub, with no `.github/workflows/*.yml` yet and a stack Tars
     knows (`package.json` with its lock file's package manager and its `.nvmrc`, else Node 22; `pyproject.toml` or
     `requirements.txt`; `go.mod`; `Cargo.toml`). Its steps are the project's own: the install, then typecheck (the
@@ -1900,7 +1919,11 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
   - On a folder that is not a repository yet, or has no remote, the answer says why and carries `preview`, the
     workflow as it would be written on main, for the first run's "see it" before its list makes the repository and
     publishes it (2.1.0).
-  - CLAUDE.md: the checks, each agent of the project's area (its role's first sentences), the gate loop.
+  - AGENTS.md: the checks, each agent of the project's area (its role's first sentences), the gate loop. Only for a
+    project with no instructions file of its own: `AGENTS.md`, `CLAUDE.md`, either in `.claude/`,
+    `AGENTS.override.md` or `CLAUDE.local.md`, a link that leads nowhere included. Beside one of them, a second file would hide the first or be hidden by it. With a
+    Claude Code older than 2.1.281, which reads no AGENTS.md in some sessions, or in any before 2.1.277, a `CLAUDE.md` is
+    offered instead (`instructionsFileFor`): whole, or one line, `@AGENTS.md`, when the project has an AGENTS.md alone.
 - `writeCi(projectPath)`: the workflow committed on `chore/ci` in a worktree of its own (`newWorktree`), the user's
   checkout untouched; never pushed: the project's agents deliver it through the gate loop. Refused when the project has
   a workflow or a `chore/ci` branch already. The worktrees agents work in (their own, their terminals' folders) are
@@ -3325,7 +3348,7 @@ and crash the app. Any other stream error still rethrows.
 `.worktrees/` and `.claude/worktrees/` are agent-created embedded checkouts and are gitignored.
 They are created and removed with `node scripts/worktree.mjs` (`new`, `remove`, `prune`, `status`):
 a floor of 30 GB free, a cap of 20, `node_modules` as an APFS clone, and a cleanup that runs before
-every `new`. CLAUDE.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
+every `new`. AGENTS.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
 The real reason a naive `find . -name '*.test.ts' -not -path './node_modules/*'` returns 1432
 files while `vitest` collects 46 (~31×) is nested `node_modules` the top-level exclude misses:
 166 under `landing/` and 140 in each of the seven `mcp-*/` dirs of the time (six since 2.0.5); the two worktree trees add
@@ -3347,6 +3370,9 @@ and it may hold the only copy of a version never published (see *Which builds ar
 
 `build/` is in `.gitignore` but `build/entitlements.mac.plist` is tracked: do not "clean" it.
 
-`CLAUDE.md` at the repo root carries a block re-written by `next dev`
-(`node_modules/next/dist/server/lib/generate-agent-files.js`). Removing it from a diff only
-re-creates the uncommitted change; commit it with your work to keep the tree clean.
+`AGENTS.md` at the repo root carries a Next.js block kept as plain text, with no markers
+(`node_modules/next/dist/server/lib/generate-agent-files.js`): `agentRules: false` in
+`next.config.ts` makes `next dev` remove a marked block instead of rewriting it.
+Claude Code reads `AGENTS.md` in every session from 2.1.281 on. An older one reads `CLAUDE.md`, which this
+repository no longer has, so it works here with none of the repository's rules: always before 2.1.277, and in
+some sessions from 2.1.277 to 2.1.280. Update it before working here (`claude --version`).

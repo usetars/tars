@@ -1,6 +1,7 @@
 import type * as pty from 'node-pty';
-import { headerOf, quoteSenderLookAlikes, type MessageSender, type MessageTrack, type WriteOrigin } from '../core/pty-manager';
+import { headerOf, quoteSenderLookAlikes, writeProgrammaticInput, type DropInfo, type MessageSender, type MessageTrack, type WriteOrigin } from '../core/pty-manager';
 import type { AgentInbox } from './agent-inbox';
+import { twoZones } from '../utils/two-zones';
 
 /**
  * The agent inbox's recorder (services/agent-inbox.ts), set on writeProgrammaticInput by main.ts: each message with a
@@ -22,6 +23,26 @@ export interface RecorderDeps {
   terminalOf: (agentId: string, ptyProcess: pty.IPty) => string | undefined;
   /** Whether a dialog holds the agent's terminal (core/agent-launch.ts dialogShown). */
   dialogOn: (agentId: string, ptyProcess: pty.IPty) => boolean;
+  /** The agent's name, as a drop notice calls it. */
+  nameOf?: (agentId: string) => string | undefined;
+  /** The sender's live terminal, where a drop notice is typed when it has one. */
+  liveTerminalOf?: (agentId: string) => pty.IPty | undefined;
+}
+
+/** Why a held message never went in, in words its sender can act on. */
+export function dropReason(name: string, info?: DropInfo): string {
+  const who = name || 'an agent';
+  if (!info) return `not delivered: ${who}'s terminal ended; send it again if it is still needed`;
+  const at = twoZones(info.at);
+  if (info.cause === 'cli_gone') return `not delivered: ${who}'s CLI stopped at ${at}; send it again if it is still needed`;
+  if (info.cause === 'write_failed') return `not delivered: Tars could not write to ${who}'s terminal at ${at}; send it again if it is still needed`;
+  return `not delivered: ${who}'s terminal ended at ${at}; send it again if it is still needed`;
+}
+
+/** The same reason as a sentence for the owner or a channel. */
+export function dropNotice(name: string, info?: DropInfo): string {
+  const reason = dropReason(name, info);
+  return reason.charAt(0).toUpperCase() + reason.slice(1);
 }
 
 export function inboxRecorder(inbox: AgentInbox, deps: RecorderDeps) {
@@ -33,10 +54,31 @@ export function inboxRecorder(inbox: AgentInbox, deps: RecorderDeps) {
       ...(origin.taskRef ? { taskRef: origin.taskRef } : {}),
       ...(origin.note ? { note: true } : {}),
     });
+    let typed = false;
     return {
-      written: () => inbox.typed(id, deps.sessionOf(origin.agentId), deps.terminalOf(origin.agentId, ptyProcess)),
+      written: () => {
+        typed = true;
+        inbox.typed(id, deps.sessionOf(origin.agentId), deps.terminalOf(origin.agentId, ptyProcess));
+      },
       held: () => inbox.held(id, deps.dialogOn(origin.agentId, ptyProcess) ? 'dialog' : 'field'),
-      dropped: () => inbox.ended(id, 'dropped'),
+      dropped: (info) => {
+        const name = deps.nameOf?.(origin.agentId) || origin.agentId;
+        const reason = dropReason(name, info);
+        if (typed) inbox.neverSent(id, reason, info?.at);
+        else inbox.ended(id, 'dropped', reason, info?.at);
+        // An agent sender is told in its own inbox and, if it has a live terminal, with a note there too. A request
+        // with a taskRef is the task ledger's to report; the owner and channels are told by the route that sent it.
+        if (origin.sender.kind !== 'agent' || origin.taskRef || origin.sender.id === origin.agentId) return;
+        const terminal = deps.liveTerminalOf?.(origin.sender.id);
+        if (!terminal) return;
+        try {
+          writeProgrammaticInput(terminal, dropNotice(name, info), true, {
+            agentId: origin.sender.id, from: 'Tars', sender: { kind: 'tars' }, note: true,
+          });
+        } catch (err) {
+          console.error('[agent-inbox] could not tell a sender its message was not delivered:', err);
+        }
+      },
       withdrawn: () => inbox.ended(id, 'withdrawn'),
       refused: () => inbox.ended(id, 'refused'),
     };

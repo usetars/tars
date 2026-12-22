@@ -16,7 +16,7 @@ import { gitRefusal } from '../core/chat-slots';
  * credential helper either, so a fetch from a private https remote fails: origin's refs as last fetched are used
  * then, and the answer says so.
  *
- * Measured against the 46 GB of 59 worktrees nothing removed, on Tars's own repository (CLAUDE.md, Workflow Rule 6):
+ * Measured against the 46 GB of 59 worktrees nothing removed, on Tars's own repository (AGENTS.md, Workflow Rule 6):
  * a disk floor, a count per project, a removal that never forces, and a prune of the merged ones before each new one.
  *
  * What a branch is checked out as (the Audit's M1 on #585: QA, gating a PR, got the default branch's code under the
