@@ -14,7 +14,7 @@ import * as path from 'node:path';
  *  1. An endpoint agent starts while the proxy is not listening, or its terminal token is minted before the refusal.
  *  2. A non-endpoint agent is refused too.
  *  3. Once the proxy listens, the endpoint agent is still refused or starts without the proxy address and token.
- *  4. The refusal does not name the port the proxy is bound to.
+ *  4. The refusal does not name the agent, does not say what to do, or shows the user a port (the drawn words, S2sGq).
  */
 
 const hoisted = vi.hoisted(() => ({
@@ -127,9 +127,9 @@ afterEach(() => {
 });
 
 describe('an endpoint agent while the proxy is not listening', () => {
-  it('1. is refused before its terminal token is minted, naming the proxy port', () => {
+  it('1. is refused before its terminal token is minted, in the words drawn for it', () => {
     endpointAgent('q');
-    expect(() => spawn('q')).toThrow(new RegExp(`127\\.0\\.0\\.1:${ENDPOINT_PROXY_PORT}`));
+    expect(() => spawn('q')).toThrow(/^Q was not started: your model servers are not ready yet\. Try again in a minute\.$/);
     expect(hoisted.minted).toEqual([]);
     expect(hoisted.spawned).toEqual([]);
   });

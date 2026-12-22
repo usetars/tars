@@ -11,19 +11,24 @@ import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * Another process holds the endpoint proxy's port (API_PORT + 2). The window warns while the proxy retries, no endpoint
- * agent starts until the proxy listens (so its token never goes to whatever holds the port), and once the port frees
- * the notice clears and the agent's message reaches its endpoint through the proxy.
+ * Another process holds the endpoint proxy's port (API_PORT + 2): the window says so, no agent on a model server
+ * starts until the proxy listens (its token would go to whatever holds the port), and Tars comes back on its own once
+ * the port is free, or on the next start after it stopped trying (BAC-922; frames S2sGq and vPtLP, whose words these
+ * are).
  *
  * How it can fail, written before the code:
- *  1. While API_PORT + 2 is held, the window shows no warning, or one without the port.
- *  2. An endpoint agent starts while the proxy is not listening, or its token reaches the holder.
- *  3. After the holder releases the port, the proxy does not listen or the warning stays.
- *  4. Qwen Code's message does not reach the stand-in endpoint, or the holder sees an authorized request.
- *  5. An uncaught error in the page.
- * The artefact: values.json (the states, the notice, the refusal, the model statuses, what the endpoint and the holder
- * received), endpoint-requests.jsonl, screenshots. Red on the build before BAC-922: E1 (no endpointProxy state or
- * notice), E2 (the agent starts while the port is held).
+ *  1. While the port is held, the window says nothing, or not the drawn words, or they name a port.
+ *  2. An endpoint agent starts while the proxy is not listening, or its token reaches the holder; or the Dashboard
+ *     does not say why it was not started.
+ *  3. After the holder releases the port, the proxy does not listen or the line stays.
+ *  4. Qwen Code's message does not reach the stand-in endpoint, or the holder sees a request.
+ *  5. The port held for good: the line never says that Tars stopped trying, or the proxy reads as listening.
+ *  6. After Tars stopped trying and the port is free, a start does not make it try again, or the next one is refused.
+ *  7. An install whose endpoint is not approved binds the port; or, approved in the window, its first agent is refused
+ *     because the proxy starts to listen only then.
+ *  8. An uncaught error in the page.
+ * The artefact: values.json (the states, the line, the refusals, what the endpoint and the holder received),
+ * endpoint-requests.jsonl, screenshots, app.log. Red on the build before BAC-922: every test, at its first state.
  */
 
 type ProxyState = {
@@ -37,7 +42,10 @@ type ProxyState = {
 };
 type Api = { electronAPI: {
   endpointProxy: { state(): Promise<ProxyState> };
-  endpoints: { setKey(id: string, key: string): Promise<{ ok: boolean; error?: string }> };
+  endpoints: {
+    setKey(id: string, key: string): Promise<{ ok: boolean; error?: string }>;
+    approve(id: string, seen: { baseUrl: string; extraHeaders: Record<string, string> }): Promise<{ ok: boolean; error?: string }>;
+  };
   agent: {
     start(o: { id: string; prompt: string }): Promise<unknown>;
     sendInput(o: { id: string; input: string }): Promise<unknown>;
@@ -48,14 +56,19 @@ type Entry = Record<string, unknown> & {
   launch?: boolean; hook?: string; model?: boolean; status?: number;
 };
 
-test('the endpoint proxy port held: the window warns, no endpoint agent starts, and the message reaches its endpoint once the port frees', async () => {
-  test.setTimeout(240_000);
-  const port = Number(apiPort(31680));
-  const proxyPort = port + 2;
+const Q = 'eeee5555-0000-4000-8000-0000000000b2';
+const EP = 'ep-bac922';
+const TRYING = 'Model servers:Agents that use them cannot start yet. Tars keeps trying on its own.';
+const STOPPED = 'Model servers:Agents that use them cannot start. Start one again to retry, or restart your computer.';
+const REFUSED = 'Q was not started: your model servers are not ready yet. Try again in a minute.';
+
+/** Tars on a seeded home with one Qwen Code agent on a stand-in endpoint, its proxy port held first when asked. */
+async function boot(o: { port: number; held: boolean; approved: boolean; retryMs: string }) {
+  const proxyPort = o.port + 2;
   const received: Array<{ url?: string; authorization: boolean }> = [];
   const holder = http.createServer((req, res) => { received.push({ url: req.url, authorization: !!req.headers.authorization }); res.end('not tars'); });
-  await new Promise<void>((resolve) => holder.listen(proxyPort, '127.0.0.1', resolve));
-  let holderOpen = true;
+  if (o.held) await new Promise<void>((resolve) => holder.listen(proxyPort, '127.0.0.1', resolve));
+  const release = async () => { if (holder.listening) await new Promise<void>((resolve) => holder.close(() => resolve())); };
 
   const home = fs.mkdtempSync('/tmp/dorothy-e2e-proxy-port-');
   const project = path.join(home, 'projects', 'harbor');
@@ -67,8 +80,6 @@ test('the endpoint proxy port held: the window warns, no endpoint agent starts, 
   const endpointLog = test.info().outputPath('endpoint-requests.jsonl');
   const key = `e2e-endpoint-key-${randomBytes(6).toString('hex')}`;
   const standin = await startStandIn({ key, log: endpointLog });
-  const Q = 'eeee5555-0000-4000-8000-0000000000b2';
-  const EP = 'ep-bac922';
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
     id: Q, name: 'Q', character: 'robot', status: 'idle', permissionMode: 'bypass', projectPath: project, skills: [],
     provider: 'qwen-code', model: MODEL_ID, endpointId: EP, traces: true, cliPath: fakes['qwen-code'],
@@ -78,54 +89,83 @@ test('the endpoint proxy port held: the window warns, no endpoint agent starts, 
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { qwencode: fakes['qwen-code'] },
-    inferenceEndpoints: [{ id: EP, name: 'Remote host', baseUrl: standin.baseUrl, models: [MODEL_ID], approved: true, approvedBaseUrl: standin.baseUrl, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
+    inferenceEndpoints: [{
+      id: EP, name: 'Remote host', baseUrl: standin.baseUrl, models: [MODEL_ID], holdMaxSeconds: 30, extraHeaders: {},
+      ...(o.approved ? { approved: true, approvedBaseUrl: standin.baseUrl, approvedExtraHeaders: {} } : { approved: false }),
+    }],
     traces: { record: true, projects: [project], capBytes: 1024 ** 3, retentionDays: 30, pairs: [{ harness: 'qwen-code', models: '*' }] },
   }, null, 2));
 
-  const values: Record<string, unknown> = { apiPort: port, proxyPort };
+  const values: Record<string, unknown> = { apiPort: o.port, proxyPort };
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
   const lines = (file: string) => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : []) as Entry[];
   const errors: string[] = [];
-
   const app = await launchSandboxed(electron, home, {
-    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: String(port), DOROTHY_E2E: '1', DOROTHY_API_RETRY_MS: '5000' },
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: String(o.port), DOROTHY_E2E: '1', DOROTHY_API_RETRY_MS: o.retryMs },
   });
+  const appLog = test.info().outputPath('app.log');
+  app.process().stdout?.on('data', (d) => fs.appendFileSync(appLog, d));
+  app.process().stderr?.on('data', (d) => fs.appendFileSync(appLog, d));
+  const end = async () => {
+    await app.close().catch(() => {});
+    await release();
+    await standin.close();
+    await removeHome(home);
+  };
   try {
     const page = await app.firstWindow();
     listenForErrors(page, errors);
     await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-
+    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
     const proxyState = () => page.evaluate(() => (window as unknown as Api).electronAPI.endpointProxy.state());
+    const start = () => page.evaluate(async (id) => {
+      try {
+        const r = await (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }) as { success?: boolean; error?: string } | undefined;
+        return r?.success === false ? `answered: ${r.error}` : 'started';
+      }
+      catch (err) { return String((err as Error)?.message ?? err).replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, ''); }
+    }, Q);
+    const launches = () => lines(fakeLog).filter(e => e.launch && e.agent === Q).length;
+    const notice = page.getByRole('status', { name: 'Model servers' });
+    return { page, proxyPort, received, release, lines, fakeLog, endpointLog, key, standin, keep, errors, end, proxyState, start, launches, notice };
+  } catch (err) {
+    await end();
+    throw err;
+  }
+}
 
-    // 1. While the port is held, the window shows the proxy retrying with the port.
+test('the endpoint proxy port held: the window says so, no endpoint agent starts, and the message reaches its endpoint once the port frees', async () => {
+  test.setTimeout(240_000);
+  const { page, proxyPort, received, release, lines, fakeLog, endpointLog, key, keep, errors, end, proxyState, start, launches, notice } =
+    await boot({ port: Number(apiPort(31680)), held: true, approved: true, retryMs: '4000' });
+  try {
+    // 1. While the port is held, the window says that Tars keeps trying, in the drawn words.
     await expect.poll(async () => (await proxyState()).phase, { timeout: 60_000 }).toBe('retrying');
-    const notice = page.getByRole('status', { name: 'Endpoint proxy' });
-    await expect(notice).toBeVisible({ timeout: 20_000 });
-    await expect(notice).toContainText(String(proxyPort));
+    await expect(notice).toHaveText(TRYING, { timeout: 30_000 });
     const heldState = await proxyState();
-    const noticeText = (await notice.textContent()) ?? '';
-    keep({ heldState, noticeText });
+    keep({ heldState, notice: await notice.textContent() });
     expect(heldState.port).toBe(proxyPort);
     expect(heldState.lastError).toMatch(/EADDRINUSE|in use/i);
-    await stepShot(page, 'endpoint-proxy-port-held');
 
-    // 2. An endpoint agent does not start while the proxy is not listening: no launch, no request to the holder.
-    const refused = await page.evaluate(async (id) => {
-      try { return { ok: true, result: await (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }) }; }
-      catch (err) { return { ok: false, error: String((err as Error)?.message ?? err) }; }
-    }, Q);
+    // 2. An endpoint agent does not start while the proxy is not listening: no launch, nothing to the holder, and the
+    //    Dashboard says why when the start is its panel's own.
+    const refused = await start();
     keep({ refused });
-    expect(refused.ok).toBe(false);
-    expect(refused.error).toContain(String(proxyPort));
+    expect(refused).toBe(REFUSED);
+    const panel = page.locator(`[data-agent-panel="${Q}"]`);
+    await panel.getByRole('button', { name: 'Panel actions', exact: true }).click({ timeout: 60_000 });
+    await panel.getByRole('button', { name: /^start\b/ }).click();
+    await expect(page.getByText(REFUSED, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(notice).toHaveText(TRYING);
+    await stepShot(page, 'endpoint-proxy-port-held');
     await page.waitForTimeout(1_500);
-    expect(lines(fakeLog).filter(e => e.launch && e.agent === Q)).toEqual([]);
+    expect(launches()).toBe(0);
     expect(received).toEqual([]);
 
-    // 3. The holder releases the port: the proxy listens and the notice clears.
-    await new Promise<void>((resolve) => holder.close(() => resolve()));
-    holderOpen = false;
+    // 3. The holder releases the port: the proxy listens and the line goes.
+    await release();
     await expect.poll(async () => (await proxyState()).phase, { timeout: 30_000 }).toBe('listening');
     const listening = await proxyState();
     keep({ listening });
@@ -135,8 +175,8 @@ test('the endpoint proxy port held: the window warns, no endpoint agent starts, 
 
     // 4. The agent starts, and its message reaches the endpoint through the proxy with the endpoint's own key.
     expect((await page.evaluate(({ id, key }) => (window as unknown as Api).electronAPI.endpoints.setKey(id, key), { id: EP, key })).ok).toBe(true);
-    await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }), Q);
-    await expect.poll(() => lines(fakeLog).filter(e => e.launch && e.agent === Q).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    expect(await start()).toBe('started');
+    await expect.poll(launches, { timeout: 30_000 }).toBeGreaterThan(0);
     await expect.poll(() => lines(fakeLog).filter(e => e.hook === 'SessionStart' && e.agent === Q).length, { timeout: 30_000 }).toBeGreaterThan(0);
 
     const calls = lines(fakeLog).filter(e => e.model && e.agent === Q).length;
@@ -155,9 +195,70 @@ test('the endpoint proxy port held: the window warns, no endpoint agent starts, 
 
     expect(errors).toEqual([]);
   } finally {
-    await app.close().catch(() => {});
-    if (holderOpen) await new Promise<void>((resolve) => holder.close(() => resolve()));
-    await standin.close();
-    await removeHome(home);
+    await end();
+  }
+});
+
+test('the port held for good: the window says Tars stopped trying, and a start makes it try again', async () => {
+  test.setTimeout(240_000);
+  const { page, proxyPort, received, release, keep, errors, end, proxyState, start, launches, notice } =
+    await boot({ port: Number(apiPort(31684)), held: true, approved: true, retryMs: '400' });
+  try {
+    // 5. The whole schedule, then the final words; never listening.
+    await expect.poll(async () => (await proxyState()).phase, { timeout: 60_000 }).toBe('failed');
+    const failed = await proxyState();
+    await expect(notice).toHaveText(STOPPED, { timeout: 20_000 });
+    keep({ failed, notice: await notice.textContent() });
+    expect(failed).toMatchObject({ port: proxyPort, attempts: 8, maxAttempts: 8, listeningSince: null });
+    await stepShot(page, 'endpoint-proxy-stopped-trying');
+
+    // 6. The port still held, a start is refused and makes Tars try the whole schedule again.
+    const refusedHeld = await start();
+    expect(refusedHeld).toBe(REFUSED);
+    await expect.poll(async () => (await proxyState()).phase, { timeout: 10_000 }).toBe('retrying');
+    await expect.poll(async () => (await proxyState()).phase, { timeout: 60_000 }).toBe('failed');
+    expect(launches()).toBe(0);
+    expect(received).toEqual([]);
+    // The port free: the next start is still refused (Tars listens only after it answered), and the one after starts.
+    await release();
+    const refusedFree = await start();
+    await expect.poll(async () => (await proxyState()).phase, { timeout: 30_000 }).toBe('listening');
+    await expect(notice).toHaveCount(0, { timeout: 10_000 });
+    const started = await start();
+    keep({ refusedHeld, refusedFree, started, holderReceived: received });
+    expect(refusedFree).toBe(REFUSED);
+    expect(started).toBe('started');
+    await expect.poll(launches, { timeout: 30_000 }).toBe(1);
+    await stepShot(page, 'endpoint-proxy-back-after-a-start');
+    expect(received).toEqual([]);
+    expect(errors).toEqual([]);
+  } finally {
+    await end();
+  }
+});
+
+test('an endpoint approved in the window: the proxy listens from then on, and its first agent starts at once', async () => {
+  test.setTimeout(240_000);
+  const { page, proxyPort, standin, keep, errors, end, proxyState, start, launches, notice } =
+    await boot({ port: Number(apiPort(31700)), held: false, approved: false, retryMs: '1000' });
+  try {
+    // 7. No approved endpoint: no port bound, and no line.
+    const before = await proxyState();
+    keep({ before });
+    expect(before.phase).toBe('stopped');
+    await expect(notice).toHaveCount(0);
+
+    const approved = await page.evaluate(({ id, baseUrl }) => (window as unknown as Api).electronAPI.endpoints.approve(id, { baseUrl, extraHeaders: {} }), { id: EP, baseUrl: standin.baseUrl });
+    const first = await start();
+    const after = await proxyState();
+    keep({ approved: approved.ok, first, after });
+    expect(approved.ok).toBe(true);
+    expect(first).toBe('started');
+    expect(after).toMatchObject({ phase: 'listening', port: proxyPort });
+    await expect.poll(launches, { timeout: 30_000 }).toBe(1);
+    await stepShot(page, 'first-agent-after-approval');
+    expect(errors).toEqual([]);
+  } finally {
+    await end();
   }
 });
