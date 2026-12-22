@@ -402,17 +402,17 @@ function sameRules(claude: string, agentsMd: string): boolean {
 
 /**
  * Where Tars's rules are, for an agent whose CLI does not read them itself, and the one of them that protects the other
- * agents, whole. Claude Code loads them (--add-dir). A project's own CLAUDE.md is named too where its CLI passes it over:
- * codex and Qwen Code read its AGENTS.md alone when it has both, and Qwen Code no CLAUDE.md at all (codex reads a lone one
- * by a setting of its own, Kilo by itself).
+ * agents, whole. Claude Code loads them (--add-dir). They are in CLAUDE.md alone: an AGENTS.md beside it is the user's own.
+ * A project's own CLAUDE.md is named too where its CLI passes it over: all three read its AGENTS.md alone when it has
+ * both, and Qwen Code no CLAUDE.md at all (codex reads a lone one by a setting of its own, Kilo by itself).
  */
 function tarsRules(agent: AgentStatus): string {
   const cli = agent.provider ?? '';
   if (!READS_NOTHING_OF_TARS.has(cli)) return '';
-  const file = ['AGENTS.md', 'CLAUDE.md'].map(name => path.join(DATA_DIR, name)).find(f => fs.existsSync(f));
-  const lines = file ? [`Tars's working rules are in ${file}: read it before you start.`] : [];
+  const file = path.join(DATA_DIR, 'CLAUDE.md');
+  const lines = fs.existsSync(file) ? [`Tars's working rules are in ${file}: read it before you start.`] : [];
   const [own, agentsMd, qwenMd] = ['CLAUDE.md', 'AGENTS.md', 'QWEN.md'].map(name => path.join(agent.worktreePath || agent.projectPath, name));
-  const passedOver = fs.existsSync(agentsMd) ? cli !== 'kilo' && !sameRules(own, agentsMd) : cli === 'qwen-code' && !fs.existsSync(qwenMd);
+  const passedOver = fs.existsSync(agentsMd) ? !sameRules(own, agentsMd) : cli === 'qwen-code' && !fs.existsSync(qwenMd);
   if (passedOver && fs.existsSync(own)) lines.push(`This project has rules of its own in ${own}: read it before you start.`);
   lines.push(`Never stop a process by a name or a pattern (pkill, killall, taskkill /IM): it would stop other agents, in other projects too. Stop one only by the PID of what you started, after checking what that PID runs.`);
   return `${lines.join('\n')}\n\n`;
