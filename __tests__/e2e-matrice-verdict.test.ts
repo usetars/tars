@@ -11,6 +11,8 @@
  *  V7. A secret copied into the sandbox, or made in it, comes out in a file of the run: not only one of the variables,
  *      and wherever it stands in values.json (N6). Or what is no secret is hidden, and the files say nothing.
  *  V8. The bench takes the port of the installed Tars, or one its two proxies take (N7).
+ *  V9. The public repository holds an endpoint's address or id, or the bench falls back on one instead of saying which
+ *      variable is missing (N8, HQ's decision).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -132,5 +134,43 @@ describe('V8: the port of the bench', () => {
   });
   it('a default moved onto the installed Tars is refused too', () => {
     expect(() => portDuBanc('', '31415')).toThrow('31415');
+  });
+});
+
+describe('V9: the endpoint is given by its variables, and by nothing else', () => {
+  it('no address and no id in the bench', () => {
+    const fichiers = [path.resolve('e2e', 'cli-matrix.live.spec.ts')];
+    const parcourir = (d: string): void => {
+      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+        if (e.isDirectory()) parcourir(path.join(d, e.name));
+        else fichiers.push(path.join(d, e.name));
+      }
+    };
+    parcourir(path.resolve('e2e', 'qa-matrice'));
+    expect(fichiers.length).toBeGreaterThan(8);
+    for (const f of fichiers) {
+      const texte = fs.readFileSync(f, 'utf8');
+      expect(texte.match(/\bep-[0-9a-f]{6}\b/g), f).toBeNull();
+      // The machine's own loopback is no address of ours.
+      expect(texte.match(/https?:\/\/(?!127\.0\.0\.1|localhost)[\w-]+\.[\w.-]+/g), f).toBeNull();
+    }
+  });
+  it.each(['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'TARS_CLI_MATRIX_ENDPOINT_KEY'])('without %s, codex and qwen are not played, and it is named', (nom) => {
+    vi.stubEnv(nom, '');
+    for (const cli of ['codex', 'qwen-code']) {
+      const plan = planDe(cli);
+      expect(plan.playable, cli).toBe(false);
+      expect(plan.cases.find((c) => c.cas.ligne === 1)?.raison).toContain(nom);
+    }
+    const claude = planDe('claude');
+    expect(claude.playable).toBe(true);
+    const avecCodex = claude.couples.filter((c) => c.cliChef === 'codex' || c.cliOuvrier === 'codex');
+    expect(avecCodex.map((c) => c.raison)).toEqual([expect.stringContaining(nom), expect.stringContaining(nom)]);
+  });
+  it('the agents and the settings take the id and the address given', () => {
+    const plan = planDe('codex');
+    seedSandbox(home, plan, {});
+    expect(plan.lead.endpointId).toBe('ep-de-test');
+    expect(lu('.tars', 'app-settings.json').inferenceEndpoints[0]).toMatchObject({ id: 'ep-de-test', baseUrl: 'http://127.0.0.1:9/v1' });
   });
 });
