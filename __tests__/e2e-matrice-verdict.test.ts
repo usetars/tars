@@ -13,12 +13,16 @@
  *  V8. The bench takes the port of the installed Tars, or one its two proxies take (N7).
  *  V9. The public repository holds an endpoint's address or id, or the bench falls back on one instead of saying which
  *      variable is missing (N8, HQ's decision).
+ * V10. A run whose sessions the bench could not read passes, or is told as a red of Tars, or as nothing played.
+ * V11. A run that passes does not say what it did not verify: claude without its token, a CLI that was not asked for;
+ *      and nothing gives the whole run's count, one file per CLI being all there is.
+ * V12. The session nobody could read is the one the run does not keep; or agents.json is not kept, or a secret in them.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CLI_DEF, apprendreSecrets, echecDuRun, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, seedSandbox, type CliReport, type Etat } from '../e2e/qa-matrice/matrix-live';
-import { nouveauBac } from './fixtures/matrice/bac-factice';
+import { CLI_DEF, apprendreSecrets, buildReport, copierSessions, echecDuRun, ecrireTotal, loadMatrice, masquer, planCli, portDuBanc, redactSecrets, renderSummary, seedSandbox, type CliReport, type Etat, type Update } from '../e2e/qa-matrice/matrix-live';
+import { abimer, ecrireAgents, ecrireSession, nouveauBac } from './fixtures/matrice/bac-factice';
 
 let home = '';
 beforeEach(() => {
@@ -55,6 +59,83 @@ describe('what a run ends on', () => {
   });
   it('V3: a green line with others not played passes', () => {
     expect(echecDuRun(rapport('vert', [[1, 'vert', ''], [3, 'pas joue', 'non outillee']]))).toBe('');
+  });
+});
+
+describe('V10: a run the bench could not read', () => {
+  it('fails, and says which line, the cause and the file', () => {
+    const echec = echecDuRun(rapport('illisible', [[1, 'vert', ''], [2, 'illisible', 'ligne 2 illisible (x/s.jsonl)']]));
+    expect(echec).toMatch(/L2 illisible.*s\.jsonl/);
+    expect(echec).not.toMatch(/L1|rouge/);
+  });
+  it.each([
+    ['vert', 'illisible', 'illisible'], ['illisible', 'rouge', 'rouge'], ['pas joue', 'illisible', 'illisible'], ['vert', 'vert', 'vert'],
+  ] as const)('%s for the lead and %s for the worker is %s', (chef, ouvrier, attendu) => {
+    const plan = planDe('codex');
+    const updates = Object.fromEntries(plan.cases.filter((c) => c.cas.ligne === 1)
+      .map((c): [string, Update] => [c.cas.id, { etat: c.cas.role === 'lead' ? chef : ouvrier, raison: `raison ${c.cas.role}` }]));
+    const r = buildReport(plan, loadMatrice(), updates);
+    expect(r.lignes.find((l) => l.ligne === 1)?.etat).toBe(attendu);
+    expect(r.etat).toBe(attendu);
+    expect(renderSummary([r])).toContain(`${attendu === 'illisible' ? 1 : 0} illisible`);
+  });
+});
+
+describe('V11: what a run did not verify', () => {
+  const sansJeton = 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
+  const codex: CliReport = {
+    ...rapport('vert', [[1, 'pas joue', 'couple non joue'], [2, 'vert', '']]),
+    couples: [
+      { chef: 'codex', ouvrier: 'codex', etat: 'vert', raison: '' }, { chef: 'codex', ouvrier: 'qwen-code', etat: 'vert', raison: '' },
+      { chef: 'codex', ouvrier: 'claude', etat: 'pas joue', raison: sansJeton }, { chef: 'kilo', ouvrier: 'codex', etat: 'pas joue', raison: 'sessions de kilo non lues' },
+    ],
+  };
+  const claude: CliReport = { ...rapport('pas joue', [[1, 'pas joue', sansJeton]]), cli: 'claude', nom: 'Claude Code', raison: sansJeton };
+  const premiere = (texte: string) => texte.split('\n')[0];
+
+  it('is the first thing its summary says, claude without a token included', () => {
+    const tete = premiere(renderSummary([codex]));
+    expect(tete).toMatch(/^NON VÉRIFIÉ : /);
+    expect(tete).toContain(`claude (${sansJeton})`);
+    expect(tete).toContain('kilo (sessions de kilo non lues)');
+    expect(tete).not.toMatch(/codex|qwen-code/);
+  });
+  it('is said for the whole run, with its count, each time a CLI ends', () => {
+    const racine = path.join(home, 'run');
+    const poser = (r: CliReport) => { fs.mkdirSync(path.join(racine, r.cli), { recursive: true }); fs.writeFileSync(path.join(racine, r.cli, 'matrix.json'), JSON.stringify([r])); };
+    const total = () => fs.readFileSync(path.join(racine, 'summary.txt'), 'utf8');
+    poser(codex);
+    ecrireTotal(racine, ['claude', 'codex', 'qwen-code'], 'codex');
+    expect(premiere(total())).toContain(`claude (${sansJeton})`);
+    expect(premiere(total())).toMatch(/qwen-code \(.*TARS_CLI_MATRIX_CLI=codex/);
+    poser(claude);
+    ecrireTotal(racine, ['claude', 'codex'], '');
+    expect(total()).toMatch(/total : 1 CLI jouee\(s\) sur 2, 1 vert, 0 rouge, 0 illisible, 2 pas joue/);
+    expect(total()).toContain('claude (Claude Code) :');
+  });
+});
+
+describe('V12: the sessions a run keeps', () => {
+  it('are all of them, the unreadable first of all, with agents.json, their cause and no secret', () => {
+    const out = path.join(home, 'sortie');
+    ecrireAgents(home, { a: 'sess-a' });
+    abimer(ecrireSession(home, 'codex', 'sess-a', [{ dit: 'cle une-cle-de-test' }, { dit: 'fin' }], 'casse'));
+    ecrireSession(home, 'claude', 'sess-b', [{ dit: 'a personne' }], 'perdue');
+    fs.writeFileSync(path.join(home, '.codex', 'sessions', 'inconnu.jsonl'), '{"autre":"format"}\n');
+    copierSessions(home, out);
+    const index: { fichier: string; source: string; agent: string | null; anomalies: string[] }[] = JSON.parse(fs.readFileSync(path.join(out, 'sessions.json'), 'utf8'));
+    expect(index.map((x) => path.basename(x.source)).sort()).toEqual(['casse.jsonl', 'inconnu.jsonl', 'perdue.jsonl']);
+    for (const x of index) expect(fs.readFileSync(path.join(out, x.fichier), 'utf8')).not.toBe('');
+    const casse = index.find((x) => x.source.endsWith('casse.jsonl'))!;
+    expect(casse).toMatchObject({ agent: 'a', anomalies: [expect.stringContaining('JSON')] });
+    expect(fs.readFileSync(path.join(out, casse.fichier), 'utf8')).toMatch(/"payl\n[\s\S]*cle <secret>/);
+    expect(JSON.parse(fs.readFileSync(path.join(out, 'agents.json'), 'utf8')).agents[0].id).toBe('a');
+  });
+  it('an agents.json nobody can read is kept as it is', () => {
+    ecrireAgents(home, {});
+    fs.writeFileSync(path.join(home, '.tars', 'agents.json'), '{"agents":[');
+    copierSessions(home, path.join(home, 'sortie'));
+    expect(fs.readFileSync(path.join(home, 'sortie', 'agents.json'), 'utf8')).toBe('{"agents":[');
   });
 });
 

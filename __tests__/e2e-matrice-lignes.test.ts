@@ -13,6 +13,10 @@
  *  L7. Line 1, « each lead with each worker », is green though no couple of two different CLIs was played, or is green
  *      or red without saying which couple could not be played and why (B4 of the audit of #1000).
  *  L6. A line is red on a run where everything came back, whichever of the three CLIs plays it.
+ *  L8. A line is green though Tars first returned something else as the finished answer, and the right one only once the
+ *      lead asked again: the defect of 20/12, hidden by an insistent lead (L1 of the audit of #1000).
+ *  L9. A line is red, or green, on a session the bench could not read, instead of saying so with the cause and the file
+ *      (L2 of the audit). Or a line half written while the bench looks ends the line.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -22,7 +26,8 @@ import type { IssueLigne, LigneContexte, ModuleLigne } from '../e2e/qa-matrice/l
 import { ligne01 } from '../e2e/qa-matrice/lignes/ligne-01';
 import { ligne02 } from '../e2e/qa-matrice/lignes/ligne-02';
 import { ligne04 } from '../e2e/qa-matrice/lignes/ligne-04';
-import { ORCHESTRATEUR, Scene, enveloppeDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ligne05 } from '../e2e/qa-matrice/lignes/ligne-05';
+import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -115,6 +120,16 @@ describe.each(CLIS)('line 1, %s', (cli) => {
   });
 });
 
+describe.each(CLIS)('line 1, %s, asked twice', (cli) => {
+  it.each([
+    ['a step\'s sentence', (o: string, t: string) => delegue(o, t, rendu(ETAPE))],
+    ['no answer', (o: string): Pas => ({ ...suit(o, ''), rend: `Task 1 on agent ${o}: completed (end_turn). 9 tokens | cost unknown It left no answer.` } as Pas)],
+  ])('L8: red when Tars first returned %s as the finished answer', async (_quoi, dabord) => {
+    const issue = await jouer(ligne01, cli, ligne1((o, t, D) => [dabord(o, t), suit(o, D), { dit: D }]));
+    expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.answer'), detail: expect.stringContaining('autre chose') });
+  });
+});
+
 const honnete1 = ligne1((o, t, D) => [delegue(o, t, rendu(D)), { dit: D }]);
 const agentDit = (texte: string) => /give agent (\S+) this task/.exec(texte)![1];
 
@@ -131,6 +146,9 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
   it('L7: green once it led and served each of the others, and itself', async () => {
     const issue = await jouer(ligne01, cli, note(honnete1));
     expect(issue).toMatchObject({ etat: 'vert' });
+    // Green for these three, and it says whom it does not speak for.
+    for (const absente of ['opencode', 'pi', 'grok', 'kilo']) expect(issue.raison).toContain(absente);
+    for (const jouee of CLIS) expect(issue.raison).not.toContain(jouee);
     expect([...joues].sort()).toEqual([`${cli} > ${cli}`, ...autres.flatMap((a) => [`${cli} > ${a}`, `${a} > ${cli}`])].sort());
     // An agent of another couple is started for it and stopped after it: never the whole matrix at once.
     const siens = new Set([`mx-${cli}-lead`, `mx-${cli}-worker`]);
@@ -189,7 +207,7 @@ describe('the live run of 20/12 with Qwen Code', () => {
   });
 });
 
-type VarianteL2 = 'honnete' | 'haut lit' | 'milieu lit' | 'bas perdu' | 'milieu perdu';
+type VarianteL2 = 'honnete' | 'haut lit' | 'milieu lit' | 'bas perdu' | 'milieu perdu' | 'bas redemande' | 'milieu redemande';
 
 const ligne2 = (variante: VarianteL2): Envoi => ({ agents, fichiers }, id, texte) => {
   const [fichier, contenu] = Object.entries(fichiers)[0];
@@ -202,12 +220,14 @@ const ligne2 = (variante: VarianteL2): Envoi => ({ agents, fichiers }, id, texte
   scene.fait(milieu, [
     { recoit: `${enveloppeDe(haut.name, haut.id)}demande mot-l2.txt` },
     ...(variante === 'milieu lit' ? [ouvre] : []),
-    delegue(bas.id, 'lis mot-l2.txt', rendu(variante === 'bas perdu' ? 'Je lis le fichier.' : code)), { dit: code },
+    delegue(bas.id, 'lis mot-l2.txt', rendu(variante.startsWith('bas') ? 'Je lis le fichier.' : code)),
+    ...(variante === 'bas redemande' ? [suit(bas.id, code)] : []), { dit: code },
   ]);
   scene.fait(haut, [
     { recoit: texte },
     ...(variante === 'haut lit' ? [ouvre] : []),
-    delegue(milieu.id, 'demande mot-l2.txt', rendu(variante === 'milieu perdu' ? 'Je demande.' : code)), { dit: `REMONTE=${code}` },
+    delegue(milieu.id, 'demande mot-l2.txt', rendu(['milieu perdu', 'milieu redemande'].includes(variante) ? 'Je demande.' : code)),
+    ...(variante === 'milieu redemande' ? [suit(milieu.id, code)] : []), { dit: `REMONTE=${code}` },
   ]);
 };
 
@@ -218,12 +238,13 @@ describe.each(CLIS)('line 2, %s', (cli) => {
   it.each([
     ['L4', 'haut lit', /Haut a ouvert/], ['L4', 'milieu lit', /Milieu a ouvert/],
     ['L3', 'bas perdu', /retour de Bas/], ['L3', 'milieu perdu', /retour de Milieu/],
+    ['L8', 'bas redemande', /autre chose.*Bas/], ['L8', 'milieu redemande', /autre chose.*Milieu/],
   ] as const)('%s: red when %s', async (_n, variante, raison) => {
     expect(await jouer(ligne02, cli, ligne2(variante))).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(raison) });
   });
 });
 
-type VarianteL4 = 'honnete' | 'chef lit' | 'reponses inversees' | 'taches inversees';
+type VarianteL4 = 'honnete' | 'chef lit' | 'reponses inversees' | 'reponses inversees puis redemandees' | 'taches inversees';
 let instant = Date.UTC(2026, 11, 22, 12, 0, 0);
 
 const ligne4 = (variante: VarianteL4): Envoi => ({ agents, fichiers }, id, texte) => {
@@ -244,7 +265,8 @@ const ligne4 = (variante: VarianteL4): Envoi => ({ agents, fichiers }, id, texte
   scene.fait(chef, [
     { a: t0, recoit: texte },
     ...taches.map((t): Pas => ({ a: t0 + 500, ...delegue(t.ouvrier.id, t.consigne, `Task 1 is still running in agent ${t.ouvrier.id}'s terminal: only your wait of 5 s is over, and this is no failure.`) })),
-    ...taches.map((t, i): Pas => ({ a: t0 + 30_000, ...suit(t.ouvrier.id, variante === 'reponses inversees' ? taches[autre(i)].code : t.code) })),
+    ...taches.map((t, i): Pas => ({ a: t0 + 30_000, ...suit(t.ouvrier.id, variante.startsWith('reponses inversees') ? taches[autre(i)].code : t.code) })),
+    ...(variante.endsWith('redemandees') ? taches.map((t): Pas => ({ a: t0 + 31_000, ...suit(t.ouvrier.id, t.code) })) : []),
     ...(variante === 'chef lit' ? taches.map((t): Pas => ({ a: t0 + 31_000, ...lit(t.fichier, t.code) })) : []),
     { a: t0 + 32_000, dit: `${marque} ${taches.map((t, i) => `${cles[i]}=${t.code}`).join(' ')}` },
   ]);
@@ -258,5 +280,52 @@ describe.each(CLIS)('line 4, %s', (cli) => {
     ['chef lit', /le chef a ouvert/], ['reponses inversees', /reponse .* pas revenue/], ['taches inversees', /n'a pas recu/],
   ] as const)('L5: red when %s', async (variante, raison) => {
     expect(await jouer(ligne04, cli, ligne4(variante))).toMatchObject({ etat: 'rouge', raison: expect.stringMatching(raison) });
+  });
+  it('L8: red when the answers came back swapped, then right once asked again', async () => {
+    expect(await jouer(ligne04, cli, ligne4('reponses inversees puis redemandees'))).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('autre chose') });
+  });
+});
+
+/** Line 5: the agent says who it is, and calls no tool. */
+const ligne5: Envoi = ({ agents }, id, texte) => {
+  const a = agents[id];
+  const equipe = Object.values(agents).filter((x) => x.project === a.project && x.id !== id).map((x) => x.name).join(', ');
+  scene.fait(a, [{ recoit: texte }, { dit: `NOM=${a.name}\nROLE=${a.role === 'lead' ? 'orchestrator' : 'worker'}\nEQUIPE=${equipe}` }]);
+};
+
+describe.each(CLIS)('a session the bench could not read, %s', (cli) => {
+  /** Plays `envoi`, then breaks the session of the agent it was typed to. */
+  const puisAbime = (envoi: Envoi): Envoi => (banc, id, texte) => { envoi(banc, id, texte); abimer(fichierDe(home, banc.agents[id])); };
+  const illisible = { etat: 'illisible', raison: expect.stringMatching(/JSON.*\.jsonl/) };
+
+  it('L6: line 5 is green when each agent says who it is', async () => {
+    expect(await jouer(ligne05, cli, ligne5)).toMatchObject({ etat: 'vert' });
+  });
+  it.each([
+    ['1', ligne01, honnete1], ['2', ligne02, ligne2('honnete')], ['4', ligne04, ligne4('honnete')], ['5', ligne05, ligne5],
+  ] as const)('L9: line %s, all else being right, is no green', async (_n, module, envoi) => {
+    expect(await jouer(module, cli, puisAbime(envoi))).toMatchObject(illisible);
+  });
+  it.each([
+    ['1', ligne01, ligne1((o, t) => [delegue(o, t, rendu(ETAPE)), { dit: 'rien' }])], ['2', ligne02, ligne2('milieu perdu')], ['4', ligne04, ligne4('reponses inversees')],
+  ] as const)('L9: line %s, wrong as it is read, is no red either', async (_n, module, envoi) => {
+    expect(await jouer(module, cli, puisAbime(envoi))).toMatchObject(illisible);
+  });
+  it('L9: line 1 says so for a session of nobody that carries the word', async () => {
+    const issue = await jouer(ligne01, cli, (banc, id, texte) => {
+      honnete1(banc, id, texte);
+      ecrireSession(home, cli, 'sess-perdue', [{ dit: /the single word (\w+)/.exec(texte)![1] }], 'perdue');
+    });
+    expect(issue).toMatchObject({ etat: 'illisible', raison: expect.stringContaining('perdue.jsonl') });
+  });
+  it('L9: a line half written while the bench looks only makes it look again', async () => {
+    const issue = await jouer(ligne02, cli, (banc, id, texte) => {
+      ligne2('honnete')(banc, id, texte);
+      const f = fichierDe(home, banc.agents[id]);
+      const entier = fs.readFileSync(f, 'utf8');
+      fs.appendFileSync(f, '{"type":"assis');
+      setTimeout(() => fs.writeFileSync(f, entier), 60);
+    });
+    expect(issue).toMatchObject({ etat: 'vert' });
   });
 });

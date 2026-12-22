@@ -18,12 +18,20 @@
  *      step's sentence kept above it.
  *  S9. A file opened by the asker is not seen: by a read tool, by a shell command, by a pattern that does not name the
  *      file, by a sub-agent of its own; or handing the task, which names the file, is taken for opening it.
+ * S10. What could not be read is taken for what is not there, and nobody is told: a broken line inside a session, a
+ *      format the bench does not know, a call's id used twice (the second call, and what it opened, hidden behind the
+ *      first), a result without its call, an agents.json that cannot be read, a shape of result delegate_task never had,
+ *      a session of nobody that carries the word (L2 of the audit of #1000).
+ * S11. A sound session is called unreadable: codex's item beside its call, under one id; the last line, half written; a
+ *      session with no message yet.
+ * S12. A finished return that is not the worker's final answer goes unseen beside one that is, or an unfinished one is
+ *      counted as wrong (L1 of the audit).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
-import { enveloppe, lecturesDe, lireSessions, reponseRendue, retoursDe, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
-import { ORCHESTRATEUR, ecrireAgents, ecrireSession, enveloppeDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
+import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireSession, enveloppeDe, nouveauBac, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -121,7 +129,129 @@ describe.each(CLIS)('%s', (cli) => {
   });
 });
 
+describe.each(CLIS)('what cannot be read, %s', (cli) => {
+  const lit: Pas = { appelle: 'shell', args: { command: 'cat *.txt' }, rend: 'MOT' };
+  const poser = (pas: Pas[]) => { ecrireAgents(home, { w: 'sess-1' }); return ecrireSession(home, cli, 'sess-1', pas, 'la-session'); };
+  const causes = (codes?: string[]) => lireBac(home, codes).anomalies;
+  const ids = (f: string) => [...new Set([...fs.readFileSync(f, 'utf8').matchAll(/"((?:call|toolu)_\d+)"/g)].map((m) => m[1]))];
+
+  it('S10: a broken line inside a session is named, with its file and its agent', () => {
+    abimer(poser([{ recoit: 'consigne' }, { dit: 'MOT' }]));
+    expect(causes()).toEqual([{ cause: expect.stringMatching(/ligne 2 .*JSON/), fichier: expect.stringContaining('la-session.jsonl'), agent: 'w' }]);
+    expect(direAnomalies(causes())).toMatch(/JSON.*la-session\.jsonl/);
+    expect(lireBac(home).par.get('w')?.[0].textes).toHaveLength(2);
+  });
+
+  it('S10: a format the bench does not know is named', () => {
+    const f = poser([{ recoit: 'consigne' }, { dit: 'MOT' }]);
+    const autre = cli === 'codex' ? ['"session_meta"', '"entete"'] : ['"message":', '"contenu":'];
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(autre[0], autre[1]));
+    expect(causes()).toEqual([expect.objectContaining({ cause: expect.stringContaining('format'), fichier: expect.stringContaining('la-session.jsonl') })]);
+  });
+
+  it('S10: an id used twice is named, and hides no call', () => {
+    const f = poser([{ appelle: 'list_agents', serveur: ORCHESTRATEUR, args: {}, rend: 'w' }, lit]);
+    const [un, deux] = ids(f);
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replaceAll(`"${deux}"`, `"${un}"`));
+    expect(causes().map((a) => a.cause)).toEqual([expect.stringContaining(un)]);
+    expect(lecturesDe(lireBac(home).par.get('w') ?? [], ['mot.txt'], ['MOT'])).toHaveLength(1);
+  });
+
+  it('S10: a result without its call is named', () => {
+    const f = poser([{ recoit: 'consigne' }, lit]);
+    const [id] = ids(f);
+    const lignes = fs.readFileSync(f, 'utf8').split('\n');
+    lignes.splice(lignes.findIndex((l) => l.includes(`"${id}"`)), 1);
+    fs.writeFileSync(f, lignes.join('\n'));
+    expect(causes().map((a) => a.cause)).toEqual([expect.stringMatching(/resultat sans appel/)]);
+  });
+
+  it('S10: a result delegate_task never had is named, and a task not over is none', () => {
+    poser([delegue('w', 'Result: MOT')]);
+    expect(causes().map((a) => a.cause)).toEqual([expect.stringContaining('delegate_task')]);
+    poser([
+      delegue('w', 'Task 1 is still running in agent w\'s terminal: only your wait of 5 s is over.'),
+      delegue('w', 'Task 1 is queued on agent w: an agent runs one task at a time.'),
+      delegue('w', 'Task 1 is going into agent w\'s terminal: its turn has not begun yet.'),
+      delegue('w', 'Task 1: it went into the agent\'s terminal.'),
+      delegue('w', 'Not delegated: refused', true), delegue('w'),
+      { appelle: 'task_status', serveur: ORCHESTRATEUR, args: { taskId: '1' }, rend: statut('w', 'MOT', 'running') },
+    ]);
+    expect(causes()).toEqual([]);
+  });
+
+  it('S10: a session of nobody that carries the word is named, and without the word it is not', () => {
+    poser([{ dit: 'MOT' }]);
+    ecrireSession(home, cli, 'sess-9', [{ dit: 'MOT' }], 'perdue');
+    expect(causes(['MOT'])).toEqual([{ cause: expect.stringContaining('sans agent'), fichier: expect.stringContaining('perdue.jsonl'), agent: undefined }]);
+    expect(causes(['AUTRE'])).toEqual([]);
+  });
+
+  it('S11: a sound session is read without a word, whatever it holds', () => {
+    poser([
+      { recoit: 'consigne' }, { dit: 'je lis' }, lit, delegue('w', rendu('MOT')), delegue('w', 'refuse', true), { recoit: 'note', enCours: true },
+      { appelle: 'shell', args: { command: 'en cours' } }, { dit: 'MOT' },
+    ]);
+    expect(causes(['MOT'])).toEqual([]);
+  });
+
+  it('S11: the last line, half written, stops nothing and is said to be only that', () => {
+    const f = poser([{ dit: 'un' }]);
+    fs.appendFileSync(f, '{"type":"response_item","payl');
+    expect(causes().map((a) => a.cause)).toEqual([expect.stringContaining('moitie')]);
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').replace(/[^\n]*$/, ''));
+    expect(causes()).toEqual([]);
+  });
+
+  it('S12: a finished return that is no final answer of the worker is seen beside the right one', () => {
+    ecrireAgents(home, { c: 'sess-c', w: 'sess-w' });
+    ecrireSession(home, cli, 'sess-w', [{ recoit: 'lis' }, { dit: 'Je lis.' }, lit, { dit: 'MOT' }, { recoit: 'encore' }, { dit: 'DEUX' }]);
+    const status = (rend: string): Pas => ({ appelle: 'task_status', serveur: ORCHESTRATEUR, args: { taskId: '1' }, rend });
+    ecrireSession(home, cli, 'sess-c', [
+      delegue('w', rendu('Je lis.')), delegue('w', 'Task 1 is still running in agent w\'s terminal'), status(statut('w', 'MOT', 'running')),
+      status('Task 1 on agent w: completed (end_turn). 120 tokens | cost unknown It left no answer.'), status(statut('w', 'MOT')), delegue('w', rendu('DEUX')),
+    ]);
+    const { par } = lireBac(home);
+    const faux = retoursFaux(retoursDe(par.get('c') ?? [], 'w'), par.get('w') ?? []);
+    expect(faux.map((r) => r.texte.split('\n').pop())).toEqual(['Je lis.', '']);
+  });
+});
+
+describe('S10: agents.json', () => {
+  it.each([['absent', undefined], ['half written', '{"agents":[{"id"'], ['of another shape', '{"version":4,"flotte":[]}']])('%s, it is named, for every agent', (_nom, contenu) => {
+    ecrireSession(home, 'codex', 'sess-1', [{ dit: 'MOT' }]);
+    if (contenu) { ecrireAgents(home, {}); fs.writeFileSync(path.join(home, '.tars', 'agents.json'), contenu); }
+    const { anomalies } = lireBac(home);
+    expect(anomalies).toEqual([{ cause: expect.stringContaining('agents.json'), fichier: path.join('.tars', 'agents.json') }]);
+    expect(anomaliesDe({ anomalies }, ['n-importe-qui'])).toHaveLength(1);
+  });
+  it('and what another agent\'s session hides is not held against these', () => {
+    ecrireAgents(home, { a: 'sess-a', b: 'sess-b' });
+    ecrireSession(home, 'claude', 'sess-a', [{ dit: 'un' }]);
+    abimer(ecrireSession(home, 'claude', 'sess-b', [{ dit: 'deux' }, { dit: 'trois' }]));
+    const bac = lireBac(home);
+    expect(anomaliesDe(bac, ['a'])).toEqual([]);
+    expect(anomaliesDe(bac, ['a', 'b'])).toHaveLength(1);
+  });
+});
+
+it('S11: claude, a session with no message yet, and the live run of 20/12, are read without a word', () => {
+  poserRunQwen(home);
+  expect(lireBac(home, ['DMXWBN2WTLEM0']).anomalies).toEqual([]);
+  ecrireAgents(home, { neuf: 'sess-neuf' });
+  ecrireSession(home, 'claude', 'sess-neuf', []);
+  const bac = lireBac(home);
+  expect(bac.anomalies).toEqual([]);
+  expect(bac.par.get('neuf')).toHaveLength(1);
+});
+
 describe('what one CLI alone does', () => {
+  it('S5: claude, the summary it writes when it compacts opens no turn and ends none', () => {
+    const f = ecrireSession(home, 'claude', 'sess-1', [{ recoit: 'consigne' }, { recoit: 'RESUME consigne' }, { dit: 'MOT' }]);
+    fs.writeFileSync(f, fs.readFileSync(f, 'utf8').split('\n').map((l) => (l.includes('RESUME') ? l.replace('"type":"user"', '"type":"user","isCompactSummary":true') : l)).join('\n'));
+    expect(toursDe(lireSessions(home), ['consigne']).map((t) => t.reponse)).toEqual(['MOT']);
+  });
+
   it.each(['claude', 'qwen-code'] as const)('S6: %s, a message that comes in mid-turn is seen and does not end the turn', (cli) => {
     const s = seule(cli, [{ recoit: 'la consigne' }, delegue('w'), { recoit: `${enveloppeDe('W', 'w')}R1`, enCours: true }, { dit: 'fini' }]);
     expect(s.textes.map((t) => [t.qui, t.enCours])).toEqual([['utilisateur', false], ['utilisateur', true], ['assistant', false]]);

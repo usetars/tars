@@ -120,7 +120,20 @@ export function ecrireSession(home: string, cli: CliFactice, session: string, pa
   return file;
 }
 
-/** The live run of 20/12 with Qwen Code (l5live-1), cut down to its messages and tool calls, replayed offline. */
+/** Where an agent of a Scene has its session. */
+export const fichierDe = (home: string, agent: AgentFactice): string => path.join(home, ...DOSSIERS[agent.provider as CliFactice], `f-${agent.id}.jsonl`);
+
+/** A line that is no JSON, inside a session: not the half line a CLI may be writing at its end. */
+export function abimer(fichier: string): void {
+  const [premiere, ...suivantes] = fs.readFileSync(fichier, 'utf8').split('\n');
+  fs.writeFileSync(fichier, [premiere, '{"type":"response_item","payl', ...suivantes].join('\n'));
+}
+
+/**
+ * The live run of 20/12 with Qwen Code (l5live-1), cut down to its messages and tool calls, replayed offline. What is not
+ * as the run left it: its agents.json was not kept, so this one was rebuilt from its sessions, each given to the agent
+ * its own messages name; the paths and the tools' schemas were replaced; one note of Tars was cut from a lead's message.
+ */
 export function poserRunQwen(home: string, change: (texte: string) => string = (t) => t): void {
   const source = path.resolve('__tests__', 'fixtures', 'matrice', 'qwen-l5live');
   fs.mkdirSync(path.join(home, '.tars'), { recursive: true });
