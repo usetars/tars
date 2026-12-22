@@ -18,7 +18,8 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 10. an agent on an API key reads as its provider and not as claude, the CLI it runs on;
  * 11. an agent with no model, or no branch, prints "undefined" or an empty dot;
  * 12. a search misses a chat put away, or matches nothing on the project's name, or is thrown by case or spaces;
- * 13. a date that does not parse prints NaN.
+ * 13. a date that does not parse prints NaN;
+ * 14. a chat put away hides that it asks something: a permission or a question is said whichever chat it is in.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -58,7 +59,7 @@ describe('sidebarList', () => {
   });
 
   it('shows the agent that runs a chat only as that chat, with its model (3)', () => {
-    const r = agent({ id: 'r', name: 'Release notes runner', kind: 'chat', chatId: 'c', status: 'waiting', model: 'claude-opus-5-5' });
+    const r = agent({ id: 'r', name: 'Release notes runner', kind: 'chat', chatId: 'c', status: 'waiting', restSince: undefined, model: 'claude-opus-5-5' });
     const { projects } = list([chat({ runnerId: 'r', runner: runner(r) })], [r]);
     expect(titles(projects[0].rows)).toEqual(['Release notes']);
     expect(projects[0].rows[0]).toMatchObject({ sub: 'chat · Opus 5.5', state: 'asks', word: 'asks you' });
@@ -89,6 +90,18 @@ describe('sidebarList', () => {
     expect(got.snoozed[0].state).toBe('rest');
   });
 
+  it('says that a snoozed or a settled chat asks something, and not that it works (14)', () => {
+    const r = agent({ id: 'r', kind: 'chat', chatId: 'c', status: 'waiting', restSince: undefined });
+    const away = (o: Partial<ChatView>, a: AgentStatus) => {
+      const got = list([chat({ runnerId: 'r', runner: runner(a), ...o })], [a]);
+      return [...got.snoozed, ...got.settled].map(row => [row.state, row.word]);
+    };
+    const later = new Date(NOW + 3_600_000).toISOString();
+    expect(away({ snoozedUntil: later }, r)).toEqual([['asks', 'asks you']]);
+    expect(away({ settledAt: before(5) }, r)).toEqual([['asks', 'asks you']]);
+    expect(away({ settledAt: before(5) }, { ...r, status: 'running' })).toEqual([['rest', '1h']]);
+  });
+
   it('lists projects by name: those with an agent or a chat, even one put away, and those the user added (4, 7, 8)', () => {
     const got = list(
       [chat({ projectPath: '/p/pier', settledAt: before(5) })],
@@ -104,7 +117,8 @@ describe('sidebarList', () => {
   it('reads each state, and the time of a rest (9, 13)', () => {
     const read = (o: Partial<AgentStatus>) => { const [r] = list([], [agent(o)]).projects[0].rows; return [r.state, r.word]; };
     expect(read({ status: 'running' })).toEqual(['working', 'working']);
-    expect(read({ status: 'waiting' })).toEqual(['asks', 'asks you']);
+    expect(read({ status: 'waiting', restSince: undefined })).toEqual(['asks', 'asks you']);
+    expect(read({ status: 'waiting' })).toEqual(['rest', '12m']);
     expect(read({ status: 'error' })).toEqual(['error', 'error']);
     expect(read({ status: 'asleep' })).toEqual(['asleep', 'asleep']);
     expect(read({ status: 'stopped' })).toEqual(['stopped', 'stopped']);

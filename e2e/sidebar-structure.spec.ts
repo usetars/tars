@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type Page } from '@playwright/test';
+import { test, expect, _electron as electron, type Locator, type Page } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -16,7 +16,9 @@ import { PAGES } from './surfaces.mjs';
  * 5. a page's icon has no name: nothing for a screen reader, or no tip on hover and on keyboard focus;
  * 6. the search misses, does not come back with Escape, or takes a "/" typed in a field;
  * 7. what is drawn but does not exist yet shows as a dead entry (NOT_YET);
- * 8. Delete deletes without asking, or Escape on the question deletes.
+ * 8. Delete deletes without asking, or Escape on the question deletes;
+ * 9. a very long name, project or branch pushes a row's button, its state or a dialog's buttons out of their box, in the
+ *    narrowest window (1200 wide): the words are cut, never a button.
  * Red on the build before (cea384f070): no Workspace, no agent row, Projects not in More.
  * The artefact: values.json (every page and how it opened, the rows, More) and a screenshot per step.
  * Reproduce: npx playwright test e2e/sidebar-structure.spec.ts --retries=0
@@ -49,7 +51,10 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
   const real = fs.realpathSync(home);
   const atlas = path.join(real, 'projects', 'atlas-demo');
   const pier = path.join(real, 'projects', 'pier-demo');
-  for (const p of [atlas, pier]) fs.mkdirSync(p, { recursive: true });
+  // Names as long as a person may give them.
+  const LONG = 'with a name far longer than any row of the sidebar could ever hold on one line, whatever the window';
+  const quay = path.join(real, 'projects', `quay-demo-${LONG.replace(/[ ,]+/g, '-')}`);
+  for (const p of [atlas, pier, quay]) fs.mkdirSync(p, { recursive: true });
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
   const T0 = '2026-12-10T08:00:00.000Z';
@@ -57,8 +62,10 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([
     agent({ id: 'fe', name: 'Frontend', model: 'claude-sonnet-5' }), agent({ id: 'be', name: 'Backend', provider: 'codex', model: 'gpt-5.3' }),
     agent({ id: 'orion', name: 'Orion', role: 'orchestrator', model: 'claude-opus-5-5' }),
+    agent({ id: 'vega', name: `Vega ${LONG}`, role: 'orchestrator', projectPath: quay }),
+    agent({ id: 'lyra', name: `Lyra ${LONG}`, provider: 'codex', model: 'gpt-5.3', branchName: `feat/${LONG.replace(/[ ,]+/g, '-')}`, projectPath: quay }),
   ]));
-  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([atlas, pier]));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([atlas, pier, quay]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 
@@ -163,7 +170,7 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
     await stepShot(page, '05-search');
     await page.keyboard.press('Escape');
     await expect(search).toHaveValue('');
-    await expect(sidebar.locator('[data-chat-row]')).toHaveCount(3);
+    await expect(sidebar.locator('[data-chat-row]')).toHaveCount(5);
 
     // 8. Delete asks in a dialog; Escape leaves the chat.
     const orion = group('atlas-demo').locator('[data-chat-row]', { hasText: 'Orion' });
@@ -177,7 +184,35 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
     await page.keyboard.press('Escape');
     await expect(ask).toHaveCount(0);
     await expect(orion).toHaveCount(1);
-    expect(JSON.parse(fs.readFileSync(path.join(dir, 'chats.json'), 'utf8')).chats).toHaveLength(1);
+    expect(JSON.parse(fs.readFileSync(path.join(dir, 'chats.json'), 'utf8')).chats).toHaveLength(2);
+
+    // 9. At the window's narrowest, no button and no state leaves its box, whatever the names.
+    await page.setViewportSize({ width: 1200, height: 800 });
+    const bar = (await sidebar.boundingBox())!;
+    const inside = async (what: Locator, box: { x: number; y: number; width: number; height: number }) => {
+      const out: string[] = [];
+      for (const el of await what.all()) {
+        const b = await el.boundingBox();
+        if (b && (b.x < box.x - 1 || b.x + b.width > box.x + box.width + 1)) out.push(`${await el.getAttribute('aria-label') ?? await el.innerText()}: ${Math.round(b.x)} to ${Math.round(b.x + b.width)}`);
+      }
+      return out;
+    };
+    const vega = sidebar.locator('[data-chat-row]', { hasText: 'Vega' });
+    await vega.scrollIntoViewIfNeeded();
+    await vega.hover();
+    seen.outOfTheSidebar = await inside(sidebar.locator('button, a, [data-chat-row] span'), bar);
+    expect(seen.outOfTheSidebar).toEqual([]);
+    expect(await sidebar.evaluate(el => [el, ...el.querySelectorAll('div')].filter(d => d.scrollWidth > d.clientWidth + 1).length), 'nothing scrolls sideways').toBe(0);
+    await stepShot(page, '07-long-names');
+    await vega.getByRole('button', { name: /^Actions for Vega/ }).click();
+    await page.getByRole('menu', { name: /^Actions for Vega/ }).getByRole('menuitem', { name: 'Delete', exact: true }).click();
+    const long = page.getByRole('dialog', { name: /^Delete quay-demo/ });
+    const box = (await long.boundingBox())!;
+    expect(box.x >= 0 && box.x + box.width <= 1200 && box.y >= 0 && box.y + box.height <= 800, `the question is in the window: ${JSON.stringify(box)}`).toBe(true);
+    seen.outOfTheQuestion = await inside(long.locator('button, h1, h2, h3'), box);
+    expect(seen.outOfTheQuestion).toEqual([]);
+    await stepShot(page, '08-long-name-delete-asks');
+    await page.keyboard.press('Escape');
 
     recordValues(seen);
     expect(pageErrors, 'no uncaught page error').toEqual([]);
