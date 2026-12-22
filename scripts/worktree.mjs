@@ -25,7 +25,8 @@
  *   node_modules, against 20 s and 1.2 GB for `npm ci` plus the Electron
  *   binary and node-pty's build (measured 01/10). A clone at the same lock is
  *   used as is; one at another lock is reconciled by `npm install`, which only
- *   writes what differs; `npm ci` runs only when there is nothing to clone.
+ *   writes what differs; `npm ci` runs only when there is nothing to clone. The
+ *   MCP servers (mcp-*) get theirs the same way, and their bundles are built.
  * - **remove** loses nothing: a dirty worktree is refused with its files
  *   named, or with --save committed on wip/<name> (its own branch untouched);
  *   a detached HEAD on no branch gets wip/<name> first; a worktree any other
@@ -43,7 +44,9 @@
  *   from package.json build.publish): every `new` checks it in the main
  *   checkout (worktrees share its config) and sets it when it is missing or
  *   wrong, refusing cleanly if gh or origin is missing; `status` reports it.
- *   gh runs through execFile with an argv array, never a shell.
+ *   gh runs through execFile with an argv array, never a shell, and has 30 s
+ *   to answer (TARS_WORKTREE_GH_TIMEOUT_S): `new` asks it under the lock, and
+ *   one that never answered held every other `new` back.
  */
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -55,6 +58,8 @@ import { fileURLToPath } from 'node:url';
 export const MIN_FREE_GB = 30;
 export const MAX_WORKTREES = 20;
 export const OLDER_THAN_DAYS = 7;
+/** How long gh may take to answer, in seconds. */
+export const GH_TIMEOUT_S = 30;
 /** Commits behind its base past which an active worktree is told to merge it in. */
 export const BEHIND_FLAG = 5;
 const HOUR = 3600_000;
@@ -75,6 +80,7 @@ function run(command, args, options = {}) {
       done({
         code: error ? (typeof error.code === 'number' ? error.code : -1) : 0,
         missing: error?.code === 'ENOENT',
+        timedOut: Boolean(options.timeout && error?.killed && typeof error.code !== 'string'),
         stdout: String(stdout ?? ''),
         stderr: String(stderr ?? ''),
       });
@@ -306,19 +312,17 @@ async function tool(ctx, command, args, cwd) {
 }
 
 /**
- * node_modules for a new worktree: a clone of an installed one (at the same
- * lock if any), reconciled by npm when the lock differs, installed from
- * scratch only when there is nothing to clone. Then what npm leaves out: the
- * Electron binary (no postinstall since Electron 44), and on macOS node-pty's
- * own build, whose prebuilt spawn-helper comes out of npm without its execute
- * bit (posix_spawnp failed, 24/09).
+ * node_modules for one package of a new worktree (`sub`, '' for the root): a
+ * clone of the same package's in another checkout (at the same lock if any),
+ * reconciled by npm when the lock differs, installed from scratch only when
+ * there is nothing to clone.
  */
-export async function prepareDeps(repo, target, ctx) {
+async function installPackage(repo, root, sub, ctx) {
+  const target = path.join(root, sub);
   const lock = path.join(target, 'package-lock.json');
-  if (!fs.existsSync(lock)) return 'none';
   const nm = path.join(target, 'node_modules');
   const sources = (await listWorktrees(repo, ctx))
-    .map(e => path.join(e.path, 'node_modules'))
+    .map(e => path.join(e.path, sub, 'node_modules'))
     .filter(p => p !== nm && depsKind(path.dirname(p)) === 'folder');
   const matching = sources.find(p => installedMatches(p, lock));
   const recency = p => {
@@ -339,6 +343,38 @@ export async function prepareDeps(repo, target, ctx) {
     await tool(ctx, 'npm', ['ci', '--no-audit', '--no-fund'], target);
     how = 'npm ci (nothing to clone)';
   }
+  return how;
+}
+
+/**
+ * The MCP servers of a new worktree, each a package of its own whose bundle
+ * git ignores: without them vitest's mcp-shared-transport failed and about
+ * nine E2E specs, which start mcp-orchestrator/dist/bundle.js, waited 30 s
+ * each and said nothing of it (21/12). Read from the new worktree, which
+ * holds only what git tracks: the main checkout keeps folders of servers that
+ * are gone (mcp-telegram). Built one after the other, never six tsc at once.
+ */
+async function prepareServers(repo, target, ctx) {
+  const servers = fs.readdirSync(target).filter(d => d.startsWith('mcp-') && fs.existsSync(path.join(target, d, 'package-lock.json'))).sort();
+  for (const server of servers) {
+    ctx.log(`${server}: its packages and its bundle`);
+    await installPackage(repo, target, server, ctx);
+    await tool(ctx, 'npm', ['run', '-s', 'build'], path.join(target, server));
+  }
+  return servers;
+}
+
+/**
+ * What a new worktree needs to run the checks: the root's node_modules, then
+ * what npm leaves out: the Electron binary (no postinstall since Electron 44),
+ * and on macOS node-pty's own build, whose prebuilt spawn-helper comes out of
+ * npm without its execute bit (posix_spawnp failed, 24/09). Then the MCP
+ * servers and their bundles.
+ */
+export async function prepareDeps(repo, target, ctx) {
+  if (!fs.existsSync(path.join(target, 'package-lock.json'))) return 'none';
+  const nm = path.join(target, 'node_modules');
+  let how = await installPackage(repo, target, '', ctx);
   if (fs.existsSync(path.join(nm, 'electron', 'package.json')) && !fs.existsSync(path.join(nm, 'electron', 'dist'))) {
     await tool(ctx, 'npx', ['--no-install', 'install-electron'], target);
   }
@@ -346,6 +382,8 @@ export async function prepareDeps(repo, target, ctx) {
     && !fs.existsSync(path.join(nm, 'node-pty', 'build', 'Release', 'spawn-helper'))) {
     await tool(ctx, 'npx', ['--no-install', 'electron-rebuild', '-f', '-o', 'node-pty'], target);
   }
+  const servers = await prepareServers(repo, target, ctx);
+  if (servers.length) how += `; ${servers.length} MCP servers built`;
   return how;
 }
 
@@ -410,6 +448,14 @@ async function freshMainCheckout(ctx, repo) {
   return base;
 }
 
+/** gh in the main checkout, ended when it has not answered in time: `timedOut` then says so. */
+function gh(ctx, repo, args) {
+  return ctx.runTool('gh', args, { cwd: repo.root, timeout: ctx.ghTimeoutS * 1000, killSignal: 'SIGKILL' });
+}
+
+/** What to say, and to look at, when it did not. */
+const ghSilent = ctx => `gh did not answer in ${ctx.ghTimeoutS} s (look at \`gh auth status\` and the network)`;
+
 /** The repository named in package.json build.publish, or null when it names none. */
 function publishSlug(repo) {
   try {
@@ -436,9 +482,12 @@ export async function checkGhDefault(repo, ctx) {
   if (origin.code !== 0 || !origin.stdout.trim()) {
     return { expected, current: null, ok: false, kind: 'no-origin', issue: `no origin remote, expected ${expected}` };
   }
-  const view = await ctx.runTool('gh', ['repo', 'set-default', '--view'], { cwd: repo.root });
+  const view = await gh(ctx, repo, ['repo', 'set-default', '--view']);
   if (view.missing) {
     return { expected, current: null, ok: false, kind: 'gh-missing', issue: `gh is not installed, expected ${expected}` };
+  }
+  if (view.timedOut) {
+    return { expected, current: null, ok: false, kind: 'gh-silent', issue: `${ghSilent(ctx)}, expected ${expected}` };
   }
   if (view.code !== 0) {
     const why = (view.stderr || view.stdout).trim().split('\n')[0] || `exit ${view.code}`;
@@ -458,8 +507,9 @@ export async function ensureGhDefault(repo, ctx) {
     throw new WorktreeRefusal(`${state.issue}: nothing created`);
   }
   ctx.log(`setting gh default repository to ${state.expected} in ${repo.root}`);
-  const set = await ctx.runTool('gh', ['repo', 'set-default', state.expected], { cwd: repo.root });
+  const set = await gh(ctx, repo, ['repo', 'set-default', state.expected]);
   if (set.missing) throw new WorktreeRefusal('gh is not installed: nothing created');
+  if (set.timedOut) throw new WorktreeRefusal(`gh repo set-default ${state.expected}: ${ghSilent(ctx)}: nothing created`);
   if (set.code !== 0) {
     const why = (set.stderr || set.stdout).trim().split('\n')[0] || `exit ${set.code}`;
     throw new WorktreeRefusal(`gh repo set-default ${state.expected} failed in ${repo.root}: ${why}: nothing created`);
@@ -755,7 +805,7 @@ function githubPrState(repo) {
   const slug = publishSlug(repo);
   return async branch => {
     if (!slug) return null;
-    const r = await run('gh', ['pr', 'list', '--repo', slug, '--head', branch, '--state', 'all', '--json', 'state']);
+    const r = await run('gh', ['pr', 'list', '--repo', slug, '--head', branch, '--state', 'all', '--json', 'state'], { timeout: GH_TIMEOUT_S * 1000, killSignal: 'SIGKILL' });
     if (r.code !== 0) return null;
     const states = JSON.parse(r.stdout || '[]').map(p => p.state);
     if (states.includes('OPEN')) return 'OPEN';
@@ -779,6 +829,7 @@ function realContext(repo) {
     runTool: (command, args, options) => run(command, args, options),
     minFreeGb: envNumber('TARS_WORKTREE_MIN_FREE_GB', MIN_FREE_GB),
     max: envNumber('TARS_WORKTREE_MAX', MAX_WORKTREES),
+    ghTimeoutS: envNumber('TARS_WORKTREE_GH_TIMEOUT_S', GH_TIMEOUT_S) || GH_TIMEOUT_S,
     log: message => console.log(message),
   };
 }

@@ -101,10 +101,10 @@ function pageBytesOnLinux(): Promise<number> {
   return linuxPageBytes;
 }
 
-/** `sysctl -n vm.swapusage`: `total = 14336.00M  used = 13281.00M  free = ...`. */
+/** `sysctl -n vm.swapusage`: `total = 14336.00M  used = 13281.00M  free = ...`, or `13281,00M` in a French locale. */
 export function parseSwapUsage(text: string): number | null {
-  const m = /used = ([\d.]+)M/.exec(text);
-  return m ? tenth(Number(m[1])) : null;
+  const m = /used = (\d+(?:[.,]\d+)?)M/.exec(text);
+  return m ? tenth(Number(m[1].replace(',', '.'))) : null;
 }
 
 /** `memory_pressure -Q`: `System-wide memory free percentage: 42%`. */
@@ -159,9 +159,10 @@ export function treeMemory(terminals: Array<{ id: string; pid: number }>, table:
   return trees;
 }
 
+/** In the C locale: started from a terminal, Tars has the user's, whose decimals sysctl writes (BAC-1061). */
 function run(file: string, args: string[]): Promise<string | null> {
   return new Promise(resolve => {
-    execFileHeld(file, args, { timeout: 10_000, maxBuffer: 16 * MB }, (err, stdout) => resolve(err ? null : String(stdout)));
+    execFileHeld(file, args, { timeout: 10_000, maxBuffer: 16 * MB, env: { ...process.env, LC_ALL: 'C' } }, (err, stdout) => resolve(err ? null : String(stdout)));
   });
 }
 
