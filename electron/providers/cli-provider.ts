@@ -6,6 +6,9 @@ import { updatesOffEnv } from './updates-off';
 import { shellQuote } from '../utils/shell-quote';
 import { approvalsAsHeld } from '../services/endpoint-approvals';
 import { readRegularText } from '../utils/regular-file';
+import { AGENTS_MD_PLUGINS } from '../utils/agents-md-plugins';
+
+export { AGENTS_MD_PLUGINS } from '../utils/agents-md-plugins';
 
 /**
  * Synchronously read the persisted app settings. Providers use this in
@@ -275,12 +278,6 @@ export function workerPeerFlags(orchestratorMode: boolean | undefined, more: obj
   if (orchestratorMode) return '';
   return ` --settings '${JSON.stringify({ crossSessionInbound: 'refuse', ...more })}' --disallowed-tools "SendMessage" "ListAgents" ${OWN_COMPUTER_USE_DENY}`;
 }
-
-/**
- * Claude Code's own plugin that reads AGENTS.md, by the names its options go under: 2.1.285 and later read either,
- * 2.1.277 to 2.1.284 the second alone, ignoring the first without a word (its documentation, memory.md).
- */
-export const AGENTS_MD_PLUGINS = ['cc-plugin-agents-md@builtin', 'agents-md@builtin'];
 
 /**
  * The setting that makes Claude Code read a project's AGENTS.md beside its CLAUDE.md, each once (BAC-1071). By default

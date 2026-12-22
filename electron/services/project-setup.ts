@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { safeGit } from '../utils/safe-git';
 import { localDefault, newWorktree } from './project-worktrees';
-import { olderThan } from './state-mod';
+import { olderThan } from '../utils/version';
 
 /**
  * What Tars offers a project so that the owner's workflow runs there with nothing set up by hand (2.0.7, W3 and W7

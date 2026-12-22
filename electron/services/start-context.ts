@@ -80,9 +80,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
 import { START_NOTE_MS } from '../core/session-start';
-import { codexInstructionNames } from '../providers/codex-cli';
-import { AGENTS_MD_PLUGINS } from '../providers/cli-provider';
-import { olderThan } from './state-mod';
+import { codexInstructionNames } from '../utils/codex-instructions';
+import { AGENTS_MD_PLUGINS } from '../utils/agents-md-plugins';
+import { olderThan } from '../utils/version';
 
 export interface StartContextFile { path: string; sha256: string | null }
 export interface StartContext { sha256: string; files: StartContextFile[] }
