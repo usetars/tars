@@ -12,6 +12,7 @@ import { defaultShell } from '../utils/default-shell';
 import { trustsTooMuch } from '../utils/trust-too-much';
 import { updateSharedTextSync } from '../utils/shared-file';
 import type { AgentEffort } from '../types';
+import { readRegularText } from '../utils/regular-file';
 
 /**
  * What Tars reads from codex itself before it starts it: the flags the installed codex has, the models the
@@ -367,12 +368,14 @@ function codexDocSettings(codexHomeDir: string, cwd: string | undefined): { name
   const said = { names: [] as string[], bytes: false };
   for (const dir of [...(process.platform === 'win32' ? [] : ['/etc/codex']), codexHomeDir, ...inProject]) {
     try {
-      const config = parseToml(fs.readFileSync(path.join(dir, 'config.toml'), 'utf-8'));
+      const text = readRegularText(path.join(dir, 'config.toml'));
+      if (text === null) continue;
+      const config = parseToml(text);
       const names = config[CODEX_DOC_NAMES];
       if (Array.isArray(names)) said.names = names.filter((n): n is string => typeof n === 'string' && n.length > 0);
       if (config[CODEX_DOC_BYTES] !== undefined) said.bytes = true;
-    } catch (err) {
-      if (!['ENOENT', 'ENOTDIR'].includes((err as NodeJS.ErrnoException).code ?? '')) return null;
+    } catch {
+      return null;
     }
   }
   return said;
