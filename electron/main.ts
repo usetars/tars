@@ -964,6 +964,11 @@ app.whenReady().then(async () => {
       const agent = agents.get(id);
       return agent ? dialogShown(agent, terminal) : false;
     },
+    nameOf: (id) => agents.get(id)?.name || undefined,
+    liveTerminalOf: (id) => {
+      const ptyId = agents.get(id)?.ptyId;
+      return ptyId ? ptyProcesses.get(ptyId) : undefined;
+    },
   }));
   // Requests still out from the run before: what was queued or typed into a
   // terminal that is gone never ran, and each requester is told (the Audit's

@@ -36,6 +36,7 @@ export const CHANGELOG: Release[] = [
       'A cost is now the price of the exact model, or it reads unknown. A model with no known price used to take the price of one with a similar name, so GLM-5 could show the cost of GLM-5.3 Prime. A model on your own server or endpoint has no public price, so its cost reads unknown too, in Usage and in what the Slack and Discord bots answer.',
       'Quitting Tars no longer sends the jobs of an agent\'s terminal two hangup signals: a CLI that handles the hangup and starts a process in its handler is no longer ended by a second hangup, leaving that process running after Tars quits.',
       'Codex, Qwen Code and Kilo agents are now told where Tars\'s working rules are and to read them before they start: none of these programs opens that file by itself.',
+      'A message that could not go into an agent\'s terminal is no longer lost in silence, whether the terminal ended while it waited or Tars could not write into it. Tars says so once, with the time and the reason: to the agent that sent it, if its terminal is open, or to you, for a message from Telegram, Slack or Discord. A Codex agent that quotes a Claude Code question no longer reads as asking it.',
     ],
   },
   {

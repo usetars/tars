@@ -221,7 +221,18 @@ async function answerQuestion(reply: RelayReply, now: number): Promise<void> {
   const asleepChat = agent && agent.status === 'asleep' && !cliRunningIn(terminal) ? chatNameOf(agent) : undefined;
   if (asleepChat) {
     const { sendToChat } = await import('./chat-runners');
-    const woken = await sendToChat(asleepChat.id, `Answer to the question you asked at ${twoZones(q.askedAt)}:\n${answer}`, { sender: { kind: 'user', via: 'Telegram' } });
+    const woken = await sendToChat(
+      asleepChat.id,
+      `Answer to the question you asked at ${twoZones(q.askedAt)}:\n${answer}`,
+      { sender: { kind: 'user', via: 'Telegram' } },
+      (info) => {
+        save(load().map(x => (x.id === q.id && x.state === 'answered' ? { ...x, state: 'open' as const } : x)), Date.now());
+        const why = info
+          ? `${q.agentName}'s terminal ended at ${twoZones(info.at)} before your answer could go in`
+          : `${q.agentName}'s session stopped before your answer could go in`;
+        void tellUser(`Not delivered: ${why}. The question stays open until ${clock(q.expiresAt)}; reply again once it runs.`, q.projectPath);
+      },
+    );
     if ('error' in woken) {
       await tell(`Not delivered: ${woken.reason} The question stays open until ${clock(q.expiresAt)}.`);
       return;
@@ -246,9 +257,12 @@ async function answerQuestion(reply: RelayReply, now: number): Promise<void> {
     sender: { kind: 'user', via: 'Telegram' },
     // Held, then dropped because the CLI stopped meanwhile: the question is
     // open again, and the user is told.
-    onDropped: () => {
+    onDropped: (info) => {
       save(load().map(x => (x.id === q.id && x.state === 'answered' ? { ...x, state: 'open' as const } : x)), Date.now());
-      void tellUser(`Not delivered: ${q.agentName}'s session stopped before your answer could go in. The question stays open until ${clock(q.expiresAt)}; reply again once it runs.`, q.projectPath);
+      const why = info
+        ? `${q.agentName}'s terminal ended at ${twoZones(info.at)} before your answer could go in`
+        : `${q.agentName}'s session stopped before your answer could go in`;
+      void tellUser(`Not delivered: ${why}. The question stays open until ${clock(q.expiresAt)}; reply again once it runs.`, q.projectPath);
     },
   });
   if (outcome === 'refused') {

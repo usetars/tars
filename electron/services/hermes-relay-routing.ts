@@ -7,6 +7,7 @@ import { twoZones } from '../utils/two-zones';
 import { chatTag } from './chat-addressing';
 import { deliverFromChannel } from './chat-senders';
 import { ownerWords } from './owner-words';
+import { dropNotice } from './agent-inbox-recorder';
 import type { AgentStatus } from '../types';
 
 /**
@@ -41,6 +42,9 @@ async function toOrchestrator(fleet: BotFleet, orchestrator: AgentStatus, projec
     permissionMode: orchestrator.permissionMode ?? (orchestrator.skipPermissions ? 'bypass' : 'normal'),
     resume: true,
     systemPromptFile: () => (fs.existsSync(getSuperAgentInstructionsPath()) ? getSuperAgentInstructionsPath() : undefined),
+    onDropped: (info) => {
+      if (info) void tellUser(dropNotice(orchestrator.name || orchestrator.id, info), projectPath);
+    },
     // A short receipt, whatever became of it (JeanBrasse's answer 24 of 2026-10-05).
     reply: async (outcome, detail) => {
       if (outcome === 'no-terminal') await tellUser(`Not delivered: the terminal of ${orchestrator.name} could not be opened.`, projectPath, now);

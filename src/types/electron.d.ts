@@ -19,6 +19,7 @@ export interface AgentInboxEntry {
   typedAt?: string;
   typedIntoSession?: string;
   endedAt?: string;
+  endedReason?: string;
   reads: Array<{ at: string; session: string }>;
 }
 

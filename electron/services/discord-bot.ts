@@ -7,6 +7,7 @@ import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { orchestratorForMessage, whereToWrite } from './orchestrator-routing';
 import { chatTag } from './chat-addressing';
 import { deliverFromChannel } from './chat-senders';
+import { dropNotice } from './agent-inbox-recorder';
 import { agents, saveAgents, initAgentPty } from '../core/agent-manager';
 import { ptyProcesses } from '../core/pty-manager';
 import { projectName } from '../platform';
@@ -246,6 +247,7 @@ async function startCommand(text: string, say: Say, appSettings: AppSettings): P
     // Resumes the agent's last conversation on its first start after a restart, as Telegram does.
     await startWithTask(fleetFor(appSettings), agent, task, 'Discord', {
       resume: true,
+      onDropped: info => say(dropNotice(agent.name || agent.id, info)).catch(err => console.error('[discord] could not say a message was not delivered:', err)),
       reply: outcome => {
         if (outcome === 'no-terminal') return say('❌ Failed to initialize agent terminal.');
         if (outcome === 'refused') return say(`❌ ${agent.name} has too many messages waiting for its terminal.`);
@@ -355,6 +357,7 @@ export async function sendToSuperAgentFromDiscord(channelId: string, message: st
             if (outcome === 'typed') return say('👑 Super Agent is processing...');
             return say('👑 Super Agent is processing your request...');
           },
+          onDropped: info => say(dropNotice(superAgent.name || superAgent.id, info)).catch(err => console.error('[discord] could not say a message was not delivered:', err)),
         });
       },
     });

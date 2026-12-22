@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
-import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type MessageSender } from '../../core/pty-manager';
+import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
 import { recordLaunched } from '../agent-inbox-recorder';
 import { spawnAgentPty, cliRunningIn, cliStoppedIn } from '../../core/agent-pty';
@@ -940,10 +940,18 @@ function dropped(agent: AgentStatus, ref: string | undefined): void {
   saveAgents();
 }
 
+/** The answer when a terminal refused a message, gone or holding all it can: until 2.1.2 the caller read it as sent. */
+function takesNoMessage(agent: AgentStatus): Record<string, unknown> {
+  return {
+    error: `${agent.name || agent.id}'s terminal takes no message now: nothing was typed. Send it again once it does.`,
+    code: 'terminal_takes_no_message',
+  };
+}
+
 /** Given up before it went in: off the queue, and its requester told it never ran (the Audit's R2). */
-function givenUp(agent: AgentStatus, ref: string | undefined): void {
+function givenUp(agent: AgentStatus, ref: string | undefined, info?: DropInfo): void {
   if (!ref) return;
-  requestGivenUp(agent, ref);
+  requestGivenUp(agent, ref, info?.at, info?.cause === 'write_failed' ? 'not-written' : 'given-up');
   saveAgents();
 }
 
@@ -1678,7 +1686,7 @@ export interface DispatchOpts {
    * (WriteOrigin).
    */
   onWritten?: () => void;
-  onDropped?: () => void;
+  onDropped?: (info?: DropInfo) => void;
   onWithdrawn?: () => void;
   /** `queue` mode: written only once the agent's turn is over (WriteOrigin.untilRest). */
   untilRest?: boolean;
@@ -1829,7 +1837,7 @@ async function performDispatchLocked(
       // Both: the agent reads working once the message is in (#314), and the
       // caller hears it went in or was given up (#292).
       onWritten: () => { handedOver(!opts.noteOnly && delivered(agent, taskRef)); opts.onWritten?.(); },
-      onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); opts.onDropped?.(); },
+      onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); opts.onDropped?.(info); },
       // Cancelled before it went in (task-routes.ts): whoever cancelled it tells the asker.
       onWithdrawn: () => { cancelRetell?.(); opts.onWithdrawn?.(); },
       taskRef: taskRef ?? opts.taskId,
@@ -1840,9 +1848,11 @@ async function performDispatchLocked(
     if (outcome === 'refused') {
       dropped(agent, taskRef);
       opts.onDropped?.();
+      sendJson(takesNoMessage(agent), 409);
+      return;
     }
     // A note hands nothing over: the turn in hand stays the handed work, and its end is told its asker (2.0.6).
-    if (outcome !== 'held' && outcome !== 'refused') handedOver(!opts.noteOnly && delivered(agent, taskRef));
+    if (outcome !== 'held') handedOver(!opts.noteOnly && delivered(agent, taskRef));
     // Waiting for the turn, or the run, it was sent to wait out: nobody's field holds it.
     const waitsForTurn = outcome === 'held' && untilRest && holdsMessages(agent);
     if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, opts.sender, Date.now());
@@ -1988,7 +1998,7 @@ function awaitTurnAndDispatch(agent: AgentStatus, opts: DispatchOpts, ctx: Route
       await performDispatch(agent, {
         ...opts, onAccepted: () => taskRef, turnTaken: true,
         onWritten: () => { settle('typed'); opts.onWritten?.(); },
-        onDropped: () => { settle(null, 'its terminal gave it up'); opts.onDropped?.(); },
+        onDropped: (info) => { settle(null, 'its terminal gave it up'); opts.onDropped?.(info); },
         // Taken back by its asker while held there: the turn it kept is given
         // back, or every later task waited behind one that no longer exists
         // (the Audit's M-B on 8f4f1fd7).
@@ -3444,7 +3454,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           from: senderName(agent, req),
           sender,
           onWritten: () => handedOver(!noteBy && delivered(agent, taskRef)),
-          onDropped: () => { cancelRetell?.(); givenUp(agent, taskRef); },
+          onDropped: (info) => { cancelRetell?.(); givenUp(agent, taskRef, info); },
           onWithdrawn: () => cancelRetell?.(),
           taskRef,
           mark: markFor(agent, req),
@@ -3452,8 +3462,12 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
           untilRest: restHolds,
           note: !!noteBy,
         });
-        if (outcome === 'refused') dropped(agent, taskRef);
-        if (outcome !== 'held' && outcome !== 'refused') handedOver(!noteBy && delivered(agent, taskRef));
+        if (outcome === 'refused') {
+          dropped(agent, taskRef);
+          sendJson(takesNoMessage(agent), 409);
+          return;
+        }
+        if (outcome !== 'held') handedOver(!noteBy && delivered(agent, taskRef));
         const waitsForTurn = outcome === 'held' && restHolds && holdsMessages(agent);
         if (outcome === 'held') cancelRetell = (waitsForTurn ? retellBehindWork : retellWhileHeld)(agent, sender, Date.now());
         sendJson({
