@@ -17,6 +17,7 @@ export const CHANGELOG: Release[] = [
       'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
       'With several Claude accounts, an agent on your second account no longer stops on Claude Code\'s "trust this folder?" question when its project is reached through a link to another folder: its first task now arrives, as on your first account.',
       'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
+      'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
     ],
   },
   {
