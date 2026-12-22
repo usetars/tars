@@ -5,6 +5,7 @@ import {
   type MachineAlertsDeps,
   type MachineAlertsView,
 } from '../../../electron/services/machine-alerts';
+import { readMachine } from '../../../electron/services/health/machine';
 
 /**
  * The machine's alerts and the view the window reads (3.0.0, BAC-643).
@@ -23,6 +24,9 @@ import {
  *    a listener attached later hears the next change; its unsubscribe stops it.
  * 7. Swap: fast growth fires once, five calm minutes end it, and an unknown swap says nothing.
  * 8. Memory: under 10 % fires, under 5 % adds a deeper alert, and going above 15 % ends both.
+ * 9. A disk that does not answer: the read runs off the event loop, at most one read at a time, and gives up after
+ *    its wait, unknown then; it never blocks the main process or starts another read while the first hangs.
+ * 10. Two callers of the disk at once: both await the read on its way and get its figure, not a made-up zero.
  *
  * The engine is the real one; its reading, its orchestrators and its log are fakes.
  */
@@ -244,5 +248,44 @@ describe('machine alerts', () => {
     view = h.engine.status();
     expect(view.said.memoryPct).toBeNull();
     expect(view.alerts.every(a => a.endedAt)).toBe(true);
+  });
+});
+
+describe('the disk reading', () => {
+  it('9. a disk that does not answer is given up after its wait, and never read twice at once', async () => {
+    let calls = 0;
+    let answer: (s: { bavail: number; bsize: number }) => void = () => undefined;
+    const statfs = () => {
+      calls++;
+      return new Promise<{ bavail: number; bsize: number }>(res => { answer = res; });
+    };
+    const started = Date.now();
+    const first = await readMachine({ platform: 'win32', statfs, diskWaitMs: 50 });
+    expect(first.diskFreeGb).toBeNull();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect((await readMachine({ platform: 'win32', statfs, diskWaitMs: 50 })).diskFreeGb).toBeNull();
+    expect(calls).toBe(1);
+    answer({ bavail: 10 * 1024 * 1024, bsize: 1024 });
+    await new Promise(res => setImmediate(res));
+    const next = await readMachine({
+      platform: 'win32', diskWaitMs: 50,
+      statfs: async () => { calls++; return { bavail: 5 * 1024 * 1024, bsize: 1024 }; },
+    });
+    expect(next.diskFreeGb).toBe(5);
+    expect(calls).toBe(2);
+  });
+
+  it('10. two callers of the disk at once get the figure of the one read on its way', async () => {
+    let calls = 0;
+    const statfs = () => {
+      calls++;
+      return new Promise<{ bavail: number; bsize: number }>(res => setTimeout(() => res({ bavail: 7 * 1024 * 1024, bsize: 1024 }), 20));
+    };
+    const [a, b] = await Promise.all([
+      readMachine({ platform: 'win32', statfs, diskWaitMs: 2_000 }),
+      readMachine({ platform: 'win32', statfs, diskWaitMs: 2_000 }),
+    ]);
+    expect([a.diskFreeGb, b.diskFreeGb]).toEqual([7, 7]);
+    expect(calls).toBe(1);
   });
 });
