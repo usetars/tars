@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
-  GUIDE_TOPICS, TOOL_TOPIC, toolsNamedIn, guideIndex, guideTopic, identitySection,
+  GUIDE_TOPICS, TOOL_TOPIC, toolsNamedIn, guideIndex, guideTopic, identitySection, startSection,
 } from '../../../electron/services/agent-guide';
+import type { AgentStatus } from '../../../electron/types';
 
 /**
  * The guide every agent reads about Tars (services/agent-guide.ts), and the
@@ -251,7 +252,11 @@ describe('what the guide says is what the code does (the Audit of #448)', () => 
   it('sends a worker to the file Tars publishes as ~/.tars/CLAUDE.md (M1 of #1015)', () => {
     const published = /path\.join\(DATA_DIR, '([^']+)'\)/.exec(read('electron/utils/index.ts'))?.[1];
     expect(published, 'ensureAgentInstructions writes no file under DATA_DIR').toBe('CLAUDE.md');
-    const worker = identitySection('worker', '/f').join('\n');
+    // Its working rules are in what a session starts on, not in its identity section.
+    const worker = startSection({
+      id: 'dev', name: 'Dev', status: 'idle', provider: 'claude', role: 'worker', projectPath: '/work/project',
+      skills: [], output: [], lastActivity: '',
+    } as unknown as AgentStatus);
     expect(worker).toContain(`~/.tars/${published}`);
     expect(worker).not.toContain('~/.tars/AGENTS.md');
   });
