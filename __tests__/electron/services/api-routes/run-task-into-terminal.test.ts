@@ -107,6 +107,22 @@ import { EventEmitter } from 'node:events';
  *      its id (GET /api/tasks/:id).
  *  R3. (the Audit's L3 on the train) Another project's orchestrator reads it
  *      by its id: the orchestrator's powers are its own project's only.
+ *
+ * Added with BAC-1072 (the final answer after the last action), before the code:
+ *  T1. The final transcript line is written just after the task ended:
+ *      runInTerminal reads once, finds no final answer, and the task ends
+ *      without it.
+ *  T2. No final answer is in the transcript (only a tool_use narration): the
+ *      hooks' lastCleanOutput copy of that narration is returned as the answer
+ *      instead of saying the final answer is missing.
+ *  T3. A turn cut on a tool call loses what its agent had written, or waits.
+ *  T4. No transcript is there to read (a folder Tars does not know): the hooks'
+ *      copy, all there is, is no longer given.
+ *  T5. The wait holds the agent: the next task goes in only once it is over.
+ *  T6. The next task in, the end of the first one's wait gives back the turn
+ *      the next one took: a third would go in beside it.
+ *  T7. The next task in, the first one is given what the next one left on the
+ *      agent (the hooks' copy).
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -165,7 +181,7 @@ import { emitAgentStatus } from '../../../../electron/services/agent-events';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { endInterruptedTurnsNow } from '../../../../electron/services/agent-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
-import { grokTranscriptPath } from '../../../../electron/services/terminal-answer';
+import { FINAL_ANSWER_WAIT_MS, grokTranscriptPath } from '../../../../electron/services/terminal-answer';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 
@@ -265,6 +281,17 @@ function reply(agent: AgentStatus, text: string, at = Date.now(), usage?: { inpu
       id: `m-${at}`, role: 'assistant', model: 'claude-opus-5', content: [{ type: 'text', text }],
       ...(usage ? { usage: { input_tokens: usage.input, output_tokens: usage.output } } : {}),
     },
+  }) + '\n');
+}
+
+let saidSeq = 0;
+/** A Claude Code assistant message with its stop_reason, as the CLI writes it (BAC-1072). */
+function claudeSays(agent: AgentStatus, content: unknown[], stopReason: string, at = Date.now(), id = `m-${at}-${++saidSeq}`) {
+  const file = transcriptPath(agent.projectPath, agent.currentSessionId!, os.homedir());
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.appendFileSync(file, JSON.stringify({
+    type: 'assistant', timestamp: new Date(at).toISOString(),
+    message: { id, role: 'assistant', model: 'claude-opus-5', stop_reason: stopReason, content },
   }) + '\n');
 }
 
@@ -581,6 +608,109 @@ describe('a task delegated to a grok agent', () => {
     expect(ended.outcome).not.toBe('delivered');
     expect(ended.result).not.toBe(dev.lastCleanOutput);
   });
+});
+
+describe('a task\'s final answer after the last action (BAC-1072)', () => {
+  it('(T1) waits for a final line written just after the task ended', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const narrationId = `m-narr-${++saidSeq}`;
+    claudeSays(dev, [{ type: 'text', text: 'Let me read the notes, and check every detail before I answer this task.' }], 'tool_use', Date.now(), narrationId);
+    claudeSays(dev, [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use', Date.now(), narrationId);
+    // The task ends before the CLI has written its final line (the race behind BAC-1072).
+    rests(dev);
+    const late = setTimeout(() => {
+      claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn', Date.now() + 5);
+    }, 150);
+    const ended = (await call('GET', `/api/tasks/${ref}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    clearTimeout(late);
+    expect(ended).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'The notes are fine.' });
+  });
+
+  it('(T2) says the final answer is missing instead of returning the stale lastCleanOutput', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'review the notes', answer: 'started' }).answer;
+    const ref = String(data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    const narration = 'Let me read the notes, and check every detail before I answer this task.';
+    claudeSays(dev, [{ type: 'text', text: narration }], 'tool_use');
+    dev.lastCleanOutput = narration;
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] });
+    try {
+      rests(dev);
+      await vi.advanceTimersByTimeAsync(FINAL_ANSWER_WAIT_MS + 2_000);
+      const ended = (await call('GET', `/api/tasks/${ref}?wait=5`, 'lead').answer).data.task as Record<string, unknown>;
+      expect(ended.outcome).toBe('completed');
+      expect(ended.result).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  }, 30_000);
+
+  it('(T3) a turn cut on a tool call keeps what the agent had written, at once', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a long job', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    claudeSays(dev, [{ type: 'text', text: 'Starting the long job.' }, { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }], 'tool_use');
+    const file = transcriptPath(dev.projectPath, dev.currentSessionId!, os.homedir());
+    fs.appendFileSync(file, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 10).toISOString(), message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } }) + '\n');
+    const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(ended).toMatchObject({ outcome: 'stopped', stopReason: 'interrupted', result: 'Starting the long job.' });
+  });
+
+  it('(T4) no transcript to read: the hooks\' copy is the answer, as before', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    dev.lastCleanOutput = 'What the Stop hook gave.';
+    rests(dev);
+    const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(ended).toMatchObject({ outcome: 'completed', result: 'What the Stop hook gave.' });
+  });
+});
+
+describe('the next task while an answer is waited for (BAC-1072)', () => {
+  it('(T5, T6, T7) goes in at once, keeps its turn, and lends the first one nothing', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const first = String((await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'the first job', answer: 'started' }).answer).data.taskId);
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    const second = String((await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'the second job', answer: 'started' }).answer).data.taskId);
+    await new Promise((r) => setTimeout(r, 30));
+    // No transcript to read: the longest wait, and the hooks' copy is all there is.
+    dev.lastCleanOutput = 'What the first job gave.';
+    const ended = Date.now();
+    rests(dev);
+    await until(() => typed.length === 2, FINAL_ANSWER_WAIT_MS + 2_000);
+    expect(Date.now() - ended).toBeLessThan(FINAL_ANSWER_WAIT_MS - 1_000);
+    expect(oneTaskQueue.busyRun('dev')?.taskRef).toBe(second);
+    dev.lastCleanOutput = 'What the second job says.';
+    const read = (await call('GET', `/api/tasks/${first}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(read).toMatchObject({ outcome: 'completed', result: 'What the first job gave.' });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(oneTaskQueue.busyRun('dev')?.taskRef).toBe(second);
+    turnBegins(dev, promptOf(typed[1]));
+    await new Promise((r) => setTimeout(r, 30));
+    rests(dev);
+    const next = (await call('GET', `/api/tasks/${second}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(next).toMatchObject({ outcome: 'completed', result: 'What the second job says.' });
+    await until(() => !oneTaskQueue.busyRun('dev'));
+  }, 30_000);
 });
 
 describe('a task from another project', () => {

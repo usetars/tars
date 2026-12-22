@@ -150,8 +150,8 @@ export function saveAgyHooks(hooksDir: string, platform: NodeJS.Platform = proce
  * with its text; null for anything else (a system error, a tool step, a line
  * that is not JSON). `at` is to the second: agy writes `created_at` so.
  */
-export function agyStep(line: string): { kind: 'prompt'; at: number } | { kind: 'reply'; at: number; text: string } | null {
-  if (!line.includes('USER_INPUT') && !line.includes('PLANNER_RESPONSE')) return null;
+export function agyStep(line: string): { kind: 'prompt' | 'tool'; at: number } | { kind: 'reply'; at: number; text: string } | null {
+  if (!line.includes('USER_INPUT') && !line.includes('MODEL')) return null;
   let step: { source?: unknown; type?: unknown; created_at?: unknown; content?: unknown };
   try {
     step = JSON.parse(line);
@@ -161,6 +161,7 @@ export function agyStep(line: string): { kind: 'prompt'; at: number } | { kind: 
   const at = Date.parse(String(step.created_at ?? ''));
   if (!Number.isFinite(at)) return null;
   if (step.type === 'USER_INPUT') return { kind: 'prompt', at };
+  if (step.source === 'MODEL' && typeof step.type === 'string' && step.type !== 'PLANNER_RESPONSE') return { kind: 'tool', at };
   if (step.source !== 'MODEL' || step.type !== 'PLANNER_RESPONSE' || typeof step.content !== 'string' || !step.content.trim()) return null;
   return { kind: 'reply', at, text: step.content };
 }

@@ -52,7 +52,9 @@ orchestrator agent's CLI
              └─ queued, starting, then the ledger's task its turn opened
                 (UserPromptSubmit), ended by the rest that ends it or an
                 interrupt in the transcript; then the final message read in
-                full from the transcript (services/terminal-answer.ts), tokens
+                full from the transcript (services/terminal-answer.ts), waited
+                for up to 3 s when it is not written yet, then said missing (the
+                agent's next task goes in meanwhile), tokens
                 and cost from the session (services/task-cost.ts)
 ```
 
@@ -887,7 +889,7 @@ What is read back, per CLI. Nothing is invented: a value Tars cannot read is abs
 
 | CLI | Started with a task as (its permanent, interactive session) | Turn start and end | Final answer | Tokens and cost | End reason |
 |---|---|---|---|---|---|
-| claude, and the API-key providers that run it | `claude ... -- <task>` | hooks (UserPromptSubmit, Stop, StopFailure) or the state mod | the transcript's last assistant message for the task, in full (1 000 000 characters at most), from `~/.claude/projects` or the Claude account's own folder | from the transcript (`task-cost.ts`), priced from the model catalogue | completed, error (with what the CLI said), stopped, interrupted |
+| claude, and the API-key providers that run it | `claude ... -- <task>` | hooks (UserPromptSubmit, Stop, StopFailure) or the state mod | what the agent wrote after its last action, with a report that ended an earlier turn of the task, in full (1 000 000 characters at most), from `~/.claude/projects` or the Claude account's own folder; not there yet, it is waited for up to 3 s (`FINAL_ANSWER_WAIT_MS`), then said missing, and a sentence from before the last action is never given (2.1.2, BAC-1072: the same for Qwen Code, Antigravity and grok; codex and pi drop what came before their last tool call). A task cut, stopped or failed gives what its agent had written | from the transcript (`task-cost.ts`), priced from the model catalogue | completed, error (with what the CLI said), stopped, interrupted |
 | gemini | `gemini -i <task>` (a bare query ran one-shot before 0.64) | hooks: BeforeAgent opens the turn with its prompt, AfterAgent ends it `idle` (until 2.0.4 it said `waiting` with no reason, read as a turn still asking, and every later task waited behind it) | the turn's `prompt_response` (gemini 0.64.0's AfterAgent), cut at 4000 bytes as the hooks cut Claude Code's | not read | completed, error, stopped |
 | opencode | `opencode --prompt <task>`, its TUI (never `opencode run`, which exits after the task) | no hook | not read | not read | `delivered` |
 | kilo | `kilo --prompt <task>`, its TUI | Tars's plugin (`hooks/kilo/`): `session.status` busy opens the turn with its prompt, `session.idle` ends it `idle`, `session.error` fails it | the last assistant text of the turn, cut at 4000 bytes (`/api/hooks/output`) | from `/api/hooks/turn-usage` (input, output, cache read and write) | completed, error, stopped |

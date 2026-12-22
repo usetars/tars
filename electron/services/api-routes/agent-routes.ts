@@ -58,7 +58,7 @@ import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
 import { readTaskCosts } from '../task-cost';
-import { readFinalAnswer } from '../terminal-answer';
+import { readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
@@ -1327,15 +1327,28 @@ function undoRunning(agent: AgentStatus, handedAt: number): void {
   }
 }
 
+/** Gives the agent's turn back, once: a second time, it would be the turn of the task that went in since. */
+function turnToGiveBack(agent: AgentStatus): () => void {
+  let given = false;
+  return () => {
+    if (given) return;
+    given = true;
+    oneTaskQueue.runEnded(agent.id);
+    announceTask(agent.id);
+  };
+}
+
 /**
  * The task, typed into the agent's permanent terminal (or the session it
  * starts with it), followed to its end there: the turn it opens, the rest that
  * ends it (or an interrupt, for which Claude Code sends no hook), then its
  * final answer from the transcript. The answer the route gives at the end.
+ * `giveBackTurn` (turnToGiveBack) is called sooner when that answer is waited
+ * for: the agent rests, and its next task does not wait with it (BAC-1072).
  */
 async function runInTerminal(
   agent: AgentStatus, req: RouteRequest, ctx: RouteContext, job: { task: string; ref: string; model?: string; gate?: true; asSent?: { from?: string; sender?: MessageSender; mark?: string } },
-  onHanded: (start: Record<string, unknown>) => void,
+  onHanded: (start: Record<string, unknown>) => void, giveBackTurn: () => void,
 ): Promise<{ status: number; body: Record<string, unknown> }> {
   const ledger = liveTaskLedger();
   const never = (why: string, status = 502, more: Record<string, unknown> = {}) => {
@@ -1489,11 +1502,18 @@ async function runInTerminal(
       const steer = outcome === 'stopped' && ended && cutAt !== undefined && cutAt >= ended.startedAt ? steerOf(agent.id, cutAt) : undefined;
       if (steer) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
-      const result = (ended && transcriptRead(agent) ? await readFinalAnswer({ ...ended, configDir: accountFolderOf(ended.accountId) }) : null)
-        ?? agent.lastCleanOutput ?? undefined;
+      // A finished task's final answer is waited for a moment, then missing: never a sentence from before the agent's
+      // last action (BAC-1072). The hooks' copy is for a CLI, or a folder, whose transcript Tars does not read.
+      const read = ended && transcriptRead(agent) ? { ...ended, configDir: accountFolderOf(ended.accountId) } : null;
+      // What the agent holds of this task, read before its answer is waited for: the next task may be in by then.
+      const hooksCopy = agent.lastCleanOutput;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
       const error = steer ? `interrupted by ${envelopeValue(steer.by)}: ${steer.reason}` : outcome === 'error' && agent.error ? agent.error : undefined;
+      const found: AnswerRead = !read ? { answer: null, spoke: false }
+        : stopReason === 'end_turn' ? await readFinalAnswerWhenReady(read, undefined, undefined, giveBackTurn)
+          : { answer: await readFinalAnswer(read, undefined, true), spoke: false };
+      const result = found.answer ?? (found.spoke ? undefined : hooksCopy) ?? undefined;
       if (error || backgroundLeft.length) {
         noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
       }
@@ -1930,13 +1950,13 @@ export function replayQueuedItem(item: QueuedTask): void {
     void (async () => {
       if (!(await waitTurn(agent, item.ref))) { announceTask(agent.id); return; }
       announceTask(agent.id);
+      const giveBackTurn = turnToGiveBack(agent);
       try {
-        await runInTerminal(agent, replayRequest(replay.requesterId), ctx, replayJobOf(item)!, () => undefined);
+        await runInTerminal(agent, replayRequest(replay.requesterId), ctx, replayJobOf(item)!, () => undefined, giveBackTurn);
       } catch (err) {
         console.warn(`[queue] ${item.ref} for ${agent.name || agent.id} did not go in:`, err);
       } finally {
-        oneTaskQueue.runEnded(agent.id);
-        announceTask(agent.id);
+        giveBackTurn();
       }
     })();
     return;
@@ -3181,13 +3201,13 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       announceTask(agent.id);
+      const giveBackTurn = turnToGiveBack(agent);
       try {
-        const end = await runInTerminal(agent, req, ctx, { task, ref: queued.ref, ...(typeof model === 'string' ? { model } : {}), ...asGate }, answerNow);
+        const end = await runInTerminal(agent, req, ctx, { task, ref: queued.ref, ...(typeof model === 'string' ? { model } : {}), ...asGate }, answerNow, giveBackTurn);
         receipt.update({ outcome: end.body.outcome, ok: end.body.ok, ...(end.body.taskId ? { taskId: end.body.taskId } : {}) });
         if (!answered) sendJson(end.body, end.status);
       } finally {
-        oneTaskQueue.runEnded(agent.id);
-        announceTask(agent.id);
+        giveBackTurn();
       }
     });
   });
