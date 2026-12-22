@@ -71,6 +71,7 @@ import {
   pluginPtyProcesses,
   endAllTerminals,
   setFieldProbe,
+  setHeldDialogAlert,
   setMessageRecorder,
   writeProgrammaticInput,
   onDialogKeys,
@@ -1206,6 +1207,19 @@ app.whenReady().then(async () => {
   // And nothing is typed into a dialog its CLI shows: a permission, an
   // AskUserQuestion. Its Enter would answer it (the Audit, 2026-09-24).
   wireDialogProbe();
+  // A message held behind a dialog past the limit is told once, never left
+  // silent for hours. The person is told; Tars never presses Enter on a guess.
+  setHeldDialogAlert((agentId, count, heldMs) => {
+    const agent = agents.get(agentId);
+    const name = agent?.name || `Agent ${agentId.slice(0, 6)}`;
+    const minutes = Math.max(1, Math.round(heldMs / 60_000));
+    sendNotification(
+      `${name}: ${count === 1 ? 'a message is' : `${count} messages are`} held behind a dialog`,
+      `Tars has not pressed Enter for ${minutes} minute${minutes === 1 ? '' : 's'} because a dialog is open in its terminal. Answer or close it, and the message will go in.`,
+      agentId,
+      appSettings,
+    );
+  });
   // And the keys the window types into a dialog witness the owner's answer to an orchestrator's AskUserQuestion,
   // which Tars then reads in the transcript and records as the owner's words (services/owner-answers.ts, BAC-625).
   const ownerAnswers = createOwnerAnswers({

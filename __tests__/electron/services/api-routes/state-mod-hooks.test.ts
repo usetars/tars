@@ -26,7 +26,7 @@
  * 7. It is refused when it arrives after the Stop that ended its task: it
  *    always does (measured: 8 to 14 ms after).
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { EventEmitter } from 'events';
 
 vi.mock('../../../../electron/core/agent-manager', () => ({
@@ -40,6 +40,7 @@ vi.mock('electron', () => ({ BrowserWindow: { getAllWindows: vi.fn(() => []) } }
 import { registerHooksRoutes } from '../../../../electron/services/api-routes/hooks-routes';
 import { agents } from '../../../../electron/core/agent-manager';
 import { modRunsSession, modBeatFor, resetStateMod } from '../../../../electron/services/state-mod';
+import { resetPermissionAsks } from '../../../../electron/services/permission-asks';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
 import type { AgentStatus, AppSettings } from '../../../../electron/types';
 import { setLiveTaskLedger, type TaskLedger } from '../../../../electron/services/task-ledger';
@@ -82,6 +83,7 @@ const register = (via: 'mod' | 'hook', session = S1) => post('/api/hooks/status'
 beforeEach(() => {
   agents.clear();
   resetStateMod();
+  resetPermissionAsks();
   const appSettings = { notifyOnWaiting: true } as AppSettings;
   ctx = {
     mainWindow: { isDestroyed: () => false, webContents: { send: vi.fn() } } as never,
@@ -98,6 +100,10 @@ beforeEach(() => {
   } as RouteContext;
   app = makeRouteApp();
   registerHooksRoutes(app, ctx);
+});
+
+afterEach(() => {
+  resetPermissionAsks();
 });
 
 describe('a session the mod registered', () => {
@@ -137,6 +143,50 @@ describe('a session the mod registered', () => {
     await register('mod');
     await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'x', via: 'mod' });
     await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'waiting', waiting_reason: 'permission', opened_at: Date.now(), tool_name: 'Bash', tool_input: { command: 'ls' } });
+    expect(a.status).toBe('waiting');
+    expect(a.waitingReason).toBe('permission');
+  });
+
+  it('a late shell permission wait after the mod Stop leaves the agent at rest', async () => {
+    const a = agent();
+    await register('mod');
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'x', via: 'mod' });
+    const pending = post('/api/hooks/permission', {
+      agent_id: 'a1', session_id: S1, tool: 'Bash', tool_use_id: 'toolu_1', input: { command: 'ls' }, via: 'mod',
+    });
+    await Promise.resolve();
+    expect(a).toMatchObject({ status: 'waiting', waitingReason: 'permission' });
+
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'idle', via: 'mod' });
+    expect(await pending).toEqual({ decision: 'ask' });
+    expect(a.status).toBe('idle');
+
+    const late = await post('/api/hooks/status', {
+      agent_id: 'a1', session_id: S1, status: 'waiting', waiting_reason: 'permission',
+      hook: 'PermissionRequest', opened_at: Date.now(), tool_name: 'Bash', tool_input: { command: 'ls' },
+    });
+    expect(late).toMatchObject({ ignored: 'late-permission', agent: { id: 'a1', status: 'idle' } });
+    expect(a.status).toBe('idle');
+    expect(a.waitingReason).toBeUndefined();
+  });
+
+  it('a real permission wait in a running turn still holds the Enter, just after a dropped ask', async () => {
+    const a = agent();
+    await register('mod');
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'first', via: 'mod' });
+    const pending = post('/api/hooks/permission', {
+      agent_id: 'a1', session_id: S1, tool: 'Bash', tool_use_id: 'toolu_1', input: { command: 'ls' }, via: 'mod',
+    });
+    await Promise.resolve();
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'idle', via: 'mod' });
+    expect(await pending).toEqual({ decision: 'ask' });
+
+    await post('/api/hooks/status', { agent_id: 'a1', session_id: S1, status: 'running', event: 'UserPromptSubmit', current_task: 'second', via: 'mod' });
+    const real = await post('/api/hooks/status', {
+      agent_id: 'a1', session_id: S1, status: 'waiting', waiting_reason: 'permission',
+      hook: 'PermissionRequest', opened_at: Date.now(), tool_name: 'Bash', tool_input: { command: 'ls' },
+    });
+    expect(real).not.toMatchObject({ ignored: 'late-permission' });
     expect(a.status).toBe('waiting');
     expect(a.waitingReason).toBe('permission');
   });

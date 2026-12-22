@@ -326,6 +326,9 @@ const REFILL_SLACK = 8;
  */
 export const FIELD_PROBE_MS = 1000;
 
+/** How long a message waits behind a dialog before the person is told once. */
+export const DIALOG_HOLD_ALERT_MS = 2 * 60_000;
+
 /**
  * Proof that an agent's field emptied without anybody Tars can see emptying
  * it: the time of the latest such proof, or undefined.
@@ -401,6 +404,14 @@ let dialogProbe: DialogProbe | null = null;
 
 export function setDialogProbe(probe: DialogProbe | null): void {
   dialogProbe = probe;
+}
+
+/** Tells the person once that a message is still held behind a dialog. */
+export type HeldDialogAlert = (agentId: string, count: number, heldMs: number) => void;
+let heldDialogAlert: HeldDialogAlert | null = null;
+
+export function setHeldDialogAlert(alert: HeldDialogAlert | null): void {
+  heldDialogAlert = alert;
 }
 
 /**
@@ -688,6 +699,9 @@ interface TerminalInput {
   agentId?: string;
   /** When Tars last finished typing a message in, or 0. */
   lastWriteAt: number;
+  /** When a dialog first held a message in this terminal, and whether the person was told. */
+  dialogHeldSince?: number;
+  dialogAlerted?: boolean;
   /**
    * Since the last message Tars typed that opened a turn: how many characters
    * it typed, everything typed into the terminal after it, and whether another
@@ -1073,6 +1087,24 @@ function noteHeld(state: TerminalInput, why: string): void {
   console.log(`[pty] a message${from}${who} is waiting for a terminal: ${why}`);
 }
 
+/** Say, once, when a message has waited behind a dialog past the limit. Never presses Enter. */
+function noteDialogHeld(ptyProcess: pty.IPty, state: TerminalInput): void {
+  const now = Date.now();
+  if (state.dialogHeldSince === undefined) state.dialogHeldSince = now;
+  if (state.dialogAlerted) return;
+  const heldMs = now - state.dialogHeldSince;
+  if (heldMs < DIALOG_HOLD_ALERT_MS) return;
+  const agentId = state.agentId ?? terminalOwner.get(ptyProcess);
+  if (!agentId || !heldDialogAlert) return;
+  state.dialogAlerted = true;
+  const count = state.queue.length + (state.held ? 1 : 0);
+  try {
+    heldDialogAlert(agentId, count, heldMs);
+  } catch (err) {
+    console.error('[pty] could not alert that a message is held behind a dialog:', err);
+  }
+}
+
 /**
  * Tell each caller whose message now waits for a person, once. Every message
  * in the queue, not only the first: they all wait on the same field.
@@ -1148,6 +1180,7 @@ function pump(ptyProcess: pty.IPty): void {
   // answer comes as a status change, not as a key in this terminal.
   if (dialogOpenIn(ptyProcess, state)) {
     noteHeld(state, 'its CLI shows a dialog, which the Enter would answer');
+    noteDialogHeld(ptyProcess, state);
     announce(ptyProcess, state);
     state.timer = setTimeout(() => { state.timer = undefined; pump(ptyProcess); }, FIELD_PROBE_MS);
     return;
@@ -1272,11 +1305,14 @@ function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: 
     // It waits until the dialog is gone; the person's keys meanwhile go to the
     // dialog (writeHumanInput).
     if (!state.gone && dialogOpenIn(ptyProcess, state)) {
+      noteDialogHeld(ptyProcess, state);
       setTimeout(enter, FIELD_PROBE_MS);
       return;
     }
     before?.();
     write(ptyProcess, state, '\r');
+    state.dialogHeldSince = undefined;
+    state.dialogAlerted = false;
     const held = state.held ?? [];
     state.held = null;
     state.lastWriteAt = Date.now();
@@ -1639,6 +1675,10 @@ export function withdrawWaiting(ptyProcess: pty.IPty, taskRef: string): number {
   const taken = state.queue.filter(item => item.origin?.taskRef === taskRef);
   if (!taken.length) return 0;
   state.queue = state.queue.filter(item => !taken.includes(item));
+  if (state.queue.length === 0 && !state.held) {
+    state.dialogHeldSince = undefined;
+    state.dialogAlerted = false;
+  }
   for (const item of taken) {
     try {
       item.origin?.onWithdrawn?.();

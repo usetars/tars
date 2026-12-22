@@ -533,6 +533,16 @@ export function registerHooksRoutes(app: RouteApp, ctx: RouteContext): void {
     // the stall watch set goes with it (a real StopFailure sets its own below).
     const wasStalled = !!agent.stalledSince;
 
+    // A permission wait is the middle of a turn. A shell hook can land after
+    // the Stop that ended the turn, and for a mod session Stop is set aside,
+    // so nothing would ever clear it: the agent would wait for a dialog that
+    // is not there, and every message to it would wait behind that state.
+    if (status === 'waiting' && waiting_reason === 'permission' && turnIsOver(agent) && !wasStalled) {
+      console.log(`[hooks] Ignored a late permission wait for ${agent.id}: its turn already ended (${agent.status})`);
+      sendJson({ success: true, ignored: 'late-permission', agent: { id: agent.id, status: agent.status } });
+      return;
+    }
+
     // A question from the CLI itself: a confirmation, a choice, a sign-in
     // prompt, or a permission. The idle prompt is a rest and waits on nobody.
     const waitOnAnswer = status === 'waiting' && !!waiting_reason && waiting_reason !== 'idle';

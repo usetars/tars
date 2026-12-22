@@ -23,6 +23,7 @@ export const CHANGELOG: Release[] = [
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
+      'An agent no longer stays stuck waiting for a permission dialog after its turn ended, and Tars tells you once when a message has waited more than two minutes behind a dialog.',
     ],
   },
   {
