@@ -19,7 +19,7 @@ import { pendingBackgroundWork } from './agent-truth';
 import { owedKanban } from './api-routes/kanban-routes';
 import { waitingDeliveries } from './bus-store';
 import { openQuestionOf } from './user-questions';
-import { cliProcess, readProcesses, signOfLife, toolAtWork, type Proc } from './stall-watch';
+import { cliProcess, mcpServersFor, readProcesses, signOfLife, toolAtWork, type McpServerSpec, type Proc } from './stall-watch';
 import { isOwedByRequests } from '../core/task-requests';
 import { readBornProcesses, type BornProcess } from '../core/born-processes';
 
@@ -84,6 +84,8 @@ export interface SleepFacts {
   terminalPid: number | undefined;
   /** Which CLI runs in the terminal, by its binary's name (getProvider(...).binaryName): claude unless said (cliProcess). */
   binary?: string;
+  /** The MCP servers the CLI is configured to start (mcpServersFor): known from its config, not its command line. */
+  mcpServers?: readonly McpServerSpec[];
   /** What it started that runs outside its terminal's tree (bornOutsideOf); undefined where it cannot be read (Windows). */
   bornOutside?: number[];
 }
@@ -119,7 +121,7 @@ export function sleepRefusal(f: SleepFacts, opts: { anyAge?: boolean } = {}): Sl
   if (!f.procs || f.terminalPid === undefined) return 'no-process-table';
   const cli = cliProcess(f.terminalPid, f.procs, f.binary);
   if (!cli) return 'no-process-table';
-  if (toolAtWork(cli.pid, f.procs) || signOfLife(cli.pid, f.procs)) return 'busy';
+  if (toolAtWork(cli.pid, f.procs, f.mcpServers) || signOfLife(cli.pid, f.procs)) return 'busy';
   return null;
 }
 
@@ -181,6 +183,7 @@ export function factsOf(agent: AgentStatus, procs: Proc[] | undefined, now: numb
     procs,
     terminalPid: terminal?.pid,
     binary,
+    mcpServers: mcpServersFor(binary, agent),
     bornOutside: bornOutsideOf(agent.id, terminal?.pid, procs, born),
   };
 }

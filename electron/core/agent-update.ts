@@ -11,6 +11,7 @@ import { orchestratorMoved } from './chat-identity';
 import { launchSettings, changedLaunchSettings, restartForSettings, type RestartOutcome } from './agent-restart';
 import { assignRole, requestedRole } from './agent-role';
 import { planModeRefusal } from '../providers/plan-mode';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import { notOfferedRefusal } from '../providers/not-offered';
 import { agyModelRefusal } from '../providers/agy-models';
 import { skillsProblem } from '../utils/skill-name';
@@ -159,13 +160,18 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
     if (skillsWrong) return { success: false, error: `Not saved: ${skillsWrong}.` };
   }
   // An endpoint, its harness and its model, checked together whenever one of them moves for an agent on one
-  // (services/inference-endpoints.ts): approved, one of the four harnesses, a model it lists.
+  // (services/inference-endpoints.ts): approved, one of the five harnesses, a model it lists.
   const endpointAfter = params.endpointId === undefined ? agent.endpointId : params.endpointId ?? undefined;
   if (params.endpointId !== undefined || (endpointAfter && (params.provider !== undefined || params.model !== undefined))) {
     const wrong = validateEndpointChoice(opts.settings ?? (readAppSettingsFromDisk() as AppSettings), {
       endpointId: endpointAfter, provider: params.provider ?? agent.provider, model: params.model === undefined ? agent.model : params.model,
     });
     if (wrong) return { success: false, error: `Not saved: ${wrong}` };
+  }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  if (params.provider !== undefined || params.permissionMode !== undefined || params.endpointId !== undefined) {
+    const noAuto = endpointAutoRefusal(params.provider ?? agent.provider, params.permissionMode ?? agent.permissionMode, endpointAfter);
+    if (noAuto) return { success: false, error: `Not saved: ${noAuto}` };
   }
   if (params.traces !== undefined && typeof params.traces !== 'boolean') return { success: false, error: 'Not saved: traces is on or off.' };
   const moving = params.projectPath !== undefined && params.projectPath !== agent.projectPath;

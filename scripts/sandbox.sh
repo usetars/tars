@@ -143,7 +143,9 @@ LOG="$SANDBOX/tars.log"
 # son profil (~/Library/Application Support), par le systeme et non par HOME.
 # Sans CFFIXED_USER_HOME, le bac a sable ouvrait le profil de la Tars vivante
 # et app.getPath('home') repondait le vrai dossier (mesure le 16/09).
-env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" DOROTHY_API_PORT=31499 "${APP_ENV[@]}" \
+# GROK_HOME nomme le dossier de grok (sa connexion, sa config, ses sessions) avant HOME : herite du terminal, il ferait
+# ecrire Tars et ses agents grok dans le ~/.grok du vrai compte. Celui du bac, toujours.
+env HOME="$SANDBOX" CFFIXED_USER_HOME="$SANDBOX" GROK_HOME="$SANDBOX/.grok" DOROTHY_API_PORT=31499 "${APP_ENV[@]}" \
   nohup "$BIN" "${APP_FLAGS[@]}" "$@" > "$LOG" 2>&1 &
 disown
 echo "PID $! — les deux Tars tournent en parallèle. Logs: $LOG"

@@ -10,6 +10,10 @@ import { spellingsOf, transcriptPath } from '../utils/resume-session';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { modBeatFor } from './state-mod';
+import { requestInFlightCount } from './endpoint-activity';
+import { isConfiguredMcpServer, mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
+
+export { mcpServersFor, type McpServerSpec } from './cli-mcp-servers';
 
 /**
  * A running agent that is doing nothing (PLAN-1.9.2.md item B).
@@ -27,14 +31,23 @@ import { modBeatFor } from './state-mod';
  * for STALL_AFTER_MS, nothing works under its CLI but its MCP servers and
  * caffeinate, and no caffeinate there is live and renewed (signOfLife: a long
  * MCP wait or a subagent shows nothing else, the Audit's gate of #283). A long Bash command writes nothing to the transcript while it
- * runs, and it is a live process under the CLI: not a stall. An MCP server
- * whose command names neither `mcp` nor `bundle.js` reads as a tool at work,
- * which can only hide a stall, never invent one.
+ * runs, and it is a live process under the CLI: not a stall. An MCP server is
+ * known from the CLI's own MCP configuration, not from a command-line pattern:
+ * a server another app declared (ChatGPT's node_repl) is still an MCP server,
+ * while a real tool under the CLI is always work.
  *
  * Claude Code only, whose transcript Tars knows where to find. Checked every
  * CHECK_EVERY_MS; `stalledSince` (the last write) is set on the agent, the
  * window is told, and so is whoever handed it the work, or else its project's
- * orchestrator, once per stall. A write, or a status other than running, ends it.
+ * orchestrator, once per stall. An ordinary agent keeps the status its CLI
+ * gave it. One on an inference endpoint leaves `running` for `error` while
+ * the stall lasts (BAC-964). A write, or a status other than running, ends it.
+ *
+ * An agent on an inference endpoint (BAC-964) can freeze while its event loop
+ * stays alive: Claude Code in auto mode waits on a server classifier the
+ * endpoint never answers, so the mod's heartbeat keeps coming with no tool in
+ * flight and no request open, while the transcript never moves. That case is
+ * judged by the transcript alone.
  */
 
 export const STALL_AFTER_MS = 30 * 60_000;
@@ -68,12 +81,11 @@ export function readProcesses(): Promise<Proc[] | undefined> {
   });
 }
 
-/** claude itself, or the script node runs for it: Claude Code installed by npm is `node <...>/bin/claude`. */
+/** claude itself (`claude.exe` on Windows), or the script node runs for it: Claude Code installed by npm is `node <...>/bin/claude`. */
 const isClaude = (command: string) => {
-  const [first, second] = command.split(/\s+/).map(word => path.basename(word));
-  return first === 'claude' || (first === 'node' && second === 'claude');
+  const [first, second] = command.split(/\s+/).map(word => word.split(/[\\/]/).pop() ?? '');
+  return /^claude(?:\.exe)?$/i.test(first) || (first === 'node' && second === 'claude');
 };
-const isMcpServer = (command: string) => /mcp|bundle\.js/i.test(command);
 const isCaffeinate = (command: string) => /(^|\/|\()caffeinate\b/.test(command);
 const isZombie = (proc: Proc) => proc.stat.startsWith('Z');
 
@@ -147,12 +159,12 @@ export function processTreeOf(pid: number, procs: Proc[]): number[] {
 }
 
 /** The command of a live process under the CLI that is neither an MCP server nor caffeinate, if any. */
-export function toolAtWork(cliPid: number, procs: Proc[]): string | undefined {
+export function toolAtWork(cliPid: number, procs: Proc[], mcpServers: readonly McpServerSpec[] = []): string | undefined {
   const queue = childrenOf(cliPid, procs);
   for (let i = 0; i < queue.length && i < 512; i++) {
     const proc = queue[i];
     if (isZombie(proc)) continue;
-    if (isMcpServer(proc.command) || isCaffeinate(proc.command)) continue;
+    if (isCaffeinate(proc.command) || isConfiguredMcpServer(proc.command, mcpServers)) continue;
     return proc.command;
   }
   return undefined;
@@ -199,18 +211,33 @@ export function stallOf(input: {
   procs: Proc[] | undefined;
   now: number;
   beatAt?: number;
+  beatTool?: string | null;
+  endpoint?: boolean;
+  requestInFlight?: boolean;
+  mcpServers?: readonly McpServerSpec[];
 }): number | undefined {
   if (input.status !== 'running') return undefined;
   if (input.beatAt !== undefined) {
-    if (input.now - input.beatAt < MOD_SILENCE_MS || input.terminalPid === undefined || !input.procs) return undefined;
-    return cliProcess(input.terminalPid, input.procs) ? input.beatAt : undefined;
+    if (input.now - input.beatAt >= MOD_SILENCE_MS) {
+      if (input.terminalPid === undefined || !input.procs) return undefined;
+      return cliProcess(input.terminalPid, input.procs) ? input.beatAt : undefined;
+    }
+    // A live heartbeat spares an ordinary session. On an endpoint it only
+    // spares one that is actually doing something: a tool named in the beat,
+    // a request open, or a transcript written less than STALL_AFTER_MS ago.
+    if (!input.endpoint || input.beatTool !== null || input.requestInFlight) return undefined;
+    if (input.transcriptWrittenAt === undefined || input.terminalPid === undefined || !input.procs) return undefined;
+    if (input.now - input.transcriptWrittenAt < STALL_AFTER_MS) return undefined;
+    const cli = cliProcess(input.terminalPid, input.procs);
+    if (!cli || toolAtWork(cli.pid, input.procs, input.mcpServers)) return undefined;
+    return input.transcriptWrittenAt;
   }
   if (input.provider && input.provider !== 'claude') return undefined;
   if (input.transcriptWrittenAt === undefined || input.terminalPid === undefined || !input.procs) return undefined;
   if (input.now - input.transcriptWrittenAt < STALL_AFTER_MS) return undefined;
   const cli = cliProcess(input.terminalPid, input.procs);
   if (!cli) return undefined;
-  if (toolAtWork(cli.pid, input.procs)) return undefined;
+  if (toolAtWork(cli.pid, input.procs, input.mcpServers)) return undefined;
   if (signOfLife(cli.pid, input.procs)) return undefined;
   return input.transcriptWrittenAt;
 }
@@ -240,35 +267,84 @@ function announce(agent: AgentStatus): void {
 
 /** One look at the fleet. `procs` and `writtenAt` for the tests; ps and the transcripts otherwise. */
 /** The state mod's last heartbeat for the agent's current session, when it runs the mod. */
-function beatOf(agent: AgentStatus): number | undefined {
+function beatOf(agent: AgentStatus): { at: number; tool: string | null } | undefined {
   const beat = modBeatFor(agent.id);
-  return beat && beat.sessionId === agent.currentSessionId ? beat.at : undefined;
+  return beat && beat.sessionId === agent.currentSessionId ? beat : undefined;
 }
 
 export async function checkStalls(
   now: number = Date.now(),
-  read: { procs?: () => Promise<Proc[] | undefined>; writtenAt?: (agent: AgentStatus) => number | undefined } = {},
+  read: {
+    procs?: () => Promise<Proc[] | undefined>;
+    writtenAt?: (agent: AgentStatus) => number | undefined;
+    mcpServers?: (agent: AgentStatus) => readonly McpServerSpec[];
+  } = {},
 ): Promise<void> {
-  const candidates = [...agents.values()].filter(a => a.status === 'running' && a.ptyId);
+  const candidates = [...agents.values()].filter(a => a.ptyId && (a.status === 'running' || !!a.stalledSince));
   const procs = candidates.length ? await (read.procs ?? readProcesses)() : undefined;
   for (const agent of agents.values()) {
-    const since = agent.status === 'running' && agent.ptyId
-      ? stallOf({
-        status: agent.status,
-        provider: agent.provider,
-        transcriptWrittenAt: (read.writtenAt ?? transcriptWrittenAt)(agent),
-        terminalPid: ptyProcesses.get(agent.ptyId)?.pid,
-        procs,
-        now,
-        beatAt: beatOf(agent),
-      })
-      : undefined;
+    if (!agent.ptyId) continue;
+    const wasStalled = !!agent.stalledSince;
+    if (agent.status !== 'running' && !wasStalled) continue;
+    const beat = beatOf(agent);
+    const since = stallOf({
+      status: 'running',
+      provider: agent.provider,
+      transcriptWrittenAt: (read.writtenAt ?? transcriptWrittenAt)(agent),
+      terminalPid: ptyProcesses.get(agent.ptyId)?.pid,
+      procs,
+      now,
+      beatAt: beat?.at,
+      beatTool: beat?.tool,
+      endpoint: !!agent.endpointId,
+      requestInFlight: requestInFlightCount(agent.id) > 0,
+      mcpServers: (read.mcpServers ?? (a => mcpServersFor('claude', a)))(agent),
+    });
     const sinceIso = since === undefined ? undefined : new Date(since).toISOString();
-    if (sinceIso === agent.stalledSince) continue;
-    const isNew = !!sinceIso;
+
+    if (wasStalled) {
+      if (agent.status === 'error' && agent.endpointId) {
+        if (sinceIso !== undefined) continue;
+        // The transcript moved or the CLI spoke: back to running.
+        agent.stalledSince = undefined;
+        agent.status = 'running';
+        agent.error = undefined;
+        agent.waitingReason = undefined;
+        announce(agent);
+        continue;
+      }
+      if (agent.status !== 'running') {
+        agent.stalledSince = undefined;
+        if (agent.endpointId) agent.error = undefined;
+        announce(agent);
+        continue;
+      }
+      // An ordinary agent keeps the status its CLI gave it: the same silence
+      // keeps its mark, and a write, another status or a new silence is read
+      // as it always was.
+      if (sinceIso !== undefined && sinceIso === agent.stalledSince) continue;
+      if (sinceIso === undefined) {
+        agent.stalledSince = undefined;
+        announce(agent);
+        continue;
+      }
+      const minutes = Math.floor((now - since!) / 60_000);
+      agent.stalledSince = sinceIso;
+      announce(agent);
+      reportStall(agent, minutes);
+      continue;
+    }
+
+    if (sinceIso === undefined) continue;
+    const minutes = Math.floor((now - since!) / 60_000);
     agent.stalledSince = sinceIso;
+    if (agent.endpointId) {
+      agent.status = 'error';
+      agent.error = `This agent looks frozen: it has written nothing to its transcript for ${minutes} minutes and has no tool running. Read its output; if nothing moves, stop it and start it again with a brief of what is already done.`;
+      agent.lastActivity = new Date().toISOString();
+    }
     announce(agent);
-    if (isNew) reportStall(agent, Math.floor((now - since!) / 60_000));
+    reportStall(agent, minutes);
   }
 }
 

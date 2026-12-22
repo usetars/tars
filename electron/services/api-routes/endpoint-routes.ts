@@ -4,7 +4,6 @@ import {
   applyEndpointPatch, checkHealth, endpointViews, readKeyFromDropFile, readModels, saveEndpoint, setEndpointKey, ENDPOINT_KEYS_DIR,
 } from '../inference-endpoints';
 import { saveSettingsFromApi, tellEndpointChanged, traceStore } from '../traces-runtime';
-import { sessionDocument } from '../trace-export';
 import type { TraceFilter } from '../trace-store';
 
 /**
@@ -144,7 +143,7 @@ export function registerEndpointRoutes(app: RouteApp, ctx: RouteContext): void {
 
   app.get('/api/traces/sessions', async (req, send) => {
     if (!req.traceReader) { send({ error: 'Unauthorized' }, 401); return; }
-    send(traceStore().changes(filterOf(req.url)));
+    send(await traceStore().changes(filterOf(req.url)));
   });
 
   // The sessions deleted here (by the user, retention or the cap), so a reader deletes its own copies: the
@@ -153,19 +152,19 @@ export function registerEndpointRoutes(app: RouteApp, ctx: RouteContext): void {
     if (!req.traceReader) { send({ error: 'Unauthorized' }, 401); return; }
     const q = req.url.searchParams;
     const limit = q.get('limit');
-    send(traceStore().deletions({ cursor: q.get('cursor') || undefined, limit: limit !== null && /^\d+$/.test(limit) ? Number(limit) : undefined }));
+    send(await traceStore().deletions({ cursor: q.get('cursor') || undefined, limit: limit !== null && /^\d+$/.test(limit) ? Number(limit) : undefined }));
   });
 
   app.get(TRACE, async (req, send) => {
     if (!req.traceReader) { send({ error: 'Unauthorized' }, 401); return; }
-    const doc = sessionDocument(traceStore(), req.params.id);
+    const doc = await traceStore().sessionDocument(req.params.id);
     if (!doc) { send({ error: 'No such session.' }, 404); return; }
     send(doc);
   });
 
   app.get(TRACE_REQUEST, async (req, send) => {
     if (!req.traceReader) { send({ error: 'Unauthorized' }, 401); return; }
-    const m = traceStore().requestMessages(req.params.id);
+    const m = await traceStore().requestMessages(req.params.id);
     if (!m) { send({ error: 'No such request.' }, 404); return; }
     send(m.raw);
   });

@@ -42,7 +42,7 @@ vi.mock('node-pty', () => ({ spawn: vi.fn() }));
 vi.mock('electron', () => ({ BrowserWindow: Object.assign(vi.fn(), { getAllWindows: () => [] }) }));
 vi.setConfig({ testTimeout: 20_000 });
 
-import { stopAgent } from '../../../electron/core/agent-stop';
+import { clearStop, stopAgent } from '../../../electron/core/agent-stop';
 import { tarsAddress } from '../../../electron/core/born-processes';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
 import { agentStatusEmitter } from '../../../electron/services/agent-events';
@@ -243,5 +243,23 @@ describe('stopping an agent', () => {
     const agent = { ...runningAgent(), ptyId: undefined };
     await stopAgent(agent, { by: 'you' }, { save: vi.fn(), announce: vi.fn() });
     expect(agent.status).toBe('stopped');
+  });
+
+  it('12. clears the stall mark and its error when stopped, and when a new terminal clears the stop', async () => {
+    const agent = runningAgent();
+    agent.status = 'error';
+    agent.stalledSince = '2026-10-01T00:00:00.000Z';
+    agent.error = 'This agent looks frozen: it has written nothing to its transcript for 40 minutes and has no tool running.';
+
+    await stopAgent(agent, { by: 'you', reason: 'frozen' }, { save: vi.fn(), announce: vi.fn() });
+    expect(agent.stalledSince).toBeUndefined();
+    expect(agent.error).toBeUndefined();
+
+    agent.status = 'error';
+    agent.stalledSince = '2026-10-01T00:00:00.000Z';
+    agent.error = 'This agent looks frozen: it has written nothing to its transcript for 40 minutes and has no tool running.';
+    clearStop(agent);
+    expect(agent.stalledSince).toBeUndefined();
+    expect(agent.error).toBeUndefined();
   });
 });

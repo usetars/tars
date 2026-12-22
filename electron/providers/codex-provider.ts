@@ -19,7 +19,7 @@ import type {
 } from './cli-provider';
 import { readAppSettingsFromDisk, shellQuote } from './cli-provider';
 import { codexRoleArgs } from '../services/mcp-roles';
-import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, readCodexFlags, readCodexModels } from './codex-cli';
+import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, codexWithoutConnectors, readCodexFeatures, readCodexFlags, readCodexModels } from './codex-cli';
 import { agentCodexDbDir } from '../services/agent-tmp';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 
@@ -70,10 +70,12 @@ export class CodexProvider implements CLIProvider {
 
   /**
    * The installed codex's flags, read off the main thread before a launch builds its line (codex-cli.ts), in every
-   * mode since every line may carry `--no-daemon` (below); kept per binary and version, so codex is asked once.
+   * mode since every line may carry `--no-daemon` (below), and the features it knows; kept per binary and version, so
+   * codex is asked once.
    */
   async prepareLaunch(binaryPath: string): Promise<void> {
     await readCodexFlags(binaryPath, undefined, settingsCliDirs());
+    await readCodexFeatures(binaryPath, undefined, settingsCliDirs());
   }
 
   buildInteractiveCommand(params: InteractiveCommandParams): string {
@@ -119,6 +121,9 @@ export class CodexProvider implements CLIProvider {
     for (const arg of endpoint ? endpoint.args : codexKeyConfig(params.appSettings ?? (readAppSettingsFromDisk() as AppSettings))) {
       command += ` ${shellQuote(arg)}`;
     }
+    // On an endpoint, without the connectors of the user's ChatGPT account: its model would read and send their mail,
+    // and codex hands it all their tools whole, some 80,000 tokens of every first request (codexWithoutConnectors).
+    if (endpoint) command += codexWithoutConnectors(params.binaryPath, settingsCliDirs()).map(arg => ` ${shellQuote(arg)}`).join('');
 
     command += this.modelAndEffort(params.model, params.effort);
 

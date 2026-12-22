@@ -20,9 +20,10 @@ import { CLI_PATH_KEYS } from '../types';
 export function cliPathDirs(cliPaths: Partial<Record<string, unknown>> | undefined | null): string[] {
   if (!cliPaths) return [];
   const dirs: string[] = [];
+  const dirname = process.platform === 'win32' ? path.win32.dirname : path.dirname;
   for (const key of CLI_PATH_KEYS) {
     const value = cliPaths[key];
-    if (typeof value === 'string' && value) dirs.push(path.dirname(value));
+    if (typeof value === 'string' && value) dirs.push(dirname(value));
   }
   const extra = cliPaths.additionalPaths;
   if (Array.isArray(extra)) {

@@ -5,8 +5,8 @@ import type { AgentProvider, EndpointView, HarnessId, HarnessSupport } from '@/t
 import type { StatusTone } from '@/components/ui';
 import { PROVIDER_REGISTRY } from '@/lib/providers';
 
-/** The four open harnesses Tars runs on an inference endpoint (PLAN.md § 4). */
-export const ENDPOINT_HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode'];
+/** The five open harnesses Tars runs on an inference endpoint (PLAN.md § 4). */
+export const ENDPOINT_HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode', 'kilo'];
 export const runsOnEndpoints = (p: AgentProvider): p is HarnessId => (ENDPOINT_HARNESSES as string[]).includes(p);
 
 type RunsOn = 'own' | 'endpoint';

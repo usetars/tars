@@ -36,6 +36,8 @@ import { app } from 'electron';
  *   check written) where "1" did not (the project's reports/antigravity/MEASURE.md). No config key or flag for it.
  * - qwen: general.enableAutoUpdate false, in the settings file of Tars's each agent runs with (services/qwen-code.ts).
  * - codex: `-c check_for_update_on_startup=false` on its command line (codex-provider.ts, #913).
+ * - kilo: KILO_DISABLE_AUTOUPDATE, read as "1" or "true" in any case (kilo 7.9.0, its bundle, `function Ax`,
+ *   read on 17/12).
  */
 const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> = {
   claude: () => ({ DISABLE_AUTOUPDATER: '1' }),
@@ -45,6 +47,7 @@ const UPDATES_OFF: Record<string, (notes?: string[]) => Record<string, string>> 
   amp: () => ({ AMP_SKIP_UPDATE_CHECK: '1' }),
   agy: () => ({ AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }),
   gemini: (notes) => geminiUpdatesOffEnv({ notes }),
+  kilo: () => ({ KILO_DISABLE_AUTOUPDATE: '1' }),
 };
 
 /**
