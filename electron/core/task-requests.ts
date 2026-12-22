@@ -221,19 +221,28 @@ export function mayRestart(worker: RequestWorker, callerId: string | undefined):
 export interface RestartCaller { id: string; role?: string; kind?: string; projectPath?: string }
 
 /**
- * Whether `caller` may restart this worker though the work it holds, or has
- * queued, is another asker's: only the worker's own project's orchestrator
- * (its role, not a chat's runner, in the worker's project). A worker held a
- * chat's task in one turn for five hours on 17/12, every message to it
- * waiting for that turn's end, and its orchestrator's steer and restart were
- * refused as the chat's work: only the person could end it. The restart ends
- * the chat's request and tells it (endWorkerRequests, `cut`); the route asks
- * for a reason and logs it. Never a steer, which would leave the chat's task
- * bound to a turn it no longer leads.
+ * Whether `caller` may cut this worker's work in hand though it is another
+ * asker's: only the worker's own project's orchestrator (its role, not a
+ * chat's runner, in the worker's project). A worker held a chat's task in one
+ * turn for five hours on 17/12, every message to it waiting for that turn's
+ * end, and its orchestrator's steer and restart were refused as the chat's
+ * work: only the person could end it. A steer and a restart both end the
+ * chat's request and tell it (endWorkerRequests); the route asks for a reason
+ * and logs it.
  */
-export function projectLeadMayRestart(worker: RequestWorker & { projectPath?: string }, caller: RestartCaller | undefined): boolean {
+function projectLeadMayCut(worker: RequestWorker & { projectPath?: string }, caller: RestartCaller | undefined): boolean {
   return !!caller && caller.id !== worker.id && caller.role === 'orchestrator' && caller.kind !== 'chat'
     && !!worker.projectPath && caller.projectPath === worker.projectPath;
+}
+
+/** A restart by the worker's own project's orchestrator, through another asker's work (endWorkerRequests, `cut`). */
+export function projectLeadMayRestart(worker: RequestWorker & { projectPath?: string }, caller: RestartCaller | undefined): boolean {
+  return projectLeadMayCut(worker, caller);
+}
+
+/** A steer by the worker's own project's orchestrator, through another asker's work: the request in hand is ended and its asker told interrupted (endWorkerRequests, `steered`). */
+export function projectLeadMaySteer(worker: RequestWorker & { projectPath?: string }, caller: RestartCaller | undefined): boolean {
+  return projectLeadMayCut(worker, caller);
 }
 
 /**
@@ -281,9 +290,12 @@ export function requestStartsSession(worker: RequestWorker, ref: string): void {
 }
 
 /** Why a worker's requests ended without being done: told to each requester. */
-export type RequestsEndedWhy = 'stopped' | 'deleted' | 'restart' | 'given-up' | 'cut';
+export type RequestsEndedWhy = 'stopped' | 'deleted' | 'restart' | 'given-up' | 'cut' | 'steered';
 
-type RequestsEndedHook = (worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy) => void;
+/** For a request steered off by the worker's project's orchestrator: who interrupted it, and the one-line reason. */
+export interface RequestsEndedDetail { by?: string; reason?: string }
+
+type RequestsEndedHook = (worker: RequestWorker, requests: TaskRequest[], why: RequestsEndedWhy, detail?: RequestsEndedDetail) => void;
 let requestsEnded: RequestsEndedHook | undefined;
 
 /** Set by agent-watch, which tells the requesters: this module stays free of the fleet. */
@@ -297,9 +309,15 @@ export function setRequestsEndedHook(hook: RequestsEndedHook | undefined): void 
  * and its requesters are told. With `withLinked`, the one in hand too (a
  * deleted worker has no end of its own to tell it).
  */
-export function endWorkerRequests(worker: RequestWorker, why: RequestsEndedWhy, opts: { withLinked?: boolean; keep?: ReadonlySet<string> } = {}): TaskRequest[] {
+export function endWorkerRequests(
+  worker: RequestWorker,
+  why: RequestsEndedWhy,
+  opts: { withLinked?: boolean; keep?: ReadonlySet<string>; by?: string; reason?: string } = {},
+): TaskRequest[] {
   const ended = takeAllRequests(worker, opts.keep);
-  if (ended.length) requestsEnded?.(worker, ended, why);
+  const detail = why === 'steered' ? { ...(opts.by ? { by: opts.by } : {}), ...(opts.reason ? { reason: opts.reason } : {}) } : undefined;
+  // Requests off the queue in a steer are dropped, never interrupted: they never ran.
+  if (ended.length) requestsEnded?.(worker, ended, why === 'steered' ? 'stopped' : why);
   if (opts.withLinked && worker.requestedBy?.taskRef) {
     const linkedRef = worker.requestedBy.taskRef;
     const linked = worker.taskQueue?.find(r => r.ref === linkedRef);
@@ -308,9 +326,18 @@ export function endWorkerRequests(worker: RequestWorker, why: RequestsEndedWhy, 
     // The work in hand was cut, not left undone: told as such. A stop clears
     // the worker's terminal first, so its own end never reaches its asker.
     if (linked) {
-      requestsEnded?.(worker, [linked], why === 'deleted' ? 'deleted' : 'cut');
+      requestsEnded?.(worker, [linked], why === 'deleted' ? 'deleted' : why === 'steered' ? 'steered' : 'cut', detail);
       ended.unshift(linked);
     }
+  } else if (opts.withLinked && why === 'steered' && worker.requestedBy) {
+    // Linked by an older Tars, before requests had ids: the work in hand all the same, so its asker is told and the
+    // steer's request can take the link. Not for the other ends: such a link, already spent, is left on many saved
+    // agents, and a launch would tell each of them.
+    const { agentId } = worker.requestedBy;
+    worker.requestedBy = undefined;
+    const linked: TaskRequest = { ref: '', requesterAgentId: agentId, queuedAt: '', state: 'delivered' };
+    requestsEnded?.(worker, [linked], 'steered', detail);
+    ended.unshift(linked);
   }
   return ended;
 }

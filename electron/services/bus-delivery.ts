@@ -314,7 +314,7 @@ export function announceHeld(targetAgentId: string, messageId: string): void {
 export const INTERRUPT_CONFIRM_MS = 5_000;
 /** An interrupt recorded this long before the Esc is still counted as its own:
  *  the two clocks are the same machine's, so this only absorbs rounding. */
-const INTERRUPT_SLACK_MS = 100;
+export const INTERRUPT_SLACK_MS = 100;
 
 export interface SendNowResult {
   success: boolean;

@@ -1200,7 +1200,7 @@ to a CLI, and Tars makes it `0700` whichever write creates it:
 | `~/.tars-private/overseer-hermes-sessions.json` | `electron/services/overseer-store.ts` (`rememberHermesSessions`) | the ids of the Hermes sessions the super chat's turns ran in, the last 5000, mode `0600`: `memory_search` leaves them out, so no agent is handed the super chat through Hermes |
 | `~/.tars-private/overseer-hermes-session.json` | `electron/services/overseer-store.ts` (`keepHermesSession`) | the one Hermes session the super chat talks in, its stored id per gateway URL, mode `0600`: every turn resumes it, after a restart or a sleep too; removed when the conversation is cleared, so the next turn starts a new session. A gateway that no longer has it is given a new one (0.21.5 answers 4007), or makes it again under the same id (0.22) |
 | `~/.tars-private/claude-accounts.json` | `electron/handlers/claude-accounts-handlers.ts` | several Claude subscriptions: the option (off by default), each account's id and label, the thresholds. No credential and no folder: each account is the Claude Code folder `~/.claude-accounts/<id>`, derived from its id and signed in by `claude auth login`. `CLAUDE_CONFIG_DIR=<folder> claude auth status` says what Claude Code sees there. A file that does not parse freezes the list (every change refused, Settings says so) until it is fixed or removed; removing it leaves the folders signed in, so sign each out first with `CLAUDE_CONFIG_DIR=<folder> claude auth logout`. With the option on, Tars moves an unpinned agent to the account with most room when a limit cuts its turn (then types "Continue where you left off..." into the new session) or when a turn ends past a threshold, once per agent every ten minutes at most; each move is a `[claude-accounts] <agent>: moving from <id> to <id>` line in the main process log, and the blocks it sets are in memory only, gone at a restart of Tars |
-| `~/.tars-private/run-state.json` | `electron/services/run-state.ts` | this run's record, mode `0600`: `cleanExit: false` while it runs, `true` after a quit. Open at a launch means the last run stopped abruptly, and the agents in `working` are resumed with a note, unless the Tars that wrote it still runs (its pid is a live process of yours that started when the record's `processStart` says, and the machine has not rebooted since; `ps -o lstart= -p <pid>` on macOS shows that start): a second Tars on the same home reads nothing from it and writes nothing to it. Here because it says whom Tars starts: in `~/.tars`, any agent could have had any agent started at the next launch |
+| `~/.tars-private/run-state.json` | `electron/services/run-state.ts` | this run's record, mode `0600`: `cleanExit: false` while it runs, `true` after a quit. Open at a launch means the last run stopped abruptly, and the agents in `working` are resumed with a note, unless the Tars that wrote it still runs (its pid is a live process of yours that started when the record's `processStart` says, and the machine has not rebooted since; `ps -o lstart= -p <pid>` on macOS shows that start): a second Tars on the same home reads nothing from it and writes nothing to it. It also holds the safe start (2.1.2): `steps`, the heavy startup steps under way (`run-token-sweep`, `traces-sweep`, `kanban-migrate`, `claude-stats`), `shortCrashes`, `safeMode` and `skippedSteps`, see *Safe mode* below. Here because it says whom Tars starts: in `~/.tars`, any agent could have had any agent started at the next launch |
 | `~/.tars-private/task-texts.jsonl` | `electron/services/task-ledger.ts` | what each task of the task ledger said, `{ id, text }`, its first line, 200 characters at most, mode `0600`: JeanBrasse's typed prompts and the chat messages handed to orchestrators, which no agent is handed. Moved out of `~/.tars/task-ledger.jsonl` at the first start that finds texts there |
 | `~/.tars-private/task-results.jsonl` | `electron/services/task-ledger.ts` | what each delegated task answered (read from its terminal session since 2.0.4, a run over ACP before), `{ id, result }`, a terminal task's answer in full (1,000,000 characters at most), a run over ACP's 8,000, mode `0600`, kept for the tasks the ledger keeps. `task_status` and `GET /api/tasks/:id` read it |
 | `~/.tars-private/request-receipts.jsonl` | `electron/services/request-receipts.ts` | one receipt per send made with a `clientRequestId`: caller, id, SHA-256 of the payload, the outcome's ids and states, time; never the text. Mode `0600`, rewritten whole at each write, entries older than 24 h dropped. Deleting it only forgets which retries were already answered |
@@ -1210,6 +1210,21 @@ to a CLI, and Tars makes it `0700` whichever write creates it:
 Outside `~/.tars`, Tars writes into provider config it does not own: see *MCP servers* and
 *Hooks*. Memory files it reads live in `~/.claude/projects/<encoded-path>/memory/`, where the
 project path is encoded as a folder name (slashes → dashes).
+
+### Safe mode
+
+A run that stops without a quit within two minutes of its start is a short crash. After three in a row, Tars
+starts in safe mode: it skips its four heavy startup steps (the run token cleanup, the traces sweep, the move of the
+old local kanban to Hermes, the Claude usage scan) and says so in a system notification and in the main process log
+(`[startup] Tars: safe mode. ...`, the notification's own words, there with notifications off too). A run open for
+two minutes, a quit, or a reboot of the machine sets the count back to 0, and the next start is a normal one.
+
+Apart from that, a start skips the steps that were under way when the last run crashed, whenever it crashed, and says
+so the same way (`[startup] Tars: startup step skipped. ...`): the traces sweep is on the record each time it runs,
+the hourly one included. A launch that skips the traces sweep starts none by itself until Tars is started again:
+nothing is deleted from the trace store meanwhile, past its size limit too. Saving the traces' settings still runs one.
+
+To look: `cat ~/.tars-private/run-state.json`. To get a normal start: quit Tars, then open it.
 
 ### Migration from `~/.claude-manager`
 
@@ -1229,6 +1244,16 @@ parsed successfully: a corrupt current file cannot overwrite the last good copy.
 Autosave flushes every **30 s** when dirty (`FLUSH_INTERVAL_MS`), plus once on `before-quit`.
 Only the last 100 output chunks per agent are persisted (400 are retained in memory,
 `OUTPUT_RETAIN`), and `running` is written back as `idle`: a restored agent is never live.
+
+When Tars cannot read the file at a start (damaged, refused, one entry it cannot take), it saves nothing
+over it, nor over the tasks that wait for the agents (`~/.tars-private/agent-queues.json`), refuses new
+agents, and says so on each load of the window: "Tars could not read your agents", with **Try again** and
+**Show the file**. Put `agents.json` right, then Try again; no restart is needed. The error itself is in the
+log (`[agents]`). A damaged file is copied to `agents.json.unreadable-<time>` beside it, and when the backup
+holds agents they are loaded instead, which the window says once. Deleting `agents.json` therefore brings the
+backup's agents back: to start with none, quit Tars and delete `agents.backup.json` too. A 2.1.1 or older put
+back on a damaged file does not have this guard: with no backup it writes an empty list over it, so copy
+`agents.json` elsewhere before going back.
 
 If the fleet comes back empty:
 
@@ -1296,7 +1321,11 @@ and started again. Main follows the project's orchestrator by itself: when the r
 the log says `[chats] Main of <project> follows the project's orchestrator: <former> to <new>`.
 
 **When a dispatch answers `worker_busy_for_other_chat`:** a `steer` or a `restart` would cut work another chat asked
-for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end.
+for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end. The worker's own
+project's orchestrator may still steer or restart it with a reason (`reason_required` without one): the chat's task
+ends and the chat is told who interrupted it and why, or that it was stopped while working on it; another project's
+orchestrator stays refused. A steer answered `interrupted: false` cut nothing: the chat's task goes on, the chat is told
+nothing, and the message goes in once that task's turn ends. If it must stop now, use `restart`, with a reason.
 
 **When a start or a send answers `provider_unsupported`:** the project's orchestrator runs a CLI whose conversations
 Tars cannot resume; chats other than Main wait until it is back on claude. A runner whose claude still ran when the

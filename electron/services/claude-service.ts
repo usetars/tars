@@ -121,8 +121,8 @@ export function getClaudeStatsNow(): Promise<ClaudeStats | null> {
 }
 
 /** Started once the app is ready, so the first page to ask finds the scan done or under way. */
-export function prewarmClaudeStats(): void {
-  void getClaudeStats();
+export function prewarmClaudeStats(): Promise<ClaudeStats | null> {
+  return getClaudeStats();
 }
 
 async function computeClaudeStats(): Promise<ClaudeStats | null> {

@@ -101,6 +101,48 @@ describe('the CLI under a terminal', () => {
   });
 });
 
+describe('claude.exe on Windows (BAC-921)', () => {
+  const under = (command: string) => [p(100, 1, 'cmd.exe'), p(101, 100, command)];
+
+  it('1. finds the npm package binary', () => {
+    expect(cliProcess(100, under('/Users/x/.local/share/npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe --dangerously-skip-permissions'))?.pid).toBe(101);
+  });
+
+  it('2. finds a Windows path with backslashes', () => {
+    expect(cliProcess(100, under('C:\\Users\\x\\.local\\bin\\claude.exe'))?.pid).toBe(101);
+  });
+
+  it('3. strips .exe whatever the case', () => {
+    expect(cliProcess(100, [p(100, 1, 'CLAUDE.EXE --dangerously-skip-permissions')])?.pid).toBe(100);
+    expect(cliProcess(100, under('C:\\Users\\x\\.local\\bin\\CLAUDE.EXE'))?.pid).toBe(101);
+  });
+
+  it('4. refuses names that only start like claude', () => {
+    for (const command of ['claude-helper', 'claudex', 'claude.exe.bak', 'claude.exe-old']) {
+      expect(cliProcess(100, [p(100, 1, command)]), command).toBeUndefined();
+    }
+  });
+
+  it('5. reads only the first word', () => {
+    expect(cliProcess(100, [p(100, 1, 'grep claude.exe')])).toBeUndefined();
+    expect(cliProcess(100, [p(100, 1, 'node build.js claude.exe')])).toBeUndefined();
+  });
+
+  it('6. follows a relaunch to the real CLI', () => {
+    const procs = [
+      p(100, 1, 'cmd.exe'),
+      p(101, 100, 'C:\\Users\\x\\.local\\bin\\claude.exe'),
+      p(102, 101, 'C:\\Users\\x\\.local\\bin\\claude.exe --resume 42'),
+    ];
+    expect(cliProcess(100, procs)?.pid).toBe(102);
+  });
+
+  it('7. keeps finding claude and node running claude', () => {
+    expect(cliProcess(100, [p(100, 1, 'claude')])?.pid).toBe(100);
+    expect(cliProcess(100, [p(100, 1, 'node /usr/local/bin/claude --resume 2222')])?.pid).toBe(100);
+  });
+});
+
 describe('a tool at work', () => {
   it('1. is a live process under the CLI that is neither an MCP server nor caffeinate', () => {
     const procs = terminal([p(106, 101, '/bin/zsh -c source /Users/x/.claude/shell-snapshots/snapshot-zsh-1.sh && npm run build'), p(107, 106, 'node build.js')]);
