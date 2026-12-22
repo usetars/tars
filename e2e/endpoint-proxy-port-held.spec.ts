@@ -23,10 +23,14 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *  3. After the holder releases the port, the proxy does not listen or the line stays.
  *  4. Qwen Code's message does not reach the stand-in endpoint, or the holder sees a request.
  *  5. The port held for good: the line never says that Tars stopped trying, or the proxy reads as listening.
- *  6. After Tars stopped trying and the port is free, a start does not make it try again, or the next one is refused.
+ *  6. After Tars stopped trying and the port is free, a start does not make it try again, or is refused.
  *  7. An install whose endpoint is not approved binds the port; or, approved in the window, its first agent is refused
  *     because the proxy starts to listen only then.
  *  8. An uncaught error in the page.
+ *  9. Tars started again while the one just quit holds both its ports (the local API's and the proxy's): a start asked
+ *     meanwhile is refused at the instant both are given back, because the API listens one tick before the proxy (the
+ *     Audit's refusal of #995); or the holder receives anything.
+ * 10. The refused agent does not say why on its panel.
  * The artefact: values.json (the states, the line, the refusals, what the endpoint and the holder received),
  * endpoint-requests.jsonl, screenshots, app.log. Red on the build before BAC-922: every test, at its first state.
  */
@@ -63,12 +67,16 @@ const STOPPED = 'Model servers:Agents that use them cannot start. Start one agai
 const REFUSED = 'Q was not started: your model servers are not ready yet. Try again in a minute.';
 
 /** Tars on a seeded home with one Qwen Code agent on a stand-in endpoint, its proxy port held first when asked. */
-async function boot(o: { port: number; held: boolean; approved: boolean; retryMs: string }) {
+async function boot(o: { port: number; held: boolean; approved: boolean; retryMs: string; apiHeld?: boolean }) {
   const proxyPort = o.port + 2;
   const received: Array<{ url?: string; authorization: boolean }> = [];
   const holder = http.createServer((req, res) => { received.push({ url: req.url, authorization: !!req.headers.authorization }); res.end('not tars'); });
   if (o.held) await new Promise<void>((resolve) => holder.listen(proxyPort, '127.0.0.1', resolve));
-  const release = async () => { if (holder.listening) await new Promise<void>((resolve) => holder.close(() => resolve())); };
+  const apiHolder = http.createServer((req, res) => { received.push({ url: `api ${req.url}`, authorization: !!req.headers.authorization }); res.end('not tars'); });
+  if (o.apiHeld) await new Promise<void>((resolve) => apiHolder.listen(o.port, '127.0.0.1', resolve));
+  const release = async () => {
+    await Promise.all([apiHolder, holder].map(async (h) => { if (h.listening) await new Promise<void>((resolve) => h.close(() => resolve())); }));
+  };
 
   const home = fs.mkdtempSync('/tmp/dorothy-e2e-proxy-port-');
   const project = path.join(home, 'projects', 'harbor');
@@ -157,7 +165,8 @@ test('the endpoint proxy port held: the window says so, no endpoint agent starts
     const panel = page.locator(`[data-agent-panel="${Q}"]`);
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click({ timeout: 60_000 });
     await panel.getByRole('button', { name: /^start\b/ }).click();
-    await expect(page.getByText(REFUSED, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('p').getByText(REFUSED, { exact: true })).toBeVisible({ timeout: 20_000 });
+    await expect(panel.getByTitle(REFUSED, { exact: true })).toBeVisible();
     await expect(notice).toHaveText(TRYING);
     await stepShot(page, 'endpoint-proxy-port-held');
     await page.waitForTimeout(1_500);
@@ -219,15 +228,14 @@ test('the port held for good: the window says Tars stopped trying, and a start m
     await expect.poll(async () => (await proxyState()).phase, { timeout: 60_000 }).toBe('failed');
     expect(launches()).toBe(0);
     expect(received).toEqual([]);
-    // The port free: the next start is still refused (Tars listens only after it answered), and the one after starts.
+    // The port free: the next start makes Tars try again, waits for it, and goes on.
     await release();
-    const refusedFree = await start();
-    await expect.poll(async () => (await proxyState()).phase, { timeout: 30_000 }).toBe('listening');
-    await expect(notice).toHaveCount(0, { timeout: 10_000 });
     const started = await start();
-    keep({ refusedHeld, refusedFree, started, holderReceived: received });
-    expect(refusedFree).toBe(REFUSED);
+    const back = await proxyState();
+    keep({ refusedHeld, started, back, holderReceived: received });
     expect(started).toBe('started');
+    expect(back.phase).toBe('listening');
+    await expect(notice).toHaveCount(0, { timeout: 10_000 });
     await expect.poll(launches, { timeout: 30_000 }).toBe(1);
     await stepShot(page, 'endpoint-proxy-back-after-a-start');
     expect(received).toEqual([]);
@@ -257,6 +265,38 @@ test('an endpoint approved in the window: the proxy listens from then on, and it
     expect(after).toMatchObject({ phase: 'listening', port: proxyPort });
     await expect.poll(launches, { timeout: 30_000 }).toBe(1);
     await stepShot(page, 'first-agent-after-approval');
+    expect(errors).toEqual([]);
+  } finally {
+    await end();
+  }
+});
+
+test('Tars started again while both its ports are held: a start asked meanwhile goes on once both are given back', async () => {
+  test.setTimeout(240_000);
+  // The tries are far apart, so the window is up and the start asked before the third one.
+  const { page, received, release, keep, errors, end, proxyState, start, launches, notice } =
+    await boot({ port: Number(apiPort(31704)), held: true, apiHeld: true, approved: true, retryMs: '30000' });
+  try {
+    // 9. Asked while neither port is Tars's: it waits, and nothing is launched.
+    const asked = start();
+    const held = await proxyState();
+    keep({ held });
+    expect(held.phase).toBe('retrying');
+    expect(held.attempts).toBeLessThan(3);
+    await page.waitForTimeout(1_000);
+    expect(launches()).toBe(0);
+    await expect(notice).toHaveCount(0);
+
+    // Both given back together: the API listens first, and the start waits for the proxy too.
+    await release();
+    const answer = await asked;
+    const after = await proxyState();
+    keep({ answer, after, holderReceived: received });
+    expect(answer).toBe('started');
+    expect(after.phase).toBe('listening');
+    await expect.poll(launches, { timeout: 30_000 }).toBe(1);
+    expect(received).toEqual([]);
+    await stepShot(page, 'started-after-both-ports-came-back');
     expect(errors).toEqual([]);
   } finally {
     await end();
