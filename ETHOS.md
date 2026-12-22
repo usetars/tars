@@ -239,9 +239,9 @@ It used to be an unversioned bare array written straight over itself. Three ways
 lose it, all closed: the write is a temp file renamed into place, so a crash
 mid-write leaves the previous file intact rather than a truncated one; the backup is
 taken only from content that just parsed successfully, so a corrupt file can no
-longer overwrite the last good copy; and a parse failure keeps the original as
-`agents.json.corrupt` and refuses to continue with an empty map, which the next save
-used to write over it. Fields mutated on every PTY chunk reached disk only when some
+longer overwrite the last good copy; and a file Tars cannot read, for any reason, is
+left as it is, with a copy beside it: nothing is saved over it until it can be read,
+and the window says so. Fields mutated on every PTY chunk reached disk only when some
 unrelated action happened to trigger a save, so they are flushed on a 30s dirty
 timer. The file carries a version now, and still reads the legacy bare array.
 

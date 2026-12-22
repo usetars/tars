@@ -42,6 +42,7 @@ vi.mock('../../../../electron/core/agent-manager', () => ({
   ensureProjectTrusted: vi.fn(),
   appendAgentOutput: vi.fn(),
   armTaskStartWatch: vi.fn(),
+  agentsRefusal: vi.fn(() => null),
 }));
 vi.mock('../../../../electron/core/pty-manager', () => ({
   launchPrompt: (_sender: unknown, data: string) => data,
@@ -58,7 +59,7 @@ vi.mock('../../../../electron/utils/path-builder', () => ({ buildFullPath: vi.fn
 
 import * as pty from 'node-pty';
 import { registerAgentRoutes } from '../../../../electron/services/api-routes/agent-routes';
-import { agents } from '../../../../electron/core/agent-manager';
+import { agents, agentsRefusal, saveAgents } from '../../../../electron/core/agent-manager';
 import { ptyProcesses } from '../../../../electron/core/pty-manager';
 import { restartForSettings } from '../../../../electron/core/agent-restart';
 import { getSuperAgentInstructionsPath } from '../../../../electron/utils';
@@ -325,4 +326,16 @@ describe('POST /api/agents', () => {
     expect(answer).toEqual({ body: { error: 'Invalid role: boss' }, status: 400 });
     expect(agents.size).toBe(1);
   });
+});
+
+// Written before the code (BAC-1089): an agent made while Tars could not read agents.json was answered, then gone at
+// the next start, since nothing may be saved over the file. When it refuses is agents-file-kept.test.ts's (U2).
+it('refuses to create an agent, with why, while Tars could not read its agents', async () => {
+  vi.mocked(agentsRefusal).mockReturnValueOnce('Tars could not read your agents');
+  agent('caller');
+  const saves = vi.mocked(saveAgents).mock.calls.length;
+
+  expect(await createAgent({ name: 'Made while unread' }, 'caller')).toEqual({ body: { error: 'Tars could not read your agents' }, status: 409 });
+  expect([...agents.keys()]).toEqual(['caller']);
+  expect(vi.mocked(saveAgents).mock.calls.length).toBe(saves);
 });

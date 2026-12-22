@@ -249,7 +249,7 @@ Pencil traps that will cost you an afternoon:
 4. **The vitest suite stays the regression net.** Nobody deletes tests to comply. A test that only restates a constant or asserts a mock call may go during the cleanup, with QA's agreement, in the same PR as the code it covered
 5. **A test is shown to bite**, E2E specs included: the old build or a mutant turns it red (negative witness, mutation bench)
 
-Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it moves `next dev` (3100) and every suite's API port together. Unset, nothing moves.
+Two E2E runs share the machine when each takes its own `E2E_PORT_OFFSET` (`e2e/ports.mjs`): it moves `next dev` (3100) and every suite's API port together. Unset, nothing moves. Each also needs a worktree of its own: Next locks the folder, and a second `next dev` in the same one stops at once, whatever its port.
 
 Nothing is complete until all of these pass. Run them from the repo root on Node 22:
 
@@ -306,7 +306,10 @@ node scripts/worktree.mjs prune --dry-run      # what the cleanup would remove, 
   changes, then fetches and fast-forwards it, and starts the worktree from that fresh `origin/main`:
   Tars shows each agent the branch of the folder it works in. Its `node_modules` is an APFS
   clone of an installed one (9.8 s and about 65 MB of real space for 1.2 GB, measured 01/10),
-  reconciled by `npm install` when the lock differs. Never a symlink: `next dev` refuses one
+  reconciled by `npm install` when the lock differs. Never a symlink: `next dev` refuses one.
+  The six `mcp-*` servers get theirs the same way, and their bundles are built. It needs `gh` signed
+  in to an account: it makes `usetars/tars` gh's default repository, and refuses a `gh` that is
+  missing or has not answered in 30 s
 - **`remove`** refuses a dirty worktree (commit, or `--save` to keep the work on `wip/<name>`), one
   any process works in (your own shell excepted, for `remove` only), a locked one, one with a
   rebase, merge, cherry-pick or bisect in progress, the worktree of one of Tars's own agents

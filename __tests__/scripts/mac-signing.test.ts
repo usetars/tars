@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   chooseIdentity, NOTARY_PROFILE, notaryCredentials, parseIdentities, preflight, Refusal, rewriteDmgEntry,
   signatureProblems, signingEnv, spctlVerdict, staplerValid, startCheck, verifyQuarantined,
-  entitlementGranted, MICROPHONE_ENTITLEMENT, microphoneUsageProblem,
+  entitlementGranted, MICROPHONE_ENTITLEMENT, microphoneUsageProblem, screenLocked,
 } from '../../scripts/mac-signing.mjs';
 
 /**
@@ -64,6 +64,14 @@ import {
  *     absent; codesign's other output form ([Key] ... [Bool] true) is read the same.
  * 22. The app's NSMicrophoneUsageDescription is Electron's generic text, empty, or differs from package.json's by a
  *     character, and the build passes.
+ * Written before the code of the locked screen (BAC-1063, 22/12):
+ * 23. The screen is locked, notarytool cannot read the keychain and says the profile does not exist, and the refusal
+ *     sends the owner to store it again, which asks for an app-specific password for nothing (20/12 and 21/12).
+ * 24. The screen is unlocked and the profile is missing, and the refusal no longer says how to store it.
+ * 25. Another user's session, locked behind the one on the console, reads as this screen locked: the refusal would
+ *     say to unlock a Mac that is unlocked, for ever.
+ * 26. ioreg does not answer, and the refusal says one of the two as if it knew.
+ * 27. ioreg's output, which names the user, is repeated in the refusal; or it is asked when notarytool answered.
  */
 
 type Answer = { code: number; stdout?: string; stderr?: string; missing?: boolean };
@@ -197,6 +205,58 @@ describe('the preflight, before anything is built', () => {
     try { await preflight({ run: m.run, env: {}, platform: 'darwin' }); } catch (err) { message = (err as Error).message; expect(err).toBeInstanceOf(Refusal); }
     expect(message).toMatch(/notarytool store-credentials/);
     expect(message).not.toContain('someone@example.invalid');
+  });
+
+  /** `ioreg -n Root -d1` as macOS 26 prints it (22/12), the sessions given, everything that is not read left out. */
+  const ioreg = (...sessions: string[]) => `+-o Root  <class IORegistryEntry, id 0x100000100, retain 45>\n    {\n      "IOConsoleLocked" = Yes\n      "IOConsoleUsers" = (${sessions.map(s => `{${s}}`).join(',')})\n      "IOKitBuildVersion" = "Darwin Kernel Version 25.6.0"\n    }\n`;
+  const LOCKED = '"kCGSSessionOnConsoleKey"=Yes,"kCGSSessionUserNameKey"="someone","CGSSessionScreenLockedTime"=1,"CGSSessionScreenIsLocked"=Yes';
+  const OPEN = '"kCGSSessionOnConsoleKey"=Yes,"kCGSSessionUserNameKey"="someone"';
+  const BEHIND = '"kCGSSessionOnConsoleKey"=No,"kCGSSessionUserNameKey"="another","CGSSessionScreenIsLocked"=Yes';
+  const noProfile = { code: 69, stderr: 'Error: No Keychain password item found for profile: Tars' };
+  const refusedWith = async (root?: Answer) => {
+    const m = machine({
+      'security find-identity -v -p codesigning': findOne,
+      'xcrun notarytool history --keychain-profile Tars': noProfile,
+      ...(root ? { 'ioreg -n Root -d1': root } : {}),
+    });
+    const err = await preflight({ run: m.run, env: {}, platform: 'darwin' }).then(() => null, (e: unknown) => e);
+    expect(err).toBeInstanceOf(Refusal);
+    return (err as Error).message;
+  };
+
+  it('23, 27. behind a locked screen: refused, saying to unlock the Mac, and nothing about storing the profile', async () => {
+    const message = await refusedWith({ code: 0, stdout: ioreg(LOCKED) });
+    expect(message).toMatch(/screen is locked: unlock this Mac and run this again/);
+    expect(message).not.toMatch(/store-credentials/);
+    expect(message).not.toContain('someone');
+  });
+
+  it('24, 25. with the screen unlocked, another user\'s locked session behind it or not: how to store the profile', async () => {
+    for (const sessions of [[OPEN], [OPEN, BEHIND], [BEHIND, OPEN]]) {
+      const message = await refusedWith({ code: 0, stdout: ioreg(...sessions) });
+      expect(message).toMatch(/notarytool store-credentials/);
+      expect(message).not.toMatch(/unlock/);
+    }
+    expect(screenLocked(ioreg(BEHIND, LOCKED))).toBe(true);
+    expect(screenLocked('')).toBe(false);
+  });
+
+  it('26. when ioreg does not answer: both, each with its condition', async () => {
+    for (const root of [undefined, { code: 1, stderr: 'boom' }]) {
+      const message = await refusedWith(root);
+      expect(message).toMatch(/does not say whether the screen is locked/);
+      expect(message).toMatch(/unlock this Mac/);
+      expect(message).toMatch(/notarytool store-credentials/);
+    }
+  });
+
+  it('27. the screen is not asked about when the profile answers', async () => {
+    const m = machine({
+      'security find-identity -v -p codesigning': findOne,
+      'xcrun notarytool history --keychain-profile Tars': { code: 0 },
+    });
+    await preflight({ run: m.run, env: {}, platform: 'darwin' });
+    expect(m.asked.some(l => l.startsWith('ioreg'))).toBe(false);
   });
 
   it('passes with one identity and a profile that answers, and hands the build its environment', async () => {
