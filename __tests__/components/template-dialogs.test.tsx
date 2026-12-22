@@ -303,10 +303,12 @@ describe('using a template (Overlay · Instantiate template · prompt)', () => {
   it('names the switch for assistive technology (11)', () => {
     use(template({}));
     expect(toggle()!.props.label).toBe('Start it with this prompt');
-    const rendered = Toggle({ enabled: false, onChange: () => {}, label: 'Start it with this prompt' }) as unknown as El;
-    expect(rendered.type).toBe('button');
+    // Mounted on its own: the switch has hooks of its own, for the reason it may be greyed for.
+    const alone = mount(() => Toggle({ enabled: false, onChange: () => {}, label: 'Start it with this prompt' }));
+    const rendered = ofType(alone.result, 'button')[0];
     expect(rendered.props.role).toBe('switch');
     expect(rendered.props['aria-label']).toBe('Start it with this prompt');
+    alone.unmount();
   });
 
   it('shows neither prompt nor switch for a template without a prompt, and only creates (8)', async () => {
