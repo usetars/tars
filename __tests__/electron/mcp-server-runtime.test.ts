@@ -160,9 +160,29 @@ const otherProvider = {
   getSkillDirectories: () => [] as string[],
   getPtyEnvVars: () => ({}),
 };
-const providerList = { value: 'one' as 'one' | 'two' };
+/** A provider whose current format can differ from mere presence, as pi's exposure does. */
+const currentRegistry = new Map<string, { command: string; args: string[]; exposure?: string }>();
+const currentProvider = {
+  id: 'current',
+  isMcpServerRegistered: (name: string, serverPath: string) => currentRegistry.get(name)?.args.at(-1) === serverPath,
+  isMcpServerCurrent: (name: string, serverPath: string) => {
+    const entry = currentRegistry.get(name);
+    return entry?.args.at(-1) === serverPath && entry.exposure === 'direct';
+  },
+  registerMcpServer: async (name: string, command: string, args: string[]) => {
+    calls.push(`current add ${name}`);
+    currentRegistry.set(name, { command, args, exposure: 'direct' });
+  },
+  removeMcpServer: async (name: string) => {
+    calls.push(`current remove ${name}`);
+    currentRegistry.delete(name);
+  },
+  getSkillDirectories: () => [] as string[],
+  getPtyEnvVars: () => ({}),
+};
+const providerList = { value: 'one' as 'one' | 'two' | 'current' };
 vi.mock('../../electron/providers', () => ({
-  getAllProviders: () => (providerList.value === 'two' ? [fakeProvider, otherProvider] : [fakeProvider]),
+  getAllProviders: () => (providerList.value === 'two' ? [fakeProvider, otherProvider] : providerList.value === 'current' ? [currentProvider] : [fakeProvider]),
   getProvider: () => fakeProvider,
 }));
 
@@ -326,6 +346,33 @@ describe('registering the servers', () => {
     await setupMcpOrchestrator({} as never);
 
     expect(calls).toEqual([]);
+  });
+
+  it('30. rewrites a server written the old way once, and never touches a server the user added', async () => {
+    providerList.value = 'current';
+    appState.isPackaged = false;
+    currentRegistry.clear();
+    currentRegistry.set('claude-mgr-orchestrator', { command: 'node', args: [bundles[0]] });
+    currentRegistry.set('user-added', { command: 'node', args: ['/my/server.js'] });
+    try {
+      expect(currentProvider.isMcpServerRegistered('claude-mgr-orchestrator', bundles[0])).toBe(true);
+      expect(currentProvider.isMcpServerCurrent('claude-mgr-orchestrator', bundles[0])).toBe(false);
+
+      await setupMcpOrchestrator({} as never);
+
+      expect(currentRegistry.get('claude-mgr-orchestrator')?.exposure).toBe('direct');
+      expect(currentRegistry.get('user-added')).toEqual({ command: 'node', args: ['/my/server.js'] });
+      expect(calls.filter(c => c.includes('claude-mgr-orchestrator'))).toEqual([
+        'current remove claude-mgr-orchestrator',
+        'current add claude-mgr-orchestrator',
+      ]);
+
+      calls.length = 0;
+      await setupMcpOrchestrator({} as never);
+      expect(calls).toEqual([]);
+    } finally {
+      providerList.value = 'one';
+    }
   });
 });
 
