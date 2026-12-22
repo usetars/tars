@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
     ],
   },
   {

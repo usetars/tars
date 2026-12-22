@@ -189,6 +189,26 @@ describe('the instructions Tars publishes for its agents', () => {
     expect(line).toMatch(/never[^.]*"tell me when you have looked"/);
   });
 
+  it('tell an agent what becomes of the work it leaves running, as it is since 2.0.4', () => {
+    // How this fails, written before the lines: an agent is told that its background work is stopped when it
+    // answers, or that a task is stopped at its giver's timeoutSeconds, neither true since a task runs in the
+    // agent's own terminal: it cuts long work short, or writes off a build that is still running. Or the
+    // correction drops the advice, and agents answer before their builds end.
+    utils.ensureAgentInstructions();
+    const written = fs.readFileSync(dest(), 'utf-8');
+    const start = written.indexOf('\n## Waiting on work you started\n');
+    expect(start, 'no "## Waiting on work you started" section').toBeGreaterThan(-1);
+    const rest = written.slice(start + 1);
+    const section = rest.slice(0, rest.indexOf('\n## ')).replace(/\s+/g, ' ');
+
+    expect(section).not.toMatch(/you left is stopped|Nothing will bring you back|the run is stopped|has a time limit/i);
+    expect(section).not.toMatch(/refuses a bare foreground/i);
+    expect(section).toMatch(/Tars does not stop what you left running/);
+    expect(section).toMatch(/`timeoutSeconds`[^.]*how long its giver waits, not a limit on your work/);
+    expect(section).toMatch(/Your turn ending is your report/);
+    expect(section).toMatch(/Wait for it before you answer/);
+  });
+
   it('do not stop the app starting when the resource is not there', async () => {
     // A broken install: the bundle has no resources directory at all. This
     // runs at startup, so it has to warn and carry on, never throw.
