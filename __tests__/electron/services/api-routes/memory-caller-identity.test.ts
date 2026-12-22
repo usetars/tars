@@ -59,7 +59,7 @@ function routes() {
 
 async function call(route: string, query: Record<string, string>, body: Record<string, unknown>, caller: Caller): Promise<Answer> {
   const handler = routes().get(route)!;
-  const url = new URL(`http://localhost${route.slice(route.indexOf(' '))}`);
+  const url = new URL(`http://localhost${route.slice(route.indexOf(' ') + 1)}`);
   for (const [k, v] of Object.entries(query)) url.searchParams.set(k, v);
   let answer: Answer = { body: {}, status: 0 };
   await handler({ body, params: {}, headers: {}, url, ...caller }, (b, s) => { answer = { body: b as Record<string, unknown>, status: s ?? 200 }; });
