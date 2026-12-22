@@ -40,6 +40,7 @@ export interface TaskAgentView {
   provider?: string;
   model?: string;
   claudeAccountId?: string | null;
+  endpointId?: string;
 }
 
 export interface AcpUsage {
@@ -61,6 +62,11 @@ export interface TaskRecord {
   provider: string | null;
   model: string | null;
   accountId: string | null;
+  /**
+   * The inference endpoint it ran on, as the agent was at its first turn (2.1.2): no public price is its model's
+   * (task-cost.ts). Absent on none, and on a task recorded before.
+   */
+  endpointId?: string;
   source: TaskSource;
   requesterAgentId: string | null;
   parentTaskId: string | null;
@@ -222,6 +228,7 @@ function taskOf(v: unknown): TaskRecord | null {
   for (const key of ['projectPath', 'worktreePath', 'provider', 'model', 'accountId', 'requesterAgentId', 'parentTaskId'] as const) {
     if (!isOptionalString(t[key])) return null;
   }
+  if (t.endpointId !== undefined && !isId(t.endpointId)) return null;
   if (!SOURCES.includes(t.source as TaskSource) || !OUTCOMES.includes(t.outcome as TaskOutcome)) return null;
   // Written by builds before the text moved out; none since (textFile).
   if (t.text !== undefined && typeof t.text !== 'string') return null;
@@ -279,6 +286,7 @@ function taskOf(v: unknown): TaskRecord | null {
     ...(typeof t.ref === 'string' ? { ref: t.ref } : {}),
     projectPath: t.projectPath as string | null, worktreePath: t.worktreePath as string | null,
     provider: t.provider as string | null, model: t.model as string | null, accountId: t.accountId as string | null,
+    ...(typeof t.endpointId === 'string' ? { endpointId: t.endpointId } : {}),
     source: t.source as TaskSource, requesterAgentId: t.requesterAgentId as string | null, parentTaskId: t.parentTaskId as string | null,
     text: clip(t.text as string | undefined), startedAt: t.startedAt, endedAt: t.endedAt as number | null, lastAt: t.lastAt,
     outcome: t.outcome as TaskOutcome, turns: t.turns, sessionIds: [...t.sessionIds] as string[],
@@ -705,6 +713,7 @@ export function createTaskLedger(opts: {
         provider: agent.provider ?? null,
         model: agent.model ?? null,
         accountId: agent.claudeAccountId ?? null,
+        ...(agent.endpointId ? { endpointId: agent.endpointId } : {}),
         source: fresh?.source ?? 'terminal',
         requesterAgentId: fresh?.requesterAgentId ?? null,
         parentTaskId: fresh?.parentTaskId ?? null,

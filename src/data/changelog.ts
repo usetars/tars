@@ -33,6 +33,7 @@ export const CHANGELOG: Release[] = [
       'A Codex agent in auto on a model server of your own can now run a command outside its sandbox when the review allows it: your server\'s model now does the review Codex asks for. Codex asked for a model your server does not have, so every such request was refused.',
       'On macOS and Linux, a Claude agent whose program is named claude.exe, its name in npm\'s package, can now go to sleep, and is reported when it is stuck.',
       'The menus of the chat list, the sidebar, a terminal\'s header, its task queue, the model picker and the plugin filters open over the page, instead of being cut off or making it taller, and work from the keyboard alone.',
+      'A cost is now the price of the exact model, or it reads unknown. A model with no known price used to take the price of one with a similar name, so GLM-5 could show the cost of GLM-5.3 Prime. A model on your own server or endpoint has no public price, so its cost reads unknown too, in Usage and in what the Slack and Discord bots answer.',
     ],
   },
   {

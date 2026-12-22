@@ -202,7 +202,7 @@ function agentLine(a: AgentStatus): string {
 function usageReport(stats: ClaudeUsageStats): string {
   const usage = priceUsage(stats);
   let text = `📊 **Usage & Cost Summary**\n\n`;
-  text += `💰 **Total Cost:** $${usage.cost.toFixed(2)}\n`;
+  text += `💰 **Total Cost:** ${usage.costText}\n`;
   text += `🔢 **Total Tokens:** ${((usage.input + usage.output) / 1_000_000).toFixed(2)}M\n`;
   text += `📥 Input: ${(usage.input / 1_000_000).toFixed(2)}M\n`;
   text += `📤 Output: ${(usage.output / 1_000_000).toFixed(2)}M\n`;
@@ -211,7 +211,7 @@ function usageReport(stats: ClaudeUsageStats): string {
     text += `**By Model:**\n`;
     usage.byModel.slice(0, 5).forEach(m => {
       const emoji = m.name.includes('Opus') ? '🟣' : m.name.includes('Sonnet') ? '🔵' : '🟢';
-      text += `${emoji} ${m.name}: $${m.cost.toFixed(2)}\n`;
+      text += `${emoji} ${m.name}: ${m.costText}\n`;
     });
   }
   if (stats.totalSessions || stats.totalMessages) {
