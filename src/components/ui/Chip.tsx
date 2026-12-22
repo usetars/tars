@@ -1,6 +1,7 @@
 'use client';
 
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   active?: boolean;
@@ -10,6 +11,8 @@ export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
    * label-only.
    */
   marker?: string;
+  /** Why it is greyed, said in a tooltip (ui/Tooltip). */
+  disabledReason?: DisabledReason;
   children?: ReactNode;
 }
 
@@ -21,21 +24,25 @@ export interface ChipProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,
  * second badge span beside it: the design writes the filter as one sentence.
  * Selected is the tint with its ink, a box and never a rule.
  */
-export function Chip({ active = false, marker, className = '', children, ...rest }: ChipProps) {
+export function Chip({ active = false, marker, disabledReason, className = '', children, ...rest }: ChipProps) {
+  const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(rest, disabledReason);
   return (
+    <>
     <button
       type="button"
       aria-pressed={active}
-      className={`inline-flex items-center gap-2 h-10 px-3.5 text-[14.5px] border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+      className={`inline-flex items-center gap-2 h-10 px-3.5 text-[14.5px] border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
         active
           ? 'bg-accent-dim border-transparent text-accent-ink font-medium'
           : 'border-border text-muted-foreground hover:text-foreground hover:bg-secondary'
       } ${className}`}
-      {...rest}
+      {...control}
     >
       {marker && <span className={`w-[7px] h-[7px] shrink-0 ${marker}`} />}
       {children}
     </button>
+    {tip}
+    </>
   );
 }
 

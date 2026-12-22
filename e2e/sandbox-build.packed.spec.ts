@@ -25,6 +25,8 @@ import { apiPort } from './ports.mjs';
  * 4. (the Audit's I-1 on #632) the window's fonts, committed under public/fonts and served from the export over
  *    app://, which no spec run under next dev reaches: the archive holds every one of them, and the main process never
  *    says "File not found: .../fonts/" while the window loads. Red on a pack whose public/fonts was moved aside.
+ * 5. the gallery of the shared pieces, /gallery, is a development page: no file of the export holds any of it. Red on
+ *    a pack whose src/app/gallery/page.tsx dropped its production check.
  *
  * Every case starts the binary itself and watches it from outside. Playwright cannot attach to a packaged build since
  * #864: it attaches through --inspect and the remote debugging port, and the build refuses both and quits
@@ -117,6 +119,28 @@ test('a test build is Tars Sandbox: its name, its bundle id, its icon, and what 
   Object.assign(values, { fonts });
   recordValues(values);
   expect.soft(fonts, 'the fonts in the archive').toEqual(fontFiles(path.resolve('public', 'fonts')));
+
+  // 5. The gallery's own mark, in any file of the export.
+  const packedGallery = spawnSync(binaryOf(app, info), ['-e', `
+    const fs = require("fs"), path = require("path"), held = [];
+    let read = 0;
+    const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).forEach((e) => {
+      const at = path.join(dir, e.name);
+      if (e.isDirectory()) return walk(at);
+      if (!/\\.(js|html|txt|json)$/.test(e.name)) return;
+      read++;
+      if (fs.readFileSync(at, "utf8").includes("data-gallery-row")) held.push(at);
+    });
+    walk(process.argv[1]);
+    console.log(JSON.stringify({ read, held }));`, path.join(archive, 'out')], {
+    env: { PATH: process.env.PATH ?? '', ELECTRON_RUN_AS_NODE: '1', HOME: os.tmpdir() }, encoding: 'utf8', timeout: 60_000,
+  });
+  let gallery: { read: number; held: string[] } = { read: 0, held: ['not read'] };
+  try { gallery = JSON.parse(packedGallery.stdout.trim()); } catch { /* the assertion below says so */ }
+  Object.assign(values, { gallery });
+  recordValues(values);
+  expect.soft(gallery.held, 'the files of the export that hold the gallery').toEqual([]);
+  expect.soft(gallery.read, 'the files of the export that were read').toBeGreaterThan(20);
 
   // 2b. Launched on a sandbox HOME and profile, as scripts/sandbox.sh starts it: the name macOS runs it under. None of
   // the caller's CLAUDE_, DOROTHY_, ANTHROPIC_ or TARS_ variables (an agent running this spec would hand the app its

@@ -398,7 +398,7 @@ border; `danger` is red text in a red outline, no fill. Every variant carries a
 border (transparent or of its own fill where it should not show) because a fill
 with no border renders 2px shorter than the outlined button beside it. Labels
 are 13 (`sm`) or 13.5, weight 500. A disabled button never explains itself in
-the page: its reason is in its tooltip only. Frames: rows 1 to 6 of
+the page: its reason is `disabledReason`, in its tooltip only (`ui/Tooltip`). Frames: rows 1 to 6 of
 `design/b/components.pen`.
 
 ### Fields: `ui/Field`
@@ -410,14 +410,26 @@ box, on `bg` in the same line, since its value runs over several lines.
 The label sits 8 above, 13.5/500 in `text-secondary`. Pass `error` and the
 line goes `danger`; pair it with a `FieldError` caption (one short 12.5px line
 of red text under the field), never a tooltip. Disabled is the browser's own
-state at 40% opacity; why it is disabled is said in a tooltip and nowhere else,
-as for a button. Read-only (`readOnly` on `Input`, `PasswordInput` or
+state at 40% opacity; `disabledReason` says why in a tooltip and nowhere else, as
+for a button. Read-only (`readOnly` on `Input`, `PasswordInput` or
 `Textarea`) reads as read-only: the `surface` fill, the value in
 `text-secondary` and the default cursor; the text stays selectable, and on focus
 it takes the accent line like any field. `Select` never takes it, since the
 browser matches `:read-only` on it. Frames: rows 10 to 12 of
 `design/b/components.pen`. A raw `<input>` outside `ui/` keeps the box of
 `globals.css` until its screen moves to `Input`.
+
+### A greyed control's reason: `ui/Tooltip`
+`disabledReason`, one short sentence, on `Button`, `Chip`, a `SegmentedControl`
+option, `Toggle`, the fields, `Dropdown` and `MenuPicker`. It greys the control by
+itself and shows above it after 500 ms of hover, at once on keyboard focus: 12.5
+on `surface-raised` in `border-strong`, a 120 ms fade, gone when the pointer or
+the focus leaves, or on Escape. The control is `aria-disabled`, so it keeps its
+place in the Tab order and ignores the press. Never a native `title` for a reason,
+which only a mouse can read. A control that is only busy takes a plain `disabled`.
+Frame: row 21 of `design/b/components.pen`. Every piece in every state is on
+`/gallery` in a development build, never in a packaged app: a piece that changes
+changes its row there (`src/components/Gallery/rows.tsx`).
 
 ### Chips: `ui/Chip`
 A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen

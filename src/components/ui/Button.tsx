@@ -2,6 +2,7 @@
 
 import { forwardRef } from 'react';
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 type Size = 'sm' | 'md' | 'lg' | 'icon';
@@ -48,6 +49,8 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /** Selected state for tabs, chips and segmented controls. Replaces the
    *  variant's fill and border - it does not stack on top of them. */
   active?: boolean;
+  /** Why it is greyed, said in a tooltip on hover and on keyboard focus. Greys it by itself, `disabled` or not. */
+  disabledReason?: DisabledReason;
   children?: ReactNode;
 }
 
@@ -57,8 +60,9 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
  * component files.
  */
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', active = false, className = '', children, ...rest }, ref,
+  { variant = 'secondary', size = 'md', active = false, disabledReason, className = '', children, ...rest }, ref,
 ) {
+  const { control, tip } = useDisabledReason<HTMLButtonElement, typeof rest>(rest, disabledReason);
   // `active` painted the box and told a screen reader nothing, so a selected
   // tab and an unselected one read identically. `aria-pressed` is the right
   // default because a button that carries a selected state is usually a toggle,
@@ -70,14 +74,17 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     'aria-expanded' in rest || 'aria-current' in rest;
 
   return (
+    <>
     <button
       ref={ref}
       data-active={active || undefined}
       {...(saysItsOwnState ? {} : { 'aria-pressed': active })}
-      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
-      {...rest}
+      className={`inline-flex items-center justify-center font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${active ? ACTIVE : VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      {...control}
     >
       {children}
     </button>
+    {tip}
+    </>
   );
 });

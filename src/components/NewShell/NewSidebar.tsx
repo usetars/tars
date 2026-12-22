@@ -143,7 +143,7 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
         <Button
           className="w-full"
           disabled={!canMakeChat}
-          title={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
+          disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
           onClick={() => router.push(`/chats?new=1${filter ? `&project=${encodeURIComponent(filter)}` : ''}`)}
         >
           <Plus className="w-3.5 h-3.5" />

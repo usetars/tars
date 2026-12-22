@@ -104,7 +104,7 @@ export const SocialDataSection = ({ appSettings, onSaveAppSettings, onSecretChan
       <GroupCaption>Search X</GroupCaption>
       <SettingsRow
         label="Search and read"
-        control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing} title={canEnable ? undefined : 'Set the SocialData key first.'}>Check</Button>}
+        control={<Button size="sm" onClick={handleTestConnection} disabled={!canEnable || testing} disabledReason={canEnable ? undefined : 'Set the SocialData key first.'}>Check</Button>}
         secondaryControl={
           <Toggle
             enabled={reading}

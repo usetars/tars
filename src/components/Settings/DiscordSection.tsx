@@ -150,13 +150,13 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
         tone={tone}
         actions={on ? (
           <>
-            <Button size="sm" onClick={sendTest} disabled={!channel || testing} title={channel ? undefined : 'Write to the bot in Discord first: its channel is found then.'}>
+            <Button size="sm" onClick={sendTest} disabled={!channel || testing} disabledReason={channel ? undefined : 'Write to the bot in Discord first: its channel is found then.'}>
               <Send className="w-3.5 h-3.5" />Send a test message
             </Button>
             <Button size="sm" onClick={() => onSaveAppSettings({ discordEnabled: false })}>Disconnect</Button>
           </>
         ) : (
-          <Button variant={tokenSet ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokenSet || testing} title={tokenSet ? undefined : 'Set the bot token first.'}>
+          <Button variant={tokenSet ? 'primary' : 'secondary'} onClick={() => void connect()} disabled={!tokenSet || testing} disabledReason={tokenSet ? undefined : 'Set the bot token first.'}>
             Connect
           </Button>
         )}
@@ -171,7 +171,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
 
       <SettingsRow
         label="Add the bot to a server"
-        control={<Button size="sm" onClick={copyInvite} disabled={!invite} title={invite ? undefined : noBotId ? 'No bot in this token.' : 'Set the bot token first.'}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
+        control={<Button size="sm" onClick={copyInvite} disabled={!invite} disabledReason={invite ? undefined : noBotId ? 'No bot in this token.' : 'Set the bot token first.'}><Copy className="w-3.5 h-3.5" />{copied ? 'Copied' : 'Copy invite link'}</Button>}
       />
       <SettingsRow
         label="Answer only when mentioned"
