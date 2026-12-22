@@ -79,13 +79,8 @@ export default function TerminalPanelHeader({
       const target = e.target as Node;
       if (!menuRef.current?.contains(target) && !menuPanel.current?.contains(target)) setMenuOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
   // The same row as every other menu panel in the app: the hidden-agents list
@@ -246,8 +241,10 @@ export default function TerminalPanelHeader({
             align="right"
             gap={4}
             fitAnchor={false}
+            minWidth={190}
+            takeFocus
             onLeave={() => setMenuOpen(false)}
-            className="min-w-[190px] bg-card border border-border overflow-y-auto"
+            className="bg-card border border-border overflow-y-auto"
           >
             {/* Start, wake and stop, first in the menu and no longer a button of
                 the header: rarely used, and a stop one slip away from fullscreen

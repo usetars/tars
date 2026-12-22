@@ -84,22 +84,15 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
   const hrefOf = (item: (typeof MAIN)[number]) =>
     item.place === 'projects' && filter ? `/project?path=${encodeURIComponent(filter)}` : item.href;
 
-  // A click anywhere else, or Escape, puts the menu away.
+  // A click anywhere else puts the menu away; Escape does too, in FloatingPanel.
   useEffect(() => {
     if (!moreOpen) return;
     const onDown = (event: MouseEvent) => {
       const target = event.target as Node;
       if (!moreArea.current?.contains(target) && !morePanel.current?.contains(target)) setMoreOpen(false);
     };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMoreOpen(false);
-    };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
-    return () => {
-      window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
-    };
+    return () => window.removeEventListener('mousedown', onDown);
   }, [moreOpen]);
 
   const tarsCurrent = place === 'tars';
@@ -192,6 +185,7 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
             drop="up"
             gap={6}
             fitAnchor={false}
+            takeFocus
             onLeave={() => setMoreOpen(false)}
             role="menu"
             ariaLabel="More"

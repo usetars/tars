@@ -59,13 +59,8 @@ export function ModelEffortPicker({
       const target = e.target as Node;
       if (!root.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
   // Closing is what resets the filter: reopening on a stale query would show a
@@ -100,7 +95,7 @@ export function ModelEffortPicker({
       </button>
 
       {open && !off && (
-        <FloatingPanel anchor={root} panelRef={panel} drop="up" gap={4} fitAnchor={false} onLeave={() => setOpen(false)} className="w-[248px] bg-card border border-border overflow-y-auto">
+        <FloatingPanel anchor={root} panelRef={panel} drop="up" gap={4} fitAnchor={false} takeFocus onLeave={() => setOpen(false)} className="w-[248px] bg-card border border-border overflow-y-auto">
           {providers.length > 1 && (
             <div className="border-b border-border">
               <p className="px-2.5 pt-2 pb-1 font-mono text-[9.5px] uppercase tracking-[0.06em] text-text-muted">

@@ -647,7 +647,7 @@ export default function PluginsTab() {
 
           {showCategoryDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowCategoryDropdown(false)} />}
           {showCategoryDropdown && (
-            <FloatingPanel anchor={categoryRef} align="right" gap={8} fitAnchor={false} cap={320} onLeave={() => setShowCategoryDropdown(false)} className="w-48 bg-card border border-border rounded-none py-2 overflow-y-auto">
+            <FloatingPanel anchor={categoryRef} align="right" gap={8} fitAnchor={false} takeFocus cap={320} onLeave={() => setShowCategoryDropdown(false)} className="w-48 bg-card border border-border rounded-none py-2 overflow-y-auto">
               <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => {
@@ -698,7 +698,7 @@ export default function PluginsTab() {
 
           {showMarketplaceDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowMarketplaceDropdown(false)} />}
           {showMarketplaceDropdown && (
-            <FloatingPanel anchor={marketplaceRef} align="right" gap={8} fitAnchor={false} onLeave={() => setShowMarketplaceDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
+            <FloatingPanel anchor={marketplaceRef} align="right" gap={8} fitAnchor={false} takeFocus onLeave={() => setShowMarketplaceDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
               <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => { setSelectedMarketplace(null); setShowMarketplaceDropdown(false); }}
@@ -738,7 +738,7 @@ export default function PluginsTab() {
 
           {showAuthorDropdown && <div className="fixed inset-0 z-10" onClick={() => setShowAuthorDropdown(false)} />}
           {showAuthorDropdown && (
-            <FloatingPanel anchor={authorRef} align="right" gap={8} fitAnchor={false} cap={320} onLeave={() => setShowAuthorDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
+            <FloatingPanel anchor={authorRef} align="right" gap={8} fitAnchor={false} takeFocus cap={320} onLeave={() => setShowAuthorDropdown(false)} className="w-56 bg-card border border-border rounded-none py-2 overflow-y-auto">
               <motion.div initial={{ opacity: 0, y: 5 }} animate={{ opacity: 1, y: 0 }}>
                 <button
                   onClick={() => { setSelectedAuthor(null); setShowAuthorDropdown(false); }}

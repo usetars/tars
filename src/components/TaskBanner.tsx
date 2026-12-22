@@ -56,6 +56,7 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
   // Where the list hangs from: 12px in from the banner's right edge, at its foot. The list floats over the chat from
   // there (FloatingPanel) and never makes the pane taller.
   const listAnchor = useRef<HTMLSpanElement>(null);
+  const countButton = useRef<HTMLButtonElement>(null);
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** The item whose cancel asks, or 'all' for drop them. */
@@ -95,6 +96,7 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
 
   const count = waiting.length > 0 && (
     <button
+      ref={countButton}
       type="button"
       aria-expanded={open}
       onClick={() => setOpen((v) => !v)}
@@ -110,7 +112,7 @@ export default function TaskBanner({ agent }: { agent: AgentStatus }) {
   const list = open && waiting.length > 0 && (
     <>
     <span ref={listAnchor} aria-hidden className="absolute right-3 bottom-0 w-0 h-0" />
-    <FloatingPanel anchor={listAnchor} align="right" gap={4} fitAnchor={false} onLeave={() => setOpen(false)} className="@container w-[360px] max-w-[calc(100vw-16px)] overflow-y-auto bg-bg-elevated border border-border-accent">
+    <FloatingPanel anchor={listAnchor} align="right" gap={4} fitAnchor={false} takeFocus opener={countButton} onLeave={() => setOpen(false)} className="@container w-[360px] max-w-[calc(100vw-16px)] overflow-y-auto bg-bg-elevated border border-border-accent">
     <div data-queue-list>
       <div className="flex items-center gap-2 pl-3 pr-2 py-1.5 text-[10px] text-muted-foreground">
         <span className="uppercase tracking-[0.08em]">Waiting · {waiting.length}</span>

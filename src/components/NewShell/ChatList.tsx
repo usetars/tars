@@ -70,10 +70,12 @@ function ChatMenu({ chat, at, onClose, onRename, onAskDelete, onRefused }: {
   if (snoozing) {
     return (
       <div role="menu" aria-label="Snooze until" className="w-[180px] p-1 bg-secondary border border-border-accent flex flex-col gap-px">
-        {SNOOZES.map(({ choice, label }) => (
+        {SNOOZES.map(({ choice, label }, i) => (
           <button
             key={choice}
             type="button"
+            // The row that opened these is gone, and the keyboard with it.
+            autoFocus={i === 0}
             role="menuitem"
             className={menuItemClass()}
             onClick={() => void run(api => api.snooze({ chatId: chat.id, until: snoozeUntil(choice, new Date()).toISOString() }))}
@@ -257,7 +259,7 @@ function ChatRow({ chat, current, at, onDeleted }: { chat: ChatView; current: bo
       )}
 
       {menuOpen && (
-        <FloatingPanel anchor={area} panelRef={menuPanel} align="right" gap={4} fitAnchor={false} onLeave={() => setMenuOpen(false)}>
+        <FloatingPanel anchor={area} panelRef={menuPanel} align="right" gap={4} fitAnchor={false} takeFocus onLeave={() => setMenuOpen(false)}>
           <ChatMenu
             chat={chat}
             at={at}
@@ -375,7 +377,7 @@ export function ChatList({ filter, onFilter, selectedId }: {
             <ChevronDown className="w-3 h-3 text-status-idle" />
           </button>
           {filterOpen && (
-            <FloatingPanel anchor={filterArea} panelRef={filterPanel} align="right" gap={4} fitAnchor={false} onLeave={() => setFilterOpen(false)} role="menu" ariaLabel="Project filter" className="min-w-[160px] p-1 bg-secondary border border-border-accent flex flex-col gap-px overflow-y-auto">
+            <FloatingPanel anchor={filterArea} panelRef={filterPanel} align="right" gap={4} fitAnchor={false} minWidth={160} takeFocus onLeave={() => setFilterOpen(false)} role="menu" ariaLabel="Project filter" className="p-1 bg-secondary border border-border-accent flex flex-col gap-px overflow-y-auto">
               {[null, ...projects].map(projectPath => (
                 <button
                   key={projectPath ?? 'all'}

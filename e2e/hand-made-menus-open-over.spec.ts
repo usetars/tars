@@ -10,13 +10,19 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * The hand-made menus of the chat list, the sidebar and a terminal panel open over the page, never inside the box
  * behind them. On main, the chat actions menu grows the scrolling chat list and the panel actions menu is clipped by
  * the panel. With FloatingPanel, no box from the trigger up to <html> changes size, and the menu is wholly inside the
- * window and on top at its four corners and its middle.
+ * window and on top at its four corners and its middle. Each is as wide as its frame draws it (WIDTHS): the QA's gate of
+ * #989 found the project filter at 103 px and the panel actions at 118, the panel's inline min-width over their class.
  *
  * Artefact: values.json with every menu's boxes and hit tests, and one screenshot per open menu.
  * Reproduce: npx playwright test e2e/hand-made-menus-open-over.spec.ts
  */
 
 const SLACK = 1;
+/** The width each menu is drawn at: at least that for the two sized by their rows, exactly for the others. */
+const WIDTHS: Record<string, { least: number; most?: number }> = {
+  'chat-actions': { least: 196, most: 196 }, 'chat-snooze': { least: 180, most: 180 }, 'project-filter': { least: 160 },
+  more: { least: 224, most: 224 }, 'panel-actions': { least: 190 },
+};
 type Box = { name: string; scrolls: boolean; h: number; w: number; sh: number; sw: number };
 type Seen = {
   menu: string;
@@ -195,5 +201,7 @@ test('the hand-made menus open over the page and change no box behind them', asy
   expect(seen.filter(s => s.moved.length).map(s => `${s.menu}: ${s.moved.join('; ')}`), 'boxes behind a menu that changed size').toEqual([]);
   expect(seen.filter(s => s.outside).map(s => `${s.menu}: ${JSON.stringify(s.box)}`), 'menus outside the window').toEqual([]);
   expect(seen.filter(s => s.covered.length).map(s => `${s.menu}: ${s.covered.join(', ')}`), 'menus not on top').toEqual([]);
+  const wrongWidth = seen.filter(({ menu, box }) => !box || box.w < WIDTHS[menu].least || box.w > (WIDTHS[menu].most ?? Infinity));
+  expect(wrongWidth.map(s => `${s.menu}: ${s.box?.w} px`), 'menus not at their width').toEqual([]);
   expect(pageErrors, pageErrors.join('\n')).toEqual([]);
 });
