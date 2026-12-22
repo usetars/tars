@@ -30,6 +30,8 @@ export interface FakeRelay {
   port: number;
   token: string;
   mode: 'ok' | 'down' | 'missing' | 'unauthorized' | 'unconfigured';
+  /** Called on each /send before it is taken: waited for, and a status it gives is answered instead. */
+  onSend?: (text: string) => Promise<number | void> | number | void;
   /** Answers an ack and keeps the replies: an ack lost on the way. */
   ignoreAcks: boolean;
   sends: Array<{ text: string; kind: string; ref: string; project: string; messageId: string; token?: string }>;
@@ -103,7 +105,7 @@ export async function startFakeRelay(token = 'fake-dashboard-token', opts: { ext
   const server = http.createServer((req, res) => {
     let raw = '';
     req.on('data', (c) => { raw += c; });
-    req.on('end', () => {
+    req.on('end', async () => {
       const url = new URL(req.url ?? '/', 'http://x');
       fake.calls.push(`${req.method} ${url.pathname}${url.search}`);
       if (fake.mode === 'down') { req.socket.destroy(); return; }
@@ -124,6 +126,8 @@ export async function startFakeRelay(token = 'fake-dashboard-token', opts: { ext
       }
       if (route === 'send' && req.method === 'POST') {
         if (fake.mode === 'unconfigured') return json(res, 503, { detail: 'tars-relay has no user_id in its settings' });
+        const instead = await fake.onSend?.(String(body.text));
+        if (instead) return json(res, instead, { detail: 'not taken' });
         const messageId = String(nextMessage++);
         fake.sends.push({ text: String(body.text), kind: String(body.kind), ref: String(body.ref ?? ''), project: String(body.project ?? ''), messageId, token: String(req.headers['x-hermes-session-token'] ?? '') });
         return json(res, 200, { message_id: messageId });
