@@ -1622,15 +1622,22 @@ export class TraceStore {
 
   /**
    * Counts a check and pushes its next turn forward before it runs: a process that dies during finalize leaves the
-   * count and the delay on disk, so the next launch does not pick the same session up at once.
+   * count and the delay on disk, so the next launch does not pick the same session up at once. Returns false, and
+   * records the session as 'never' with a reason, once FINAL_MAX_TRIES checks have died without a result.
    */
-  beginFinalCheck(traceId: string, now: number): void {
+  beginFinalCheck(traceId: string, now: number): boolean {
     const old = (this.db.prepare('SELECT tries FROM workspace_final WHERE trace_id = ?').get(traceId) as { tries?: number } | undefined)?.tries ?? 0;
+    if (old >= FINAL_MAX_TRIES) {
+      this.db.prepare('UPDATE workspace_final SET state = ?, checked_at = ?, reason = ? WHERE trace_id = ?')
+        .run('never', now, `the check did not finish after ${old} tries`, traceId);
+      return false;
+    }
     const tries = old + 1;
     const next = now + Math.min(86_400_000, 3_600_000 * 2 ** (tries - 1));
     this.db.prepare(`INSERT INTO workspace_final (trace_id, state, checked_at, next_at, tries, reason) VALUES (?, 'waiting', ?, ?, ?, NULL)
       ON CONFLICT(trace_id) DO UPDATE SET state = 'waiting', checked_at = excluded.checked_at, next_at = excluded.next_at, tries = excluded.tries, reason = NULL`)
       .run(traceId, now, next, tries);
+    return true;
   }
 
   /**

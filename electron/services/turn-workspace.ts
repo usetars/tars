@@ -387,7 +387,7 @@ export class WorkspaceRecorder {
   async finalizeDue(dirOf: (s: { traceId: string; agentId: string; projectPath: string }) => string | undefined, limit = 10, now = this.now()): Promise<Array<{ traceId: string; result: FinalizeResult }>> {
     const out: Array<{ traceId: string; result: FinalizeResult }> = [];
     for (const s of await this.deps.store.workspaceToFinalize(limit, now)) {
-      await this.deps.store.beginFinalCheck(s.traceId, now);
+      if (!await this.deps.store.beginFinalCheck(s.traceId, now)) continue;
       const result = await this.finalize(s.traceId, dirOf(s) ?? s.projectPath);
       await this.deps.store.noteFinalCheck(s.traceId, result, now);
       out.push({ traceId: s.traceId, result });

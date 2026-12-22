@@ -58,6 +58,7 @@ import { turnStats, survival, WorkspaceRecorder, type PathHistory } from '../../
  *     at once.
  * 22. After FINAL_MAX_TRIES checks without a result, the session stays in line as waiting or never with no reason.
  * 23. finalize reads a session's file histories twice, once for itself and once for writeSurvival.
+ * 24. A check that keeps dying inside finalize is tried forever, never turned into 'never' with a reason.
  */
 
 const H = (versions: Array<string | null | undefined>, p = 'f.txt'): PathHistory => ({ path: p, versions });
@@ -376,6 +377,26 @@ describe('the recorder', () => {
     const spy = vi.spyOn(store, 'workspaceHistories');
     expect(await rec.finalize('tr-1', repo)).toBe('merged');
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('24: a session whose final check keeps dying becomes never after FINAL_MAX_TRIES tries and is not run again', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    let calls = 0;
+    rec.finalize = async () => { calls++; throw new Error('process died'); };
+    let now = T + 10_000;
+    for (let i = 0; i < FINAL_MAX_TRIES; i++) {
+      await expect(rec.finalizeDue(() => repo, 10, now)).rejects.toThrow('process died');
+      const row = store.workspaceFinal('tr-1')!;
+      expect(row).toMatchObject({ state: 'waiting', tries: i + 1 });
+      now = row.nextAt + 1;
+    }
+    expect(await rec.finalizeDue(() => repo, 10, now), 'the next due turn does not run finalize').toEqual([]);
+    expect(calls).toBe(FINAL_MAX_TRIES);
+    const row = store.workspaceFinal('tr-1')!;
+    expect(row.state).toBe('never');
+    expect(row.reason).toMatch(/did not finish/i);
+    expect(store.workspaceToFinalize(10, now + 86_400_000)).toEqual([]);
   });
 
   it('16: a file a later turn renames without a change keeps its lines on a real repository', async () => {
