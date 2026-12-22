@@ -31,7 +31,7 @@ const SHORTCUTS: Record<string, { href: string } | { card: MorePageId }> = {
 };
 
 /**
- * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of `Shell · chats · empty`, 240 wide, the
+ * The shell, the only one since 3.0.0 (JeanBrasse, 26/11): the sidebar of design/b/shell-home.pen, 264 wide, the
  * page in the main column with the gutters every page is drawn for (`Shell · <page>`), and a page of More as a card
  * above it (`Shell · <page> card`). Going to another page puts the card away. On Windows, WindowsCaption draws the
  * caption band over it (`Shell · Windows caption`).
@@ -74,10 +74,10 @@ export default function NewShell({ children }: { children: ReactNode }) {
   return (
     <>
       {/* The traffic lights' drag strip, the sidebar's width only. */}
-      <div className="window-drag fixed top-0 left-0 h-7 w-[240px] z-[60]" />
+      <div className="window-drag fixed top-0 left-0 h-7 w-[264px] z-[60]" />
       <WindowsCaption />
       <NewSidebar onOpenPage={setOpen} />
-      <main className="min-h-screen ml-[240px] px-[26px] pb-[22px] pt-[22px]">
+      <main className="min-h-screen ml-[264px] px-[26px] pb-[22px] pt-[22px]">
         <DataFolderNotice className="-mx-[26px] -mt-[22px] mb-[22px]" />
         <EndpointProxyNotice className="-mx-[26px] mb-[22px] first:-mt-[22px]" />
         {children}

@@ -4,13 +4,75 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { HTMLAttributes, MouseEvent, FocusEvent, ReactNode } from 'react';
 import { FloatingPanel } from './FloatingPanel';
 
-/** How long the pointer rests on a control before its reason shows; keyboard focus shows it at once. */
+/** How long the pointer rests on a control before its tip shows; keyboard focus shows it at once. */
 const HOVER_MS = 500;
 
 /** Why a control is greyed, in one short sentence. Nothing means it is not. */
 export type DisabledReason = string | null | false | undefined;
 
 type Greyable<E extends HTMLElement> = HTMLAttributes<E> & { disabled?: boolean };
+
+/** The tip of a control: shown once the pointer has rested on it, at once on keyboard focus, gone with either or Escape. */
+function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: ReactNode) {
+  const [shown, setShown] = useState(false);
+  const anchor = useRef<HTMLElement | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // Words that go while they show close with them, so they do not come back open.
+  if (!words && shown) setShown(false);
+
+  useEffect(() => () => clearTimeout(timer.current), [words]);
+
+  useEffect(() => {
+    if (!shown) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShown(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shown]);
+
+  const hide = () => { clearTimeout(timer.current); setShown(false); };
+  return {
+    hide,
+    on: {
+      onMouseEnter: (e: MouseEvent<E>) => {
+        props.onMouseEnter?.(e);
+        anchor.current = e.currentTarget;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => setShown(true), HOVER_MS);
+      },
+      onMouseLeave: (e: MouseEvent<E>) => { props.onMouseLeave?.(e); hide(); },
+      onFocus: (e: FocusEvent<E>) => {
+        props.onFocus?.(e);
+        if (!e.currentTarget.matches(':focus-visible')) return;
+        anchor.current = e.currentTarget;
+        setShown(true);
+      },
+      onBlur: (e: FocusEvent<E>) => { props.onBlur?.(e); hide(); },
+    },
+    panel: shown && (
+      <FloatingPanel
+        anchor={anchor}
+        drop="up"
+        gap={8}
+        fitAnchor={false}
+        role="tooltip"
+        onLeave={hide}
+        className="w-max max-w-[260px] px-2.5 py-1.5 border border-border-accent bg-secondary text-[12.5px] leading-[1.4] text-foreground pointer-events-none transition-opacity duration-[120ms] motion-reduce:transition-none"
+      >
+        {words}
+      </FloatingPanel>
+    ),
+  };
+}
+
+/**
+ * The name of a control drawn as an icon alone, said to a screen reader and shown in a tip, with the keys that press it
+ * (row 16 of design/b/components.pen). A press puts the tip away.
+ */
+export function useNameTip<E extends HTMLElement, P extends Greyable<E>>(props: P, name: string, keys?: string): { control: P; tip: ReactNode } {
+  const { on, hide, panel } = useTip<E, P>(props, keys ? <span className="flex gap-2">{name}<span className="font-mono text-[11.5px] leading-[1.5] text-text-muted">{keys}</span></span> : name);
+  return { control: { ...props, 'aria-label': name, ...on, onClick: (e: MouseEvent<E>) => { hide(); props.onClick?.(e); } }, tip: panel };
+}
 
 /**
  * What a control greyed with a reason hands its element, and the tooltip that says the reason (row 21 of `C · More
@@ -23,66 +85,25 @@ type Greyable<E extends HTMLElement> = HTMLAttributes<E> & { disabled?: boolean 
  * as they were, a plain `disabled` with them.
  */
 export function useDisabledReason<E extends HTMLElement, P extends Greyable<E>>(props: P, reason: DisabledReason): { control: P; tip: ReactNode } {
-  const [shown, setShown] = useState(false);
-  const anchor = useRef<HTMLElement | null>(null);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const id = useId();
-
-  // A reason that goes while it shows closes with it, so it does not come back open.
-  if (!reason && shown) setShown(false);
-
-  useEffect(() => () => clearTimeout(timer.current), [reason]);
-
-  useEffect(() => {
-    if (!shown) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShown(false); };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [shown]);
+  const { on, panel } = useTip<E, P>(props, reason);
 
   if (!reason) return { control: props, tip: null };
 
-  const hide = () => { clearTimeout(timer.current); setShown(false); };
-  const control: P = {
-    ...props,
-    disabled: undefined,
-    title: undefined,
-    'aria-disabled': true,
-    'aria-describedby': [props['aria-describedby'], id].filter(Boolean).join(' '),
-    onClick: (e: MouseEvent<E>) => { e.preventDefault(); e.stopPropagation(); },
-    onMouseEnter: (e: MouseEvent<E>) => {
-      props.onMouseEnter?.(e);
-      anchor.current = e.currentTarget;
-      clearTimeout(timer.current);
-      timer.current = setTimeout(() => setShown(true), HOVER_MS);
-    },
-    onMouseLeave: (e: MouseEvent<E>) => { props.onMouseLeave?.(e); hide(); },
-    onFocus: (e: FocusEvent<E>) => {
-      props.onFocus?.(e);
-      if (!e.currentTarget.matches(':focus-visible')) return;
-      anchor.current = e.currentTarget;
-      setShown(true);
-    },
-    onBlur: (e: FocusEvent<E>) => { props.onBlur?.(e); hide(); },
-  };
   return {
-    control,
+    control: {
+      ...props,
+      disabled: undefined,
+      title: undefined,
+      'aria-disabled': true,
+      'aria-describedby': [props['aria-describedby'], id].filter(Boolean).join(' '),
+      onClick: (e: MouseEvent<E>) => { e.preventDefault(); e.stopPropagation(); },
+      ...on,
+    },
     tip: (
       <>
         <span id={id} hidden>{reason}</span>
-        {shown && (
-          <FloatingPanel
-            anchor={anchor}
-            drop="up"
-            gap={8}
-            fitAnchor={false}
-            role="tooltip"
-            onLeave={hide}
-            className="w-max max-w-[260px] px-2.5 py-1.5 border border-border-accent bg-secondary text-[12.5px] leading-[1.4] text-foreground pointer-events-none transition-opacity duration-[120ms] motion-reduce:transition-none"
-          >
-            {reason}
-          </FloatingPanel>
-        )}
+        {panel}
       </>
     ),
   };

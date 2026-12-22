@@ -32,7 +32,7 @@
  * - chats in every section: both Mains pinned, two chats whose orchestrators
  *   work, two open, one snoozed until tomorrow, three settled;
  * - the new shell, the only one since 3.0.0, and the E2E's RAM figure, 15 GB: three chats at once,
- *   so the list reads 2 of 3 working;
+ *   so the list reads 2 of 3 chats working;
  * - the CLIs are stand-ins named claude, as the chat specs write them: they run
  *   Tars's hooks, and write their transcript where Claude Code keeps it. Each
  *   holds its turn until the app closes, so those it was asked to start work,
@@ -302,7 +302,7 @@ try {
   const thread = main.getByRole('log', { name: 'Conversation' });
   await thread.getByText('Both are in.', { exact: false }).waitFor({ timeout: 60_000 });
   await thread.locator('[data-kind="tool"]').filter({ hasText: 'Bash: npx vitest run' }).first().waitFor({ timeout: 60_000 });
-  await page.getByRole('complementary', { name: 'Sidebar' }).locator('[data-chats-working]').filter({ hasText: '2 of 3 working' }).waitFor({ timeout: 60_000 });
+  await page.getByRole('complementary', { name: 'Sidebar' }).locator('[data-chats-working]').filter({ hasText: '2 of 3 chats working' }).waitFor({ timeout: 60_000 });
   const composer = main.getByRole('group', { name: 'Message composer' });
   await composer.getByRole('textbox', { name: 'Message' }).fill('Also check it with two terminals side by side.');
   await composer.getByText('The orchestrator is working: your message goes in when its turn ends.').waitFor({ timeout: 30_000 });
@@ -338,8 +338,7 @@ try {
   // 3.0.0, where the New interface switch was).
   await page.goto(`${DEV_URL}/chats?chat=${encodeURIComponent(scroll.id)}`, { waitUntil: 'domcontentloaded' });
   await thread.getByText('Both are in.', { exact: false }).waitFor({ timeout: 60_000 });
-  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'More' }).click();
-  await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Settings' }).click();
+  await page.getByRole('complementary', { name: 'Sidebar' }).getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   const row = settings.locator('[data-settings-row]', { hasText: 'Window colors' });
   await row.getByRole('radiogroup', { name: 'Window colors' }).getByRole('radio', { name: 'Dark', checked: true }).waitFor({ timeout: 60_000 });

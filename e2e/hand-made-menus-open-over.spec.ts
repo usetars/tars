@@ -164,14 +164,6 @@ test('the hand-made menus open over the page and change no box behind them', asy
   await actionsTrigger.click();
   await expect(snoozeMenu).toHaveCount(0);
 
-  const filterButton = sidebar.getByRole('button', { name: 'Project filter', exact: true });
-  const filterBaseline = await boxesOf(filterButton);
-  await filterButton.click();
-  const filterMenu = page.getByRole('menu', { name: 'Project filter', exact: true });
-  await inspect('project-filter', filterButton, filterMenu, filterBaseline);
-  await filterButton.click();
-  await expect(filterMenu).toHaveCount(0);
-
   const moreButton = sidebar.getByRole('button', { name: 'More', exact: true });
   const moreBaseline = await boxesOf(moreButton);
   await moreButton.click();
@@ -197,7 +189,7 @@ test('the hand-made menus open over the page and change no box behind them', asy
   await expect(clear).toHaveCount(0);
 
   recordValues({ menus: seen, pageErrors });
-  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'chat-snooze', 'project-filter', 'more', 'panel-actions']);
+  expect(seen.map(s => s.menu)).toEqual(['chat-actions', 'chat-snooze', 'more', 'panel-actions']);
   expect(seen.filter(s => s.moved.length).map(s => `${s.menu}: ${s.moved.join('; ')}`), 'boxes behind a menu that changed size').toEqual([]);
   expect(seen.filter(s => s.outside).map(s => `${s.menu}: ${JSON.stringify(s.box)}`), 'menus outside the window').toEqual([]);
   expect(seen.filter(s => s.covered.length).map(s => `${s.menu}: ${s.covered.join(', ')}`), 'menus not on top').toEqual([]);

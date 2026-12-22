@@ -9,7 +9,7 @@ export { MenuPicker, pickerTriggerClass } from './MenuPicker';
 export { FloatingPanel } from './FloatingPanel';
 export { Menu, MenuItem, MenuRule } from './Menu';
 export { Toggle } from './Toggle';
-export { useDisabledReason } from './Tooltip';
+export { useDisabledReason, useNameTip } from './Tooltip';
 export type { DisabledReason } from './Tooltip';
 export type { MenuPickerOption } from './MenuPicker';
 export { ComposerCard, AttachmentTile, ImageTile, notSentText } from './ComposerCard';

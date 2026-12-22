@@ -87,9 +87,9 @@ test('a menu of the sidebar answers the keys it shows, and the start of a word',
     await dots.click({ force: true });
     await expect(actions).toBeVisible();
     await page.keyboard.press('Backspace');
-    const ask = sidebar.getByRole('alertdialog');
+    const ask = page.getByRole('dialog', { name: /^Delete menus-demo #1, Chat 01\?$/ });
     keep({ asksFirst: await ask.waitFor({ timeout: 3_000 }).then(() => true, () => false), chatsLeft: JSON.parse(fs.readFileSync(path.join(dir, 'chats.json'), 'utf8')).chats.length });
-    if (await ask.count()) await ask.getByRole('button', { name: 'cancel', exact: true }).click();
+    if (await ask.count()) await ask.getByRole('button', { name: 'Cancel', exact: true }).click();
 
     const more = page.getByRole('menu', { name: 'More', exact: true });
     await openByKey(sidebar.getByRole('button', { name: 'More', exact: true }), more);
