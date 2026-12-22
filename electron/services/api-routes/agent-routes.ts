@@ -58,7 +58,7 @@ import { getTasmaniaStatus } from '../tasmania-client';
 import { emitAgentStatus } from '../agent-events';
 import { handOffFrom, liveTaskLedger, noteHandOff, watchTurns, type TaskWithResult } from '../task-ledger';
 import { readTaskCosts } from '../task-cost';
-import { readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
+import { answerToRead, readFinalAnswer, readFinalAnswerWhenReady, type AnswerRead } from '../terminal-answer';
 import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
@@ -1358,6 +1358,7 @@ async function runInTerminal(
   // The turn this task opens: the first the agent begins once it is typed,
   // the one whose prompt carries this task's id when the sender line has one.
   let turnTask: string | undefined;
+  let answerRead: (() => void) | undefined;
   const stopWatching = watchTurns((agentId, taskId, prompt) => {
     if (agentId !== agent.id || turnTask) return;
     const tagged = taskOfPrompt(prompt);
@@ -1368,6 +1369,7 @@ async function runInTerminal(
     // Followed by its first id, it is the ledger's task from this moment on,
     // and open until its answer is read, however soon its turn ends.
     answering.add(taskId);
+    answerRead = answerToRead(agent.id, () => ledger?.task(taskId)?.endedAt ?? null);
     oneTaskQueue.runNamed(agent.id, taskId);
     const asked = taskModels.get(job.ref);
     if (asked) taskModels.set(taskId, asked);
@@ -1513,6 +1515,7 @@ async function runInTerminal(
       const found: AnswerRead = !read ? { answer: null, spoke: false }
         : stopReason === 'end_turn' ? await readFinalAnswerWhenReady(read, undefined, undefined, giveBackTurn)
           : { answer: await readFinalAnswer(read, undefined, true), spoke: false };
+      answerRead?.();
       const result = found.answer ?? (found.spoke ? undefined : hooksCopy) ?? undefined;
       if (error || backgroundLeft.length) {
         noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
@@ -1537,6 +1540,7 @@ async function runInTerminal(
     }
   } finally {
     stopWatching();
+    answerRead?.();
   }
 }
 
