@@ -58,12 +58,30 @@ export function stopReasonOf(raw: unknown): string | undefined {
  */
 export interface StopQueueOutcome { kept: number; dropped: number }
 
+/** How many stops and removals each agent was asked for, one of an agent stopped already included. */
+const endsAsked = new Map<string, number>();
+
+export function noteEndAsked(agentId: string): void {
+  endsAsked.set(agentId, (endsAsked.get(agentId) ?? 0) + 1);
+}
+
+/**
+ * Taken before a start waits for one of Tars's ports, asked once it is over: why the start goes no further when the
+ * agent was stopped or deleted meanwhile (the Audit's M4 on #995). A stop asked before the start does not count.
+ */
+export function watchEnds(agent: AgentStatus): () => string | undefined {
+  const before = endsAsked.get(agent.id);
+  return () => (endsAsked.get(agent.id) === before ? undefined
+    : `${agent.name || agent.id} was stopped or deleted while it waited to start: nothing was started.`);
+}
+
 export async function stopAgent(
   agent: AgentStatus,
   request: StopRequest,
   notify: { save(): void; announce(agent: AgentStatus): void },
   opts: { dropQueue?: boolean; outcome?: StopQueueOutcome } = {},
 ): Promise<boolean> {
+  noteEndAsked(agent.id);
   // Stopped already: the first stop's who and why stand, and false says so.
   // A second caller used to replace them (the Frontend, on #281).
   if (agent.status === 'stopped') return false;
@@ -83,6 +101,7 @@ export async function stopAgent(
   agent.waitingReason = undefined;
   agent.error = undefined;
   agent.stalledSince = undefined;
+  agent.sleepHeld = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.
   if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;

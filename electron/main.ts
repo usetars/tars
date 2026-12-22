@@ -98,8 +98,10 @@ import { readFleetResources } from './services/fleet-resources-runtime';
 // Services
 import { startApiServer, stopApiServer, getApiServerState, apiServerEmitter } from './services/api-server';
 import { registerApiStateHandlers } from './handlers/api-state-handlers';
+import { getEndpointProxyState, endpointProxyEmitter } from './services/endpoint-proxy';
+import { registerEndpointProxyStateHandlers } from './handlers/endpoint-proxy-state-handlers';
 import { startOpenAIBridgeServer, stopOpenAIBridgeServer } from './services/openai-bridge';
-import { flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
+import { ensureEndpointProxy, flushTraces, noteCliInterrupt, noteToolCall, startTracesRuntime, stopTracesRuntime } from './services/traces-runtime';
 import {
   initSlackBot,
   getSlackApp,
@@ -530,8 +532,9 @@ function initApiServer() {
   // See services/openai-bridge.ts for why this cannot just be another /api/*
   // route, and for the addressing scheme that lets one server serve both.
   startOpenAIBridgeServer();
-  // The endpoint proxy and the trace store (services/traces-runtime.ts): loopback, a no-op until an agent runs on
-  // an inference endpoint. Traces are written only for the projects and agents the user opted in.
+  // The endpoint proxy and the trace store (services/traces-runtime.ts): loopback, the proxy binds at launch when
+  // an approved endpoint exists and an install with no endpoint binds no port of it. Traces are written only for
+  // the projects and agents the user opted in.
   startTracesRuntime({
     getSettings: () => appSettings,
     setSettings: (settings) => { appSettings = settings; },
@@ -552,6 +555,7 @@ function initApiServer() {
       skipped: () => markStartupStepSkipped('traces-sweep'),
     },
   });
+  ensureEndpointProxy();
   // The names the board shows, whether or not the migration below is skipped.
   setKanbanAgentDirectory(id => agents.get(id));
   runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
@@ -763,6 +767,14 @@ app.whenReady().then(async () => {
     getState: getApiServerState,
     retry: startTarsApi,
     subscribe: (listener) => { apiServerEmitter.on('state', listener); },
+    send: (channel, payload) => broadcastToAllWindows(channel, payload),
+  });
+  // The endpoint proxy's state, so the window can warn while it retries its port or after it gave up
+  // (handlers/endpoint-proxy-state-handlers.ts).
+  registerEndpointProxyStateHandlers({
+    ipc: ipcMain,
+    getState: getEndpointProxyState,
+    subscribe: (listener) => { endpointProxyEmitter.on('state', listener); },
     send: (channel, payload) => broadcastToAllWindows(channel, payload),
   });
   // Bound how much a crash can lose: PTY-driven fields reach disk on a timer.

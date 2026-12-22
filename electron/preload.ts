@@ -1297,6 +1297,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // The endpoint proxy's state (port, phase, attempts) so the window can warn while it retries or after it gave up.
+  endpointProxy: {
+    state: () => ipcRenderer.invoke('endpointProxy:state'),
+    onStateChanged: (callback: (state: unknown) => void) => {
+      const listener = (_: unknown, state: unknown) => callback(state);
+      ipcRenderer.on('endpointProxy:state-changed', listener);
+      return () => ipcRenderer.removeListener('endpointProxy:state-changed', listener);
+    },
+  },
+
   // Platform info
   platform: process.platform,
 

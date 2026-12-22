@@ -31,6 +31,8 @@ export interface TracesHandlerDeps {
   setAppSettings(settings: AppSettings): void;
   /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
   writeAppSettings(settings: AppSettings): void;
+  /** Binds the endpoint proxy once an endpoint is approved (traces-runtime.ts ensureEndpointProxy); none in a unit test. */
+  bindEndpointProxy?(): void;
 }
 
 /** How each harness measured on an endpoint. */
@@ -106,6 +108,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     // memory (the owner's ruling of 01/12: his approval turns its traces on, and the share switch decides what leaves).
     const unsaved = apply(r.settings);
     if (unsaved) return { ok: false, error: unsaved };
+    deps.bindEndpointProxy?.();
     // An agent's change the save left pending still needs the owner's approval.
     tell('endpoints:changed', { id: r.endpoint.id, needsApproval: !r.endpoint.approved });
     return { ok: true, endpoint: view(r.endpoint.id) };
@@ -121,6 +124,7 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
     if (!held.ok) return held;
     const unsaved = apply(r.settings);
     if (unsaved) return { ok: false, error: unsaved };
+    deps.bindEndpointProxy?.();
     tell('endpoints:changed', { id: r.endpoint.id, needsApproval: false });
     return { ok: true, endpoint: view(r.endpoint.id) };
   });
