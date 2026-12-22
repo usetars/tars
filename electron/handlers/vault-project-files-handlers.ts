@@ -32,6 +32,28 @@ function knownProjects(): string[] {
   return [...new Set([...listed, ...[...agents.values()].map((a) => a.projectPath).filter((p): p is string => !!p)])];
 }
 
+/**
+ * On Linux, Node watches a tree itself, one folder at a time (macOS and Windows watch it whole): one folder it may not
+ * read makes fs.watch throw, and no project folder at all is watched. So Node passes by what cannot be read, and what is
+ * never said below, a heavy or a hidden folder, which would each take a watch per folder. `ignore` is Node 24.22's
+ * (Electron 44), not in the types yet.
+ */
+function linuxIgnore(root: string): { ignore?: (name: string) => boolean } {
+  if (process.platform !== 'linux') return {};
+  return {
+    ignore: (name) => {
+      if (name.split(path.sep).slice(1).some((s) => s.startsWith('.') || isHeavy(s))) return true;
+      try {
+        fs.accessSync(path.join(root, name), fs.constants.R_OK);
+        return false;
+      } catch (err) {
+        const code = (err as NodeJS.ErrnoException).code;
+        return code === 'EACCES' || code === 'EPERM';
+      }
+    },
+  };
+}
+
 let watcher: fs.FSWatcher | null = null;
 const pending = new Map<string, NodeJS.Timeout>();
 
@@ -52,7 +74,7 @@ function watchProjectFiles(): void {
   }
   try {
     fs.mkdirSync(root, { recursive: true });
-    watcher = fs.watch(root, { recursive: true }, (_event, filename) => {
+    watcher = fs.watch(root, { recursive: true, ...linuxIgnore(root) }, (_event, filename) => {
       if (!filename) return;
       const [key, ...rest] = filename.toString().split(/[\\/]/);
       if (!key || rest.length === 0 || rest.some((s) => s.startsWith('.') || isHeavy(s))) return;
