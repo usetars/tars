@@ -1,6 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import * as net from 'net';
 import {
   endpointProxyEmitter,
   getEndpointProxyState,
@@ -11,6 +10,7 @@ import {
   type ProxyDeps,
 } from '../../../electron/services/endpoint-proxy';
 import { retryDelaysMs } from '../../../electron/services/api-server';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The endpoint proxy when its loopback port (API_PORT + 2) is already taken.
@@ -38,17 +38,6 @@ const deps: ProxyDeps = {
 
 let port = 0;
 let squatter: http.Server | null = null;
-
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
 
 function occupyPort(): Promise<void> {
   return new Promise((resolve) => {
@@ -113,7 +102,7 @@ describe('the endpoint proxy when its port is taken', () => {
   it('1. retries a held port and listens once it is freed two seconds later', async () => {
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '500';
-    port = await freePort();
+    port = await heldPort();
     await occupyPort();
 
     const server = startEndpointProxy(port, deps);
@@ -135,7 +124,7 @@ describe('the endpoint proxy when its port is taken', () => {
   it('2. gives up after the full budget when the port stays held, and stops trying', async () => {
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '200';
-    port = await freePort();
+    port = await heldPort();
     await occupyPort();
 
     startEndpointProxy(port, deps);
@@ -171,7 +160,7 @@ describe('the endpoint proxy when its port is taken', () => {
   it('4. keeps one server and one attempt budget when two terminals start during an attempt', async () => {
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '1000';
-    port = await freePort();
+    port = await heldPort();
     await occupyPort();
 
     const first = startEndpointProxy(port, deps);
@@ -192,7 +181,7 @@ describe('the endpoint proxy when its port is taken', () => {
   it('5. starts a fresh schedule when an endpoint terminal comes after the give-up', async () => {
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '200';
-    port = await freePort();
+    port = await heldPort();
     await occupyPort();
 
     const first = startEndpointProxy(port, deps);
@@ -212,7 +201,7 @@ describe('the endpoint proxy when its port is taken', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '5000';
-    port = await freePort();
+    port = await heldPort();
     await occupyPort();
 
     startEndpointProxy(port, deps);
@@ -236,7 +225,7 @@ describe('the endpoint proxy when its port is taken', () => {
   it('7. listens again after being stopped and started again', async () => {
     process.env.DOROTHY_E2E = '1';
     process.env.DOROTHY_API_RETRY_MS = '200';
-    port = await freePort();
+    port = await heldPort();
 
     const first = startEndpointProxy(port, deps);
     await waitForPhase(['listening'], 5_000);
