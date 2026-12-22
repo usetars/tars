@@ -12,6 +12,9 @@ export type DisabledReason = string | null | false | undefined;
 
 type Greyable<E extends HTMLElement> = HTMLAttributes<E> & { disabled?: boolean };
 
+/** Puts away the tip that shows: there is one at a time, the last asked for. */
+let putAway: ((shown: false) => void) | null = null;
+
 /** The tip of a control: shown once the pointer has rested on it, at once on keyboard focus, gone with either or Escape. */
 function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: ReactNode) {
   const [shown, setShown] = useState(false);
@@ -21,7 +24,9 @@ function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: R
   // Words that go while they show close with them, so they do not come back open.
   if (!words && shown) setShown(false);
 
-  useEffect(() => () => clearTimeout(timer.current), [words]);
+  // Whether there are words, not which: a name and its keys are new ones at each render, and would call off the wait.
+  const said = !!words;
+  useEffect(() => () => clearTimeout(timer.current), [said]);
 
   useEffect(() => {
     if (!shown) return;
@@ -30,6 +35,11 @@ function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: R
     return () => window.removeEventListener('keydown', onKey);
   }, [shown]);
 
+  const show = () => {
+    if (putAway !== setShown) putAway?.(false);
+    putAway = setShown;
+    setShown(true);
+  };
   const hide = () => { clearTimeout(timer.current); setShown(false); };
   return {
     hide,
@@ -38,14 +48,14 @@ function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: R
         props.onMouseEnter?.(e);
         anchor.current = e.currentTarget;
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => setShown(true), HOVER_MS);
+        timer.current = setTimeout(show, HOVER_MS);
       },
       onMouseLeave: (e: MouseEvent<E>) => { props.onMouseLeave?.(e); hide(); },
       onFocus: (e: FocusEvent<E>) => {
         props.onFocus?.(e);
         if (!e.currentTarget.matches(':focus-visible')) return;
         anchor.current = e.currentTarget;
-        setShown(true);
+        show();
       },
       onBlur: (e: FocusEvent<E>) => { props.onBlur?.(e); hide(); },
     },
