@@ -146,6 +146,6 @@ describe('main.ts (F4)', () => {
     expect(ready).toMatch(/\n {2}createWindow\(\);\n {2}uncaught\.windowOpened\(\);/);
     expect(main.match(/uncaught\.windowOpened\(\)/g)).toHaveLength(1);
     expect(main).not.toMatch(/mainLoaded/);
-    expect(main).toMatch(/startErrorReports\(\(\) => appSettings\.errorReportsEnabled === true, [^;]*onFatalError: uncaught\.onFatalError/s);
+    expect(main).toMatch(/startErrorReports\(\(\) => getAppSettings\(\)\.errorReportsEnabled === true, [^;]*onFatalError: uncaught\.onFatalError/s);
   });
 });

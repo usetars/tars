@@ -74,7 +74,7 @@ export interface TracesDeps {
   getSettings(): AppSettings;
   /** Holds the settings in memory, where the uploader, the proxy and the window read them. */
   setSettings(settings: AppSettings): void;
-  /** Writes the settings to disk, or throws saying why (main.ts writeAppSettingsFile). */
+  /** Writes the settings to disk, or throws saying why (app-settings.ts writeAppSettings). */
   writeSettings(settings: AppSettings): void;
   getAgent(id: string): AgentStatus | undefined;
   /** Tells the window: 'traces:changed', 'endpoints:waiting', 'endpoints:changed'. */

@@ -30,7 +30,7 @@ import { approvalHeld, forgetApproval, recordApproval } from '../services/endpoi
 export interface TracesHandlerDeps {
   getAppSettings(): AppSettings;
   setAppSettings(settings: AppSettings): void;
-  /** The settings written, or a throw saying why (main.ts writeAppSettingsFile). */
+  /** The settings written, or a throw saying why (app-settings.ts writeAppSettings). */
   writeAppSettings(settings: AppSettings): void;
   /** Binds the endpoint proxy once an endpoint is approved (traces-runtime.ts ensureEndpointProxy); none in a unit test. */
   bindEndpointProxy?(): void;
