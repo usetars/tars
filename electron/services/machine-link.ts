@@ -407,6 +407,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
 
   const keyDirOf = (id: string) => path.join(dir, id);
   const forgetKey = (id: string) => {
+    if (machines.some((m) => m.id === id)) return;
     try { fs.rmSync(keyDirOf(id), { recursive: true, force: true }); } catch { /* already gone */ }
   };
 
@@ -648,10 +649,14 @@ export function createMachineLinks(options: MachineLinkOptions) {
       machines = [...machines.filter((m) => m.id !== machine.id), machine];
       save();
 
+      let deleted: MachineRunResult;
       try {
-        await transport.run(target, deleteSecretArgv(p.id));
+        deleted = await transport.run(target, deleteSecretArgv(p.id));
       } catch (err) {
         return failOf(err, 'The machine was linked, but the connection was cut before its one-time secret was removed.');
+      }
+      if (deleted.code !== 0) {
+        return { ok: false, code: 'remote_command_failed', error: 'The machine was linked, but its one-time secret could not be removed there. Try again.' };
       }
       return finishLinked(p, machine);
     },
@@ -728,6 +733,7 @@ export function createMachineLinks(options: MachineLinkOptions) {
       }
       machines = machines.filter((x) => x.id !== id);
       save();
+      pending.delete(id);
       forgetKey(id);
       try { await transport.close(target); } catch { /* nothing left to close */ }
       return { ok: true, id, name: m.name, agents: agents.length, stopped, remote, ...(removeLine ? { removeLine } : {}), ...(error ? { error } : {}) };
