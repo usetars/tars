@@ -10,6 +10,8 @@ import { dataFolderNotice } from '@/lib/data-folder-notice';
  * 3. A move refused: the folder Tars goes on from or the one it would move to named wrong (a Windows path read with
  *    the wrong separator), or the move said to have happened.
  * 4. A notice that is not a string (an older main) breaking the line.
+ * 5. A /home/<x>/ or a /Users/<x>/ further in a path taken for the home folder, so a folder that does not exist is
+ *    named: /mnt/data/home/alice/.tars said as /mnt/data~/.tars (e2e/data-folder-notice.spec.ts, red on the test VM).
  */
 
 describe('dataFolderNotice', () => {
@@ -46,5 +48,14 @@ describe('dataFolderNotice', () => {
 
   it('takes a notice that is not a string for none (4)', () => {
     expect(dataFolderNotice({ dir: '/Users/you/.tars', did: 'both', notice: 42 as unknown as string })).toBe('Two data folders stand: Tars runs on ~/.tars.');
+  });
+
+  it('writes ~ only for a home folder that starts the path, in both notices (5)', () => {
+    for (const home of ['/mnt/data/home/alice', '/Volumes/x/Users/bob', '/srv/runs/r1/home/tmp/box']) {
+      const notice = `Two data folders: ${home}/.tars and ${home}/.dorothy, which are not the same folder.`;
+      expect(dataFolderNotice({ dir: `${home}/.dorothy`, did: 'both', notice }), home).toBe(notice);
+      expect(dataFolderNotice({ dir: `${home}/.dorothy`, did: 'kept-old' }), home)
+        .toBe(`Tars could not move ${home}/.dorothy to ${home}/.tars: it goes on from ${home}/.dorothy, and tries again at each start.`);
+    }
   });
 });
