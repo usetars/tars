@@ -29,9 +29,9 @@ function send({ channel, args, to }: Extract<EngineEvent, { kind: 'event' }>, ma
   }
 }
 
-function show({ title, body, agentId, silent }: EngineNotification, mainWindow: () => BrowserWindow | null): void {
+function show({ title, body, agentId, silent, opens }: EngineNotification, mainWindow: () => BrowserWindow | null): void {
   const notification = new Notification({ title, body, silent });
-  notification.on('click', () => {
+  if (opens !== false) notification.on('click', () => {
     const win = mainWindow();
     if (!win || win.isDestroyed()) return;
     if (win.isMinimized()) win.restore();

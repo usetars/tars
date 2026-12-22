@@ -1,4 +1,4 @@
-import { Notification } from 'electron';
+import { notify } from '../host/events';
 import { safeGitDetached } from '../utils/safe-git';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import * as fs from 'fs';
@@ -195,9 +195,6 @@ async function removeWorktree(projectPath: string, folder: string, lastLook: () 
 function tellKept(notice: { agentId: string; name: string; worktreeKept: string }): void {
   console.warn(`[agent:remove] ${notice.name}: ${notice.worktreeKept}`);
   broadcastToAllWindows('agent:worktree-kept', notice);
-  try {
-    if (Notification.isSupported()) new Notification({ title: 'Tars: a worktree was kept', body: `${notice.name} is deleted, but ${notice.worktreeKept}.` }).show();
-  } catch (err) {
-    console.warn(`[agent:remove] the notification could not be shown: ${err instanceof Error ? err.message : String(err)}`);
-  }
+  // Its agent is gone: there is nothing for a click to open.
+  notify({ title: 'Tars: a worktree was kept', body: `${notice.name} is deleted, but ${notice.worktreeKept}.`, silent: false, opens: false });
 }

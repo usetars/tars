@@ -25,6 +25,8 @@ export interface EngineNotification {
   readonly agentId?: string;
   /** Without the system's sound: Tars plays its own. */
   readonly silent: boolean;
+  /** false when its click opens nothing; otherwise it opens Tars, on the agent when it names one. */
+  readonly opens?: false;
 }
 
 /**

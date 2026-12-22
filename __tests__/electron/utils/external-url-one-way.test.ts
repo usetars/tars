@@ -79,9 +79,9 @@ describe('one way out', () => {
     expect(askers).toEqual([RULE]);
   });
 
-  it('O1: no file but the host\'s names it', () => {
+  it('O1: no file but the host\'s names it, the rule\'s own words aside', () => {
     const offenders = sources(ROOT)
-      .filter(f => f !== HOST)
+      .filter(f => f !== HOST && f !== RULE)
       .flatMap(f => namesOpenExternal(fs.readFileSync(path.join(ROOT, f), 'utf8')).map(n => `electron/${f}:${n}`));
     expect(offenders, 'hand a URL to the system through openExternalUrl (electron/utils/external-url.ts)').toEqual([]);
   });
