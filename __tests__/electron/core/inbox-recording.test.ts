@@ -40,7 +40,8 @@ import { inboxRecorder } from '../../../electron/services/agent-inbox-recorder';
  * Added with BAC-909 (2.1.1), written before the code:
  * R11. A message held when its terminal exits is dropped with no reason: its inbox entry does not say why, the
  *      sending agent is not told in words it can act on, or the held message is typed into the target's next
- *      terminal.
+ *      terminal. Or the time told is when the wait began, not when the terminal ended (B1 of the second audit of
+ *      #998): messages that did arrive in between read as lost, and two lost together read as lost hours apart.
  *
  * Added after the Audit and QA of #998, written before the fix:
  * R12. A write that fails on the message being typed (it has left the queue, and the terminal is gone) loses it with
@@ -212,7 +213,7 @@ describe('R11. a held message when its terminal ends', () => {
     vi.advanceTimersByTime(30_000);
 
     const [entry] = inbox.list('w');
-    expect(entry).toMatchObject({ state: 'dropped', endedAt: new Date(Date.UTC(2026, 11, 19, 12, 0)).toISOString() });
+    expect(entry).toMatchObject({ state: 'dropped', endedAt: new Date(Date.UTC(2026, 11, 19, 12, 0, 30)).toISOString() });
     expect(entry.endedReason).toMatch(/not delivered: Worker's terminal ended at 12:00 UTC/);
     expect(entry.endedReason).toMatch(/send it again if it is still needed/);
     expect(lead.written.join('')).toMatch(/Message from Tars/);
@@ -227,6 +228,32 @@ describe('R11. a held message when its terminal ends', () => {
     resetTerminalInput(next.pty);
     vi.advanceTimersByTime(30_000);
     expect(next.written.join('')).not.toContain('held for w');
+  });
+
+  it('two messages that waited minutes are told the time the terminal ended, the same for both', () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 19, 9, 0));
+    const target = makeTerminal();
+    const lead = makeTerminal();
+    live.set('lead', lead);
+    resetTerminalInput(target.pty);
+    resetTerminalInput(lead.pty);
+    for (const ch of 'x') writeHumanInput(target.pty, ch);
+    const origin = { agentId: 'w', from: 'Lead', sender: fromLead };
+    expect(writeProgrammaticInput(target.pty, 'held from 09:00', true, origin)).toBe('held');
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(writeProgrammaticInput(target.pty, 'held from 09:03', true, origin)).toBe('held');
+    vi.advanceTimersByTime(4 * 60_000);
+
+    terminalExited(target.pty);
+    vi.advanceTimersByTime(30_000);
+
+    const ended = new Date(Date.UTC(2026, 11, 19, 9, 7)).toISOString();
+    expect(inbox.list('w').map(e => [e.text, e.state, e.endedAt])).toEqual([
+      ['held from 09:00', 'dropped', ended], ['held from 09:03', 'dropped', ended],
+    ]);
+    for (const e of inbox.list('w')) expect(e.endedReason).toMatch(/Worker's terminal ended at 09:07 UTC/);
+    const told = lead.written.join('').match(/terminal ended at \d\d:\d\d UTC/g);
+    expect(told).toEqual(['terminal ended at 09:07 UTC', 'terminal ended at 09:07 UTC']);
   });
 
   it('a request with a taskRef is left to the task ledger: no second note to the sender', () => {
