@@ -12,6 +12,9 @@ import { defaultShell } from '../utils/default-shell';
 import { trustsTooMuch } from '../utils/trust-too-much';
 import { updateSharedTextSync } from '../utils/shared-file';
 import type { AgentEffort } from '../types';
+import { CODEX_DOC_BYTES, CODEX_DOC_NAMES, codexDocSettings } from '../utils/codex-instructions';
+
+export { codexInstructionNames } from '../utils/codex-instructions';
 
 /**
  * What Tars reads from codex itself before it starts it: the flags the installed codex has, the models the
@@ -346,6 +349,20 @@ export function codexWithoutConnectors(binaryPath: string, cliDirs: string[] = [
     console.warn(`[codex] ${binaryPath} no longer names features.apps: its agents on an endpoint start with the user's ChatGPT connectors, if it has any`);
   }
   return knows ? ['-c', 'features.apps=false', ...(refusesOldName.has(key) ? [] : OLD_NAME_OFF)] : [];
+}
+
+/**
+ * The arguments that give codex those names, and room for a file past the 32 KiB where it cuts a project's rules by
+ * default, for this run only. A list or a limit the user set stays: the list gets our name after theirs, since one on
+ * the command line replaces it whole. JSON's strings are TOML's.
+ */
+export function codexInstructionArgs(codexHomeDir: string, cwd: string | undefined): string[] {
+  const said = codexDocSettings(codexHomeDir, cwd);
+  if (!said) return [];
+  return [
+    ...(said.names.includes('CLAUDE.md') ? [] : ['-c', `${CODEX_DOC_NAMES}=${JSON.stringify([...said.names, 'CLAUDE.md'])}`]),
+    ...(said.bytes ? [] : ['-c', `${CODEX_DOC_BYTES}=${128 * 1024}`]),
+  ];
 }
 
 /**

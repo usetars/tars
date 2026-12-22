@@ -14,7 +14,7 @@
 // 1. Sign in shows while Claude's sign-in is still being checked (FRO-871).
 // 2. The setup is not one list, or a line is not ticked by default; the GitHub line is not ticked with gh signed in;
 //    the CI's line does not name the branch its pull requests go into, the one the workflow "see it" shows runs on.
-// 3. Something is written before Deploy: a repository, the CI, CLAUDE.md, or a call of gh repo create.
+// 3. Something is written before Deploy: a repository, the CI, AGENTS.md, or a call of gh repo create.
 // 4. A line unticked is written all the same.
 // 5. The CI is not offered, or not committed, for a folder with no GitHub remote (gh signed out).
 // 6. The steps run out of main's order, or one that fails stops the team from being made (the orchestrator's choice
@@ -24,7 +24,7 @@
 // 9. Edit the team, then Deploy in New team, loses the list or the deploy.
 // 10. The note "Your team's permission level is chosen when you deploy it" is still shown (FRO-872).
 // 11. An uncaught error in the page.
-// 12. "see it" does not show the CLAUDE.md the deploy writes (below, with its two tests).
+// 12. "see it" does not show the AGENTS.md the deploy writes (below, with its two tests).
 // 13. The CI's yes is not committed on chore/ci in .worktrees/chore/ci, or touches main (the checkout off main or
 //     dirty, or the workflow in main's tree or checkout), or pushes chore/ci, or the window does not say where it went
 //     and that nothing was pushed. Ported from project-setup-window.spec.ts's first-run cases, which tested the setup
@@ -193,7 +193,7 @@ const ghCalls = (bin: string): Array<{ args: string[] }> => {
 };
 const holds = (project: string) => ({
   git: fs.existsSync(path.join(project, '.git')),
-  claudeMd: fs.existsSync(path.join(project, 'CLAUDE.md')),
+  claudeMd: fs.existsSync(path.join(project, 'AGENTS.md')),
   workflows: fs.existsSync(path.join(project, '.github', 'workflows')),
 });
 /** git read in `cwd`, its output trimmed; '' when git refuses (a ref that is not there). */
@@ -290,7 +290,7 @@ test('the first run checks Claude without offering Sign in, sets the folder up i
     values.before = { holds: holds(project), ghRepoCreate: ghCalls(bin).filter(c => c.args[0] === 'repo').length };
     expect(values.before).toEqual({ holds: { git: false, claudeMd: false, workflows: false }, ghRepoCreate: 0 });
 
-    // 4. CLAUDE.md unticked.
+    // 4. AGENTS.md unticked.
     await step('project').locator('[data-setup-item="claudeMd"]').getByRole('checkbox').uncheck();
 
     // 10. No permission note. 8. One click deploys the team as drawn.
@@ -302,7 +302,7 @@ test('the first run checks Claude without offering Sign in, sets the folder up i
     if (await brief.count()) await brief.first().fill(BRIEF);
     await deploy.click();
 
-    // 6. The outcomes, in main's order, one sentence each; 4. none for CLAUDE.md.
+    // 6. The outcomes, in main's order, one sentence each; 4. none for AGENTS.md.
     const outcomes = page.locator('[data-setup-outcome]');
     await expect(outcomes.first()).toBeVisible({ timeout: 120_000 });
     values.outcomes = await outcomes.evaluateAll(els => els.map(e => ({ step: e.getAttribute('data-setup-outcome'), text: (e as HTMLElement).innerText.trim() })));
@@ -422,7 +422,7 @@ test('Edit the team opens New team, whose one Deploy applies the ticked list', a
 });
 
 /**
- * 12. "see it" on the CLAUDE.md line shows, byte for byte, the CLAUDE.md the deploy writes (the Audit's NO-MERGE of
+ * 12. "see it" on the AGENTS.md line shows, byte for byte, the AGENTS.md the deploy writes (the Audit's NO-MERGE of
  * #888 at 713f686a51: the preview was made without the team the deploy writes it with). Once on the one-click deploy,
  * once after Edit the team removes a member, the preview having followed the change while open (t-d84df614).
  * Red at 713f686a51, green at d472f5f9dc. Artefact: values.json holds both texts' lengths, their sha256 and, when they
@@ -440,9 +440,9 @@ async function preview(step: (name: string) => Locator): Promise<string | null> 
   }
   return row.locator('pre').textContent();
 }
-/** The CLAUDE.md written, against the text shown: equal byte for byte, or where they part. */
+/** The AGENTS.md written, against the text shown: equal byte for byte, or where they part. */
 function compare(shown: string, project: string) {
-  const file = path.join(project, 'CLAUDE.md');
+  const file = path.join(project, 'AGENTS.md');
   const written = fs.existsSync(file) ? fs.readFileSync(file) : null;
   const a = Buffer.from(shown, 'utf8');
   const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex').slice(0, 16);
@@ -454,7 +454,7 @@ function compare(shown: string, project: string) {
   return { equal, shown: { bytes: a.length, sha256: sha(a) }, written: { bytes: written.length, sha256: sha(written) }, ...(equal ? {} : { partAt: at, shownAround: around(a), writtenAround: around(written) }) };
 }
 
-test('12. "see it" shows, byte for byte, the CLAUDE.md the one-click deploy writes', async () => {
+test('12. "see it" shows, byte for byte, the AGENTS.md the one-click deploy writes', async () => {
   test.setTimeout(5 * 60_000);
   const values: Record<string, unknown> = {};
   const { home, project } = seed('seeit', 'signed-in');
@@ -468,9 +468,9 @@ test('12. "see it" shows, byte for byte, the CLAUDE.md the one-click deploy writ
     const shown = (await preview(step)) ?? '';
     await page.screenshot({ path: test.info().outputPath('12-see-it.png') });
     await step('team').getByRole('button', { name: /^Deploy \d+ agents?$/ }).click();
-    await expect.poll(() => fs.existsSync(path.join(project, 'CLAUDE.md')), { timeout: 120_000 }).toBe(true);
+    await expect.poll(() => fs.existsSync(path.join(project, 'AGENTS.md')), { timeout: 120_000 }).toBe(true);
     values.oneClick = compare(shown, project);
-    expect(values.oneClick, 'the CLAUDE.md written is the one "see it" showed').toMatchObject({ equal: true });
+    expect(values.oneClick, 'the AGENTS.md written is the one "see it" showed').toMatchObject({ equal: true });
     expect(values.errors = errors).toEqual([]);
   } finally {
     recordValues(values);
@@ -505,9 +505,9 @@ test('12. after Edit the team removes a member, "see it" follows, and New team\'
     values.edit = { membersBefore, membersAfter: membersBefore - 1, previewChanged: shown !== before };
 
     await dialog.getByRole('button', { name: /^Deploy \d+ agents?$/ }).click();
-    await expect.poll(() => fs.existsSync(path.join(project, 'CLAUDE.md')), { timeout: 120_000 }).toBe(true);
+    await expect.poll(() => fs.existsSync(path.join(project, 'AGENTS.md')), { timeout: 120_000 }).toBe(true);
     values.afterEdit = compare(shown, project);
-    expect(values.afterEdit, 'the CLAUDE.md written is the one "see it" showed after the edit').toMatchObject({ equal: true });
+    expect(values.afterEdit, 'the AGENTS.md written is the one "see it" showed after the edit').toMatchObject({ equal: true });
     expect(values.errors = errors).toEqual([]);
   } finally {
     recordValues(values);

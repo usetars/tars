@@ -23,7 +23,8 @@ import { accountsRoot } from './registry';
  *   sessions/ (the stats Tars reads, the Audit's N3; measured on 2.1.283, a
  *   prompt is appended through the link and a session's file written and
  *   removed through it, the links staying links), and the user's own
- *   CLAUDE.md, skills, agents, commands, plugins and output styles.
+ *   CLAUDE.md, the AGENTS.md it may import, skills, agents, commands, plugins
+ *   and output styles.
  * - settings.json: a copy of ~/.claude/settings.json, which is the source. It
  *   carries Tars's hooks and status line, so every account reports like
  *   account 1. A copy and not a link: a file Claude Code rewrites by renaming
@@ -48,7 +49,7 @@ import { accountsRoot } from './registry';
  * .credentials.json on Linux) is Claude Code's alone.
  */
 
-export const SHARED_ENTRIES = ['projects', 'history.jsonl', 'sessions', 'CLAUDE.md', 'skills', 'agents', 'commands', 'plugins', 'output-styles'] as const;
+export const SHARED_ENTRIES = ['projects', 'history.jsonl', 'sessions', 'CLAUDE.md', 'AGENTS.md', 'skills', 'agents', 'commands', 'plugins', 'output-styles'] as const;
 
 /** Keys of ~/.claude.json an account mirrors. */
 const MIRRORED_KEYS = ['mcpServers', 'theme', 'bypassPermissionsModeAccepted'] as const;

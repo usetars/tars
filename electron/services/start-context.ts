@@ -64,8 +64,10 @@
  * A skill codex keeps out of the model's list (agents/openai.yaml, allow_implicit_invocation false) is listed: codex
  * reads it, and it can be called by name. Listing more than a CLI reads is safe; listing less is not.
  * Not traced (no endpoint harness), from their docs and the load window's lists, not measured: claude (and every
- * provider on the claude binary): CLAUDE.md and CLAUDE.local.md in its folder and each one above, .claude/CLAUDE.md, the
- * user's CLAUDE.md in its config folder (CLAUDE_CONFIG_DIR, else ~/.claude), ~/.tars/CLAUDE.md when Tars has it read
+ * provider on the claude binary): CLAUDE.md, .claude/CLAUDE.md and CLAUDE.local.md in its folder and each one above,
+ * AGENTS.md and .claude/AGENTS.md there when this version and its `instructionFiles` read them (claudeReadsAgentsMd;
+ * BAC-1071), the user's CLAUDE.md, and an AGENTS.md it imports, in its config folder (CLAUDE_CONFIG_DIR, else
+ * ~/.claude), ~/.tars/CLAUDE.md when Tars has it read
  * (`--add-dir` with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD), and the file of `--append-system-prompt-file`, the
  * orchestrator's instructions; gemini: GEMINI.md up to the repository's root, and ~/.gemini/GEMINI.md. Any other harness
  * lists none: what Tars injects is still listed.
@@ -78,6 +80,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { parse as parseToml } from 'smol-toml';
 import { START_NOTE_MS } from '../core/session-start';
+import { codexInstructionNames } from '../utils/codex-instructions';
+import { AGENTS_MD_PLUGINS } from '../utils/agents-md-plugins';
+import { olderThan } from '../utils/version';
 
 export interface StartContextFile { path: string; sha256: string | null }
 export interface StartContext { sha256: string; files: StartContextFile[] }
@@ -117,6 +122,8 @@ export interface StartPlaces {
   args?: string[] | string;
   /** Tars's data folder (~/.tars). */
   dataDir: string;
+  /** The Claude Code this terminal runs; null or left out when it is not known. */
+  claudeVersion?: string | null;
 }
 
 const sha256 = (b: string | Buffer) => createHash('sha256').update(b).digest('hex');
@@ -468,6 +475,38 @@ function opencodeConfigs(cwd: string, stop: string | null, config: Root, others:
   return out;
 }
 
+/** The files a CLAUDE.md imports with @, each by its path. */
+function claudeImports(file: string, home: string): string[] {
+  const text = textOf(file);
+  return typeof text !== 'string' ? [] : [...text.matchAll(/(?:^|\s)@(\S+)/g)]
+    .map(m => (m[1].startsWith('~/') ? path.join(home, m[1].slice(2)) : path.resolve(path.dirname(file), m[1])));
+}
+
+/**
+ * Whether this Claude Code reads a project's AGENTS.md by itself (its documentation, memory.md; measured on 2.1.277,
+ * 2.1.280 and 2.1.354): from 2.1.281, as `instructionFiles` says, on its command line or in its config folder's settings, under the
+ * names this version knows; else only where no CLAUDE.md, .claude/CLAUDE.md nor CLAUDE.local.md is, in the folder or
+ * above it, the user's own not counted.
+ */
+function claudeReadsAgentsMd(p: StartPlaces, config: Root): boolean {
+  if (olderThan(p.claudeVersion, '2.1.281')) return false;
+  // Before the prompt, which comes after `--` and may say anything.
+  const line = (Array.isArray(p.args) ? p.args.join(' ') : p.args ?? '').split(' -- ')[0];
+  let choice: unknown = /\binstructionFiles\W+([\w-]+)/.exec(line)?.[1];
+  if (!choice) {
+    const names = olderThan(p.claudeVersion, '2.1.285') ? ['agents-md@builtin'] : AGENTS_MD_PLUGINS;
+    try {
+      const said = JSON.parse(textOf(path.join(config.dir, 'settings.json')) || '{}') as { pluginConfigs?: Record<string, { options?: { instructionFiles?: unknown } }> };
+      choice = names.map(n => said?.pluginConfigs?.[n]?.options?.instructionFiles).find(c => c !== undefined);
+    } catch { /* one Claude Code cannot read either: its default */ }
+  }
+  if (choice === 'claude-md-and-agents-md') return true;
+  if (choice === 'claude-md' || choice === 'managed-only') return false;
+  const users = [config.dir, path.join(p.home, '.claude')].map(d => path.join(d, 'CLAUDE.md'));
+  return !foldersUp(p.cwd, 'root').flatMap(d => ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md'].map(f => path.join(d, f)))
+    .some(f => !users.includes(f) && presence(f) !== 'absent');
+}
+
 /** The instruction files a harness loads at its start, each with its label. */
 export function instructionFilesOf(p: StartPlaces): Named[] {
   const { cwd, home, env } = p;
@@ -475,9 +514,15 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
   const agentsSkills = (kind: 'skills' | 'skills-one-level' = 'skills') => userSkills(homeRoot(home, '.agents'), 'skills', kind);
   switch (p.binary) {
     case 'claude': {
-      const files = projectFiles(cwd, ['CLAUDE.md', 'CLAUDE.local.md'], 'root');
-      files.splice(2, 0, { file: path.join(cwd, '.claude', 'CLAUDE.md'), label: 'repo:.claude/CLAUDE.md' });
-      files.push(...under(cliRoot('CLAUDE_CONFIG_DIR', ['.claude'], home, env), ['CLAUDE.md']));
+      const config = cliRoot('CLAUDE_CONFIG_DIR', ['.claude'], home, env);
+      // The user's own, in the config folder, is listed as theirs alone.
+      const found = projectFiles(cwd, ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md', 'AGENTS.md', '.claude/AGENTS.md'], 'root')
+        .filter(n => path.dirname(n.file!) !== config.dir);
+      found.push(...under(config, ['CLAUDE.md', 'AGENTS.md']));
+      // An AGENTS.md is listed only where this Claude Code reads it: a project's by itself, or any that a CLAUDE.md imports.
+      const reads = claudeReadsAgentsMd(p, config);
+      const imported = new Set(found.flatMap(n => (path.basename(n.file!) === 'AGENTS.md' ? [] : claudeImports(n.file!, home))));
+      const files = found.filter(n => path.basename(n.file!) !== 'AGENTS.md' || imported.has(n.file!) || (reads && !n.label.startsWith('user:')));
       if (env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD === '1') files.push({ file: path.join(p.dataDir, 'CLAUDE.md'), label: 'tars:CLAUDE.md' });
       const appended = appendSystemPromptFileOf(p.args);
       if (appended) files.push({ file: appended, label: INJECTED.orchestrator });
@@ -487,7 +532,8 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
       const codexHome = cliRoot('CODEX_HOME', ['.codex'], home, env);
       const config = codexConfig(codexHome, home);
       return [
-        ...projectFiles(cwd, ['AGENTS.override.md', 'AGENTS.md', ...config.fallbacks], upToRepo, true),
+        // The names Tars starts it with (codexInstructionArgs), else its config's alone.
+        ...projectFiles(cwd, ['AGENTS.override.md', 'AGENTS.md', ...(codexInstructionNames(codexHome.dir, cwd) ?? config.fallbacks)], upToRepo, true),
         ...projectSkills(cwd, upToRepo, ['.agents/skills', '.codex/skills']),
         ...upToFirst(under(codexHome, ['AGENTS.override.md', 'AGENTS.md'])),
         // Its own skills too: the embedded ones it writes into skills/.system at its start.

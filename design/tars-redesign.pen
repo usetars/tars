@@ -843654,7 +843654,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843669,7 +843669,7 @@
                             {
                               "type": "frame",
                               "id": "YHrNJ",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -843684,7 +843684,7 @@
                                   "type": "text",
                                   "id": "ElrSK",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -843774,7 +843774,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "CLAUDE.md is never written over one the project has. see it opens what would be written, as it is, before you say yes.",
+                  "content": "AGENTS.md is offered only when the project has neither an AGENTS.md nor a CLAUDE.md, and is never written over one. see it opens what would be written, as it is, before you say yes.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -843888,7 +843888,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Wrote CLAUDE.md.",
+                          "content": "Wrote AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843965,7 +843965,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Has its CLAUDE.md.",
+                          "content": "Has its AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -843996,6 +843996,54 @@
                           "textGrowth": "fixed-width",
                           "width": 560,
                           "content": "Its remote is not on GitHub (git@git.example.com:you/harbor.git): Tars offers GitHub Actions only.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "dTAnM",
+                  "name": "nothing to offer, a CLAUDE.md alone",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "wwsNn",
+                      "name": "line",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "voEQO",
+                          "name": "square",
+                          "fill": "$status-running",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "LV8PE",
+                          "name": "present",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 560,
+                          "content": "Has its CLAUDE.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844042,7 +844090,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "The project has a CLAUDE.md already: ~/projects/harbor/CLAUDE.md. Tars writes nothing over it.",
+                          "content": "The project has an AGENTS.md already: ~/projects/harbor/AGENTS.md. Tars writes nothing over it.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844078,7 +844126,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written.",
+                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written. The instructions file keeps its own name: AGENTS.md, or CLAUDE.md when that is all the project has.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -844516,7 +844564,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -844531,7 +844579,7 @@
                             {
                               "type": "frame",
                               "id": "F3MCHM",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -844546,7 +844594,7 @@
                                   "type": "text",
                                   "id": "CVgRj",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -844918,7 +844966,7 @@
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
                           "width": 440,
-                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and CLAUDE.md.",
+                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -847909,7 +847957,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -847924,7 +847972,7 @@
                             {
                               "type": "frame",
                               "id": "j9C3y9",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -847939,7 +847987,7 @@
                                   "type": "text",
                                   "id": "e2UGG",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -848029,7 +848077,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "CLAUDE.md is never written over one the project has. see it opens what would be written, as it is, before you say yes.",
+                  "content": "AGENTS.md is offered only when the project has neither an AGENTS.md nor a CLAUDE.md, and is never written over one. see it opens what would be written, as it is, before you say yes.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848143,7 +848191,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Wrote CLAUDE.md.",
+                          "content": "Wrote AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848220,7 +848268,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "Has its CLAUDE.md.",
+                          "content": "Has its AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848251,6 +848299,54 @@
                           "textGrowth": "fixed-width",
                           "width": 560,
                           "content": "Its remote is not on GitHub (git@git.example.com:you/harbor.git): Tars offers GitHub Actions only.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "MUU5e",
+                  "name": "nothing to offer, a CLAUDE.md alone",
+                  "width": "fill_container",
+                  "fill": "$surface",
+                  "stroke": "$border",
+                  "strokeWidth": 1,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    12,
+                    14
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "f5NHO",
+                      "name": "line",
+                      "width": "fill_container",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "hZfUW",
+                          "name": "square",
+                          "fill": "$status-running",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "QnCVm",
+                          "name": "present",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": 560,
+                          "content": "Has its CLAUDE.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848297,7 +848393,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 560,
-                          "content": "The project has a CLAUDE.md already: ~/projects/harbor/CLAUDE.md. Tars writes nothing over it.",
+                          "content": "The project has an AGENTS.md already: ~/projects/harbor/AGENTS.md. Tars writes nothing over it.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848333,7 +848429,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written.",
+                  "content": "What the project already has reads done. An offer that does not apply says main's reason, as main words it, in a quiet line. A refusal says main's error, in the error tone, and nothing is written. The instructions file keeps its own name: AGENTS.md, or CLAUDE.md when that is all the project has.",
                   "lineHeight": 1.5,
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
@@ -848771,7 +848867,7 @@
                           "fill": "$text-primary",
                           "textGrowth": "fixed-width",
                           "width": 400,
-                          "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                          "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -848786,7 +848882,7 @@
                             {
                               "type": "frame",
                               "id": "OdNJE",
-                              "name": "b write CLAUDE.md",
+                              "name": "b write AGENTS.md",
                               "height": 26,
                               "fill": "$surface-raised",
                               "stroke": "$border",
@@ -848801,7 +848897,7 @@
                                   "type": "text",
                                   "id": "WO2ol",
                                   "fill": "$text-primary",
-                                  "content": "write CLAUDE.md",
+                                  "content": "write AGENTS.md",
                                   "lineHeight": 1.45,
                                   "fontFamily": "$font-mono",
                                   "fontSize": 11,
@@ -849173,7 +849269,7 @@
                           "fill": "$text-muted",
                           "textGrowth": "fixed-width",
                           "width": 440,
-                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and CLAUDE.md.",
+                          "content": "Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.",
                           "lineHeight": 1.45,
                           "fontFamily": "$font-ui",
                           "fontSize": 12,
@@ -960580,7 +960676,7 @@
                                               "fill": "$text-primary",
                                               "textGrowth": "fixed-width",
                                               "width": 372,
-                                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                               "fontFamily": "$font-ui",
                                               "fontSize": 12,
                                               "fontWeight": "normal"
@@ -961398,7 +961494,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -961496,7 +961592,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The repository, the private GitHub repository, the CI workflow and CLAUDE.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
+                  "content": "The repository, the private GitHub repository, the CI workflow and AGENTS.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -961535,7 +961631,7 @@
                   "type": "text",
                   "id": "w4TSw",
                   "fill": "$text-muted",
-                  "content": "a repository with its GitHub remote, CLAUDE.md unticked by you",
+                  "content": "a repository with its GitHub remote, AGENTS.md unticked by you",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -961675,7 +961771,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -961773,7 +961869,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, a CLAUDE.md. The GitHub line says where the code is.",
+                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, an AGENTS.md or a CLAUDE.md. The GitHub line says where the code is.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -962077,7 +962173,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -962531,7 +962627,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -962681,7 +962777,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The same for CLAUDE.md. Nothing is written until Deploy.",
+                  "content": "The same for AGENTS.md. Nothing is written until Deploy.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -962907,7 +963003,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -963465,7 +963561,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -964102,7 +964198,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -964431,7 +964527,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -965785,7 +965881,7 @@
                                               "fill": "$text-primary",
                                               "textGrowth": "fixed-width",
                                               "width": 372,
-                                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                               "fontFamily": "$font-ui",
                                               "fontSize": 12,
                                               "fontWeight": "normal"
@@ -966603,7 +966699,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -966701,7 +966797,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The repository, the private GitHub repository, the CI workflow and CLAUDE.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
+                  "content": "The repository, the private GitHub repository, the CI workflow and AGENTS.md are one list under the folder, every line Tars can apply ticked. Nothing is written until Deploy: then main applies the ticked lines in this order, before any agent is made.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -966740,7 +966836,7 @@
                   "type": "text",
                   "id": "HE3ub",
                   "fill": "$text-muted",
-                  "content": "a repository with its GitHub remote, CLAUDE.md unticked by you",
+                  "content": "a repository with its GitHub remote, AGENTS.md unticked by you",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -966880,7 +966976,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -966978,7 +967074,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, a CLAUDE.md. The GitHub line says where the code is.",
+                  "content": "What the folder already has is not offered: a repository with its first commit, a remote, an AGENTS.md or a CLAUDE.md. The GitHub line says where the code is.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -967282,7 +967378,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -967736,7 +967832,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -967886,7 +967982,7 @@
                   "fill": "$text-secondary",
                   "textGrowth": "fixed-width",
                   "width": 420,
-                  "content": "The same for CLAUDE.md. Nothing is written until Deploy.",
+                  "content": "The same for AGENTS.md. Nothing is written until Deploy.",
                   "fontFamily": "$font-ui",
                   "fontSize": 12,
                   "fontWeight": "normal"
@@ -968112,7 +968208,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -968670,7 +968766,7 @@
                               "fill": "$text-primary",
                               "textGrowth": "fixed-width",
                               "width": 372,
-                              "content": "A short CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                              "content": "A short AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                               "fontFamily": "$font-ui",
                               "fontSize": 12,
                               "fontWeight": "normal"
@@ -969307,7 +969403,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -969636,7 +969732,7 @@
                                       "fill": "$text-primary",
                                       "textGrowth": "fixed-width",
                                       "width": 420,
-                                      "content": "Wrote CLAUDE.md: the checks, each agent's area, and how a change is delivered.",
+                                      "content": "Wrote AGENTS.md: the checks, each agent's area, and how a change is delivered.",
                                       "fontFamily": "$font-ui",
                                       "fontSize": 12,
                                       "fontWeight": "normal"
@@ -1123043,6 +1123139,490 @@
                           ]
                         }
                       ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "tcovm",
+      "x": 36720,
+      "y": 0,
+      "name": "Brain · Agents · a project's instructions file · states",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 760,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [
+        40,
+        48,
+        48,
+        48
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "u279m",
+          "name": "head",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "woykw",
+              "name": "title",
+              "fill": "$text-primary",
+              "content": "Brain · Agents · a project's instructions file",
+              "lineHeight": 1.1,
+              "fontFamily": "$font-display",
+              "fontSize": 28,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "AF6ez",
+              "name": "intro",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 664,
+              "content": "The node carries the name of the file the project has, AGENTS.md or CLAUDE.md, and its folder on the second line. A click opens the file.",
+              "lineHeight": 1.5,
+              "fontFamily": "$font-ui",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "dE38q",
+          "name": "state THE PROJECT HAS AN AGENTS.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "B0XXpI",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS AN AGENTS.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "oXGOW",
+              "name": "node AGENTS.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "kX8Ln",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "j60efx",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "G3xWE",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "AGENTS.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "WBXHB",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "EUQgp",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · harbor",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "OEfLV",
+          "name": "state THE PROJECT HAS ONLY A CLAUDE.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "qKzIW",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS ONLY A CLAUDE.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "hmUfF",
+              "name": "node CLAUDE.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "M2zmAw",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "ogIDw",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "Q0klU",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "CLAUDE.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "x02hQV",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "TJu4m",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · orchard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "MXhcv",
+      "x": 37580,
+      "y": 0,
+      "name": "Brain · Agents · a project's instructions file · states · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 760,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 28,
+      "padding": [
+        40,
+        48,
+        48,
+        48
+      ],
+      "children": [
+        {
+          "type": "frame",
+          "id": "lVrxi",
+          "name": "head",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "iNmA7",
+              "name": "title",
+              "fill": "$text-primary",
+              "content": "Brain · Agents · a project's instructions file",
+              "lineHeight": 1.1,
+              "fontFamily": "$font-display",
+              "fontSize": 28,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "text",
+              "id": "UyqDJ",
+              "name": "intro",
+              "fill": "$text-secondary",
+              "textGrowth": "fixed-width",
+              "width": 664,
+              "content": "The node carries the name of the file the project has, AGENTS.md or CLAUDE.md, and its folder on the second line. A click opens the file.",
+              "lineHeight": 1.5,
+              "fontFamily": "$font-ui",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "j73DU",
+          "name": "state THE PROJECT HAS AN AGENTS.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "h0R372",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS AN AGENTS.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "K4To7x",
+              "name": "node AGENTS.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "y1Ydr",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "yC5kq",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "uLKAT",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "AGENTS.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GLpQh",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "mFQwL",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · harbor",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "AnR54",
+          "name": "state THE PROJECT HAS ONLY A CLAUDE.md",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 10,
+          "children": [
+            {
+              "type": "text",
+              "id": "SnS8V",
+              "name": "caption",
+              "fill": "$text-secondary",
+              "content": "THE PROJECT HAS ONLY A CLAUDE.md",
+              "lineHeight": 1.2,
+              "fontFamily": "$font-ui",
+              "fontSize": 10,
+              "fontWeight": "normal",
+              "letterSpacing": 0.8
+            },
+            {
+              "type": "frame",
+              "id": "hR1jl",
+              "name": "node CLAUDE.md",
+              "width": 176,
+              "height": 46,
+              "fill": "$surface",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "gap": 2,
+              "padding": [
+                0,
+                10
+              ],
+              "justifyContent": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "HuIB4",
+                  "name": "t",
+                  "gap": 6,
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "y4KSR",
+                      "name": "square",
+                      "fill": "$status-idle",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "text",
+                      "id": "e5x849",
+                      "name": "file",
+                      "fill": "$text-primary",
+                      "content": "CLAUDE.md",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "fcCYU",
+                  "name": "s",
+                  "padding": [
+                    0,
+                    0,
+                    0,
+                    12
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "BppSq",
+                      "name": "where",
+                      "fill": "$text-muted",
+                      "content": "instructions · orchard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-mono",
+                      "fontSize": 10,
+                      "fontWeight": "normal"
                     }
                   ]
                 }

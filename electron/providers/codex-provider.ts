@@ -19,7 +19,7 @@ import type {
 } from './cli-provider';
 import { readAppSettingsFromDisk, shellQuote } from './cli-provider';
 import { codexRoleArgs } from '../services/mcp-roles';
-import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexPermissionArgs, codexSqliteHomeArg, codexWithoutConnectors, readCodexFeatures, readCodexFlags, readCodexModels } from './codex-cli';
+import { CODEX_SESSION_ID, codexAccepts, codexEffortArgs, codexHome, codexInstructionArgs, codexPermissionArgs, codexSqliteHomeArg, codexWithoutConnectors, readCodexFeatures, readCodexFlags, readCodexModels } from './codex-cli';
 import { agentCodexCatalogFile, agentCodexDbDir } from '../services/agent-tmp';
 import { cliPathDirs } from '../utils/cli-path-dirs';
 
@@ -139,6 +139,9 @@ export class CodexProvider implements CLIProvider {
     // written to config.toml: updating codex stays the user's, from their own terminal. `codex exec`
     // (buildOneShotCommand) starts no screen.
     command += ' -c check_for_update_on_startup=false';
+
+    // A project's rules in a CLAUDE.md alone, and those past 32 KiB, for this run only (codexInstructionArgs).
+    for (const arg of codexInstructionArgs(this.configDir, params.workingDir)) command += ` ${arg === '-c' ? arg : shellQuote(arg)}`;
 
     // The mode in flags the installed codex has: 0.163 refuses --full-auto, and
     // every agent in auto or bypass died at launch on it (codex-cli.ts).

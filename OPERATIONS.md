@@ -1890,7 +1890,7 @@ The window's channels `electronAPI.projectSetup` (`handlers/project-setup-handle
 IPC only: no agent's token reaches them, so a write is always the owner's yes. Each takes a project Tars knows (one
 added on the Projects page, or an agent's), never the home folder nor a root (`acceptedProject`).
 
-- `offer(projectPath)`: the CI workflow and the CLAUDE.md the project would get, or why not.
+- `offer(projectPath)`: the CI workflow and the AGENTS.md the project would get, or why not.
   - CI: only for a git repository whose `origin` is on GitHub, with no `.github/workflows/*.yml` yet and a stack Tars
     knows (`package.json` with its lock file's package manager and its `.nvmrc`, else Node 22; `pyproject.toml` or
     `requirements.txt`; `go.mod`; `Cargo.toml`). Its steps are the project's own: the install, then typecheck (the
@@ -1901,7 +1901,11 @@ added on the Projects page, or an agent's), never the home folder nor a root (`a
   - On a folder that is not a repository yet, or has no remote, the answer says why and carries `preview`, the
     workflow as it would be written on main, for the first run's "see it" before its list makes the repository and
     publishes it (2.1.0).
-  - CLAUDE.md: the checks, each agent of the project's area (its role's first sentences), the gate loop.
+  - AGENTS.md: the checks, each agent of the project's area (its role's first sentences), the gate loop. Only for a
+    project with no instructions file of its own: `AGENTS.md`, `CLAUDE.md`, either in `.claude/`,
+    `AGENTS.override.md` or `CLAUDE.local.md`, a link that leads nowhere included. Beside one of them, a second file would hide the first or be hidden by it. With a
+    Claude Code older than 2.1.281, which reads no AGENTS.md in some sessions, or in any before 2.1.277, a `CLAUDE.md` is
+    offered instead (`instructionsFileFor`): whole, or one line, `@AGENTS.md`, when the project has an AGENTS.md alone.
 - `writeCi(projectPath)`: the workflow committed on `chore/ci` in a worktree of its own (`newWorktree`), the user's
   checkout untouched; never pushed: the project's agents deliver it through the gate loop. Refused when the project has
   a workflow or a `chore/ci` branch already. The worktrees agents work in (their own, their terminals' folders) are

@@ -1446,7 +1446,9 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
     try {
       const start = startOf(agent, note);
       // What it starts from: the instruction files its harness loads now, and what Tars injected into its prompt.
-      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({ ...places, dataDir: DATA_DIR })) : []);
+      live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({
+        ...places, dataDir: DATA_DIR,
+      })) : []);
       start.startContext = startContextOf(harness, live.startFiles);
       live.readsHookContext = places?.binary === 'claude';
       const notOpened = (err: unknown) => {
