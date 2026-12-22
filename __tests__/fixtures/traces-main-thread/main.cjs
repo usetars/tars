@@ -105,6 +105,8 @@ async function main() {
   const ask = (m) => { const answer = told(m.do); peer.send(m); return answer; };
   const ports = await told('listen');
 
+  // Its engine host set first, as main.ts does; 2.1's compiled folder has none.
+  if (fs.existsSync(path.join(dist, 'host', 'install.js'))) inDist('host/install.js');
   const runtime = inDist('services/traces-runtime.js');
   const { registerTracesHandlers } = inDist('handlers/traces-handlers.js');
   const { registerEndpointRoutes } = inDist('services/api-routes/endpoint-routes.js');
