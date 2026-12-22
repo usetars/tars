@@ -9,7 +9,7 @@ import * as path from 'path';
 import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.mjs';
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
-  buildReport, plain, planCli, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
+  apprendreSecrets, buildReport, masquer, plain, planCli, portDuBanc, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
   type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
@@ -34,14 +34,16 @@ const whole = (name: string, fallback: number): number => {
 
 export function matrixEnv(): MatrixEnv {
   const newInterface = process.env.TARS_CLI_MATRIX_SHELL !== 'classic';
+  const live = process.env.TARS_CLI_MATRIX_LIVE === '1';
   const explicitPort = (process.env.TARS_CLI_MATRIX_API_PORT ?? process.env.MEL_PORT ?? '').trim();
   return {
-    live: process.env.TARS_CLI_MATRIX_LIVE === '1',
+    live,
     cli: (process.env.TARS_CLI_MATRIX_CLI ?? '').trim(),
     newInterface,
     delegateS: whole('TARS_CLI_MATRIX_DELEGATE_S', 240),
     timeoutMin: whole('TARS_CLI_MATRIX_TIMEOUT_MIN', 60),
-    apiPort: explicitPort || apiPort(newInterface ? 31426 : 31425),
+    // Hors du banc, une variable de travers n'arrete pas la collecte des autres specs.
+    apiPort: live ? portDuBanc(explicitPort, apiPort(newInterface ? 31426 : 31425)) : '',
     claudeToken: (process.env.TARS_CLI_MATRIX_CLAUDE_TOKEN ?? '').trim(),
   };
 }
@@ -76,11 +78,11 @@ export function writeArtifacts(
   fs.mkdirSync(out, { recursive: true });
   const summary = renderSummary([report]);
   const markdown = renderMarkdown([report], { date: new Date().toISOString() });
-  console.log(summary);
-  recordValues({
+  console.log(redactSecrets(summary));
+  recordValues(masquer({
     clis: [report], cli: entry.cli, newInterface: env.newInterface, summary, markdown,
     cells: cells.map((c) => ({ ...c, detail: redactSecrets(plain(c.detail)).slice(0, 400) })),
-  });
+  }));
   fs.writeFileSync(path.join(out, 'matrix.json'), redactSecrets(JSON.stringify([report], null, 2)));
   fs.writeFileSync(path.join(out, 'matrix.md'), redactSecrets(markdown));
   fs.writeFileSync(path.join(out, 'summary.txt'), redactSecrets(summary));
@@ -171,6 +173,12 @@ export function captureAppLog(app: ElectronApplication, testInfo: TestInfo): voi
   const write = (chunk: unknown) => { try { fs.appendFileSync(file, redactSecrets(String(chunk))); } catch { /* le run continue */ } };
   app.process().stdout?.on('data', write);
   app.process().stderr?.on('data', write);
+}
+
+/** Repasse app.log une fois l'application fermee : ses premieres lignes sont ecrites avant que ses jetons existent. */
+function nettoyerAppLog(testInfo: TestInfo): void {
+  const file = testInfo.outputPath('app.log');
+  if (fs.existsSync(file)) fs.writeFileSync(file, redactSecrets(fs.readFileSync(file, 'utf8')));
 }
 
 /** Attend que l ecran des deux CLI soit pose (stable 1,5 s, non vide), pour ne pas ecrire avant la fin de leur demarrage. */
@@ -294,6 +302,7 @@ export async function runCli(
   const modeles: Record<number, string> = {};
   try {
     seeded = seedSandbox(home, plan, { newInterface: env.newInterface, agents: prep.agents, projets: prep.projets, fichiers: prep.fichiers });
+    apprendreSecrets(home);
     app = await launchSandboxed(electron, home, {
       env: {
         NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
@@ -332,12 +341,14 @@ export async function runCli(
         modeles[ligne] = modeleDeLigne(home, ligne, entry);
       }
     }
+    apprendreSecrets(home);
     await writeDiagnostics(testInfo, home, api, ids);
     const report = { ...buildReport(plan, matrice, updates, modeles), couples };
     writeArtifacts(testInfo, report, entry, env, cells);
     await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
     return report;
   } catch (err) {
+    apprendreSecrets(home);
     const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
     const update: Update = { etat: 'rouge', raison: 'banc interrompu', detail };
     const tous = Object.fromEntries(plan.cases.filter((c) => c.etat === 'a jouer').map((c) => [c.cas.id, update]));
@@ -347,6 +358,8 @@ export async function runCli(
   } finally {
     if (seeded) restoreCodexAuth(seeded);
     if (app) await app.close().catch(() => undefined);
+    apprendreSecrets(home);
+    nettoyerAppLog(testInfo);
     await removeHome(home);
   }
 }

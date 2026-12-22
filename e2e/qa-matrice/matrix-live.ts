@@ -53,6 +53,7 @@ export const CLI_DEF: Record<string, CliDef> = {
   opencode: { bin: 'opencode', provider: 'opencode', env: 'TARS_CLI_MATRIX_OPENCODE', pathKey: 'opencode' },
   pi: { bin: 'pi', provider: 'pi', env: 'TARS_CLI_MATRIX_PI', pathKey: 'pi' },
   grok: { bin: 'grok', provider: 'grok', env: 'TARS_CLI_MATRIX_GROK', pathKey: 'grok' },
+  kilo: { bin: 'kilo', provider: 'kilo', env: 'TARS_CLI_MATRIX_KILO', pathKey: 'kilo' },
   antigravity: { bin: 'agy', provider: 'antigravity', env: 'TARS_CLI_MATRIX_ANTIGRAVITY', pathKey: 'antigravity' },
 };
 
@@ -72,7 +73,7 @@ export type Classification = { etat: 'a jouer' | 'pas joue'; raison: string };
 
 /** Un cas que la matrice interdit de jouer a l etape 1b : jamais vert, toujours pas joue avec sa raison. */
 export const neverGreen = (cas: Cas, cli: CliEntry): boolean =>
-  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac';
+  cas.ligne === 15 || cas.provider === 'missing' || cli.provider === 'missing' || cas.requires === 'mac' || cli.requires === 'mac' || !sessionsLues(cli.cli);
 
 /** Ce que matrice.json dit d'un cas, sans rien jouer : jamais vert. */
 export function classify(cas: Cas, cli: CliEntry, outillees: ReadonlySet<number> = new Set([1])): Classification {
@@ -81,18 +82,67 @@ export function classify(cas: Cas, cli: CliEntry, outillees: ReadonlySet<number>
   if (cas.requires === 'mac' || cli.requires === 'mac') return { etat: 'pas joue', raison: cas.raison ?? cli.raison ?? 'mac seulement' };
   if (cas.statut !== 'a jouer') return { etat: 'pas joue', raison: cas.raison ?? 'statut pas joue dans matrice.json' };
   if (!outillees.has(cas.ligne)) return { etat: 'pas joue', raison: 'ligne non outillee (aucun module dans e2e/qa-matrice/lignes)' };
+  // Sans ses sessions, rien ne prouve qu'une reponse est revenue : ni vert, ni rouge.
+  if (!sessionsLues(cli.cli)) return { etat: 'pas joue', raison: `sessions de ${cli.cli} non lues par le banc (e2e/qa-matrice/sessions.ts)` };
   return { etat: 'a jouer', raison: '' };
 }
 
-/** Retire des textes toute valeur de secret connue du processus. */
-export function redactSecrets(text: string): string {
-  const names = ['TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN'];
-  let out = text;
-  for (const name of names) {
-    const value = (process.env[name] ?? '').trim();
-    if (value.length >= 8) out = out.split(value).join('<secret>');
+/** Les secrets appris dans le bac, en plus de ceux des variables. */
+const appris = new Set<string>();
+const SENSIBLE = /key|token|secret|password|credential|^env$/i;
+/** `envKey` nomme une variable ; `key`, seul, est le plus souvent un identifiant. */
+const PAS_SENSIBLE = new Set(['key', 'envKey']);
+const LONGUEUR_MIN = 8;
+
+const apprendre = (v: unknown, sensible: boolean): void => {
+  if (typeof v === 'string') { if (sensible && v.trim().length >= LONGUEUR_MIN) appris.add(v.trim()); return; }
+  if (Array.isArray(v)) { for (const x of v) apprendre(x, sensible); return; }
+  if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) apprendre(x, sensible ? !PAS_SENSIBLE.has(k) : SENSIBLE.test(k) && !PAS_SENSIBLE.has(k));
+};
+
+/** Apprend les secrets du bac : les connexions copiees des CLI, et tout ce que Tars garde pour lui. A relire en fin de run : un jeton se rafraichit. */
+export function apprendreSecrets(home: string): void {
+  const priv = path.join(home, '.tars-private');
+  const fichiers = [['.codex', 'auth.json'], ['.qwen', 'settings.json'], ['.qwen', 'oauth_creds.json'], ['.claude', '.credentials.json']].map((f) => path.join(home, ...f));
+  if (fs.existsSync(priv)) fichiers.push(...fs.readdirSync(priv, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(priv, e.name)));
+  for (const f of fichiers) {
+    let texte: string;
+    try { texte = fs.readFileSync(f, 'utf8'); } catch { continue; /* une CLI sans connexion */ }
+    let json: unknown;
+    // Un jeton seul dans son fichier, ou du JSON.
+    try { json = JSON.parse(texte); } catch { if (path.dirname(f) === priv && !texte.trim().includes('\n')) apprendre(texte, true); continue; }
+    apprendre(json, path.basename(f) === 'settings-secrets.json');
   }
-  return out;
+}
+
+/** Retire d'un texte toute valeur de secret connue : celles des variables et celles du bac. */
+export function redactSecrets(text: string): string {
+  const names = [
+    'TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN',
+  ];
+  const valeurs = [...names.map((n) => (process.env[n] ?? '').trim()), ...appris].filter((v) => v.length >= LONGUEUR_MIN);
+  // La plus longue d'abord : une valeur peut en contenir une autre.
+  return valeurs.sort((a, b) => b.length - a.length).reduce((out, v) => out.split(v).join('<secret>'), text);
+}
+
+/** La meme chose dans toute une valeur : chaque texte et chaque cle, a toute profondeur. */
+export function masquer<T>(v: T): T {
+  if (typeof v === 'string') return redactSecrets(v) as T;
+  if (Array.isArray(v)) return v.map((x) => masquer(x)) as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), masquer(x)])) as T;
+  return v;
+}
+
+/** Le port du Tars installe. L'application prend le sien et les deux suivants (ses relais) : deux de chaque cote. */
+const PORT_INSTALLE = 31415;
+
+/** Le port de l'API du bac, ou une erreur : jamais ceux du Tars installe. */
+export function portDuBanc(demande: string, defaut: string): string {
+  const port = demande.trim() || defaut;
+  const n = /^\d+$/.test(port) ? Number(port) : NaN;
+  if (!(n >= 1024 && n <= 65_533)) throw new Error(`TARS_CLI_MATRIX_API_PORT=${port} n est pas un port libre pour le banc (1024 a 65533)`);
+  if (Math.abs(n - PORT_INSTALLE) <= 2) throw new Error(`TARS_CLI_MATRIX_API_PORT=${port} est a moins de trois ports du Tars installe (${PORT_INSTALLE}) : le banc en prend trois`);
+  return port;
 }
 
 const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
@@ -145,8 +195,7 @@ function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentS
     const y = autre.cli;
     if (y === x) continue;
     const refus = autre.cas.filter((c) => c.ligne === 1).map((c) => classify(c, autre).raison).find(Boolean) ?? '';
-    const illisible = sessionsLues(y) ? '' : `le banc ne lit pas les sessions de ${y}`;
-    const raison = refus || illisible || manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
+    const raison = refus || manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
     const project = path.join(home, 'projects', `${x}-l1-${y}`);
     out.push({
       chef: lead, cliChef: x, cliOuvrier: y, raison,
