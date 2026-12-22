@@ -115,6 +115,9 @@ import { EventEmitter } from 'node:events';
  *  T2. No final answer is in the transcript (only a tool_use narration): the
  *      hooks' lastCleanOutput copy of that narration is returned as the answer
  *      instead of saying the final answer is missing.
+ *  T3. A turn cut on a tool call loses what its agent had written, or waits.
+ *  T4. No transcript is there to read (a folder Tars does not know): the hooks'
+ *      copy, all there is, is no longer given.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-run-task-terminal-'));
@@ -646,6 +649,33 @@ describe('a task\'s final answer after the last action (BAC-1072)', () => {
       vi.useRealTimers();
     }
   }, 30_000);
+
+  it('(T3) a turn cut on a tool call keeps what the agent had written, at once', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a long job', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    claudeSays(dev, [{ type: 'text', text: 'Starting the long job.' }, { type: 'tool_use', id: 'tu1', name: 'Bash', input: {} }], 'tool_use');
+    const file = transcriptPath(dev.projectPath, dev.currentSessionId!, os.homedir());
+    fs.appendFileSync(file, JSON.stringify({ type: 'user', timestamp: new Date(Date.now() + 10).toISOString(), message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user]' }] } }) + '\n');
+    const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(ended).toMatchObject({ outcome: 'stopped', stopReason: 'interrupted', result: 'Starting the long job.' });
+  });
+
+  it('(T4) no transcript to read: the hooks\' copy is the answer, as before', async () => {
+    orchestrator();
+    const dev = liveAgent('dev');
+    const { data } = await call('POST', '/api/agents/dev/run-task', 'lead', { task: 'a job', answer: 'started' }).answer;
+    await until(() => typed.length === 1);
+    turnBegins(dev, promptOf(typed[0]));
+    await new Promise((r) => setTimeout(r, 30));
+    dev.lastCleanOutput = 'What the Stop hook gave.';
+    rests(dev);
+    const ended = (await call('GET', `/api/tasks/${data.taskId}?wait=10`, 'lead').answer).data.task as Record<string, unknown>;
+    expect(ended).toMatchObject({ outcome: 'completed', result: 'What the Stop hook gave.' });
+  });
 });
 
 describe('a task from another project', () => {

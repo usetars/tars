@@ -73,6 +73,10 @@ describe('get_agent_output', () => {
     expect(status.content[0].text).toMatch(/no final answer|final answer is missing/i);
     expect(output.content[0].text).not.toContain(REPORT);
     expect(status.content[0].text).not.toContain(REPORT);
+    // A task that was cut owed none: said as before.
+    TASKS['t-0000dddd'] = { task: { id: 't-0000dddd', agentId: 'w', outcome: 'stopped', stopReason: 'interrupted' } };
+    const cut = await (await tool('task_status'))({ taskId: 't-0000dddd' }) as Result;
+    expect(cut.content[0].text).toMatch(/left no answer/);
   });
 
   it('O7 (BAC-1072): both tools give the same answer for a task that has one', async () => {

@@ -250,6 +250,11 @@ describe('the antigravity provider', () => {
     ].join('\n'));
     const task = { sessionIds: [ID], projectPath: '/nowhere/project', worktreePath: null, startedAt: Date.parse('2026-12-10T08:59:59Z'), endedAt: Date.parse('2026-12-10T09:00:10Z'), provider: 'antigravity' };
     expect(await readFinalAnswer(task, home())).toBe('Fine.');
+    // A tool step after the last reply: the model has not answered since, and that reply is no final answer.
+    fs.appendFileSync(file, '\n' + line({ step_index: 3, source: 'MODEL', type: 'RUN_COMMAND', created_at: '2026-12-10T09:00:09Z', content: 'npm test' }));
+    expect(await readFinalAnswer(task, home())).toBeNull();
+    // The task cut there: what it had written, as before.
+    expect(await readFinalAnswer(task, home(), true)).toContain('Fine.');
   });
 
   it('A11. the agent\'s identity in the CLI\'s environment, nothing of Claude\'s updater', () => {

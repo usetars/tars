@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { finalAnswerOf, finalGrokAnswerOf, readFinalAnswer } from '../../../electron/services/terminal-answer';
+import { finalAnswerOf, finalGrokAnswerOf, readFinalAnswer, readFinalAnswerWhenReady } from '../../../electron/services/terminal-answer';
 import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/resume-session';
 
 /**
@@ -60,10 +60,27 @@ import { encodeProjectDirName, transcriptPath } from '../../../electron/utils/re
  *     after the last tool call.
  * 20. The final answer is absent (only tool-call messages, or no text after
  *     the last tool call): an earlier narration is returned instead of null.
- * 21. The final answer is split over several final messages: only the longest
- *     is kept, or the earlier part is dropped.
+ * 21. The final answer is split over several final messages: only the last
+ *     is kept, and the report before it is dropped.
  * 22. Grok: a text-only narration before a tool call is longer than the final
  *     answer, and wins.
+ * 23. A report that ended a turn (`end_turn`), then a memory note and a
+ *     closing line in the turn a Stop hook or a background task went on with:
+ *     the report is lost with the narration (2.0.5's rule, 13).
+ * 24. The final message is half written (its thinking is there, its text is
+ *     not): the earlier turn's answer is returned as the final one.
+ * 25. The next turn began within the slack after the task's end: its tool
+ *     call hides this task's answer, or its text is taken for it.
+ * 26. A task cut, stopped or failed loses what its agent had written: it ends
+ *     on a tool call as often as not, and what was said is all there is.
+ * 27. A line of another type that carries the text of a message (Claude
+ *     Code's `api-request-blob`) is read as the agent's own.
+ * 28. The task's later session is at work, with no final answer yet: the
+ *     answer an earlier session of the task gave is returned.
+ * 29. The final line is written after the task ended: it is not waited for,
+ *     or the wait never ends, or it gives an earlier sentence at its limit.
+ * 30. Antigravity: the last reply before a tool step is taken for the final
+ *     answer though the model has not answered since.
  */
 
 const T0 = Date.parse('2026-10-18T03:00:00.000Z');
@@ -279,10 +296,10 @@ describe('the final answer after the last action (BAC-1072)', () => {
       claude(2, 'm1', [text('Reading.')], 'tool_use'),
       claude(3, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: { file_path: 'a' } }], 'tool_use'),
       user(4, 'ok', { toolUseResult: {} }),
-      claude(5, 'm2', [text('First part.')], 'end_turn'),
-      claude(6, 'm3', [text('Second part is longer than the first.')], 'end_turn'),
+      claude(5, 'm2', [text('The first part, which is the report.')], 'end_turn'),
+      claude(6, 'm3', [text('The second part.')], 'end_turn'),
     ];
-    expect(finalAnswerOf(lines, window)).toBe('First part.\n\nSecond part is longer than the first.');
+    expect(finalAnswerOf(lines, window)).toBe('The first part, which is the report.\n\nThe second part.');
   });
 
   it('Qwen Code (19): a functionCall message is never final, even when its text is the longest', () => {
@@ -313,10 +330,10 @@ describe('the final answer after the last action (BAC-1072)', () => {
 
   it('Qwen Code (21): several final text-only messages are joined in order', () => {
     const lines = [
-      qwen(2, [{ text: 'First part.' }]),
-      qwen(3, [{ text: 'Second part is longer than the first.' }]),
+      qwen(2, [{ text: 'The first part, which is the report.' }]),
+      qwen(3, [{ text: 'The second part.' }]),
     ];
-    expect(finalAnswerOf(lines, window)).toBe('First part.\n\nSecond part is longer than the first.');
+    expect(finalAnswerOf(lines, window)).toBe('The first part, which is the report.\n\nThe second part.');
   });
 
   it('Grok (22): a text-only narration before a tool call does not beat the final answer', () => {
@@ -328,5 +345,97 @@ describe('the final answer after the last action (BAC-1072)', () => {
       grokAssistant('The notes are fine.'),
     ];
     expect(finalGrokAnswerOf(lines, { text: 'review the notes' })).toBe('The notes are fine.');
+  });
+
+  it('keeps a report that ended a turn when the agent went on to a memory note and a closing line (23)', () => {
+    const report = `## Report\n\nThe migration is reversible. ${'Detail. '.repeat(40)}`;
+    const lines = [
+      claude(2, 'm1', [text(NARRATION)], 'tool_use'),
+      claude(2.1, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use'),
+      claude(5, 'm2', [text(report)], 'end_turn'),
+      user(5.1, 'Stop hook feedback', { isMeta: true }),
+      claude(6, 'm3', [text('Saving the lessons.')], 'tool_use'),
+      claude(6.1, 'm3', [{ type: 'tool_use', id: 'tu2', name: 'Write', input: {} }], 'tool_use'),
+      claude(8, 'm4', [text('Done.')], 'end_turn'),
+    ];
+    expect(finalAnswerOf(lines, window)).toBe(`${report}\n\nDone.`);
+  });
+
+  it('gives nothing while the final message has its thinking and not its text (24)', () => {
+    const lines = [
+      claude(2, 'm1', [text('I started the tests, and wait for them.')], 'end_turn'),
+      claude(4, 'm2', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use'),
+      claude(6, 'm3', [{ type: 'thinking', thinking: '' }], 'end_turn'),
+    ];
+    expect(finalAnswerOf(lines, window)).toBeNull();
+    expect(finalAnswerOf(lines.slice(0, 2), window)).toBeNull();
+    expect(finalAnswerOf([...lines, claude(6.5, 'm3', [text('They pass.')], 'end_turn')], window)).toContain('They pass.');
+  });
+
+  it("reads nothing of the turn that began right after the task's end (25)", () => {
+    const own = [claude(9, 'm1', [text('Mine.')], 'end_turn')];
+    const next = [
+      user(10.5, 'the next task'),
+      claude(11, 'n1', [text('A longer sentence of the next task.')], 'tool_use'),
+      claude(11.1, 'n1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use'),
+    ];
+    const ended = { since: T0, until: T0 + 12_000, endedAt: T0 + 10_000 };
+    expect(finalAnswerOf([...own, ...next], ended)).toBe('Mine.');
+    expect(finalAnswerOf([...own, next[0], claude(11, 'n1', [text('The answer of the next task.')], 'end_turn')], ended)).toBe('Mine.');
+    // The next turn's answer is never this task's, though this task's is not there.
+    expect(finalAnswerOf([next[0], claude(11, 'n1', [text('The answer of the next task.')], 'end_turn')], ended)).toBeNull();
+  });
+
+  it("takes only the agent's own lines (27)", () => {
+    const blob = JSON.stringify({ type: 'api-request-blob', timestamp: at(3), message: { role: 'assistant', content: [text(NARRATION)] }, body: JSON.stringify([{ role: 'assistant', content: [text(NARRATION)] }]) });
+    expect(finalAnswerOf([blob], window)).toBeNull();
+    expect(finalAnswerOf([blob, claude(5, 'm2', [text('Fine.')], 'end_turn'), blob], window)).toBe('Fine.');
+  });
+
+  describe('from the files', () => {
+    const start = (lines: string[], sessionId = 's1') => {
+      const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'terminal-answer-late-'));
+      const project = path.join(homeDir, 'p');
+      fs.mkdirSync(project);
+      const file = (id: string) => transcriptPath(project, id, homeDir);
+      fs.mkdirSync(path.dirname(file(sessionId)), { recursive: true });
+      fs.writeFileSync(file(sessionId), lines.map((l) => `${l}\n`).join(''));
+      return { homeDir, file, task: { sessionIds: [sessionId], projectPath: project, worktreePath: null, startedAt: T0, endedAt: T0 + 10_000 } };
+    };
+    const atWork = [
+      claude(2, 'm1', [text(NARRATION)], 'tool_use'),
+      claude(2.1, 'm1', [{ type: 'tool_use', id: 'tu1', name: 'Read', input: {} }], 'tool_use'),
+    ];
+
+    it('gives back what a task that was cut had written, a tool call last or not (26)', async () => {
+      const { homeDir, task } = start(atWork);
+      expect(await readFinalAnswer(task, homeDir, true)).toBe(NARRATION);
+      expect(await readFinalAnswer(task, homeDir)).toBeNull();
+    });
+
+    it("does not go back to an earlier session's answer while the later one is at work (28)", async () => {
+      const { homeDir, file, task } = start([claude(1, 'm0', [text('The earlier session.')], 'end_turn')]);
+      fs.writeFileSync(file('s2'), atWork.map((l) => `${l}\n`).join(''));
+      expect(await readFinalAnswer({ ...task, sessionIds: ['s1', 's2'] }, homeDir)).toBeNull();
+    });
+
+    it('waits for a final line written after the end, whole, its two halves apart (29)', async () => {
+      const { homeDir, file, task } = start(atWork);
+      const final = claude(9.9, 'm2', [text('The migration is fine.')], 'end_turn');
+      setTimeout(() => fs.appendFileSync(file('s1'), final.slice(0, 60)), 120);
+      setTimeout(() => fs.appendFileSync(file('s1'), `${final.slice(60)}\n`), 260);
+      const began = Date.now();
+      expect(await readFinalAnswerWhenReady(task, homeDir, 5_000)).toEqual({ answer: 'The migration is fine.', spoke: true });
+      expect(Date.now() - began).toBeLessThan(3_000);
+    });
+
+    it('stops waiting at its limit, and gives no earlier sentence (29)', async () => {
+      const { homeDir, task } = start(atWork);
+      const began = Date.now();
+      expect(await readFinalAnswerWhenReady(task, homeDir, 300)).toEqual({ answer: null, spoke: true });
+      expect(Date.now() - began).toBeGreaterThanOrEqual(290);
+      // No transcript at all: said apart, since the hooks' copy is then all there is.
+      expect(await readFinalAnswerWhenReady({ ...task, sessionIds: ['nope'] }, homeDir, 0)).toEqual({ answer: null, spoke: false });
+    });
   });
 });
