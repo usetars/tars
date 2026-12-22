@@ -218,7 +218,7 @@ npm run lint:design     # design guardrail, see below
 
 ## Tests and guardrails
 
-The rules are in CLAUDE.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
+The rules are in AGENTS.md, Workflow Rule 3, and they are JeanBrasse's (2026-09-23): a feature is
 proven end to end in the real app, every E2E run leaves an artefact, a unit tested in isolation
 is written failures first, and the vitest suite stays as the regression net. Below, how to prove
 a feature, then the four gates. They do not overlap.
@@ -1847,7 +1847,8 @@ report):
   instructions (`agent-instructions.md`, `~/.tars/CLAUDE.md`): each piece on its own branch; the worker delivers a
   pull request and never merges; QA gates it, then the Audit, each a verdict first (MERGE or FIX FIRST) in the
   project folder's `reports/`, never overwriting an earlier one, never patching; CI green (`gh pr checks`); only
-  then the merge, by the orchestrator or by the user when they said so.
+  then the merge, by the orchestrator or by the user when they said so. In this repository, the merge follows
+  rule 2 of `AGENTS.md`: HQ merges once QA and the Audit are green on the exact head, and no team agent merges.
 - **The built-in Full Project Team** tells each member its part: the developers their area, a PR and never a merge;
   QA and the Audit that they are the gates. No member has a branch of its own any more. The models are the user's
   defaults: the orchestrator at high effort, the others at their CLI's own (opus at max for every new user's
@@ -3329,7 +3330,7 @@ and crash the app. Any other stream error still rethrows.
 `.worktrees/` and `.claude/worktrees/` are agent-created embedded checkouts and are gitignored.
 They are created and removed with `node scripts/worktree.mjs` (`new`, `remove`, `prune`, `status`):
 a floor of 30 GB free, a cap of 20, `node_modules` as an APFS clone, and a cleanup that runs before
-every `new`. CLAUDE.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
+every `new`. AGENTS.md, Workflow Rule 6, says how and why (the disk filled on 2026-10-01).
 The real reason a naive `find . -name '*.test.ts' -not -path './node_modules/*'` returns 1432
 files while `vitest` collects 46 (~31×) is nested `node_modules` the top-level exclude misses:
 166 under `landing/` and 140 in each of the seven `mcp-*/` dirs of the time (six since 2.0.5); the two worktree trees add
@@ -3351,6 +3352,7 @@ and it may hold the only copy of a version never published (see *Which builds ar
 
 `build/` is in `.gitignore` but `build/entitlements.mac.plist` is tracked: do not "clean" it.
 
-`CLAUDE.md` at the repo root carries a block re-written by `next dev`
-(`node_modules/next/dist/server/lib/generate-agent-files.js`). Removing it from a diff only
-re-creates the uncommitted change; commit it with your work to keep the tree clean.
+`AGENTS.md` at the repo root carries a Next.js block kept as plain text, with no markers
+(`node_modules/next/dist/server/lib/generate-agent-files.js`): `agentRules: false` in
+`next.config.ts` makes `next dev` remove a marked block instead of rewriting it.
+Claude Code before 2.1.277 does not read `AGENTS.md`.
