@@ -8,11 +8,12 @@ import * as path from 'path';
 
 export type CliFactice = 'codex' | 'claude' | 'qwen-code';
 
-export type Pas =
+export type Pas = { /** When it happened, epoch ms; else one second after the line before. */ a?: number } & (
   | { recoit: string; enCours?: boolean }
   | { dit: string }
   /** `serveur` absent: a tool of the CLI's own. `rend` absent: the call has no result yet. */
-  | { appelle: string; serveur?: string; args: Record<string, unknown>; rend?: string; echec?: boolean };
+  | { appelle: string; serveur?: string; args: Record<string, unknown>; rend?: string; echec?: boolean }
+);
 
 export const ORCHESTRATEUR = 'claude-mgr-orchestrator';
 
@@ -36,10 +37,12 @@ export function ecrireAgents(home: string, sessions: Record<string, string | und
 let horloge = Date.UTC(2026, 11, 22, 10, 0, 0);
 let suite = 0;
 
-const lignesCodex = (session: string, pas: Pas[], ts: () => string): unknown[] => {
+const lignesCodex = (session: string, pas: Pas[], ts: (p?: Pas) => string): unknown[] => {
+  let courant: Pas | undefined;
   const out: unknown[] = [{ timestamp: ts(), type: 'session_meta', payload: { id: session, session_id: session, source: 'cli' } }];
-  const item = (payload: unknown) => out.push({ timestamp: ts(), type: 'response_item', payload });
+  const item = (payload: unknown) => out.push({ timestamp: ts(courant), type: 'response_item', payload });
   for (const p of pas) {
+    courant = p;
     if ('recoit' in p) item({ type: 'message', role: 'user', content: [{ type: 'input_text', text: p.recoit }] });
     else if ('dit' in p) item({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: p.dit }] });
     else {
@@ -48,7 +51,7 @@ const lignesCodex = (session: string, pas: Pas[], ts: () => string): unknown[] =
       item({ type: 'function_call', name: p.appelle, ...espace, arguments: JSON.stringify(p.args), call_id });
       if (p.rend === undefined) continue;
       if (p.serveur) {
-        out.push({ timestamp: ts(), type: 'event_msg', payload: { type: 'item_completed', item: {
+        out.push({ timestamp: ts(courant), type: 'event_msg', payload: { type: 'item_completed', item: {
           type: 'McpToolCall', id: call_id, server: p.serveur, tool: p.appelle, arguments: p.args,
           result: { content: [{ type: 'text', text: p.rend }], isError: p.echec === true },
         } } });
@@ -59,10 +62,12 @@ const lignesCodex = (session: string, pas: Pas[], ts: () => string): unknown[] =
   return out;
 };
 
-const lignesClaude = (session: string, pas: Pas[], ts: () => string): unknown[] => {
+const lignesClaude = (session: string, pas: Pas[], ts: (p?: Pas) => string): unknown[] => {
+  let courant: Pas | undefined;
   const out: unknown[] = [{ type: 'mode', mode: 'normal', sessionId: session }];
-  const l = (type: string, reste: Record<string, unknown>) => out.push({ type, isSidechain: false, sessionId: session, timestamp: ts(), ...reste });
+  const l = (type: string, reste: Record<string, unknown>) => out.push({ type, isSidechain: false, sessionId: session, timestamp: ts(courant), ...reste });
   for (const p of pas) {
+    courant = p;
     if ('recoit' in p) {
       if (p.enCours) l('attachment', { attachment: { type: 'queued_command', prompt: p.recoit } });
       else l('user', { message: { role: 'user', content: p.recoit } });
@@ -77,10 +82,12 @@ const lignesClaude = (session: string, pas: Pas[], ts: () => string): unknown[] 
   return out;
 };
 
-const lignesQwen = (session: string, pas: Pas[], ts: () => string): unknown[] => {
+const lignesQwen = (session: string, pas: Pas[], ts: (p?: Pas) => string): unknown[] => {
+  let courant: Pas | undefined;
   const out: unknown[] = [];
-  const l = (type: string, reste: Record<string, unknown>) => out.push({ type, sessionId: session, timestamp: ts(), ...reste });
+  const l = (type: string, reste: Record<string, unknown>) => out.push({ type, sessionId: session, timestamp: ts(courant), ...reste });
   for (const p of pas) {
+    courant = p;
     if ('recoit' in p) l('user', { ...(p.enCours ? { subtype: 'mid_turn_user_message' } : {}), message: { role: 'user', parts: [{ text: p.recoit }] } });
     else if ('dit' in p) l('assistant', { model: 'm', message: { role: 'model', parts: [{ text: p.dit }] } });
     else {
@@ -104,7 +111,7 @@ const DOSSIERS: Record<CliFactice, string[]> = {
 
 /** Writes one session. Its file is numbered, never named after the session: nothing may be read from a file's name. */
 export function ecrireSession(home: string, cli: CliFactice, session: string, pas: Pas[], fichier = `s${++suite}`): string {
-  const ts = () => new Date(horloge += 1000).toISOString();
+  const ts = (p?: Pas) => new Date(p?.a ?? (horloge += 1000)).toISOString();
   const lignes = { codex: lignesCodex, claude: lignesClaude, 'qwen-code': lignesQwen }[cli](session, pas, ts);
   const dir = path.join(home, ...DOSSIERS[cli]);
   fs.mkdirSync(dir, { recursive: true });
@@ -114,11 +121,33 @@ export function ecrireSession(home: string, cli: CliFactice, session: string, pa
 }
 
 /** The live run of 20/12 with Qwen Code (l5live-1), cut down to its messages and tool calls, replayed offline. */
-export function poserRunQwen(home: string): void {
+export function poserRunQwen(home: string, change: (texte: string) => string = (t) => t): void {
   const source = path.resolve('__tests__', 'fixtures', 'matrice', 'qwen-l5live');
   fs.mkdirSync(path.join(home, '.tars'), { recursive: true });
   fs.copyFileSync(path.join(source, 'agents.json'), path.join(home, '.tars', 'agents.json'));
   const chats = path.join(home, '.qwen', 'projects', '-bac', 'chats');
   fs.mkdirSync(chats, { recursive: true });
-  for (const f of ['chef', 'ouvrier', 'milieu', 'bas']) fs.copyFileSync(path.join(source, `${f}.jsonl`), path.join(chats, `${f}.jsonl`));
+  for (const f of ['chef', 'ouvrier', 'milieu', 'bas']) fs.writeFileSync(path.join(chats, `${f}.jsonl`), change(fs.readFileSync(path.join(source, `${f}.jsonl`), 'utf8')));
+}
+
+export type AgentFactice = { id: string; name: string; provider: string };
+
+/** What each agent of a fake run did, added to as the run goes and written out as their CLIs' sessions. */
+export class Scene {
+  private agents = new Map<string, { cli: CliFactice; pas: Pas[] }>();
+
+  constructor(private home: string) {}
+
+  fait(agent: AgentFactice, pas: Pas[]): void {
+    const connu = this.agents.get(agent.id) ?? { cli: agent.provider as CliFactice, pas: [] };
+    connu.pas.push(...pas);
+    this.agents.set(agent.id, connu);
+    for (const [id, a] of this.agents) ecrireSession(this.home, a.cli, `sess-${id}`, a.pas, `f-${id}`);
+    ecrireAgents(this.home, Object.fromEntries([...this.agents.keys()].map((id) => [id, `sess-${id}`])));
+  }
+
+  /** What such an agent's screen shows: everything said in its terminal. */
+  ecran(id: string): string {
+    return (this.agents.get(id)?.pas ?? []).map((p) => ('recoit' in p ? p.recoit : 'dit' in p ? p.dit : p.rend ?? '')).join('\n');
+  }
 }
