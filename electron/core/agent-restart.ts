@@ -11,7 +11,7 @@ import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { hasOrchestratorPowers } from './agent-role';
 import { clearSessionStart, noteSessionStart } from './session-start';
-import { noteTarsEnding } from '../services/traces-runtime';
+import { noteTarsEnding, waitForEndpointProxy } from '../services/traces-runtime';
 import type { AgentStatus } from '../types';
 
 /**
@@ -399,6 +399,10 @@ async function restartNow(agent: AgentStatus, cause: 'settings' | 'asked'): Prom
   agent.error = undefined;
   try {
     const conversation = agent.resumableSessionId ?? null;
+    // On a model server, not before the endpoint proxy listens: refused here, the agent keeps the CLI it has.
+    const notReady = agent.endpointId ? await waitForEndpointProxy(agent.id) : null;
+    if (notReady && (agent.status === 'running' || agent.status === 'waiting')) return { success: false, error: notReady.message };
+    if (notReady) throw notReady;
     if (agent.ptyId) {
       const old = ptyProcesses.get(agent.ptyId);
       ptyProcesses.delete(agent.ptyId);

@@ -8,6 +8,7 @@ import { isRefusedExtraHeader, type ProxyTarget } from './endpoint-proxy';
 import { twoZones } from '../utils/two-zones';
 import { limitsError } from './endpoint-harness';
 import { isPrivateHost } from './endpoint-class';
+import { notApprovedWords } from '../core/model-servers';
 
 /**
  * Inference endpoints (native traces): OpenAI-compatible endpoints an open harness runs
@@ -347,7 +348,7 @@ export function endpointTarget(settings: AppSettings, id: string, installId?: st
   const e = endpointsOf(settings).find(x => x.id === id);
   if (!e) return { refused: { status: 404, type: 'endpoint_not_found', message: 'This agent\'s endpoint is no longer in Tars.' } };
   if (!e.approved || !e.approvedBaseUrl || e.approvedBaseUrl !== e.baseUrl) {
-    return { refused: { status: 403, type: 'endpoint_not_approved', message: `The owner has not approved the endpoint "${e.name}" at this address yet: Settings, AI providers.` } };
+    return { refused: { status: 403, type: 'endpoint_not_approved', message: notApprovedWords(e.name) } };
   }
   const sendSessionHeaders = sharing;
   return {

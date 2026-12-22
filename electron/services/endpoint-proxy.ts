@@ -493,6 +493,9 @@ export interface EndpointProxyState {
 
 let running: http.Server | null = null;
 let retryTimer: NodeJS.Timeout | null = null;
+/** Epoch ms of the next attempt while one is scheduled. */
+let retryAt = 0;
+const waiters = new Set<() => void>();
 let proxyState: EndpointProxyState = {
   phase: 'stopped',
   port: 0,
@@ -522,6 +525,37 @@ export function isEndpointProxyListening(): boolean {
 function setEndpointProxyState(patch: Partial<EndpointProxyState>): void {
   proxyState = { ...proxyState, ...patch };
   endpointProxyEmitter.emit('state', getEndpointProxyState());
+  for (const look of [...waiters]) look();
+}
+
+/** The failed attempt from which a start is refused: the window's line shows from there (EndpointProxyNotice.tsx). */
+const REFUSED_FROM_ATTEMPT = 3;
+/** An attempt this close is waited for, whatever its number. */
+const DUE_MS = 250;
+
+/**
+ * Whether a start may still wait for the proxy: during the first attempts, about 3 s, during any attempt in flight, and
+ * when the next one is due. The local API tries its port at the same moments, its timer set first: when the Tars just
+ * quit gives both ports back, the starts the API lets go come one tick before the proxy's own attempt.
+ */
+function mayStillListen(): boolean {
+  const { phase, attempts, nextRetryInMs } = proxyState;
+  if (phase === 'starting') return true;
+  if (phase !== 'retrying') return false;
+  return nextRetryInMs === null || attempts < REFUSED_FROM_ATTEMPT || retryAt - Date.now() <= DUE_MS;
+}
+
+/** Resolves once the proxy listens, or once a start has nothing left to wait for (mayStillListen). */
+export function endpointProxySettled(): Promise<void> {
+  if (!mayStillListen()) return Promise.resolve();
+  return new Promise(resolve => {
+    const look = () => {
+      if (mayStillListen()) return;
+      waiters.delete(look);
+      resolve();
+    };
+    waiters.add(look);
+  });
 }
 
 /**
@@ -613,6 +647,7 @@ export function startEndpointProxy(port: number, deps: ProxyDeps): http.Server {
       `[endpoint-proxy] Port ${port} is in use (attempt ${proxyState.attempts}/${proxyState.maxAttempts}). ` +
       `Retrying in ${Math.round(delay / 1000)}s.`,
     );
+    retryAt = Date.now() + delay;
     setEndpointProxyState({
       phase: 'retrying',
       lastError: err.message,

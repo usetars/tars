@@ -290,8 +290,11 @@ Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PO
 token as its key. The proxy listens from launch when an endpoint is approved, or from the approval of the first one;
 with none, its port is not bound. When another program holds the port, Tars tries again on the local API's schedule
 (8 attempts over about 90 s, `services/port-retry.ts`), the window says so (`EndpointProxyNotice.tsx`), and no agent
-on an endpoint starts until the proxy listens: its token and prompts would go to that program. After the last attempt,
-the next start of such an agent begins the schedule again (2.1.2, BAC-922). Measured on 19/11 against a stand-in
+on an endpoint starts until the proxy listens: its token and prompts would go to that program. A start asked during the
+first three attempts, about 3 s, or when the next one is due, waits for it (`waitForEndpointProxy`), so a restart of
+Tars whose previous run still holds both ports loses none; later it is refused, before the terminal the agent has is
+ended, with the reason on the agent and, for the local API, `503 model_servers_not_ready`. After the last attempt, the
+next start of such an agent begins the schedule again and waits the same way (2.1.2, BAC-922). Measured on 19/11 against a stand-in
 endpoint, a tool call each:
 - **codex 0.163:** a model provider of Tars's on the command line, Responses only, since it refuses `wire_api = "chat"`
   at load. The user's `config.toml` is not touched. `e2e/codex-real-endpoint.spec.ts` runs the real codex on two

@@ -1,5 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
-import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent } from '../services/traces-runtime';
+import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent, waitForEndpointProxy } from '../services/traces-runtime';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -417,6 +417,8 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // Its endpoint, known to the launch before the record is: the terminal spawned below is the one its harness
     // reads the endpoint session's token from (services/traces-runtime.ts).
     if (config.endpointId) preRegisterAgent({ id, name: config.name, projectPath: config.projectPath, provider: config.provider, model: config.model, endpointId: config.endpointId, traces: config.traces === true });
+    // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
+    await waitForEndpointProxy(id);
     const providerEnvVars = agentProvider.getPtyEnvVars(id, config.projectPath, allSkills, currentSettings, { model: config.model, effort: config.effort, orchestratorMode: hasOrchestratorPowers({ role }), secondaryProjectPath: config.secondaryProjectPath && fs.existsSync(config.secondaryProjectPath) ? config.secondaryProjectPath : undefined });
 
     // BUG 6: pre-accept Claude Code's workspace trust dialog for this cwd so

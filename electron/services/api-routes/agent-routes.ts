@@ -48,7 +48,7 @@ import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
-import { noteHookInjection } from '../traces-runtime';
+import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
 import { usableHermesConnection } from '../hermes-config';
@@ -240,6 +240,13 @@ async function spawnAgentSession(
   if (isQuitting()) {
     sendJson({ error: 'Tars is quitting: no new session is started.', quitting: true }, 503);
     return false;
+  }
+  // Nor before the endpoint proxy listens, for an agent on one (services/traces-runtime.ts): refused here, before the
+  // terminal it has is ended below. A turn under way keeps its status; the caller hears why.
+  const notReady = await waitForEndpointProxy(agent.id);
+  if (notReady) {
+    if (agent.status !== 'running' && agent.status !== 'waiting') markNoTerminal(agent, notReady, saveAgents);
+    throw notReady;
   }
   // A chat's runner starts within the RAM's limit, whoever starts it (core/agent-launch.ts).
   const slot = await takeSlot(agent.id);

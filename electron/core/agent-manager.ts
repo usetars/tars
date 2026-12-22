@@ -38,6 +38,7 @@ import { scheduleTick } from '../utils/agents-tick';
 import { getTasmaniaStatus } from '../services/tasmania-client';
 import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
+import { waitForEndpointProxy } from '../services/traces-runtime';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop } from './agent-stop';
 import { wakeFromSleep } from './agent-asleep';
@@ -1357,6 +1358,12 @@ export async function startCliInTerminal(
   if (refused) throw new Error(refused);
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: refused here, the agent keeps its shell.
+  const notReady = await waitForEndpointProxy(agent.id);
+  if (notReady) {
+    markNoTerminal(agent, notReady, saveAgents);
+    throw notReady;
+  }
   const shellId = agent.ptyId;
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
@@ -1441,6 +1448,8 @@ async function initAgentPtyLocked(
 ): Promise<string> {
   // Not before this Tars listens on its port: the CLI's MCP calls carry its token unproven (core/api-listening.ts).
   if (!(await apiListening())) throw notListening();
+  // Nor before the endpoint proxy listens, for an agent on one: waited for here, refused by spawnAgentPty.
+  await waitForEndpointProxy(agent.id);
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
