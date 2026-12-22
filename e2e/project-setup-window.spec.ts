@@ -29,7 +29,6 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    where the panel offers to add it to Tars and then its offers.
  * 10. (BAC-1071) a project that has an AGENTS.md, or only a CLAUDE.md, is offered a file, or its panel names the other
  *    one; the yes writes a CLAUDE.md, which would hide the project's AGENTS.md from Claude Code.
- * Once with the new interface and once with the classic shell.
  * Ways 1 to 4 and 8 were the first run's, tested here on this panel until 2.1.0's first run replaced it with its own
  * list, applied at the deploy (#888). They are tested with that window, in first-run-window.spec.ts: its ways 2 and 3
  * (offered, nothing written before the yes), 12 (see it is what is written), 13 (chore/ci, main untouched, never
@@ -55,146 +54,143 @@ function nodeProject(at: string, origin: string | null): void {
   if (origin) git(at, 'remote', 'add', 'origin', origin);
 }
 
-function seed(home: string, newInterface: boolean, agents: unknown[], projects: string[]): void {
+function seed(home: string, agents: unknown[], projects: string[]): void {
   const dir = path.join(home, '.tars');
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(agents, null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(projects));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 }
 
-for (const newInterface of [true, false]) {
-  const tag = newInterface ? 'new-' : 'classic-';
 
-  test(`a project added or opened on the Projects page is offered its setup, and its team takes one permission level${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-setup-panel-')));
-    const harbor = path.join(home, 'projects', 'harbor');
-    const dock = path.join(home, 'projects', 'dock');
-    nodeProject(harbor, 'git@github.com:someone/harbor.git');
-    nodeProject(dock, null);
-    // 10. What each project has already: an AGENTS.md, a CLAUDE.md, both.
-    const has = { pier: ['AGENTS.md'], quay: ['CLAUDE.md'], wharf: ['AGENTS.md', 'CLAUDE.md'] };
-    const named = (name: string) => path.join(home, 'projects', name);
-    for (const [name, files] of Object.entries(has)) {
-      nodeProject(named(name), null);
-      for (const f of files) fs.writeFileSync(path.join(named(name), f), `# ${name}, in its ${f}\n`);
-    }
-    // 9. A folder Claude Code has seen (its transcripts' folder), never added to Tars.
-    const oldwork = path.join(home, 'projects', 'oldwork');
-    nodeProject(oldwork, null);
-    const transcripts = path.join(home, '.claude', 'projects', oldwork.replace(/[^a-zA-Z0-9]/g, '-'));
-    fs.mkdirSync(transcripts, { recursive: true });
-    fs.writeFileSync(path.join(transcripts, '00000000-0000-4000-8000-000000000002.jsonl'), '');
-    const at = '2026-11-10T08:00:00.000Z';
-    const agent = (id: string, name: string, extra: Record<string, unknown>) => ({
-      id, name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker', permissionMode: 'normal',
-      projectPath: harbor, skills: [], createdAt: at, lastActivity: at, ...extra,
-    });
-    seed(home, newInterface, [
-      agent('lead', 'Harbor Lead', { role: 'orchestrator', orchestratorMode: true }),
-      agent('fe', 'Frontend Engineer', {}),
-      agent('chat', 'Harbor chat', { kind: 'chat', chatId: HARBOR_CHAT, teamOrchestratorId: 'lead', permissionMode: 'auto' }),
-    ], [harbor, ...Object.keys(has).map(named)]);
-    // The chat that names its runner: without it, main makes the runner a worker at boot (chat-runners.ts
-    // startChatRunners), and the team is three.
-    // Its chat is number 2: number 1, Main, is the orchestrator's own (core/chat-slots.ts recordedRunner).
-    fs.writeFileSync(path.join(home, '.tars', 'chats.json'), JSON.stringify({ version: 1, numbers: { [harbor]: 2 }, chats: [{
-      id: HARBOR_CHAT, projectPath: harbor, number: 2, title: 'Release notes', titleSource: 'user', runnerId: 'chat',
-      sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
-    }] }, null, 2));
-    const seen: Record<string, unknown> = { newInterface };
-    const errors: string[] = [];
-    const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31587 : 31588), DOROTHY_E2E: '1' },
-    });
-    try {
-      await app.evaluate(({ dialog }, folder) => {
-        dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as never;
-      }, dock);
-      const page = await app.firstWindow();
-      listenForErrors(page, errors);
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
-      await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
-
-      // 5. Added: its panel opens with its offers, and says why no CI.
-      await page.getByRole('button', { name: '+ Project' }).click();
-      let setup = page.locator('[data-project-setup]');
-      await expect(setup).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator('h2').filter({ hasText: 'dock' })).toBeVisible();
-      await expect(setup.locator('[data-setup="ci"]')).toContainText('The project has no remote: QA runs its checks locally at each gate.', { timeout: 30_000 });
-      await expect(setup.locator('[data-setup="ci"]').getByRole('button')).toHaveCount(0);
-      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
-      await expect(setup.locator('[data-setup="permission"]')).toHaveCount(0);
-      seen.added = (await setup.innerText()).replace(/\s+/g, ' ');
-      await stepShot(page, `${tag}4-added`);
-      // 4, 10. Its yes writes an AGENTS.md, and nothing beside it.
-      await setup.locator('[data-setup="claude-md"]').getByRole('button', { name: 'write AGENTS.md' }).click();
-      await expect(setup.locator('[data-setup="claude-md"]')).toHaveText('Wrote AGENTS.md.', { timeout: 30_000 });
-      expect(fs.readFileSync(path.join(dock, 'AGENTS.md'), 'utf8')).toContain('# dock');
-      expect(fs.existsSync(path.join(dock, 'CLAUDE.md'))).toBe(false);
-      await stepShot(page, `${tag}4-written`);
-      await page.getByRole('button', { name: 'close' }).first().click();
-      await expect(setup).toHaveCount(0);
-
-      // 10. What a project has is named as it is, and nothing is offered nor written.
-      const present: Record<string, string> = {};
-      for (const [name, files] of Object.entries(has)) {
-        await page.locator(`[data-project-card="${named(name)}"]`).getByRole('button', { name: 'open' }).click();
-        const line = page.locator(`[data-project-setup="${named(name)}"] [data-setup="claude-md"]`);
-        await expect(line).toHaveText(`Has its ${files[0]}.`, { timeout: 30_000 });
-        await expect(line.getByRole('button')).toHaveCount(0);
-        present[name] = await line.innerText();
-        await stepShot(page, `${tag}4-has-${name}`);
-        await page.getByRole('button', { name: 'close' }).first().click();
-        expect(['AGENTS.md', 'CLAUDE.md'].filter(f => fs.existsSync(path.join(named(name), f)))).toEqual(files);
-        for (const f of files) expect(fs.readFileSync(path.join(named(name), f), 'utf8')).toBe(`# ${name}, in its ${f}\n`);
-      }
-      seen.present = present;
-
-      // 6. harbor's panel: one level for its team.
-      await page.locator(`[data-project-card="${harbor}"]`).getByRole('button', { name: 'open' }).click();
-      setup = page.locator('[data-project-setup]');
-      const permission = setup.locator('[data-setup="permission"]');
-      await expect(permission).toBeVisible({ timeout: 30_000 });
-      await permission.getByRole('radio', { name: 'bypass' }).click();
-      await permission.getByRole('button', { name: 'apply to 2 agents' }).click();
-      await expect(setup.locator('[data-setup="permission-result"]')).toContainText('Set to bypass: 2 of 2 agents.', { timeout: 30_000 });
-      type Saved = { id: string; permissionMode: string };
-      const modes = () => {
-        const file = JSON.parse(fs.readFileSync(path.join(home, '.tars', 'agents.json'), 'utf8')) as Saved[] | { agents: Saved[] };
-        return Object.fromEntries((Array.isArray(file) ? file : file.agents).map(a => [a.id, a.permissionMode]));
-      };
-      // The two set (lead, fe), and the chat's runner after its orchestrator, as main keeps it (syncWithLead).
-      await expect.poll(() => modes(), { timeout: 15_000 }).toEqual({ lead: 'bypass', fe: 'bypass', chat: 'bypass' });
-      seen.modes = modes();
-      seen.panel = (await setup.innerText()).replace(/\s+/g, ' ');
-      await stepShot(page, `${tag}5-team-level`);
-      await page.getByRole('button', { name: 'close' }).first().click();
-
-      // 9. The folder Claude Code has seen: add it to Tars, then its offers.
-      await page.locator(`[data-project-card="${oldwork}"]`).getByRole('button', { name: 'open' }).click();
-      setup = page.locator('[data-project-setup]');
-      const unknown = setup.locator('[data-setup="unknown"]');
-      await expect(unknown).toContainText('Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.', { timeout: 30_000 });
-      await expect(setup).not.toContainText('not one of Tars');
-      seen.unknown = await unknown.innerText();
-      await stepShot(page, `${tag}6-not-known`);
-      await unknown.getByRole('button', { name: 'add it to Tars' }).click();
-      await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md', { timeout: 30_000 });
-      const added = await page.evaluate(() => window.electronAPI!.fs!.listProjects());
-      expect(added.find(p => p.path === oldwork)?.custom).toBe(true);
-      seen.afterAdd = (await setup.innerText()).replace(/\s+/g, ' ');
-
-      // 7.
-      seen.errors = errors;
-      expect(errors).toEqual([]);
-    } finally {
-      recordValues(seen);
-      await app.close().catch(() => {});
-      removeHome(home);
-    }
+test(`a project added or opened on the Projects page is offered its setup, and its team takes one permission level`, async () => {
+  test.setTimeout(240_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-setup-panel-')));
+  const harbor = path.join(home, 'projects', 'harbor');
+  const dock = path.join(home, 'projects', 'dock');
+  nodeProject(harbor, 'git@github.com:someone/harbor.git');
+  nodeProject(dock, null);
+  // 10. What each project has already: an AGENTS.md, a CLAUDE.md, both.
+  const has = { pier: ['AGENTS.md'], quay: ['CLAUDE.md'], wharf: ['AGENTS.md', 'CLAUDE.md'] };
+  const named = (name: string) => path.join(home, 'projects', name);
+  for (const [name, files] of Object.entries(has)) {
+    nodeProject(named(name), null);
+    for (const f of files) fs.writeFileSync(path.join(named(name), f), `# ${name}, in its ${f}\n`);
+  }
+  // 9. A folder Claude Code has seen (its transcripts' folder), never added to Tars.
+  const oldwork = path.join(home, 'projects', 'oldwork');
+  nodeProject(oldwork, null);
+  const transcripts = path.join(home, '.claude', 'projects', oldwork.replace(/[^a-zA-Z0-9]/g, '-'));
+  fs.mkdirSync(transcripts, { recursive: true });
+  fs.writeFileSync(path.join(transcripts, '00000000-0000-4000-8000-000000000002.jsonl'), '');
+  const at = '2026-11-10T08:00:00.000Z';
+  const agent = (id: string, name: string, extra: Record<string, unknown>) => ({
+    id, name, character: 'robot', provider: 'claude', status: 'idle', role: 'worker', permissionMode: 'normal',
+    projectPath: harbor, skills: [], createdAt: at, lastActivity: at, ...extra,
   });
-}
+  seed(home, [
+    agent('lead', 'Harbor Lead', { role: 'orchestrator', orchestratorMode: true }),
+    agent('fe', 'Frontend Engineer', {}),
+    agent('chat', 'Harbor chat', { kind: 'chat', chatId: HARBOR_CHAT, teamOrchestratorId: 'lead', permissionMode: 'auto' }),
+  ], [harbor, ...Object.keys(has).map(named)]);
+  // The chat that names its runner: without it, main makes the runner a worker at boot (chat-runners.ts
+  // startChatRunners), and the team is three.
+  // Its chat is number 2: number 1, Main, is the orchestrator's own (core/chat-slots.ts recordedRunner).
+  fs.writeFileSync(path.join(home, '.tars', 'chats.json'), JSON.stringify({ version: 1, numbers: { [harbor]: 2 }, chats: [{
+    id: HARBOR_CHAT, projectPath: harbor, number: 2, title: 'Release notes', titleSource: 'user', runnerId: 'chat',
+    sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
+  }] }, null, 2));
+  const seen: Record<string, unknown> = {};
+  const errors: string[] = [];
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31587), DOROTHY_E2E: '1' },
+  });
+  try {
+    await app.evaluate(({ dialog }, folder) => {
+      dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [folder] })) as never;
+    }, dock);
+    const page = await app.firstWindow();
+    listenForErrors(page, errors);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${DEV_URL}/projects`, { waitUntil: 'domcontentloaded' });
+    await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
+
+    // 5. Added: its panel opens with its offers, and says why no CI.
+    await page.getByRole('button', { name: '+ Project' }).click();
+    let setup = page.locator('[data-project-setup]');
+    await expect(setup).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('h2').filter({ hasText: 'dock' })).toBeVisible();
+    await expect(setup.locator('[data-setup="ci"]')).toContainText('The project has no remote: QA runs its checks locally at each gate.', { timeout: 30_000 });
+    await expect(setup.locator('[data-setup="ci"]').getByRole('button')).toHaveCount(0);
+    await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
+    await expect(setup.locator('[data-setup="permission"]')).toHaveCount(0);
+    seen.added = (await setup.innerText()).replace(/\s+/g, ' ');
+    await stepShot(page, `4-added`);
+    // 4, 10. Its yes writes an AGENTS.md, and nothing beside it.
+    await setup.locator('[data-setup="claude-md"]').getByRole('button', { name: 'write AGENTS.md' }).click();
+    await expect(setup.locator('[data-setup="claude-md"]')).toHaveText('Wrote AGENTS.md.', { timeout: 30_000 });
+    expect(fs.readFileSync(path.join(dock, 'AGENTS.md'), 'utf8')).toContain('# dock');
+    expect(fs.existsSync(path.join(dock, 'CLAUDE.md'))).toBe(false);
+    await stepShot(page, `4-written`);
+    await page.getByRole('button', { name: 'close' }).first().click();
+    await expect(setup).toHaveCount(0);
+
+    // 10. What a project has is named as it is, and nothing is offered nor written.
+    const present: Record<string, string> = {};
+    for (const [name, files] of Object.entries(has)) {
+      await page.locator(`[data-project-card="${named(name)}"]`).getByRole('button', { name: 'open' }).click();
+      const line = page.locator(`[data-project-setup="${named(name)}"] [data-setup="claude-md"]`);
+      await expect(line).toHaveText(`Has its ${files[0]}.`, { timeout: 30_000 });
+      await expect(line.getByRole('button')).toHaveCount(0);
+      present[name] = await line.innerText();
+      await stepShot(page, `4-has-${name}`);
+      await page.getByRole('button', { name: 'close' }).first().click();
+      expect(['AGENTS.md', 'CLAUDE.md'].filter(f => fs.existsSync(path.join(named(name), f)))).toEqual(files);
+      for (const f of files) expect(fs.readFileSync(path.join(named(name), f), 'utf8')).toBe(`# ${name}, in its ${f}\n`);
+    }
+    seen.present = present;
+
+    // 6. harbor's panel: one level for its team.
+    await page.locator(`[data-project-card="${harbor}"]`).getByRole('button', { name: 'open' }).click();
+    setup = page.locator('[data-project-setup]');
+    const permission = setup.locator('[data-setup="permission"]');
+    await expect(permission).toBeVisible({ timeout: 30_000 });
+    await permission.getByRole('radio', { name: 'bypass' }).click();
+    await permission.getByRole('button', { name: 'apply to 2 agents' }).click();
+    await expect(setup.locator('[data-setup="permission-result"]')).toContainText('Set to bypass: 2 of 2 agents.', { timeout: 30_000 });
+    type Saved = { id: string; permissionMode: string };
+    const modes = () => {
+      const file = JSON.parse(fs.readFileSync(path.join(home, '.tars', 'agents.json'), 'utf8')) as Saved[] | { agents: Saved[] };
+      return Object.fromEntries((Array.isArray(file) ? file : file.agents).map(a => [a.id, a.permissionMode]));
+    };
+    // The two set (lead, fe), and the chat's runner after its orchestrator, as main keeps it (syncWithLead).
+    await expect.poll(() => modes(), { timeout: 15_000 }).toEqual({ lead: 'bypass', fe: 'bypass', chat: 'bypass' });
+    seen.modes = modes();
+    seen.panel = (await setup.innerText()).replace(/\s+/g, ' ');
+    await stepShot(page, `5-team-level`);
+    await page.getByRole('button', { name: 'close' }).first().click();
+
+    // 9. The folder Claude Code has seen: add it to Tars, then its offers.
+    await page.locator(`[data-project-card="${oldwork}"]`).getByRole('button', { name: 'open' }).click();
+    setup = page.locator('[data-project-setup]');
+    const unknown = setup.locator('[data-setup="unknown"]');
+    await expect(unknown).toContainText('Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.', { timeout: 30_000 });
+    await expect(setup).not.toContainText('not one of Tars');
+    seen.unknown = await unknown.innerText();
+    await stepShot(page, `6-not-known`);
+    await unknown.getByRole('button', { name: 'add it to Tars' }).click();
+    await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md', { timeout: 30_000 });
+    const added = await page.evaluate(() => window.electronAPI!.fs!.listProjects());
+    expect(added.find(p => p.path === oldwork)?.custom).toBe(true);
+    seen.afterAdd = (await setup.innerText()).replace(/\s+/g, ' ');
+
+    // 7.
+    seen.errors = errors;
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues(seen);
+    await app.close().catch(() => {});
+    removeHome(home);
+  }
+});

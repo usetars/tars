@@ -123,7 +123,7 @@ test("the window's names and the version's migration make the default correctors
     agent('blead', 'Beta lead', 'orchestrator', beta), agent('bqa', 'QA', 'worker', beta),
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([alpha, beta]));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const port = apiPort(31381);
   const distDir = path.resolve('electron', 'dist');
   const values: Record<string, unknown> = {};
@@ -314,7 +314,7 @@ test('a correctors file that cannot be written: Tars still starts, binds no one,
   });
   fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Lead', 'orchestrator'), agent('qa', 'Tars-QA', 'worker')], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([alpha]));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: true }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
   const port = apiPort(31382);
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };

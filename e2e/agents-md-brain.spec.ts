@@ -31,7 +31,7 @@ const PROJECTS: Record<string, Record<string, string>> = {
   quay: { 'AGENTS.override.md': '# Quay rules\n' },
 };
 
-function seed(home: string, newInterface: boolean): void {
+function seed(home: string): void {
   const dir = path.join(home, '.tars');
   for (const folder of [dir, path.join(home, '.claude')]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'the rules 2.1.1 wrote\n');
@@ -45,85 +45,76 @@ function seed(home: string, newInterface: boolean): void {
   })), null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify(Object.keys(PROJECTS).map(n => path.join(home, 'projects', n))));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 }
 
-for (const newInterface of [false, true]) {
-  test(`brain names, opens and saves the instructions file each project has${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
-    const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agents-md-')));
-    seed(home, newInterface);
-    const onDisk = () => Object.fromEntries(Object.keys(PROJECTS).map(name => [name, Object.fromEntries(
-      ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md'].map(f => path.join(home, 'projects', name, f)).filter(f => fs.existsSync(f)).map(f => [path.basename(f), fs.readFileSync(f, 'utf8')]),
-    )]));
-    const tag = newInterface ? 'new-' : 'classic-';
-    const seen: Record<string, unknown> = { newInterface, before: onDisk() };
-    const errors: string[] = [];
-    const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(newInterface ? 31995 : 31992), DOROTHY_E2E: '1' },
-    });
-    try {
-      const page = await app.firstWindow();
-      listenForErrors(page, errors);
-      await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
-      await page.setViewportSize({ width: 1440, height: 900 });
-
-      let scope: Page | Locator = page;
-      if (!newInterface) {
-        await page.goto(`${DEV_URL}/memory`, { waitUntil: 'domcontentloaded' });
-        await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
-        await page.getByRole('radio', { name: 'Agents' }).click();
-      } else {
-        await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
-        const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
-        await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
-        await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
-        await sidebar.getByRole('button', { name: 'More' }).click();
-        await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Brain' }).click();
-        scope = page.getByRole('dialog', { name: 'Brain' });
-        await scope.getByRole('radio', { name: 'Agents' }).click();
-      }
-
-      // 2. A box per file, named after it and its project.
-      const canvas = page.locator('[aria-label="Agent graph"]');
-      const box = (file: string, project: string) => canvas.locator('button', { hasText: new RegExp(`^${file.replaceAll('.', '\\.')}\\s*instructions · ${project}$`) });
-      await expect(canvas.locator('button', { hasText: 'instructions' })).toHaveCount(7, { timeout: 60_000 });
-      await expect(scope.getByText('Switching agent', { exact: true })).toHaveCount(0, { timeout: 30_000 });
-      seen.boxes = (await canvas.locator('button', { hasText: 'instructions' }).allInnerTexts()).map(t => t.replace(/\s+/g, ' ')).sort();
-      recordValues(seen);
-      for (const [project, files] of Object.entries(PROJECTS)) for (const f of Object.keys(files)) await expect(box(f, project)).toHaveCount(1);
-      await stepShot(page, `${tag}1-boxes`);
-
-      // 3, 4, 5, 6. Opened, edited, saved: the file each box leads to, and no other.
-      const want = onDisk();
-      const edit = async (file: string, project: string, lands: string) => {
-        await box(file, project).click();
-        await scope.getByRole('button', { name: 'edit', exact: true }).click();
-        const area = scope.locator('textarea');
-        await expect(area).toHaveValue(want[project][lands], { timeout: 15_000 });
-        const text = `${want[project][lands]}\nEdited from the ${file} box.\n`;
-        await area.fill(text);
-        await scope.getByRole('button', { name: 'save', exact: true }).click();
-        await expect(scope.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
-        want[project][lands] = text;
-        await expect.poll(onDisk, { timeout: 15_000 }).toEqual(want);
-        await stepShot(page, `${tag}2-${project}-${file}`);
-        await scope.getByRole('button', { name: 'close', exact: true }).last().click();
-      };
-      await edit('AGENTS.md', 'harbor', 'AGENTS.md');
-      await edit('CLAUDE.md', 'orchard', 'CLAUDE.md');
-      await edit('CLAUDE.md', 'meadow', 'AGENTS.md');
-      await edit('CLAUDE.md', 'grove', 'CLAUDE.md');
-      await edit('AGENTS.override.md', 'quay', 'AGENTS.override.md');
-      seen.after = onDisk();
-
-      // 7.
-      seen.errors = errors;
-      expect(errors).toEqual([]);
-    } finally {
-      recordValues(seen);
-      await app.close().catch(() => {});
-      removeHome(home);
-    }
+test(`brain names, opens and saves the instructions file each project has`, async () => {
+  test.setTimeout(240_000);
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agents-md-')));
+  seed(home);
+  const onDisk = () => Object.fromEntries(Object.keys(PROJECTS).map(name => [name, Object.fromEntries(
+    ['AGENTS.md', 'AGENTS.override.md', 'CLAUDE.md'].map(f => path.join(home, 'projects', name, f)).filter(f => fs.existsSync(f)).map(f => [path.basename(f), fs.readFileSync(f, 'utf8')]),
+  )]));
+  const seen: Record<string, unknown> = { before: onDisk() };
+  const errors: string[] = [];
+  const app = await launchSandboxed(electron, home, {
+    env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(31995), DOROTHY_E2E: '1' },
   });
-}
+  try {
+    const page = await app.firstWindow();
+    listenForErrors(page, errors);
+    await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    let scope: Page | Locator = page;
+    await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
+    const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
+    await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
+    await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
+    await sidebar.getByRole('button', { name: 'More' }).click();
+    await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Brain' }).click();
+    scope = page.getByRole('dialog', { name: 'Brain' });
+    await scope.getByRole('radio', { name: 'Agents' }).click();
+
+    // 2. A box per file, named after it and its project.
+    const canvas = page.locator('[aria-label="Agent graph"]');
+    const box = (file: string, project: string) => canvas.locator('button', { hasText: new RegExp(`^${file.replaceAll('.', '\\.')}\\s*instructions · ${project}$`) });
+    await expect(canvas.locator('button', { hasText: 'instructions' })).toHaveCount(7, { timeout: 60_000 });
+    await expect(scope.getByText('Switching agent', { exact: true })).toHaveCount(0, { timeout: 30_000 });
+    seen.boxes = (await canvas.locator('button', { hasText: 'instructions' }).allInnerTexts()).map(t => t.replace(/\s+/g, ' ')).sort();
+    recordValues(seen);
+    for (const [project, files] of Object.entries(PROJECTS)) for (const f of Object.keys(files)) await expect(box(f, project)).toHaveCount(1);
+    await stepShot(page, `1-boxes`);
+
+    // 3, 4, 5, 6. Opened, edited, saved: the file each box leads to, and no other.
+    const want = onDisk();
+    const edit = async (file: string, project: string, lands: string) => {
+      await box(file, project).click();
+      await scope.getByRole('button', { name: 'edit', exact: true }).click();
+      const area = scope.locator('textarea');
+      await expect(area).toHaveValue(want[project][lands], { timeout: 15_000 });
+      const text = `${want[project][lands]}\nEdited from the ${file} box.\n`;
+      await area.fill(text);
+      await scope.getByRole('button', { name: 'save', exact: true }).click();
+      await expect(scope.getByText('Unsaved changes', { exact: true })).toHaveCount(0);
+      want[project][lands] = text;
+      await expect.poll(onDisk, { timeout: 15_000 }).toEqual(want);
+      await stepShot(page, `2-${project}-${file}`);
+      await scope.getByRole('button', { name: 'close', exact: true }).last().click();
+    };
+    await edit('AGENTS.md', 'harbor', 'AGENTS.md');
+    await edit('CLAUDE.md', 'orchard', 'CLAUDE.md');
+    await edit('CLAUDE.md', 'meadow', 'AGENTS.md');
+    await edit('CLAUDE.md', 'grove', 'CLAUDE.md');
+    await edit('AGENTS.override.md', 'quay', 'AGENTS.override.md');
+    seen.after = onDisk();
+
+    // 7.
+    seen.errors = errors;
+    expect(errors).toEqual([]);
+  } finally {
+    recordValues(seen);
+    await app.close().catch(() => {});
+    removeHome(home);
+  }
+});

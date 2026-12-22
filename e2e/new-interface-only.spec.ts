@@ -9,7 +9,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3.0.0: the new interface is the only one (the owner's decision of 26/11). The shell of
  * `Shell · chats` opens for everyone, whatever the settings file
  * says, the classic sidebar is gone, and nothing it gave a user is lost with it: the Light/Dark toggle
- * (now a row of Settings, Preferences, the owner's choice), the Cmd+digit page shortcuts (Ctrl on
+ * (now a row of Settings, General, the owner's choice), the Cmd+digit page shortcuts (Ctrl on
  * Windows), and the chats' conversations, which the main process followed only while the switch was on.
  * The Windows caption over the new shell is in desktop-shell.win32.spec.ts.
  *
@@ -19,8 +19,8 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    classic shell; or the key stays in the file after the next save, read by nothing: the save must drop
  *    it, as it drops the other retired settings, even when a window still sends it.
  * 3. The theme can no longer be switched: the toggle lived in the classic sidebar only. Or it is in
- *    Settings, Preferences but does not switch the theme, or the choice is lost at the next launch. Or
- *    Preferences still offers the New interface switch, which would do nothing.
+ *    Settings, General but does not switch the theme, or the choice is lost at the next launch. Or
+ *    General still offers the New interface switch, which would do nothing.
  * 4. The digit shortcuts are dead: they were mounted by the classic sidebar only. Or a digit is moved:
  *    1 Dashboard, 2 Agents, 3 Kanban, 4 Schedules, 5 Review, 6 Logs, 7 Vault, 8 Projects, 9 Extensions,
  *    0 Usage. A page of the main menu is navigated to and its entry is current; a page of More opens as
@@ -31,9 +31,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * Tests 3 and 4 seed `newInterface: true`, the preview's own users: on a build where the shell still
  * follows the switch, they are then red for their own reason (no theme row, no digit), not for test 1's.
  *
- * What the theme row may be, as the frame draws it: a `[data-settings-row]` of Preferences whose label
- * names the theme ("Theme", "Appearance", "Light mode", "Dark mode"...), with either one choice per theme
- * (radios named Light and Dark, as SegmentedControl renders them) or one switch or button that swaps it.
+ * The theme row is a `[data-settings-row]` of General, Appearance, named Window colors, one radio per theme.
  *
  * The artefact: values.json with what each test read, and a screenshot per state, in the test's output
  * folder. Reproduce: npx playwright test e2e/new-interface-only.spec.ts --retries=0
@@ -44,7 +42,7 @@ const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
 const SETTINGS = (dir: string) => path.join(dir, 'app-settings.json');
 const QUIET = { autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' };
-const THEME_LABEL = /\b(theme|appearance|light|dark)\b/i;
+const THEME_LABEL = 'Window colors';
 /** Cmd on macOS and Linux, Ctrl on Windows (pageShortcutDigit). */
 const MOD = process.platform === 'win32' ? 'Control' : 'Meta';
 const DIGITS: Array<{ digit: string; label: string; kind: 'main' | 'more'; href?: string }> = [
@@ -110,8 +108,8 @@ async function openMorePage(page: Page, label: string): Promise<Locator> {
   return card;
 }
 
-/** Settings, opened from More, at Preferences, which it opens on. */
-async function openPreferences(page: Page): Promise<Locator> {
+/** Settings, opened from More, at General, which it opens on. */
+async function openGeneral(page: Page): Promise<Locator> {
   const card = await openMorePage(page, 'Settings');
   await expect(card.locator('[data-settings-row]', { hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
   return card;
@@ -195,7 +193,7 @@ test('a settings file that says newInterface: false opens the new shell, and the
   }
 });
 
-test('Settings, Preferences switches the theme, light and back to dark, and the choice survives a restart', async () => {
+test('Settings, General switches the theme, light and back to dark, and the choice survives a restart', async () => {
   test.setTimeout(300_000);
   const { home } = sandbox('only-theme', { ...QUIET, newInterface: true });
   const pageErrors: string[] = [];
@@ -206,17 +204,17 @@ test('Settings, Preferences switches the theme, light and back to dark, and the 
     seen.darkAtFirstLaunch = await isDark(page);
     expect(seen.darkAtFirstLaunch, 'dark, the launch default').toBe(true);
 
-    let card = await openPreferences(page);
-    seen.preferencesRows = (await card.locator('[data-settings-row] [data-settings-label]').allInnerTexts()).map(s => s.trim());
+    let card = await openGeneral(page);
+    seen.generalRows = (await card.locator('[data-settings-row] [data-settings-label]').allInnerTexts()).map(s => s.trim());
     const row = themeRow(card);
-    await expect(row, 'one theme row in Settings, Preferences').toHaveCount(1);
+    await expect(row, 'one theme row in Settings, General').toHaveCount(1);
     await expect(card.locator('[data-settings-row]', { hasText: 'New interface' }), 'the switch is gone').toHaveCount(0);
     seen.themeRow = (await row.innerText()).replace(/\s+/g, ' ').trim();
 
     seen.controlToLight = await chooseTheme(page, row, 'light');
     await expect.poll(() => isDark(page), { timeout: 10_000 }).toBe(false);
     await expect.poll(() => storedTheme(page), { timeout: 10_000 }).toBe('light');
-    await stepShot(page, '01-light-from-preferences');
+    await stepShot(page, '01-light-from-general');
     await page.keyboard.press('Escape');
     await expect(card).toHaveCount(0);
     await stepShot(page, '02-light-shell');
@@ -231,7 +229,7 @@ test('Settings, Preferences switches the theme, light and back to dark, and the 
     expect(seen.storedAfterRestart).toBe('light');
     await stepShot(page, '03-light-after-restart');
 
-    card = await openPreferences(page);
+    card = await openGeneral(page);
     seen.controlToDark = await chooseTheme(page, themeRow(card), 'dark');
     await expect.poll(() => isDark(page), { timeout: 10_000 }).toBe(true);
     await expect.poll(() => storedTheme(page), { timeout: 10_000 }).not.toBe('light');

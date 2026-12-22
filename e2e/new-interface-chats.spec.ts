@@ -6,8 +6,7 @@ import { launchSandboxed, recordValues, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * The chats' places in the new shell, on the chats' records (#361's channels),
- * with Settings, Preferences, "New interface" on. Frames: `Shell · chats ·
+ * The chats' places in the shell, on the chats' records (#361's channels). Frames: `Shell · chats ·
  * list, a chat open`, `· new chat, its record`, `· project page, from the
  * records`, `· a chat's actions · states`, and `Chats · the list from the
  * records · notes`.

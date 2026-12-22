@@ -211,7 +211,7 @@ test.describe('the Windows desktop shell', () => {
    * over the classic one. How it can fail: WindowsCaption is mounted with the classic shell only, so
    * with the new one the window moves by the sidebar's top rows alone; the page header is no drag
    * region; the caption buttons keep their dark colour when the theme, switched from Settings,
-   * Preferences now, turns light; a card's close button lies under the caption band, where a real click
+   * General now, turns light; a card's close button lies under the caption band, where a real click
    * reaches the native buttons and not the card. First of the serial block, so it runs whatever the
    * tests after it meet.
    */
@@ -236,7 +236,7 @@ test.describe('the Windows desktop shell', () => {
     seen.strip = strip;
     expect(strip.strips.some(s => Math.abs(s.width - strip.bar.width) <= 1), 'a drag strip up to the caption buttons').toBe(true);
 
-    // The theme, switched from Settings, Preferences: the caption buttons follow it.
+    // The theme, switched from Settings, General: the caption buttons follow it.
     await inMain(app, `
       globalThis.__newShellOverlayCalls = [];
       const orig = w.setTitleBarOverlay.bind(w);
@@ -257,8 +257,8 @@ test.describe('the Windows desktop shell', () => {
     const settings = await openCard('Settings');
     await expect(settings.locator('[data-settings-row]', { hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
     const row = settings.locator('[data-settings-row]')
-      .filter({ has: page.locator('[data-settings-label]', { hasText: /\b(theme|appearance|light|dark)\b/i }) });
-    await expect(row, 'one theme row in Settings, Preferences').toHaveCount(1);
+      .filter({ has: page.locator('[data-settings-label]', { hasText: 'Window colors' }) });
+    await expect(row, 'one theme row in Settings, General').toHaveCount(1);
     const choose = async (want: 'light' | 'dark') => {
       const option = row.getByRole('radio', { name: new RegExp(`^${want}`, 'i') });
       if (await option.count() === 1) return option.click();
@@ -320,10 +320,10 @@ test.describe('the Windows desktop shell', () => {
       shots.push(await shotWindow(app, `window-dark${route === '/' ? '-dashboard' : route.replace(/\//g, '-')}`));
     }
 
-    // The theme is a row of Settings, Preferences since 3.0.0 (the classic sidebar's Light/Dark button went with it).
+    // The theme is a row of Settings, General, Appearance since 3.0.0 (the classic sidebar's Light/Dark button went with it).
     const theme = async (want: 'Light' | 'Dark') => {
       await page.goto(`${DEV_URL}/settings`, { waitUntil: 'domcontentloaded' });
-      const row = page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: 'Appearance' }) });
+      const row = page.locator('[data-settings-row]').filter({ has: page.locator('[data-settings-label]', { hasText: 'Window colors' }) });
       await row.getByRole('radio', { name: want, exact: true }).click({ timeout: 60_000 });
     };
     await theme('Light');

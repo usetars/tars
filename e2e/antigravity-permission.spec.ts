@@ -7,7 +7,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
  * An Antigravity agent stopped at a permission question reads as waiting for an answer, with the question, in the real
- * app (2.1.0), once with the classic shell and once with the new interface. agy fires no hook for it: in the test app on
+ * app (2.1.0). agy fires no hook for it: in the test app on
  * 2026-12-16, two agents read `running` while the real agy 1.5.32 waited for good.
  *
  * Agent `ag` runs a stand-in named `agy`, which at its task runs Tars's own hooks as agy does (SessionStart,
@@ -90,66 +90,64 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 
 test.skip(process.platform === 'win32', 'the stand-in runs the bash hooks; the reading of the screen is platform-free and its unit tests run everywhere');
 
-for (const newInterface of [false, true]) {
-  test(`an Antigravity agent at a permission question is waiting, and says on what${newInterface ? ' (new interface)' : ''}`, async () => {
-    test.setTimeout(240_000);
-    const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-agy-asks-${newInterface ? 'ni' : 'classic'}-`));
-    const project = path.join(home, 'projects', 'demo');
-    const dir = path.join(home, '.tars');
-    const bin = path.join(home, 'bin');
-    for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
-    const agy = path.join(bin, 'agy');
-    fs.writeFileSync(agy, `#!${process.execPath}\nconst HOOKS = ${JSON.stringify(HOOKS)};\nconst RULE = ${JSON.stringify(RULE)};\n${STAND_IN}`, { mode: 0o755 });
-    const agent = (id: string, name: string, role: string, provider: string) => ({
-      id, name, character: 'robot', provider, status: 'idle', role, projectPath: project, skills: [], permissionMode: 'normal',
-      ...(provider === 'antigravity' ? { cliPath: agy } : {}), createdAt: '2026-12-16T08:00:00.000Z', lastActivity: '2026-12-16T08:00:00.000Z',
-    });
-    fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator', 'claude'), agent('ag', 'Antigravity Agent', 'worker', 'antigravity')], null, 2));
-    fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface, cliPaths: { antigravity: agy, additionalPaths: [bin] } }));
-    const lines = () => (fs.existsSync(path.join(home, 'agy.jsonl')) ? fs.readFileSync(path.join(home, 'agy.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>) : []);
-    const port = apiPort(newInterface ? 31670 : 31669);
-    const dist = path.resolve('electron', 'dist');
-    const seen: Record<string, unknown> = { newInterface };
-    const app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
-    try {
-      const page = await app.firstWindow();
-      await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
-      await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI, null, { timeout: 120_000 });
-      const ag = async () => { const a = (await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find((x) => x.id === 'ag')!; return { status: a.status, waitingReason: a.waitingReason, waitingOn: a.waitingOn }; };
-      const states: Array<{ step: string; ag: unknown }> = [];
-      seen.states = states;
-      await page.evaluate(() => { void (window as unknown as Api).electronAPI.agent.start({ id: 'ag', prompt: 'Create the file, then run the command' }); });
-
-      let sent = false;
-      for (const [i, about] of ['Allow creation of this file? /work/demo/question.txt', 'Run this command? date > heure.txt'].entries()) {
-        await expect.poll(() => lines().some((l) => l.asks === i), { timeout: 60_000, message: `question ${i} drawn` }).toBe(true);
-        const waiting = await expect.poll(async () => (await ag()).status, { timeout: 10_000 }).toBe('waiting').then(() => true, () => false);
-        states.push({ step: `question ${i}`, ag: await ag() });
-        expect.soft(waiting, `1: at question ${i}, the agent reads waiting`).toBe(true);
-        expect.soft(await ag(), '1: and says on what').toEqual({ status: 'waiting', waitingReason: 'permission', waitingOn: { kind: 'permission', text: about } });
-        await stepShot(page, `agy-question-${i}-${newInterface ? 'new' : 'classic'}`);
-        if (!sent) {
-          sent = true;
-          const token = await app.evaluate((_e, { dist }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintAgentToken('lead') as string, { dist });
-          const res = await fetch(`http://127.0.0.1:${port}/api/agents/ag/message`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ message: 'MARK-FROM-LEAD the review is ready' }), signal: AbortSignal.timeout(30_000) });
-          seen.message = { status: res.status, body: await res.json().catch(() => null) };
-        }
-        await page.waitForTimeout(4_000);
-        expect.soft(lines().filter((l) => l.atQuestion !== undefined).length, '2: something was typed into the question').toBe(i);
-        // The person answers, in the agent's terminal: yes to the file, and to the command the arrows down to no.
-        for (const input of i === 0 ? ['\r'] : ['\x1b[B', '\x1b[B', '\x1b[B', '\r']) await page.evaluate((keys) => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'ag', input: keys }), input);
-        await expect.poll(async () => (await ag()).status, { timeout: 10_000, message: `3: question ${i} answered, the agent runs` }).toBe('running');
-        states.push({ step: `question ${i} answered`, ag: await ag() });
-      }
-      await expect.poll(() => lines().filter((l) => l.ended !== undefined).length, { timeout: 40_000, message: '3: the turn ended, then the message ran' }).toBe(2);
-      await expect.poll(async () => (await ag()).status, { timeout: 10_000 }).not.toBe('waiting');
-      states.push({ step: 'the end', ag: await ag() });
-      expect(String(lines().filter((l) => l.turn !== undefined)[1].turn), "3: the orchestrator's message, after the turn").toContain('MARK-FROM-LEAD');
-    } finally {
-      recordValues({ ...seen, log: lines() });
-      await app.close().catch(() => undefined);
-      await removeHome(home);
-    }
+test(`an Antigravity agent at a permission question is waiting, and says on what`, async () => {
+  test.setTimeout(240_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-agy-asks-`));
+  const project = path.join(home, 'projects', 'demo');
+  const dir = path.join(home, '.tars');
+  const bin = path.join(home, 'bin');
+  for (const d of [project, dir, bin]) fs.mkdirSync(d, { recursive: true });
+  const agy = path.join(bin, 'agy');
+  fs.writeFileSync(agy, `#!${process.execPath}\nconst HOOKS = ${JSON.stringify(HOOKS)};\nconst RULE = ${JSON.stringify(RULE)};\n${STAND_IN}`, { mode: 0o755 });
+  const agent = (id: string, name: string, role: string, provider: string) => ({
+    id, name, character: 'robot', provider, status: 'idle', role, projectPath: project, skills: [], permissionMode: 'normal',
+    ...(provider === 'antigravity' ? { cliPath: agy } : {}), createdAt: '2026-12-16T08:00:00.000Z', lastActivity: '2026-12-16T08:00:00.000Z',
   });
-}
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([agent('lead', 'Project Lead', 'orchestrator', 'claude'), agent('ag', 'Antigravity Agent', 'worker', 'antigravity')], null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', cliPaths: { antigravity: agy, additionalPaths: [bin] } }));
+  const lines = () => (fs.existsSync(path.join(home, 'agy.jsonl')) ? fs.readFileSync(path.join(home, 'agy.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>) : []);
+  const port = apiPort(31670);
+  const dist = path.resolve('electron', 'dist');
+  const seen: Record<string, unknown> = {};
+  const app = await launchSandboxed(electron, home, { env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: port, DOROTHY_E2E: '1' } });
+  try {
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI, null, { timeout: 120_000 });
+    const ag = async () => { const a = (await page.evaluate(() => (window as unknown as Api).electronAPI.agent.list())).find((x) => x.id === 'ag')!; return { status: a.status, waitingReason: a.waitingReason, waitingOn: a.waitingOn }; };
+    const states: Array<{ step: string; ag: unknown }> = [];
+    seen.states = states;
+    await page.evaluate(() => { void (window as unknown as Api).electronAPI.agent.start({ id: 'ag', prompt: 'Create the file, then run the command' }); });
+
+    let sent = false;
+    for (const [i, about] of ['Allow creation of this file? /work/demo/question.txt', 'Run this command? date > heure.txt'].entries()) {
+      await expect.poll(() => lines().some((l) => l.asks === i), { timeout: 60_000, message: `question ${i} drawn` }).toBe(true);
+      const waiting = await expect.poll(async () => (await ag()).status, { timeout: 10_000 }).toBe('waiting').then(() => true, () => false);
+      states.push({ step: `question ${i}`, ag: await ag() });
+      expect.soft(waiting, `1: at question ${i}, the agent reads waiting`).toBe(true);
+      expect.soft(await ag(), '1: and says on what').toEqual({ status: 'waiting', waitingReason: 'permission', waitingOn: { kind: 'permission', text: about } });
+      await stepShot(page, `agy-question-${i}`);
+      if (!sent) {
+        sent = true;
+        const token = await app.evaluate((_e, { dist }) => process.mainModule!.require(`${dist}/core/agent-tokens.js`).mintAgentToken('lead') as string, { dist });
+        const res = await fetch(`http://127.0.0.1:${port}/api/agents/ag/message`, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` }, body: JSON.stringify({ message: 'MARK-FROM-LEAD the review is ready' }), signal: AbortSignal.timeout(30_000) });
+        seen.message = { status: res.status, body: await res.json().catch(() => null) };
+      }
+      await page.waitForTimeout(4_000);
+      expect.soft(lines().filter((l) => l.atQuestion !== undefined).length, '2: something was typed into the question').toBe(i);
+      // The person answers, in the agent's terminal: yes to the file, and to the command the arrows down to no.
+      for (const input of i === 0 ? ['\r'] : ['\x1b[B', '\x1b[B', '\x1b[B', '\r']) await page.evaluate((keys) => (window as unknown as Api).electronAPI.agent.sendInput({ id: 'ag', input: keys }), input);
+      await expect.poll(async () => (await ag()).status, { timeout: 10_000, message: `3: question ${i} answered, the agent runs` }).toBe('running');
+      states.push({ step: `question ${i} answered`, ag: await ag() });
+    }
+    await expect.poll(() => lines().filter((l) => l.ended !== undefined).length, { timeout: 40_000, message: '3: the turn ended, then the message ran' }).toBe(2);
+    await expect.poll(async () => (await ag()).status, { timeout: 10_000 }).not.toBe('waiting');
+    states.push({ step: 'the end', ag: await ag() });
+    expect(String(lines().filter((l) => l.turn !== undefined)[1].turn), "3: the orchestrator's message, after the turn").toContain('MARK-FROM-LEAD');
+  } finally {
+    recordValues({ ...seen, log: lines() });
+    await app.close().catch(() => undefined);
+    await removeHome(home);
+  }
+});

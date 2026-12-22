@@ -19,7 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * its eleven pages, Resources between Usage and Brain since 2.0.5 (#539) and
  * Traces between Usage and Resources since 2.0.7 (#599, frame
  * `Shell · chats · More open`). Settings opens as a card above the app, the chats page
- * still under it, at Preferences, whose Appearance row offers Dark and Light,
+ * still under it, at General, whose Window colors row offers Dark and Light,
  * and no New interface switch is left; Escape closes it and the page has not
  * moved. Usage opens the same way and its cross closes it. "Tars, all
  * projects" opens today's room, /chat, and is the current entry, Chat no
@@ -34,7 +34,7 @@ const MAIN = ['Chat', 'Projects', 'Dashboard', 'Kanban', 'Schedules'];
 // No Load window: 2.1.0 has no such page (the owner's decision of 01/12; e2e/load-window-no-way-in.spec.ts).
 const MORE = ['Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Settings', "What's New"];
 
-test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings at Preferences with its Appearance row', async () => {
+test('the shell of the frames: the main menu, Tars first, no made-up chats, More and its pages as cards, Settings at General with its Window colors row', async () => {
   test.setTimeout(300_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-new-shell-'));
   const dir = path.join(home, '.tars');
@@ -100,11 +100,11 @@ test('the shell of the frames: the main menu, Tars first, no made-up chats, More
     await expect(more).toHaveCount(0);
     await expect(page).toHaveURL(/\/chats\/?$/);
     await expect(settings.getByText('Opening the page')).toHaveCount(0, { timeout: 60_000 });
-    // At Preferences: the theme's row, Appearance, Dark and Light, and no New interface switch any more.
-    const appearance = settings.locator('[data-settings-row]', { hasText: 'Appearance' });
-    await expect(appearance.getByRole('radiogroup', { name: 'Appearance' }).getByRole('radio')).toHaveText(['Dark', 'Light']);
+    // At General: the theme's row, Window colors, Dark and Light, and no New interface switch any more.
+    const windowColors = settings.locator('[data-settings-row]', { hasText: 'Window colors' });
+    await expect(windowColors.getByRole('radiogroup', { name: 'Window colors' }).getByRole('radio')).toHaveText(['Dark', 'Light']);
     await expect(settings.locator('[data-settings-row]', { hasText: 'New interface' })).toHaveCount(0);
-    seen.appearance = (await appearance.innerText()).replace(/\s+/g, ' ').trim();
+    seen.windowColors = (await windowColors.innerText()).replace(/\s+/g, ' ').trim();
     await expect(main.getByRole('heading', { name: 'No chats yet' })).toBeVisible();
     await stepShot(page, '03-settings-card');
     await page.keyboard.press('Escape');
