@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
-import * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { heldPort } from '../../setup/held-port';
 
 /**
  * The local API when its port is already taken.
@@ -41,27 +41,17 @@ import * as path from 'path';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-api-port-'));
 /**
- * A port nothing else holds, picked by the system once for this file. It was
- * 31961, fixed, and a suite run by another agent at the same moment took it
- * first: the squatter below then raced a stranger instead of the server. The
- * system never hands out 31415 or 31499, so a running Tars or sandbox still
- * cannot fail this.
+ * A port nothing else holds, picked once for this file, and one the system
+ * hands to nobody while it is given back (setup/held-port.ts). It was 31961,
+ * fixed, and a suite run by another agent at the same moment took it first:
+ * the squatter below then raced a stranger instead of the server. 31415 and
+ * 31499 are out of its reach, so a running Tars or sandbox still cannot fail
+ * this.
  */
 let port = 0;
 
-function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const probe = net.createServer();
-    probe.once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port: picked } = probe.address() as net.AddressInfo;
-      probe.close(() => resolve(picked));
-    });
-  });
-}
-
 beforeAll(async () => {
-  port = await freePort();
+  port = await heldPort();
 });
 
 vi.mock('../../../electron/constants', async (importOriginal) => {
