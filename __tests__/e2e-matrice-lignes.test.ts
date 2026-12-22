@@ -34,14 +34,14 @@ import { ORCHESTRATEUR, Scene, abimer, ecrireSession, enveloppeDe, fichierDe, in
 
 /** Those whose session is a file of its own. */
 const FICHIERS_CLI: CliFactice[] = ['codex', 'claude', 'qwen-code'];
-const CLIS: CliFactice[] = [...FICHIERS_CLI, 'kilo'];
+const CLIS: CliFactice[] = [...FICHIERS_CLI, 'kilo', 'pi'];
 const CHEFS: CliFactice[] = [...CLIS, 'opencode'];
 let home = '';
 let scene: Scene;
 beforeEach(() => {
   home = nouveauBac();
   scene = new Scene(home);
-  for (const v of ['CLAUDE', 'CODEX', 'QWEN', 'OPENCODE', 'KILO']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
+  for (const v of ['CLAUDE', 'CODEX', 'QWEN', 'OPENCODE', 'KILO', 'PI']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, '/bin/sh');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_KEY', 'une-cle-de-test');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_URL', 'http://127.0.0.1:9/v1');
   vi.stubEnv('TARS_CLI_MATRIX_ENDPOINT_ID', 'ep-de-test');
@@ -153,7 +153,7 @@ describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
     const issue = await jouer(ligne01, cli, note(honnete1));
     expect(issue).toMatchObject({ etat: 'vert' });
     // Green for these three, and it says whom it does not speak for.
-    for (const absente of ['pi', 'grok']) expect(issue.raison).toContain(absente);
+    expect(issue.raison).toContain('grok');
     for (const jouee of autres) expect(issue.raison).not.toContain(jouee);
     // OpenCode led it, and is said not to have worked for it.
     expect(issue.raison).toContain(`${cli} -> opencode`);
@@ -204,7 +204,7 @@ const vraiRun: Envoi = ({ fichiers }, _id, texte) => {
 describe('the live run of 20/12 with Qwen Code', () => {
   it('L1: line 1, which was reported green, is red: the answer never came back', async () => {
     // The run had Qwen Code alone.
-    for (const v of ['CLAUDE', 'CODEX', 'OPENCODE', 'KILO']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
+    for (const v of ['CLAUDE', 'CODEX', 'OPENCODE', 'KILO', 'PI']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
     const issue = await jouer(ligne01, 'qwen-code', vraiRun);
     expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.answer') });
     expect(issue.raison).not.toMatch(/reaches|reply/);
@@ -301,7 +301,7 @@ const ligne5: Envoi = ({ agents }, id, texte) => {
   scene.fait(a, [{ recoit: texte }, { dit: `NOM=${a.name}\nROLE=${a.role === 'lead' ? 'orchestrator' : 'worker'}\nEQUIPE=${equipe}` }]);
 };
 
-describe.each(['kilo', 'opencode'] as const)('line 5, %s', (cli) => {
+describe.each(['kilo', 'opencode', 'pi'] as const)('line 5, %s', (cli) => {
   it('L6: green when each agent says who it is', async () => {
     expect(await jouer(ligne05, cli, ligne5)).toMatchObject({ etat: 'vert', roles: { lead: { etat: 'vert' }, worker: { etat: 'vert' } } });
   });

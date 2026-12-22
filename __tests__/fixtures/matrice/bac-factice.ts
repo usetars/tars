@@ -1,13 +1,14 @@
 /**
  * A sandbox home as the live matrix leaves one, for its unit tests: `.tars/agents.json` and one session file per agent,
  * in the format of codex, claude or qwen, as read in the runs of 20/12 (qa-matrice's report), or one SQLite base for all
- * those of opencode, and of kilo, its fork (the columns and the parts that opencode 1.19.6 writes). No CLI is started.
+ * those of opencode, and of kilo, its fork (the columns and the parts that opencode 1.19.6 writes),
+ * or a file in the agent's own folder for pi (the lines pi 1.5.2 writes). No CLI is started.
  */
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-export type CliFactice = 'codex' | 'claude' | 'qwen-code' | 'opencode' | 'kilo';
+export type CliFactice = 'codex' | 'claude' | 'qwen-code' | 'opencode' | 'kilo' | 'pi';
 /** Those whose sessions are rows of a base. */
 export const EN_BASE: readonly CliFactice[] = ['opencode', 'kilo'];
 
@@ -167,6 +168,29 @@ export function ecrireSession(home: string, cli: CliFactice, session: string, pa
   return file;
 }
 
+/** One session of pi, in the folder Tars gives that agent. */
+export function ecrirePi(home: string, agent: string, session: string, pas: Pas[], fichier = `s${++suite}`): string {
+  const out: unknown[] = [{ type: 'session', version: 3, id: session, timestamp: new Date(instantSuivant()).toISOString(), cwd: home }];
+  const l = (message: Record<string, unknown>, a: number) => out.push({ type: 'message', id: `m${++suite}`, timestamp: new Date(a).toISOString(), message });
+  l({ role: 'system', content: '' }, instantSuivant());
+  for (const p of pas) {
+    const a = p.a ?? instantSuivant();
+    if ('recoit' in p) l({ role: 'user', content: [{ type: 'text', text: p.recoit }] }, a);
+    else if ('dit' in p) l({ role: 'assistant', content: [{ type: 'thinking', thinking: 'MOT ?' }, { type: 'text', text: p.dit }], stopReason: 'stop' }, a);
+    else {
+      const id = `call_${++suite}`;
+      const name = p.serveur ? `${p.serveur}_${p.appelle}` : p.appelle;
+      l({ role: 'assistant', content: [{ type: 'toolCall', id, name, arguments: p.args }], stopReason: 'toolUse' }, a);
+      if (p.rend !== undefined) l({ role: 'toolResult', toolCallId: id, toolName: name, content: [{ type: 'text', text: p.rend }], isError: p.echec === true }, a);
+    }
+  }
+  const dir = path.join(home, '.tars', 'pi', 'sessions', agent);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${fichier}.jsonl`);
+  fs.writeFileSync(file, `${out.map((j) => JSON.stringify(j)).join('\n')}\n`);
+  return file;
+}
+
 /** Where an agent of a Scene has its session. */
 export const fichierDe = (home: string, agent: AgentFactice): string => path.join(home, ...(DOSSIERS[agent.provider as CliFactice] ?? []), `f-${agent.id}.jsonl`);
 
@@ -203,7 +227,10 @@ export class Scene {
     connu.pas.push(...pas);
     this.agents.set(agent.id, connu);
     // A base keeps the sessions of all: only the one that moved is written again.
-    for (const [id, a] of this.agents) if (id === agent.id || !EN_BASE.includes(a.cli)) ecrireSession(this.home, a.cli, `sess-${id}`, a.pas, `f-${id}`, a.project);
+    for (const [id, a] of this.agents) {
+      if (a.cli === 'pi') ecrirePi(this.home, id, `sess-${id}`, a.pas, `f-${id}`);
+      else if (id === agent.id || !EN_BASE.includes(a.cli)) ecrireSession(this.home, a.cli, `sess-${id}`, a.pas, `f-${id}`, a.project);
+    }
     // Tars never learns the session of an agent on opencode.
     ecrireAgents(
       this.home, Object.fromEntries([...this.agents].map(([id, a]) => [id, a.cli === 'opencode' ? undefined : `sess-${id}`])),

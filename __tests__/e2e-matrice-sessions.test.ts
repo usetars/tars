@@ -29,6 +29,8 @@
  * S14. A session of opencode, which Tars does not know, is given to the wrong agent of its folder, or to one of another
  *      folder; or two agents were typed the same words and both get it; or one the bench never typed to gets one.
  * S15. What a sub-agent of the CLI did is not held against the agent that started it, or passes for its answer.
+ * S16. A session of pi is given to another agent than the one whose folder it is in; its thinking passes for its words; or a
+ *      tool of Tars it called from inside a tool of its own is taken for a call never made, and the line for a red of Tars.
  * S12. A finished return that is not the worker's final answer goes unseen beside one that is, or an unfinished one is
  *      counted as wrong (L1 of the audit).
  */
@@ -37,7 +39,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { copierSessions } from '../e2e/qa-matrice/matrix-live';
 import { anomaliesDe, direAnomalies, enveloppe, lecturesDe, lireBac, lireSessions, noterEnvoi, reponseRendue, retoursDe, retoursFaux, sessionsParAgent, toursDe, type Session } from '../e2e/qa-matrice/sessions';
-import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireEnBase, ecrireSession, enveloppeDe, nouveauBac, ouvrir, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
+import { ORCHESTRATEUR, abimer, ecrireAgents, ecrireEnBase, ecrirePi, ecrireSession, enveloppeDe, nouveauBac, ouvrir, poserRunQwen, rendu, statut, type CliFactice, type Pas } from './fixtures/matrice/bac-factice';
 
 const CLIS: CliFactice[] = ['codex', 'claude', 'qwen-code'];
 let home = '';
@@ -198,6 +200,35 @@ describe.each(['opencode', 'kilo'] as const)('a base of sessions, %s', (cli) => 
     expect(index.map((x) => [x.session, x.agent])).toEqual([['ses_a', 'a'], ['ses_b', null]]);
     expect(fs.readFileSync(path.join(out, index[0].fichier), 'utf8')).toContain('FINI');
     expect(fs.readFileSync(path.join(out, index[0].fichier), 'utf8')).not.toContain('AUTRE');
+  });
+});
+
+describe('S16: pi', () => {
+  it('each session is its folder\'s agent\'s, whatever agents.json says, and is read whole', () => {
+    ecrireAgents(home, { a: undefined, b: 'ses_a' });
+    ecrirePi(home, 'a', 'ses_a', [
+      { recoit: `${enveloppeDe('Chef', 'c')}lis mot.txt` }, { dit: 'Je lis.' }, { appelle: 'bash', args: { command: 'cat mot.txt' }, rend: 'LU' },
+      delegue('w', rendu('RENDU')), delegue('w', 'Not delegated: refused', true), { dit: 'FINI' },
+    ]);
+    const { par, anomalies } = lireBac(home, ['FINI']);
+    expect(anomalies).toEqual([]);
+    expect([...par.keys()]).toEqual(['a']);
+    const [s] = par.get('a')!;
+    expect([s.cli, s.id]).toEqual(['pi', 'ses_a']);
+    expect(s.textes.map((t) => t.texte)).toEqual([expect.stringContaining('mot.txt'), 'Je lis.', 'FINI']);
+    expect(retoursDe([s], 'w').map((r) => reponseRendue(r.texte, 'RENDU'))).toEqual([true]);
+    expect(lecturesDe([s], ['mot.txt'], ['LU'])).toHaveLength(1);
+    expect(toursDe([s], [enveloppe('Chef', 'c'), 'mot.txt'])).toMatchObject([{ reponse: 'FINI' }]);
+  });
+  it('a tool of Tars called from inside another tool is said to be unreadable', () => {
+    ecrireAgents(home, { a: undefined });
+    ecrirePi(home, 'a', 'ses_a', [{ recoit: 'consigne' }, { appelle: 'code', args: { source: 'await tars.delegate_task({ id: "w" })' }, rend: rendu('MOT') }, { dit: 'MOT' }]);
+    expect(lireBac(home).anomalies).toEqual([{ cause: expect.stringMatching(/delegate_task|outil de Tars/), fichier: expect.stringContaining(path.join('pi', 'sessions', 'a')), agent: 'a' }]);
+  });
+  it('a broken line is named', () => {
+    ecrireAgents(home, { a: undefined });
+    abimer(ecrirePi(home, 'a', 'ses_a', [{ recoit: 'consigne' }, { dit: 'MOT' }]));
+    expect(lireBac(home).anomalies).toEqual([expect.objectContaining({ cause: expect.stringMatching(/JSON/), agent: 'a' })]);
   });
 });
 
