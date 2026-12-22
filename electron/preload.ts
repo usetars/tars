@@ -916,6 +916,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
     },
   },
 
+  // The machine's alerts (services/machine-alerts.ts): disk, memory and swap, and the day's list.
+  machineAlerts: {
+    status: () => ipcRenderer.invoke('machineAlerts:status'),
+    onChanged: (callback: (view: unknown) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, view: unknown) => callback(view);
+      ipcRenderer.on('machineAlerts:changed', listener);
+      return () => ipcRenderer.removeListener('machineAlerts:changed', listener);
+    },
+  },
+
   // Vault
   vault: {
     // Each project's folder, every folder of it (services/vault-project-files.ts): by key, place and name, never a path.
