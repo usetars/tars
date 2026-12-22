@@ -13,16 +13,18 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 2. the chosen segment (Settings, General, Window colors) or the chosen filter (the Agents page) is not the tint with
  *    its ink, in one of the two themes;
  * 3. a dropdown's line is not the field token, or is under 3:1 against what is under it, in one of the two themes;
- * 4. an uncaught error in the page.
- * Red on the build before (407451a897): 2 (the raised surface) and 3 (the strong line, 1.7:1).
+ * 4. an uncaught error in the page;
+ * 5. (L3) a dropdown is still a box, its line is not the accent at 2px while its list is open, its words move when it
+ *    opens, or the current value's row is not the tint with its ink and one check.
+ * Red on the build before L1 (407451a897): 2 (the raised surface) and 3 (the strong line, 1.7:1); on L1's own: 5.
  * The artefact: values.json (each colour read, the faces loaded, the font requests), a screenshot per theme and page.
  * Reproduce: npx playwright test e2e/direction-b-pieces.spec.ts --retries=0
  */
 
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 const THEMES = {
-  dark: { tint: 'rgb(42, 28, 15)', ink: 'rgb(255, 176, 102)', field: 'rgb(115, 111, 104)' },
-  light: { tint: 'rgb(248, 235, 220)', ink: 'rgb(143, 76, 6)', field: 'rgb(134, 130, 122)' },
+  dark: { tint: 'rgb(42, 28, 15)', ink: 'rgb(255, 176, 102)', field: 'rgb(115, 111, 104)', accent: 'rgb(255, 158, 66)' },
+  light: { tint: 'rgb(248, 235, 220)', ink: 'rgb(143, 76, 6)', field: 'rgb(134, 130, 122)', accent: 'rgb(199, 106, 14)' },
 } as const;
 
 /** The computed fill, ink and line of the first element a selector finds, once its transition is over. */
@@ -35,7 +37,7 @@ const drawn = async (page: Page, selector: string) => {
     const own = getComputedStyle(node);
     let under = node.parentElement;
     while (under && /^(transparent|rgba\(0, 0, 0, 0\))$/.test(getComputedStyle(under).backgroundColor)) under = under.parentElement;
-    return { fill: own.backgroundColor, ink: own.color, line: own.borderTopColor, under: getComputedStyle(under ?? document.body).backgroundColor, font: own.fontFamily };
+    return { fill: own.backgroundColor, ink: own.color, line: own.borderBottomColor, box: own.borderTopWidth, width: own.borderBottomWidth, under: getComputedStyle(under ?? document.body).backgroundColor, font: own.fontFamily };
   });
 };
 
@@ -82,17 +84,31 @@ test('the fonts, the chosen state and the fields of direction B, in both themes'
       const segment = await drawn(page, '[role="radiogroup"][aria-label="Window colors"] [role="radio"][aria-checked="true"]');
       const dropdown = await drawn(page, 'button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
       await stepShot(page, `${theme}-1-settings-general`);
+      // 5.
+      const trigger = page.locator('button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
+      const wordAt = () => trigger.locator('span').first().evaluate(n => n.getBoundingClientRect().top);
+      const before = await wordAt();
+      await trigger.click();
+      const row = await drawn(page, '[role="listbox"] [role="option"][aria-selected="true"]');
+      const opened = await drawn(page, 'button[aria-haspopup="listbox"][aria-label="Text size in sessions"]');
+      const moved = (await wordAt()) - before;
+      const checks = await page.locator('[role="listbox"] [role="option"] .lucide-check').count();
+      await stepShot(page, `${theme}-1b-dropdown-open`);
+      await page.keyboard.press('Escape');
       await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
       const filter = await drawn(page, 'main button[aria-pressed="true"]');
       await stepShot(page, `${theme}-2-agents`);
       const lineContrast = contrast(dropdown.line, dropdown.under);
-      seen[theme] = { segment, dropdown, filter, lineContrast };
+      seen[theme] = { segment, dropdown, opened, row, moved, checks, filter, lineContrast };
       recordValues(seen);
       expect.soft({ fill: segment.fill, ink: segment.ink }, `the chosen segment, ${theme}`).toEqual({ fill: want.tint, ink: want.ink });
       expect.soft({ fill: filter.fill, ink: filter.ink }, `the chosen filter, ${theme}`).toEqual({ fill: want.tint, ink: want.ink });
       expect.soft(dropdown.line, `a dropdown's line, ${theme}`).toBe(want.field);
       expect.soft(lineContrast, `a dropdown's line against what is under it, ${theme}`).toBeGreaterThanOrEqual(3);
+      expect.soft({ box: dropdown.box, width: dropdown.width }, `a dropdown is underlined, ${theme}`).toEqual({ box: '0px', width: '1px' });
+      expect.soft({ line: opened.line, width: opened.width, moved }, `a dropdown while its list is open, ${theme}`).toEqual({ line: want.accent, width: '2px', moved: 0 });
+      expect.soft({ fill: row.fill, ink: row.ink, checks }, `the current value's row, ${theme}`).toEqual({ fill: want.tint, ink: want.ink, checks: 1 });
       expect.soft(segment.font, 'the interface font').toMatch(/^"?Geist"?,/);
     }
 
