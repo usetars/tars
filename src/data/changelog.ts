@@ -22,6 +22,7 @@ export const CHANGELOG: Release[] = [
       'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
+      'Quitting Tars no longer sends the jobs of an agent\'s terminal two hangup signals: a CLI that handles the hangup and starts a process in its handler is no longer ended by a second hangup, leaving that process running after Tars quits.',
     ],
   },
   {

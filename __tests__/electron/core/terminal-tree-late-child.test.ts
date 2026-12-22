@@ -23,6 +23,8 @@ import { World } from '../process-world';
  *    from ps (its end is #358's taskkill).
  * 8. (added with the code, for the mutant that hangs up the shells alone) Continued, the CLI starts one command more
  *    before its shell's hangup reaches it, which the shell relays only once it runs again: that command is left.
+ * 9. A job that survives its first hangup gets a second one: the tree signals its group, and its shell relays its
+ *    own hangup to the same group. It is one hangup per group.
  * The processes are a table in memory (process-world.ts): what is born during a read is born right after its
  * snapshot, so the race is the same at every run and on every host.
  */
@@ -156,6 +158,20 @@ describe.each(['darwin', 'linux'] as const)('on %s, a CLI that goes on', (platfo
     await endTerminalTree(terminalOf(SHELL), 1_000);
     expect(world.alive(ONE_MORE), 'a command started as the CLI went on').toBe(false);
     expect(world.alive(CLI)).toBe(false);
+  });
+});
+
+describe.each(['darwin', 'linux'] as const)('on %s, one hangup per group', (platform) => {
+  it('9. a job that survives the first hangup gets one, not a second relayed by its shell', async () => {
+    const w = new World();
+    w.add(process.pid, 1, TARS_GROUP);
+    w.add(SHELL, process.pid, SHELL, { jobs: [CLI] });
+    w.add(CLI, SHELL, CLI, { ignores: ['SIGHUP'] });
+    use(w, platform);
+    await endTerminalTree(terminalOf(SHELL), 300);
+    expect(world.received.filter(r => r.pid === CLI && r.sig === 'SIGHUP'), 'hangups the CLI got').toHaveLength(1);
+    expect(world.received.filter(r => r.pid === SHELL && r.sig === 'SIGHUP'), 'hangups the shell got').toHaveLength(1);
+    expect(world.alive(CLI), 'the job that ignored the hangup outlived its grace').toBe(false);
   });
 });
 

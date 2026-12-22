@@ -65,10 +65,11 @@ import type { IPty } from 'node-pty';
  * 13. A CLI that starts something in a group of its own on the hangup and
  *    exits at once leaves it to init: (pid, ppid, pgid) no longer tie it to the
  *    terminal, and the quit, with every exit in and no known group left,
- *    returned with it running. Case 8's job does just that under bash 5 (it
- *    takes two hangups, the quit's and its shell's, each ending one of its
- *    `wait`s), and does not under macOS's bash 3.2, which is why case 8 was
- *    red on Linux only. It keeps the terminal's session, which Linux's ps
+ *    returned with it running. Before the quit sent one hangup per group,
+ *    case 8's job did just that under bash 5 (it took two hangups, the quit's
+ *    and its shell's, each ending one of its `wait`s), and did not under
+ *    macOS's bash 3.2, which is why case 8 was red on Linux only. It keeps
+ *    the terminal's session, which Linux's ps
  *    gives; macOS's ps gives none, so this case runs on Linux only, and on
  *    macOS such a process is caught only when a read sees it before its
  *    parent ends.
