@@ -164,7 +164,8 @@ test('the endpoint proxy port held: the window says so, no endpoint agent starts
     expect(refused).toBe(REFUSED);
     const panel = page.locator(`[data-agent-panel="${Q}"]`);
     await panel.getByRole('button', { name: 'Panel actions', exact: true }).click({ timeout: 60_000 });
-    await panel.getByRole('button', { name: /^start\b/ }).click();
+    // The menu is drawn over the page from the panel's button (FloatingPanel, #989), outside the panel.
+    await page.getByRole('button', { name: /^start\b/ }).click();
     await expect(page.locator('p').getByText(REFUSED, { exact: true })).toBeVisible({ timeout: 20_000 });
     await expect(panel.getByTitle(REFUSED, { exact: true })).toBeVisible();
     await expect(notice).toHaveText(TRYING);
