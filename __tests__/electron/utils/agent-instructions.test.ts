@@ -14,6 +14,18 @@ import * as path from 'path';
  * usetars/tars, run npm run e2e:guard. Two hundred and fifty lines of one
  * project's rules, delivered to agents working on someone else's.
  *
+ * Since BAC-1071 the text is ~/.tars/AGENTS.md, and ~/.tars/CLAUDE.md a link to it. How that fails, written before
+ * the code (2026-12-22; Claude Code 2.1.354 measured in an --add-dir folder: AGENTS.md alone is never read, a
+ * CLAUDE.md whose line is @AGENTS.md is dropped with -p and stops an agent on a question, a link is read once):
+ * L1. AGENTS.md does not hold the text, or CLAUDE.md is not a link to it: a CLI that reads one of them loses the rules.
+ * L2. The upgrade from 2.1.1, whose CLAUDE.md is a file, goes through a moment with no CLAUDE.md, an empty one, or a
+ *     link to an AGENTS.md not written yet: an agent started then has no rules.
+ * L3. Where a link is refused (Windows, EPERM without its privilege), CLAUDE.md is missing, or keeps an older
+ *     version's text at the next start.
+ * L4. CLAUDE.md or AGENTS.md is already a link, to another file or to nothing: the text is written through it.
+ * L5. A bundle without the resource leaves one of the two files behind, or a link to nothing.
+ * L6. The second start, on the first one's files, breaks the link or the text.
+ *
  * So the assertions are about what actually lands in the destination file when
  * a CLAUDE.md is sitting exactly where the old code looked for it.
  */
@@ -203,6 +215,89 @@ describe('the instructions Tars publishes for its agents', () => {
     // And it says so rather than writing something invented in its place.
     expect(warn).toHaveBeenCalled();
     expect(fs.existsSync(dest())).toBe(false);
+    warn.mockRestore();
+    fs.rmSync(empty, { recursive: true, force: true });
+  });
+});
+
+describe('AGENTS.md holds the text, and CLAUDE.md leads to it (BAC-1071)', () => {
+  const agentsMd = () => path.join(dataDir, 'AGENTS.md');
+  const shipped = () => fs.readFileSync(utils.getAgentInstructionsPath(), 'utf-8');
+  const posix = process.platform !== 'win32';
+
+  it.skipIf(!posix)('L1, L6. a fresh install: AGENTS.md is the text, CLAUDE.md a link to it, the second start too', () => {
+    for (const start of ['first', 'second']) {
+      utils.ensureAgentInstructions();
+      expect(fs.lstatSync(agentsMd()).isFile(), start).toBe(true);
+      expect(fs.readFileSync(agentsMd(), 'utf-8'), start).toBe(shipped());
+      expect(fs.readlinkSync(dest()), start).toBe('AGENTS.md');
+      expect(fs.readFileSync(dest(), 'utf-8'), start).toBe(shipped());
+      expect(fs.readdirSync(dataDir).sort(), start).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    }
+  });
+
+  it.skipIf(!posix)('L2. an upgrade from 2.1.1 never has a moment without the rules', () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(dest(), 'the rules of 2.1.1');
+    let asked = 0;
+    utils.publishInstructions(dataDir, 'the rules of 2.1.2', (target, at) => {
+      asked++;
+      // When the link is made, its target is whole, and CLAUDE.md is still what it was: the link takes its place at once.
+      expect(fs.readFileSync(agentsMd(), 'utf-8')).toBe('the rules of 2.1.2');
+      expect(fs.readFileSync(dest(), 'utf-8')).toBe('the rules of 2.1.1');
+      expect(path.resolve(at)).not.toBe(dest());
+      fs.symlinkSync(target, at);
+      expect(fs.readFileSync(dest(), 'utf-8')).toBe('the rules of 2.1.1');
+    });
+    expect(asked).toBe(1);
+    expect(fs.readlinkSync(dest())).toBe('AGENTS.md');
+    expect(fs.readFileSync(dest(), 'utf-8')).toBe('the rules of 2.1.2');
+  });
+
+  it('L3. where a link is refused, CLAUDE.md is a copy written at the same moment, at every start', () => {
+    const refused = () => { throw Object.assign(new Error('EPERM: operation not permitted, symlink'), { code: 'EPERM' }); };
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(dest(), 'the rules of 2.1.1');
+    for (const text of ['the rules of 2.1.2', 'the rules of 2.1.3']) {
+      utils.publishInstructions(dataDir, text, refused);
+      expect(fs.lstatSync(dest()).isFile(), text).toBe(true);
+      expect(fs.readFileSync(dest(), 'utf-8')).toBe(text);
+      expect(fs.readFileSync(agentsMd(), 'utf-8')).toBe(text);
+      expect(fs.readdirSync(dataDir).sort(), text).toEqual(['AGENTS.md', 'CLAUDE.md']);
+    }
+  });
+
+  it.skipIf(!posix)('L4. a link already at either name is replaced, never written through', () => {
+    const mine = path.join(home, 'mine.md');
+    for (const [name, to] of [['CLAUDE.md', mine], ['CLAUDE.md', 'gone.md'], ['AGENTS.md', mine], ['AGENTS.md', 'CLAUDE.md']]) {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(mine, 'mine');
+      fs.symlinkSync(to, path.join(dataDir, name));
+      utils.ensureAgentInstructions();
+      const what = `${name} -> ${to}`;
+      expect(fs.readFileSync(mine, 'utf-8'), what).toBe('mine');
+      expect(fs.existsSync(path.join(dataDir, 'gone.md')), what).toBe(false);
+      expect(fs.lstatSync(agentsMd()).isFile(), what).toBe(true);
+      expect(fs.readlinkSync(dest()), what).toBe('AGENTS.md');
+      expect(fs.readFileSync(dest(), 'utf-8'), what).toBe(shipped());
+    }
+  });
+
+  it('L5. a bundle without the resource takes both away, a link to nothing included', async () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-empty-'));
+    utils.ensureAgentInstructions();
+    appPath = empty;
+    vi.resetModules();
+    const broken = await import('../../../electron/utils');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    broken.ensureAgentInstructions();
+    expect(fs.readdirSync(dataDir)).toEqual([]);
+    if (posix) {
+      fs.symlinkSync('AGENTS.md', dest());
+      broken.ensureAgentInstructions();
+      expect(fs.readdirSync(dataDir)).toEqual([]);
+    }
     warn.mockRestore();
     fs.rmSync(empty, { recursive: true, force: true });
   });

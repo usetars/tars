@@ -12,17 +12,17 @@
 //    window sees and types into, and its end says what gh says now (signed in, as whom).
 // 3. (FRO-870) "No remote" sends the user to a shell: the window creates a private repository, `gh repo create <folder>
 //    --private --source . --push`, by argv in the project; a plain folder is refused in one sentence before gh runs.
-// 4. (FRO-869) Making the repository, the CI and CLAUDE.md are three buttons and a manual follow-up: one deploy applies
-//    the ticked list in order (repository, GitHub, CI, CLAUDE.md), each said in one sentence; the CI branch is
-//    committed and its delivery is the orchestrator's first task, after the brief; CLAUDE.md names the team deployed.
+// 4. (FRO-869) Making the repository, the CI and AGENTS.md are three buttons and a manual follow-up: one deploy applies
+//    the ticked list in order (repository, GitHub, CI, AGENTS.md), each said in one sentence; the CI branch is
+//    committed and its delivery is the orchestrator's first task, after the brief; AGENTS.md names the team deployed.
 // 5. Nothing is written without the yes: a deploy refused by its own checks (Claude Code signed out) runs nothing of
 //    the list.
-// 6. (the Audit's NO-MERGE on #888) "See it" shows a CLAUDE.md built from the agents already there, none at a first
+// 6. (the Audit's NO-MERGE on #888) "See it" shows an AGENTS.md built from the agents already there, none at a first
 //    run, and the deploy writes another: the offer is asked with the team to deploy, and the file written is the one
 //    it showed.
 // Its artefact, in the run directory: values.json (every answer asserted), gh-calls.jsonl (each call of the stand-in
 // gh, its argv and folder), login.txt (what the GitHub sign-in terminal showed), claude.json (the sandbox's
-// ~/.claude.json after the run), CLAUDE.md and ci.yml as written, and end.png.
+// ~/.claude.json after the run), AGENTS.md and ci.yml as written, and end.png.
 // Red on main 2a1e39ae1e: no electronAPI.github, no setup list, no onboarding written.
 import { test, expect, _electron as electron } from '@playwright/test';
 import fs from 'node:fs';
@@ -195,10 +195,10 @@ test('the first run signs in to GitHub, creates the private repository, applies 
       setup: { repository: true, github: true, ci: true, claudeMd: true } }]);
     expect(values.refused).toMatchObject({ success: false, code: 'signed-out', setup: [] });
     expect(fs.existsSync(path.join(project, '.git'))).toBe(false);
-    expect(fs.existsSync(path.join(project, 'CLAUDE.md'))).toBe(false);
+    expect(fs.existsSync(path.join(project, 'AGENTS.md'))).toBe(false);
     fs.rmSync(path.join(bin, 'signed-out'));
 
-    // 6. (the Audit's NO-MERGE on #888) "See it" shows the CLAUDE.md of the team to deploy, the one the deploy writes.
+    // 6. (the Audit's NO-MERGE on #888) "See it" shows the AGENTS.md of the team to deploy, the one the deploy writes.
     values.preview = await call('projectSetup.offer', [project, team]);
     const shown = (values.preview as { claudeMd: { state: string; content: string } }).claudeMd;
     expect(shown.state).toBe('offer');
@@ -223,10 +223,10 @@ test('the first run signs in to GitHub, creates the private repository, applies 
     expect(ci).toContain('npm run test');
     expect(fs.existsSync(path.join(project, '.github'))).toBe(false);
     expect(() => git(path.join(github, 'my-app.git'), 'rev-parse', '--verify', '--quiet', 'refs/heads/chore/ci')).toThrow();
-    // CLAUDE.md: the team as deployed.
-    const claudeMd = fs.readFileSync(path.join(project, 'CLAUDE.md'), 'utf8');
-    fs.writeFileSync(path.join(OUT, 'CLAUDE.md'), claudeMd);
-    expect(claudeMd, 'the CLAUDE.md written is the one "See it" showed').toBe(shown.content);
+    // AGENTS.md: the team as deployed.
+    const claudeMd = fs.readFileSync(path.join(project, 'AGENTS.md'), 'utf8');
+    fs.writeFileSync(path.join(OUT, 'AGENTS.md'), claudeMd);
+    expect(claudeMd, 'the AGENTS.md written is the one "See it" showed').toBe(shown.content);
     expect(claudeMd).toContain('**Orchestrator - my-app** (orchestrator)');
     expect(claudeMd).toContain('**Frontend - my-app**');
     expect(claudeMd).toContain('npm run test');

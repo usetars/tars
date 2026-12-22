@@ -28,7 +28,8 @@ import {
  *     own file from `~` or from its variable when it points outside the home (`user:~/.codex/AGENTS.md`,
  *     `user:$CODEX_HOME/AGENTS.md`), `tars:` and what Tars has the CLI read or injects (`tars:CLAUDE.md`,
  *     `tars:agent-guide`). Written with `/` on every system, so one file hashes alike on each.
- * C5. A harness's list misses a file it reads at its start: claude's CLAUDE.md and CLAUDE.local.md in the session's
+ * C5. A harness's list misses a file it reads at its start (claude's AGENTS.md, read since 2.1.277 in a project with no
+ *     CLAUDE.md, and the one its user's CLAUDE.md imports: BAC-1071): claude's CLAUDE.md and CLAUDE.local.md in the session's
  *     folder and above it, .claude/CLAUDE.md, the user's CLAUDE.md in its config folder (CLAUDE_CONFIG_DIR when set),
  *     ~/.tars/CLAUDE.md when Tars has it read (CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD), the file of
  *     --append-system-prompt-file; codex's AGENTS.override.md and AGENTS.md from the repository's root down and in
@@ -213,11 +214,17 @@ describe('each harness\'s files (C5, C6, C7)', () => {
     write(path.join(home, 'code', 'CLAUDE.md'), 'above');
     const env = { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' };
     expect(inSandbox(ctxOf('claude', project, env).files.map(f => f.path), project)).toEqual([
-      'repo:CLAUDE.md', 'repo:CLAUDE.local.md', 'repo:.claude/CLAUDE.md',
+      'repo:CLAUDE.md', 'repo:CLAUDE.local.md', 'repo:.claude/CLAUDE.md', 'repo:AGENTS.md', 'repo:.claude/AGENTS.md',
       'repo:../CLAUDE.md',
-      'user:~/.claude/CLAUDE.md',
+      'user:~/.claude/CLAUDE.md', 'user:~/.claude/AGENTS.md',
       'tars:CLAUDE.md',
     ]);
+    // BAC-1071: a project whose rules are its AGENTS.md alone (Claude Code 2.1.277 and later reads it), here and above.
+    write(path.join(project, 'AGENTS.md'), 'rules');
+    write(path.join(home, 'code', 'AGENTS.md'), 'above, in AGENTS.md');
+    const files = ctxOf('claude', project, env).files;
+    expect(files).toContainEqual({ path: 'repo:AGENTS.md', sha256: sha('rules') });
+    expect(files).toContainEqual({ path: 'repo:../AGENTS.md', sha256: sha('above, in AGENTS.md') });
     // Not read without the variable; another account's folder for the user's file.
     const account = path.join(home, '.claude-accounts', 'a2');
     const paths = ctxOf('claude', project, { CLAUDE_CONFIG_DIR: account }).files.map(f => f.path);

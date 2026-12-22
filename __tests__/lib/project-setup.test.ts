@@ -12,7 +12,8 @@ import { ciDoneLine, ciLine, claudeMdDoneLine, claudeMdLine, permissionOutcome, 
  * 2. a CI that does not apply hides main's reason, or rewords it;
  * 3. a committed CI does not say where (the branch, the worktree) and that nothing was pushed, or a refusal does not
  *    say main's error in the error tone;
- * 4. a CLAUDE.md the project has is offered again, or a refusal reads as written;
+ * 4. an instruction file the project has is offered again, or named as another (AGENTS.md or CLAUDE.md, BAC-1071), or a
+ *    refusal reads as written;
  * 5. the team counted for the permission level is not main's (the project's agents, never another project's, never a
  *    chat's runner), so the button names a number main does not change;
  * 6. a permission level applied to some agents and refused for others reads as done, or hides who failed and why;
@@ -59,16 +60,18 @@ describe('what the CI\'s yes pruned', () => {
   });
 });
 
-describe('the CLAUDE.md offer', () => {
+describe('the AGENTS.md offer', () => {
   it('offers the yes, or reads done when the project has one (4)', () => {
-    expect(claudeMdLine({ state: 'offer', path: `${P}/CLAUDE.md`, content: '# harbor' }))
-      .toEqual({ tone: 'waiting', text: 'A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.', offer: true });
-    expect(claudeMdLine({ state: 'present', path: `${P}/CLAUDE.md` })).toEqual({ tone: 'running', text: 'Has its CLAUDE.md.', offer: false });
+    expect(claudeMdLine({ state: 'offer', path: `${P}/AGENTS.md`, content: '# harbor' }, P))
+      .toEqual({ tone: 'waiting', text: 'A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.', offer: true });
+    expect(claudeMdLine({ state: 'present', path: `${P}/AGENTS.md` }, P)).toEqual({ tone: 'running', text: 'Has its AGENTS.md.', offer: false });
+    expect(claudeMdLine({ state: 'present', path: `${P}/CLAUDE.md` }, P)).toEqual({ tone: 'running', text: 'Has its CLAUDE.md.', offer: false });
+    expect(claudeMdLine({ state: 'present', path: `${P}/.claude/CLAUDE.md` }, P).text).toBe('Has its .claude/CLAUDE.md.');
   });
 
   it('written says so; refused says main\'s error (4)', () => {
-    expect(claudeMdDoneLine({ success: true, path: `${P}/CLAUDE.md` })).toEqual({ tone: 'running', text: 'Wrote CLAUDE.md.' });
-    const error = `The project has a CLAUDE.md already: ${P}/CLAUDE.md. Tars writes nothing over it.`;
+    expect(claudeMdDoneLine({ success: true, path: `${P}/AGENTS.md` })).toEqual({ tone: 'running', text: 'Wrote AGENTS.md.' });
+    const error = `The project has an AGENTS.md already: ${P}/AGENTS.md. Tars writes nothing over it.`;
     expect(claudeMdDoneLine({ success: false, error, code: 'exists' })).toEqual({ tone: 'error', text: error });
   });
 });

@@ -184,9 +184,10 @@ describe.skipIf(claudeAccountsNotPorted())('what is shared through links', () =>
     expect(fs.readFileSync(path.join(claudeDir, 'history.jsonl'), 'utf-8')).toBe('{"display":"kept"}\n');
   });
 
-  it('links CLAUDE.md, skills, agents, commands, plugins and output-styles when ~/.claude has them', () => {
+  it('links CLAUDE.md, the AGENTS.md it may import (BAC-1071), skills, agents, commands, plugins and output-styles when ~/.claude has them', () => {
     fs.mkdirSync(claudeDir, { recursive: true });
     fs.writeFileSync(path.join(claudeDir, 'CLAUDE.md'), 'mine');
+    fs.writeFileSync(path.join(claudeDir, 'AGENTS.md'), 'my rules');
     for (const d of ['skills', 'agents', 'commands', 'plugins', 'output-styles', 'sessions']) fs.mkdirSync(path.join(claudeDir, d), { recursive: true });
     fs.writeFileSync(path.join(claudeDir, 'history.jsonl'), '');
     provisionAccountDir(dir, home);
@@ -194,6 +195,7 @@ describe.skipIf(claudeAccountsNotPorted())('what is shared through links', () =>
       expect(fs.readlinkSync(path.join(dir, name))).toBe(path.join(claudeDir, name));
     }
     expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf-8')).toBe('mine');
+    expect(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf-8')).toBe('my rules');
   });
 
   it('adds a link later, once ~/.claude has the thing', () => {

@@ -51,9 +51,15 @@ import * as path from 'node:path';
  *  W10. A CLI's settings that hold a key read: ~/.claude/settings.json and
  *      settings.local.json (their env), a project's .claude/settings.local.json,
  *      Grok CLI's ~/.grok/user-settings.json.
+ * Added before their code for AGENTS.md (BAC-1071, 2026-12-22):
+ *  W11. The Brain cannot read or save an AGENTS.md where it can a CLAUDE.md (~/.claude, ~/.tars, a project, its
+ *       .claude); or, over-correcting, one anywhere else is written.
+ *  W12. A CLAUDE.md that only says `@AGENTS.md` is shown and saved as that line, over which the Brain writes the
+ *       whole text; or a CLAUDE.md that says more is taken for one; or the line leads out of what the window may touch.
+ *  W13. ~/.tars/CLAUDE.md or AGENTS.md, which every agent can replace, is a link to another file, read through it.
  */
 
-import { windowMayRead, windowMayWrite, localFileServes, mayBeProject } from '../../../electron/utils/window-file-access';
+import { windowMayRead, windowMayWrite, localFileServes, mayBeProject, instructionTarget } from '../../../electron/utils/window-file-access';
 import { DATA_DIR, PRIVATE_DIR } from '../../../electron/constants';
 
 const home = () => os.homedir();
@@ -62,7 +68,7 @@ const put = (file: string, text = 'x') => { fs.mkdirSync(path.dirname(file), { r
 let project: string;
 
 beforeEach(() => {
-  for (const d of ['.tars', '.tars-private', '.claude', '.codex', '.gemini', '.grok', '.ssh', '.gnupg', '.aws', '.config', '.kube', '.docker', 'proj', 'kube-link']) fs.rmSync(at(d), { recursive: true, force: true });
+  for (const d of ['.tars', '.tars-private', '.claude', '.codex', '.gemini', '.grok', '.ssh', '.gnupg', '.aws', '.config', '.kube', '.docker', 'proj', 'kube-link', 'other']) fs.rmSync(at(d), { recursive: true, force: true });
   project = at('proj');
   fs.mkdirSync(project, { recursive: true });
 });
@@ -122,6 +128,57 @@ describe('what the window writes', () => {
     fs.rmSync(path.join(project, 'CLAUDE.md'));
     fs.symlinkSync(put(path.join(PRIVATE_DIR, 'settings-secrets.json')), path.join(project, 'CLAUDE.md'));
     expect(windowMayWrite(path.join(project, 'CLAUDE.md'), [project])).toBe(false);
+  });
+});
+
+describe('AGENTS.md, as CLAUDE.md (BAC-1071)', () => {
+  const linksRefused = process.platform === 'win32';
+
+  it('W11. an AGENTS.md is read and saved where a CLAUDE.md is, and nowhere else', () => {
+    for (const f of [at('.claude', 'AGENTS.md'), path.join(DATA_DIR, 'AGENTS.md'), path.join(project, 'AGENTS.md'), path.join(project, '.claude', 'AGENTS.md')]) {
+      expect(windowMayWrite(put(f), [project]), f).toBe(true);
+      expect(windowMayRead(f, [project]), f).toBe(true);
+    }
+    for (const f of [path.join(project, 'docs', 'AGENTS.md'), path.join(PRIVATE_DIR, 'AGENTS.md'), path.join(DATA_DIR, 'tmp', 'AGENTS.md'), at('.codex', 'AGENTS.md'), at('other', 'AGENTS.md')]) {
+      expect(windowMayWrite(put(f), [project]), f).toBe(false);
+    }
+  });
+
+  it('W12. a CLAUDE.md that only says @AGENTS.md leads to the AGENTS.md beside it', () => {
+    const claude = put(path.join(project, 'CLAUDE.md'), '@AGENTS.md\n');
+    const agentsMd = path.join(project, 'AGENTS.md');
+    expect(instructionTarget(claude), 'no AGENTS.md there').toBe(claude);
+    put(agentsMd, '# rules');
+    expect(instructionTarget(claude)).toBe(agentsMd);
+    expect(instructionTarget(agentsMd)).toBe(agentsMd);
+    for (const more of ['@AGENTS.md\n\nAnd run the tests.\n', '@docs/AGENTS.md\n', '@../AGENTS.md\n', '# rules\n', '']) {
+      put(claude, more);
+      expect(instructionTarget(claude), JSON.stringify(more)).toBe(claude);
+    }
+    // Only a CLAUDE.md: another file that says it is another file.
+    expect(instructionTarget(put(path.join(project, 'notes.md'), '@AGENTS.md'))).toBe(path.join(project, 'notes.md'));
+  });
+
+  it.skipIf(linksRefused)('W12. from a CLAUDE.md linked elsewhere, the line leads beside the real file, which the window may not write', () => {
+    put(at('other', 'CLAUDE.md'), '@AGENTS.md\n');
+    put(at('other', 'AGENTS.md'), '# shared');
+    fs.symlinkSync(at('other', 'CLAUDE.md'), path.join(project, 'CLAUDE.md'));
+    const led = instructionTarget(path.join(project, 'CLAUDE.md'));
+    expect(fs.realpathSync(led)).toBe(fs.realpathSync(at('other', 'AGENTS.md')));
+    expect(windowMayWrite(led, [project])).toBe(false);
+  });
+
+  it.skipIf(linksRefused)('W13. of ~/.tars, its two files and the link between them, never another file through one', () => {
+    const agentsMd = put(path.join(DATA_DIR, 'AGENTS.md'), '# rules');
+    const claude = path.join(DATA_DIR, 'CLAUDE.md');
+    fs.symlinkSync('AGENTS.md', claude);
+    expect(windowMayRead(claude, [project])).toBe(true);
+    expect(windowMayWrite(claude, [project])).toBe(true);
+    for (const f of [claude, agentsMd]) {
+      fs.rmSync(f);
+      fs.symlinkSync(put(path.join(DATA_DIR, 'agents.json'), '[]'), f);
+      expect(windowMayRead(f, [project]), f).toBe(false);
+    }
   });
 });
 

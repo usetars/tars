@@ -3,7 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setupOffer, writeCi, writeClaudeMd, teamOf, acceptedProject, claudeMdTeam } from '../../../electron/services/project-setup';
+import { setupOffer, writeCi, claudeMdSaid, writeClaudeMd, teamOf, acceptedProject, claudeMdTeam } from '../../../electron/services/project-setup';
 import { plannedTeam } from '../../../electron/services/team-deploy';
 import { gitInit } from '../../../electron/services/project-git';
 
@@ -45,6 +45,16 @@ import { gitInit } from '../../../electron/services/project-git';
  *     deploy (claudeMdTeam, the same function the deploy's step uses), and names it as it will be named.
  * P2. The bytes shown are not the bytes written: on a plain folder the offer is read before the repository exists, the
  *     write after the deploy made it. What the offer shows is what the deploy writes, byte for byte.
+ * AGENTS.md (BAC-1071, written before the code, 2026-12-22). Claude Code reads a project's AGENTS.md only when nothing
+ * named CLAUDE.md or CLAUDE.local.md is beside it (measured on 2.1.354):
+ * A1. A project that has an AGENTS.md reads as having none: Tars offers and writes a CLAUDE.md, and Claude Code stops
+ *     reading the AGENTS.md, every rule in it lost.
+ * A2. A project that has only a CLAUDE.md (or .claude/CLAUDE.md, .claude/AGENTS.md, CLAUDE.local.md) is offered an
+ *     AGENTS.md beside it, which Claude Code would never read; or its file is changed.
+ * A3. A project with neither is offered a CLAUDE.md, which Codex and Qwen Code do not read, or two files.
+ * A4. A CLAUDE.md that is a link to nothing reads as absent, and the yes fails with a raw EEXIST or writes beside it.
+ * A5. The refusal, or the file said to be there, names another file than the project's own.
+ *
  * P3. The team changed after "See it" keeps the old preview: a different team gives a different content (the window
  *     asks again after "Edit the team").
  */
@@ -137,17 +147,65 @@ describe('the CI offer', () => {
   });
 });
 
-describe('the CLAUDE.md offer', () => {
+describe('the AGENTS.md offer', () => {
   const team = [
     { name: 'Lead', role: 'orchestrator', projectPath: '', savedPrompt: '' },
     { name: 'Frontend Engineer', role: 'worker', projectPath: '', savedPrompt: 'You are the frontend developer. You own the UI: components, pages.' },
   ];
 
-  it('K1. offers and writes nothing over a CLAUDE.md the project has', async () => {
+  it('K1, A2. offers and writes nothing over a CLAUDE.md the project has, nor beside it', async () => {
     const dir = project({ 'package.json': pkg({ test: 'vitest run' }), 'CLAUDE.md': '# mine\n' });
     expect((await setupOffer(dir, noTeam)).claudeMd).toMatchObject({ state: 'present' });
     expect(await writeClaudeMd(dir, team)).toMatchObject({ code: 'exists' });
     expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe('# mine\n');
+    expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(false);
+  });
+
+  it('A1. a project with an AGENTS.md has its file: nothing is offered, and no CLAUDE.md is written to hide it', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }), 'AGENTS.md': '# mine\n' });
+    expect((await setupOffer(dir, noTeam)).claudeMd).toEqual({ state: 'present', path: path.join(dir, 'AGENTS.md') });
+    expect(await writeClaudeMd(dir, team)).toEqual({
+      code: 'exists', path: path.join(dir, 'AGENTS.md'),
+      error: `The project has an AGENTS.md already: ${path.join(dir, 'AGENTS.md')}. Tars writes nothing over it.`,
+    });
+    expect(fs.existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
+    expect(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8')).toBe('# mine\n');
+  });
+
+  it('A2, A5. whatever instruction file the project has is named as it is, and nothing is offered', async () => {
+    for (const [file, article] of [['CLAUDE.md', 'a'], ['.claude/CLAUDE.md', 'a'], ['.claude/AGENTS.md', 'a'], ['CLAUDE.local.md', 'a']] as const) {
+      const dir = project({ 'package.json': pkg({ test: 'vitest run' }), [file]: '# mine\n' });
+      const at = path.join(dir, ...file.split('/'));
+      expect((await setupOffer(dir, noTeam)).claudeMd, file).toEqual({ state: 'present', path: at });
+      expect(await writeClaudeMd(dir, team), file).toMatchObject({ code: 'exists', path: at, error: `The project has ${article} ${path.join(...file.split('/'))} already: ${at}. Tars writes nothing over it.` });
+      expect(fs.existsSync(path.join(dir, 'AGENTS.md')), file).toBe(false);
+    }
+    const both = project({ 'AGENTS.md': '# a\n', 'CLAUDE.md': '# c\n' });
+    expect((await setupOffer(both, noTeam)).claudeMd).toEqual({ state: 'present', path: path.join(both, 'AGENTS.md') });
+  });
+
+  it('A5. what the first run says of it names the file the project has, or the one written', async () => {
+    for (const file of ['AGENTS.md', 'CLAUDE.md', path.join('.claude', 'CLAUDE.md')]) {
+      const dir = project({ [file.split(path.sep).join('/')]: '# mine\n' });
+      expect(claudeMdSaid(dir, await writeClaudeMd(dir, team))).toEqual({ done: true, text: `It has its ${file} already: nothing was written over it.` });
+    }
+    const dir = project({});
+    expect(claudeMdSaid(dir, await writeClaudeMd(dir, team))).toEqual({ done: true, text: 'Wrote AGENTS.md: the checks, each agent\'s area, and how a change is delivered.' });
+  });
+
+  it('A3. a project with neither is offered one AGENTS.md, and gets no CLAUDE.md', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }) });
+    expect((await setupOffer(dir, team)).claudeMd).toMatchObject({ state: 'offer', path: path.join(dir, 'AGENTS.md') });
+    expect(await writeClaudeMd(dir, team)).toEqual({ path: path.join(dir, 'AGENTS.md') });
+    expect(fs.existsSync(path.join(dir, 'CLAUDE.md'))).toBe(false);
+  });
+
+  it.skipIf(process.platform === 'win32')('A4. a CLAUDE.md that links to nothing is the project\'s: nothing is offered nor written', async () => {
+    const dir = project({ 'package.json': pkg({ test: 'vitest run' }) });
+    fs.symlinkSync('gone.md', path.join(dir, 'CLAUDE.md'));
+    expect((await setupOffer(dir, noTeam)).claudeMd).toEqual({ state: 'present', path: path.join(dir, 'CLAUDE.md') });
+    expect(await writeClaudeMd(dir, team)).toMatchObject({ code: 'exists' });
+    expect(fs.existsSync(path.join(dir, 'AGENTS.md'))).toBe(false);
   });
 
   it('K2. names the checks and the team\'s areas, in 40 lines at most, and is written on a yes', async () => {
@@ -156,12 +214,12 @@ describe('the CLAUDE.md offer', () => {
     expect(offer.state).toBe('offer');
     for (const word of ['npm run lint', 'npm run test', 'Frontend Engineer', 'You own the UI', 'gate loop']) expect(offer.content, word).toContain(word);
     expect(offer.content.trim().split('\n').length).toBeLessThanOrEqual(40);
-    expect(await writeClaudeMd(dir, team)).toMatchObject({ path: path.join(dir, 'CLAUDE.md') });
-    expect(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe(offer.content);
+    expect(await writeClaudeMd(dir, team)).toMatchObject({ path: path.join(dir, 'AGENTS.md') });
+    expect(fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8')).toBe(offer.content);
   });
 });
 
-describe('the CLAUDE.md shown is the one the deploy writes (the Audit on #888)', () => {
+describe('the AGENTS.md shown is the one the deploy writes (the Audit on #888)', () => {
   const members = [
     { name: 'Orchestrator', character: 'robot', provider: 'claude', permissionMode: 'auto', skills: [], role: 'orchestrator', savedPrompt: 'You orchestrate.' },
     { name: 'Frontend', character: 'robot', provider: 'claude', permissionMode: 'auto', skills: [], savedPrompt: 'You own the UI of the shop.' },
@@ -182,8 +240,8 @@ describe('the CLAUDE.md shown is the one the deploy writes (the Audit on #888)',
     const fleet = [{ name: 'Old hand - x', role: 'worker', projectPath: dir, savedPrompt: 'Was here before.' }];
     const shown = ((await setupOffer(dir, claudeMdTeam(dir, fleet, plannedTeam(members, dir)))).claudeMd as { content: string }).content;
     expect((await gitInit(dir, { isProject: () => true })).success).toBe(true);
-    expect(await writeClaudeMd(dir, claudeMdTeam(dir, fleet, plannedTeam(members, dir)))).toMatchObject({ path: path.join(dir, 'CLAUDE.md') });
-    expect(Buffer.compare(fs.readFileSync(path.join(dir, 'CLAUDE.md')), Buffer.from(shown, 'utf8'))).toBe(0);
+    expect(await writeClaudeMd(dir, claudeMdTeam(dir, fleet, plannedTeam(members, dir)))).toMatchObject({ path: path.join(dir, 'AGENTS.md') });
+    expect(Buffer.compare(fs.readFileSync(path.join(dir, 'AGENTS.md')), Buffer.from(shown, 'utf8'))).toBe(0);
     expect(shown).toContain('Old hand - x');
   });
 

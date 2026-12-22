@@ -257,6 +257,40 @@ describe.skipIf(onWindows)('5, 9. local-file://', () => {
   });
 });
 
+describe('11. a CLAUDE.md that only says @AGENTS.md (BAC-1071)', () => {
+  const folder = path.join(project, '.claude');
+  const claude = path.join(folder, 'CLAUDE.md');
+  const agentsMd = path.join(folder, 'AGENTS.md');
+
+  it('the Brain shows and saves the text it leads to, and the line stays', async () => {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(claude, '@AGENTS.md\n');
+    fs.writeFileSync(agentsMd, '# the rules\n');
+    expect(await readText(claude)).toEqual({ content: '# the rules\n' });
+    expect(await writeText(claude, '# the rules, edited\n')).toEqual({ success: true });
+    expect(fs.readFileSync(agentsMd, 'utf8')).toBe('# the rules, edited\n');
+    expect(fs.readFileSync(claude, 'utf8')).toBe('@AGENTS.md\n');
+    fs.rmSync(agentsMd);
+    fs.rmSync(claude);
+  });
+
+  it.skipIf(NO_FILE_LINKS)('never leads to a file the window may not touch: the line itself is shown, and the target is left', async () => {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(claude, '@AGENTS.md\n');
+    fs.symlinkSync(KEY, agentsMd, 'file');
+    expect(await readText(claude)).toEqual({ content: '@AGENTS.md\n' });
+    expect(await writeText(claude, 'planted')).toEqual({ success: true });
+    expect(fs.readFileSync(claude, 'utf8')).toBe('planted');
+    untouched();
+    fs.rmSync(agentsMd);
+    fs.rmSync(claude);
+  });
+
+  it('a refused write names both files', async () => {
+    expect((await writeText(path.join(project, 'package.json'), '{}')).error).toBe('Only an instruction file (AGENTS.md or CLAUDE.md) is written from here');
+  });
+});
+
 describe.skipIf(NO_FILE_LINKS)('7, 8, 10. a file link out of every root', () => {
   const dotfiles = path.join(home, 'dotfiles');
   const globalMd = path.join(home, '.claude', 'CLAUDE.md');
