@@ -608,7 +608,7 @@ app.whenReady().then(async () => {
   // user's account only.
   void closeSecretsToOtherAccounts([APP_SETTINGS_FILE, SECRETS_FILE, HERMES_CONNECTION_FILE, API_TOKEN_FILE, HEALTH_FILE], PRIVATE_DIR);
 
-  // Write Tars's AGENTS.md, and the CLAUDE.md that links to it, to ~/.tars/ so all spawned agents can load it
+  // Write Tars's CLAUDE.md to ~/.tars/ so all spawned agents can load it
   ensureAgentInstructions();
 
   // Install/update statusline script if enabled (ensures script is always up-to-date after app updates)

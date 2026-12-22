@@ -7,13 +7,11 @@ import { launchSandboxed, listenForErrors, markWhatsNewSeen, recordValues, stepS
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
- * AGENTS.md in Brain, and in Tars's own folder after an upgrade (BAC-1071; frame `Brain · Agents · a project's
- * instructions file · states`). A home as 2.1.1 left it (~/.tars/CLAUDE.md a file), with an AGENTS.md of the user's
- * beside it, and five projects with an agent each: quay has an AGENTS.override.md, harbor has an AGENTS.md, orchard only a CLAUDE.md, meadow a CLAUDE.md that says `@AGENTS.md`, grove both.
+ * AGENTS.md in Brain (BAC-1071; frame `Brain · Agents · a project's instructions file · states`). Five projects with an
+ * agent each: quay has an AGENTS.override.md, harbor has an AGENTS.md, orchard only a CLAUDE.md, meadow a CLAUDE.md
+ * that says `@AGENTS.md`, grove both.
  *
  * How it can fail, written before the code:
- * 1. after the start, ~/.tars/AGENTS.md is not Tars's text, or ~/.tars/CLAUDE.md does not lead to it: an agent has no
- *    rules, or 2.1.1's;
  * 2. a project's AGENTS.md has no box, or a box does not say which file it is and whose; a project with both has one;
  * 3. an AGENTS.md opens refused, or its save is refused, or said done and not written;
  * 4. a CLAUDE.md that says `@AGENTS.md` opens as that line, or a save writes the whole text over the line;
@@ -21,8 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 6. saving one file changes another;
  * 7. an uncaught error in the page;
  * 8. (the Audit of #1015) quay's AGENTS.override.md, which Codex and Pi read alone, has no box, or cannot be saved;
- * 9. (the same) the ~/.tars/AGENTS.md the user had before the upgrade is gone.
- * The artefact: values.json (~/.tars's two files, the boxes, each file before and after), a screenshot per step.
+ * The artefact: values.json (the boxes, each file before and after), a screenshot per step.
  */
 
 const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
@@ -38,7 +35,6 @@ function seed(home: string, newInterface: boolean): void {
   const dir = path.join(home, '.tars');
   for (const folder of [dir, path.join(home, '.claude')]) fs.mkdirSync(folder, { recursive: true });
   fs.writeFileSync(path.join(dir, 'CLAUDE.md'), 'the rules 2.1.1 wrote\n');
-  fs.writeFileSync(path.join(dir, 'AGENTS.md'), 'the user\'s own\n');
   for (const [name, files] of Object.entries(PROJECTS)) {
     fs.mkdirSync(path.join(home, 'projects', name), { recursive: true });
     for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(home, 'projects', name, f), text);
@@ -87,17 +83,6 @@ for (const newInterface of [false, true]) {
         scope = page.getByRole('dialog', { name: 'Brain' });
         await scope.getByRole('radio', { name: 'Agents' }).click();
       }
-
-      // 1. Tars's own rules, over what 2.1.1 left.
-      const dir = path.join(home, '.tars');
-      const shipped = fs.readFileSync(path.join(process.cwd(), 'electron', 'resources', 'agent-instructions.md'), 'utf8');
-      const link = fs.lstatSync(path.join(dir, 'CLAUDE.md')).isSymbolicLink() ? fs.readlinkSync(path.join(dir, 'CLAUDE.md')) : null;
-      seen.tars = { agentsMdIsShipped: fs.existsSync(path.join(dir, 'AGENTS.md')) && fs.readFileSync(path.join(dir, 'AGENTS.md'), 'utf8') === shipped, claudeMdLinksTo: link,
-        // 9. What was kept beside, by its text.
-        kept: fs.readdirSync(dir).filter(f => f.startsWith('AGENTS.before-tars-')).map(f => fs.readFileSync(path.join(dir, f), 'utf8')) };
-      recordValues(seen);
-      expect.soft(seen.tars).toEqual({ agentsMdIsShipped: true, claudeMdLinksTo: process.platform === 'win32' ? link : 'AGENTS.md', kept: ['the user\'s own\n'] });
-      expect.soft(fs.readFileSync(path.join(dir, 'CLAUDE.md'), 'utf8')).toBe(shipped);
 
       // 2. A box per file, named after it and its project.
       const canvas = page.locator('[aria-label="Agent graph"]');

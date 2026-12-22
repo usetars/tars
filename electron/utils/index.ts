@@ -6,8 +6,6 @@ import { AgentStatus } from '../types';
 import { SLACK_CHARACTER_FACES, DATA_DIR, OLD_DATA_DIR } from '../constants';
 import { windowsSoundCommand } from '../platform/sound';
 import { projectName } from '../platform/project-name';
-import { renameReplacingSync } from '../platform/rename-replacing';
-import { writeAtomicSync } from './secret-file';
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -31,77 +29,9 @@ export function ensureDataDir() {
 }
 
 /**
- * The text in AGENTS.md, and CLAUDE.md beside it leading to it (BAC-1071).
- *
- * CLAUDE.md is a link, and not a line saying `@AGENTS.md`, nor left out:
- * from a folder handed with --add-dir, Claude Code reads no AGENTS.md by
- * itself, drops the line with -p and stops on a question for it in a
- * terminal, and reads the link once (measured on 2.1.354).
- *
- * AGENTS.md first, whole, then the link renamed over what was there: an agent
- * started in between reads the rules CLAUDE.md held until then. Each takes its
- * name by a rename, so a link already there is replaced, never written
- * through. Where a link is refused (Windows without its privilege), CLAUDE.md
- * is the same text, written at the same start.
- *
- * An AGENTS.md the user had is kept beside first (keepUsersAgentsMd). When it cannot be, it stays as it is, and
- * CLAUDE.md alone holds the rules.
- */
-export function publishInstructions(
-  dir: string,
-  text: string,
-  link: (target: string, at: string) => void = (target, at) => fs.symlinkSync(target, at, 'file'),
-  copy: (from: string, to: string) => void = copyNew,
-): void {
-  const claudeMd = path.join(dir, 'CLAUDE.md');
-  try {
-    keepUsersAgentsMd(dir, text, copy);
-  } catch (err) {
-    console.warn('[instructions] an AGENTS.md that is not Tars\'s could not be kept beside, so it is left as it is:', err);
-    writeAtomicSync(claudeMd, text);
-    return;
-  }
-  writeAtomicSync(path.join(dir, 'AGENTS.md'), text);
-  const made = `${claudeMd}.tmp`;
-  try {
-    if (leadsToAgentsMd(claudeMd)) return;
-    fs.rmSync(made, { force: true });
-    link('AGENTS.md', made);
-    renameReplacingSync(made, claudeMd);
-  } catch {
-    fs.rmSync(made, { force: true });
-    writeAtomicSync(claudeMd, text);
-  }
-}
-
-/** Never over a file already there. */
-const copyNew = (from: string, to: string): void => fs.copyFileSync(from, to, fs.constants.COPYFILE_EXCL);
-
-const leadsToAgentsMd = (claudeMd: string): boolean =>
-  !!fs.lstatSync(claudeMd, { throwIfNoEntry: false })?.isSymbolicLink() && fs.readlinkSync(claudeMd) === 'AGENTS.md';
-
-/**
- * Keep an AGENTS.md of `dir` that is not Tars's, before it is replaced or taken away: 2.1.1 and before never wrote that
- * name, so one found there may be the user's own rules. Copied beside under a name of its own, once, since Tars's takes
- * its place. Tars's own is the one CLAUDE.md links to, is a copy of, or that already says `text`. A link is not kept:
- * the file it leads to is not touched.
- */
-function keepUsersAgentsMd(dir: string, text: string | null, copy: (from: string, to: string) => void = copyNew): void {
-  const agentsMd = path.join(dir, 'AGENTS.md');
-  const claudeMd = path.join(dir, 'CLAUDE.md');
-  if (!fs.lstatSync(agentsMd, { throwIfNoEntry: false })?.isFile() || leadsToAgentsMd(claudeMd)) return;
-  const said = fs.readFileSync(agentsMd, 'utf-8');
-  if (said === text || (fs.lstatSync(claudeMd, { throwIfNoEntry: false })?.isFile() && fs.readFileSync(claudeMd, 'utf-8') === said)) return;
-  const kept = path.join(dir, `AGENTS.before-tars-${new Date().toISOString().replace(/[:.]/g, '-')}.md`);
-  copy(agentsMd, kept);
-  console.warn(`[instructions] ${agentsMd} was not Tars's: kept as ${kept}`);
-}
-
-/**
  * Publish the instructions Tars gives every agent it runs.
  *
- * Written to ~/.tars/AGENTS.md, with ~/.tars/CLAUDE.md a link to it
- * (publishInstructions), which every agent mounts through
+ * Written to ~/.tars/CLAUDE.md, which every agent mounts through
  * `--add-dir ~/.tars` with CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1,
  * whatever project it is working in.
  *
@@ -119,8 +49,10 @@ function keepUsersAgentsMd(dir: string, text: string | null, copy: (from: string
  * These are two different documents and only one of them belongs here.
  */
 export function ensureAgentInstructions(): void {
+  const dest = path.join(DATA_DIR, 'CLAUDE.md');
+
   /**
-   * Take away the two files this function cannot vouch for.
+   * Take away a file this function cannot vouch for.
    *
    * Every path out of here either writes the shipped resource or leaves
    * nothing. Returning early instead, which an earlier version did, meant a
@@ -134,25 +66,14 @@ export function ensureAgentInstructions(): void {
    * resource that could not be read, and inventing a second copy of it here
    * is how the wrong document escaped in the first place.
    */
-  let shipped: string | null = null;
   const discard = (): void => {
-    let kept = true;
     try {
-      keepUsersAgentsMd(DATA_DIR, shipped);
+      if (!fs.existsSync(dest)) return;
+      console.warn(`[instructions] removing ${dest}, which is no longer anybody's document`);
+      fs.rmSync(dest, { force: true });
     } catch (err) {
-      kept = false;
-      console.warn('[instructions] an AGENTS.md that is not Tars\'s could not be kept beside, so it is left as it is:', err);
-    }
-    for (const dest of [path.join(DATA_DIR, 'CLAUDE.md'), ...(kept ? [path.join(DATA_DIR, 'AGENTS.md')] : [])]) {
-      try {
-        // A link that leads nowhere is there too.
-        if (!fs.lstatSync(dest, { throwIfNoEntry: false })) continue;
-        console.warn(`[instructions] removing ${dest}, which is no longer anybody's document`);
-        fs.rmSync(dest, { force: true });
-      } catch (err) {
-        // A removal that fails is still not a reason to stop the app starting.
-        console.warn('[instructions] could not remove the stale file:', err);
-      }
+      // A removal that fails is still not a reason to stop the app starting.
+      console.warn('[instructions] could not remove the stale file:', err);
     }
   };
 
@@ -167,12 +88,11 @@ export function ensureAgentInstructions(): void {
       return;
     }
     ensureDataDir();
-    shipped = fs.readFileSync(source, 'utf-8');
-    publishInstructions(DATA_DIR, shipped);
+    fs.writeFileSync(dest, fs.readFileSync(source, 'utf-8'), 'utf-8');
   } catch (err) {
     // Called during startup: a failure here must never stop the app opening.
     console.warn('[instructions] failed to publish:', err);
-    // One of the two may be written and not the other, so what is on disk is nobody's document.
+    // The write may have got halfway, so what is on disk is nobody's document.
     discard();
   }
 }

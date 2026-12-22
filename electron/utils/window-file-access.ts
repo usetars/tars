@@ -13,15 +13,15 @@ import { inCredentialPlace, landsUnderSafeRoot, realTarget } from './real-target
  * these three took paths.
  *
  * Writes: the instruction files the Brain edits, by name, and nothing else:
- * the CLAUDE.md and the AGENTS.md (BAC-1071) of ~/.claude, of ~/.tars, and of
- * a project or its .claude, and a project's AGENTS.override.md. fs:write-text-file wrote any text under ~/.dorothy,
+ * the CLAUDE.md and the AGENTS.md (BAC-1071) of ~/.claude, and of a project
+ * or its .claude, a project's AGENTS.override.md, and ~/.tars/CLAUDE.md. fs:write-text-file wrote any text under ~/.dorothy,
  * ~/.claude, ~/.codex, ~/.gemini, ~/.grok and every project: statusline.sh
  * (which Claude Code runs), bin/tars-mcp-node (which every Tars MCP server
  * runs on), a CLI's hooks or config, a project's git hooks. One call from a
  * compromised page ran code in every agent.
  *
  * Reads (fs:read-text-file): what the Brain and the code panel show, under the
- * CLIs' folders and the projects, and of ~/.tars only those two. Never a
+ * CLIs' folders and the projects, and of ~/.tars only its CLAUDE.md. Never a
  * secret: nothing under ~/.tars-private, the settings or a copy of them, the
  * shared token, the Hermes files, a CLI's own credentials, by name, by real
  * path, or through a hard link into the private folder.
@@ -94,18 +94,11 @@ export function mayBeProject(p: unknown): boolean {
 /** The two names an instructions file has: every CLI but Claude Code's, and Claude Code's own. */
 const INSTRUCTION_NAMES = ['CLAUDE.md', 'AGENTS.md'];
 
-/** Of ~/.tars, its two instruction files, neither leading to another file: every agent can write there. */
-function isTarsInstructions(resolved: string, real: string | null | undefined): boolean {
-  const dir = realTarget(DATA_DIR);
-  return !!real && !!dir && INSTRUCTION_NAMES.some((n) => samePath(resolved, path.join(DATA_DIR, n)))
-    && INSTRUCTION_NAMES.some((n) => samePath(real, path.join(dir, n)));
-}
-
 export function windowMayRead(target: string, projects: string[]): boolean {
   const resolved = path.resolve(target);
   if (isSecretFile(resolved)) return false;
+  if (samePath(resolved, path.join(DATA_DIR, 'CLAUDE.md'))) return true;
   const real = realTarget(resolved);
-  if (isTarsInstructions(resolved, real)) return true;
   if (!real || isWithinDir(real, DATA_DIR)) return false;
   // The target's own place, never the list's: a project on a mount gone
   // offline is not looked at to read another (fs-roots-home.test.ts, 7).
@@ -118,7 +111,8 @@ export function windowMayRead(target: string, projects: string[]): boolean {
 export function instructionFiles(projects: string[]): string[] {
   const roots = projectRoots(projects);
   return [
-    ...[path.join(home(), '.claude'), DATA_DIR, ...roots.flatMap((p) => [p, path.join(p, '.claude')])]
+    path.join(DATA_DIR, 'CLAUDE.md'),
+    ...[path.join(home(), '.claude'), ...roots.flatMap((p) => [p, path.join(p, '.claude')])]
       .flatMap((dir) => INSTRUCTION_NAMES.map((n) => path.join(dir, n))),
     // What Codex and Pi read before a project's AGENTS.md, at its root.
     ...roots.map((p) => path.join(p, 'AGENTS.override.md')),
@@ -131,7 +125,6 @@ export function windowMayWrite(target: string, projects: string[]): boolean {
   if (isSecretFile(resolved)) return false;
   // Followed as the write follows it: what it really writes is a markdown file.
   const real = realTarget(resolved);
-  if (isUnder(resolved, DATA_DIR)) return isTarsInstructions(resolved, real);
   return !!real && real.toLowerCase().endsWith('.md');
 }
 

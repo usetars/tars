@@ -1182,7 +1182,7 @@ work.
 | `~/.tars/vault.db` | `electron/services/vault-db.ts` | SQLite, WAL, `foreign_keys=ON` |
 | `~/.tars/vault/` + `vault/attachments/` | same | vault file bodies |
 | `~/.tars/telegram-downloads/` | nothing since 2.0.5 (`telegram-bot.ts` until then) | the media Tars's own Telegram bot received; left in place when the bot went: your files, to keep or delete by hand |
-| `~/.tars/AGENTS.md`, `~/.tars/CLAUDE.md` | `electron/utils/index.ts` | the instructions every agent gets (`electron/resources/agent-instructions.md`), written at every boot. `CLAUDE.md` is a link to `AGENTS.md`, and the same text where Windows refuses a link: it is the one Claude Code loads through `--add-dir`, from which it reads no `AGENTS.md` (measured on 2.1.354). An `AGENTS.md` that was there and is not Tars's is copied beside first, once: `AGENTS.before-tars-<date>.md` |
+| `~/.tars/CLAUDE.md` | `electron/utils/index.ts` | copied from the repo at every boot, loaded by agents via `--add-dir` |
 | `~/.tars/statusline.sh` | `electron/utils/statusline.ts` | installed only when the statusline is enabled |
 | `~/.tars/rate-limits.d/<account>.json` | the `statusline.sh` it installs | each Claude account's last 5 h and weekly counters, `default` for account 1; what Tars chooses an agent's account from when several are on, and what the Usage page shows per account (`accountRateLimits` of `claude:getData`). With several accounts on, Tars also asks Claude Code itself every 10 minutes (`get_usage`, `usage-probe.ts`), so an account no agent ran on, or one used on claude.ai, is still read; a failed probe is a `[claude-accounts] the usage of <id> was not read` line in the main process's log, and the account keeps its status line's figures. An account whose own `projects/` is a real folder holding something gets no agent (they start on account 1, and Settings says why): move its contents into `~/.claude/projects` and delete it; an empty one is made the link at the next launch |
 | `~/.tars/token-stats.json` | the `statusline.sh` it installs | one entry per Claude session (tokens, cost, model, provider, account), rewritten at every render; anything that is not one JSON object starts again from `{}` |
@@ -1808,7 +1808,7 @@ report):
 
 - **The loop**, in the orchestrator's role file (`electron/resources/super-agent-instructions.md`), first in its
   identity section on every CLI (`services/agent-guide.ts`), in the guide's `workflow` topic and in every agent's
-  instructions (`agent-instructions.md`, `~/.tars/AGENTS.md`): each piece on its own branch; the worker delivers a
+  instructions (`agent-instructions.md`, `~/.tars/CLAUDE.md`): each piece on its own branch; the worker delivers a
   pull request and never merges; QA gates it, then the Audit, each a verdict first (MERGE or FIX FIRST) in the
   project folder's `reports/`, never overwriting an earlier one, never patching; CI green (`gh pr checks`); only
   then the merge, by the orchestrator or by the user when they said so.
@@ -2879,8 +2879,8 @@ The environment is `process.env` plus:
 - provider env (`getPtyEnvVars`, this is where `ANTHROPIC_BASE_URL` and the key as
   `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` blank, are injected for the thirteen providers that
   drive the `claude` binary against another API: `keyProviderEnv`);
-- `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, so `~/.tars/CLAUDE.md`, the
-  link to `~/.tars/AGENTS.md`, is loaded via `--add-dir`;
+- `CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1`, so `~/.tars/CLAUDE.md` is loaded via
+  `--add-dir`;
 - Tasmania env, when applicable.
 
 `ensureProjectTrusted(cwd)` pre-accepts Claude Code's workspace-trust dialog for the cwd and for `~/.tars`

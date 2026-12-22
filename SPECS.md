@@ -79,7 +79,7 @@ orchestrator agent's CLI
 | # | Step | Notes |
 |---|---|---|
 | 1 | `ensureDataDir()` | creates `~/.tars` |
-| 2 | `ensureAgentInstructions()` | writes `~/.tars/AGENTS.md`, and `~/.tars/CLAUDE.md` a link to it (a copy where Windows refuses a link), mounted into every agent via `--add-dir`; an `AGENTS.md` the user had there is kept beside, as `AGENTS.before-tars-<date>.md` |
+| 2 | `ensureAgentInstructions()` | writes `~/.tars/CLAUDE.md`, mounted into every agent via `--add-dir` |
 | 3 | statusline install/remove | `~/.tars/statusline.sh` + `statusLine` key in `~/.claude/settings.json` |
 | 4 | `migrateFromClaudeManager()` | moves `~/.claude-manager` → `~/.tars`, then deletes the old dir |
 | 5 | `loadAgents()` + `startAgentAutosave()` | 30 s dirty-flush timer, `unref`'d |
@@ -1483,7 +1483,7 @@ Everything the app owns lives under `~/.tars` (`DATA_DIR`), except what its agen
 | `skills-marketplace.json` | `{ skills, fetchedAt }`: the last skills.sh listing | `services/skills-marketplace.ts` | served at once to the Extensions page, fetched again behind it once an hour old; a failed fetch keeps it. Agents can write `~/.tars`, so every entry is checked on the way back as on the way in (`repo` is `owner/name` or `owner/name/skill`, no segment `.`, `..` or starting with `-`), and a file with no valid entry is fetched afresh |
 | `cli-updates.log` (+ `.1`) | one line per CLI update result: time, CLI, outcome, versions, what it said | `services/cli-updater.ts` | append-only, moved to `.1` past 256 KB. A check that changes nothing is written once, a failure every time |
 | `telegram-downloads/` | media Tars's own Telegram bot received, until 2.0.5 | nothing since 2.0.5 | left in place at the bot's removal: the user's files |
-| `AGENTS.md`, and `CLAUDE.md` a link to it | Tars's own agent instructions | `ensureAgentInstructions()` | mounted read-write into every agent via `--add-dir` |
+| `CLAUDE.md` | Tars's own agent instructions | `ensureAgentInstructions()` | mounted read-write into every agent via `--add-dir` |
 | `statusline.sh` | generated bash | `enableStatusLine()` | mode `0755` |
 
 Under `~/.tars-private`, which is in no agent's `--add-dir` and which Tars makes `0700`:
@@ -1688,7 +1688,7 @@ Registered as standard + secure + fetch-capable. Since 2.0.4 (the Audit's Hole 2
 
 ### What the window reads and writes (2.0.4)
 
-`fs:write-text-file` writes the instruction files the Brain edits and nothing else: the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, of `~/.tars`, and of a project or its `.claude`, and a project's `AGENTS.override.md`, a markdown file where it really lies (`windowMayWrite`). A `CLAUDE.md` whose only line is `@AGENTS.md` is read and written as the `AGENTS.md` beside it (`editedFile`). It wrote any text under `~/.dorothy`, the CLIs' folders and the projects, `statusline.sh` and `bin/tars-mcp-node` included (the Audit's Hole 1). `fs:read-text-file` reads under the CLIs' folders and the projects, and of `~/.tars` only those two (`windowMayRead`); it and `fs:read-project-files` refuse every secret file (`isSecretFile`). `app:getSettings` and `settings:updated` carry no secret: a set one is a mask of bullets (`SECRET_MASK`), an unset one `''`, the CLIs' keys not at all, and `secretsSet` says which are set; `app:saveSettings` keeps a key it gets back as the mask or empty; `secrets:set(field, value | null)` sets or clears one and answers `{ success, set }`, never the value.
+`fs:write-text-file` writes the instruction files the Brain edits and nothing else: the `CLAUDE.md` and the `AGENTS.md` of `~/.claude`, and of a project or its `.claude`, a project's `AGENTS.override.md`, and `~/.tars/CLAUDE.md`, a markdown file where it really lies (`windowMayWrite`). A `CLAUDE.md` whose only line is `@AGENTS.md` is read and written as the `AGENTS.md` beside it (`editedFile`). It wrote any text under `~/.dorothy`, the CLIs' folders and the projects, `statusline.sh` and `bin/tars-mcp-node` included (the Audit's Hole 1). `fs:read-text-file` reads under the CLIs' folders and the projects, and of `~/.tars` only its `CLAUDE.md` (`windowMayRead`); it and `fs:read-project-files` refuse every secret file (`isSecretFile`). `app:getSettings` and `settings:updated` carry no secret: a set one is a mask of bullets (`SECRET_MASK`), an unset one `''`, the CLIs' keys not at all, and `secretsSet` says which are set; `app:saveSettings` keeps a key it gets back as the mask or empty; `secrets:set(field, value | null)` sets or clears one and answers `{ success, set }`, never the value.
 
 ### The IPC boundary
 
