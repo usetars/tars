@@ -708,20 +708,22 @@ electron-builder config lives inline in `package.json` under `"build"`:
   everything read from disk by path at runtime
 - `extraResources`: one entry per `mcp-*` directory, filtered to `package.json` +
   `dist/bundle.js`, landing in `process.resourcesPath/<name>/`
-- `dmg`: the window the dmg opens on, frame 61-02 (the owner's decision of 2026-12-11: Tars's
-  background and an arrow from the app to Applications). `background` is
+- `dmg`: the window the dmg opens on, frame 1.02 (the owner's decision of 2026-12-11: Tars's
+  background and an arrow from the app to Applications). It is light, `#FBFAF7` with a dark
+  arrow, and must stay so: over a picture, Finder writes the icons' names in black in both
+  appearances, and no setting changes that. `background` is
   `build/dmg-background.png`, 660 x 372, with `build/dmg-background@2x.png`, 1320 x 744, beside
   it: the frame's window body without its two icons and their names, which Finder draws.
   electron-builder joins the two into one HiDPI tiff and sizes the window to the 1x picture, in
   points (`window` says the same size). `iconSize` 96, the app at (172, 174) and the link to
   `/Applications` at (488, 174), each the centre of its icon. `__tests__/dmg-background.test.ts`
-  holds the config, both pictures and the frame together. A new picture comes from the frame
-  itself, exported with the `pen` CLI at scale 1 and 2 with the two icons hidden. Only a Mac
-  builds a dmg; the window is checked on the first dmg built with it, at the release gate:
+  holds the config, both pictures and the frame together, and refuses a picture on which black
+  names could not be read. A new picture carries the fill and the arrow only, at scale 1 and 2.
+  Only a Mac builds a dmg; the window is checked on the first dmg built with it, at the release gate:
   `hdiutil attach -readonly -nobrowse` on `release/Tars-<version>-arm64.dmg`, `tiffutil -info`
   on the tiff under the volume's `.background/` lists 660 x 372 and 1320 x 744, `hdiutil
   detach`; then the dmg opened once in Finder, in dark and in light appearance, against the
-  frame, the icon names readable in both (Finder colours them, not the picture)
+  frame, the icon names readable in both
 
 If `hooks/` or `out/` were left in the asar, `getHooksPath()` and `getAppBasePath()` (both of
 which do `appPath.replace('app.asar', 'app.asar.unpacked')`) would resolve to nothing and the
