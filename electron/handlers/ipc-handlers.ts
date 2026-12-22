@@ -4,7 +4,6 @@ import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
 import { safeGit } from '../utils/safe-git';
-import { ipcMain, dialog } from 'electron';
 import { emit } from '../host/events';
 import { host } from '../host/host';
 import { stopTask, taskBannerOf } from '../services/task-banner';
@@ -24,7 +23,6 @@ import { defaultShell } from '../utils/default-shell';
 import { maskEnv, unmaskEnv } from '../utils/masked-env';
 import { openTerminal } from '../utils/open-terminal';
 import { openExternalUrl, OPENS_HTTPS } from '../utils/external-url';
-import { checkForUpdates, downloadUpdate, quitAndInstall } from '../services/update-checker';
 import { registerMemoryHandlers } from './memory-handlers';
 import { registerObsidianHandlers } from './obsidian-handlers';
 import { registerGwsHandlers } from './gws-handlers';
@@ -131,7 +129,6 @@ export interface IpcHandlerDependencies {
   pluginPtyProcesses: Map<string, pty.IPty>;
 
   // Functions
-  getMainWindow: () => Electron.BrowserWindow | null;
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
   saveAppSettings: (settings: AppSettings) => void;
@@ -203,30 +200,19 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   registerGwsHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, saveAppSettings: deps.saveAppSettings });
   registerMcpConfigHandlers();
   // The owner's switch, Claude in Chrome acts without asking (2.0.7): the window's own channel, kept in ~/.tars-private.
-  registerChromeSwitchHandlers(ipcMain);
+  registerChromeSwitchHandlers(host());
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
-  registerLeadsSwitchHandlers(ipcMain);
-  registerTrayHandlers(deps);
+  registerLeadsSwitchHandlers(host());
+  registerTrayHandlers();
   registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
-  registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, getMainWindow: deps.getMainWindow, projects: knownProjects });
+  registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, projects: knownProjects });
 }
 
 // ============== Tray Panel IPC Handlers ==============
 
-function registerTrayHandlers(deps: IpcHandlerDependencies): void {
-  const { getMainWindow } = deps;
-
-  ipcMain.handle('tray:showMainWindow', async () => {
-    const win = getMainWindow();
-    if (win) {
-      win.show();
-      win.focus();
-    }
-    return { success: true };
-  });
-
-  ipcMain.handle('tray:quit', async () => {
+function registerTrayHandlers(): void {
+  host().handle('tray:quit', async () => {
     host().quit();
     return { success: true };
   });
@@ -238,7 +224,7 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
   const { ptyProcesses } = deps;
 
   // Create a new PTY terminal
-  ipcMain.handle('pty:create', async (_event, { cwd, cols, rows }: { cwd?: string; cols?: number; rows?: number }) => {
+  host().handle('pty:create', async (_event, { cwd, cols, rows }: { cwd?: string; cols?: number; rows?: number }) => {
     refuseWhileQuitting('terminal');
     const id = uuidv4();
     const shell = resolveShell({ setting: deps.getAppSettings().terminalShell });
@@ -268,7 +254,7 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Write to PTY
-  ipcMain.handle('pty:write', async (_event, { id, data }: { id: string; data: string }) => {
+  host().handle('pty:write', async (_event, { id, data }: { id: string; data: string }) => {
     const ptyProcess = ptyProcesses.get(id);
     if (ptyProcess) {
       // Held, as a key is, while a lead's answer is typed into this terminal's dialog (core/pty-manager.ts).
@@ -279,7 +265,7 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Resize PTY
-  ipcMain.handle('pty:resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
+  host().handle('pty:resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
     const ptyProcess = ptyProcesses.get(id);
     if (ptyProcess) {
       ptyProcess.resize(cols, rows);
@@ -289,7 +275,7 @@ function registerPtyHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Kill PTY
-  ipcMain.handle('pty:kill', async (_event, { id }: { id: string }) => {
+  host().handle('pty:kill', async (_event, { id }: { id: string }) => {
     const ptyProcess = ptyProcesses.get(id);
     if (ptyProcess) {
       killPty(ptyProcess);
@@ -306,7 +292,6 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   const {
     agents,
     ptyProcesses,
-    getMainWindow,
     getAppSettings,
     saveAgents,
     initAgentPty,
@@ -557,7 +542,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
     return { ...status, ptyId };
   };
-  ipcMain.handle('agent:create', async (_event, config: AgentCreateConfig) => createAgentFromConfig(config));
+  host().handle('agent:create', async (_event, config: AgentCreateConfig) => createAgentFromConfig(config));
   // The first run's channels (2.0.7): a project's git, what it lacks for PR delivery, a team deployed whole or not at all.
   registerFirstRunHandlers({ createAgent: createAgentFromConfig, projectPaths: () => [...readCustomProjects(), ...[...agents.values()].map(a => a.projectPath)], getAppSettings });
 
@@ -1009,7 +994,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   };
   registerAgentLauncher(startAgentCli);
 
-  ipcMain.handle('agent:start', async (_event, { id, prompt, options }: {
+  host().handle('agent:start', async (_event, { id, prompt, options }: {
     id: string;
     prompt: string;
     options?: { model?: string; resume?: boolean; provider?: AgentProvider; localModel?: string }
@@ -1045,7 +1030,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // Wake an asleep agent: its CLI started on its own conversation, nothing
   // typed (core/agent-asleep.ts). The window's `wake`.
   // A first task kept for the agent's next fresh start (2.0.7, core/first-task.ts): typed once, never its role.
-  ipcMain.handle('agent:set-first-task', async (_event, params: { id?: unknown; task?: unknown }) => {
+  host().handle('agent:set-first-task', async (_event, params: { id?: unknown; task?: unknown }) => {
     const agent = typeof params?.id === 'string' ? agents.get(params.id) : undefined;
     const set = setFirstTask(agent, params?.task);
     if (set.success) saveAgents();
@@ -1054,9 +1039,9 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
   // The agent's inbox (services/agent-inbox.ts), for its panel: every message Tars handed it with a sender, with how it
   // went and who read it. The window's listing marks nothing read.
-  ipcMain.handle('agent:inbox', (_event, id: unknown) => (typeof id === 'string' && agents.has(id) ? agentInbox().list(id) : []));
+  host().handle('agent:inbox', (_event, id: unknown) => (typeof id === 'string' && agents.has(id) ? agentInbox().list(id) : []));
 
-  ipcMain.handle('agent:wake', async (_event, id: string) => {
+  host().handle('agent:wake', async (_event, id: string) => {
     const agent = agents.get(id);
     if (!agent) return { success: false, error: 'Agent not found' };
     const answer = await wakeAgent(agent, 'you', 'wake');
@@ -1064,7 +1049,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Get agent status
-  ipcMain.handle('agent:get', async (_event, id: string) => {
+  host().handle('agent:get', async (_event, id: string) => {
     const agent = agents.get(id);
     if (!agent) return null;
 
@@ -1099,7 +1084,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Get all agents
-  ipcMain.handle('agent:list', async () => {
+  host().handle('agent:list', async () => {
     // Without the scrollback. This runs on mount, after every create, start,
     // stop, remove and update, on every agent:complete and on every tick where
     // the count changed - serialising each agent's whole terminal history over
@@ -1119,7 +1104,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
   // The banner's stop (design PR #451): that task only. In hand, its turn
   // ends and the session stays; waiting, it leaves the line (services/task-banner.ts).
-  ipcMain.handle('agent:task-stop', async (_event, agentId: string, ref: string) => {
+  host().handle('agent:task-stop', async (_event, agentId: string, ref: string) => {
     if (typeof agentId !== 'string' || typeof ref !== 'string') return { success: false, error: 'agentId and ref are required' };
     return stopTask(agentId, ref);
   });
@@ -1127,7 +1112,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // Update an agent (supports all editable fields), through core/agent-update.ts, which update_agent's route
   // shares. The window ends the terminal a new provider, CLI path, project or worktree needs, whatever runs in
   // it: the user who saves sees what that cuts.
-  ipcMain.handle('agent:update', async (_event, params: AgentUpdate) => {
+  host().handle('agent:update', async (_event, params: AgentUpdate) => {
     const before = agents.get(params?.id)?.name;
     const result = await updateAgent(params, { settings: deps.getAppSettings() });
     if (!result.success) return { success: false, error: result.error, ...(result.code ? { code: result.code } : {}) };
@@ -1142,7 +1127,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
   // What a save of this worktree value would do for the agent, before it, in the project it is in: the folder there
   // taken as it is, none there, or why it is refused. Read only (core/agent-worktree.ts, BAC-927).
-  ipcMain.handle('agent:worktree-check', async (_event, id: unknown, value: unknown) => {
+  host().handle('agent:worktree-check', async (_event, id: unknown, value: unknown) => {
     const agent = typeof id === 'string' ? agents.get(id) : undefined;
     if (!agent) return { error: 'Agent not found', code: 'not_found' };
     return lookAtWorktree(agent.projectPath, typeof value === 'string' ? value : '');
@@ -1150,13 +1135,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
   // The folders of a project's .worktrees, each with its kind and branch and the agents in it, for the worktree field
   // to offer (core/agent-worktree.ts, which GET /api/agents/:id/worktree-folders shares). Read only.
-  ipcMain.handle('agent:worktree-folders', async (_event, projectPath: unknown) => {
+  host().handle('agent:worktree-folders', async (_event, projectPath: unknown) => {
     if (typeof projectPath !== 'string' || !path.isAbsolute(projectPath)) return [];
     return listWorktreeFolders(projectPath, Array.from(agents.values()).filter(a => a.projectPath === projectPath));
   });
 
   // Stop an agent, from the window: filed under "you" (core/agent-stop.ts).
-  ipcMain.handle('agent:stop', async (_event, id: string, reason?: unknown) => {
+  host().handle('agent:stop', async (_event, id: string, reason?: unknown) => {
     const agent = agents.get(id);
     if (!agent) return { success: true };
     await stopAgent(agent, { by: 'you', reason: typeof reason === 'string' ? reason : undefined }, {
@@ -1177,7 +1162,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // The window's answer to a permission question the state mod asked Tars
   // (services/permission-asks.ts): allow or deny decide the call, ask hands it
   // back to the terminal's dialog. Given as the user: the model reads it.
-  ipcMain.handle('agent:answerPermission', async (_event, id: string, decision: unknown, reason?: unknown, fingerprint?: unknown) => {
+  host().handle('agent:answerPermission', async (_event, id: string, decision: unknown, reason?: unknown, fingerprint?: unknown) => {
     // The window hears of it through the question's own event (hooks-routes). The fingerprint is the one it read:
     // an answer to another question changes nothing, and every allow names it (approve-everywhere, the Audit's M1
     // on #588). Refused, it says why, so the window can say what happened (its L2).
@@ -1188,19 +1173,19 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
 
   // The question Tars holds for an agent, whole: what the window shows before an allow, beyond the view every tick
   // carries (each field at most 2,000 characters, services/permission-asks.ts).
-  ipcMain.handle('agent:permissionQuestion', async (_event, id: unknown) => {
+  host().handle('agent:permissionQuestion', async (_event, id: unknown) => {
     const question = typeof id === 'string' ? permissionQuestionOf(id) : undefined;
     return question ? { success: true, question } : { success: false, error: 'Tars holds no permission question for this agent' };
   });
 
   // The register of decisions on workers' questions, newest first (services/lead-answers.ts, BAC-906).
-  ipcMain.handle('agent:permissionDecisions', async (_event, opts: unknown) => {
+  host().handle('agent:permissionDecisions', async (_event, opts: unknown) => {
     const o = (opts && typeof opts === 'object' ? opts : {}) as { agentId?: unknown; limit?: unknown };
     return decisionsOf({ agentId: typeof o.agentId === 'string' ? o.agentId : undefined, limit: typeof o.limit === 'number' ? o.limit : undefined });
   });
 
   // The person takes a question back from the worker's lead: only the window answers it from then on.
-  ipcMain.handle('agent:keepPermission', async (_event, id: unknown, fingerprint: unknown) =>
+  host().handle('agent:keepPermission', async (_event, id: unknown, fingerprint: unknown) =>
     (typeof id === 'string' ? keepPermission(id, fingerprint) : { success: false, error: 'An agent id' }));
 
   // Remove an agent
@@ -1213,7 +1198,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
    * persona rather than restricted. The creation screen says so instead of
    * letting the switch imply something it cannot deliver.
    */
-  ipcMain.handle('provider:orchestratorSupport', async () => {
+  host().handle('provider:orchestratorSupport', async () => {
     const out: Record<string, boolean> = {};
     for (const provider of getAllProviders()) {
       out[provider.id] = enforcesOrchestratorMode(provider.binaryName);
@@ -1231,17 +1216,17 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
     // (the Audit's gate of #334, M2).
     owned: [...agents.values()].flatMap(a => [a.worktreePath, a.projectPath, a.secondaryProjectPath]).filter((p): p is string => !!p),
   });
-  ipcMain.handle('system:disk', async () => diskSpace());
+  host().handle('system:disk', async () => diskSpace());
   // What each agent and each project costs (services/fleet-resources-runtime.ts): the disk is measured only when asked,
   // and the window follows it through resources:changed.
-  ipcMain.handle('resources:read', async () => readFleetResources());
-  ipcMain.handle('resources:measureDisk', () => {
+  host().handle('resources:read', async () => readFleetResources());
+  host().handle('resources:measureDisk', () => {
     void measureFleetDisk().catch(err => console.warn('[resources] the disk could not be measured:', err));
     return { success: true };
   });
-  ipcMain.handle('system:orphanFolders', async () => listOrphanFolders(orphanScope()));
+  host().handle('system:orphanFolders', async () => listOrphanFolders(orphanScope()));
   // The rows the window showed and the person confirmed: nothing else goes.
-  ipcMain.handle('system:removeOrphanFolders', async (_event, paths: unknown) => {
+  host().handle('system:removeOrphanFolders', async (_event, paths: unknown) => {
     if (!Array.isArray(paths) || !paths.every(p => typeof p === 'string')) {
       return { error: 'the folders to remove must be the list of paths the window showed' };
     }
@@ -1259,13 +1244,13 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   // The disk janitor (services/disk-janitor.ts): a scan that proposes, and the owner's approval of the items it
   // showed, each checked again just before it goes. The projects are the ones the folders above are read in.
   setJanitorProjects(() => orphanScope().projects);
-  ipcMain.handle('diskJanitor:state', () => janitorState());
+  host().handle('diskJanitor:state', () => janitorState());
   // Started, not awaited: the window follows it through diskJanitor:changed.
-  ipcMain.handle('diskJanitor:scan', () => {
+  host().handle('diskJanitor:scan', () => {
     void janitorScan(null).catch(err => console.warn('[janitor] the scan failed:', err));
     return { success: true };
   });
-  ipcMain.handle('diskJanitor:approve', (_event, ids: unknown) => {
+  host().handle('diskJanitor:approve', (_event, ids: unknown) => {
     if (!Array.isArray(ids) || !ids.every(i => typeof i === 'string')) return { success: false, error: 'the items to delete must be the ids the window showed' };
     if (janitorState().deleting) return { success: false, error: 'an approval is already under way' };
     void janitorApprove(ids).catch(err => console.warn('[janitor] the approval failed:', err));
@@ -1273,10 +1258,10 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Delete an agent with its worktree, its work saved first (core/agent-remove.ts).
-  ipcMain.handle('agent:remove', async (_event, id: string) => removeAgent(id));
+  host().handle('agent:remove', async (_event, id: string) => removeAgent(id));
 
   // Update agent's secondary project path
-  ipcMain.handle('agent:setSecondaryProject', async (_event, { id, secondaryProjectPath }: { id: string; secondaryProjectPath: string | null }) => {
+  host().handle('agent:setSecondaryProject', async (_event, { id, secondaryProjectPath }: { id: string; secondaryProjectPath: string | null }) => {
     const agent = agents.get(id);
     if (!agent) {
       return { success: false, error: 'Agent not found' };
@@ -1302,7 +1287,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Send input to an agent
-  ipcMain.handle('agent:input', async (_event, { id, input }: { id: string; input: string }) => {
+  host().handle('agent:input', async (_event, { id, input }: { id: string; input: string }) => {
     const agent = agents.get(id);
     if (agent?.ptyId) {
       const ptyProcess = ptyProcesses.get(agent.ptyId);
@@ -1338,24 +1323,24 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
    * listening, and a notice nobody sees is the thing this exists to prevent.
    * An agent absent from the list is holding nothing.
    */
-  ipcMain.handle('agent:messagesWaiting', async () => ({ success: true, waiting: messagesWaiting() }));
+  host().handle('agent:messagesWaiting', async () => ({ success: true, waiting: messagesWaiting() }));
 
   /**
    * The restarts waiting to apply a changed model, effort or other launch
    * setting, and what each waits on. The same state `agent:restart-pending`
    * pushes, for a window that opened after the wait began (core/agent-restart.ts).
    */
-  ipcMain.handle('agent:pendingRestarts', async () => ({ success: true, pending: pendingRestarts() }));
+  host().handle('agent:pendingRestarts', async () => ({ success: true, pending: pendingRestarts() }));
 
   /**
    * Restart an agent's CLI now, continuing its conversation under a new
    * session id. What the Dashboard's `restart` calls; a stop then a start
    * begins a new conversation instead.
    */
-  ipcMain.handle('agent:restart', async (_event, id: string) => restartAgent(id));
+  host().handle('agent:restart', async (_event, id: string) => restartAgent(id));
 
   // Resize agent PTY
-  ipcMain.handle('agent:resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
+  host().handle('agent:resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
     // Kept even when there is no PTY to resize yet: the next one is spawned
     // at this size. See rememberPanelSize.
     if (!rememberPanelSize(id, cols, rows)) return { success: false, error: 'Invalid size' };
@@ -1384,7 +1369,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
 
   // Start skill installation (spawns npx directly: no login shell to avoid
   // users' zshrc/compdef issues breaking the install flow)
-  ipcMain.handle('skill:install-start', async (_event, { repo, cols, rows }: { repo: string; cols?: number; rows?: number }) => {
+  host().handle('skill:install-start', async (_event, { repo, cols, rows }: { repo: string; cols?: number; rows?: number }) => {
     const id = uuidv4();
 
     // Parse repo to get the GitHub URL and skill name
@@ -1426,7 +1411,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Write to skill installation PTY
-  ipcMain.handle('skill:install-write', async (_event, { id, data }: { id: string; data: string }) => {
+  host().handle('skill:install-write', async (_event, { id, data }: { id: string; data: string }) => {
     const ptyProcess = skillPtyProcesses.get(id);
     if (ptyProcess) {
       ptyProcess.write(data);
@@ -1436,7 +1421,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Resize skill installation PTY
-  ipcMain.handle('skill:install-resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
+  host().handle('skill:install-resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
     const ptyProcess = skillPtyProcesses.get(id);
     if (ptyProcess) {
       ptyProcess.resize(cols, rows);
@@ -1446,7 +1431,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Kill skill installation PTY
-  ipcMain.handle('skill:install-kill', async (_event, { id }: { id: string }) => {
+  host().handle('skill:install-kill', async (_event, { id }: { id: string }) => {
     const ptyProcess = skillPtyProcesses.get(id);
     if (ptyProcess) {
       killPty(ptyProcess);
@@ -1459,17 +1444,17 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   // Fetch skills marketplace from skills.sh (server-side to avoid CORS)
   // skills.sh, served from the last listing and refreshed behind it
   // (services/skills-marketplace.ts). `fetchedAt` says how old it is.
-  ipcMain.handle('skill:fetch-marketplace', async () => marketplaceListing());
+  host().handle('skill:fetch-marketplace', async () => marketplaceListing());
 
   // Legacy install (kept for backwards compatibility)
-  ipcMain.handle('skill:install', async (_event, repo: string) => {
+  host().handle('skill:install', async (_event, repo: string) => {
     // Just start the installation and return immediately
     // The actual interaction happens via skill:install-start
     return { success: true, message: 'Use skill:install-start for interactive installation' };
   });
 
   // Get installed skills from Claude config (backward compat: flat list)
-  ipcMain.handle('skill:list-installed', async () => {
+  host().handle('skill:list-installed', async () => {
     try {
       const settingsPath = path.join(os.homedir(), '.claude', 'settings.json');
       if (fs.existsSync(settingsPath)) {
@@ -1489,7 +1474,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Get installed skills per provider
-  ipcMain.handle('skill:list-installed-all', async () => {
+  host().handle('skill:list-installed-all', async () => {
     const providers = getAllProviders();
     const result: Record<string, string[]> = {};
     for (const p of providers) {
@@ -1499,7 +1484,7 @@ function registerSkillHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Symlink a skill from Claude's skill dir to another provider's skill dir
-  ipcMain.handle('skill:link-to-provider', async (_event, { skillName, providerId }: { skillName: string; providerId: string }) => {
+  host().handle('skill:link-to-provider', async (_event, { skillName, providerId }: { skillName: string; providerId: string }) => {
     try {
       // Source: the first Claude skill dir that contains the skill
       const claudeProvider = getProvider('claude');
@@ -1573,7 +1558,7 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
     /^\/skill install [A-Za-z0-9._\/-]+$/,
   ];
 
-  ipcMain.handle('plugin:install-start', async (_event, { command, cols, rows }: { command: string; cols?: number; rows?: number }) => {
+  host().handle('plugin:install-start', async (_event, { command, cols, rows }: { command: string; cols?: number; rows?: number }) => {
     if (typeof command !== 'string' || !INSTALL_SHAPES.some(shape => shape.test(command.trim()))) {
       console.error('[plugin] refused an install command that is not an install:', command);
       return { error: 'That command is not an install and will not be run.' };
@@ -1620,7 +1605,7 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Write to plugin installation PTY
-  ipcMain.handle('plugin:install-write', async (_event, { id, data }: { id: string; data: string }) => {
+  host().handle('plugin:install-write', async (_event, { id, data }: { id: string; data: string }) => {
     const ptyProcess = pluginPtyProcesses.get(id);
     if (ptyProcess) {
       ptyProcess.write(data);
@@ -1630,7 +1615,7 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Resize plugin installation PTY
-  ipcMain.handle('plugin:install-resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
+  host().handle('plugin:install-resize', async (_event, { id, cols, rows }: { id: string; cols: number; rows: number }) => {
     const ptyProcess = pluginPtyProcesses.get(id);
     if (ptyProcess) {
       ptyProcess.resize(cols, rows);
@@ -1640,7 +1625,7 @@ function registerPluginHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Kill plugin installation PTY
-  ipcMain.handle('plugin:install-kill', async (_event, { id }: { id: string }) => {
+  host().handle('plugin:install-kill', async (_event, { id }: { id: string }) => {
     const ptyProcess = pluginPtyProcesses.get(id);
     if (ptyProcess) {
       killPty(ptyProcess);
@@ -1664,7 +1649,7 @@ function registerClaudeDataHandlers(deps: IpcHandlerDependencies): void {
   } = deps;
 
   // Get all Claude data
-  ipcMain.handle('claude:getData', async () => {
+  host().handle('claude:getData', async () => {
     try {
       const [settings, stats, projects, plugins, skills, history] = await Promise.all([
         getClaudeSettings(),
@@ -1795,7 +1780,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
   const SETTINGS_PATH = path.join(os.homedir(), '.claude', 'settings.json');
 
   // Get Claude settings
-  ipcMain.handle('settings:get', async () => {
+  host().handle('settings:get', async () => {
     try {
       if (!fs.existsSync(SETTINGS_PATH)) {
         return {
@@ -1817,7 +1802,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Save Claude settings
-  ipcMain.handle('settings:save', async (_event, settings: {
+  host().handle('settings:save', async (_event, settings: {
     enabledPlugins?: Record<string, boolean>;
     env?: Record<string, string>;
     hooks?: Record<string, unknown>;
@@ -1903,7 +1888,7 @@ function registerSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Get Claude info (version, paths, etc.)
-  ipcMain.handle('settings:getInfo', async () => {
+  host().handle('settings:getInfo', async () => {
     try {
 
       // Empty unless claude answers: the System page reads any version as
@@ -1952,23 +1937,23 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   } = deps;
 
   // Get app settings (notifications, etc.)
-  ipcMain.handle('app:getVersion', async () => {
+  host().handle('app:getVersion', async () => {
     return { version: host().version };
   });
 
   // The data folder this run uses, and what the user must be told about it (core/data-dir-move.ts).
-  ipcMain.handle('app:dataDir', async () => ({ dir: DATA_DIR, did: DATA_DIR_MOVE.did, ...(DATA_DIR_MOVE.notice ? { notice: DATA_DIR_MOVE.notice } : {}) }));
+  host().handle('app:dataDir', async () => ({ dir: DATA_DIR, did: DATA_DIR_MOVE.did, ...(DATA_DIR_MOVE.notice ? { notice: DATA_DIR_MOVE.notice } : {}) }));
 
   // Never a secret: the window learns only whether each is set (secretsSet,
   // and cliKeys:list for the CLIs' keys).
-  ipcMain.handle('app:getSettings', async () => {
+  host().handle('app:getSettings', async () => {
     return settingsForWindow(getAppSettings());
   });
 
   // An API key per CLI (2.0.4, services/cli-keys.ts): set here and nowhere
   // else, kept in app-settings.json, never sent back to the window.
-  ipcMain.handle('cliKeys:list', async () => cliKeyStates(getAppSettings()));
-  ipcMain.handle('cliKeys:set', async (_event, id: unknown, patch: unknown) => {
+  host().handle('cliKeys:list', async () => cliKeyStates(getAppSettings()));
+  host().handle('cliKeys:set', async (_event, id: unknown, patch: unknown) => {
     const p = (patch && typeof patch === 'object' ? patch : {}) as { key?: unknown; envVar?: unknown };
     const field = (v: unknown) => (v === null || typeof v === 'string' ? v : undefined);
     const r = withCliKey(getAppSettings(), String(id) as CliKeyId, { key: field(p.key), envVar: field(p.envVar) });
@@ -1985,7 +1970,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // (see model-catalog.ts's PROVIDER_KEYS comment): a private or self-hosted
   // endpoint cannot be in a public catalogue, so its "model list" is whatever
   // the user typed into Settings, read straight from app settings instead.
-  ipcMain.handle('models:list', async (_event, { provider }: { provider: string }) => {
+  host().handle('models:list', async (_event, { provider }: { provider: string }) => {
     if (provider === 'custom-openai') {
       const model = getAppSettings().customOpenAIModel?.trim();
       return { models: model ? [{ id: model, name: model, description: 'Configured in Settings' }] : [] };
@@ -2012,21 +1997,21 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   // What a CLI offers itself, read from its own settings, never written
   // (qwen-code: ~/.qwen/settings.json modelProviders). An unknown provider has none.
-  ipcMain.handle('models:cli', async (_event, { provider }: { provider: string }) => {
+  host().handle('models:cli', async (_event, { provider }: { provider: string }) => {
     const known = getAllProviders().find((p) => p.id === provider);
     return { models: known ? known.getModels() : [] };
   });
 
-  ipcMain.handle('models:price', async (_event, { modelId, provider }: { modelId: string; provider?: string }) => {
+  host().handle('models:price', async (_event, { modelId, provider }: { modelId: string; provider?: string }) => {
     await loadCatalog();
     return { price: priceFor(modelId, provider) };
   });
 
-  ipcMain.handle('models:catalog-status', async () => catalogStatus());
+  host().handle('models:catalog-status', async () => catalogStatus());
 
   // What an agent actually changed. Shell-free: git runs with an argv array,
   // so a branch or path with a quote in it is data rather than syntax.
-  ipcMain.handle('review:diff', async (
+  host().handle('review:diff', async (
     _event,
     { repoPath, baseBranch, listOnly }: { repoPath: string; baseBranch?: string; listOnly?: boolean },
   ) => {
@@ -2040,7 +2025,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // One search across every agent's output, instead of opening 29 terminals.
-  ipcMain.handle('logs:search', async (
+  host().handle('logs:search', async (
     _event,
     { query, agentIds, projectPath, limit }: { query: string; agentIds?: string[]; projectPath?: string; limit?: number },
   ) => {
@@ -2048,11 +2033,11 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     return searchLogs({ query, agentIds, projectPath, limit });
   });
 
-  ipcMain.handle('logs:tail', async (_event, { agentId, lines }: { agentId: string; lines?: number }) => {
+  host().handle('logs:tail', async (_event, { agentId, lines }: { agentId: string; lines?: number }) => {
     return (await agentTail(agentId, lines)) ?? { lines: [], agentName: '' };
   });
 
-  ipcMain.handle('logs:fleet', async () => ({ agents: fleetSummary() }));
+  host().handle('logs:fleet', async () => ({ agents: fleetSummary() }));
 
   // Spend from Tars's own ledger, one row per ACP turn, any provider, and from
   // the tasks typed into the terminals of the CLIs whose tokens are in no Claude
@@ -2061,7 +2046,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // claude:getData. `daily` and `oldest` cover the whole file whatever
   // sinceDays says, so the page can cut the same window from them as from the
   // transcripts' days. A row's costKnown says whether its cost is all known.
-  ipcMain.handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
+  host().handle('usage:by-provider', async (_event, { sinceDays }: { sinceDays?: number } = {}) =>
     usageWithTerminalTasks(sinceDays));
 
   // What each task cost, with who handed it over and the tasks handed on from
@@ -2069,7 +2054,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // One reading at a time, one per question: the page asks again at each new
   // figure, before the last answer is in (core/one-reading-at-a-time.ts).
   const readTasks = oneReadingAtATime(tasksReport, (q: TaskQuery) => JSON.stringify([q.since ?? null, q.sinceDays ?? null, q.projectPath ?? null, q.agentId ?? null]));
-  ipcMain.handle('usage:tasks', async (_event, query: { since?: number; sinceDays?: number; projectPath?: string; agentId?: string } = {}) =>
+  host().handle('usage:tasks', async (_event, query: { since?: number; sinceDays?: number; projectPath?: string; agentId?: string } = {}) =>
     readTasks({
       since: typeof query?.since === 'number' && Number.isFinite(query.since) ? query.since : undefined,
       sinceDays: typeof query?.sinceDays === 'number' ? query.sinceDays : undefined,
@@ -2077,7 +2062,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
       agentId: typeof query?.agentId === 'string' ? query.agentId : undefined,
     }));
 
-  ipcMain.handle('review:repo', async (_event, { repoPath }: { repoPath: string }) => {
+  host().handle('review:repo', async (_event, { repoPath }: { repoPath: string }) => {
     const refused = refuseUnknownRepository(repoPath);
     if (refused) return refused;
     try {
@@ -2087,7 +2072,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     }
   });
 
-  ipcMain.handle('review:file', async (
+  host().handle('review:file', async (
     _event,
     { repoPath, file, baseBranch }: { repoPath: string; file: string; baseBranch?: string },
   ) => {
@@ -2102,12 +2087,12 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   // Memory: real status (each backend is probed, not inferred from settings)
   // and federated search across every configured source.
-  ipcMain.handle('memory:sources', async (_event, { projectPath }: { projectPath?: string } = {}) => {
+  host().handle('memory:sources', async (_event, { projectPath }: { projectPath?: string } = {}) => {
     const settings = getAppSettings() as never;
     return { sources: await memoryStatus({ settings, hermes: usableHermesConnection(), projectPath }) };
   });
 
-  ipcMain.handle('memory:search', async (
+  host().handle('memory:search', async (
     _event,
     { query, projectPath, sources, limit }: { query: string; projectPath?: string; sources?: string[]; limit?: number },
   ) => {
@@ -2123,7 +2108,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
     });
   });
 
-  ipcMain.handle('models:refresh', async () => {
+  host().handle('models:refresh', async () => {
     await loadCatalog(true);
     return catalogStatus();
   });
@@ -2131,12 +2116,12 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   // Save app settings. The window holds no secret (app:getSettings), so its
   // save never writes or erases one: a key typed in a page is set, an empty
   // field keeps the key (services/settings-secrets.ts, keepSecrets).
-  ipcMain.handle('app:saveSettings', async (_event, newSettings: Partial<AppSettings>) =>
+  host().handle('app:saveSettings', async (_event, newSettings: Partial<AppSettings>) =>
     applySettings(newSettings ?? {}, (current) => keepSecrets(current, newSettings ?? {})));
 
   // One secret set or cleared from the window (2.0.4): the only way a page
   // clears one. Answers whether it is set, never the value.
-  ipcMain.handle('secrets:set', async (_event, field: unknown, value: unknown) => {
+  host().handle('secrets:set', async (_event, field: unknown, value: unknown) => {
     const r = setSecret(getAppSettings(), String(field), value as string | null);
     if (!r.ok) return { success: false, error: r.error };
     const name = String(field) as SecretField;
@@ -2196,7 +2181,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
 
   // Test X API credentials (OAuth 1.0a)
-  ipcMain.handle('xapi:test', async () => {
+  host().handle('xapi:test', async () => {
     const appSettings = getAppSettings();
     if (!appSettings.xApiKey || !appSettings.xApiSecret || !appSettings.xAccessToken || !appSettings.xAccessTokenSecret) {
       return { success: false, error: 'All 4 X API credentials are required' };
@@ -2265,7 +2250,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Test SocialData API key
-  ipcMain.handle('socialdata:test', async () => {
+  host().handle('socialdata:test', async () => {
     const appSettings = getAppSettings();
     if (!appSettings.socialDataApiKey) {
       return { success: false, error: 'No API key configured' };
@@ -2311,7 +2296,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Test Slack connection
-  ipcMain.handle('slack:test', async () => {
+  host().handle('slack:test', async () => {
     const appSettings = getAppSettings();
     if (!appSettings.slackBotToken || !appSettings.slackAppToken) {
       return { success: false, error: 'Bot token and App token are required' };
@@ -2338,7 +2323,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Send test message to Slack
-  ipcMain.handle('slack:sendTest', async () => {
+  host().handle('slack:sendTest', async () => {
     const appSettings = getAppSettings();
     const slackApp = getSlackApp();
 
@@ -2361,7 +2346,7 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 
   // ============== JIRA IPC Handlers ==============
 
-  ipcMain.handle('jira:test', async () => {
+  host().handle('jira:test', async () => {
     const appSettings = getAppSettings();
     if (!appSettings.jiraDomain || !appSettings.jiraEmail || !appSettings.jiraApiToken) {
       return { success: false, error: 'JIRA domain, email, and API token are all required' };
@@ -2395,20 +2380,8 @@ function registerAppSettingsHandlers(deps: IpcHandlerDependencies): void {
 // ============== Update Checker IPC Handlers ==============
 
 function registerUpdateHandlers(): void {
-  ipcMain.handle('app:checkForUpdates', async () => {
-    return checkForUpdates();
-  });
-
-  ipcMain.handle('app:downloadUpdate', async () => {
-    return downloadUpdate();
-  });
-
-  // An update that goes through quits Tars, and its quit marks the run as ended (before-quit). Never here: an install
-  // that fails without a throw leaves Tars running, and a crash after it would read as a quit.
-  ipcMain.handle('app:quitAndInstall', async () => quitAndInstall());
-
   // The update's download page, from Settings and the update banner: an https: page and nothing else.
-  ipcMain.handle('app:openExternal', async (_event, url: unknown) => ({
+  host().handle('app:openExternal', async (_event, url: unknown) => ({
     success: openExternalUrl(url, OPENS_HTTPS, 'app:openExternal'),
   }));
 }
@@ -2416,9 +2389,9 @@ function registerUpdateHandlers(): void {
 // ============== File System IPC Handlers ==============
 
 function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
-  const { getMainWindow, agents, getClaudeSkills } = deps;
+  const { agents, getClaudeSkills } = deps;
 
-  ipcMain.handle('fs:list-projects', async () => {
+  host().handle('fs:list-projects', async () => {
     try {
       const claudeDir = path.join(os.homedir(), '.claude', 'projects');
       const projects: Array<{ id: string; path: string; name: string; custom?: boolean }> = [];
@@ -2460,7 +2433,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
    * Brain edits. It wrote any text under ~/.dorothy, the CLIs' folders and the
    * projects, statusline.sh and bin/tars-mcp-node included.
    */
-  ipcMain.handle('fs:read-text-file', async (_event, filePath: string) => {
+  host().handle('fs:read-text-file', async (_event, filePath: string) => {
     try {
       const asked = path.resolve(String(filePath || '').replace(/^~/, os.homedir()));
       if (!windowMayRead(asked, readCustomProjects())) return { content: '', error: 'Path outside allowed roots' };
@@ -2472,7 +2445,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
     }
   });
 
-  ipcMain.handle('fs:write-text-file', async (_event, params: { filePath: string; content: string }) => {
+  host().handle('fs:write-text-file', async (_event, params: { filePath: string; content: string }) => {
     try {
       const asked = path.resolve(String(params?.filePath || '').replace(/^~/, os.homedir()));
       if (!windowMayWrite(asked, readCustomProjects())) return { success: false, error: 'Only an instruction file (AGENTS.md or CLAUDE.md) is written from here' };
@@ -2530,7 +2503,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
       .filter(r => r !== path.parse(r).root && r !== os.homedir());
   };
 
-  ipcMain.handle('fs:read-project-files', async (_event, params: { paths: string[]; relative: string[] }) => {
+  host().handle('fs:read-project-files', async (_event, params: { paths: string[]; relative: string[] }) => {
     const out: Record<string, string> = {};
     const paths = Array.isArray(params?.paths) ? params.paths : [];
     const relative = Array.isArray(params?.relative) ? params.relative : [];
@@ -2561,7 +2534,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
     return { files: out };
   });
 
-  ipcMain.handle('fs:add-custom-project', async (_event, projectPath: string) => {
+  host().handle('fs:add-custom-project', async (_event, projectPath: string) => {
     try {
       const clean = String(projectPath || '').trim();
       if (!clean || !fs.existsSync(clean)) return { success: false, error: 'Folder not found' };
@@ -2577,7 +2550,7 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
     }
   });
 
-  ipcMain.handle('fs:remove-custom-project', async (_event, projectPath: string) => {
+  host().handle('fs:remove-custom-project', async (_event, projectPath: string) => {
     try {
       const list = readCustomProjects().filter(p => p !== projectPath);
       writeCustomProjects(list);
@@ -2588,35 +2561,31 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Open folder dialog
-  ipcMain.handle('dialog:open-folder', async () => {
-    const result = await dialog.showOpenDialog(getMainWindow()!, {
-      properties: ['openDirectory'],
-    });
-    return result.filePaths[0] || null;
+  host().handle('dialog:open-folder', async () => {
+    return (await host().pickFiles({ folder: true }))?.[0] ?? null;
   });
 
   // Open files dialog (for attachments)
-  ipcMain.handle('dialog:open-files', async () => {
-    const result = await dialog.showOpenDialog(getMainWindow()!, {
-      properties: ['openFile', 'multiSelections'],
+  host().handle('dialog:open-files', async () => {
+    const picked = await host().pickFiles({
+      several: true,
       filters: [
         { name: 'All Files', extensions: ['*'] },
         { name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg'] },
         { name: 'Documents', extensions: ['pdf', 'doc', 'docx', 'txt', 'md'] },
       ],
     });
-    return result.filePaths || [];
+    return picked ?? [];
   });
 
   // Open audio file dialog (for notification sounds)
-  ipcMain.handle('dialog:open-audio', async () => {
-    const result = await dialog.showOpenDialog(getMainWindow()!, {
-      properties: ['openFile'],
+  host().handle('dialog:open-audio', async () => {
+    const picked = await host().pickFiles({
       filters: [
         { name: 'Audio Files', extensions: ['mp3', 'wav', 'ogg', 'aac', 'm4a', 'flac'] },
       ],
     });
-    return result.filePaths[0] || null;
+    return picked?.[0] ?? null;
   });
 }
 
@@ -2628,7 +2597,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   // Import shared Tasmania client
 
   // Test: check MCP server exists + Control API reachable
-  ipcMain.handle('tasmania:test', async () => {
+  host().handle('tasmania:test', async () => {
     const appSettings = getAppSettings();
     const serverPath = appSettings.tasmaniaServerPath;
     const serverExists = serverPath ? fs.existsSync(serverPath) : false;
@@ -2649,7 +2618,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Get live server status from Control API
-  ipcMain.handle('tasmania:getStatus', async () => {
+  host().handle('tasmania:getStatus', async () => {
     try {
       const res = await tasmaniaFetch('/api/status');
       if (!res.ok) {
@@ -2671,7 +2640,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // List available local models from Control API
-  ipcMain.handle('tasmania:getModels', async () => {
+  host().handle('tasmania:getModels', async () => {
     try {
       const res = await tasmaniaFetch('/api/models');
       if (!res.ok) {
@@ -2685,7 +2654,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Start a model via Control API
-  ipcMain.handle('tasmania:loadModel', async (_event, modelPath: string) => {
+  host().handle('tasmania:loadModel', async (_event, modelPath: string) => {
     try {
       const res = await tasmaniaFetch('/api/start', {
         method: 'POST',
@@ -2702,7 +2671,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Stop running model via Control API
-  ipcMain.handle('tasmania:stopModel', async () => {
+  host().handle('tasmania:stopModel', async () => {
     try {
       const res = await tasmaniaFetch('/api/stop', { method: 'POST' });
       if (!res.ok) {
@@ -2716,7 +2685,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Check if Tasmania MCP is registered across all providers
-  ipcMain.handle('tasmania:getMcpStatus', async () => {
+  host().handle('tasmania:getMcpStatus', async () => {
     try {
       const { getAllProviders } = await import('../providers');
       const providers = getAllProviders();
@@ -2775,7 +2744,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Register Tasmania MCP with all providers
-  ipcMain.handle('tasmania:setup', async () => {
+  host().handle('tasmania:setup', async () => {
     try {
       const appSettings = getAppSettings();
       const serverPath = appSettings.tasmaniaServerPath;
@@ -2809,7 +2778,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Remove Tasmania MCP from all providers
-  ipcMain.handle('tasmania:remove', async () => {
+  host().handle('tasmania:remove', async () => {
     try {
       const { getAllProviders } = await import('../providers');
       const providers = getAllProviders();
@@ -2835,7 +2804,7 @@ function registerTasmaniaHandlers(deps: IpcHandlerDependencies): void {
 function registerOllamaHandlers(deps: IpcHandlerDependencies): void {
   const { getAppSettings } = deps;
 
-  ipcMain.handle('ollama:test', async () => {
+  host().handle('ollama:test', async () => {
     const appSettings = getAppSettings();
     const base = (appSettings.ollamaBaseUrl || 'http://localhost:11434').replace(/\/+$/, '');
     try {
@@ -2874,7 +2843,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
    * AppleScript quoting for the string literal that holds it. On Linux, the
    * first terminal installed, the directory as its cwd (utils/open-terminal.ts).
    */
-  ipcMain.handle('shell:open-terminal', async (_event, { cwd }: { cwd: string; command?: string }) => {
+  host().handle('shell:open-terminal', async (_event, { cwd }: { cwd: string; command?: string }) => {
     // macOS through Terminal.app, Linux through the first terminal installed,
     // and a refusal elsewhere: utils/open-terminal.ts.
     const r = await openTerminal(String(cwd || ''));
@@ -2932,18 +2901,18 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
     return out.sort();
   }
 
-  ipcMain.handle('project:list-files', async (_event, { root, maxDepth }: { root: string; maxDepth?: number }) => {
+  host().handle('project:list-files', async (_event, { root, maxDepth }: { root: string; maxDepth?: number }) => {
     if (!root || !fs.existsSync(root)) return { success: false as const, error: 'no such directory' };
     return { success: true as const, files: walkProject(root, Math.min(maxDepth ?? 3, 6), 300) };
   });
 
-  ipcMain.handle('project:search-files', async (_event, { root, query }: { root: string; query: string }) => {
+  host().handle('project:search-files', async (_event, { root, query }: { root: string; query: string }) => {
     if (!root || !fs.existsSync(root) || !query) return { success: false as const, error: 'root and query are required' };
     const needle = query.toLowerCase();
     return { success: true as const, files: walkProject(root, 6, 50, name => name.toLowerCase().includes(needle)) };
   });
 
-  ipcMain.handle('project:search-content', async (
+  host().handle('project:search-content', async (
     _event,
     { root, query }: { root: string; query: string },
   ) => {
@@ -2970,7 +2939,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
     return { success: true as const, hits };
   });
 
-  ipcMain.handle('shell:version', async (_event, { binary }: { binary: string }) => {
+  host().handle('shell:version', async (_event, { binary }: { binary: string }) => {
     // A path from settings or a bare binary name, never an expression. On
     // Windows parentheses belong to paths (`Program Files (x86)`), and nothing
     // here goes through a shell that would read them.
@@ -2987,7 +2956,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
     }
   });
 
-  ipcMain.handle('shell:branch', async (_event, { cwd }: { cwd: string }) => {
+  host().handle('shell:branch', async (_event, { cwd }: { cwd: string }) => {
     if (!cwd || !fs.existsSync(cwd)) return { success: false, error: 'no such directory' };
     try {
       const { stdout } = await safeGit(cwd, ['rev-parse', '--abbrev-ref', 'HEAD'], { timeout: 8000 });
@@ -2999,20 +2968,15 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
 
   // "Reveal" shows a file in its folder and opens a folder, as vault:project-file:show does: opening a file hands it
   // to its default application.
-  ipcMain.handle('shell:reveal', async (_event, { path: target }: { path: unknown }) => {
+  host().handle('shell:reveal', async (_event, { path: target }: { path: unknown }) => {
     const found = typeof target === 'string' && target ? fs.statSync(target, { throwIfNoEntry: false }) : undefined;
     if (!found || typeof target !== 'string') return { success: false, error: 'no such path' };
-    const { shell } = await import('electron');
-    if (!found.isDirectory()) {
-      shell.showItemInFolder(target);
-      return { success: true };
-    }
-    const error = await shell.openPath(target);
+    const error = await (found.isDirectory() ? host().openPath(target) : host().showInFolder(target));
     return error ? { success: false, error } : { success: true };
   });
 
   // Start a new quick terminal PTY
-  ipcMain.handle('shell:startPty', async (_event, { cwd, cols, rows }: { cwd?: string; cols?: number; rows?: number }) => {
+  host().handle('shell:startPty', async (_event, { cwd, cols, rows }: { cwd?: string; cols?: number; rows?: number }) => {
     refuseWhileQuitting('terminal');
     const id = uuidv4();
     const shell = resolveShell({ setting: deps.getAppSettings().terminalShell });
@@ -3042,7 +3006,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Write to quick terminal PTY
-  ipcMain.handle('shell:writePty', async (_event, { ptyId, data }: { ptyId: string; data: string }) => {
+  host().handle('shell:writePty', async (_event, { ptyId, data }: { ptyId: string; data: string }) => {
     const ptyProcess = quickPtyProcesses.get(ptyId);
     if (ptyProcess) {
       ptyProcess.write(data);
@@ -3052,7 +3016,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Resize quick terminal PTY
-  ipcMain.handle('shell:resizePty', async (_event, { ptyId, cols, rows }: { ptyId: string; cols: number; rows: number }) => {
+  host().handle('shell:resizePty', async (_event, { ptyId, cols, rows }: { ptyId: string; cols: number; rows: number }) => {
     const ptyProcess = quickPtyProcesses.get(ptyId);
     if (ptyProcess) {
       ptyProcess.resize(cols, rows);
@@ -3062,7 +3026,7 @@ function registerShellHandlers(deps: IpcHandlerDependencies): void {
   });
 
   // Kill quick terminal PTY
-  ipcMain.handle('shell:killPty', async (_event, { ptyId }: { ptyId: string }) => {
+  host().handle('shell:killPty', async (_event, { ptyId }: { ptyId: string }) => {
     const ptyProcess = quickPtyProcesses.get(ptyId);
     if (ptyProcess) {
       killPty(ptyProcess);

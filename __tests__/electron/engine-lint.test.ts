@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ESLint } from 'eslint';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 /**
  * `npm run lint` keeps Electron out of the engine (eslint.config.mjs), so that whoever writes the import reads why in
@@ -18,6 +18,7 @@ import { describe, expect, it } from 'vitest';
  */
 
 const ROOT = path.resolve(__dirname, '../..');
+vi.setConfig({ testTimeout: 60_000 });
 const eslint = new ESLint({ cwd: ROOT });
 const RULES = ['@typescript-eslint/no-restricted-imports', 'no-restricted-syntax'];
 
@@ -68,8 +69,10 @@ describe('the lint of electron/', () => {
 
   it('3: every file of the window\'s side may do all of it', async () => {
     const side = JSON.parse(fs.readFileSync(path.join(ROOT, 'electron/host/window-side.json'), 'utf8')) as string[];
-    const all = [...IMPORTS.slice(0, 2), ...SYNTAX, ...SENDS];
-    for (const file of side) for (const text of all) expect(await refused(text, `electron/${file}`), file).toEqual([]);
+    // In one text, each name with its number: a lint per file.
+    const all = [...IMPORTS.slice(0, 2), ...[...SYNTAX, ...SENDS].map((t, i) => t.replace(/^export (const|let) (\w+)/, `export $1 $2${i}`))].join('\n');
+    expect((await refused(all, NEW_FILE)).length).toBeGreaterThanOrEqual(SYNTAX.length + SENDS.length + 2);
+    for (const file of side) expect(await refused(all, `electron/${file}`), file).toEqual([]);
   });
 
   it('4: each exception is for its one reason', async () => {

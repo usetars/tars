@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import * as os from 'os';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -395,7 +395,7 @@ function envToWrite(provider: string, name: string, sent: unknown, renamedFrom?:
 // ── IPC Registration ────────────────────────────────────────────────
 
 export function registerMcpConfigHandlers(): void {
-  ipcMain.handle('mcp:list', async (_event, params: { provider: string }) => {
+  host().handle('mcp:list', async (_event, params: { provider: string }) => {
     try {
       const servers = listServers(params.provider).map(server => ({ ...server, env: maskEnv(server.env) as Record<string, string> }));
       return { servers };
@@ -405,7 +405,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:update', async (_event, params: {
+  host().handle('mcp:update', async (_event, params: {
     provider: string;
     name: string;
     command: string;
@@ -430,7 +430,7 @@ export function registerMcpConfigHandlers(): void {
     }
   });
 
-  ipcMain.handle('mcp:delete', async (_event, params: { provider: string; name: string }) => {
+  host().handle('mcp:delete', async (_event, params: { provider: string; name: string }) => {
     try {
       deleteServer(params.provider, params.name);
       return { success: true };
