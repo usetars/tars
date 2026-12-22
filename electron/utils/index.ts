@@ -1,7 +1,8 @@
-import { app, Notification, BrowserWindow } from 'electron';
+import { Notification, BrowserWindow } from 'electron';
 import * as path from 'path';
 import * as fs from 'fs';
 import { execFileHeld } from '../core/held-exec';
+import { host } from '../host/host';
 import { AgentStatus } from '../types';
 import { SLACK_CHARACTER_FACES, DATA_DIR, OLD_DATA_DIR } from '../constants';
 import { windowsSoundCommand } from '../platform/sound';
@@ -18,7 +19,7 @@ export function setMainWindow(window: BrowserWindow | null) {
  * then covers it, which it did not while out/ was unpacked. Electron reads inside an archive as from a folder.
  */
 export function getAppBasePath(): string {
-  return path.join(app.getAppPath(), 'out');
+  return path.join(host().paths.app, 'out');
 }
 
 export function ensureDataDir() {
@@ -38,7 +39,7 @@ export function ensureDataDir() {
  * The content is a shipped resource and nothing else. It used to look for the
  * app directory's own CLAUDE.md first and copy it verbatim, falling back to a
  * neutral text only when it found none. Packaged, no CLAUDE.md is in the
- * bundle so the neutral text was written; run from a clone, app.getAppPath()
+ * bundle so the neutral text was written; run from a clone, the app's path
  * is the repository, so Tars's own two hundred and fifty lines of development
  * rules were handed to every agent in every unrelated project: draw the frame
  * in design/tars-redesign.pen first, never touch electron/, open the pull
@@ -268,7 +269,7 @@ export function formatSlackAgentStatus(a: AgentStatus): string {
  * so these files are unpacked to app.asar.unpacked/ on disk.
  */
 function getResourcePath(filename: string): string {
-  const appPath = app.getAppPath();
+  const appPath = host().paths.app;
   const resourcePath = path.join(appPath, 'electron', 'resources', filename);
   // In production, replace app.asar with app.asar.unpacked for external process access
   return resourcePath.replace('app.asar', 'app.asar.unpacked');

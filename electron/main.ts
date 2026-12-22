@@ -20,6 +20,8 @@ import { uncaught } from './uncaught';
 // of its own (core/packaged-guard.ts, the Audit's H2 and H3 on #591). Only the three above run before it, and none
 // starts anything; the uncaught guard is in place for it.
 import './core/packaged-guard';
+// Then the program the engine runs in, which it asks for its paths and its version as it loads (host/host.ts).
+import './host/install';
 
 import { startGithubWatch } from './services/github-watch';
 import { onRelayReply, onRelayStatus, relayEnabled, relaySend, relayWasSent, startHermesRelay, tellUser } from './services/hermes-relay';
@@ -87,6 +89,7 @@ import { deliverLessonNotice, ensureLessonsKey, flushLessons, setLessonNotifier,
 import { registerLessonsHandlers } from './handlers/lessons-handlers';
 import { migrateDefaultCorrectors } from './services/default-correctors';
 import { startErrorReports } from './services/error-reports';
+import { guardRendererBridge } from './services/error-reports/window-bridge';
 import { lastLocalCommandAt } from './services/agent-truth';
 
 import { runShutdownSteps } from './core/shutdown';
@@ -311,6 +314,7 @@ const errorReports = startErrorReports(() => appSettings.errorReportsEnabled ===
   // What an agent tool error may name (2.0.4): Tars's own tools and the CLIs it runs.
   vocabulary: { tools: new Set(Object.keys(TOOL_TOPIC)), clis: new Set(getAllProviders().map(provider => provider.id)) },
   channels: ipcChannels.known(),
+  guardRenderer: guardRendererBridge,
 });
 
 /** The health samples, ~/.tars, on this machine only (services/health/samples.ts). */

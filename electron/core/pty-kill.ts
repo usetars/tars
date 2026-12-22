@@ -2,6 +2,7 @@ import { fork as nodeFork, type ChildProcess, type ForkOptions } from 'child_pro
 import * as fs from 'fs';
 import * as path from 'path';
 import type { IPty } from 'node-pty';
+import type { EngineHost } from '../host/engine-host';
 
 /**
  * Ends a terminal without node-pty's `AttachConsole failed`.
@@ -139,10 +140,7 @@ function listConsoleSafely(pty: IPty, deps: PtyKillDeps): void {
  * log. Only node-pty 1.1's inbox ConPTY is waited for, the one read here.
  * darwin/linux: nothing is held and nothing of node-pty is read.
  */
-export interface QuitHold {
-  once(event: 'will-quit', listener: (event: { preventDefault(): void }) => void): unknown;
-  exit(code?: number): void;
-}
+export type QuitHold = Pick<EngineHost, 'onQuit'>;
 
 export interface ExitWaitDeps {
   platform?: NodeJS.Platform;
@@ -155,15 +153,14 @@ export interface ExitWaitDeps {
 const EXIT_WAIT_MS = 5_000;
 const EXIT_POLL_MS = 25;
 
-export function holdExitUntilTerminalsExit(ended: IPty[], app: QuitHold, deps: ExitWaitDeps = {}): void {
+export function holdExitUntilTerminalsExit(ended: IPty[], quit: QuitHold, deps: ExitWaitDeps = {}): void {
   if ((deps.platform ?? process.platform) !== 'win32') return;
   const running = ended
     .map(pty => inboxConptyAgent(pty, deps.nodePtyVersion))
     .filter((agent): agent is ConptyAgent => agent !== null && agent.exitCode === undefined);
   if (running.length === 0) return;
   const timeoutMs = deps.timeoutMs ?? EXIT_WAIT_MS;
-  app.once('will-quit', (event) => {
-    event.preventDefault();
+  quit.onQuit(() => new Promise<void>((resolve) => {
     const since = Date.now();
     const timer = setInterval(() => {
       const left = running.filter(agent => agent.exitCode === undefined);
@@ -172,9 +169,9 @@ export function holdExitUntilTerminalsExit(ended: IPty[], app: QuitHold, deps: E
       if (left.length > 0) {
         console.warn(`[pty] ${left.length} terminal(s) ended by the quit had not exited after ${timeoutMs} ms, exiting all the same`);
       }
-      app.exit(0);
+      resolve();
     }, deps.pollMs ?? EXIT_POLL_MS);
-  });
+  }));
 }
 
 function consoleProcesses(agent: ConptyAgent, shellPid: number, deps: PtyKillDeps): Promise<number[]> {

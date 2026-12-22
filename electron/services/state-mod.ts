@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { app } from 'electron';
+import { host } from '../host/host';
 import { classifyInstall, locate } from './cli-updater';
 import { buildFullPath } from '../utils/path-builder';
 import { cliPathDirs } from '../utils/cli-path-dirs';
@@ -77,9 +77,9 @@ export function installedClaudeVersion(): string | null {
 
 /** Where the mod ships: beside the bundled MCP servers in a packaged app (extraResources), the repository's root otherwise. */
 function shippedStateModDir(): string {
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'mods', 'tars-state')
-    : path.join(app.getAppPath(), 'mods', 'tars-state');
+  return host().isPackaged
+    ? path.join(host().paths.resources, 'mods', 'tars-state')
+    : path.join(host().paths.app, 'mods', 'tars-state');
 }
 
 function setTree(dir: string, dirMode: number, fileMode: number): void {
@@ -148,7 +148,7 @@ let installed: string | null | undefined;
  * be made, and stateModEnv then hands nothing.
  */
 export function stateModDir(): string {
-  if (installed === undefined) installed = installStateMod(shippedStateModDir(), path.join(app.getPath('userData'), 'mods', 'tars-state'));
+  if (installed === undefined) installed = installStateMod(shippedStateModDir(), path.join(host().paths.userData, 'mods', 'tars-state'));
   return installed ?? '';
 }
 
