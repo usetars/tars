@@ -822,8 +822,8 @@ describe('a folder set by a variable is named by it (C27)', () => {
 
 describe('kilo (BAC-1075)', () => {
   /** The labels of the files that are there: an absent one is listed null. */
-  const there = (cwd = project, env: Record<string, string | undefined> = {}) =>
-    ctxOf('kilo', cwd, env).files.filter(f => f.sha256 !== null).map(f => f.path);
+  const there = (cwd = project, env: Record<string, string | undefined> = {}, args?: string) =>
+    ctxOf('kilo', cwd, env, args).files.filter(f => f.sha256 !== null).map(f => f.path);
 
   it('reads every AGENTS.md up to the repository\'s root, else every CLAUDE.md, else every CONTEXT.md (K1)', () => {
     const sub = path.join(project, 'pkg');
@@ -842,11 +842,13 @@ describe('kilo (BAC-1075)', () => {
     expect(there()).toEqual(['repo:AGENTS.md']);
   });
 
-  it('outside a repository, reads an AGENTS.md above the session\'s folder (K1)', () => {
+  it('outside a repository, reads no AGENTS.md above the session\'s folder (K1)', () => {
     const plain = path.join(home, 'plain', 'app');
     fs.mkdirSync(plain, { recursive: true });
     write(path.join(home, 'plain', 'AGENTS.md'), 'above');
-    expect(there(plain)).toContain('repo:../AGENTS.md');
+    expect(there(plain)).toEqual([]);
+    write(path.join(plain, 'AGENTS.md'), 'here');
+    expect(there(plain)).toEqual(['repo:AGENTS.md']);
   });
 
   it('reads one user file, the first there: $KILO_CONFIG_DIR\'s, its config folder\'s, Claude Code\'s (K2)', () => {
@@ -857,7 +859,7 @@ describe('kilo (BAC-1075)', () => {
     expect(there()).toEqual(['user:~/.claude/CLAUDE.md']);
     write(path.join(home, '.config', 'kilo', 'AGENTS.md'), 'uk');
     expect(there()).toEqual(['user:~/.config/kilo/AGENTS.md']);
-    expect(there(project, { KILO_CONFIG_DIR: dir })).toEqual(['user:~/.config/kilo/AGENTS.md']);
+    expect(there(project, { KILO_CONFIG_DIR: dir })).toEqual(['user:~/.claude/CLAUDE.md']);
     write(path.join(dir, 'AGENTS.md'), 'ud');
     expect(there(project, { KILO_CONFIG_DIR: dir })).toEqual(['user:$KILO_CONFIG_DIR/AGENTS.md']);
     write(path.join(root, 'xdg', 'kilo', 'AGENTS.md'), 'ux');
@@ -944,16 +946,43 @@ describe('kilo (BAC-1075)', () => {
     expect(there(main).some(l => l.includes('{main-worktree}'))).toBe(false);
   });
 
-  it('reads its agents\' prompts, in a file or in a config (K7)', () => {
+  it('reads the active agent\'s prompt, in a file or in a config, and no other agent\'s (K7)', () => {
     write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'my code agent');
     write(path.join(project, '.kilo', 'agents', 'team', 'review.md'), 'review');
     write(path.join(project, '.kilo', 'mode', 'ask.md'), 'ask');
     write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { prompt: 'Be brief.' } } }));
-    expect(there()).toEqual(expect.arrayContaining([
-      'user:~/.config/kilo/agent/code.md', 'repo:.kilo/agents/team/review.md', 'repo:.kilo/mode/ask.md', 'repo:kilo.json#agent.prompt',
-    ]));
+    expect(there()).toEqual(expect.arrayContaining(['user:~/.config/kilo/agent/code.md', 'repo:kilo.json#agent.prompt']));
+    expect(there()).not.toContain('repo:.kilo/agents/team/review.md');
+    expect(there()).not.toContain('repo:.kilo/mode/ask.md');
     write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { model: 'x/y' } } }));
     expect(there()).not.toContain('repo:kilo.json#agent.prompt');
+  });
+
+  it('reads only the agent named by --agent, code by default (K7)', () => {
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'code');
+    write(path.join(home, '.config', 'kilo', 'agent', 'plan.md'), 'plan');
+    write(path.join(project, '.kilo', 'mode', 'plan.md'), 'project plan');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { prompt: 'code prompt' }, plan: { prompt: 'plan prompt' } } }));
+    expect(there()).toEqual(expect.arrayContaining(['user:~/.config/kilo/agent/code.md', 'repo:kilo.json#agent.prompt']));
+    expect(there()).not.toContain('user:~/.config/kilo/agent/plan.md');
+    expect(there(project, {}, "kilo --agent 'plan'")).toEqual(expect.arrayContaining([
+      'user:~/.config/kilo/agent/plan.md', 'repo:.kilo/mode/plan.md', 'repo:kilo.json#agent.prompt',
+    ]));
+    expect(there(project, {}, "kilo --agent 'plan'")).not.toContain('user:~/.config/kilo/agent/code.md');
+  });
+
+  it('skips its project files when KILO_DISABLE_PROJECT_CONFIG is set (K10)', () => {
+    write(path.join(project, 'AGENTS.md'), 'project');
+    write(path.join(project, '.kilo', 'rules', 'r.md'), 'rule');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'agent');
+    skill(path.join(project, '.kilo', 'skills'), 's1');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    write(path.join(home, '.config', 'kilo', 'AGENTS.md'), 'user');
+    write(path.join(home, '.kilo', 'rules', 'u.md'), 'user rule');
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'user agent');
+    expect(there(project, { KILO_DISABLE_PROJECT_CONFIG: '1' }).sort()).toEqual([
+      'user:~/.config/kilo/AGENTS.md', 'user:~/.config/kilo/agent/code.md', 'user:~/.kilo/rules/u.md',
+    ].sort());
   });
 
   it('follows the links of its agents\' folders, and reads mode and modes one level deep (K7)', () => {

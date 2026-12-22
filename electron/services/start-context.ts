@@ -530,7 +530,7 @@ const KILO_CONFIGS = ['kilo.jsonc', 'kilo.json', 'opencode.jsonc', 'opencode.jso
 const KILO_MODES = ['code', 'architect', 'ask', 'debug', 'orchestrator'];
 
 /** kilo's legacy rules, which it adds to its config's instructions: one per name where two folders hold it, .kilo's. */
-function kiloRules(cwd: string, home: string): Named[] {
+function kiloRules(cwd: string, home: string, projectOff = false): Named[] {
   const pair = (base: string, prefix: string, folder: string): Named[] => {
     const seen = new Set<string>();
     return ['.kilo', '.kilocode'].flatMap((k): Named[] => {
@@ -549,8 +549,11 @@ function kiloRules(cwd: string, home: string): Named[] {
     return presence(file) === 'absent' ? [] : [{ file, label: `repo:${name}` }];
   };
   return [
-    ...pair(home, 'user:~/', 'rules'), ...pair(cwd, 'repo:', 'rules'), ...legacy('.kilocoderules'),
-    ...KILO_MODES.flatMap(m => [...pair(cwd, 'repo:', `rules-${m}`), ...legacy(`.kilocoderules-${m}`)]),
+    ...pair(home, 'user:~/', 'rules'),
+    ...(projectOff ? [] : [
+      ...pair(cwd, 'repo:', 'rules'), ...legacy('.kilocoderules'),
+      ...KILO_MODES.flatMap(m => [...pair(cwd, 'repo:', `rules-${m}`), ...legacy(`.kilocoderules-${m}`)]),
+    ]),
   ];
 }
 
@@ -566,9 +569,18 @@ function kiloMemory(project: string, home: string, env: StartPlaces['env']): Nam
   return on ? ['project.md', 'environment.md', 'corrections.md'].map(n => ({ file: path.join(dir, n), label: `user:${data.label}/kilo/memory/{project}/${n}` })) : [];
 }
 
+/** The agent kilo runs: `--agent`'s name on its command line, else `code`. */
+function activeKiloAgent(args: StartPlaces['args']): string {
+  const line = (Array.isArray(args) ? args.join(' ') : args ?? '').split(/\s--prompt(?:\s|=)/)[0];
+  const m = /(?:^|\s)--agent(?:\s+|=)(?:'([^']+)'|"([^"]+)"|(\S+))/.exec(line);
+  return m?.[1] ?? m?.[2] ?? m?.[3] ?? 'code';
+}
+
 /** What kilo reads at its start (BAC-1075); see the header. */
-function kiloFiles({ cwd, home, env }: StartPlaces): Named[] {
+function kiloFiles({ cwd, home, env, args }: StartPlaces): Named[] {
   const top = repoRoot(cwd);
+  const projectOff = Boolean(env.KILO_DISABLE_PROJECT_CONFIG?.trim());
+  const agent = activeKiloAgent(args);
   const xdg = cliRoot('XDG_CONFIG_HOME', ['.config'], home, env);
   const config: Root = { dir: path.join(xdg.dir, 'kilo'), label: `${xdg.label}/kilo` };
   const configDir = setRoot(['KILO_CONFIG_DIR'], env);
@@ -582,35 +594,45 @@ function kiloFiles({ cwd, home, env }: StartPlaces): Named[] {
     : [];
   const mainAt = (name: string): At[] => inMain.map(m => ({ dir: path.join(m.dir, name), label: `${m.label}/${name}` }));
   // Its own folders are looked for up to the filesystem's root outside a repository; the home's are the user's.
-  const above = foldersUp(cwd, top ?? 'root').filter(d => d !== home);
+  const above = projectOff ? [] : foldersUp(cwd, top ?? 'root').filter(d => d !== home);
   const own = ['.kilocode', '.kilo'];
   const user: At[] = [config, ...own.map(k => homeRoot(home, k)), ...set].map(r => ({ dir: r.dir, label: `user:${r.label}` }));
-  const configFolders: At[] = [...above.flatMap(d => own.map(k => at(d, k))), ...own.flatMap(mainAt), ...user];
-  const skillFolders: At[] = [
+  const configFolders: At[] = [...above.flatMap(d => own.map(k => at(d, k))), ...(projectOff ? [] : own.flatMap(mainAt)), ...user];
+  const skillFolders: At[] = projectOff ? [] : [
     ...foldersUp(cwd, top).flatMap(d => ['.claude', '.agents'].map(k => at(d, k))), ...['.claude', '.agents'].flatMap(mainAt),
   ];
   const walk = (folders: At[], names: string[], kind: 'agents' | 'agents-one-level' | 'skills') =>
     folders.flatMap(f => names.flatMap(n => walkFolder(path.join(f.dir, n), `${f.label}/${n}`, kind)));
   const configs = [
     { file: path.join(config.dir, 'config.json'), label: `user:${config.label}/config.json` },
-    ...above.flatMap(d => KILO_CONFIGS.map(n => ({ file: path.join(d, n), label: repoLabel(cwd, path.join(d, n)) }))),
+    ...(projectOff ? [] : above.flatMap(d => KILO_CONFIGS.map(n => ({ file: path.join(d, n), label: repoLabel(cwd, path.join(d, n)) })))),
     ...configFolders.flatMap(f => KILO_CONFIGS.map(n => ({ file: path.join(f.dir, n), label: `${f.label}/${n}` }))),
     ...(env.KILO_CONFIG?.trim() ? [{ file: path.resolve(env.KILO_CONFIG.trim()), label: 'user:$KILO_CONFIG' }] : []),
   ];
+  // Only the agent kilo runs has its prompt read; the other agents' files stay out of the list.
+  const forAgent = (rows: Named[]): Named[] => rows.filter(r => !r.file || path.basename(r.file) === `${agent}.md`);
+  const userAgentRoots = set.length ? set : [config];
   return [
-    ...firstNameUp(cwd, ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md'], top ?? 'root'),
-    ...upToFirst([...set.flatMap(r => under(r, ['AGENTS.md'])), ...under(config, ['AGENTS.md']), ...under(homeRoot(home, '.claude'), ['CLAUDE.md'])]),
-    ...kiloRules(cwd, home),
+    ...(projectOff ? [] : firstNameUp(cwd, ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md'], top)),
+    ...upToFirst([...userAgentRoots.flatMap(r => under(r, ['AGENTS.md'])), ...under(homeRoot(home, '.claude'), ['CLAUDE.md'])]),
+    ...kiloRules(cwd, home, projectOff),
     ...walk(configFolders, ['skills', 'skill'], 'skills'),
     ...walk(skillFolders, ['skills'], 'skills'),
     ...userSkills(homeRoot(home, '.claude')),
     ...userSkills(homeRoot(home, '.agents')),
-    ...walk(configFolders, ['agent', 'agents'], 'agents'),
-    ...walk(configFolders, ['mode', 'modes'], 'agents-one-level'),
+    ...forAgent(walk(configFolders, ['agent', 'agents'], 'agents')),
+    ...forAgent(walk(configFolders, ['mode', 'modes'], 'agents-one-level')),
     ...kiloMemory(main ?? top ?? cwd, home, env),
     ...configNames(configs),
     // An agent's prompt written in a config, which replaces the agent's own.
-    ...configs.flatMap((c): Named[] => (/"prompt"\s*:/.test(textOf(c.file) || '') ? [{ label: `${c.label}#agent.prompt`, state: UNRESOLVED }] : [])),
+    ...configs.flatMap((c): Named[] => {
+      const text = textOf(c.file);
+      const parsed = typeof text === 'string'
+        ? parseJsonc(text) as { agent?: Record<string, { prompt?: unknown }>; mode?: Record<string, { prompt?: unknown }> } | undefined
+        : undefined;
+      const prompt = parsed?.agent?.[agent]?.prompt ?? parsed?.mode?.[agent]?.prompt;
+      return prompt !== undefined ? [{ label: `${c.label}#agent.prompt`, state: UNRESOLVED }] : [];
+    }),
   ];
 }
 
