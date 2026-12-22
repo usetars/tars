@@ -22,7 +22,8 @@ import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
  *    Claude Code: they are in a file, behind `<persisted-output>`. Codex and Qwen Code: nothing gave them.
  * 2. The start text is over what the CLI lets through: 10,000 characters for Claude Code's hook.
  * 3. What the person typed is not in that request, or is not what opens their message.
- * 4. The second message carries the start text again (Codex, Qwen Code).
+ * 4. The conversation holds the start text twice: with the second message again (Codex), or from the hook and in the
+ *    first message too (Qwen Code, 22/12).
  * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
  * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
  *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
@@ -230,10 +231,12 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       fs.writeFileSync(path.join(out, 'requests', `${who.name}-${who.cli}-${who.role}.json`), JSON.stringify(hit.body, null, 1));
 
       const texts = textsOf(hit.body);
-      const opening = who.cli === 'claude' ? '# Tars agent identity' : '[Tars: you are agent "';
+      // Claude Code and Qwen Code have it from Tars's SessionStart hook, Codex with the person's first message.
+      const byHook = who.cli !== 'codex';
+      const opening = byHook ? '# Tars agent identity' : '[Tars: you are agent "';
       const holder = texts.find(t => t.includes(opening)) ?? '';
-      // Claude Code puts a block of its own (its environment) after what the hook said, in the same text.
-      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>/)[0];
+      // Claude Code puts a block of its own (its environment) after what the hook said, and Qwen Code its closing tag.
+      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>|\n?<\/qwen:session-start-context>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
       const missing = {
         role: start.includes(roleOf(who.name)) ? [] : ['the role'],
@@ -241,13 +244,13 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
         delivery: DELIVERY[who.role].filter(rule => !start.includes(rule)),
         guide: start.includes('tars_guide gives the details') ? [] : ['the pointer to tars_guide'],
       };
-      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
+      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: who.cli === 'claude' && texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
       recordValues(values);
       expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
       if (who.cli === 'claude') {
         expect.soft(said.persistedToAFile, `1: ${who.name}, put in a file`).toBe(false);
         expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
-      } else {
+      } else if (!byHook) {
         expect.soft(holder.startsWith(first), `3: ${who.name}, the person's words open their message`).toBe(true);
       }
 

@@ -48,6 +48,11 @@ import { EventEmitter } from 'node:events';
  *    prompt's start: a CLI whose hooks report the prompt (gemini's BeforeAgent,
  *    its first 200 bytes) never shows whose task the turn is, nor its id, and
  *    the task is filed as nobody's, its asker answered 404.
+ * 13. (22/12, the first request of a real Qwen Code 0.25.2, written before the fix) Qwen Code reads what its SessionStart
+ *    hook answers: the role, the rules and the team are in its system prompt already, and the first message, typed by a
+ *    person or by Tars, carries them a second time.
+ * 14. (the same day) a lead on Qwen Code, told once by its hook, is not told how to have tasks run at once on a CLI that
+ *    makes its calls one at a time; or a lead on Claude Code, which does not, is.
  *
  * And the guide route (the Audit's L-A on #448): GET /api/guide?topic=project-folder
  * says why a project's folder could not be made, and so does the section
@@ -129,7 +134,7 @@ import { resetAgentRestarts } from '../../../electron/core/agent-restart';
 import { resetLaunches } from '../../../electron/core/agent-launch';
 import { resetAgentWatch } from '../../../electron/services/agent-watch';
 import { registerAgentRoutes } from '../../../electron/services/api-routes/agent-routes';
-import { agentGuideSection } from '../../../electron/services/agent-guide';
+import { agentGuideSection, bootstrapText } from '../../../electron/services/agent-guide';
 import { readCodexFlags } from '../../../electron/providers/codex-cli';
 import { projectFilesDir } from '../../../electron/utils/project-files';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../electron/services/api-routes/types';
@@ -432,6 +437,27 @@ describe('a start that carries a task, and a claude agent', () => {
     const first = typedInto(terminal);
     expect(first).toContain('FIRST>> rebase onto main');
     expect(count(first)).toBe(0);
+  });
+});
+
+describe('Qwen Code, whose SessionStart hook tells it (13, 14)', () => {
+  it('neither in its command nor with its first message (13)', async () => {
+    const { agent, terminal, command } = await startedFromWindow('', { provider: 'qwen-code' });
+    expect(count(command), command).toBe(0);
+    // Its hooks register its session before it counts as up, as claude's do.
+    agent.sessionRegisteredAt = new Date().toISOString();
+    expect(await dispatch(agent.id, 'FIRST>> rebase onto main')).toMatchObject({ success: true, mode: 'message' });
+    const first = typedInto(terminal);
+    expect(first).toContain('FIRST>> rebase onto main');
+    expect(count(first), first).toBe(0);
+    expect(first).not.toContain(MEMORY);
+    expect(first).not.toContain('Message from Tars: ');
+  });
+
+  it('a lead\'s bootstrap says how to have tasks run at once, and a claude lead\'s does not (14)', () => {
+    const line = 'If your CLI makes its tool calls one at a time';
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'qwen-code' }))).toContain(line);
+    expect(bootstrapText(agentAtRest({ role: 'orchestrator', provider: 'claude' }))).not.toContain(line);
   });
 });
 

@@ -420,7 +420,7 @@ export function bootstrapText(agent: AgentStatus): string {
   const inChat = chatIdentityOf(agent);
   if (inChat) lines.push(inChat);
   const identity = `${lines.join('\n')}\n\n`;
-  return identity + startSection(agent, { max: HOOK_TEXT_MAX_CHARS - MEMORY_MIN_CHARS - identity.length });
+  return identity + startSection(agent, { oneCallAtATime: agent.provider === 'qwen-code', max: HOOK_TEXT_MAX_CHARS - MEMORY_MIN_CHARS - identity.length });
 }
 
 /** How long the bootstrap each agent's hook was last answered is. */
