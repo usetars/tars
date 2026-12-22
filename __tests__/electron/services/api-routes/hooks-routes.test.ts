@@ -1,6 +1,34 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { EventEmitter } from 'events';
 
+/**
+ * The status a CLI's hooks write on its agent, and the one Tars keeps of it.
+ *
+ * How it fails, written before the code (BAC-870, 2026-12-19):
+ * 1. An agent stopped on a question from its own CLI (a confirmation, a choice,
+ *    a sign-in prompt) is not shown as waiting, or shows waiting with no reason
+ *    or no words: only `permission` used to be taken as a question.
+ * 2. A question shown after a failed turn is swallowed as the idle prompt is,
+ *    so the agent stays in error while its CLI waits for an answer.
+ * 3. An idle prompt overwrites a question the CLI is asking, or stamps
+ *    idlePromptAt on it, so the card says the agent rests at its prompt.
+ * 4. A second question, or the same one with new words, while the agent is
+ *    already waiting is ignored: the card keeps the first question's words.
+ * 5. Leaving waiting leaves waitingReason, waitingOn or dialogSince behind.
+ * 6. The window is told a stale waiting reason from the request rather than
+ *    the one the agent holds, and a metadata change while status stays
+ *    waiting tells it nothing.
+ * 7. An idle prompt notification after a failed turn, or while a question is
+ *    being asked, tells the person the agent is waiting for them.
+ */
+
+const pushed = vi.hoisted(() => [] as Array<{ channel: string; payload: unknown }>);
+vi.mock('../../../../electron/utils/broadcast', () => ({
+  broadcastToAllWindows: (channel: string, payload: unknown) => { pushed.push({ channel, payload }); },
+}));
+const tick = vi.hoisted(() => ({ scheduleTick: vi.fn() }));
+vi.mock('../../../../electron/utils/agents-tick', () => tick);
+
 vi.mock('../../../../electron/core/agent-manager', () => ({
   agents: new Map(),
   saveAgents: vi.fn(),
@@ -53,6 +81,8 @@ let ctx: RouteContext;
 
 beforeEach(() => {
   agents.clear();
+  pushed.length = 0;
+  tick.scheduleTick.mockClear();
   vi.mocked(saveAgents).mockClear();
   const appSettings = { notifyOnWaiting: true } as AppSettings;
   ctx = {
@@ -201,6 +231,23 @@ describe('hooks-routes', () => {
       expect(sendJson).toHaveBeenCalledWith({ success: true, registered: true, agent: { id: 'a1', status: 'running' } });
     });
 
+    it('a new session clears the stall mark and its error', async () => {
+      const agent = makeAgent({
+        id: 'a1', status: 'error', currentSessionId: undefined,
+        stalledSince: '2026-10-01T00:00:00.000Z', error: 'This agent looks frozen.',
+      });
+      agents.set('a1', agent);
+
+      const app = makeRouteApp();
+      registerHooksRoutes(app, ctx);
+      const handler = getHandler(app, '/api/hooks/status');
+
+      await handler(makeReq({ agent_id: 'a1', session_id: sid('fresh-sess'), status: 'idle', source: 'startup' }), vi.fn(), ctx);
+
+      expect(agent.stalledSince).toBeUndefined();
+      expect(agent.error).toBeUndefined();
+    });
+
     it('ignores status posts from a stale session', async () => {
       // Hooks of a killed PTY still in flight must not flip the live task's status.
       const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('live-sess') });
@@ -253,6 +300,123 @@ describe('hooks-routes', () => {
       await handler(makeReq({ agent_id: 'a1', session_id: sid('sess'), status: 'running' }), vi.fn(), ctx);
       expect(agent.status).toBe('running');
       expect(agent.waitingReason).toBeUndefined();
+    });
+
+    describe('a question from the CLI itself (BAC-870)', () => {
+      const postStatus = async (agent: AgentStatus, body: Record<string, unknown>) => {
+        agents.set(agent.id, agent);
+        const app = makeRouteApp();
+        registerHooksRoutes(app, ctx);
+        const handler = getHandler(app, '/api/hooks/status');
+        const sendJson = vi.fn();
+        await handler(makeReq({ agent_id: agent.id, session_id: sid('sess-1'), ...body }), sendJson, ctx);
+        return sendJson;
+      };
+
+      it('shows a CLI question as waiting on a question, with its words and when it opened', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question', opened_at: Date.now(),
+          waiting_on: { kind: 'question', text: 'Sign in with ChatGPT to use Codex' },
+        });
+
+        expect(agent.status).toBe('waiting');
+        expect(agent.waitingReason).toBe('question');
+        expect(agent.waitingOn).toEqual({ kind: 'question', text: 'Sign in with ChatGPT to use Codex' });
+        expect(agent.dialogSince).toBeTruthy();
+      });
+
+      it('derives a question\'s words from its tool input when no waiting_on is given', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question', tool_name: 'ask',
+          tool_input: { question: 'Which port should it listen on?' },
+        });
+
+        expect(agent.waitingOn).toEqual({ kind: 'question', text: 'Which port should it listen on?' });
+      });
+
+      it('shows a question after a failed turn, clearing the error', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'error', error: 'it failed', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question',
+          waiting_on: { kind: 'question', text: 'Choose a model' },
+        });
+
+        expect(agent.status).toBe('waiting');
+        expect(agent.waitingReason).toBe('question');
+        expect(agent.waitingOn).toEqual({ kind: 'question', text: 'Choose a model' });
+        expect(agent.error).toBeUndefined();
+      });
+
+      it('still keeps an errored agent in error for the idle prompt', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'error', error: 'it failed', currentSessionId: sid('sess-1') });
+        await postStatus(agent, { status: 'waiting', waiting_reason: 'idle' });
+
+        expect(agent.status).toBe('error');
+        expect(agent.waitingReason).toBeUndefined();
+        expect(agent.waitingOn).toBeUndefined();
+      });
+
+      it('does not let an idle prompt overwrite a question being asked', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'waiting', waitingReason: 'question', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question',
+          waiting_on: { kind: 'question', text: 'Which branch?' },
+        });
+        const since = agent.dialogSince;
+        await postStatus(agent, { status: 'waiting', waiting_reason: 'idle' });
+
+        expect(agent.status).toBe('waiting');
+        expect(agent.waitingReason).toBe('question');
+        expect(agent.waitingOn).toEqual({ kind: 'question', text: 'Which branch?' });
+        expect(agent.dialogSince).toBe(since);
+        expect(agent.idlePromptAt).toBeUndefined();
+      });
+
+      it('refreshes a question while the agent stays waiting, and tells the window', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question',
+          waiting_on: { kind: 'question', text: 'Which branch?' },
+        });
+        pushed.length = 0;
+        tick.scheduleTick.mockClear();
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question',
+          waiting_on: { kind: 'question', text: 'Which remote?' },
+        });
+
+        expect(agent.status).toBe('waiting');
+        expect(agent.waitingOn).toEqual({ kind: 'question', text: 'Which remote?' });
+        expect(pushed.filter(p => p.channel === 'agent:status').at(-1)?.payload)
+          .toMatchObject({ agentId: 'a1', status: 'waiting', waitingReason: 'question' });
+        expect(tick.scheduleTick).toHaveBeenCalled();
+      });
+
+      it('clears the wait and its metadata when the agent leaves waiting', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'running', currentSessionId: sid('sess-1') });
+        await postStatus(agent, {
+          status: 'waiting', waiting_reason: 'question', opened_at: Date.now(),
+          waiting_on: { kind: 'question', text: 'Which branch?' },
+        });
+        expect(agent.waitingOn).toBeDefined();
+        await postStatus(agent, { status: 'running', event: 'PostToolUse' });
+
+        expect(agent.status).toBe('running');
+        expect(agent.waitingReason).toBeUndefined();
+        expect(agent.waitingOn).toBeUndefined();
+        expect(agent.dialogSince).toBeUndefined();
+      });
+
+      it('tells the window the reason the agent holds, not one left in the request', async () => {
+        const agent = makeAgent({ id: 'a1', status: 'waiting', waitingReason: 'question', currentSessionId: sid('sess-1') });
+        await postStatus(agent, { status: 'idle', waiting_reason: 'question' });
+
+        expect(agent.status).toBe('idle');
+        expect(pushed.filter(p => p.channel === 'agent:status').at(-1)?.payload)
+          .toMatchObject({ agentId: 'a1', status: 'idle', waitingReason: undefined });
+      });
     });
 
     it('adopts the first session when none is registered (SessionStart was lost)', async () => {

@@ -7,11 +7,21 @@ export interface Release {
 
 export const CHANGELOG: Release[] = [
   {
-    id: 66,
-    version: '2.1.1',
-    date: '2026-12-19',
+    id: 67,
+    version: '2.1.2',
+    date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'The line that says which data folder Tars uses now gives the whole path of a folder outside your home folder. A path such as /mnt/data/home/alice/.tars was shown as /mnt/data~/.tars, a folder that does not exist.',
+      'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
+    ],
+  },
+  {
+    id: 66,
+    version: '2.1.1',
+    date: '2026-12-21',
+    updates: [
+      'Tars no longer quits about a minute after every start once the branch of a long recorded session is merged. To measure how many of the lines a session wrote were kept, Tars read each file version it had saved again at every step of the session: on one session of 1,041 files and 84 steps, 1.4 billion characters for 31 million saved, past the memory Tars may use. Each saved version is now read once. Nothing else changes in this version.',
     ],
   },
   {

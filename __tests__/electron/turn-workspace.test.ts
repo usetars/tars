@@ -49,6 +49,10 @@ import { turnStats, survival, WorkspaceRecorder, type PathHistory } from '../../
  *     request is merged.
  * 19. (L3) A session that touched many files with long paths asks git for all of them in one command line, which
  *     Windows refuses past 32,767 characters: the measure is lost.
+ * Added before its code, after Tars 2.1.0 ran out of memory at every start (21/12):
+ * 20. A file version kept once is decoded again, as a copy of its own, at every boundary it spans: a session of 84
+ *     boundaries and 1,041 files read back as 1,386 million characters for 31 million kept, and its measure at the
+ *     merge of its branch took the main process past its 4 GB heap, at that sweep and at every launch after it.
  */
 
 const H = (versions: Array<string | null | undefined>, p = 'f.txt'): PathHistory => ({ path: p, versions });
@@ -213,6 +217,24 @@ describe('the recorder', () => {
     const turns = store.session('tr-1')!.turns;
     expect(turns[0].workspace?.startHead).toBe(c0);
     expect(turns[0].workspace?.endHead).toBe(c1);
+  });
+
+  it('20: a version kept once is read back once, however many boundaries it spans', () => {
+    const points = 200;
+    for (let i = 0; i < points; i++) {
+      store.addWorkspacePoint('tr-1', { index: i, at: T + i, kind: 'turn', head: null, tree: null, ms: 1, failed: false });
+    }
+    const before = 'a\n'.repeat(5_000);
+    const after = 'b\n'.repeat(5_000);
+    store.addWorkspaceVersion('tr-1', 0, 'big.txt', { id: 'v1', text: before });
+    store.addWorkspaceVersion('tr-1', 100, 'big.txt', { id: 'v2', text: after });
+    const [h] = store.workspaceHistories('tr-1');
+    // What each boundary reads is unchanged: the version kept at or before it.
+    expect(h.versions).toHaveLength(points);
+    expect(h.versions.slice(0, 100).every(v => v?.id === 'v1' && v.text === before)).toBe(true);
+    expect(h.versions.slice(100).every(v => v?.id === 'v2' && v.text === after)).toBe(true);
+    // And two versions kept are two in memory, not one copy per boundary.
+    expect(new Set(h.versions).size).toBe(2);
   });
 
   it('10: a deleted session takes its workspace rows and kept versions with it', async () => {

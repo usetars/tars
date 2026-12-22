@@ -682,6 +682,21 @@ function writeSandboxGitIdentity(home) {
 }
 
 /**
+ * Every traced session of the running app, as the lines of its export file: written by the store's own thread
+ * (electron/services/trace-db.ts), as the window's Export does. `dist`: the compiled electron folder.
+ */
+export async function exportedLines(app, dist) {
+  return app.evaluate(async (_electron, { dist }) => {
+    const req = process.mainModule.require;
+    const file = req('path').join(req('os').tmpdir(), `tars-e2e-export-${process.pid}-${Date.now()}.jsonl`);
+    await req(`${dist}/services/traces-runtime.js`).traceStore().exportTo(file, {});
+    const lines = req('fs').readFileSync(file, 'utf8').split('\n').filter(Boolean);
+    req('fs').rmSync(file);
+    return lines;
+  }, { dist });
+}
+
+/**
  * The one reset of the settings the window no longer shows (electron/services/traces-runtime.ts resetHiddenSettings,
  * 18/12) marked done, as on an install that already ran it, unless the spec says `hiddenSettingsReset: true`: else a
  * sandbox's first start would put back the trace address, the pairs and the closed models a spec seeds. Written only

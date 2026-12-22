@@ -30,6 +30,17 @@ import {
  * anew after every restart; an id resumed whose rollout is gone; the rollout
  * looked for under today's folder only, when a session resumed days later
  * lives under the day it began; a Claude agent resumed on a codex rollout.
+ *
+ * A kilo agent (2.1.2): kilo keeps a session as a row of its own SQLite store,
+ * which Tars does not open to check it, and its ids are `ses_` and 26 letters
+ * or digits, never a UUID. `kilo -s <id>` on a session kilo no longer has shows
+ * "Session not found" and opens on a new conversation (its TUI, read in its
+ * code). How it fails: a kilo id refused because it is not a UUID, so a kilo
+ * agent began anew after every restart; a kilo id refused because no Claude
+ * transcript has it; something that only looks like a kilo id (another case, a
+ * letter short, a quote, a line break and a flag after it) reaching `-s`; a
+ * UUID handed to a kilo agent because a Claude transcript has it; a Claude
+ * agent resumed on a kilo id.
  */
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-resume-'));
@@ -129,6 +140,37 @@ describe("a codex agent's session", () => {
     expect(resolveResumeSessionId({ provider: 'codex', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
     rollout('2026/10/15');
     expect(resolveResumeSessionId({ provider: 'claude', resumableSessionId: CODEX, projectPath: PROJECT }, home)).toBeNull();
+  });
+});
+
+describe("a kilo agent's session", () => {
+  // A session id kilo 7.9.0 gave on the test VM (17/12).
+  const KILO = 'ses_d7c91f7f9ffeCGWXoTIUhyM5Et';
+
+  it('resumes a kilo session by its id, with no transcript of Claude\'s, once per run', () => {
+    expect(resolveResumeSessionId({ provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBe(KILO);
+    expect(consumeResumeSessionId({ id: 'k1', provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBe(KILO);
+    expect(consumeResumeSessionId({ id: 'k1', provider: 'kilo', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
+  });
+
+  it('refuses what only looks like a kilo id, and a UUID, whatever is on disk', () => {
+    for (const bad of [
+      SESSION,
+      'SES_d7c91f7f9ffeCGWXoTIUhyM5Et',
+      'ses_d7c91f7f9ffeCGWXoTIUhyM5E',
+      'ses_d7c91f7f9ffe-GWXoTIUhyM5Et',
+      "ses_d7c91f7f9ffeCGWXoTIUhyM5Et'; rm -rf /",
+      'ses_d7c91f7f9ffeCGWXoTIUhyM5Et\n--auto',
+    ]) {
+      writeTranscript(PROJECT, bad);
+      expect(resolveResumeSessionId({ provider: 'kilo', resumableSessionId: bad, projectPath: PROJECT }, home), bad).toBeNull();
+    }
+  });
+
+  it('never resumes a Claude agent on a kilo id', () => {
+    writeTranscript(PROJECT, KILO);
+    expect(resolveResumeSessionId({ provider: 'claude', resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
+    expect(resolveResumeSessionId({ resumableSessionId: KILO, projectPath: PROJECT }, home)).toBeNull();
   });
 });
 
@@ -280,5 +322,65 @@ describe('a project reached through a symlink', () => {
     fs.symlinkSync(worktreeReal, worktreeLink, 'junction');
     writeTranscript(worktreeReal, SESSION);
     expect(resolveResumeSessionId({ resumableSessionId: SESSION, projectPath: link, worktreePath: worktreeLink }, home)).toBe(SESSION);
+  });
+});
+
+/**
+ * A grok agent (2.1.0, grok 2.0.21): grok keeps a session in its own folder, $GROK_HOME/sessions/<the folder it ran in,
+ * URL-encoded>/<id>/ (or a slug and a hash for a long path, the real path in a `.cwd` file beside), with GROK_HOME
+ * ~/.grok when unset (its docs, 17-sessions.md:18-27), or, run by its background service as it is in a terminal,
+ * $GROK_HOME/agent-host/sessions/<id> (measured on 2.0.21), and `grok --resume <id>` continues it (17:105). How it fails:
+ * its id refused because no Claude transcript has it, so a grok agent began anew after every restart; an id resumed
+ * whose session folder is gone; the folder looked for under ~/.grok when GROK_HOME names another; looked for under one
+ * spelling of the folder's name, when a long path is a slug; a grok session taken for a Claude agent's.
+ */
+describe("a grok agent's session", () => {
+  const savedGrokHome = process.env.GROK_HOME;
+  const grokSession = (grokHome: string, cwdDir: string, id: string) => {
+    const dir = path.join(grokHome, 'sessions', cwdDir, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'summary.json'), '{}');
+  };
+  beforeEach(() => {
+    delete process.env.GROK_HOME;
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    fs.rmSync(path.join(home, 'grok-home'), { recursive: true, force: true });
+  });
+  afterEach(() => { if (savedGrokHome === undefined) delete process.env.GROK_HOME; else process.env.GROK_HOME = savedGrokHome; });
+
+  it('resumes a session grok kept under ~/.grok, whatever the name of its folder', () => {
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    grokSession(path.join(home, '.grok'), 'a-long-path-slug-3f9c2a', SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('resumes a session grok 2.0.21 keeps under its background service (agent-host/sessions/<id>, measured)', () => {
+    const dir = path.join(home, '.grok', 'agent-host', 'sessions', SESSION);
+    fs.mkdirSync(dir, { recursive: true });
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('starts fresh when the session folder is gone', () => {
+    fs.mkdirSync(path.join(home, '.grok', 'sessions', encodeURIComponent(PROJECT)), { recursive: true });
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+  });
+
+  it('looks under GROK_HOME when it names a folder, and not under ~/.grok', () => {
+    const grokHome = path.join(home, 'grok-home');
+    process.env.GROK_HOME = grokHome;
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+    grokSession(grokHome, encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBe(SESSION);
+  });
+
+  it('a grok session is no Claude transcript, and a Claude transcript no grok session', () => {
+    grokSession(path.join(home, '.grok'), encodeURIComponent(PROJECT), SESSION);
+    expect(resolveResumeSessionId({ resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
+    fs.rmSync(path.join(home, '.grok'), { recursive: true, force: true });
+    writeTranscript(PROJECT, SESSION);
+    expect(resolveResumeSessionId({ provider: 'grok', resumableSessionId: SESSION, projectPath: PROJECT }, home)).toBeNull();
   });
 });
