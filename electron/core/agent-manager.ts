@@ -763,12 +763,13 @@ export function stopAgentAutosave(): void {
 }
 
 /**
- * Why Tars could not read its agents at the last load, and where the copy of agents.json is: null when it could
- * (BAC-1089). While it is set nothing is saved over the file (writeAgents) and no agent is created (agentsRefusal);
- * the window says so and offers to try again (core/agents-load-notice.ts).
+ * Why Tars could not read its agents at the last load, and the file to show: null when it could (BAC-1089). While it
+ * is set nothing is saved over agents.json (writeAgents) and no agent is created (agentsRefusal); the window says so
+ * and offers to try again (core/agents-load-notice.ts). `reason` follows "The file": no name, no error code.
  */
-export interface AgentsLoadFailure { reason: string; copy?: string }
+export interface AgentsLoadFailure { reason: string; file: string }
 let loadFailure: AgentsLoadFailure | null = null;
+let backupUse: { damaged?: string } | null = null;
 let onLateLoad: (() => void) | undefined;
 
 export function agentsLoadFailure(): AgentsLoadFailure | null {
@@ -777,7 +778,14 @@ export function agentsLoadFailure(): AgentsLoadFailure | null {
 
 /** Why no agent can be created now, or null: it could not be saved. */
 export function agentsRefusal(): string | null {
-  return loadFailure && `Tars could not read your agents: agents.json ${loadFailure.reason}. A new one could not be saved, so none is created until they can be read.`;
+  return loadFailure && `Tars could not read your agents: the file ${loadFailure.reason}. No agent can be created until they can be read.`;
+}
+
+/** Once: that the backup's agents were used, with the copy of the damaged file, none when agents.json was gone. */
+export function takeBackupUse(): { damaged?: string } | null {
+  const use = backupUse;
+  backupUse = null;
+  return use;
 }
 
 /** What the launch does for the agents it reads, for those retryAgentsLoad reads after it. */
@@ -793,10 +801,9 @@ export function retryAgentsLoad(): AgentsLoadFailure | null {
   return loadFailure;
 }
 
-function failLoad(reason: string, raw?: Buffer): void {
-  const copy = raw && keepCopy(raw);
-  loadFailure = { reason, ...(copy ? { copy } : {}) };
-  console.error(`[agents] agents.json ${reason}: nothing is saved over it until it can be read${copy ? `; a copy is kept at ${copy}` : ''}`);
+function failLoad(reason: string, file: string): void {
+  loadFailure = { reason, file };
+  console.error(`[agents] agents.json ${reason}: nothing is saved over it until it can be read (${file})`);
 }
 
 /** agents.json as it was read, beside it (utils/set-aside.ts), or undefined when no copy could be made. */
@@ -827,11 +834,13 @@ export function loadAgents() {
   try {
     raw = bytesOf(AGENTS_FILE);
   } catch (err) {
-    failLoad(`could not be opened (${(err as NodeJS.ErrnoException).code ?? 'unknown error'})`);
+    console.error('[agents] agents.json:', err);
+    failLoad('could not be opened', AGENTS_FILE);
     return;
   }
 
   let file = raw ? parseAgentsFile(raw.toString('utf-8')) : null;
+  const damaged = raw && !file ? keepCopy(raw) : undefined;
   // Gone, damaged or empty: the backup's agents, when it holds some.
   if (!file || file.agents.length === 0) {
     let backup: ReturnType<typeof parseAgentsFile> = null;
@@ -841,10 +850,11 @@ export function loadAgents() {
     } catch { /* there, and not readable: null, as a damaged one */ }
     if (backup && backup.agents.length > 0) {
       // The next save writes them over the damaged file: never before it is copied.
-      if (raw && !file && !keepCopy(raw)) {
-        failLoad('is damaged, and could not be copied');
+      if (raw && !file && !damaged) {
+        failLoad('is damaged', AGENTS_FILE);
         return;
       }
+      if (!file) backupUse = damaged ? { damaged } : {};
       console.warn(`agents.json unusable - restoring ${backup.agents.length} agents from backup`);
       file = backup;
     } else if (!raw && backup) {
@@ -855,7 +865,7 @@ export function loadAgents() {
   }
   const unread = raw ? 'is damaged' : 'is missing, and its backup could not be read';
   if (!file) {
-    failLoad(unread, raw);
+    failLoad(unread, damaged ?? (raw ? AGENTS_FILE : backupFile()));
     return;
   }
 
@@ -943,7 +953,8 @@ export function loadAgents() {
     }
   } catch (err) {
     console.error('[agents] an entry could not be read:', err);
-    failLoad(unread, raw);
+    backupUse = null;
+    failLoad(unread, damaged ?? (raw ? keepCopy(raw) ?? AGENTS_FILE : backupFile()));
     return;
   }
   for (const agent of read) agents.set(agent.id, agent);

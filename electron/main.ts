@@ -125,7 +125,7 @@ import {
 } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
 import { loadCatalog } from './services/model-catalog';
-import { flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
+import { agentsLoadFailure, flushAgents, onAgentsLoadedLate, startAgentAutosave, stopAgentAutosave, wireDialogProbe, stopStatusNotifications } from './core/agent-manager';
 import { watchAgentsLoad } from './core/agents-load-notice';
 import {
   setupMcpOrchestrator,
@@ -207,7 +207,7 @@ import { describeSecretFileError, ensureSecretFileMode, narrowDataDir, closeSecr
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from './services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from './services/hermes-session-watch';
 import { probeHermes } from './services/hermes-client';
-import { restartRunnersOf } from './services/chat-runners';
+import { confirmChatRunners, restartRunnersOf } from './services/chat-runners';
 
 // Utils
 import {
@@ -902,19 +902,20 @@ app.whenReady().then(async () => {
   // R3). The one in hand stays only for a worker the resume restarts (after an
   // abrupt stop); after a clean quit it is ended too (the Audit's M1).
   // What the agents' queues kept from the run before is not ended: it waits, paused (2.0.5, services/agent-queues.ts).
-  endRequestsAtLaunch(agents.values(), new Set(previousRun && !previousRun.resumedAndCrashedAgain
-    ? previousRun.working.map((w) => w.agentId) : []), keptQueueRefs());
-  saveAgents();
-  // The same for the agents "Try again" reads after a load that failed (core/agents-load-notice.ts): none was resumed.
-  onAgentsLoadedLate(() => {
-    endRequestsAtLaunch(agents.values(), new Set(), keptQueueRefs());
+  const settleAgents = (resumed: string[]) => {
+    confirmChatRunners();
+    endRequestsAtLaunch(agents.values(), new Set(resumed), keptQueueRefs());
     saveAgents();
-  });
-  // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
-  // told what waits; kept from now on at each change.
-  const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
-  keepQueue(oneTaskQueue);
-  tellQueuesKept(restoredQueues);
+    // The agents' queues back, paused, each item waiting to be handed over again, and each project's orchestrator
+    // told what waits; kept from now on at each change.
+    const restoredQueues = restoreQueues(oneTaskQueue, replayQueuedItem);
+    keepQueue(oneTaskQueue);
+    tellQueuesKept(restoredQueues);
+  };
+  // Agents Tars could not read are settled once "Try again" reads them (core/agents-load-notice.ts), none resumed:
+  // with none in memory, each waiting task would be cancelled as its agent gone, and its file written without it.
+  if (agentsLoadFailure()) onAgentsLoadedLate(() => settleAgents([]));
+  else settleAgents(previousRun && !previousRun.resumedAndCrashedAgain ? previousRun.working.map((w) => w.agentId) : []);
   // And once the resume has run, the work in hand of each worker it did not
   // relaunch (deleted, stopped or whose folder is gone since, a launch that
   // failed) is ended and told: kept until then, it waited on an end that
