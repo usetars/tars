@@ -23,6 +23,7 @@ import { agents } from '../core/agent-manager';
 import { teamOf } from '../core/agent-names';
 import { envelopeValue } from '../utils/envelope-value';
 import { ensureProjectFiles } from '../utils/project-files';
+import { chatIdentityOf } from '../core/chat-identity';
 import { needsPromptInjection } from './memory-hub';
 import { notePromptInjection } from './start-context';
 import { usableHermesConnection } from './hermes-config';
@@ -51,9 +52,9 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
       'You delegate to the agents of your own project: `list_agents` shows them, `whoami` shows you. Another project\'s agent only when the user, or the task you were given, names that project: then hand the work to that project\'s orchestrator (`list_agents` with all: true shows it), with allowCrossProject set. Otherwise, and from a worker always, it is refused.',
       'Write every task you hand as a spec in five parts, each on a line of its own. Target: what must be true when it is done. Change: what to do to get there. Constraints: what must not break or change, and the rules that hold. May touch: the files, folders, branches and tools the agent may use, and nothing else. Proof: the observable check of acceptance, which the agent runs and reports (a command and its expected output, a test that turns green, a file or a page to look at). A task with no proof cannot be accepted: you would have nothing to check its answer against.',
       '`delegate_task` is the way to hand work: the task goes into the agent\'s own terminal, the session its card shows, which keeps its conversation, its memory and its background work. With no CLI running there, Tars starts that session on its conversation, with the task. No temporary copy of the agent is ever made. Tars answers at once with a taskId, and the tool follows the task in steps of two minutes.',
-      'You get back the agent\'s full final message for the task, why it ended (completed, error, stopped, interrupted), and its tokens and cost. That is read from the session itself, and only where its CLI lets Tars read it: claude (and the API-key providers that run it) and Qwen Code give all of it, from their hooks and their transcript. codex and pi give their final message and why it ended, from their own session log, but not their tokens or cost. gemini gives its final message when its turn ends, cut at 4000 bytes, without tokens or cost. opencode, amp and grok give Tars no prompt hook: the task goes into their terminal, in their interactive session, which stays after it (opencode started with it as its first prompt, amp with it typed in), and the tool says it was delivered, with no answer, tokens or cost. Read their terminal with `get_agent_output`, or ask them to report with send_message to "requester".',
+      'You get back the agent\'s full final message for the task, why it ended (completed, error, stopped, interrupted), and its tokens and cost. That is read from the session itself, and only where its CLI lets Tars read it: claude (and the API-key providers that run it), Qwen Code and the Antigravity CLI give all of it, from their hooks and their transcript. codex and pi give their final message and why it ended, from their own session log, but not their tokens or cost. gemini gives its final message when its turn ends, cut at 4000 bytes, without tokens or cost. Kilo gives its final message when its turn ends, cut at 4000 bytes, and its tokens, from Tars\'s plugin, with cost where the catalogue prices its model. grok gives its final message and why it ended, from its own hooks and its transcript (in full, up to 1 000 000 characters; the hook\'s copy, cut at 4000 bytes, when the transcript is missing), without tokens or cost. opencode and amp give Tars no prompt hook: the task goes into their terminal, in their interactive session, which stays after it (opencode started with it as its first prompt, amp with it typed in), and the tool says it was delivered, with no answer, tokens or cost. Read their terminal with `get_agent_output`, or ask them to report with send_message to "requester".',
       'A task you delegate runs in the permission mode of the agent that receives it, whatever yours: from a sender in a narrower mode (plan, say) it arrives marked so, "(sender in plan mode, you in bypass mode)", which asks that agent and does not bind it. Delegate to an agent whose own mode fits the work.',
-      'One task at a time: an agent at work (a task in hand, or a turn in its terminal, which counts only on a CLI that tells Tars its turns end: not amp, grok or opencode) gets the task queued, and delegate_task keeps waiting and returns its real result, or says which task it waits behind, from whom and since when. When the answer says it is queued, follow it with `task_status` by its id, not `wait_for_agent`, which follows the task the agent works on now. A task still queued when Tars restarts is lost and never ran: ask for it again.',
+      'One task at a time: an agent at work (a task in hand, or a turn in its terminal, which counts only on a CLI that tells Tars its turns end: not amp or opencode) gets the task queued, and delegate_task keeps waiting and returns its real result, or says which task it waits behind, from whom and since when. When the answer says it is queued, follow it with `task_status` by its id, not `wait_for_agent`, which follows the task the agent works on now. A task still queued when Tars restarts is lost and never ran: ask for it again.',
       'timeoutSeconds is how long the tool waits: 3600 s (an hour) when you give none. The task is never stopped there: it goes on in the agent\'s terminal, and `task_status` reads its end later.',
       'Two or three tasks at once, on a CLI that makes its tool calls one at a time (codex, Qwen Code): hand each with a short timeoutSeconds (30), then end your turn or read `task_status`; Tars types each end into your terminal. A wait that ends before its task is no failure: the answer says the task runs, by its id; never hand it again.',
       'If delegate_task says the task may still be working (Tars was out of reach for a while), do not send it again: read it with `task_status`, by its taskId or its clientRequestId. A task still waiting its turn can be taken back with `task_cancel`.',
@@ -90,7 +91,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
       '`checkpoint` writes one line about yourself, 120 characters at most: where you stand in the task in hand (tests written, 3 of 5 green). Tars keeps it with you and shows it on your card, and whoever follows your task reads it in task_status, list_agents and get_agent. A new line replaces the last: write one at a step worth knowing, not at every action.',
       '`send_message` writes to an agent by id. To answer whoever asked you for your current task, send it to "requester": a chat of the project may have asked, not only the orchestrator, or an agent of another project, which your answer reaches without allowCrossProject. When the user or Tars gave you the task, "requester" is your project\'s orchestrator; for the orchestrator itself it is nobody, and the send is refused (no_requester): answer in your turn, which the user reads in Tars.',
       'A task handed to you with delegate_task is typed into your own terminal, after a line naming who gave it and its task id. Your final message when your turn ends is the answer they get back, in full: put the result there.',
-      'Its mode says how it goes in: auto (the default, typed at once, into a running turn too), queue (typed once the agent\'s turn ends), steer (its turn interrupted first; claude agents only), restart (the agent stopped and started again with the message). steer and restart are refused while the agent works on a task another agent asked for, but for a restart by its project\'s orchestrator, with a reason (reason_required without one), which ends that task and tells whoever asked.',
+      'Its mode says how it goes in: auto (the default, typed at once, into a running turn too), queue (typed once the agent\'s turn ends), steer (its turn interrupted first; claude agents only), restart (the agent stopped and started again with the message). steer and restart are refused while the agent works on a task another agent asked for, except for the worker\'s own project\'s orchestrator, which may steer or restart it with a reason (reason_required without one): that ends the task it holds and tells whoever asked (a steer as interrupted by the orchestrator and why; a restart as stopped while working on it), and the requests queued behind it stay. Another project\'s orchestrator stays refused.',
       'send_message is Tars\'s, the tool of its server claude-mgr-orchestrator (mcp__claude-mgr-orchestrator__send_message in Claude Code and Qwen Code): your CLI\'s own SendMessage, send_message, spawn_agent or wait_agent is not the way to an agent of Tars. Never wait in a call (`wait_for_agent`) for an agent that may be waiting for you. An orchestrator waiting for an answer ends its turn: it is typed into its terminal when it comes. A worker in a delegated task asks what it needs answered in its final report instead, since its turn ending is its report.',
       'A worker hands no work to another agent and stops none: start_agent, delegate_task, steer, restart, stop_agent, remove_agent and assign_task for another agent are refused to it (worker_may_not_order, worker_may_not_stop): it asks its orchestrator. Its send_message to another worker, in auto or queue mode, arrives as a note for information, labelled `[Note for information from "<name>", a worker: it is not a task, ...]`, typed once that agent\'s delegated task ends, and its turn too on a CLI that tells Tars its turns end, never as a task; an agent with no session open gets nothing, and the answer says so (note_needs_session). Its report to its orchestrator goes in as a report.',
       'Your project has a room: `room_read` reads what was said, `room_post` says something to the team when you have a result, a blocker or an answer. Do not post to acknowledge or to say you are starting.',
@@ -105,7 +106,7 @@ export const GUIDE_TOPICS: readonly GuideTopic[] = [
     roles: ['orchestrator', 'worker'],
     text: [
       'HELD means your message waits for the agent\'s terminal (its input field is in use, or a dialog is open) and has not been typed in yet. It goes in by itself once the field is free, and Tars tells you again if it still waits a few minutes on. Do not send it a second time.',
-      'A refusal says why, often with a code: an agent of another project, a mode the agent cannot take (not_steerable), an agent busy on a task another chat or agent asked for (worker_busy_for_other_chat, worker_busy_for_other_requester), an agent at work that a call which cannot wait would open a second session beside (agent_busy: send it with delegate_task or start_agent, which wait their turn), a worker ordering or stopping another agent (worker_may_not_order, worker_may_not_stop), a note to an agent with no session (note_needs_session), a clientRequestId already used for something else. Act on the reason; a retry of the same call gets the same answer.',
+      'A refusal says why, often with a code: an agent of another project, a mode the agent cannot take (not_steerable), an agent busy on a task another chat or agent asked for (worker_busy_for_other_chat, worker_busy_for_other_requester, though the worker\'s own project\'s orchestrator may steer or restart it with a reason, reason_required without one), an agent at work that a call which cannot wait would open a second session beside (agent_busy: send it with delegate_task or start_agent, which wait their turn), a worker ordering or stopping another agent (worker_may_not_order, worker_may_not_stop), a note to an agent with no session (note_needs_session), a clientRequestId already used for something else. Act on the reason; a retry of the same call gets the same answer.',
       'QUEUED is no refusal: the task waits behind the agent\'s current task (the answer says which, from whom, since when) and starts once the agent is free; follow it with task_status by its id. "cancelled while it waited" and "never started" mean it did not run. A task still waiting its turn when Tars restarts is lost, never started: ask for it again. "No agent holds a task" means it ended, or was never asked.',
       'A message sent twice with the same clientRequestId is answered from the first one\'s receipt: nothing is typed twice.',
     ].join('\n'),
@@ -335,9 +336,9 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
       // first prompt (2.0.7, the owner's rule of 10/11).
       `- You orchestrate, and only that. You never do the work yourself: development, research, investigation, reading code or logs to diagnose, QA and audit all go to your project's agents. You split the work, delegate each piece, follow it, read what your agents report, and report to the user. A question whose answer needs the code, the logs or the web is a task for an agent too.`,
       `- No agent of your project fits a piece of work, or your project has none yet: create the one it needs with create_agent (a developer, a QA, an auditor), then delegate to it.`,
-      `- Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so. A red gate goes back to the worker. tars_guide workflow says more.`,
+      `- Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so. A red gate goes back to the worker; once it is merged, its worktree goes (worktree_remove). With no git remote, the same on local branches, and you merge with git. tars_guide workflow says more.`,
       `- Write each task as a spec, a line each. Target: the end state. Change: what to do. Constraints: what must not break. May touch: the files, folders and tools allowed. Proof: the observable check of acceptance. tars_guide delegation says more.`,
-      `- delegate_task hands a task to the agent's own terminal and returns its full final answer, tokens and cost (claude, Qwen Code; codex, pi, gemini, Antigravity: the answer only; opencode, amp, grok: delivered only). timeoutSeconds is how long it waits: 3600 s when you give none; the task is never stopped there. If it says the task may still be working, read it with task_status: never send it twice. start_agent is deprecated.`,
+      `- delegate_task hands a task to the agent's own terminal and returns its full final answer, tokens and cost (claude, Qwen Code, Antigravity; codex, pi, gemini, grok: the answer only; Kilo: the answer and its tokens; opencode, amp: delivered only). timeoutSeconds is how long it waits: 3600 s when you give none; the task is never stopped there. If it says the task may still be working, read it with task_status: never send it twice. start_agent is deprecated.`,
       // A CLI with no session hook (guideForPrompt): codex and Qwen Code make their calls one at a time, so a second
       // delegate_task waited for the first task's end (BAC-906, line 4).
       ...(opts.oneCallAtATime
@@ -357,7 +358,7 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
       // Line 7, the worker's side (Tars-Backend's sentences, #926 at e101ce3503): on Codex a refusal is codex's own
       // choice, which ends the turn without the reason, and the delay types nothing.
       `- When your CLI asks for a permission, Tars puts the question to your orchestrator or to the user: an allow lets that one call run; a refusal says who refused it and why, so take another way and do not ask again for the same call, and a question nobody answers is refused after the owner's delay. On Codex, a refusal stops your turn and what to do instead comes in a message, and a question nobody answers stays for the user, in your terminal.`,
-      `- You deliver a change on its own branch, in its own worktree (worktree_new), as a pull request into the default branch: you never merge it and never commit to the default branch. As QA or the Audit you gate: a verdict first, in the reports folder, and you report defects, never patch them.`,
+      `- You deliver a change on its own branch, in its own worktree (worktree_new), as a pull request into the default branch: you never merge it, and never commit or push to the default branch. QA, then the Audit, gate it before it is merged, CI green too; once it is merged, its worktree goes (worktree_remove). With no git remote, the same on local branches; with no repository, work in place and say so in your report. As QA or the Audit you gate: a verdict first (MERGE or FIX FIRST), in the reports folder, never over an earlier one, and you report defects, never patch them.`,
       hermes
         ? `- The kanban is the project's Hermes board (one lane per agent): claim a task with assign_task, finish it with mark_task_done, file a follow-up you find with create_task.`
         : `- There is no kanban board in this Tars (no Hermes gateway is set up): the task you are given is the work, and your report says what is done; use no kanban tool.`,
@@ -372,50 +373,139 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
 }
 
 /**
- * An agent's role, its team and the rules that go with its role: what the bootstrap gives a claude session, and what
- * guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead started
- * with nobody's name but its own; BAC-906, line 5: a worker too). Each name, branch and skill is free text: on one
- * line, and quoted.
+ * The most characters a hook's additionalContext may hold in Claude Code: past it, the model gets the first 2,000 and
+ * the name of a file nothing tells it to read (BAC-1048). Tars's SessionStart hook hands the bootstrap and the project's
+ * memory in one such text.
  */
-export function teamSection(agent: AgentStatus): string {
-  // The orchestration rules go with the orchestrator's powers (core/agent-role.ts).
+export const HOOK_TEXT_MAX_CHARS = 10_000;
+
+/** What the bootstrap leaves of it to the memory, which says at least where the notes are (memory-hub.ts, hookMemory). */
+const MEMORY_MIN_CHARS = 300;
+/** The fewest characters kept for a role that must be cut, and for the team under the rules. */
+const ROLE_MIN_CHARS = 1000;
+const TEAM_MIN_CHARS = 1000;
+
+/**
+ * An agent's role, its rules, how Tars works and its team, in that order: what the bootstrap gives a claude session, and
+ * what guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead
+ * started with nobody's name but its own; BAC-906, line 5: a worker too). The team comes last, since what cuts a text
+ * cuts its end. With `max`, the whole holds in it, and what gives way says so: first lessons, then the team's details,
+ * then the end of a long role, then the team's last names. The rules never do.
+ */
+export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; max?: number } = {}): string {
+  const max = opts.max ?? Infinity;
+  const rulesWith = (lessonsMax: number) => `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime, lessonsMax })}\n\n`;
+  let role = agent.savedPrompt ? `## Your role\n${agent.savedPrompt}\n\n` : '';
+  const team = teamSection(agent, Infinity).length;
+  // The shortest the rules can be holds the line that counts the lessons left out.
+  const rules = rulesWith(Math.max(0, max - rulesWith(0).length - role.length - team));
+  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - Math.min(team, TEAM_MIN_CHARS));
+  if (role.length > room) role = `${role.slice(0, room - ROLE_CUT.length)}${ROLE_CUT}`;
+  return `${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
+}
+
+const ROLE_CUT = '\n(Your role is cut here, too long for a session\'s start: read it whole with get_agent on your own id.)\n\n';
+
+/** What the bootstrap says (GET /api/agents/:id/bootstrap), within what Claude Code lets a hook say. */
+export function bootstrapText(agent: AgentStatus): string {
+  const lines = [
+    `# Tars agent identity`,
+    ``,
+    `You are "${agent.name || agent.id}" (agent id: ${agent.id}), ${agent.kind === 'chat' ? 'orchestrator' : agent.role || 'worker'} of project ${agent.projectPath}.`,
+  ];
+  if (agent.worktreePath) {
+    lines.push(`You work in the worktree ${agent.worktreePath}${agent.branchName ? ` (branch ${agent.branchName})` : ''}: stay inside this directory.`);
+  }
+  // A chat's runner: which chat, and that others may run beside it (core/chat-identity.ts).
+  const inChat = chatIdentityOf(agent);
+  if (inChat) lines.push(inChat);
+  const identity = `${lines.join('\n')}\n\n`;
+  return identity + startSection(agent, { oneCallAtATime: agent.provider === 'qwen-code', max: HOOK_TEXT_MAX_CHARS - MEMORY_MIN_CHARS - identity.length });
+}
+
+/** How long the bootstrap each agent's hook was last answered is. */
+const bootstrapLengths = new Map<string, number>();
+
+/** The bootstrap an agent's own hook is answered with. */
+export function bootstrapForHook(agent: AgentStatus): string {
+  const text = bootstrapText(agent);
+  bootstrapLengths.set(agent.id, text.length);
+  return text;
+}
+
+/**
+ * How much of the hook's text its bootstrap took, for the memory the hook asks for next: as it was answered, not as it
+ * would be now, since a teammate's status changes its length in between.
+ */
+export function bootstrapTaken(agent: AgentStatus): number {
+  return bootstrapLengths.get(agent.id) ?? bootstrapText(agent).length;
+}
+
+/**
+ * Each teammate's line, whole and short, the orchestrator first, whom a worker answers. Each name, branch and skill is
+ * free text: on one line, and quoted.
+ */
+function teamLines(agent: AgentStatus): Array<{ full: string; short: string }> {
   const isOrchestrator = hasOrchestratorPowers(agent);
   // A chat's runner is a conversation with the orchestrator, not a teammate
   // (ORCHESTRATOR-PER-CHAT.md, 4.2): left out of every team listed here.
   // A worker's list says who its teammates are, not what to hand them: their branches and skills are what a lead
   // delegates by, and a worker's prompt is a Windows command line too (BAC-906, line 5: 32,766 characters at most).
-  const teammates = teamOf(agent, agents)
-    .map(a => `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
+  return [...teamOf(agent, agents)]
+    .sort((a, b) => Number(b.role === 'orchestrator') - Number(a.role === 'orchestrator'))
+    .map(a => {
+      const short = `- ${envelopeValue(a.name || a.id)} (id: ${a.id}): ${a.role || 'worker'}`;
+      return {
+        short,
+        full: `${short}, CLI: ${a.provider || 'claude'}, status: ${a.status}` +
               (isOrchestrator && a.branchName ? `, branch: ${oneLine(a.branchName)}` : '') +
-              (isOrchestrator && a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''));
+              (isOrchestrator && a.skills?.length ? `, skills: ${a.skills.map(oneLine).join(', ')}` : ''),
+      };
+    });
+}
+
+/** The agent's team within `max` characters: each line whole, else each one short, else those that fit and how many more, and it says which. */
+function teamSection(agent: AgentStatus, max: number): string {
+  const head = `## Your team (project ${agent.projectPath})\n`;
+  const team = teamLines(agent);
+  if (!team.length) return `${head}(no other agents in this project)`;
+  const short = '- (shortened: get_agent gives the CLI of each, list_agents the status)';
+  for (const lines of [team.map(l => l.full), [...team.map(l => l.short), short]]) {
+    const text = head + lines.join('\n');
+    if (text.length <= max) return text;
+  }
+  const more = (n: number) => `- and ${n} more: list_agents names them all`;
+  const kept: string[] = [];
+  let left = max - head.length - more(team.length).length;
+  for (const { short } of team) {
+    if (short.length + 1 > left) break;
+    left -= short.length + 1;
+    kept.push(short);
+  }
+  return head + [...kept, more(team.length - kept.length)].join('\n');
+}
+
+/** The rules that go with the agent's role: the orchestration rules go with the orchestrator's powers (core/agent-role.ts). */
+function roleRules(agent: AgentStatus): string {
   const lines: string[] = [];
-  lines.push(...roleLines(agent));
-  lines.push(`## Your team (project ${agent.projectPath})`);
-  lines.push(teammates.length ? teammates.join('\n') : '(no other agents in this project)');
-  if (isOrchestrator) {
+  const orchestrates = hasOrchestratorPowers(agent);
+  if (orchestrates) {
     lines.push(
-      ``,
       `## Orchestration rules`,
-      `- Delegate to your project's team: the agents listed above, and those you create in it with create_agent. Another project's agents only when the user, or the task you were given, names that project: then hand the work to that project's orchestrator with allowCrossProject: true. Otherwise the API refuses.`,
+      `- Delegate to your project's team: the agents listed below, and those you create in it with create_agent. Another project's agents only when the user, or the task you were given, names that project: then hand the work to that project's orchestrator with allowCrossProject: true. Otherwise the API refuses.`,
       `- Use delegate_task with the agent id for one-shot delegation; list_agents already returns only your project's agents.`,
       `- No greeting ritual is needed: this roster is current as of session start, and each agent receives its own identity automatically when you delegate.`
     );
   } else {
     lines.push(
-      ``,
       `## Working rules`,
       `- You may receive tasks from your project's orchestrator. Work autonomously, never ask for confirmation, and end with a clear report: the orchestrator reads your final message.`,
-      `- The team above is who you work beside, not who you direct: you hand none of them a task and stop none; your orchestrator does.`,
+      `- The team below is who you work beside, not who you direct: you hand none of them a task and stop none; your orchestrator does.`,
       `- To write to whoever asked you for your current task, send_message to "requester": one of the project's chats may have asked, not only the orchestrator. An agent's id always reaches that agent.`,
       `- Your turn ending is that report. Wait for the builds and tests you started before you answer: a delegated task ends with your turn, and whoever gave it to you is told it is done, with what you left running in the background, which goes on in your session (~/.tars/CLAUDE.md, "Waiting on work you started").`
     );
   }
   return lines.join('\n');
-}
-
-/** The role the owner wrote for the agent, under its heading, or nothing. */
-function roleLines(agent: AgentStatus): string[] {
-  return agent.savedPrompt ? [`## Your role`, agent.savedPrompt, ``] : [];
 }
 
 /** A free text on its line: as it is when it holds nothing that could end it, else quoted (envelopeValue). */
@@ -431,14 +521,14 @@ function oneLine(value: string): string {
  * orchestrator, or a chat's runner: core/agent-role.ts), and its project's
  * folder is made here if it is not there yet.
  */
-export function agentGuideSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean } = {}): string {
+export function agentGuideSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; lessonsMax?: number } = {}): string {
   const role: GuideRole = hasOrchestratorPowers(agent) ? 'orchestrator' : 'worker';
   const folder = ensureProjectFiles(agent.projectPath);
   // A gateway Tars can use, not a file that names one: a connection with no address is no board.
   return [
     ...identitySection(role, folder.dir, folder.why, { hermes: usableHermesConnection() !== null, oneCallAtATime: opts.oneCallAtATime }),
     // Last: the lessons drawn from corrections, under their preamble, and how to draw one (services/lessons-runtime.ts).
-    lessonsGuide(agent),
+    lessonsGuide(agent, opts.lessonsMax),
   ].join('\n');
 }
 
@@ -481,7 +571,7 @@ export function guideForPrompt(agent: AgentStatus, providerConfigDir: string, op
   // Every agent starts with its role and its team, as a claude session does from its bootstrap (BAC-906, line 5: a
   // worker on codex did not know whom it answered); a worker's team comes with the line that it directs none of them.
   // And the CLIs here make their tool calls one at a time, or may: how a lead has tasks run at once (line 4).
-  const section = `${teamSection(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: true })}`;
+  const section = startSection(agent, { oneCallAtATime: true });
   const guide = opts.identity === false ? section : `${identityLine(agent)}\n\n${section}`;
   // Part of what the session starts from, hashed as Tars injects it (services/start-context.ts).
   notePromptInjection(agent.id, 'guide', guide);

@@ -14,6 +14,8 @@ import { describe, it, expect, vi } from 'vitest';
  * codex resumes too since 2.0.4, as codex takes it, measured on 0.163: `codex
  * resume <id>` continues the session in its own rollout, and `codex fork <id>`
  * goes on under a new session (codex-commands.test.ts has the whole argv).
+ * grok resumes too since 2.1.0, measured on 2.0.21: `grok --resume <id>` and
+ * `grok --resume <id> --fork-session -s <new id>`.
  */
 
 // Read by the providers' modules as they load, so it is set before any import.
@@ -69,10 +71,18 @@ describe('the resume a restart asks for', () => {
     expect(await commandFor('codex', { resumeSessionId: SESSION })).toMatch(new RegExp(`^${home}'/usr/local/bin/cli' resume .*'${SESSION}'$`));
   });
 
+  it('reaches grok by its own --resume and --fork-session (grok 2.0.21, measured)', async () => {
+    const resumed = await commandFor('grok', { resumeSessionId: SESSION });
+    expect(resumed).toContain(` --resume '${SESSION}'`);
+    expect(resumed).not.toContain('--fork-session');
+    const forked = await commandFor('grok', { resumeSessionId: SESSION, forkSession: true });
+    expect(forked).toContain(` --resume '${SESSION}' --fork-session -s '`);
+  });
+
   it('reaches no other CLI, whose resume flag nobody has verified', async () => {
     const { getAllProviders } = await import('../../../electron/providers');
     // agy's --conversation is verified (1.5.27): antigravity-provider.test.ts A6.
-    for (const provider of getAllProviders().filter(p => p.binaryName !== 'claude' && p.binaryName !== 'codex' && p.id !== 'qwen-code' && p.id !== 'antigravity')) {
+    for (const provider of getAllProviders().filter(p => p.binaryName !== 'claude' && p.binaryName !== 'codex' && p.id !== 'qwen-code' && p.id !== 'antigravity' && p.id !== 'grok')) {
       const command = await commandFor(provider.id, { resumeSessionId: SESSION, forkSession: true });
       expect(command, provider.id).not.toContain(SESSION);
     }

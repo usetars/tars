@@ -93,13 +93,14 @@ finished, whatever you started is still running. So finish inside your turn:
   timeout (up to 10 minutes per command), or start it in the background and then wait on it in
   the foreground, with a bounded loop that checks for its end, for instance
   `until grep -q DONE out.log; do sleep 5; done` inside a command whose timeout covers it.
-- Claude Code refuses a bare foreground `sleep`: wait on a condition, never on the clock.
-- A task delegated to you with `delegate_task` runs as one turn: the moment you answer, it ends,
-  and every background job, monitor and wakeup you left is stopped. Nothing will bring you back.
-  Wait for them before you answer, or say in your answer what was left running.
-- A delegated task also has a time limit (the `timeoutSeconds` it was given, at most one hour). At
-  the limit the run is stopped where it stands. When the work is longer, do it in steps and report
-  each step before the limit.
+- Wait on a condition, never on the clock: a fixed `sleep` ends too early or too late.
+- A task delegated to you with `delegate_task` ends with your turn: the moment you answer, whoever
+  gave it to you has your result. Tars does not stop what you left running, but your result has gone
+  without it. Some CLIs give you a new turn when their own background task ends (Claude Code does);
+  a process you detached yourself (`nohup`, `&`) brings you none. Wait for it before you answer, or
+  say in your answer what was left running.
+- The `timeoutSeconds` of a delegated task is how long its giver waits, not a limit on your work:
+  past it you are not stopped, and they are told when you finish. Do not cut the work short for it.
 
 ## Stopping a process
 

@@ -19,9 +19,10 @@ import { isTarsBundleEntry } from './mcp-roles';
  *   UserPromptSubmit (the prompt, the sender line included), Stop
  *   (last_assistant_message), StopFailure, Notification (idle_prompt,
  *   permission_prompt), PermissionRequest (tool_name, tool_input). Tars's own
- *   hook scripts run as they are. SessionStart's additionalContext is not
- *   read: how Tars works goes in the first prompt, as for every CLI without
- *   Claude's bootstrap.
+ *   hook scripts run as they are. What SessionStart's additionalContext says
+ *   goes whole in its system prompt (`qwen:session-start-context`, read in its
+ *   first request on 2026-12-22): started without a task, it has its role, its
+ *   rules and its team from there, and its first message carries none of it.
  * - An MCP server gets qwen's whole environment, its own internal tokens
  *   removed (sanitizeChildEnv), then its own `env`: the agent's identity
  *   reaches Tars's servers through the terminal's environment, never a file.

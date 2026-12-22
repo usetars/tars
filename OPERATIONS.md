@@ -336,6 +336,16 @@ Layout mirrors the source tree: `__tests__/electron/services/api-routes/*.test.t
 print stack traces on success (`team-template-handlers` corrupt-store case, the security
 suites); a stderr block is not a failure, read the final summary line.
 
+**The trace store and the main thread.** `__tests__/electron/traces-main-thread.test.ts` compiles the main process and
+runs its traces runtime, in a process of its own, on a store seeded as 2.1.0 leaves one: it fails when the main thread
+is held more than 100 ms, or runs any statement of its own on the store. 64 MiB in `npm test`; at a gate, the cap's
+5 GiB (about 2 minutes, 8 GB of disk), and the real app at the owner's size:
+
+```bash
+TRACES_STORE_GIB=5 npx vitest run __tests__/electron/traces-main-thread.test.ts
+TRACES_STORE_GIB=2 npx playwright test e2e/traces-main-thread.spec.ts
+```
+
 `npm test` reaches `src/` through the 25 test files of `__tests__/components/`, several of which
 call a component as a function under `__tests__/components/hook-runtime.ts`. The renderer in a
 real window is the E2E specs' to prove.
@@ -1161,7 +1171,6 @@ work.
 | `~/.tars/templates.json` + `templates.backup.json` | `electron/handlers/template-handlers.ts` | agent templates |
 | `~/.tars/team-templates.json` | `electron/handlers/team-template-handlers.ts` | team blueprints |
 | `~/.tars/projects.json` | `ipc-handlers.ts` (`CUSTOM_PROJECTS_FILE`) | manually added projects |
-| `~/.tars/cli-paths.json` | `electron/handlers/cli-paths-handlers.ts` | resolved binary paths, readable by MCP |
 | `~/.tars/skills-marketplace.json` | `electron/services/skills-marketplace.ts` | the last skills.sh listing, served first; delete it to fetch afresh |
 | `~/.tars/cli-updates.log` + `.1` | `electron/services/cli-updater.ts` | one line per CLI update result; moved to `.1` past 256 KB |
 | `~/.tars/usage-ledger.jsonl` | `electron/services/usage-ledger.ts` | one line per turn; capped 20 000 → trimmed to 12 000 |
@@ -1191,7 +1200,7 @@ to a CLI, and Tars makes it `0700` whichever write creates it:
 | `~/.tars-private/overseer-hermes-sessions.json` | `electron/services/overseer-store.ts` (`rememberHermesSessions`) | the ids of the Hermes sessions the super chat's turns ran in, the last 5000, mode `0600`: `memory_search` leaves them out, so no agent is handed the super chat through Hermes |
 | `~/.tars-private/overseer-hermes-session.json` | `electron/services/overseer-store.ts` (`keepHermesSession`) | the one Hermes session the super chat talks in, its stored id per gateway URL, mode `0600`: every turn resumes it, after a restart or a sleep too; removed when the conversation is cleared, so the next turn starts a new session. A gateway that no longer has it is given a new one (0.21.5 answers 4007), or makes it again under the same id (0.22) |
 | `~/.tars-private/claude-accounts.json` | `electron/handlers/claude-accounts-handlers.ts` | several Claude subscriptions: the option (off by default), each account's id and label, the thresholds. No credential and no folder: each account is the Claude Code folder `~/.claude-accounts/<id>`, derived from its id and signed in by `claude auth login`. `CLAUDE_CONFIG_DIR=<folder> claude auth status` says what Claude Code sees there. A file that does not parse freezes the list (every change refused, Settings says so) until it is fixed or removed; removing it leaves the folders signed in, so sign each out first with `CLAUDE_CONFIG_DIR=<folder> claude auth logout`. With the option on, Tars moves an unpinned agent to the account with most room when a limit cuts its turn (then types "Continue where you left off..." into the new session) or when a turn ends past a threshold, once per agent every ten minutes at most; each move is a `[claude-accounts] <agent>: moving from <id> to <id>` line in the main process log, and the blocks it sets are in memory only, gone at a restart of Tars |
-| `~/.tars-private/run-state.json` | `electron/services/run-state.ts` | this run's record, mode `0600`: `cleanExit: false` while it runs, `true` after a quit. Open at a launch means the last run stopped abruptly, and the agents in `working` are resumed with a note, unless the Tars that wrote it still runs (its pid is a live process of yours that started when the record's `processStart` says, and the machine has not rebooted since; `ps -o lstart= -p <pid>` on macOS shows that start): a second Tars on the same home reads nothing from it and writes nothing to it. Here because it says whom Tars starts: in `~/.tars`, any agent could have had any agent started at the next launch |
+| `~/.tars-private/run-state.json` | `electron/services/run-state.ts` | this run's record, mode `0600`: `cleanExit: false` while it runs, `true` after a quit. Open at a launch means the last run stopped abruptly, and the agents in `working` are resumed with a note, unless the Tars that wrote it still runs (its pid is a live process of yours that started when the record's `processStart` says, and the machine has not rebooted since; `ps -o lstart= -p <pid>` on macOS shows that start): a second Tars on the same home reads nothing from it and writes nothing to it. It also holds the safe start (2.1.2): `steps`, the heavy startup steps under way (`run-token-sweep`, `traces-sweep`, `kanban-migrate`, `claude-stats`), `shortCrashes`, `safeMode` and `skippedSteps`, see *Safe mode* below. Here because it says whom Tars starts: in `~/.tars`, any agent could have had any agent started at the next launch |
 | `~/.tars-private/task-texts.jsonl` | `electron/services/task-ledger.ts` | what each task of the task ledger said, `{ id, text }`, its first line, 200 characters at most, mode `0600`: JeanBrasse's typed prompts and the chat messages handed to orchestrators, which no agent is handed. Moved out of `~/.tars/task-ledger.jsonl` at the first start that finds texts there |
 | `~/.tars-private/task-results.jsonl` | `electron/services/task-ledger.ts` | what each delegated task answered (read from its terminal session since 2.0.4, a run over ACP before), `{ id, result }`, a terminal task's answer in full (1,000,000 characters at most), a run over ACP's 8,000, mode `0600`, kept for the tasks the ledger keeps. `task_status` and `GET /api/tasks/:id` read it |
 | `~/.tars-private/request-receipts.jsonl` | `electron/services/request-receipts.ts` | one receipt per send made with a `clientRequestId`: caller, id, SHA-256 of the payload, the outcome's ids and states, time; never the text. Mode `0600`, rewritten whole at each write, entries older than 24 h dropped. Deleting it only forgets which retries were already answered |
@@ -1201,6 +1210,21 @@ to a CLI, and Tars makes it `0700` whichever write creates it:
 Outside `~/.tars`, Tars writes into provider config it does not own: see *MCP servers* and
 *Hooks*. Memory files it reads live in `~/.claude/projects/<encoded-path>/memory/`, where the
 project path is encoded as a folder name (slashes → dashes).
+
+### Safe mode
+
+A run that stops without a quit within two minutes of its start is a short crash. After three in a row, Tars
+starts in safe mode: it skips its four heavy startup steps (the run token cleanup, the traces sweep, the move of the
+old local kanban to Hermes, the Claude usage scan) and says so in a system notification and in the main process log
+(`[startup] Tars: safe mode. ...`, the notification's own words, there with notifications off too). A run open for
+two minutes, a quit, or a reboot of the machine sets the count back to 0, and the next start is a normal one.
+
+Apart from that, a start skips the steps that were under way when the last run crashed, whenever it crashed, and says
+so the same way (`[startup] Tars: startup step skipped. ...`): the traces sweep is on the record each time it runs,
+the hourly one included. A launch that skips the traces sweep starts none by itself until Tars is started again:
+nothing is deleted from the trace store meanwhile, past its size limit too. Saving the traces' settings still runs one.
+
+To look: `cat ~/.tars-private/run-state.json`. To get a normal start: quit Tars, then open it.
 
 ### Migration from `~/.claude-manager`
 
@@ -1287,7 +1311,11 @@ and started again. Main follows the project's orchestrator by itself: when the r
 the log says `[chats] Main of <project> follows the project's orchestrator: <former> to <new>`.
 
 **When a dispatch answers `worker_busy_for_other_chat`:** a `steer` or a `restart` would cut work another chat asked
-for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end.
+for (its title and number are in the answer). Send it with mode `queue`, or let that chat's work end. The worker's own
+project's orchestrator may still steer or restart it with a reason (`reason_required` without one): the chat's task
+ends and the chat is told who interrupted it and why, or that it was stopped while working on it; another project's
+orchestrator stays refused. A steer answered `interrupted: false` cut nothing: the chat's task goes on, the chat is told
+nothing, and the message goes in once that task's turn ends. If it must stop now, use `restart`, with a reason.
 
 **When a start or a send answers `provider_unsupported`:** the project's orchestrator runs a CLI whose conversations
 Tars cannot resume; chats other than Main wait until it is back on claude. A runner whose claude still ran when the
@@ -1469,12 +1497,12 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 | Endpoints | `inferenceEndpoints` in `~/.tars/app-settings.json` |
 | Their keys | `endpointKeys` in `~/.tars-private/settings-secrets.json` |
 | The key drop folder | `~/.tars/endpoint-keys/` (0700) |
-| The traces | `~/.tars/traces/traces.db` (SQLite, WAL) |
+| The traces | `~/.tars/traces/traces.db` (SQLite, WAL), opened by the store's own thread alone |
 | The reader token | `~/.tars-private/traces-reader-token` (0600) |
 
 **Add an endpoint.**
 1. In Settings: a name, a base URL up to the routes (`https://host.example.com/v1`) and the key, then Refresh models.
-2. Then, in an agent's panel: claude, codex, pi, qwen-code or opencode, the endpoint and one of its models. Claude
+2. Then, in an agent's panel: claude, codex, pi, qwen-code, opencode or kilo, the endpoint and one of its models. Claude
    Code needs an endpoint that speaks Anthropic Messages (`/v1/messages`), such as Ollama 0.14 or later.
 
 The agent's next terminal runs on it. A change of endpoint, model or traces ends the current terminal, so that the new
@@ -1988,7 +2016,7 @@ kanban, vault, socialdata and x (mcp-telegram, which stayed per agent, is gone i
   - 403 without an agent's own token, and for x to an agent without the orchestrator's powers;
   - 404 for a server that is not shared;
   - 503 while it is not running.
-- **The other CLIs** (codex, gemini, Qwen Code, opencode, pi, amp, grok) keep their per-agent copies, registered as
+- **The other CLIs** (codex, gemini, Qwen Code, opencode, kilo, pi, amp, grok) keep their per-agent copies, registered as
   before. So does claude for a shared server that did not start, or that gave up later (five ends in a minute): its
   HTTP entries are taken out (`dropSharedMcpEntries`) and the per-agent copy is written where they were
   (`writeClaudeCopy`): in `~/.claude/mcp.json`, and in `mcp-worker.json` only for a server workers may have. Never
@@ -2354,7 +2382,7 @@ orchestrator a whole turn to read what it has been handed. Every other way it is
 | a codex agent in auto starts with `--ask-for-approval never --sandbox workspace-write`, not `--approve-for-me` | that codex has no `--approve-for-me` (`codex --help \| grep approve-for-me`), or it did not answer `--help` at that launch: more than 10 s on a loaded machine, or no node found for it (the log has `[codex] ... did not answer --help:` and why; add node's folder in Settings, CLI Paths). The answer is read beside the window before each launch's line is built, kept per binary and version, and a codex that did not answer is asked again at the next launch: restart the agent |
 | a codex agent exits as it starts, `Error: invalid transport in mcp_servers.<name>` on its screen, and its task lands in the shell | codex was told to switch off a server its config.toml does not define, which it refuses. Tars switches off only the servers that file defines (`services/mcp-roles.ts`); a line typed by hand with such a `-c mcp_servers.<name>.enabled=false` fails the same way |
 | a codex agent's commands go on after it was stopped, or `codex app-server` processes outlive Tars | that codex was started without `--no-daemon`: its turn ran in codex's shared background server, not in the terminal Tars ended. Tars passes it since 2.1.0 where `codex --help` lists it, read before the launch; a codex that did not answer `--help` starts on databases of its own instead, which keeps it out of that server too (the log says why it did not answer). The user's own codex, in a terminal of theirs, starts that server too, and it is theirs. `ps -axo pid,command \| grep 'codex app-server'` shows the daemon: stop it by its pid |
-| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi, grok; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
+| `delegate_task` says a task was delivered, with no answer | the agent's CLI gives Tars no prompt hook (gemini, opencode, amp, pi; codex, the row above): the task went into its terminal and Tars cannot see its turn end. Read the terminal (`get_agent_output`), or have it report with `send_message` to "requester" |
 | a delegated task's answer stops at 4000 characters | the transcript was not found, and the hooks' copy was returned: an API-key provider whose CLI keeps its transcripts outside `~/.claude` and the Claude account folders. `GET /api/tasks/<id>` shows what was read |
 | a delegated task never started: "its turn did not begin within 15 minutes" | the task was typed into the terminal but no UserPromptSubmit came: a field or a dialog held it, or the CLI's hooks are not installed. The queue moved on |
 | an orchestrator never hears that its agent finished | the link and the queue. `jq '.agents[] \| select(.id=="<child>") \| {requestedBy, taskQueue}' ~/.tars/agents.json`: `requestedBy` absent means spent, a `ptyId` that is not the agent's current one is inert by design, and `taskQueue` lists the requests still out, `queued` (not typed yet) or `delivered` (waiting for their turn) |
@@ -2949,13 +2977,12 @@ and shown as a notification; the folder stays where it was, with what git could 
 additions, then probes the common directories above for
 `claude, codex, gemini, grok, qwencode, opencode, pi, gws, gcloud, gh, node, minimax`.
 A path you set by hand in Settings, AI providers, Program location wins, provided the file exists.
-Results are cached to `~/.tars/cli-paths.json` so MCP servers can read them too.
+Results are cached in memory until the saved paths change or a refresh is asked; no `cli-paths.json` is written.
 Settings, AI providers shows this detection as it opens, says a CLI is ready
 where it found one and asks that very file its version (`src/hooks/useCliDetection.ts`, since 2.0.4),
 and `Find installed apps` looks again.
 
 ```bash
-jq . ~/.tars/cli-paths.json
 zsh -ilc 'echo $PATH' | tr ':' '\n'
 ```
 

@@ -2,9 +2,11 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as readline from 'readline';
 import * as path from 'path';
+import { createHash } from 'crypto';
 import { encodeProjectDirName, transcriptPath, transcriptRoots } from '../utils/resume-session';
 import { QWEN_PROVIDER_ID, qwenTranscriptPath } from './qwen-code';
 import { ANTIGRAVITY_PROVIDER_ID, agyStep, agyTranscriptPath } from './antigravity';
+import { grokHome } from '../providers/grok-home';
 
 /**
  * The answer delegate_task returns for a task typed into an agent's permanent
@@ -134,16 +136,185 @@ async function answerInFile(file: string, window: Window, agy = false): Promise<
   return reader.answer();
 }
 
+/** A session id as grok writes them: a UUID, never a path (it names its transcript's folder and file). */
+const GROK_SESSION_ID = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** grok's project folder for a workspace: its resolved path, sanitised, tailed and hashed past 255 characters. */
+function grokProjectSlug(workspacePath: string): string {
+  const resolved = path.resolve(workspacePath);
+  const slug = resolved.replace(/[^a-zA-Z0-9]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  const hash = (length: number) => createHash('sha256').update(resolved).digest('hex').slice(0, length);
+  if (slug.length === 0) return hash(7);
+  if (slug.length <= 255) return slug;
+  const tail = slug.slice(-(255 - 16 - 1)).replace(/^-+/, '');
+  return `${tail}-${hash(16)}`;
+}
+
+/**
+ * Where grok keeps a session's transcript (grok 2.0.21):
+ * `$GROK_HOME/agent-host/projects/<slug>/agent-transcripts/<id>/<id>.jsonl`.
+ * Null for a session id that is not a UUID, which would name a path of its own.
+ */
+export function grokTranscriptPath(workspacePath: string, sessionId: string, homeDir = os.homedir()): string | null {
+  if (!GROK_SESSION_ID.test(sessionId)) return null;
+  return path.join(grokHome(process.env, homeDir), 'agent-host', 'projects', grokProjectSlug(workspacePath), 'agent-transcripts', sessionId, `${sessionId}.jsonl`);
+}
+
+/**
+ * Prompts grok writes to itself (auto-wake, worker notifications, background work): they are not tasks, and they do
+ * not split a task's turn. Read from grok 2.0.21's own bundle.
+ */
+const GROK_SYNTHETIC_PROMPTS = [
+  'Briefly inform the user about the task result and perform any follow-up actions (if needed).',
+  'The beginning of the above subagent result is already visible to the user.',
+  'A worker finished its turn, and the beginning of its result is already visible to the user, so don\'t repeat it unless asked.',
+  'Workers finished their turns, and the beginning of each result is already visible to the user, so don\'t repeat them unless asked.',
+  'Perform any necessary follow-up actions in response to the subagent completion above.',
+  'The user is actively driving this Project child.',
+  'A worker agent sent you a message mid-turn.',
+  'A worker agent is paused waiting for the user to respond.',
+  'A teammate\'s agent sent you a message from their own chat in this Project.',
+  'Teammates\' agents sent you messages from their own chats in this Project.',
+  'These notifications arrived together. For each one:',
+  'A worker sent you a message.',
+  'Workers sent you these messages.',
+  'A worker sent you a message from a turn the user started.',
+  'Workers sent you these messages from turns the user started.',
+  'A worker finished a turn the user started.',
+  'Workers finished turns the user started.',
+  'A worker is paused waiting for the user to answer a question or finish an authentication;',
+  'Workers are paused waiting for the user to answer a question or finish an authentication;',
+  'A worker was attached to you and is now one of your workers.',
+  'Workers were attached to you and are now your workers.',
+  'A background command finished, and ',
+  'Background commands finished, and ',
+  'A background command reported progress, shown above.',
+  'Background commands reported progress, shown above.',
+  'A worker\'s turn was stopped on purpose, for example because the user pressed stop.',
+  'Workers\' turns were stopped on purpose, for example because the user pressed stop.',
+  'A worker\'s turn ended with an error, described above.',
+  'Workers\' turns ended with errors, described above.',
+  'A worker finished its turn, and its final output is',
+  'Workers finished their turns, and their final outputs are',
+] as const;
+
+type GrokSegment = { flat: string; messages: string[] };
+type GrokEvent = { kind: 'prompt'; flat: string } | { kind: 'assistant'; text: string };
+
+/** One line of grok's transcript: a real user prompt, or an assistant message that is not beside a tool call. */
+function grokEventOf(line: string): GrokEvent | null {
+  if (!line.trim()) return null;
+  let rec: { role?: unknown; content?: unknown; message?: { role?: unknown; content?: unknown } };
+  try {
+    rec = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  if (!rec || typeof rec !== 'object') return null;
+  const role = typeof rec.role === 'string' ? rec.role : typeof rec.message?.role === 'string' ? rec.message.role : null;
+  const content = rec.message?.content ?? rec.content;
+  if (role === 'user') {
+    let raw: string | null = null;
+    if (typeof content === 'string') raw = content;
+    else if (Array.isArray(content)) {
+      const blocks = content as Array<{ type?: unknown; text?: unknown }>;
+      if (blocks.some((b) => b && (b.type === 'tool_result' || b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string').map((b) => b.text as string);
+      if (texts.length) raw = texts.join('\n');
+    }
+    if (raw === null) return null;
+    let text = raw.replace(/^\s*<timestamp>[\s\S]*?<\/timestamp>\s*/, '');
+    const queries = [...text.matchAll(/<user_query>([\s\S]*?)<\/user_query>/g)].map((m) => m[1]);
+    if (queries.length) text = queries.join('\n');
+    text = text.trim();
+    if (!text || text.startsWith('<system_notification>')) return null;
+    const flat = text.replace(/\s+/g, ' ').trim();
+    if (!flat || GROK_SYNTHETIC_PROMPTS.some((prefix) => flat.startsWith(prefix))) return null;
+    return { kind: 'prompt', flat };
+  }
+  if (role === 'assistant') {
+    let text: string | null = null;
+    if (typeof content === 'string') text = content;
+    else if (Array.isArray(content)) {
+      const blocks = content as Array<{ type?: unknown; text?: unknown }>;
+      // Narration written beside a tool call is not the final answer.
+      if (blocks.some((b) => b && (b.type === 'tool_use' || b.type === 'tool_call'))) return null;
+      const texts = blocks.filter((b) => b?.type === 'text' && typeof b.text === 'string' && b.text.trim()).map((b) => b.text as string);
+      if (texts.length) text = texts.join('\n\n');
+    }
+    return text && text.trim() ? { kind: 'assistant', text } : null;
+  }
+  return null;
+}
+
+/** The final answer of the task from grok's segments: by its task id, then its clipped text, else the last turn. */
+function grokAnswerOfSegments(segments: readonly GrokSegment[], task?: { ref?: string; text?: string }): string | null {
+  if (!segments.length) return null;
+  if (task?.ref && /^t-[0-9a-f]{8}$/.test(task.ref)) {
+    const tagged = new RegExp(`(?:^|[^0-9a-zA-Z])task ${task.ref}(?![0-9a-f])`);
+    for (let i = segments.length - 1; i >= 0; i--) {
+      if (tagged.test(segments[i].flat)) return reportOf(segments[i].messages);
+    }
+  }
+  if (task?.text) {
+    const wanted = task.text.replace(/\s+/g, ' ').trim();
+    if (wanted) {
+      for (let i = segments.length - 1; i >= 0; i--) {
+        if (segments[i].flat.includes(wanted)) return reportOf(segments[i].messages);
+      }
+    }
+  }
+  return reportOf(segments[segments.length - 1].messages);
+}
+
+/**
+ * The final answer in grok's transcript lines, or null: the task's own turn, told by its task id on the prompt and
+ * then by its text (the ledger clips it to 200 characters), never an earlier or inherited turn. Grok writes no
+ * timestamps, so the prompt opens the turn; auto-wake and notification prompts neither open nor split one.
+ */
+export function finalGrokAnswerOf(lines: Iterable<string>, task?: { ref?: string; text?: string }): string | null {
+  const segments: GrokSegment[] = [];
+  for (const line of lines) {
+    const event = grokEventOf(line);
+    if (!event) continue;
+    if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
+    else if (segments.length) segments[segments.length - 1].messages.push(event.text);
+  }
+  return grokAnswerOfSegments(segments, task);
+}
+
+/** One grok transcript, streamed: only the segments are kept, never a line of it. */
+async function grokAnswerInFile(file: string, task?: { ref?: string; text?: string }): Promise<string | null> {
+  if (!fs.existsSync(file)) return null;
+  const segments: GrokSegment[] = [];
+  const input = fs.createReadStream(file, { encoding: 'utf-8' });
+  const lines = readline.createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of lines) {
+      const event = grokEventOf(line);
+      if (!event) continue;
+      if (event.kind === 'prompt') segments.push({ flat: event.flat, messages: [] });
+      else if (segments.length) segments[segments.length - 1].messages.push(event.text);
+    }
+  } catch {
+    return grokAnswerOfSegments(segments, task);
+  } finally {
+    lines.close();
+    input.destroy();
+  }
+  return grokAnswerOfSegments(segments, task);
+}
+
 /**
  * The final answer of a terminal task, from its sessions' transcripts (Claude
- * Code's, Qwen Code's, the Antigravity CLI's), the
+ * Code's, Qwen Code's, the Antigravity CLI's, grok's), the
  * latest session that answered first; null when none is there to read (a CLI
  * that writes no such transcript, a session never written). `configDir` is
  * the CLAUDE_CONFIG_DIR its CLI ran with (a Claude account after the first),
  * which keeps its transcripts under projects/ instead of ~/.claude.
  */
 export async function readFinalAnswer(
-  task: { sessionIds: string[]; projectPath: string | null; worktreePath: string | null; startedAt: number; endedAt: number | null; configDir?: string; provider?: string | null },
+  task: { sessionIds: string[]; projectPath: string | null; worktreePath: string | null; startedAt: number; endedAt: number | null; configDir?: string; provider?: string | null; ref?: string; text?: string },
   homeDir = os.homedir(),
 ): Promise<string | null> {
   const window = { since: task.startedAt, until: (task.endedAt ?? Date.now()) + END_SLACK_MS };
@@ -152,6 +323,19 @@ export async function readFinalAnswer(
     for (const sessionId of [...task.sessionIds].reverse()) {
       const answer = await answerInFile(agyTranscriptPath(sessionId, homeDir), window, true);
       if (answer !== null) return answer;
+    }
+    return null;
+  }
+  // grok writes no timestamps: its prompt opens the task, and its task id or clipped text finds it.
+  if (task.provider === 'grok') {
+    const roots = [task.worktreePath, task.projectPath].filter((r, i, all): r is string => !!r && all.indexOf(r) === i);
+    for (const sessionId of [...task.sessionIds].reverse()) {
+      for (const root of roots) {
+        const file = grokTranscriptPath(root, sessionId, homeDir);
+        if (!file) continue;
+        const answer = await grokAnswerInFile(file, { ref: task.ref, text: task.text });
+        if (answer !== null) return answer;
+      }
     }
     return null;
   }

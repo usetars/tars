@@ -4,7 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import * as zlib from 'node:zlib';
-import { createHash } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { TraceStore } from '../../electron/services/trace-store';
 import { TraceUploader, type UploaderDeps } from '../../electron/services/trace-upload';
@@ -167,6 +167,10 @@ import { hasPosixModes } from '../setup/platform-limits';
  *     `text`, `response_format`) is cut to a sub-key list instead of kept whole and masked (BAC-916's chosen option).
  * 64. params over 16 KiB once masked go cut or with the request; or a dropped unknown field counts toward the 16 KiB.
  * 65. A request whose body was not JSON carries params or says whether it was streamed.
+ * Added before their code, BAC-917 (19/12): a shared session's harness session id goes as an HMAC key, never raw.
+ * 66. A session's harness session id reaches the back-office raw, in a session row or a blob, or is keyed with anything
+ *     other than HMAC-SHA256 of the raw id and the install's secret; or the key changes between sends of one session,
+ *     or two installations share a key; or a raw id over 128 characters is keyed instead of left out.
  */
 
 type Seen ={ method: string; url: string; headers: http.IncomingHttpHeaders; body: Buffer };
@@ -267,12 +271,12 @@ let settings: { url: string; consentAt?: string; projects: string[]; agentsTrace
 let withdrawn = 0;
 let deletion: { owed: boolean; since?: number } = { owed: false };
 
-function seed(traceId: string, text: string, startedAt = 1000, projectPath = PROJECT) {
+function seed(traceId: string, text: string, startedAt = 1000, projectPath = PROJECT, nativeSessionId?: string) {
   store.openTrace({ traceId, projectPath, agentId: 'agent-1', agentName: 'Q', harness: 'qwen-code', endpointId: 'ep-000001', endpointName: 'Remote host', endpointBaseUrl: 'http://192.0.2.10:9000/v1', model: 'open-coder-1', startedAt });
   const req = Buffer.from(JSON.stringify({ model: 'open-coder-1', messages: [{ role: 'system', content: `You work in ${PROJECT}` }, { role: 'user', content: text }], tools: [{ type: 'function', function: { name: 'bash' } }] }));
   const resp = Buffer.from(JSON.stringify({ choices: [{ message: { role: 'assistant', content: `done, key ${SECRET}` }, finish_reason: 'stop' }], usage: { prompt_tokens: 5, completion_tokens: 1 } }));
   store.noteTypedInput({ agentId: 'agent-1', at: startedAt - 1, author: 'orchestrator', authorDetail: 'Lead (claude)', text, closed: true });
-  store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt, endedAt: startedAt + 100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0, upstreamRequestId: 'req_up_1' });
+  store.ingest({ traceId, agentId: 'agent-1', surface: 'openai_chat', startedAt, endedAt: startedAt + 100, status: 200, contentType: 'application/json', requestBody: req, responseBody: resp, attempts: 1, heldMs: 0, upstreamRequestId: 'req_up_1', nativeSessionId });
 }
 
 function uploader(over: Partial<UploaderDeps> = {}) {
@@ -1521,5 +1525,56 @@ describe('each request\'s parameters and whether it was streamed', () => {
     expect(q).toBeDefined();
     expect(q).not.toHaveProperty('streamed');
     expect(q).not.toHaveProperty('params');
+  });
+});
+
+describe('the harness session id sent to the back-office (BAC-917)', () => {
+  const PROBE = '019a7b6c-5d4e-7f80-9a1b-2c3d4e5f6a7b';
+  const defaultInstallFile = () => path.join(dir, 'private', 'traces-install.json');
+  const installFile = (name: string) => path.join(dir, 'private', `${name}-traces-install.json`);
+  const installSecret = (file: string) => (JSON.parse(fs.readFileSync(file, 'utf8')) as { secret: string }).secret;
+  const keyOf = (secret: string, raw: string) => createHmac('sha256', secret).update(raw).digest('hex');
+
+  it('66: the batch carries the key and the raw id is nowhere in it', async () => {
+    seed('t1', 'look at the files', 1000, PROJECT, PROBE);
+    expect((await uploader().runOnce()).sent).toBe(1);
+    const expected = keyOf(installSecret(defaultInstallFile()), PROBE);
+    const session = bo.sessions.get('t1')!;
+    expect(session.nativeSessionId).toBe(expected);
+    expect(session.nativeSessionId).toMatch(/^[0-9a-f]{64}$/);
+    const everything = [...bo.blobs.values()].map(b => b.toString()).join('\n') + JSON.stringify(bo.rows);
+    expect(everything).not.toContain(PROBE);
+    expect(everything).toContain(expected);
+  });
+
+  it('66: one installation keeps the same key across sends, and two installations get unrelated keys', async () => {
+    seed('t1', 'first', 1000, PROJECT, PROBE);
+    const fileA = installFile('a');
+    const fileB = installFile('b');
+    expect((await uploader({ installFile: fileA }).runOnce()).sent).toBe(1);
+    const first = bo.sessions.get('t1')!.nativeSessionId;
+    expect(first).toBe(keyOf(installSecret(fileA), PROBE));
+    seed('t1', 'second', 2000, PROJECT, PROBE);
+    expect((await uploader({ installFile: fileA }).runOnce()).sent).toBe(1);
+    expect(bo.sessions.get('t1')!.nativeSessionId).toBe(first);
+    const preview = uploader({ installFile: fileB }).preview('t1')!;
+    const other = (preview.document.batches[0].body as { sessions: Array<Record<string, unknown>> }).sessions[0].nativeSessionId;
+    expect(other).toBe(keyOf(installSecret(fileB), PROBE));
+    expect(other).not.toBe(first);
+    expect(JSON.stringify(preview)).not.toContain(PROBE);
+  });
+
+  it('66: a raw id at 128 characters is keyed, one over is left out', async () => {
+    const atLimit = 'a'.repeat(128);
+    const over = 'b'.repeat(129);
+    seed('t128', 'first', 1000, PROJECT, atLimit);
+    seed('t129', 'second', 2000, PROJECT, over);
+    expect((await uploader().runOnce()).sent).toBe(2);
+    const secret = installSecret(defaultInstallFile());
+    expect(bo.sessions.get('t128')!.nativeSessionId).toBe(keyOf(secret, atLimit));
+    expect(bo.sessions.get('t129')!.nativeSessionId).toBeUndefined();
+    const everything = [...bo.blobs.values()].map(b => b.toString()).join('\n') + JSON.stringify(bo.rows);
+    expect(everything).not.toContain(atLimit);
+    expect(everything).not.toContain(over);
   });
 });

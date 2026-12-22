@@ -515,6 +515,13 @@ describe('15. when a hand-off or a note may be typed', () => {
     expect(whenToType(at('waiting', { waitingReason: 'permission' }), 'note')).toBe('at-rest');
   });
 
+  it('never types into a question the CLI itself asks, nor into a wait on nobody', () => {
+    expect(whenToType(at('waiting', { waitingReason: 'question' }), 'work')).toBe('at-rest');
+    expect(whenToType(at('waiting', { waitingReason: 'question' }), 'note')).toBe('at-rest');
+    expect(whenToType(at('waiting', { waitingReason: 'idle' }), 'work')).toBe('now');
+    expect(whenToType(at('waiting'), 'work')).toBe('now');
+  });
+
   it('starts a stopped agent for work, and never for a note', () => {
     expect(whenToType({ cliRunning: false, status: 'idle' }, 'work')).toBe('start');
     expect(whenToType({ cliRunning: false, status: 'idle' }, 'note')).toBe('skip');

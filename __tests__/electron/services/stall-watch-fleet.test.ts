@@ -31,6 +31,8 @@ let watch: typeof import('../../../electron/services/agent-watch');
 let stall: typeof import('../../../electron/services/stall-watch');
 let agentManager: typeof import('../../../electron/core/agent-manager');
 let ptyManager: typeof import('../../../electron/core/pty-manager');
+let mod: typeof import('../../../electron/services/state-mod');
+let activity: typeof import('../../../electron/services/endpoint-activity');
 
 const MIN = 60_000;
 const NOW = Date.UTC(2026, 9, 1, 4, 0, 0);
@@ -75,8 +77,12 @@ beforeEach(async () => {
   ptyManager = await import('../../../electron/core/pty-manager');
   watch = await import('../../../electron/services/agent-watch');
   stall = await import('../../../electron/services/stall-watch');
+  mod = await import('../../../electron/services/state-mod');
+  activity = await import('../../../electron/services/endpoint-activity');
   agentManager.agents.clear();
   ptyManager.ptyProcesses.clear();
+  mod.resetStateMod();
+  activity.clearRequestInFlight();
   watch.resetAgentWatch();
   watch.startAgentWatch();
   writtenAt = NOW - 40 * MIN;
@@ -99,6 +105,18 @@ describe('a stalled agent', () => {
     expect(w.stalledSince).toBe(new Date(NOW - 40 * MIN).toISOString());
     expect(typed(orch)).toContain('Frozen Worker');
     expect(typed(orch)).toMatch(/nothing to its transcript for 40 minutes/);
+  });
+
+  it('1. leaves an ordinary agent running, with no error, and keeps its mark while the stall lasts', async () => {
+    terminal('pty-w', 500);
+    const w = putAgent({ id: 'w', name: 'Frozen Worker', status: 'running' });
+
+    await check();
+    await check(NOW + MIN);
+
+    expect(w.stalledSince).toBe(new Date(NOW - 40 * MIN).toISOString());
+    expect(w.status).toBe('running');
+    expect(w.error).toBeUndefined();
   });
 
   it("2. tells its project's orchestrator when nobody handed it the work, and no other project's", async () => {
@@ -156,5 +174,70 @@ describe('a stalled agent', () => {
     w.status = 'waiting';
     await check(NOW + 32 * MIN);
     expect(w.stalledSince).toBeUndefined();
+  });
+});
+
+/**
+ * Claude Code in auto mode on an inference endpoint (BAC-964): the event loop
+ * stays alive waiting on a classifier the endpoint never answers, so the mod's
+ * heartbeat keeps coming while nothing is written and no request is open.
+ *
+ * How it fails, written before the code:
+ * 5. The agent stays shown as running forever; or it is marked while a request
+ *    is open or a tool is reported; or it stays in error once it moves again.
+ */
+describe('an agent on an inference endpoint whose turn froze (BAC-964)', () => {
+  const sessionId = '44444444-4444-4444-8444-444444444444';
+
+  it('5. shows error while stalled with a live heartbeat, without an outcome error, and running again once the transcript moves', async () => {
+    vi.useFakeTimers();
+    const lead = terminal('pty-lead', 400);
+    putAgent({ id: 'lead', name: 'Lead', role: 'orchestrator', ptyId: 'pty-lead' });
+    terminal('pty-w', 500);
+    const w = putAgent({
+      id: 'w', name: 'Frozen Endpoint Worker', status: 'running', endpointId: 'ep-5e1b2e',
+      currentSessionId: sessionId, requestedBy: { agentId: 'lead', ptyId: '' },
+    });
+    mod.noteModSession('w', sessionId, NOW - 10 * MIN);
+    mod.noteModBeat('w', sessionId, null, NOW - 20_000);
+
+    await check();
+    typingDone();
+
+    expect(w.stalledSince).toBe(new Date(NOW - 40 * MIN).toISOString());
+    expect(w.status).toBe('error');
+    expect(w.error).toMatch(/stalled|frozen/i);
+    expect(typed(lead)).toContain('Frozen Endpoint Worker');
+    expect(typed(lead)).toMatch(/nothing to its transcript for 40 minutes/);
+    expect(typed(lead)).not.toContain('is now error');
+
+    writtenAt = NOW;
+    await check(NOW + MIN);
+    expect(w.stalledSince).toBeUndefined();
+    expect(w.status).toBe('running');
+    expect(w.error).toBeUndefined();
+  });
+
+  it('5. does not mark it while a request is in flight or a tool is reported, and marks it once the request ends', async () => {
+    terminal('pty-w', 500);
+    const w = putAgent({ id: 'w', name: 'Busy Endpoint Worker', status: 'running', endpointId: 'ep-5e1b2e', currentSessionId: sessionId });
+    mod.noteModSession('w', sessionId, NOW - 10 * MIN);
+    mod.noteModBeat('w', sessionId, null, NOW - 20_000);
+    activity.noteRequestInFlight('w', 1);
+
+    await check();
+    expect(w.stalledSince).toBeUndefined();
+    expect(w.status).toBe('running');
+
+    activity.noteRequestInFlight('w', -1);
+    mod.noteModBeat('w', sessionId, 'Bash', NOW - 10_000);
+    await check();
+    expect(w.stalledSince).toBeUndefined();
+    expect(w.status).toBe('running');
+
+    mod.noteModBeat('w', sessionId, null, NOW - 5_000);
+    await check();
+    expect(w.stalledSince).toBe(new Date(NOW - 40 * MIN).toISOString());
+    expect(w.status).toBe('error');
   });
 });
