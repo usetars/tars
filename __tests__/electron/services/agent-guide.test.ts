@@ -247,4 +247,12 @@ describe('what the guide says is what the code does (the Audit of #448)', () => 
     expect(folder).toMatch(/never run artefacts, logs or test snapshots/);
     expect(folder).toMatch(/Each task sorts its own files when it ends/);
   });
+
+  it('sends a worker to the file Tars publishes as ~/.tars/CLAUDE.md (M1 of #1015)', () => {
+    const published = /path\.join\(DATA_DIR, '([^']+)'\)/.exec(read('electron/utils/index.ts'))?.[1];
+    expect(published, 'ensureAgentInstructions writes no file under DATA_DIR').toBe('CLAUDE.md');
+    const worker = identitySection('worker', '/f').join('\n');
+    expect(worker).toContain(`~/.tars/${published}`);
+    expect(worker).not.toContain('~/.tars/AGENTS.md');
+  });
 });
