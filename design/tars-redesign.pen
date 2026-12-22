@@ -1123051,6 +1123051,1132 @@
           ]
         }
       ]
+    },
+    {
+      "type": "frame",
+      "id": "S2sGq",
+      "x": 3080,
+      "y": 97200,
+      "name": "Model servers · notice",
+      "theme": {
+        "mode": "dark"
+      },
+      "width": 1440,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 18,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "x3fFJO",
+          "name": "title",
+          "fill": "$text-primary",
+          "content": "Model servers · notice",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "eiPh7",
+          "name": "case Tars keeps trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "N1SGV7",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars keeps trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "QmpS7",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "L2xDDr",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "bMmfi",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pTw0l",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "M8W67",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "mRLJ2",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wHXeD",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "rUqDc",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "TElEK",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "g8O3T",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "x0yK9",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "DyLv0",
+          "name": "case an agent started meanwhile",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "yJTdD",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "an agent started meanwhile",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "LeOnG",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "JmgXW",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "ag9sC",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "HWaqb",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "xHI1x",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "F59rv",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "X1Esi",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "RrXZU",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "QhXmR",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "I0CuaF",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "b5M9cv",
+                      "name": "start refused",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$status-error-40",
+                      "strokeWidth": 1,
+                      "gap": 12,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "YIDQz",
+                          "name": "d",
+                          "fill": "$status-error",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "um4N4",
+                          "name": "words",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Builder was not started: your model servers are not ready yet. Try again in a minute.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "VYdlf",
+                          "name": "dismiss",
+                          "fill": "$text-muted",
+                          "content": "dismiss",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "o1CGV",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "deY3u",
+          "name": "case Tars stopped trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "HWCbR",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars stopped trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "LRHbT",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "FehII",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "R3XIIL",
+                      "name": "d",
+                      "fill": "$status-error",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "B9HS2",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "G3Xsaf",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "kVTGJ",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start. Start one again to retry, or restart your computer.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "EsriO",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "F1KJH",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "b2Lrq",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "d5Vst",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "woEUN",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "frame",
+      "id": "vPtLP",
+      "x": 4620,
+      "y": 97200,
+      "name": "Model servers · notice · light",
+      "theme": {
+        "mode": "light"
+      },
+      "width": 1440,
+      "fill": "$bg",
+      "layout": "vertical",
+      "gap": 18,
+      "padding": 24,
+      "children": [
+        {
+          "type": "text",
+          "id": "gEmK7",
+          "name": "title",
+          "fill": "$text-primary",
+          "content": "Model servers · notice",
+          "lineHeight": 1.4,
+          "fontFamily": "$font-display",
+          "fontSize": 20,
+          "fontWeight": "normal"
+        },
+        {
+          "type": "frame",
+          "id": "QqM5F",
+          "name": "case Tars keeps trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "H2owm",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars keeps trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "rsPBP",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "HmVfd",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "B9tSma",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "w6u12",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "XR1cx",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "AxAGG",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "YLYDR",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "i1vYOt",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "c0JHr",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "ks0pK",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "IziYA",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "d8ZoDN",
+          "name": "case an agent started meanwhile",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "kCNQg",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "an agent started meanwhile",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "wjjyh",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "TvaJY",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "hLcwJ",
+                      "name": "d",
+                      "fill": "$status-waiting",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "fxoJO",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "qzjdL",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "N3Qu5m",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start yet. Tars keeps trying on its own.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "Q5tIVd",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "zSaUP",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "qxDpw",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "wXCXF",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "MIjQW",
+                      "name": "start refused",
+                      "width": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$status-error-40",
+                      "strokeWidth": 1,
+                      "gap": 12,
+                      "padding": [
+                        8,
+                        12
+                      ],
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "t3iwQ",
+                          "name": "d",
+                          "fill": "$status-error",
+                          "width": 6,
+                          "height": 6
+                        },
+                        {
+                          "type": "text",
+                          "id": "c7Lc2",
+                          "name": "words",
+                          "fill": "$text-primary",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Builder was not started: your model servers are not ready yet. Try again in a minute.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "w1Uwqq",
+                          "name": "dismiss",
+                          "fill": "$text-muted",
+                          "content": "dismiss",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "d7xL2j",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "aV48B",
+          "name": "case Tars stopped trying",
+          "width": "fill_container",
+          "layout": "vertical",
+          "gap": 8,
+          "children": [
+            {
+              "type": "text",
+              "id": "mNMos",
+              "name": "cap",
+              "fill": "$text-muted",
+              "content": "Tars stopped trying",
+              "lineHeight": 1.4,
+              "fontFamily": "$font-mono",
+              "fontSize": 10.5,
+              "fontWeight": "normal"
+            },
+            {
+              "type": "frame",
+              "id": "IJsB8",
+              "name": "main 1180",
+              "width": 1180,
+              "fill": "$bg",
+              "stroke": "$border",
+              "strokeWidth": 1,
+              "layout": "vertical",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "QjQ3c",
+                  "name": "notice",
+                  "clip": true,
+                  "width": "fill_container",
+                  "height": 26,
+                  "fill": "$surface-raised",
+                  "stroke": "$border",
+                  "strokeWidth": {
+                    "bottom": 1
+                  },
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    4,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "rectangle",
+                      "id": "wjE8c",
+                      "name": "d",
+                      "fill": "$status-error",
+                      "width": 6,
+                      "height": 6
+                    },
+                    {
+                      "type": "frame",
+                      "id": "GgkcO",
+                      "name": "line",
+                      "clip": true,
+                      "width": "fill_container",
+                      "gap": 5,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "I7EFky",
+                          "name": "who",
+                          "fill": "$text-primary",
+                          "content": "Model servers:",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "f4uaA7",
+                          "name": "rest",
+                          "fill": "$text-secondary",
+                          "content": "Agents that use them cannot start. Start one again to retry, or restart your computer.",
+                          "lineHeight": 1.4,
+                          "fontFamily": "$font-ui",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "GIW9m",
+                  "name": "Header",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 2,
+                  "padding": [
+                    22,
+                    26,
+                    14,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "MBLNE",
+                      "name": "Title",
+                      "fill": "$text-primary",
+                      "content": "Dashboard",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-display",
+                      "fontSize": 24,
+                      "fontWeight": "normal"
+                    },
+                    {
+                      "type": "text",
+                      "id": "UXrr4",
+                      "name": "Subtitle",
+                      "fill": "$text-secondary",
+                      "content": "Every agent's terminal, live.",
+                      "lineHeight": 1.4,
+                      "fontFamily": "$font-ui",
+                      "fontSize": 12,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "B5tUoT",
+                  "name": "Content",
+                  "width": "fill_container",
+                  "height": 120,
+                  "layout": "vertical",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    26,
+                    22,
+                    26
+                  ],
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "B2ZQbL",
+                      "name": "page",
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "fill": "$surface",
+                      "stroke": "$border",
+                      "strokeWidth": 1
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
     }
   ],
   "themes": {
