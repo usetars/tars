@@ -3,6 +3,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import Database from 'better-sqlite3';
 import { FINAL_MAX_TRIES, TraceStore, type TraceOutcome } from '../../electron/services/trace-store';
 import { safeGit } from '../../electron/utils/safe-git';
 import { TraceUploader } from '../../electron/services/trace-upload';
@@ -56,9 +57,14 @@ import { turnStats, survival, WorkspaceRecorder, type PathHistory } from '../../
  * Added before the safe-start fix (BAC-1057, 22/12):
  * 21. A final check that dies inside finalize is not counted before the measure, so the same session is tried again
  *     at once.
- * 22. After FINAL_MAX_TRIES checks without a result, the session stays in line as waiting or never with no reason.
+ * 22. (Rewritten for the Audit's B1 on #1020, 22/12.) A check that ended on "still open" counts towards the limit of
+ *     checks that never end: the session is given up some 15 hours after its end, and a branch merged on the third day
+ *     is never measured.
  * 23. finalize reads a session's file histories twice, once for itself and once for writeSurvival.
  * 24. A check that keeps dying inside finalize is tried forever, never turned into 'never' with a reason.
+ * Added before the fix of the Audit's B1 on #1020 (22/12):
+ * 25. A check that ends does not start the count again: four that died, one that ended and one that died give up.
+ * 26. A session 2.1.1 left in line after eight checks that all ended is given up at the update, without a check.
  */
 
 const H = (versions: Array<string | null | undefined>, p = 'f.txt'): PathHistory => ({ path: p, versions });
@@ -352,20 +358,24 @@ describe('the recorder', () => {
     await due;
   });
 
-  it('22: after FINAL_MAX_TRIES checks without a result, the session is never with a readable reason', async () => {
+  it('22: a branch still open after more checks than the limit stays in line, and is measured when it is merged on the third day', async () => {
     const rec = new WorkspaceRecorder({ store });
     await threeTurns(rec);
-    rec.finalize = async () => 'open';
     let now = T + 10_000;
-    for (let i = 0; i < FINAL_MAX_TRIES; i++) {
-      await rec.finalizeDue(() => repo, 10, now);
-      const row = store.workspaceFinal('tr-1')!;
-      now = row.nextAt + 1;
+    let checks = 0;
+    while (now < T + 3 * 86_400_000) {
+      expect((await rec.finalizeDue(() => repo, 10, now)).map(r => r.result), `check ${checks + 1}`).toEqual(['open']);
+      checks++;
+      now = store.workspaceFinal('tr-1')!.nextAt + 1;
     }
-    const row = store.workspaceFinal('tr-1')!;
-    expect(row.state).toBe('never');
-    expect(row.reason).toMatch(/still open/i);
-    expect(store.workspaceToFinalize(10, now + 86_400_000)).toEqual([]);
+    expect(checks, 'more checks than the limit').toBeGreaterThan(FINAL_MAX_TRIES);
+    expect(store.workspaceFinal('tr-1')).toMatchObject({ state: 'waiting', reason: null });
+    git('commit', '-q', '-am', 'c2');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '-m', 'merge', 'feat/x');
+    expect((await rec.finalizeDue(() => repo, 10, now)).map(r => r.result)).toEqual(['merged']);
+    expect(store.session('tr-1')!.turns[0].workspace?.survivalBasis).toBe('merged');
+    expect(store.workspaceFinal('tr-1')).toMatchObject({ state: 'done' });
   });
 
   it('23: finalize reads a session\'s file histories once', async () => {
@@ -397,6 +407,44 @@ describe('the recorder', () => {
     expect(row.state).toBe('never');
     expect(row.reason).toMatch(/did not finish/i);
     expect(store.workspaceToFinalize(10, now + 86_400_000)).toEqual([]);
+  });
+
+  it('25: a check that ends starts the count of those that never did again', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    const finalize = rec.finalize.bind(rec);
+    const dies = async (): Promise<never> => { throw new Error('process died'); };
+    let now = T + 10_000;
+    const turn = async (ends: boolean) => {
+      rec.finalize = ends ? finalize : dies;
+      if (ends) expect((await rec.finalizeDue(() => repo, 10, now)).map(r => r.result)).toEqual(['open']);
+      else await expect(rec.finalizeDue(() => repo, 10, now)).rejects.toThrow('process died');
+      now = store.workspaceFinal('tr-1')!.nextAt + 1;
+    };
+    for (let i = 0; i < FINAL_MAX_TRIES - 1; i++) await turn(false);
+    await turn(true);
+    for (let i = 0; i < FINAL_MAX_TRIES - 1; i++) await turn(false);
+    await turn(true);
+    expect(store.workspaceFinal('tr-1')).toMatchObject({ state: 'waiting' });
+  });
+
+  it('26: a session 2.1.1 left waiting after eight checks is checked after the update, not given up', async () => {
+    const rec = new WorkspaceRecorder({ store });
+    await threeTurns(rec);
+    git('commit', '-q', '-am', 'c2');
+    git('checkout', '-q', 'main');
+    git('merge', '-q', '--no-ff', '-m', 'merge', 'feat/x');
+    store.close();
+    // The table and the row as 2.1.1 writes them.
+    const file = path.join(home, 'traces.db');
+    const old = new Database(file);
+    old.exec('DROP TABLE workspace_final; CREATE TABLE workspace_final (trace_id TEXT PRIMARY KEY, state TEXT NOT NULL, checked_at INTEGER NOT NULL, next_at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0)');
+    old.prepare("INSERT INTO workspace_final (trace_id, state, checked_at, next_at, tries) VALUES ('tr-1', 'waiting', ?, ?, 8)").run(T + 86_400_000, T + 2 * 86_400_000);
+    old.close();
+    store = new TraceStore(file);
+    const updated = new WorkspaceRecorder({ store });
+    expect((await updated.finalizeDue(() => repo, 10, T + 2 * 86_400_000 + 1)).map(r => r.result)).toEqual(['merged']);
+    expect(store.session('tr-1')!.turns[0].workspace?.survivalBasis).toBe('merged');
   });
 
   it('16: a file a later turn renames without a change keeps its lines on a real repository', async () => {

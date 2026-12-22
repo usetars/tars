@@ -2,7 +2,8 @@ import { test, expect, _electron as electron } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, recordValues } from './fixture.mjs';
+import { execFileSync } from 'child_process';
+import { launchSandboxed, recordValues, removeHome, sandboxPath } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 
 /**
@@ -14,14 +15,25 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *
  * The three crashes happen in three different startup steps: run-token-sweep,
  * traces-sweep and claude-stats. The final launch has no kill step, so it
- * reaches safe mode and opens its window.
+ * reaches safe mode and opens its window. The sandbox has a real trace store,
+ * whose sessions wait for the check of their branch: without one there is
+ * nothing to sweep, and no step.
+ *
+ * Added after the Audit's B2 and M4 on #1020, before their fix. How they fail:
+ * 1. Tars dies while the traces sweep still runs, after the kanban migration,
+ *    which starts after it, has ended: the record no longer names the sweep, and
+ *    the next launch starts it again, on the session that killed the last one.
+ * 2. A launch that skips the kanban migration shows an agent's id on the board
+ *    in place of its name.
  */
+
+const ADA = 'eeee5555-0000-4000-8000-0000000000a7';
 
 type RunState = {
   cleanExit?: boolean;
   safeMode?: boolean;
   shortCrashes?: number;
-  step?: string;
+  steps?: string[];
   skippedSteps?: string[];
 };
 
@@ -40,6 +52,22 @@ const envFor = (home: string, extra: Record<string, string> = {}) => ({
   DOROTHY_E2E: '1',
   ...extra,
 });
+
+const git = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=owner', '-c', 'user.email=owner@example.com', '-c', 'commit.gpgSign=false', ...args], { cwd, encoding: 'utf8' }).trim();
+
+/** A project on a branch still open, and a store with `sessions` ended sessions of it, each due the check of that branch. */
+function seedTraces(home: string, project: string, sessions: number): void {
+  git(project, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(project, 'readme.md'), 'base\n');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-q', '-m', 'c0');
+  git(project, 'checkout', '-q', '-b', 'feat/x');
+  git(project, 'commit', '-q', '--allow-empty', '-m', 'c1');
+  fs.mkdirSync(path.join(home, '.tars', 'traces'), { recursive: true });
+  const due = execFileSync(process.execPath, [path.resolve('__tests__', 'fixtures', 'start-safe', 'seed.cjs'), path.resolve('electron', 'dist'),
+    path.join(home, '.tars', 'traces', 'traces.db'), project, 'feat/x', git(project, 'rev-parse', 'HEAD'), String(sessions)], { encoding: 'utf8' });
+  expect(Number(due), 'sessions due a check').toBe(sessions);
+}
 
 async function launchUntilKilled(home: string, step: string): Promise<void> {
   let app: Awaited<ReturnType<typeof launchSandboxed>> | null = null;
@@ -60,7 +88,7 @@ async function launchUntilKilled(home: string, step: string): Promise<void> {
     }
     try { await app.close(); } catch { /* already gone */ }
   }
-  await expect.poll(() => readRunState(home).step, { timeout: 30_000 }).toBe(step);
+  await expect.poll(() => readRunState(home).steps ?? [], { timeout: 30_000 }).toContain(step);
 }
 
 test('three short startup crashes put Tars in safe mode, it skips the heavy steps and stays open', async () => {
@@ -71,13 +99,19 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
   for (const d of [project, dir]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false }));
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify([{
+    id: ADA, name: 'Ada', status: 'idle', provider: 'claude', projectPath: project, skills: [], character: 'robot',
+    createdAt: '2026-12-22T08:00:00.000Z', lastActivity: '2026-12-22T08:00:00.000Z',
+  }]));
+  seedTraces(home, project, 2);
 
   // Three launches in a row, each killed inside a different heavy startup step.
   await launchUntilKilled(home, 'run-token-sweep');
   await launchUntilKilled(home, 'traces-sweep');
   await launchUntilKilled(home, 'claude-stats');
   const beforeSafeMode = readRunState(home);
-  expect(beforeSafeMode).toMatchObject({ shortCrashes: 2, safeMode: false, step: 'claude-stats' });
+  expect(beforeSafeMode).toMatchObject({ shortCrashes: 2, safeMode: false });
+  expect(beforeSafeMode.steps).toContain('claude-stats');
 
   // The fourth launch has no kill step: it reaches safe mode, skips the heavy
   // startup steps, opens its window and stays open.
@@ -94,7 +128,15 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
       .toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
     during = readRunState(home);
     expect(during).toMatchObject({ safeMode: true, shortCrashes: 3 });
-    expect(during.step).toBeUndefined();
+    expect(during.steps ?? []).toEqual([]);
+    // The board still says who holds a task: its agents' names are not part of the migration that is skipped.
+    const holder = await app.evaluate(async (_e, { module, project, id }) => {
+      const board = { board: async () => ({ success: true, board: { columns: [{ tasks: [{ id: 't_1', title: 'one', status: 'ready', assignee: `tars:${id}`, tenant: project }] }] } }) };
+      const listed = await process.mainModule!.require(module).listTasks(board, { agentId: id, name: 'Ada', projectPath: project }, {});
+      return listed.ok ? listed.value.map((t: { holder: string | null }) => t.holder) : listed;
+    }, { module: path.resolve('electron', 'dist', 'services', 'kanban-board.js'), project, id: ADA });
+    recordValues({ holderInSafeMode: holder });
+    expect(holder, 'the board in safe mode').toEqual([`Ada (${ADA.slice(0, 8)})`]);
     expect(app.process().exitCode, 'Tars stays open in safe mode').toBeNull();
 
     // A launch that holds leaves safe mode by itself, without a restart.
@@ -111,4 +153,69 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
   recordValues({ afterQuit: ended });
   expect(ended.cleanExit).toBe(true);
   expect(ended.skippedSteps).toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
+});
+
+test('Tars killed while the traces sweep runs, after the kanban migration ended, skips that sweep at the next launch', async () => {
+  test.skip(process.platform === 'win32', 'the slow git is a shell script; the record itself is proven on every system by run-state.test.ts 23');
+  test.setTimeout(300_000);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-sweep-killed-'));
+  const project = path.join(home, 'projects', 'demo');
+  for (const d of [project, path.join(home, '.tars')]) fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(home, '.tars', 'projects.json'), JSON.stringify([project]));
+  fs.writeFileSync(path.join(home, '.tars', 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false }));
+  seedTraces(home, project, 10);
+
+  // git as the app finds it: the one question a branch's check asks of the history takes 8 s, under its 10 s limit,
+  // and is counted. Everything else is git's own.
+  const checks = path.join(home, 'branch-checks.log');
+  const slow = path.join(home, 'slow-git');
+  fs.mkdirSync(slow);
+  const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
+  fs.writeFileSync(path.join(slow, 'git'), `#!/bin/sh\ncase " $* " in *" merge-base "*) echo check >> '${checks}'; sleep 8;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const checked = () => (fs.existsSync(checks) ? fs.readFileSync(checks, 'utf8').split('\n').filter(Boolean).length : 0);
+  const launch = () => launchSandboxed(electron, home, { env: envFor(home, { PATH: `${slow}${path.delimiter}${sandboxPath(home)}` }) });
+
+  const values: Record<string, unknown> = {};
+  const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
+  let app: Awaited<ReturnType<typeof launchSandboxed>> | null = null;
+  try {
+    // The sweep is in its first branch check: the migration, started right after it in the same tick, has ended.
+    app = await launch();
+    await app.firstWindow();
+    await expect.poll(checked, { timeout: 90_000, message: 'the sweep checks a branch' }).toBeGreaterThan(0);
+    await expect.poll(() => readRunState(home).steps ?? [], { timeout: 60_000 }).not.toContain('kanban-migrate');
+    const killed = readRunState(home);
+    keep({ whenKilled: killed, checksWhenKilled: checked() });
+    const first = app.process();
+    const gone = new Promise<void>((resolve) => { first.once('exit', () => resolve()); });
+    first.kill('SIGKILL');
+    await gone;
+    await app.close().catch(() => { /* already gone */ });
+    app = null;
+    expect.soft(killed.steps ?? [], 'the sweep under way is on the record').toContain('traces-sweep');
+
+    // The next launch: it skips the sweep, and says so on its record; no branch is checked.
+    const before = checked();
+    app = await launch();
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(10_000);
+    const next = readRunState(home);
+    keep({ nextLaunch: next, checksInNextLaunch: checked() - before });
+    expect.soft(next.skippedSteps, 'what the next launch skipped').toContain('traces-sweep');
+    expect.soft(next.skippedSteps, 'the migration had ended').not.toContain('kanban-migrate');
+    expect.soft(checked() - before, 'branches checked by the next launch').toBe(0);
+    expect(next).toMatchObject({ safeMode: false, shortCrashes: 1 });
+    await app.close();
+    app = null;
+
+    // And the one after a quit sweeps again: nothing is given up.
+    app = await launch();
+    await app.firstWindow();
+    await expect.poll(() => checked() - before, { timeout: 90_000, message: 'the launch after sweeps again' }).toBeGreaterThan(0);
+    keep({ launchAfter: readRunState(home) });
+  } finally {
+    await app?.close().catch(() => { /* gone */ });
+    await removeHome(home);
+  }
 });

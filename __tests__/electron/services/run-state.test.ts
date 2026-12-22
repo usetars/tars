@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { RUN_STATE_FILE, beginRun, endRun, isWorking, noteSkipped, noteStep, recordHeld, recordResumed, recordRun } from '../../../electron/services/run-state';
+import { RUN_STATE_FILE, beginRun, endRun, isWorking, endStep, noteSkipped, noteStep, recordHeld, recordResumed, recordRun, startNotice } from '../../../electron/services/run-state';
 import { PRIVATE_DIR } from '../../../electron/constants';
 import { hasPosixModes } from '../../setup/platform-limits';
 
@@ -46,6 +46,11 @@ import { hasPosixModes } from '../../setup/platform-limits';
  * 20. The heavy startup step in progress is not kept, or a previous run that died in it is not reported to the next launch.
  * 21. The startup steps skipped in safe mode, or after a crash during one, are not recorded for the launch.
  * 22. Safe-mode fields in a damaged record are not sanitized.
+ * Added before the fix of the Audit's B2 and N4 on #1020 (22/12):
+ * 23. Two steps run at once (the traces sweep is still going when the kanban migration starts): the second one's name
+ *     replaces the first's, or its end clears it, so a run that died in the first is told of no step, or of the wrong one.
+ * 24. A step that ends twice, or that never began, takes another one's place on the record.
+ * 25. The words the user is told name three crashes whatever their number, or say a wrong way out of safe mode.
  */
 
 let file: string;
@@ -270,25 +275,63 @@ describe('the run record', () => {
 
     fs.writeFileSync(file, JSON.stringify({
       version: 1, pid: 4242, startedAt: T0, lastWriteAt: T0 + 10_000, cleanExit: false, resumed: [], working: [],
-      shortCrashes: 2, safeMode: false, step: 'traces-sweep', skippedSteps: [],
+      shortCrashes: 2, safeMode: false, steps: ['traces-sweep'], skippedSteps: [],
     }));
     clock = T0 + 60_000;
     expect(beginRun({ ...opts(), bootedAt: T0 + 30_000 }), 'a reboot since the last write').toMatchObject({
-      safeMode: false, shortCrashes: 0, diedInStep: null, rebooted: true,
+      safeMode: false, shortCrashes: 0, diedInSteps: [], rebooted: true,
     });
   });
 
   it('20. the current heavy startup step is kept while it runs, cleared after, and reported when the run died in it', () => {
     beginRun(opts());
     noteStep('traces-sweep', opts());
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBe('traces-sweep');
-    noteStep(null, opts());
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBeUndefined();
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual(['traces-sweep']);
+    endStep('traces-sweep', opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual([]);
 
     noteStep('traces-sweep', opts());
     clock += 10_000;
-    expect(beginRun(opts())).toMatchObject({ diedInStep: 'traces-sweep', safeMode: false });
-    expect(JSON.parse(fs.readFileSync(file, 'utf8')).step).toBeUndefined();
+    expect(beginRun(opts())).toMatchObject({ diedInSteps: ['traces-sweep'], safeMode: false });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual([]);
+  });
+
+  it('23. steps that run at once are each kept until their own end, and the next launch is told of every one left', () => {
+    beginRun(opts());
+    noteStep('traces-sweep', opts());
+    noteStep('kanban-migrate', opts());
+    clock += 10_000;
+    expect(beginRun(opts()), 'died in both').toMatchObject({ diedInSteps: ['traces-sweep', 'kanban-migrate'] });
+
+    noteStep('traces-sweep', opts());
+    noteStep('kanban-migrate', opts());
+    endStep('kanban-migrate', opts());
+    clock += 10_000;
+    expect(beginRun(opts()), 'the migration ended, the sweep did not').toMatchObject({ diedInSteps: ['traces-sweep'] });
+  });
+
+  it('24. a step begun twice is one, and the end of one that never began takes nothing away', () => {
+    beginRun(opts());
+    noteStep('traces-sweep', opts());
+    noteStep('traces-sweep', opts());
+    endStep('claude-stats', opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual(['traces-sweep']);
+    endStep('traces-sweep', opts());
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).steps).toEqual([]);
+  });
+
+  it('25. the user is told how many times Tars stopped, what is skipped, and how it ends', () => {
+    expect(startNotice({ safeMode: true, shortCrashes: 5, skipped: ['run-token-sweep', 'traces-sweep'] })).toEqual({
+      title: 'Tars: safe mode',
+      body: 'Tars stopped 5 times in a row just after starting. Skipped this time: run token cleanup, trace cleanup. They run again at the next start, once Tars stays open for two minutes or you quit it.',
+    });
+    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: ['traces-sweep'] })).toEqual({
+      title: 'Tars: startup step skipped',
+      body: 'Tars stopped while this ran: trace cleanup. It is skipped this time and runs again at the next start.',
+    });
+    expect(startNotice({ safeMode: false, shortCrashes: 1, skipped: ['traces-sweep', 'claude-stats'] })!.body)
+      .toBe('Tars stopped while these ran: trace cleanup, Claude usage scan. They are skipped this time and run again at the next start.');
+    expect(startNotice({ safeMode: false, shortCrashes: 0, skipped: [] }), 'nothing skipped, nothing said').toBeNull();
   });
 
   it('21. the startup steps skipped for a launch are recorded, then cleared by the next launch', () => {
@@ -304,8 +347,8 @@ describe('the run record', () => {
   it('22. safe-mode fields in a damaged record are sanitized', () => {
     fs.writeFileSync(file, JSON.stringify({
       version: 1, pid: 4242, startedAt: T0, lastWriteAt: T0, cleanExit: false, resumed: [], working: [],
-      shortCrashes: -4, safeMode: 'yes', step: 'x'.repeat(100), skippedSteps: ['ok', 7, 'x'.repeat(100)],
+      shortCrashes: -4, safeMode: 'yes', steps: ['x'.repeat(100), 7], skippedSteps: ['ok', 7, 'x'.repeat(100)],
     }));
-    expect(beginRun(opts())).toMatchObject({ safeMode: false, shortCrashes: 1, diedInStep: null });
+    expect(beginRun(opts())).toMatchObject({ safeMode: false, shortCrashes: 1, diedInSteps: [] });
   });
 });
