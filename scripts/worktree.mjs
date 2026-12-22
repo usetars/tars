@@ -39,6 +39,11 @@
  *   (`git worktree lock`) is never pruned.
  * - **The cleanup needs no schedule of its own**: every `new` prunes first
  *   (without asking GitHub, which would cost a call per worktree).
+ * - **gh's default repository is the one Tars publishes to** (usetars/tars,
+ *   from package.json build.publish): every `new` checks it in the main
+ *   checkout (worktrees share its config) and sets it when it is missing or
+ *   wrong, refusing cleanly if gh or origin is missing; `status` reports it.
+ *   gh runs through execFile with an argv array, never a shell.
  */
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -405,6 +410,65 @@ async function freshMainCheckout(ctx, repo) {
   return base;
 }
 
+/** The repository named in package.json build.publish, or null when it names none. */
+function publishSlug(repo) {
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(repo.root, 'package.json'), 'utf8'));
+    const publish = [pkg.build?.publish].flat().find(p => p?.provider === 'github');
+    if (publish?.owner && publish?.repo) return `${publish.owner}/${publish.repo}`;
+  } catch { /* no package.json */ }
+  return null;
+}
+
+/** The repository gh must default to in this checkout: the one Tars publishes to. */
+function expectedGhRepo(repo) {
+  return publishSlug(repo) ?? 'usetars/tars';
+}
+
+/**
+ * Whether gh's default repository in this checkout is the one Tars publishes to.
+ * gh reads the shared local config, so the main checkout and every worktree
+ * answer alike; `gh repo set-default` writes there and needs an origin remote.
+ */
+export async function checkGhDefault(repo, ctx) {
+  const expected = expectedGhRepo(repo);
+  const origin = await git(ctx, repo.root, ['remote', 'get-url', 'origin']);
+  if (origin.code !== 0 || !origin.stdout.trim()) {
+    return { expected, current: null, ok: false, kind: 'no-origin', issue: `no origin remote, expected ${expected}` };
+  }
+  const view = await ctx.runTool('gh', ['repo', 'set-default', '--view'], { cwd: repo.root });
+  if (view.missing) {
+    return { expected, current: null, ok: false, kind: 'gh-missing', issue: `gh is not installed, expected ${expected}` };
+  }
+  if (view.code !== 0) {
+    const why = (view.stderr || view.stdout).trim().split('\n')[0] || `exit ${view.code}`;
+    return { expected, current: null, ok: false, kind: 'view-failed', issue: `gh could not read the default (${why}), expected ${expected}` };
+  }
+  const current = view.stdout.trim() || null;
+  if (current === expected) return { expected, current, ok: true, kind: 'ok', issue: null };
+  if (!current) return { expected, current: null, ok: false, kind: 'unset', issue: `no default repository, expected ${expected}` };
+  return { expected, current, ok: false, kind: 'wrong', issue: `default is ${current}, expected ${expected}` };
+}
+
+/** Set gh's default repository when it is missing or wrong; refuse cleanly when that is impossible. */
+export async function ensureGhDefault(repo, ctx) {
+  const state = await checkGhDefault(repo, ctx);
+  if (state.ok) return state;
+  if (state.kind !== 'unset' && state.kind !== 'wrong') {
+    throw new WorktreeRefusal(`${state.issue}: nothing created`);
+  }
+  ctx.log(`setting gh default repository to ${state.expected} in ${repo.root}`);
+  const set = await ctx.runTool('gh', ['repo', 'set-default', state.expected], { cwd: repo.root });
+  if (set.missing) throw new WorktreeRefusal('gh is not installed: nothing created');
+  if (set.code !== 0) {
+    const why = (set.stderr || set.stdout).trim().split('\n')[0] || `exit ${set.code}`;
+    throw new WorktreeRefusal(`gh repo set-default ${state.expected} failed in ${repo.root}: ${why}: nothing created`);
+  }
+  const after = await checkGhDefault(repo, ctx);
+  if (!after.ok) throw new WorktreeRefusal(`${after.issue}: nothing created`);
+  return after;
+}
+
 export async function createWorktree(repo, name, opts, ctx) {
   if (!NAME.test(name) || name.includes('..')) {
     throw new WorktreeRefusal(`"${name}" is not a worktree name: letters, digits, dot, dash and underscore, 64 at most`);
@@ -415,6 +479,7 @@ export async function createWorktree(repo, name, opts, ctx) {
 }
 
 async function addWorktree(repo, name, opts, ctx) {
+  await ensureGhDefault(repo, ctx);
   const freshBase = await freshMainCheckout(ctx, repo);
   const pruned = await prune(repo, { olderThanDays: OLDER_THAN_DAYS, github: false }, ctx);
   for (const r of pruned.removed) ctx.log(`pruned ${r.name}: ${r.why}`);
@@ -602,6 +667,7 @@ export async function status(repo, ctx) {
     minFreeGb: ctx.minFreeGb,
     max: ctx.max,
     base: baseRef,
+    ghDefault: await checkGhDefault(repo, ctx),
     worktrees,
   };
 }
@@ -686,12 +752,7 @@ function tarsAgentWorktrees() {
 
 /** The state of the PR opened from this branch on the repository of build.publish, or null. */
 function githubPrState(repo) {
-  let slug = null;
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(repo.root, 'package.json'), 'utf8'));
-    const publish = [pkg.build?.publish].flat().find(p => p?.provider === 'github');
-    if (publish?.owner && publish?.repo) slug = `${publish.owner}/${publish.repo}`;
-  } catch { /* no package.json */ }
+  const slug = publishSlug(repo);
   return async branch => {
     if (!slug) return null;
     const r = await run('gh', ['pr', 'list', '--repo', slug, '--head', branch, '--state', 'all', '--json', 'state']);
@@ -769,6 +830,7 @@ export async function main(argv = process.argv.slice(2)) {
     const s = await status(repo, ctx);
     if (values.json) { console.log(JSON.stringify(s, null, 2)); return 0; }
     console.log(`${s.freeGb} GB free (floor ${s.minFreeGb} GB), ${s.worktrees.length} of ${s.max} worktrees, base ${s.base}`);
+    console.log(`gh default: ${s.ghDefault.ok ? s.ghDefault.expected : `WRONG: ${s.ghDefault.issue}`}`);
     for (const w of s.worktrees) {
       const flags = [
         w.merged && 'merged', w.behind && `${w.behind} behind`, w.mergeMainFirst && 'merge main in before a gate',
