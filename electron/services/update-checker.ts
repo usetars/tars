@@ -2,6 +2,7 @@ import { autoUpdater, UpdateInfo } from 'electron-updater';
 import { BrowserWindow, app } from 'electron';
 import { GITHUB_REPO } from '../constants';
 import { installerAssetFor, offersUpdate } from '../platform';
+import { endRun } from './run-state';
 
 // Don't download until user clicks "Download"
 autoUpdater.autoDownload = false;
@@ -190,6 +191,7 @@ export function downloadUpdate() {
 export function quitAndInstall(): { started: boolean; error?: string } {
   try {
     autoUpdater.quitAndInstall();
+    endRun();
     return { started: true };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

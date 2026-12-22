@@ -29,6 +29,14 @@ import { writeSecretFileSync } from '../utils/secret-file';
  * so it reports no abrupt end and resumes nobody, and it leaves the record to
  * the first. win32 holds the single-instance lock: a second Tars ends before
  * it gets here, so a live pid there is always a reused one.
+ *
+ * Safe start (BAC-1057): a normal quit and an update handover call endRun(), so
+ * cleanExit is true; a reboot since the last write is told by the machine's boot
+ * time (bootedAt) being later than lastWriteAt, whoever holds the old pid. Three
+ * unclean runs in a row shorter than two minutes put the next launch in safe
+ * mode. The heavy startup step in progress is kept in `step` while it runs and
+ * cleared after; a launch that died in it is told so by diedInStep, and skips
+ * that step. skippedSteps names what the current launch skipped.
  */
 
 export const RUN_STATE_FILE = privatePath('run-state.json');
@@ -52,6 +60,14 @@ export interface PreviousRun {
   resumedAndCrashedAgain: boolean;
   /** The version of Tars that ran, `2.0.2`; null for a record written before 2.0.3. */
   version: string | null;
+  /** The last run died while this heavy startup step was in progress; null when none was. */
+  diedInStep: string | null;
+  /** This launch skips heavy startup steps: three short crashes in a row, or a held run reset it. */
+  safeMode: boolean;
+  /** Short unclean runs in a row, this launch included. */
+  shortCrashes: number;
+  /** The machine booted after the last run's last write: that run did not crash. */
+  rebooted: boolean;
 }
 
 interface RunRecord {
@@ -66,6 +82,14 @@ interface RunRecord {
   cleanExit: boolean;
   resumed: string[];
   working: WorkingRecord[];
+  /** Short unclean runs in a row, this launch included. */
+  shortCrashes: number;
+  /** The heavy startup steps are skipped for this launch. */
+  safeMode: boolean;
+  /** The heavy startup step in progress, cleared when it ends. */
+  step?: string;
+  /** The heavy startup steps skipped by this launch. */
+  skippedSteps: string[];
 }
 
 interface Options {
@@ -85,6 +109,12 @@ interface Options {
 
 /** Within this long of its start, a run that resumed agents and stopped is a loop, not a crash to recover from. */
 const RESUME_LOOP_MS = 120_000;
+/** A run that ended within this long of its start is a short crash when it did not quit cleanly. */
+const SHORT_CRASH_MS = 120_000;
+/** This many short crashes in a row put the next launch in safe mode. */
+const SAFE_MODE_AFTER = 3;
+const STEP_MAX = 64;
+const SKIPPED_MAX = 20;
 const TASK_MAX = 200;
 
 /** Working, for a restart: in a turn, or stopped mid-turn at a permission prompt or a question. */
@@ -120,6 +150,12 @@ function read(file: string): RunRecord | null {
       resumed: Array.isArray(parsed.resumed) ? parsed.resumed.filter((id): id is string => typeof id === 'string') : [],
       working: Array.isArray(parsed.working)
         ? parsed.working.filter((w): w is WorkingRecord => !!w && typeof w.agentId === 'string' && (w.status === 'running' || w.status === 'waiting'))
+        : [],
+      shortCrashes: Number.isInteger(parsed.shortCrashes) && parsed.shortCrashes! >= 0 && parsed.shortCrashes! <= 1000 ? parsed.shortCrashes! : 0,
+      safeMode: parsed.safeMode === true,
+      ...(typeof parsed.step === 'string' && parsed.step.length > 0 && parsed.step.length <= STEP_MAX ? { step: parsed.step } : {}),
+      skippedSteps: Array.isArray(parsed.skippedSteps)
+        ? parsed.skippedSteps.filter((s): s is string => typeof s === 'string' && s.length > 0 && s.length <= STEP_MAX).slice(0, SKIPPED_MAX)
         : [],
     };
   } catch {
@@ -158,9 +194,17 @@ export function beginRun(opts: Options = {}): PreviousRun | null {
     current = null;
     return null;
   }
+  const bootedAt = opts.bootedAt ?? now - os.uptime() * 1000;
+  const rebooted = !!previous && bootedAt > previous.lastWriteAt;
+  const crashed = !!previous && !previous.cleanExit && !rebooted;
+  const shortCrash = crashed && previous!.lastWriteAt - previous!.startedAt < SHORT_CRASH_MS;
+  const shortCrashes = shortCrash ? Math.min(1000, previous!.shortCrashes + 1) : 0;
+  const safeMode = shortCrashes >= SAFE_MODE_AFTER;
+  const diedInStep = crashed ? (previous!.step ?? null) : null;
   current = {
     version: 1, ...(opts.appVersion ? { appVersion: opts.appVersion } : {}),
     pid: opts.pid ?? process.pid, startedAt: now, lastWriteAt: now, cleanExit: false, resumed: [], working: [],
+    shortCrashes, safeMode, skippedSteps: [],
   };
   const ownStart = (opts.startOf ?? processStartOf)(current.pid);
   if (ownStart) current.processStart = ownStart;
@@ -172,6 +216,10 @@ export function beginRun(opts: Options = {}): PreviousRun | null {
     working: previous.working,
     resumedAndCrashedAgain: previous.resumed.length > 0 && previous.lastWriteAt - previous.startedAt < RESUME_LOOP_MS,
     version: previous.appVersion ?? null,
+    diedInStep,
+    safeMode,
+    shortCrashes,
+    rebooted,
   };
 }
 
@@ -203,5 +251,30 @@ export function recordResumed(ids: string[], opts: Options = {}): void {
 export function endRun(opts: Options = {}): void {
   if (!current) return;
   current.cleanExit = true;
+  write(opts);
+}
+
+/** A launch that stayed open long enough: it leaves safe mode and its crash streak. */
+export function recordHeld(opts: Options = {}): void {
+  if (!current) return;
+  current.shortCrashes = 0;
+  current.safeMode = false;
+  write(opts);
+}
+
+/** The heavy startup step in progress; null clears it once the step ends. */
+export function noteStep(step: string | null, opts: Options = {}): void {
+  if (!current) return;
+  if (step === null) delete current.step;
+  else if (step.length > 0 && step.length <= STEP_MAX) current.step = step;
+  write(opts);
+}
+
+/** Records a heavy startup step this launch skipped. */
+export function noteSkipped(step: string, opts: Options = {}): void {
+  if (!current) return;
+  if (step.length === 0 || step.length > STEP_MAX || current.skippedSteps.includes(step)) return;
+  if (current.skippedSteps.length >= SKIPPED_MAX) return;
+  current.skippedSteps.push(step);
   write(opts);
 }
