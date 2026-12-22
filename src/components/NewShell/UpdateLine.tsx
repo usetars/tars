@@ -1,15 +1,29 @@
+import type { ComponentType, HTMLAttributes } from 'react';
 import { ArrowDownToLine, CircleCheck, CircleX, RotateCw } from 'lucide-react';
-import { Button } from '@/components/ui';
+import { Button, useNameTip } from '@/components/ui';
 import { restartIntoUpdate, startUpdate, useUpdateFlow } from '@/hooks/useUpdateFlow';
 
 const TINT = 'bg-accent-dim text-accent-ink';
 const BOX = 'bg-card border border-border text-foreground';
 
+/** The line on the folded sidebar: its icon, its words in a tip. A press unfolds the sidebar, where its buttons are. */
+function UpdateIcon({ icon: Glyph, words, className, onClick }: { icon: ComponentType<{ className?: string }>; words: string; className: string; onClick: () => void }) {
+  const { control, tip } = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ onClick }, words, undefined, true);
+  return (
+    <>
+      <button type="button" className={`shrink-0 self-center w-9 h-9 my-2 flex items-center justify-center ${className}`} {...control}>
+        <Glyph aria-hidden className="w-[18px] h-[18px]" />
+      </button>
+      {tip}
+    </>
+  );
+}
+
 /**
  * The update, one line of the sidebar and no window (frames 4.10 to 4.14 and 4.59 of design/b/shell-home.pen): a click
  * starts it, then the line says where it is. Nothing while there is none.
  */
-export function UpdateLine() {
+export function UpdateLine({ folded, onUnfold }: { folded: boolean; onUnfold: () => void }) {
   const flow = useUpdateFlow(s => s.flow);
   if (!flow) return null;
   const { at, version, percent, reason } = flow;
@@ -22,6 +36,7 @@ export function UpdateLine() {
     restarting: [RotateCw, 'text-text-secondary', `Restarting into ${version}`],
     refused: [CircleX, 'text-danger', `Restart into ${version} failed`],
   }[at] as [typeof CircleX, string, string];
+  if (folded) return <UpdateIcon icon={Glyph} words={words} className={tint ? TINT : `${BOX} ${tone}`} onClick={onUnfold} />;
   const why = at === 'stopped' ? reason : at === 'refused' ? 'Tars could not replace itself · agents and chats stay' : undefined;
   const head = (
     <>

@@ -521,7 +521,6 @@ export default function TerminalsView() {
     onFocusPanel: handleFocusPanel,
     onToggleFullscreen: () => grid.toggleFullscreen(focusedPanelId || undefined),
     onToggleBroadcast: broadcast.toggleBroadcast,
-    onToggleSidebar: () => { },
     onNewAgent: () => setShowNewChatModal(true),
     onExitFullscreen: grid.exitFullscreen,
     onCycleTab: handleCycleTab,

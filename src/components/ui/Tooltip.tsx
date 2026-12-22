@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import type { HTMLAttributes, MouseEvent, FocusEvent, ReactNode } from 'react';
-import { FloatingPanel } from './FloatingPanel';
+import { CLEAR_OF_BAR, FloatingPanel } from './FloatingPanel';
 
 /** How long the pointer rests on a control before its tip shows; keyboard focus shows it at once. */
 const HOVER_MS = 500;
@@ -16,7 +16,7 @@ type Greyable<E extends HTMLElement> = HTMLAttributes<E> & { disabled?: boolean 
 let putAway: ((shown: false) => void) | null = null;
 
 /** The tip of a control: shown once the pointer has rested on it, at once on keyboard focus, gone with either or Escape. */
-function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: ReactNode) {
+function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: ReactNode, beside = false) {
   const [shown, setShown] = useState(false);
   const anchor = useRef<HTMLElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -64,10 +64,12 @@ function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: R
         anchor={anchor}
         drop="up"
         gap={8}
+        beside={beside}
+        over={CLEAR_OF_BAR}
         fitAnchor={false}
         role="tooltip"
         onLeave={hide}
-        className="w-max max-w-[260px] px-2.5 py-1.5 border border-border-accent bg-secondary text-[12.5px] leading-[1.4] text-foreground pointer-events-none transition-opacity duration-[120ms] motion-reduce:transition-none"
+        className="w-max max-w-[260px] px-2.5 py-1.5 border border-border-accent bg-secondary text-[12.5px] leading-[1.4] text-foreground [overflow-wrap:anywhere] pointer-events-none transition-opacity duration-[120ms] motion-reduce:transition-none"
       >
         {words}
       </FloatingPanel>
@@ -77,10 +79,11 @@ function useTip<E extends HTMLElement, P extends Greyable<E>>(props: P, words: R
 
 /**
  * The name of a control drawn as an icon alone, said to a screen reader and shown in a tip, with the keys that press it
- * (row 16 of design/b/components.pen). A press puts the tip away.
+ * (row 16 of design/b/components.pen). A press puts the tip away. `beside`: at its right, where one above would cover
+ * the icon over it (the folded sidebar).
  */
-export function useNameTip<E extends HTMLElement, P extends Greyable<E>>(props: P, name: string, keys?: string): { control: P; tip: ReactNode } {
-  const { on, hide, panel } = useTip<E, P>(props, keys ? <span className="flex gap-2">{name}<span className="font-mono text-[11.5px] leading-[1.5] text-text-muted">{keys}</span></span> : name);
+export function useNameTip<E extends HTMLElement, P extends Greyable<E>>(props: P, name: string, keys?: string, beside = false): { control: P; tip: ReactNode } {
+  const { on, hide, panel } = useTip<E, P>(props, keys ? <span className="flex gap-2">{name}<span className="font-mono text-[11.5px] leading-[1.5] text-text-muted">{keys}</span></span> : name, beside);
   return { control: { ...props, 'aria-label': name, ...on, onClick: (e: MouseEvent<E>) => { hide(); props.onClick?.(e); } }, tip: panel };
 }
 
@@ -94,9 +97,9 @@ export function useNameTip<E extends HTMLElement, P extends Greyable<E>>(props: 
  * the reason from the hidden sentence, there whether the tooltip shows or not. Without a reason the props come back
  * as they were, a plain `disabled` with them.
  */
-export function useDisabledReason<E extends HTMLElement, P extends Greyable<E>>(props: P, reason: DisabledReason): { control: P; tip: ReactNode } {
+export function useDisabledReason<E extends HTMLElement, P extends Greyable<E>>(props: P, reason: DisabledReason, beside = false): { control: P; tip: ReactNode } {
   const id = useId();
-  const { on, panel } = useTip<E, P>(props, reason);
+  const { on, panel } = useTip<E, P>(props, reason, beside);
 
   if (!reason) return { control: props, tip: null };
 

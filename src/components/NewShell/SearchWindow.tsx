@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { ComponentType, KeyboardEvent } from 'react';
-import { Bot, FileText, LayoutGrid, MessageSquare, Search, Settings, SquarePen } from 'lucide-react';
+import { Bot, FileText, LayoutGrid, MessageSquare, PanelLeft, Search, Settings, SquarePen } from 'lucide-react';
 import { SegmentedControl } from '@/components/ui';
 import { projectNameOf, useChats } from '@/hooks/useChats';
 import { useElectronAgents, useElectronFS } from '@/hooks/useElectron';
@@ -20,6 +20,7 @@ const OWN: Record<string, Icon> = {
   ...Object.fromEntries([...FOOT_PAGES.map(page => [`page:${page.href}`, page.icon]), ...MORE_MENU.map(entry => [`page:${entry.id}`, entry.icon])]),
   'action:new-agent': Bot,
   'action:settings': Settings,
+  'action:fold-sidebar': PanelLeft,
 };
 
 const KEY = 'h-5 min-w-5 px-1.5 inline-flex items-center justify-center border border-border-accent font-mono text-[11.5px] text-text-secondary';
@@ -46,7 +47,7 @@ const pagesFor = (mac: boolean) => {
  * The search over the app (4.43 to 4.45 of design/b/shell-home.pen, the tabs of 4.75), opened by Cmd+K: what was typed
  * keeps the focus, the arrows choose, Enter opens. `onOpen` answers why a result did not open, or null.
  */
-export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) => Promise<string | null>; onClose: () => void }) {
+export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onOpen: (open: PaletteOpen) => Promise<string | null>; onClose: () => void }) {
   const [query, setQuery] = useState('');
   const [tab, setTab] = useState<PaletteTab>('everything');
   const [chosen, setChosen] = useState<string | null>(null);
@@ -69,11 +70,11 @@ export function SearchWindow({ onOpen, onClose }: { onOpen: (open: PaletteOpen) 
   const typed = query.trim();
   const reading = inFiles && typed.length >= 2 && files.query !== typed && list.projects.length > 0;
   const { groups, count } = useMemo((): { groups: PaletteGroup[]; count: number } => {
-    if (!inFiles) return paletteGroups({ query, tab, list, agents, pages, settingsKeys: mac ? '⌘,' : '' });
+    if (!inFiles) return paletteGroups({ query, tab, list, agents, pages, settingsKeys: mac ? '⌘,' : '', sidebar: { folded, keys: mac ? '⌘B' : 'Ctrl ⇧ S' } });
     if (typed.length < 2 || files.query !== typed) return { groups: [], count: 0 };
     const found = filesFound(files.answers, typed);
     return { groups: found.length > 0 ? [{ head: 'Files', found }] : [], count: found.length };
-  }, [inFiles, query, typed, tab, list, agents, pages, mac, files]);
+  }, [inFiles, query, typed, tab, list, agents, pages, mac, files, folded]);
 
   const all = groups.flatMap(group => group.found);
   const ids = all.map(found => found.id);

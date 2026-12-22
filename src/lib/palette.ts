@@ -17,7 +17,7 @@ export const PALETTE_TABS = [
 export type PaletteTab = (typeof PALETTE_TABS)[number]['value'];
 
 /** Where a result goes: a page's address, a page's card, something to make, or a file shown in its folder. */
-export type PaletteOpen = { href: string } | { card: string } | { act: 'new-agent' } | { reveal: string };
+export type PaletteOpen = { href: string } | { card: string } | { act: 'new-agent' | 'fold-sidebar' } | { reveal: string };
 
 export interface PaletteFound {
   id: string;
@@ -47,6 +47,7 @@ export interface PaletteInput {
   pages: readonly PalettePage[];
   /** The key that opens Settings, where there is one. */
   settingsKeys?: string;
+  sidebar: { folded: boolean; keys: string };
 }
 
 const RECENT = 3;
@@ -73,7 +74,7 @@ function best<T>(items: readonly T[], typed: string, words: (item: T) => [string
     .map(x => x.item);
 }
 
-export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = '' }: PaletteInput): { groups: PaletteGroup[]; count: number } {
+export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = '', sidebar }: PaletteInput): { groups: PaletteGroup[]; count: number } {
   const typed = fold(query);
   const byId = new Map(agents.map(agent => [agent.id, agent]));
   const taskOf = (row: SidebarRow) => (row.kind === 'agent' ? byId.get(row.agentId)?.currentTask ?? '' : '');
@@ -96,6 +97,8 @@ export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = 
     { id: 'action:settings', kind: 'action', title: 'Settings', note: settingsKeys, open: { card: 'settings' } },
   ];
 
+  const sidebarAction: PaletteFound = { id: 'action:fold-sidebar', kind: 'action', title: `${sidebar.folded ? 'Unfold' : 'Fold'} the sidebar`, note: sidebar.keys, open: { act: 'fold-sidebar' } };
+
   let groups: PaletteGroup[];
   if (!typed) {
     // An agent's by its state, not `lastActivity`, which each repaint of its terminal moves: the rows would change places.
@@ -115,7 +118,7 @@ export function paletteGroups({ query, tab, list, agents, pages, settingsKeys = 
       { head: 'Agents', found: hits.filter(row => row.kind === 'agent').map(found) },
       ...(tab === 'chats' ? [] : [
         { head: 'Pages', found: best(pages, typed, p => [p.label]).map(page) },
-        { head: 'Actions', found: best(actions, typed, a => [a.title]) },
+        { head: 'Actions', found: best([...actions, sidebarAction], typed, a => [a.title]) },
       ]),
     ];
   }

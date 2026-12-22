@@ -27,8 +27,8 @@ const footClass = (current: boolean, open = false) =>
 const headClass = 'window-no-drag w-8 h-8 flex items-center justify-center text-text-muted hover:text-foreground transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 
 /** A page's icon, its name and the keys that open it in a tip. */
-function PageLink({ page, current, keys }: { page: (typeof FOOT_PAGES)[number]; current: boolean; keys?: string }) {
-  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, page.label, keys);
+function PageLink({ page, current, keys, beside }: { page: (typeof FOOT_PAGES)[number]; current: boolean; keys?: string; beside: boolean }) {
+  const { control, tip } = useNameTip<HTMLAnchorElement, HTMLAttributes<HTMLAnchorElement>>({}, page.label, keys, beside);
   return (
     <>
       <Link href={page.href} aria-current={current ? 'page' : undefined} className={footClass(current)} {...control}>
@@ -40,18 +40,21 @@ function PageLink({ page, current, keys }: { page: (typeof FOOT_PAGES)[number]; 
 }
 
 /** An action drawn as an icon alone, its name in a tip, or why it is greyed. */
-function IconButton({ name, icon: Glyph, className, disabledReason, onClick, ...hover }: {
+function IconButton({ name, keys, icon: Glyph, className, beside, disabledReason, onClick, ...hover }: {
   name: string;
+  keys?: string;
   icon: Icon;
   className: string;
+  /** Its tip at its right, on the folded sidebar. */
+  beside: boolean;
   disabledReason?: DisabledReason;
   onClick: () => void;
   onPointerEnter?: () => void;
   onPointerLeave?: () => void;
 }) {
   const props = { ...hover, onClick };
-  const named = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>(props, name);
-  const greyed = useDisabledReason<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ ...props, 'aria-label': name }, disabledReason);
+  const named = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>(props, name, keys, beside);
+  const greyed = useDisabledReason<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ ...props, 'aria-label': name }, disabledReason, beside);
   const { control, tip } = disabledReason ? greyed : named;
   return (
     <>
@@ -105,7 +108,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (value: strin
 }
 
 /** The list, with the chat and the project the page shows as its current rows. */
-function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters<typeof SidebarList>[0], 'agents' | 'added' | 'query'>) {
+function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters<typeof SidebarList>[0], 'folded' | 'agents' | 'added' | 'query'>) {
   const params = useSearchParams();
   return (
     <SidebarList
@@ -119,10 +122,15 @@ function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters
 
 /**
  * The 3.0.0 sidebar, 264 wide (4.01 to 4.08 of design/b/shell-home.pen): a project or a chat to add, the search, the
- * chats and agents by project, and the pages as icons at its foot, More and Settings with them.
+ * chats and agents by project, and the pages as icons at its foot, More and Settings with them. Folded (4.92), it is 72
+ * wide: icons, and a square for each chat and agent.
  */
-export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
+export default function NewSidebar({ onOpenPage, folded, onUnfold, onSearch, drawer, onLeave }: {
   onOpenPage: (id: MorePageId) => void;
+  folded: boolean;
+  onUnfold: () => void;
+  /** Opens the search window, the folded sidebar's only search. */
+  onSearch: () => void;
   /** Under 900 wide it is a drawer (4.60, 4.61): whether it is open, and what puts it away. */
   drawer: boolean;
   onLeave: () => void;
@@ -139,8 +147,8 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
   const added = useMemo(() => projects.filter(project => project.custom).map(project => project.path), [projects]);
   // A chat is with a project's orchestrator: with none in any project, New chat has nothing to make.
   const canMakeChat = agents.some(agent => agent.role === 'orchestrator' && !!agent.projectPath);
-  const [windows, setWindows] = useState(false);
-  useEffect(() => setWindows(rendererPlatform() === 'win32'), []);
+  const [platform, setPlatform] = useState('');
+  useEffect(() => setPlatform(rendererPlatform()), []);
 
   const addProject = async () => {
     try {
@@ -155,7 +163,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
     }
   };
 
-  const more = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ onClick: () => setMoreOpen(open => !open) }, 'More');
+  const more = useNameTip<HTMLButtonElement, HTMLAttributes<HTMLButtonElement>>({ onClick: () => setMoreOpen(open => !open) }, 'More', undefined, folded);
 
   const aside = useRef<HTMLElement>(null);
   useEffect(() => { if (drawer) aside.current?.focus(); }, [drawer]);
@@ -168,38 +176,40 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
       tabIndex={-1}
       // A link leaves it even when it leads to the page shown, whose address moves by its query alone.
       onClick={e => { if (drawer && (e.target as Element).closest('a')) onLeave(); }}
-      className={`fixed left-0 top-0 h-screen w-[264px] px-3 pt-6 bg-background flex flex-col gap-4 z-50 outline-none ${
+      className={`fixed left-0 top-0 h-screen px-3 pt-6 bg-background flex flex-col z-50 outline-none ${folded ? 'w-[72px]' : 'w-[264px] gap-4'} ${
         drawer ? 'max-[899px]:border-r max-[899px]:border-border-accent motion-safe:max-[899px]:animate-[drawer-in_160ms_ease-out]' : 'max-[899px]:hidden'
       }`}
     >
-      <div className="window-drag shrink-0 h-9 pl-3 flex items-center">
-        <Brand markClassName="w-[19px] h-[19px]" wordmarkClassName="text-[22px] font-semibold tracking-[-0.02em] text-foreground" gapClassName="gap-3" />
-        <span className="flex-1" />
-        <span className="flex items-center gap-[11px]">
-          <IconButton name="Add a project" icon={FolderPlus} className={headClass} onClick={() => void addProject()} />
+      <div className={`window-drag shrink-0 flex ${folded ? 'flex-col items-center gap-[18px] pt-2 mb-1.5' : 'h-9 pl-3 items-center'}`}>
+        <Brand showWordmark={!folded} markClassName="w-[19px] h-[19px]" wordmarkClassName="text-[22px] font-semibold tracking-[-0.02em] text-foreground" gapClassName="gap-3" />
+        {!folded && <span className="flex-1" />}
+        <span className={`flex items-center ${folded ? 'flex-col' : 'gap-[11px]'}`}>
+          <IconButton name="Add a project" icon={FolderPlus} className={headClass} beside={folded} onClick={() => void addProject()} />
           <IconButton
             name="New chat"
             icon={SquarePen}
             className={headClass}
+            beside={folded}
             disabledReason={canMakeChat ? undefined : 'A chat is with the orchestrator of a project, and no project has one yet.'}
             onClick={() => router.push('/chats?new=1')}
           />
+          {folded && <IconButton name="Search" keys={platform === 'darwin' ? '⌘K' : 'Ctrl K'} icon={Search} className={headClass} beside onClick={onSearch} />}
         </span>
       </div>
 
-      <SearchBox value={query} onChange={setQuery} />
+      {!folded && <SearchBox value={query} onChange={setQuery} />}
 
       <Suspense fallback={<div className="flex-1" />}>
-        <List place={place} agents={agents} added={added} query={query} />
+        <List folded={folded} place={place} agents={agents} added={added} query={query} />
       </Suspense>
 
-      <UpdateLine />
+      <UpdateLine folded={folded} onUnfold={onUnfold} />
 
       {/* Tars Cloud's account goes here, above the pages, once the app has one. */}
-      <nav aria-label="Main menu" className="shrink-0 h-[60px] flex items-center gap-0.5 border-t border-border">
+      <nav aria-label="Main menu" className={`shrink-0 flex items-center gap-0.5 border-t border-border ${folded ? 'flex-col pt-3 pb-6' : 'h-[60px]'}`}>
         {FOOT_PAGES.map(page => {
           const digit = Object.keys(PAGE_KEYS).find(key => { const to = PAGE_KEYS[key]; return 'href' in to && to.href === page.href; });
-          return <PageLink key={page.href} page={page} current={place === page.place} keys={digit && (windows ? `Ctrl ${digit}` : `⌘${digit}`)} />;
+          return <PageLink key={page.href} page={page} current={place === page.place} beside={folded} keys={digit && (platform === 'win32' ? `Ctrl ${digit}` : `⌘${digit}`)} />;
         })}
         <button ref={moreButton} type="button" aria-haspopup="menu" aria-expanded={moreOpen} className={footClass(false, moreOpen)} {...more.control}>
           <Ellipsis aria-hidden className="w-[18px] h-[18px]" />
@@ -207,7 +217,7 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
         </button>
         {!moreOpen && more.tip}
         {moreOpen && (
-          <Menu anchor={moreButton} drop="up" gap={6} width={248} label="More" onClose={() => setMoreOpen(false)}>
+          <Menu anchor={moreButton} drop="up" gap={6} beside={folded} width={248} label="More" onClose={() => setMoreOpen(false)}>
             {MORE_MENU.map(entry => (
               <Fragment key={entry.id}>
                 {entry.ruled && <MenuRule />}
@@ -230,8 +240,8 @@ export default function NewSidebar({ onOpenPage, drawer, onLeave }: {
             ))}
           </Menu>
         )}
-        <span className="flex-1" />
-        <IconButton name="Settings" icon={Settings} className={footClass(false)} onClick={() => onOpenPage('settings')} onPointerEnter={() => hoverStart('/settings')} onPointerLeave={hoverEnd} />
+        {!folded && <span className="flex-1" />}
+        <IconButton name="Settings" icon={Settings} className={footClass(false)} beside={folded} onClick={() => onOpenPage('settings')} onPointerEnter={() => hoverStart('/settings')} onPointerLeave={hoverEnd} />
       </nav>
     </aside>
   );

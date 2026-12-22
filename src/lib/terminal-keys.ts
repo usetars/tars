@@ -77,7 +77,7 @@ function isTextField(target: ShortcutTarget): boolean {
   return /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-function isTerminalInput(target: ShortcutTarget): boolean {
+export function isTerminalInput(target: ShortcutTarget): boolean {
   return !!target && target.tagName === 'TEXTAREA'
     && typeof target.className === 'string' && target.className.split(/\s+/).includes('xterm-helper-textarea');
 }
@@ -109,6 +109,16 @@ export function searchShortcut(e: KeyLike, platform: string, target: ShortcutTar
   if (e.key.toLowerCase() !== 'k' || e.altKey || e.shiftKey) return false;
   if (platform === 'darwin') return e.metaKey && !e.ctrlKey;
   return e.ctrlKey && !e.metaKey && !isTerminalInput(target);
+}
+
+/**
+ * Whether a key folds or unfolds the sidebar: Cmd+B on macOS, Ctrl+Shift+S elsewhere (4.54 of design/b/shell-home.pen),
+ * from anywhere, a terminal included. Not Ctrl+B, which CLIs use, nor Ctrl+Shift+B, the board's broadcast.
+ */
+export function foldShortcut(e: KeyLike, platform: string): boolean {
+  const letter = e.key.toLowerCase();
+  if (platform === 'darwin') return letter === 'b' && e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+  return letter === 's' && e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey;
 }
 
 /**
