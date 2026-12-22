@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { startSource } from '../../setup/start-source';
 
 /**
  * Tars turning its status line off must not delete somebody else's.
@@ -162,7 +163,7 @@ describe('turning it on', () => {
  * another program's configuration, so it is worth a case that cannot run.
  */
 describe('the startup sync', () => {
-  const mainSource = () => fs.readFileSync(path.join(process.cwd(), 'electron', 'main.ts'), 'utf-8');
+  const mainSource = () => startSource();
   const settingsSource = () => fs.readFileSync(path.join(process.cwd(), 'electron', 'services', 'app-settings.ts'), 'utf-8');
 
   it('does not default statusLineEnabled, so absent stays unchosen', () => {
