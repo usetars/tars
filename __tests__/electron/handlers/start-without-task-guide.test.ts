@@ -528,12 +528,14 @@ describe('Qwen Code, whose own SessionStart hook asks for it too (13 to 18)', ()
 
   it('while the text is still owed, a turn that took none of it does not let the hook speak (18)', async () => {
     const { agent, terminal } = await startedFromWindow('', qwen);
-    for (const key of [...'/summarize-it', '\r']) writeHumanInput(terminal as never, key);
+    const types = async (text: string) => {
+      for (const key of [...text, '\r']) writeHumanInput(terminal as never, key);
+      await vi.advanceTimersByTimeAsync(2_000);
+    };
+    await types('/summarize-it');
     await turnBegins(agent.id);
     const hook = await hookAnswer(agent.id);
-    agent.sessionRegisteredAt = new Date().toISOString();
-    agent.status = 'idle';
-    await dispatch(agent.id, 'FIRST>> rebase onto main');
+    await types('rebase onto main');
     once(typedInto(terminal), hook);
   });
 
