@@ -1402,7 +1402,7 @@ two projects run, an agent of one could reach a worker of the other.
 **The rule now.** A worker takes no message from another session and has no
 tool that reaches one. An orchestrator, its project's or a chat's runner (which
 has an orchestrator's powers, `hasOrchestratorPowers`), keeps what its CLI and
-the user's own settings give it: Tars hands it no setting either way. The
+the user's own settings give it: Tars hands it no setting of these either way. The
 role is read at each launch: an agent made a worker starts closed, one made an
 orchestrator starts as its CLI would.
 
