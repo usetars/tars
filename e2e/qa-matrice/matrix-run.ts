@@ -10,7 +10,7 @@ import { launchSandboxed, recordValues, removeHome, stepShot } from '../fixture.
 import { DEV_URL, apiPort } from '../ports.mjs';
 import {
   buildReport, plain, planCli, redactSecrets, renderMarkdown, renderSummary, restoreCodexAuth, seedSandbox,
-  type AgentSpec, type CliEntry, type CliPlan, type CliReport, type Matrice, type Seeded, type Update,
+  type AgentSpec, type CliEntry, type CliPlan, type CliReport, type CoupleState, type Matrice, type Seeded, type Update,
 } from './matrix-live';
 import { ligneDe, lignesOutillees, modeleQuiARepondu, type CellCheck, type LigneContexte, type ModuleLigne } from './lignes';
 import { lireSessions, sessionsParAgent } from './sessions';
@@ -113,6 +113,7 @@ export type AgentView = {
 type Api = { electronAPI: { agent: {
   start(p: { id: string; prompt: string }): Promise<unknown>;
   get(id: string): Promise<AgentView | null>;
+  stop(id: string): Promise<unknown>;
   sendInput(p: { id: string; input: string }): Promise<unknown>;
 } } };
 
@@ -140,6 +141,29 @@ export async function waitStarted(
 
 export const startError = (s: unknown): string =>
   (s && typeof s === 'object' && 'error' in s ? String((s as { error?: unknown }).error ?? '') : '');
+
+const tourne = (v: AgentView | null | undefined) => v?.cliRunning === true && !v?.launching;
+const etatDe = (v: AgentView | null | undefined) =>
+  (v ? `cliRunning ${String(v.cliRunning)}, launching ${String(v.launching)}, status ${String(v.status)}` : 'agent introuvable');
+
+/** Demarre des agents, attend leurs CLI, et rend par id pourquoi ceux qui manquent n'ont pas demarre. */
+export async function demarrer(page: Page, api: ReturnType<typeof agentView>, ids: string[]): Promise<Record<string, string>> {
+  const started: Record<string, unknown> = {};
+  for (const id of ids) {
+    try { started[id] = await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id); }
+    catch (err) { started[id] = { error: String(err) }; }
+  }
+  const views = await waitStarted(page, api.get, ids);
+  const absents = ids.filter((id) => !tourne(views.get(id)));
+  if (!absents.length) await waitReady(page, api, ids);
+  return Object.fromEntries(absents.map((id) => [id, startError(started[id]) || etatDe(views.get(id))]));
+}
+
+/** Arrete des agents et attend que leurs CLI soient parties, 20 s au plus. */
+export async function arreter(page: Page, api: ReturnType<typeof agentView>, ids: string[]): Promise<void> {
+  for (const id of ids) await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.stop(i), id);
+  await attendre(page, async () => (await Promise.all(ids.map((id) => api.get(id)))).every((v) => !v?.cliRunning), 20_000);
+}
 
 /** L'application parle sur sa sortie : ses lignes, secrets retires, dans app.log du run. */
 export function captureAppLog(app: ElectronApplication, testInfo: TestInfo): void {
@@ -220,6 +244,9 @@ const attendre = async (page: Page, condition: () => Promise<boolean> | boolean,
   }
 };
 
+/** La ligne 1 fait repondre plusieurs CLI ; les autres, la leur seule. */
+const modeleDeLigne = (home: string, ligne: number, entry: CliEntry) => modeleQuiARepondu(home, undefined, ligne === 1 ? '' : entry.cli);
+
 const contexteLigne = (
   numero: number, page: Page, api: ReturnType<typeof agentView>, plan: CliPlan, entry: CliEntry,
   env: MatrixEnv, home: string, agents: Record<string, AgentSpec>,
@@ -228,21 +255,18 @@ const contexteLigne = (
   ecran: (id) => api.screen(id),
   etat: async (id) => (await api.get(id))?.status ?? '',
   envoyer: async (id, texte) => { await api.type(id, texte); await page.waitForTimeout(800); await api.type(id, '\r'); },
+  demarrer: (ids) => demarrer(page, api, ids),
+  arreter: (ids) => arreter(page, api, ids),
   attendre: (condition, delaiMs) => attendre(page, condition, delaiMs),
-  modeleRepondu: () => modeleQuiARepondu(home),
+  modeleRepondu: () => modeleDeLigne(home, numero, entry),
 });
 
-const startupUpdates = (
-  plan: CliPlan, started: Record<string, unknown>,
-  views: Map<string, AgentView | null>, screens: Record<string, string>, missing: string[],
-): Record<string, Update> => {
+const startupUpdates = (plan: CliPlan, absents: Record<string, string>, screens: Record<string, string>): Record<string, Update> => {
   const out: Record<string, Update> = {};
+  const tous = Object.entries(absents).map(([id, pourquoi]) => `${id} : ${pourquoi}`).join(' ; ');
   for (const c of plan.cases.filter((x) => x.etat === 'a jouer')) {
     const id = c.cas.role === 'lead' ? plan.lead.id : plan.worker.id;
-    const v = views.get(id);
-    const state = v ? `cliRunning ${String(v.cliRunning)}, launching ${String(v.launching)}, status ${String(v.status)}` : 'agent introuvable';
-    const why = startError(started[id]) || state;
-    const raison = missing.includes(id) ? `CLI non demarree : ${why}` : `l autre CLI n a pas demarre : ${why}`;
+    const raison = absents[id] ? `CLI non demarree : ${absents[id]}` : `un autre agent du bac n a pas demarre : ${tous}`;
     out[c.cas.id] = { etat: 'rouge', raison, detail: `${id} : ${raison} ; ecran : ${(screens[id] ?? '').slice(-240)}` };
   }
   return out;
@@ -264,7 +288,8 @@ export async function runCli(
   const prep = preparerLignes(plan, matrice, home, modules);
   let seeded: Seeded | undefined;
   let app: ElectronApplication | undefined;
-  let cells: CellCheck[] = [];
+  const cells: CellCheck[] = [];
+  let couples: CoupleState[] | undefined;
   let updates: Record<string, Update> = {};
   const modeles: Record<number, string> = {};
   try {
@@ -283,18 +308,11 @@ export async function runCli(
     const api = agentView(page);
     const specs = new Map<string, AgentSpec>([[plan.lead.id, plan.lead], [plan.worker.id, plan.worker], ...prep.agents.map((a) => [a.id, a] as const)]);
     const ids = [...specs.keys()];
-    const started: Record<string, unknown> = {};
-    for (const id of ids) {
-      try { started[id] = await page.evaluate((i) => (window as unknown as Api).electronAPI.agent.start({ id: i, prompt: '' }), id); }
-      catch (err) { started[id] = { error: String(err) }; }
-    }
-    const views = await waitStarted(page, api.get, ids);
-    const missing = ids.filter((id) => { const v = views.get(id); return !(v?.cliRunning === true && !v?.launching); });
-    if (missing.length) {
+    const absents = await demarrer(page, api, ids.filter((id) => !specs.get(id)?.differe));
+    if (Object.keys(absents).length) {
       const screens = Object.fromEntries(await Promise.all(ids.map(async (id) => [id, await api.screen(id)])));
-      updates = startupUpdates(plan, started, views, screens, missing);
+      updates = startupUpdates(plan, absents, screens);
     } else {
-      await waitReady(page, api, ids);
       const agents = Object.fromEntries(specs);
       for (const { ligne } of matrice.lignes) {
         const module = modules.find((m) => m.numero === ligne);
@@ -305,16 +323,17 @@ export async function runCli(
           const defaut: Update = { etat: issue.etat, raison: issue.raison, detail: issue.detail };
           for (const c of cas) updates[c.cas.id] = issue.roles?.[c.cas.role] ?? defaut;
           if (issue.cellules) cells.push(...issue.cellules);
+          if (issue.couples) couples = issue.couples;
         } catch (err) {
           const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
           const u: Update = { etat: 'rouge', raison: `ligne ${ligne} interrompue`, detail };
           for (const c of cas) updates[c.cas.id] = u;
         }
-        modeles[ligne] = modeleQuiARepondu(home);
+        modeles[ligne] = modeleDeLigne(home, ligne, entry);
       }
     }
     await writeDiagnostics(testInfo, home, api, ids);
-    const report = buildReport(plan, matrice, updates, modeles);
+    const report = { ...buildReport(plan, matrice, updates, modeles), couples };
     writeArtifacts(testInfo, report, entry, env, cells);
     await stepShot(page, `matrice-${entry.cli}`).catch(() => undefined);
     return report;
@@ -322,7 +341,7 @@ export async function runCli(
     const detail = redactSecrets(plain(String((err as Error)?.stack ?? err))).slice(0, 400);
     const update: Update = { etat: 'rouge', raison: 'banc interrompu', detail };
     const tous = Object.fromEntries(plan.cases.filter((c) => c.etat === 'a jouer').map((c) => [c.cas.id, update]));
-    const failed = buildReport(plan, matrice, { ...updates, ...tous }, modeles);
+    const failed = { ...buildReport(plan, matrice, { ...updates, ...tous }, modeles), couples };
     writeArtifacts(testInfo, failed, entry, env, cells);
     throw err;
   } finally {

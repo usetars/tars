@@ -1,6 +1,12 @@
 /**
  * Ligne 1 : chaque chef avec chaque ouvrier. Le chef delegue a l'ouvrier, qui repond et renvoie un message.
- * Quatre cellules, lues dans les sessions des deux agents (../sessions.ts), jamais sur leurs ecrans :
+ *
+ * Les couples (`plan.couples`) : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. La ligne
+ * est verte si tous sont verts. Un couple injouable sur cette machine (binaire, connexion) reste « pas joue » avec sa
+ * raison, et la ligne avec lui. Une CLI dont le banc ne lit pas les sessions, ou que la matrice ecarte, est nommee dans
+ * le tableau des couples sans peser sur la ligne : elle n'y sera jamais jouable.
+ *
+ * Quatre cellules par couple, lues dans les sessions des deux agents (../sessions.ts), jamais sur leurs ecrans :
  * - delegate.reaches : la session de l'ouvrier porte la tache, au nom du chef ;
  * - delegate.answer : le resultat de `delegate_task` ou de `task_status`, chez le chef, finit par la reponse finale que
  *   l'ouvrier a ecrite, et elle porte le mot ;
@@ -8,9 +14,9 @@
  * - reply : la session du chef porte le message de l'ouvrier.
  */
 import { plain } from '../matrix-live';
-import type { AgentSpec } from '../matrix-live';
-import { contientDansLOrdre, enveloppe, reponseRendue, retoursDe, sessionsParAgent, toursDe } from '../sessions';
-import type { CellCheck, LigneContexte, ModuleLigne } from './contrat';
+import type { AgentSpec, Couple, CoupleState } from '../matrix-live';
+import { contientDansLOrdre, enveloppe, reponseRendue, retoursDe, sessionsLues, sessionsParAgent, toursDe } from '../sessions';
+import type { CellCheck, IssueRole, LigneContexte, ModuleLigne } from './contrat';
 
 export type Tour1 = { before: string; seen: ReadonlySet<string>; after: string };
 
@@ -60,18 +66,53 @@ async function jouerCouple(ctx: LigneContexte, chef: AgentSpec, ouvrier: AgentSp
   }
 }
 
+type Issue = CoupleState & { cellules: CellCheck[]; detail: string; compte: boolean };
+
+const nomDe = (c: { chef: string; ouvrier: string }) => `${c.chef} -> ${c.ouvrier}`;
+
+async function jouerUn(ctx: LigneContexte, c: Couple): Promise<Issue> {
+  const noms = { chef: c.cliChef, ouvrier: c.cliOuvrier };
+  const issue = (etat: Issue['etat'], raison: string, detail = '', cellules: CellCheck[] = []): Issue =>
+    ({ ...noms, etat, raison, detail, cellules, compte: sessionsLues(c.cliChef) && sessionsLues(c.cliOuvrier) });
+  if (c.raison) return issue('pas joue', c.raison);
+  const aDemarrer = [c.chef, c.ouvrier].filter((a) => a.differe).map((a) => a.id);
+  try {
+    const absents = Object.entries(aDemarrer.length ? await ctx.demarrer(aDemarrer) : {});
+    if (absents.length) return issue('rouge', 'CLI non demarree', absents.map(([id, pourquoi]) => `${id} : ${pourquoi}`).join(' ; '));
+    const cells = await jouerCouple(ctx, c.chef, c.ouvrier);
+    const reds = cells.filter((x) => !x.green);
+    return issue(reds.length ? 'rouge' : 'vert', reds.map((x) => x.name).join(', '), reds.map((x) => `${x.name}: ${x.detail}`).join(' | '), cells);
+  } finally {
+    if (aDemarrer.length) await ctx.arreter(aDemarrer);
+  }
+}
+
+/** L'issue d'un ensemble de couples : un rouge l'emporte, puis un couple attendu et non joue. */
+function verdict(issues: Issue[]): IssueRole {
+  const dire = (xs: Issue[]) => xs.map((x) => `${nomDe(x)} (${x.raison})`).join(' ; ');
+  const rouges = issues.filter((x) => x.etat === 'rouge');
+  if (rouges.length) return { etat: 'rouge', raison: `ligne 1 rouge : ${dire(rouges)}`, detail: rouges.map((x) => `${nomDe(x)} : ${x.detail}`).join(' | ') };
+  const manquants = issues.filter((x) => x.compte && x.etat === 'pas joue');
+  if (manquants.length) return { etat: 'pas joue', raison: `couple non joue : ${dire(manquants)}` };
+  return { etat: 'vert' };
+}
+
 export const ligne01: ModuleLigne = {
   numero: 1,
   titre: 'Chaque chef avec chaque ouvrier',
+  preparer({ plan }) {
+    const agents = plan.couples.filter((c) => !c.raison).flatMap((c) => [c.chef, c.ouvrier]).filter((a) => a.differe);
+    return { agents, projets: [...new Set(agents.map((a) => a.project))] };
+  },
   async jouer(ctx) {
-    const cells = await jouerCouple(ctx, ctx.plan.lead, ctx.plan.worker);
-    const reds = cells.filter((c) => !c.green);
-    if (!reds.length) return { etat: 'vert', cellules: cells };
+    const issues: Issue[] = [];
+    for (const c of ctx.plan.couples) issues.push(await jouerUn(ctx, c));
+    const cli = ctx.plan.entry.cli;
     return {
-      etat: 'rouge',
-      raison: `ligne 1 rouge : ${reds.map((c) => c.name).join(', ')}`,
-      detail: reds.map((c) => `${c.name}: ${c.detail}`).join(' | '),
-      cellules: cells,
+      ...verdict(issues),
+      roles: { lead: verdict(issues.filter((x) => x.chef === cli)), worker: verdict(issues.filter((x) => x.ouvrier === cli)) },
+      cellules: issues.flatMap((x) => x.cellules),
+      couples: issues.map(({ chef, ouvrier, etat, raison }) => ({ chef, ouvrier, etat, raison })),
     };
   },
 };

@@ -9,7 +9,7 @@
  * dans le journal du relais (`TARS_CLI_MATRIX_RELAY_JOURNAL`) ou dans les sessions JSONL des CLI du bac.
  */
 import type { Page } from '@playwright/test';
-import type { AgentSpec, CliEntry, CliPlan, Etat, Matrice } from '../matrix-live';
+import type { AgentSpec, CliEntry, CliPlan, CoupleState, Etat, Matrice } from '../matrix-live';
 import type { AgentView, MatrixEnv } from '../matrix-run';
 
 export type CellName = 'delegate.reaches' | 'delegate.answer' | 'turn' | 'reply';
@@ -41,6 +41,10 @@ export type LigneContexte = {
   etat(id: string): Promise<string>;
   /** Envoie une consigne dans le terminal d'un agent : la frappe, 800 ms, puis Entree. */
   envoyer(id: string, texte: string): Promise<void>;
+  /** Demarre des agents `differe` et attend leur ecran ; rend, par id, pourquoi ceux qui manquent n'ont pas demarre. */
+  demarrer(ids: string[]): Promise<Record<string, string>>;
+  /** Arrete des agents, pour rendre leur memoire a la machine. */
+  arreter(ids: string[]): Promise<void>;
   /** Attend qu'une condition soit vraie, un regard toutes les 2 s ; vrai si atteinte avant le delai. */
   attendre(condition: () => Promise<boolean> | boolean, delaiMs: number): Promise<boolean>;
   /** Le modele qui a vraiment repondu, lu dans les journaux des CLI ou du relais, jamais dans la configuration. */
@@ -66,6 +70,8 @@ export type IssueLigne = {
   roles?: Partial<Record<'lead' | 'worker', IssueRole>>;
   /** Les cellules detaillees de la ligne 1, ecrites dans values.json. */
   cellules?: CellCheck[];
+  /** Les couples de la ligne 1, joues ou non. */
+  couples?: CoupleState[];
 };
 
 export type ModuleLigne = {

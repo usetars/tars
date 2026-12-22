@@ -86,14 +86,18 @@ const modeleAssistant = (file: string): string => {
   return '';
 };
 
-/** Toutes les preuves du modele qui a repondu dans ce bac : le relais d'abord, puis les sessions des CLI. */
-export function preuvesModele(home: string, journal = journalRelais()): PreuveModele[] {
+/**
+ * Toutes les preuves du modele qui a repondu dans ce bac : le relais d'abord, puis les sessions des CLI, ou de la seule
+ * CLI nommee : apres la ligne 1, le bac porte aussi les sessions des autres.
+ */
+export function preuvesModele(home: string, journal = journalRelais(), cli = ''): PreuveModele[] {
   const out = preuvesRelais(journal);
-  for (const file of fichiersJsonl(path.join(home, '.codex', 'sessions'))) {
+  const de = (nom: string, ...dossier: string[]) => (!cli || cli === nom ? fichiersJsonl(path.join(home, ...dossier)) : []);
+  for (const file of de('codex', '.codex', 'sessions')) {
     const m = modeleCodex(file);
     if (m) out.push({ modele: m, source: 'session', fichier: file });
   }
-  for (const file of [...fichiersJsonl(path.join(home, '.claude', 'projects')), ...fichiersJsonl(path.join(home, '.qwen', 'projects'))]) {
+  for (const file of [...de('claude', '.claude', 'projects'), ...de('qwen-code', '.qwen', 'projects')]) {
     const m = modeleAssistant(file);
     if (m) out.push({ modele: m, source: 'session', fichier: file });
   }
@@ -101,7 +105,7 @@ export function preuvesModele(home: string, journal = journalRelais()): PreuveMo
 }
 
 /** Le ou les modeles qui ont vraiment repondu, separes par une virgule, ou `non prouve`. */
-export function modeleQuiARepondu(home: string, journal = journalRelais()): string {
-  const noms = [...new Set(preuvesModele(home, journal).map((p) => p.modele))];
+export function modeleQuiARepondu(home: string, journal = journalRelais(), cli = ''): string {
+  const noms = [...new Set(preuvesModele(home, journal, cli).map((p) => p.modele))];
   return noms.length ? noms.join(', ') : MODELE_NON_PRUVE;
 }

@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { sessionsLues } from './sessions';
 
 export type Role = 'lead' | 'worker';
 export type Etat = 'vert' | 'rouge' | 'pas joue';
@@ -94,41 +95,86 @@ export function redactSecrets(text: string): string {
   return out;
 }
 
+const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+
 export const plain = (s: string) => s.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\x1b\][^\x07]*\x07/g, '').replace(/\s+/g, ' ');
 
-export type AgentSpec = { id: string; name: string; role: Role; provider: string; cliPath: string; project: string; model?: string; effort?: string; endpointId?: string };
+export type AgentSpec = { id: string; name: string; role: Role; provider: string; cliPath: string; project: string; model?: string; effort?: string; endpointId?: string;
+  /** Demarre et arrete par sa ligne, pas avec le bac : les couples de la ligne 1 ne tournent pas tous a la fois. */
+  differe?: boolean;
+};
+/** Un couple de la ligne 1. `raison` dit pourquoi il ne se joue pas ; vide, il se joue. */
+export type Couple = { chef: AgentSpec; ouvrier: AgentSpec; cliChef: string; cliOuvrier: string; raison: string };
 export type CaseResult = { cas: Cas; etat: 'a jouer' | Etat; raison: string; detail?: string };
 export type CliPlan = {
   entry: CliEntry; def: CliDef; bin: string; project: string; playable: boolean; endpointUrl: string;
   cases: CaseResult[]; lead: AgentSpec; worker: AgentSpec;
+  /** Les couples de la ligne 1 : cette CLI avec elle-meme, puis avec chaque autre, comme chef et comme ouvrier. */
+  couples: Couple[];
 };
 
+const defDe = (cli: string): CliDef => CLI_DEF[cli] ?? { bin: cli, provider: cli, env: `TARS_CLI_MATRIX_${cli.toUpperCase()}`, pathKey: cli };
+const lue = (nom: string) => (process.env[nom] ?? '').trim();
+
+/** Ce qui manque a cette machine pour qu'une CLI reponde, ou vide. */
+export function manqueA(entry: CliEntry, vias: (string | undefined)[]): string {
+  const def = defDe(entry.cli);
+  if (!resolveBin(entry.cli)) return `binaire ${def.bin} absent (${def.env} ou PATH)`;
+  if (vias.includes('endpoint') && !lue('TARS_CLI_MATRIX_ENDPOINT_KEY')) return 'cle de l endpoint absente (TARS_CLI_MATRIX_ENDPOINT_KEY)';
+  if (entry.cli === 'claude' && !lue('TARS_CLI_MATRIX_CLAUDE_TOKEN')) return 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
+  return '';
+}
+
+const coteDe = (entry: CliEntry, role: Role) => ({ ...entry[role], ...entry.cas.find((x) => x.role === role) });
+
+/** L'agent d'une CLI dans un role, avec le modele et la connexion que la matrice lui donne. */
+export function agentDe(entry: CliEntry, matrice: Matrice, role: Role, a: { id: string; name: string; project: string; differe?: boolean }): AgentSpec {
+  const { via, model, effort, endpoint } = coteDe(entry, role);
+  const endpointId = via === 'endpoint' ? (endpoint ?? matrice.regles.endpoint ?? '') : '';
+  return {
+    ...a, role, provider: defDe(entry.cli).provider, cliPath: resolveBin(entry.cli),
+    ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
+  };
+}
+
+/** Les couples de la ligne 1. Un chef d'une autre CLI a son propre projet : un chef ne delegue qu'aux agents du sien. */
+function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentSpec, worker: AgentSpec): Couple[] {
+  const x = entry.cli;
+  const out: Couple[] = [{ chef: lead, ouvrier: worker, cliChef: x, cliOuvrier: x, raison: '' }];
+  for (const autre of matrice.clis) {
+    const y = autre.cli;
+    if (y === x) continue;
+    const refus = autre.cas.filter((c) => c.ligne === 1).map((c) => classify(c, autre).raison).find(Boolean) ?? '';
+    const illisible = sessionsLues(y) ? '' : `le banc ne lit pas les sessions de ${y}`;
+    const raison = refus || illisible || manqueA(autre, [coteDe(autre, 'lead').via, coteDe(autre, 'worker').via]);
+    const project = path.join(home, 'projects', `${x}-l1-${y}`);
+    out.push({
+      chef: lead, cliChef: x, cliOuvrier: y, raison,
+      ouvrier: agentDe(autre, matrice, 'worker', { id: `mx-${x}-l1-${y}-ouvrier`, name: `${x} l1 ${y} ouvrier`, project: lead.project, differe: true }),
+    }, {
+      chef: agentDe(autre, matrice, 'lead', { id: `mx-${x}-l1-${y}-chef`, name: `${x} l1 ${y} chef`, project, differe: true }),
+      ouvrier: agentDe(entry, matrice, 'worker', { id: `mx-${x}-l1-${y}-face`, name: `${x} l1 face a ${y}`, project, differe: true }),
+      cliChef: y, cliOuvrier: x, raison,
+    });
+  }
+  return out;
+}
+
 export function planCli(entry: CliEntry, matrice: Matrice, home: string, outillees?: ReadonlySet<number>): CliPlan {
-  const def = CLI_DEF[entry.cli] ?? { bin: entry.cli, provider: entry.cli, env: `TARS_CLI_MATRIX_${entry.cli.toUpperCase()}`, pathKey: entry.cli };
-  const bin = resolveBin(entry.cli);
+  const def = defDe(entry.cli);
   const project = path.join(home, 'projects', entry.cli);
   const cases: CaseResult[] = entry.cas.map((cas) => { const k = classify(cas, entry, outillees); return { cas, etat: k.etat, raison: k.raison }; });
   const aJouer = cases.filter((c) => c.etat === 'a jouer');
-  let playable = aJouer.length > 0;
-  const blockAll = (raison: string) => { playable = false; for (const c of aJouer) { c.etat = 'pas joue'; c.raison = raison; } };
-  if (playable && !bin) blockAll(`binaire ${def.bin} absent (${def.env} ou PATH)`);
-  const needsEndpoint = aJouer.some((c) => c.cas.via === 'endpoint');
-  const endpointId = aJouer.find((c) => c.cas.via === 'endpoint')?.cas.endpoint ?? entry.lead?.endpoint ?? matrice.regles.endpoint ?? '';
-  if (playable && needsEndpoint && !(process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim()) blockAll(`cle endpoint ${endpointId} absente (TARS_CLI_MATRIX_ENDPOINT_KEY)`);
+  const manque = aJouer.length ? manqueA(entry, aJouer.map((c) => c.cas.via)) : '';
+  if (manque) for (const c of aJouer) { c.etat = 'pas joue'; c.raison = manque; }
   const endpointUrl = (process.env.TARS_CLI_MATRIX_ENDPOINT_URL ?? 'https://models.tars.cloud/v1').trim();
-  const spec = (role: Role): AgentSpec => {
-    const c = entry.cas.find((x) => x.role === role);
-    const side = entry[role];
-    const via = c?.via ?? side?.via;
-    const model = c?.model ?? side?.model;
-    const effort = c?.effort ?? side?.effort;
-    const endpointId = via === 'endpoint' ? (c?.endpoint ?? side?.endpoint ?? (matrice.regles.endpoint ?? '')) : undefined;
-    return {
-      id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, role, provider: def.provider, cliPath: bin, project,
-      ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
-    };
+  const spec = (role: Role) => agentDe(entry, matrice, role, { id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, project });
+  const lead = spec('lead');
+  const worker = spec('worker');
+  return {
+    entry, def, bin: resolveBin(entry.cli), project, playable: aJouer.length > 0 && !manque, endpointUrl, cases, lead, worker,
+    couples: couplesDe(entry, matrice, home, lead, worker),
   };
-  return { entry, def, bin, project, playable, endpointUrl, cases, lead: spec('lead'), worker: spec('worker') };
 }
 
 export type Seeded = { codexAuth: { real: string; copy: string }; authAtStart: string };
@@ -162,22 +208,25 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
   }
   const codexAuth = { real: path.join(real, '.codex', 'auth.json'), copy: path.join(home, '.codex', 'auth.json') };
   const authAtStart = fs.existsSync(codexAuth.copy) ? fs.readFileSync(codexAuth.copy, 'utf8') : '';
-  const endpointId = plan.lead.endpointId;
+  const specs = new Map<string, AgentSpec>();
+  for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
+  const surEndpoint = [...specs.values()].filter((a) => a.endpointId);
+  const endpointId = surEndpoint[0]?.endpointId;
   const endpointKey = (process.env.TARS_CLI_MATRIX_ENDPOINT_KEY ?? '').trim();
   if (endpointId && endpointKey) {
     fs.writeFileSync(path.join(priv, 'settings-secrets.json'), `${JSON.stringify({ endpointKeys: { [endpointId]: endpointKey } }, null, 2)}\n`, { mode: 0o600 });
   }
   const endpoint = endpointId ? [{
-    id: endpointId, name: 'Tars-agents', baseUrl: plan.endpointUrl, models: [plan.lead.model ?? ''],
+    id: endpointId, name: 'Tars-agents', baseUrl: plan.endpointUrl, models: uniq(surEndpoint.map((a) => a.model ?? '')),
     approved: true, approvedBaseUrl: plan.endpointUrl, extraHeaders: {}, approvedExtraHeaders: {}, holdMaxSeconds: 120,
   }] : [];
+  const cleDe = (provider: string) => Object.values(CLI_DEF).find((d) => d.provider === provider)?.pathKey ?? provider;
+  const chemins = Object.fromEntries([...specs.values()].filter((a) => a.cliPath).map((a) => [cleDe(a.provider), a.cliPath]));
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
     autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface: opts.newInterface === true,
-    cliPaths: { [plan.def.pathKey]: plan.bin, additionalPaths: [path.dirname(plan.bin)] },
+    cliPaths: { ...chemins, additionalPaths: uniq(Object.values(chemins).map((c) => path.dirname(c))) },
     codexEnabled: true, qwenEnabled: true, ...(endpoint.length ? { inferenceEndpoints: endpoint } : {}),
   }, null, 2));
-  const specs = new Map<string, AgentSpec>();
-  for (const a of [plan.lead, plan.worker, ...(opts.agents ?? [])]) specs.set(a.id, a);
   const agents = [...specs.values()].map((a) => ({
     id: a.id, name: a.name, character: 'robot', provider: a.provider, status: 'idle', role: a.role === 'lead' ? 'orchestrator' : 'worker',
     orchestratorMode: a.role === 'lead', projectPath: a.project, skills: [], permissionMode: 'bypass', cliPath: a.cliPath,
@@ -208,10 +257,10 @@ export function restoreCodexAuth(seeded: Seeded): void {
 
 export type CaseState = { id: string; role: Role; etat: Etat; raison: string; detail?: string };
 export type LineState = { ligne: number; titre: string; etat: Etat; raison: string; modeleRepondu: string; cas: CaseState[] };
-export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[] };
+/** L'issue d'un couple de la ligne 1, par le nom des deux CLI. */
+export type CoupleState = { chef: string; ouvrier: string; etat: Etat; raison: string };
+export type CliReport = { cli: string; nom: string; etat: Etat; raison: string; lignes: LineState[]; couples?: CoupleState[] };
 export type Update = { etat: Etat; raison?: string; detail?: string };
-
-const uniq = (xs: string[]) => [...new Set(xs.filter(Boolean))];
 
 /** Le tableau d'une CLI : une ligne par ligne de la matrice, vert, rouge ou pas joue avec sa raison. */
 export function buildReport(plan: CliPlan, matrice: Matrice, updates: Record<string, Update> = {}, modeles: Record<number, string> = {}): CliReport {
@@ -267,6 +316,7 @@ export function renderSummary(reports: CliReport[]): string {
       out.push(`  ${label} : ${r.lignes[i].etat}${r.lignes[i].raison ? ` (${r.lignes[i].raison})` : ''}`);
       i = j + 1;
     }
+    for (const k of r.couples ?? []) out.push(`  couple ${k.chef} -> ${k.ouvrier} : ${k.etat}${k.raison ? ` (${k.raison})` : ''}`);
   }
   return `${out.join('\n')}\n`;
 }
@@ -279,6 +329,11 @@ export function renderMarkdown(reports: CliReport[], meta: { date?: string } = {
     out.push(`## ${r.cli} (${r.nom})`, '', `${c.vert} vert, ${c.rouge} rouge, ${c.pasJoue} pas joue.`, '', '| Ligne | Titre | Etat | Modele repondu | Raison |', '|---|---|---|---|---|');
     for (const l of r.lignes) out.push(`| ${l.ligne} | ${l.titre.replace(/\|/g, '\\|')} | ${l.etat} | ${(l.modeleRepondu || 'non prouve').replace(/\|/g, '\\|')} | ${l.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
     out.push('');
+    if (r.couples?.length) {
+      out.push('Les couples de la ligne 1 :', '', '| Chef | Ouvrier | Etat | Raison |', '|---|---|---|---|');
+      for (const k of r.couples) out.push(`| ${k.chef} | ${k.ouvrier} | ${k.etat} | ${k.raison.replace(/\|/g, '\\|').replace(/\s+/g, ' ')} |`);
+      out.push('');
+    }
   }
   return out.join('\n');
 }
