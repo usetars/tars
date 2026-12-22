@@ -1,16 +1,18 @@
 /**
  * Le banc live de la matrice 2.1.1 : e2e/qa-matrice/matrice.json est la source des cas, une CLI a la fois.
  *
- * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI (lead et worker).
- * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : provider missing, requires mac,
- * ligne 15 et ligne non outillee ne sont jamais verts. Une ligne est outillee quand e2e/qa-matrice/lignes/
- * en fournit le module ; le rapport porte aussi `modeleRepondu`, lu dans le journal du relais ou les sessions
- * des CLI, jamais dans la configuration.
+ * TARS_CLI_MATRIX_LIVE=1 lance le banc. TARS_CLI_MATRIX_CLI=<cli> filtre sur une seule CLI, chef et ouvrier.
+ * Chaque cas est rapporte vert, rouge ou pas joue avec sa raison : fournisseur absent, mac seulement, sessions que le banc
+ * ne lit pas (./sessions.ts), ligne 15 et ligne non outillee ne sont jamais verts. Une ligne est outillee quand
+ * e2e/qa-matrice/lignes/ en fournit le module ; le rapport porte aussi `modeleRepondu`, lu dans le journal du relais ou
+ * les sessions des CLI, jamais dans la configuration.
  *
- * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI, TARS_CLI_MATRIX_ENDPOINT_KEY
- * (ecrite dans le bac, jamais dans les artefacts), TARS_CLI_MATRIX_ENDPOINT_URL, TARS_CLI_MATRIX_CLAUDE_TOKEN (passee
- * au bac en CLAUDE_CODE_OAUTH_TOKEN), TARS_CLI_MATRIX_<CLI> (chemin d'un binaire), TARS_CLI_MATRIX_API_PORT,
- * TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface), TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN.
+ * Variables lues par le banc, jamais passees a l'application : TARS_CLI_MATRIX_CLI ; TARS_CLI_MATRIX_ENDPOINT_URL,
+ * TARS_CLI_MATRIX_ENDPOINT_ID et TARS_CLI_MATRIX_ENDPOINT_KEY, sans valeur par defaut, sans lesquelles codex et qwen ne
+ * sont pas joues (ecrites dans le bac, jamais dans les artefacts) ; TARS_CLI_MATRIX_CLAUDE_TOKEN, sans lequel claude ne
+ * l'est pas (passee au bac en CLAUDE_CODE_OAUTH_TOKEN) ; TARS_CLI_MATRIX_<CLI> (chemin d'un binaire) ;
+ * TARS_CLI_MATRIX_API_PORT (jamais celui du Tars installe) ; TARS_CLI_MATRIX_SHELL (classic pour l'ancienne interface) ;
+ * TARS_CLI_MATRIX_DELEGATE_S, TARS_CLI_MATRIX_TIMEOUT_MIN, TARS_CLI_MATRIX_RELAY_JOURNAL.
  * Sorties : values.json (tableau par CLI et par ligne), matrix.json, matrix.md, summary.txt, reproduce.txt.
  */
 import * as fs from 'fs';
@@ -22,17 +24,17 @@ import { sessionsLues } from './sessions';
 export type Role = 'lead' | 'worker';
 export type Etat = 'vert' | 'rouge' | 'pas joue';
 export type Cas = {
-  id: string; ligne: number; role: Role; via: string; endpoint?: string; model?: string; effort?: string;
+  id: string; ligne: number; role: Role; via: string; model?: string; effort?: string;
   statut: string; raison?: string; provider?: string; requires?: string; preuve?: string;
 };
-export type Cote = { via?: string; endpoint?: string; model?: string; effort?: string; note?: string };
+export type Cote = { via?: string; model?: string; effort?: string; note?: string };
 export type CliEntry = {
   cli: string; nom: string; provider?: string; statut?: string; raison?: string; requires?: string; note?: string;
   lead?: Cote; worker?: Cote; cas: Cas[];
 };
 export type Matrice = {
   version: number; lisezmoi?: string;
-  regles: { endpoint?: string; modeleEndpoint?: string; abonnement?: string; preuve?: string };
+  regles: { modeleEndpoint?: string; abonnement?: string; preuve?: string };
   lignes: { ligne: number; titre: string }[];
   clis: CliEntry[];
 };
@@ -115,10 +117,10 @@ export function apprendreSecrets(home: string): void {
   }
 }
 
-/** Retire d'un texte toute valeur de secret connue : celles des variables et celles du bac. */
+/** Retire d'un texte toute valeur de secret connue : celles des variables et celles du bac. L'endpoint en est : un artefact se joint a une PR. */
 export function redactSecrets(text: string): string {
   const names = [
-    'TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN',
+    'TARS_CLI_MATRIX_ENDPOINT_KEY', 'TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'TARS_CLI_MATRIX_CLAUDE_TOKEN', 'TARS_TESTS_KEY_1', 'TARS_TESTS_KEY_2', 'TARS_TESTS_KEY_3', 'CLAUDE_CODE_OAUTH_TOKEN',
   ];
   const valeurs = [...names.map((n) => (process.env[n] ?? '').trim()), ...appris].filter((v) => v.length >= LONGUEUR_MIN);
   // La plus longue d'abord : une valeur peut en contenir une autre.
@@ -166,11 +168,15 @@ export type CliPlan = {
 const defDe = (cli: string): CliDef => CLI_DEF[cli] ?? { bin: cli, provider: cli, env: `TARS_CLI_MATRIX_${cli.toUpperCase()}`, pathKey: cli };
 const lue = (nom: string) => (process.env[nom] ?? '').trim();
 
+/** L'endpoint du banc, donne par ces trois variables et par rien d'autre : le depot est public. */
+const VARIABLES_ENDPOINT = ['TARS_CLI_MATRIX_ENDPOINT_URL', 'TARS_CLI_MATRIX_ENDPOINT_ID', 'TARS_CLI_MATRIX_ENDPOINT_KEY'];
+
 /** Ce qui manque a cette machine pour qu'une CLI reponde, ou vide. */
 export function manqueA(entry: CliEntry, vias: (string | undefined)[]): string {
   const def = defDe(entry.cli);
   if (!resolveBin(entry.cli)) return `binaire ${def.bin} absent (${def.env} ou PATH)`;
-  if (vias.includes('endpoint') && !lue('TARS_CLI_MATRIX_ENDPOINT_KEY')) return 'cle de l endpoint absente (TARS_CLI_MATRIX_ENDPOINT_KEY)';
+  const absentes = vias.includes('endpoint') ? VARIABLES_ENDPOINT.filter((v) => !lue(v)) : [];
+  if (absentes.length) return `endpoint non donne au banc (${absentes.join(', ')})`;
   if (entry.cli === 'claude' && !lue('TARS_CLI_MATRIX_CLAUDE_TOKEN')) return 'connexion de claude absente (TARS_CLI_MATRIX_CLAUDE_TOKEN)';
   return '';
 }
@@ -178,9 +184,9 @@ export function manqueA(entry: CliEntry, vias: (string | undefined)[]): string {
 const coteDe = (entry: CliEntry, role: Role) => ({ ...entry[role], ...entry.cas.find((x) => x.role === role) });
 
 /** L'agent d'une CLI dans un role, avec le modele et la connexion que la matrice lui donne. */
-export function agentDe(entry: CliEntry, matrice: Matrice, role: Role, a: { id: string; name: string; project: string; differe?: boolean }): AgentSpec {
-  const { via, model, effort, endpoint } = coteDe(entry, role);
-  const endpointId = via === 'endpoint' ? (endpoint ?? matrice.regles.endpoint ?? '') : '';
+export function agentDe(entry: CliEntry, role: Role, a: { id: string; name: string; project: string; differe?: boolean }): AgentSpec {
+  const { via, model, effort } = coteDe(entry, role);
+  const endpointId = via === 'endpoint' ? lue('TARS_CLI_MATRIX_ENDPOINT_ID') : '';
   return {
     ...a, role, provider: defDe(entry.cli).provider, cliPath: resolveBin(entry.cli),
     ...(model ? { model } : {}), ...(effort ? { effort } : {}), ...(endpointId ? { endpointId } : {}),
@@ -199,10 +205,10 @@ function couplesDe(entry: CliEntry, matrice: Matrice, home: string, lead: AgentS
     const project = path.join(home, 'projects', `${x}-l1-${y}`);
     out.push({
       chef: lead, cliChef: x, cliOuvrier: y, raison,
-      ouvrier: agentDe(autre, matrice, 'worker', { id: `mx-${x}-l1-${y}-ouvrier`, name: `${x} l1 ${y} ouvrier`, project: lead.project, differe: true }),
+      ouvrier: agentDe(autre, 'worker', { id: `mx-${x}-l1-${y}-ouvrier`, name: `${x} l1 ${y} ouvrier`, project: lead.project, differe: true }),
     }, {
-      chef: agentDe(autre, matrice, 'lead', { id: `mx-${x}-l1-${y}-chef`, name: `${x} l1 ${y} chef`, project, differe: true }),
-      ouvrier: agentDe(entry, matrice, 'worker', { id: `mx-${x}-l1-${y}-face`, name: `${x} l1 face a ${y}`, project, differe: true }),
+      chef: agentDe(autre, 'lead', { id: `mx-${x}-l1-${y}-chef`, name: `${x} l1 ${y} chef`, project, differe: true }),
+      ouvrier: agentDe(entry, 'worker', { id: `mx-${x}-l1-${y}-face`, name: `${x} l1 face a ${y}`, project, differe: true }),
       cliChef: y, cliOuvrier: x, raison,
     });
   }
@@ -216,8 +222,8 @@ export function planCli(entry: CliEntry, matrice: Matrice, home: string, outille
   const aJouer = cases.filter((c) => c.etat === 'a jouer');
   const manque = aJouer.length ? manqueA(entry, aJouer.map((c) => c.cas.via)) : '';
   if (manque) for (const c of aJouer) { c.etat = 'pas joue'; c.raison = manque; }
-  const endpointUrl = (process.env.TARS_CLI_MATRIX_ENDPOINT_URL ?? 'https://models.tars.cloud/v1').trim();
-  const spec = (role: Role) => agentDe(entry, matrice, role, { id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, project });
+  const endpointUrl = lue('TARS_CLI_MATRIX_ENDPOINT_URL');
+  const spec = (role: Role) => agentDe(entry, role, { id: `mx-${entry.cli}-${role}`, name: `${entry.cli} ${role}`, project });
   const lead = spec('lead');
   const worker = spec('worker');
   return {
@@ -266,7 +272,7 @@ export function seedSandbox(home: string, plan: CliPlan, opts: SeedOptions = {})
     fs.writeFileSync(path.join(priv, 'settings-secrets.json'), `${JSON.stringify({ endpointKeys: { [endpointId]: endpointKey } }, null, 2)}\n`, { mode: 0o600 });
   }
   const endpoint = endpointId ? [{
-    id: endpointId, name: 'Tars-agents', baseUrl: plan.endpointUrl, models: uniq(surEndpoint.map((a) => a.model ?? '')),
+    id: endpointId, name: 'Matrice', baseUrl: plan.endpointUrl, models: uniq(surEndpoint.map((a) => a.model ?? '')),
     approved: true, approvedBaseUrl: plan.endpointUrl, extraHeaders: {}, approvedExtraHeaders: {}, holdMaxSeconds: 120,
   }] : [];
   const cleDe = (provider: string) => Object.values(CLI_DEF).find((d) => d.provider === provider)?.pathKey ?? provider;

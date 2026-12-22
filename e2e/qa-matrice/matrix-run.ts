@@ -64,7 +64,7 @@ export function reproduceText(entry: CliEntry, env: MatrixEnv): string {
   return [
     `# matrice 2.1.1, CLI ${entry.cli}, ${env.newInterface ? 'nouvelle interface' : 'ancienne interface'}`,
     '# variables : E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=<cli>',
-    '# plus TARS_CLI_MATRIX_ENDPOINT_KEY pour un endpoint, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude',
+    '# plus TARS_CLI_MATRIX_ENDPOINT_URL, _ID et _KEY pour codex et qwen-code, TARS_CLI_MATRIX_CLAUDE_TOKEN pour claude',
     `E2E_MATRIX=1 TARS_CLI_MATRIX_LIVE=1 TARS_CLI_MATRIX_CLI=${entry.cli} npx playwright test e2e/cli-matrix.live.spec.ts --project=matrix`,
     '',
   ].join('\n');
