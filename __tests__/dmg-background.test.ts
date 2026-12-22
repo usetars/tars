@@ -5,16 +5,18 @@ import * as zlib from 'zlib';
 
 /**
  * The macOS disk image window: Tars's background and an arrow from the app to
- * Applications (the owner's decision of 2026-12-11, frame 61-02, "Fond de Tars,
- * fleche"). Finder draws the two icons and their names; the background carries
- * the rest. electron-builder (dmg-builder 26.15) reads `build.dmg.background`,
+ * Applications (the owner's decision of 2026-12-11, frame 61-02), light since
+ * 2026-12-22 (frame 1.02): over a picture, Finder writes the icons' names in
+ * black in the dark appearance as in the light one, and no setting changes that,
+ * so on the first, dark picture (#0E0E0D) they could not be read. Finder draws
+ * the two icons and their names; the background carries the rest. electron-builder (dmg-builder 26.15) reads `build.dmg.background`,
  * finds `<name>@2x.png` beside it, joins the two into one HiDPI tiff
  * (`tiffutil -cathidpicheck`), and sizes the window to the 1x image in points.
  *
- * The frame, in points (options.pen, frame ZbpbBP, its window body fQdHya):
- * the body is 660 x 372 filled #0E0E0D; the app icon (96 x 96) is centred at
+ * The frame, in points: the body is 660 x 372 filled #FBFAF7; the app icon (96 x 96) is centred at
  * (172, 174), the Applications folder (96 x 96) at (488, 174), and the arrow
- * (lucide arrow-right, 40 x 40) spans x 310 to 350, y 166 to 206.
+ * (lucide arrow-right, 40 x 40) spans x 310 to 350, y 154 to 194, centred on the
+ * icons' own line.
  *
  * The ways this can fail, written before the config and the pictures:
  *  1. build.dmg names no background, and Finder shows its default white window
@@ -37,6 +39,10 @@ import * as zlib from 'zlib';
  *  9. The picture carries something Finder already draws (an icon, a name),
  *     which would show twice: anything but the arrow on the frame's fill.
  * 10. The 2x is not the same picture as the 1x (another export, another frame).
+ * 11. The names cannot be read: somewhere outside the arrow the picture is too
+ *     dark for black text, at one scale or both (the dark picture this replaces;
+ *     a light band behind the names only would leave the rest dark as well).
+ * 12. The arrow stayed light when the background became light, and is lost on it.
  */
 
 const root = process.cwd();
@@ -46,7 +52,7 @@ const dmg = pkg.build?.dmg ?? {};
 const FRAME = {
   width: 660,
   height: 372,
-  fill: [0x0e, 0x0e, 0x0d],
+  fill: [0xfb, 0xfa, 0xf7],
   iconSize: 96,
   app: { x: 172, y: 174 },
   applications: { x: 488, y: 174 },
@@ -126,10 +132,23 @@ function drawnBox(p: Png) {
   return { minX, minY, maxX, maxY };
 }
 
+/** WCAG 2 contrast between two sRGB colours, 1 to 21. */
+function contrast(a: number[], b: number[]): number {
+  const luminance = (c: number[]) => {
+    const [r, g, bl] = c.slice(0, 3).map((v) => {
+      const s = v / 255;
+      return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+  };
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 const background1x = () => path.join(root, String(dmg.background));
 const background2x = () => background1x().replace(/\.png$/, '@2x.png');
 
-describe('the macOS disk image window (frame 61-02)', () => {
+describe('the macOS disk image window (frame 1.02)', () => {
   it('names a PNG background in the repository, with its @2x beside it, and no background colour', () => {
     expect(typeof dmg.background).toBe('string');
     expect(dmg.background).toMatch(/^build\/[\w-]+\.png$/);
@@ -174,10 +193,9 @@ describe('the macOS disk image window (frame 61-02)', () => {
     expect(box.maxX).toBeLessThan(link.x - half);
     // Midway between them, within a point.
     expect(Math.abs((box.minX + box.maxX + 1) / 2 - (app.x + link.x) / 2)).toBeLessThanOrEqual(1);
-    // On their row: inside the icons' height.
+    // On their row: centred on the icons' own line, within a point.
     expect(app.y).toBe(link.y);
-    expect(box.minY).toBeGreaterThanOrEqual(app.y - half);
-    expect(box.maxY).toBeLessThanOrEqual(app.y + half);
+    expect(Math.abs((box.minY + box.maxY + 1) / 2 - app.y)).toBeLessThanOrEqual(1);
     // Nothing else: an arrow 40 points square at most, not an icon or a name.
     expect(box.maxX - box.minX).toBeLessThan(40);
     expect(box.maxY - box.minY).toBeLessThan(40);
@@ -193,5 +211,32 @@ describe('the macOS disk image window (frame 61-02)', () => {
       expect(Math.abs(b[k2] / 2 - a[k1])).toBeLessThanOrEqual(1.5);
     }
     expect(px(two, 0, 0).slice(0, 3)).toEqual(FRAME.fill);
+  });
+
+  it('is light everywhere, so the names Finder writes in black are read, and its arrow is dark', () => {
+    const BLACK = [0, 0, 0];
+    for (const [file, scale] of [[background1x(), 1], [background2x(), 2]] as const) {
+      const p = readPng(file);
+      // The arrow's own place, midway between the icons: 40 points square.
+      const midX = ((dmg.contents[0].x + dmg.contents[1].x) / 2) * scale;
+      const midY = dmg.contents[0].y * scale;
+      const half = 20 * scale;
+      let worst = Infinity;
+      let arrow = 0;
+      for (let y = 0; y < p.height; y++) {
+        for (let x = 0; x < p.width; x++) {
+          const c = px(p, x, y);
+          if (Math.abs(x - midX) <= half && Math.abs(y - midY) <= half) {
+            arrow = Math.max(arrow, contrast(c, px(p, 0, 0)));
+          } else {
+            worst = Math.min(worst, contrast(c, BLACK));
+          }
+        }
+      }
+      // 7:1, WCAG AAA for text of any size: the names are small, and nobody can enlarge them.
+      expect(worst, `${path.basename(file)}: the least contrast with black outside the arrow`).toBeGreaterThanOrEqual(7);
+      expect(arrow, `${path.basename(file)}: the arrow against the background`).toBeGreaterThanOrEqual(7);
+      expect(contrast(px(p, Math.round(midX), Math.round(midY)), BLACK), `${path.basename(file)}: the arrow is dark`).toBeLessThan(3);
+    }
   });
 });
