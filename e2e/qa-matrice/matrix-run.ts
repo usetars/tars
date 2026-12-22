@@ -296,15 +296,16 @@ export async function runCli(
   try {
     seeded = seedSandbox(home, plan, { newInterface: env.newInterface, agents: prep.agents, projets: prep.projets, fichiers: prep.fichiers });
     apprendreSecrets(home);
-    app = await launchSandboxed(electron, home, {
+    const lancee: ElectronApplication = await launchSandboxed(electron, home, {
       env: {
         NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: env.apiPort, DOROTHY_E2E: '1',
         ...(env.claudeToken ? { CLAUDE_CODE_OAUTH_TOKEN: env.claudeToken } : {}),
       },
     });
-    captureAppLog(app, testInfo);
-    await registerMcp(app, home);
-    const page: Page = await app.firstWindow();
+    app = lancee;
+    captureAppLog(lancee, testInfo);
+    await registerMcp(lancee, home);
+    const page: Page = await lancee.firstWindow();
     await page.goto(`${DEV_URL}/agents`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI);
     const api = agentView(page);

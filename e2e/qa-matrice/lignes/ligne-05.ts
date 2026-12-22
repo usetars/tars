@@ -240,8 +240,10 @@ export const ligne05: ModuleLigne = {
     const worker = await jouerRole(ouvrier);
     const roles = { lead, worker };
     const rouges = [lead, worker].filter((r) => r.etat !== 'vert');
+    // Un vrai rouge l'emporte sur un role illisible, comme entre deux couples de la ligne 1.
+    const etat = rouges.some((r) => r.etat === 'rouge') ? 'rouge' : 'illisible';
     return rouges.length
-      ? { etat: 'rouge', raison: rouges.map((r) => r.raison).join(' ; '), detail: rouges.map((r) => r.detail).filter(Boolean).join(' | '), roles }
+      ? { etat, raison: rouges.map((r) => r.raison).join(' ; '), detail: rouges.map((r) => r.detail).filter(Boolean).join(' | '), roles }
       : { etat: 'vert', roles };
   },
 };
