@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ app: { isPackaged: false, getAppPath: () => process.cwd() } }));
 
-import { endRemoteSession, prepareRemoteProject, sweepPrepFiles, tunnelAdmits, PREP_DIR } from '../../../electron/services/remote-agents';
+import { endRemoteSession, prepareRemoteProject, remoteLaunchFor, sweepPrepFiles, tunnelAdmits, PREP_DIR } from '../../../electron/services/remote-agents';
 import { remoteHosts } from '../../../electron/services/remote-hosts';
 import { remoteProjectKey } from '../../../electron/core/remote-launch';
 
@@ -34,6 +34,9 @@ import { remoteProjectKey } from '../../../electron/core/remote-launch';
  *    cloned by the host; a local origin or no origin is handed to the host as a clone; an origin with credentials in
  *    its URL leaves this computer; no bundle of the local repository reaches ssh's stdin, or a bundle is sent again
  *    when the host already has the repository; ssh's own failure is not said.
+ * 8. (Audit of #1049) A saved placement whose folder is outside the host's work root is launched as it stands, after a
+ *    tampered agents.json: remoteLaunchFor must revalidate it on every launch. And the error for an origin holding
+ *    credentials must not echo the URL, token included.
  */
 
 let bin: string;
@@ -215,11 +218,31 @@ describe("the project's folder on a host (step 3)", () => {
     const refused = await ask(dir);
     expect(refused).toMatchObject({ ok: false, code: 'remote_origin' });
     expect(refused.ok === false && refused.error).toMatch(/credentials/);
+    expect(refused.ok === false && refused.error).not.toContain('secret');
+    expect(refused.ok === false && refused.error).not.toContain('me:');
     expect(fs.existsSync(log)).toBe(false);
     gitIn(dir, ['remote', 'set-url', 'origin', 'https://github.com/acme/a.git']);
     process.env.FAKE_SSH_EXIT = '255';
     const failed = await ask(dir);
     expect(failed).toMatchObject({ ok: false, code: 'remote_project_failed' });
     expect(failed.ok === false && failed.error).toMatch(/Connection refused/);
+  });
+});
+
+describe('placing an agent on a host', () => {
+  it('8. refuses a saved folder outside the host work root, so a tampered agents.json never launches there', () => {
+    const valid = remoteLaunchFor({ id: 'agent-1', name: 'Worker', remote: place }, { providerId: 'claude', leads: false });
+    expect(valid).toMatchObject({ ok: true, launch: { folder: '/home/agent/work/p' } });
+    const outside = remoteLaunchFor(
+      { id: 'agent-1', name: 'Worker', remote: { hostId: 'build-1', folder: '/tmp/elsewhere' } },
+      { providerId: 'claude', leads: false },
+    );
+    expect(outside).toMatchObject({ ok: false, status: 409, code: 'remote_folder_invalid' });
+    expect(outside?.ok === false && outside.error).not.toContain('/tmp/elsewhere');
+    const traversal = remoteLaunchFor(
+      { id: 'agent-1', name: 'Worker', remote: { hostId: 'build-1', folder: '/home/agent/work/../outside' } },
+      { providerId: 'claude', leads: false },
+    );
+    expect(traversal).toMatchObject({ ok: false, status: 409, code: 'remote_folder_invalid' });
   });
 });

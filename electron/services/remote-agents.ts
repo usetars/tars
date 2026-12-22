@@ -9,7 +9,7 @@ import { getHooksPath } from '../utils/hooks-path';
 import { writeSecretFileSync } from '../utils/secret-file';
 import { CLAUDE_HOOK_FILES } from '../providers/claude-hook-files';
 import {
-  PORT_MARK, remoteAttachCommand, remoteBootstrap, remoteCommand, remoteEnvFile, remoteHasCommand, remoteHookSettings,
+  parseAgentRemote, PORT_MARK, remoteAttachCommand, remoteBootstrap, remoteCommand, remoteEnvFile, remoteHasCommand, remoteHookSettings,
   remoteLaunchLine, remoteMcpConfig, remoteOriginTarget, remotePort, remoteProjectCommand, remoteProjectKey,
   remoteStartCommand, remoteWorktreeBranch, remoteWrapperInstall, sshArgv, type AgentRemote, type RemoteFile,
   type RemoteHost,
@@ -28,8 +28,7 @@ import type { AgentStatus } from '../types';
  * (api-server.ts), which answers nothing without the token of an agent placed on a host. A stop, a removal and a change
  * of place end the tmux session (endRemoteSession).
  *
- * Not in this part (reports/remote-agents/PLAN.md): re-attaching after a dropped connection with the token kept and the
- * hooks' spool, the worktree on the host, the readers of the CLI's own files there, the window's views.
+ * Not yet (reports/remote-agents/PLAN.md): the readers of the CLI's own files there, the window's views.
  */
 
 /**
@@ -73,6 +72,10 @@ export function remoteLaunchFor(
   if (!host) {
     return { ok: false, status: 409, code: 'remote_host_gone', error: `${who} is placed on a remote host the owner no longer has (${agent.remote.hostId}): place it again, or bring it back to this computer (update_agent with remote null).` };
   }
+  const placement = parseAgentRemote({ hostId: agent.remote.hostId, folder: agent.remote.folder }, [host], '');
+  if (!placement.ok || !placement.remote) {
+    return { ok: false, status: 409, code: 'remote_folder_invalid', error: `${who} is placed in a folder on ${host.name} that is not under that host's work root: place it again, or bring it back to this computer (update_agent with remote null).` };
+  }
   if ((o.platform ?? process.platform) === 'win32') {
     return { ok: false, status: 409, code: 'remote_platform', error: `${who} runs on ${host.name}, which Tars reaches from macOS or Linux only in this version.` };
   }
@@ -83,7 +86,7 @@ export function remoteLaunchFor(
     return { ok: false, status: 409, code: 'remote_lead', error: `${who} has an orchestrator's powers: an orchestrator and a chat's runner run on this computer, only a worker on a remote host.` };
   }
   const ports = [...new Set(Array.from({ length: PORT_CANDIDATES }, (_, i) => remotePort(agent.id, i)))];
-  return { ok: true, launch: { host, agentId: agent.id, folder: agent.remote.folder, ports, mcpConfigPath: o.mcpConfigPath } };
+  return { ok: true, launch: { host, agentId: agent.id, folder: placement.remote.folder, ports, mcpConfigPath: o.mcpConfigPath } };
 }
 
 /** The wrapper this build ships (electron/resources/tars-remote.sh). */
@@ -221,8 +224,8 @@ export async function prepareRemoteProject(o: {
       ok: false,
       code: 'remote_origin',
       error: credentials
-        ? `${who}'s project origin (${origin}) holds credentials in its URL: remove them (use ssh or a credential helper) before running the agent on ${host.name}.`
-        : `${who}'s project origin (${origin}) cannot be cloned by ${host.name}: ${target.reason}.`,
+        ? `${who}'s project origin holds credentials in its URL: remove them (use a credential helper) before running the agent on ${host.name}.`
+        : `${who}'s project origin cannot be cloned by ${host.name}: ${target.reason}.`,
     };
   }
   const key = remoteProjectKey(target.kind === 'origin' ? target.url : projectPath);
