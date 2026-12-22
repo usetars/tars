@@ -1474,7 +1474,7 @@ What it is: SPECS.md § 2, "Inference endpoints and native traces". What it guar
 
 | What | Where |
 |---|---|
-| The endpoint proxy | `http://127.0.0.1:<API_PORT + 2>/v1` (31417), loopback only |
+| The endpoint proxy | `http://127.0.0.1:<API_PORT + 2>/v1` (31417), loopback only. Held by another program: `lsof -nP -iTCP:31417 -sTCP:LISTEN` names it; the log's `[endpoint-proxy]` lines count the attempts |
 | Endpoints | `inferenceEndpoints` in `~/.tars/app-settings.json` |
 | Their keys | `endpointKeys` in `~/.tars-private/settings-secrets.json` |
 | The key drop folder | `~/.tars/endpoint-keys/` (0700) |

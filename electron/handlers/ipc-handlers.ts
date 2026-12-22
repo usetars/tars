@@ -1,5 +1,5 @@
 import { validateEndpointChoice } from '../services/inference-endpoints';
-import { clearPreRegistered, preRegisterAgent } from '../services/traces-runtime';
+import { clearPreRegistered, ensureEndpointProxy, preRegisterAgent } from '../services/traces-runtime';
 import { registerTracesHandlers } from './traces-handlers';
 import { apiListening, notListening } from '../core/api-listening';
 import { measureFleetDisk, readFleetResources } from '../services/fleet-resources-runtime';
@@ -204,7 +204,7 @@ export function registerIpcHandlers(deps: IpcHandlerDependencies): void {
   // The owner's switch, leads answer their workers' questions (BAC-906): its own channel, kept in ~/.tars-private.
   registerLeadsSwitchHandlers(ipcMain);
   registerTrayHandlers(deps);
-  registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings });
+  registerTracesHandlers({ getAppSettings: deps.getAppSettings, setAppSettings: deps.setAppSettings, writeAppSettings: deps.writeAppSettings, bindEndpointProxy: ensureEndpointProxy });
   // The load window (trace feature C3): its approval and the owner's grants, reached from the window alone.
   registerLoadHandlers({ getAppSettings: deps.getAppSettings, agents: deps.agents, getMainWindow: deps.getMainWindow, projects: knownProjects });
 }

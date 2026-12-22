@@ -287,7 +287,12 @@ the local network (Ollama, any local OpenAI-compatible server) is one like any o
 
 **The proxy.** Tars writes everything the harness needs, through one adapter per harness (`endpoint-harness.ts`).
 Each adapter points its harness at the endpoint proxy (`http://127.0.0.1:<API_PORT + 2>/v1`), with the terminal's
-token as its key. Measured on 19/11 against a stand-in endpoint, a tool call each:
+token as its key. The proxy listens from launch when an endpoint is approved, or from the approval of the first one;
+with none, its port is not bound. When another program holds the port, Tars tries again on the local API's schedule
+(8 attempts over about 90 s, `services/port-retry.ts`), the window says so (`EndpointProxyNotice.tsx`), and no agent
+on an endpoint starts until the proxy listens: its token and prompts would go to that program. After the last attempt,
+the next start of such an agent begins the schedule again (2.1.2, BAC-922). Measured on 19/11 against a stand-in
+endpoint, a tool call each:
 - **codex 0.163:** a model provider of Tars's on the command line, Responses only, since it refuses `wire_api = "chat"`
   at load. The user's `config.toml` is not touched. `e2e/codex-real-endpoint.spec.ts` runs the real codex on two
   endpoints at once (`TARS_HARNESS_CODEX` names its binary; skipped without one). On an inference endpoint, a Codex

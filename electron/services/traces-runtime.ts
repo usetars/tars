@@ -1118,8 +1118,9 @@ export function startTracesRuntime(d: TracesDeps): void {
 }
 
 /**
- * The proxy on its port. It binds at launch when an approved endpoint exists (ensureEndpointProxy, main.ts), and on
- * the first endpoint terminal otherwise: an install with no endpoint binds no port of it (the Audit's I2 on #596).
+ * The proxy on its port. It binds at launch when an approved endpoint exists, and when one is approved in the window
+ * (ensureEndpointProxy): an install with no endpoint binds no port of it (the Audit's I2 on #596). An endpoint terminal
+ * asks for it again, for the start that comes after a give-up.
  * startEndpointProxy itself keeps one server and one retry schedule across repeated calls.
  */
 function ensureProxy(): void {
@@ -1310,8 +1311,9 @@ export function endpointLaunchForAgent(agentId: string | undefined, harness: str
 }
 
 /**
- * Binds the endpoint proxy at launch when an approved endpoint exists (main.ts, initApiServer). An install with no
- * endpoint binds no port of it.
+ * Binds the endpoint proxy when an approved endpoint exists: at launch (main.ts, initApiServer) and as the window
+ * approves one (handlers/traces-handlers.ts), so that it listens before the first agent on it starts and that start is
+ * not refused. An install with no endpoint binds no port of it.
  */
 export function ensureEndpointProxy(): void {
   const d = deps;
@@ -1327,7 +1329,8 @@ export function ensureEndpointProxy(): void {
  * Why an endpoint agent may not start yet, or null when it may (core/agent-pty.ts, beside refuseOnFullDisk, before
  * the terminal token is minted): an endpoint agent is pointed at the proxy on 127.0.0.1:<ENDPOINT_PROXY_PORT> with a
  * token of its terminal's, so it must not start while whatever holds that port could receive both. Ensures the proxy
- * is running first, so the first endpoint terminal after a give-up starts a fresh schedule.
+ * is running first, so the first endpoint terminal after a give-up starts a fresh schedule. The words are the ones
+ * drawn for the Dashboard's line (frame S2sGq); the port and the attempts are in the log.
  */
 export function endpointProxyRefusal(agentId: string | undefined): Error | null {
   if (!deps || !agentId) return null;
@@ -1338,10 +1341,8 @@ export function endpointProxyRefusal(agentId: string | undefined): Error | null 
   if (!launch) return null;
   ensureProxy();
   if (isEndpointProxyListening()) return null;
-  return new Error(
-    `The endpoint proxy is not listening on 127.0.0.1:${ENDPOINT_PROXY_PORT}; ${agent.name || agent.id} was not started, ` +
-    'so its token is not sent to whatever holds that port.',
-  );
+  console.warn(`[endpoint-proxy] ${agent.name || agent.id} was not started: nothing of Tars's listens on 127.0.0.1:${ENDPOINT_PROXY_PORT} yet, and its token would go to whatever holds that port.`);
+  return new Error(`${agent.name || agent.id} was not started: your model servers are not ready yet. Try again in a minute.`);
 }
 
 /**
