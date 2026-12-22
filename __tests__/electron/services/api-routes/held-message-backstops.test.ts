@@ -29,6 +29,7 @@ import { EventEmitter } from 'node:events';
  *     result goes to the second; or the sender line Tars types carries no task id, so the turn cannot be told apart.
  * 15. (BAC-909, after the Audit of #998) The write into the terminal fails: the agent reads running, or the caller of a
  *     dispatch hears nothing, or hears it twice. And the next message, which that terminal refuses, is answered as sent.
+ *     Or the agent that asked is told its request waited behind text typed in the field, which it never did.
  */
 
 vi.mock('node-pty', () => ({ spawn: vi.fn() }));
@@ -57,6 +58,7 @@ const broadcasts: Array<{ channel: string; payload: unknown }> = [];
 import * as pty from 'node-pty';
 import { HELD_RETELL_MS, performDispatch, registerAgentRoutes, resetWaitsDigest } from '../../../../electron/services/api-routes/agent-routes';
 import { agents } from '../../../../electron/core/agent-manager';
+import { resetAgentWatch, startAgentWatch, stopAgentWatch } from '../../../../electron/services/agent-watch';
 import { spawnAgentPty } from '../../../../electron/core/agent-pty';
 import {
   PROGRAMMATIC_SUBMIT_DELAY_MS, TYPING_PAUSE_MS, messagesWaiting, ptyProcesses, resetTerminalInput, terminalExited, writeHumanInput,
@@ -240,6 +242,25 @@ describe('a terminal that takes no write any more', () => {
     terminalExited(terminal as never);
     vi.advanceTimersByTime(1000);
     expect(heard).toEqual(['dropped, the agent idle']);
+  });
+
+  it.each(['message', 'dispatch'])('15. /%s: the agent that asked is told the write failed, once', async (route) => {
+    orchTerminal();
+    agents.get('worker')!.status = 'idle';
+    startAgentWatch();
+    try {
+      breaks();
+      await call('POST', `/api/agents/worker/${route}`, { message: 'run the gate' }, 'orch');
+      vi.advanceTimersByTime(5000);
+      terminalExited(terminal as never);
+      vi.advanceTimersByTime(HELD_RETELL_MS * 2);
+      expect(told()).toMatch(/never ran what you asked of it: Tars could not write it into its terminal at \d\d:\d\d UTC/);
+      expect(told().match(/never ran what you asked of it/g)).toHaveLength(1);
+      expect(told()).not.toMatch(/waiting behind text|not delivered/i);
+    } finally {
+      stopAgentWatch();
+      resetAgentWatch();
+    }
   });
 
   it.each(['message', 'dispatch'])('15. /%s: the request is given up, and the next one is answered as not taken', async (route) => {
