@@ -21,6 +21,8 @@ import * as path from 'node:path';
 /** @type {Surface[]} */
 export const PAGES = [
   { name: 'dashboard', route: '/' },
+  // The seed's first project by activity. The day and the times are marked data-volatile.
+  { name: 'home', route: '/home', settle: 3000 },
   // The shared pieces in every state (3.0.0): a development page, never in a packaged app. Each row mirrors a row of
   // design/b/components.pen.
   { name: 'gallery', route: '/gallery' },

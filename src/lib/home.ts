@@ -4,7 +4,7 @@ import { asleepLine, wakingLine } from './asleep-line';
 import { blockedReason } from './blocked-reason';
 import { permissionAskLine } from './permission-ask';
 import { countsLine, pathOf, stateOf, type ProjectCounts } from './project-counts';
-import { ago } from './sidebar-rows';
+import { ago, sidebarList, type SidebarRow } from './sidebar-rows';
 import { flat, stopLine } from './stop-line';
 
 /**
@@ -81,6 +81,8 @@ function asksWhat(agent: AgentStatus): string {
 
 export interface HomeAsk {
   agent: AgentStatus;
+  name: string;
+  what: string;
   /** permission: Tars holds it and answers here. question, dialog: only the agent's own page takes the answer. */
   kind: 'permission' | 'question' | 'dialog';
   title: string;
@@ -107,10 +109,13 @@ const asking = (agents: readonly AgentStatus[]) =>
 export function asksOf(agents: readonly AgentStatus[], chats: readonly ChatView[], projectPath: string): HomeAsk[] {
   return asking(agents.filter(agent => pathOf(agent.projectPath) === pathOf(projectPath))).map(agent => {
     const what = asksWhat(agent);
+    const name = nameOf(agent, chats);
     return {
       agent,
+      name,
+      what,
       kind: agent.permissionAsk ? 'permission' : what === 'asks a question' ? 'question' : 'dialog',
-      title: `${nameOf(agent, chats)} ${what}`,
+      title: `${name} ${what}`,
       text: flat(agent.waitingOn?.text ?? agent.programStatus?.msg),
     };
   });
@@ -165,6 +170,41 @@ export function agentSays(agent: AgentStatus, now: Date): string {
       return done ? [`Last: ${done}`, agoWords(agent.restSince, now.getTime())].filter(Boolean).join(', ') : 'No task yet';
     }
   }
+}
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+/** `thursday 10 december`, in the window's own time. */
+export const dayWords = (at: Date) => `${DAYS[at.getDay()]} ${at.getDate()} ${MONTHS[at.getMonth()]}`;
+
+/**
+ * Who Home shows: the project's chat Main and the orchestrator it is with, then everybody else as the sidebar lists
+ * them. A chat put away is there only while its agent works or asks.
+ */
+export function homeTeam({ agents, chats, projectPath, now }: {
+  agents: readonly AgentStatus[];
+  chats: readonly ChatView[];
+  projectPath: string;
+  now: number;
+}): { main: ChatView | null; lead: AgentStatus | null; rows: SidebarRow[] } {
+  const isHere = (one: { projectPath: string }) => !!one.projectPath && pathOf(one.projectPath) === pathOf(projectPath);
+  const team = agents.filter(isHere);
+  const talks = chats.filter(isHere);
+  const main = talks.find(chat => chat.number === 1) ?? null;
+  const lead = team.find(agent => agent.id === main?.runner?.id) ?? team.find(agent => agent.role === 'orchestrator' && agent.kind !== 'chat') ?? null;
+  const busy = (chat: ChatView) => team.some(agent => agent.id === chat.runner?.id && ['working', 'asks'].includes(stateOf(agent)));
+  const away = (chat: ChatView) => !!chat.settledAt || Date.parse(chat.snoozedUntil ?? '') > now;
+  const listed = talks.filter(chat => !away(chat) || busy(chat)).map(chat => ({ ...chat, pinned: false, snoozedUntil: null, settledAt: null }));
+  const all = sidebarList({ chats: listed, agents: team, added: [], now }).projects[0]?.rows ?? [];
+  const rows = all.filter(row => (row.kind === 'chat' ? row.chat.id !== main?.id : !main || row.agentId !== lead?.id));
+  return { main, lead, rows };
+}
+
+/** What a row offers against what its agent says: a restart after a failure, Resources when no terminal is left. */
+export function rowAction(agent: AgentStatus): 'restart' | 'resources' | null {
+  if (agent.pathMissing || (agent.status !== 'error' && agent.status !== 'asleep')) return null;
+  if (/^No terminal can be opened/.test(flat(agent.error))) return 'resources';
+  return agent.status === 'error' ? 'restart' : null;
 }
 
 /** The project Home shows: the one asked for, the one last shown, the most recently active, the first by name. */

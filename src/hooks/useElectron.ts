@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import type { AgentStatus, AgentEvent, ElectronAPI, AgentCharacter, AgentProvider } from '@/types/electron';
 import type { AgentPermissionMode } from '@/types/agent';
+import { ipcReason } from '@/lib/ipc-error';
 
 // Check if we're running in Electron
 export const isElectron = (): boolean => {
@@ -19,6 +20,8 @@ const programKey = (p: AgentStatus['programStatus']) => (p ? `${p.state}\u0000${
 export function useElectronAgents() {
   const [agents, setAgents] = useState<AgentStatus[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  /** Why the last read of the fleet failed: no agent is then not the same as nobody. */
+  const [readError, setReadError] = useState<string | null>(null);
 
   // Mirror of `agents`, readable from event callbacks without making them
   // depend on the current state. Kept in sync after every commit so the
@@ -38,6 +41,7 @@ export function useElectronAgents() {
 
     try {
       const list = await window.electronAPI!.agent.list();
+      setReadError(null);
       // Only update state if data has actually changed to prevent unnecessary re-renders
       setAgents(prev => {
         // Quick length check first
@@ -80,6 +84,7 @@ export function useElectronAgents() {
       });
     } catch (error) {
       console.error('Failed to fetch agents:', error);
+      setReadError(ipcReason(error, 'no reason was given'));
     } finally {
       setIsLoading(false);
     }
@@ -343,6 +348,7 @@ export function useElectronAgents() {
   return {
     agents,
     isLoading,
+    readError,
     isElectron: isElectron(),
     createAgent,
     updateAgent,

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { agentSays, askLines, asksOf, homeLine, homeProject, homeTitle, othersThatAsk } from '../../src/lib/home';
+import { agentSays, askLines, asksOf, dayWords, homeLine, homeProject, homeTeam, homeTitle, othersThatAsk, rowAction } from '../../src/lib/home';
 import { countsOf } from '../../src/lib/project-counts';
 import type { AgentStatus, ChatView } from '../../src/types/electron';
 
@@ -18,7 +18,10 @@ import type { AgentStatus, ChatView } from '../../src/types/electron';
  * 9. a long call says the wrong number of lines left, or hides one line behind "1 more" it could have shown;
  * 10. an agent's line says its task while it is stopped, asleep, waking, in error or asking;
  * 11. a rest with nothing done prints "Last: undefined", a working agent with no task prints an empty line;
- * 12. the project shown is one that is gone, or changes by itself while agents work elsewhere.
+ * 12. the project shown is one that is gone, or changes by itself while agents work elsewhere;
+ * 13. the team is not the sidebar's: the orchestrator is a row as well as the conversation, a pinned chat is gone,
+ *     one put away is back while it does nothing or missing while it works, or another project's is there;
+ * 14. a row offers Restart on an agent that did not fail, or on one no terminal is left for, where it fails again.
  */
 
 const NOW = Date.parse('2026-12-22T10:00:00.000Z');
@@ -182,6 +185,48 @@ describe('agentSays', () => {
   it('keeps a task of several lines on one', () => {
     expect(says({ status: 'running', currentTask: 'Fix the route\n\nthen test it' })).toBe('Fix the route then test it');
   });
+});
+
+describe('homeTeam', () => {
+  const orion = agent({ id: 'orion', name: 'Orion', role: 'orchestrator' });
+  const main = chat({ id: 'main', number: 1, title: 'Main', runnerId: 'orion', runner: { id: 'orion', name: 'Orion', status: 'idle' } as ChatView['runner'] });
+  const team = (agents: AgentStatus[], chats: ChatView[]) => {
+    const got = homeTeam({ agents, chats, projectPath: ATLAS, now: NOW });
+    return { main: got.main?.id ?? null, lead: got.lead?.id ?? null, rows: got.rows.map(row => row.id) };
+  };
+
+  it('talks to the orchestrator through its chat, and lists everybody else (13)', () => {
+    const agents = [orion, agent({ id: 'be' }), agent({ id: 'far', projectPath: '/p/other' }), agent({ id: 'nap', status: 'asleep' })];
+    expect(team(agents, [main, chat({ id: 'notes' })])).toEqual({ main: 'main', lead: 'orion', rows: ['agent:be', 'chat:notes', 'agent:nap'] });
+  });
+  it('keeps Main wherever it is filed, a pinned chat, and one put away only while its agent works or asks (13)', () => {
+    const runner = agent({ id: 'r', kind: 'chat', status: 'running' });
+    const on = { runnerId: 'r', runner: { id: 'r', name: 'r', status: 'running' } as ChatView['runner'] };
+    const snoozed = { snoozedUntil: before(-90) };
+    expect(team([orion], [{ ...main, pinned: true }, chat({ id: 'notes', pinned: true })])).toEqual({ main: 'main', lead: 'orion', rows: ['chat:notes'] });
+    expect(team([orion], [{ ...main, ...snoozed }, chat({ id: 'notes', ...snoozed }), chat({ id: 'old', settledAt: before(5) })])).toEqual({ main: 'main', lead: 'orion', rows: [] });
+    expect(team([orion, runner], [main, chat({ id: 'notes', ...snoozed, ...on })]).rows).toEqual(['chat:notes']);
+    expect(team([orion, { ...runner, status: 'idle' }], [main, chat({ id: 'notes', ...snoozed, ...on })]).rows).toEqual([]);
+  });
+  it('lists the orchestrator that has no chat yet, and names nobody in a project of workers (13)', () => {
+    expect(team([orion, agent({ id: 'be' })], [])).toEqual({ main: null, lead: 'orion', rows: ['agent:orion', 'agent:be'] });
+    expect(team([agent({ id: 'be' })], [])).toEqual({ main: null, lead: null, rows: ['agent:be'] });
+  });
+});
+
+describe('rowAction', () => {
+  const full = 'No terminal can be opened on this machine: 24 of 24 are in use.';
+  it.each<[string, Partial<AgentStatus>, string | null]>([
+    ['its CLI failed', { status: 'error', error: 'Its CLI exited' }, 'restart'],
+    ['no terminal is left', { status: 'error', error: full }, 'resources'],
+    ['asleep, no terminal to wake it', { status: 'asleep', error: full }, 'resources'],
+    ['asleep', { status: 'asleep' }, null], ['stopped by somebody', { status: 'stopped' }, null],
+    ['its folder is gone', { status: 'error', pathMissing: true }, null], ['at work', { status: 'running', error: 'an old one' }, null],
+  ])('when %s (14)', (_, o, action) => expect(rowAction(agent(o))).toBe(action));
+});
+
+describe('dayWords', () => {
+  it('says the day in the window\'s own time', () => expect(dayWords(new Date(2026, 11, 10, 23, 59))).toBe('thursday 10 december'));
 });
 
 describe('homeProject', () => {

@@ -30,12 +30,12 @@ const SPLASH = 'div.fixed.inset-0.z-\\[200\\]';
 /** More as 4.08 draws it, and Traces, which has a page. What waits for its function keeps its place here. */
 const DRAWN = ['Projects', 'Inbox', 'Agents', 'Review', 'Logs', 'Vault', 'Extensions', 'Usage', 'Traces', 'Resources', 'Brain', 'Lessons', "What's New", 'Customize the sidebar'];
 const NOT_YET = ['Inbox', 'Lessons', 'Customize the sidebar'];
-/** The row at the foot, and Home, whose page is the next lot's. */
-const FOOT = ['Home', 'Workspace', 'Kanban', 'Schedules'].filter(name => name !== 'Home');
+/** The row at the foot. */
+const FOOT = ['Home', 'Workspace', 'Kanban', 'Schedules'];
 
 type Way = { foot: string } | { more: string } | { settings: true } | { row: string } | { project: string };
 const WAYS: Record<string, Way> = {
-  '/': { foot: 'Workspace' }, '/kanban': { foot: 'Kanban' }, '/crons': { foot: 'Schedules' }, '/settings': { settings: true },
+  '/home': { foot: 'Home' }, '/': { foot: 'Workspace' }, '/kanban': { foot: 'Kanban' }, '/crons': { foot: 'Schedules' }, '/settings': { settings: true },
   '/chat': { row: 'Tars, all projects' }, '/chats': { row: 'Orion' }, '/project': { project: 'atlas-demo' },
   '/projects': { more: 'Projects' }, '/agents': { more: 'Agents' }, '/review': { more: 'Review' }, '/logs': { more: 'Logs' },
   '/vault': { more: 'Vault' }, '/skills': { more: 'Extensions' }, '/usage': { more: 'Usage' }, '/traces': { more: 'Traces' },
