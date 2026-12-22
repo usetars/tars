@@ -32,7 +32,7 @@ export type { HookPost };
 export type PiEvent =
   | { kind: 'session'; id: string }
   | { kind: 'user'; text: string }
-  /** `call`: it calls a tool, which is what tells an action. */
+  /** `call`: it stopped to run the tool calls it holds, which is what tells an action. */
   | { kind: 'assistant'; stop: string; text: string; call?: true; error?: string };
 
 /** How long an error waits for pi's retry before it ends the turn. */
@@ -63,7 +63,7 @@ export function piEventOfEntry(entry: unknown): PiEvent | null {
   const m = e.message as { role?: unknown; content?: unknown; stopReason?: unknown; errorMessage?: unknown };
   if (m.role === 'user') return { kind: 'user', text: textOf(m.content) };
   if (m.role === 'assistant' && typeof m.stopReason === 'string') {
-    const call = Array.isArray(m.content) && m.content.some((c) => (c as { type?: unknown } | null)?.type === 'toolCall');
+    const call = m.stopReason === 'toolUse' && Array.isArray(m.content) && m.content.some((c) => (c as { type?: unknown } | null)?.type === 'toolCall');
     return { kind: 'assistant', stop: m.stopReason, text: textOf(m.content), ...(call ? { call: true as const } : {}), ...(typeof m.errorMessage === 'string' ? { error: m.errorMessage } : {}) };
   }
   return null;
