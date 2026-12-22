@@ -79,7 +79,7 @@ composer 9b listening, its line carrying the voice (D3). The motion itself is no
 are still moments of surfaces listed above, and add none.
 
 `design/b/machines.pen` holds the machines a user links to run agents on them (3.0.0, BAC-968), in direction B:
-35 states numbered 18.01 to 18.47, each at 1200 x 800, 1600 x 1000 and 2560 x 1440, dark and light, 210 root frames.
+35 states numbered 18.01 to 18.48, each at 1200 x 800, 1600 x 1000 and 2560 x 1440, dark and light, 210 root frames.
 They are drawn and not built: they describe no surface the app renders until its code lands, which adds the routed
 ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
 
@@ -89,7 +89,11 @@ ones to `e2e/surfaces.mjs`. Draw anything for the machines there.
 | 18.20 to 18.28 | Link a machine: the command and the time left, reaching it, its name and the code to compare, linked, not reached, expired, another machine, already used, not a Linux machine |
 | 18.30 to 18.34 | New agent with its Machine line, the menu open and a machine picked; the machine and its link on the Agents page, in the sidebar and at the head of the chat |
 | 18.40 to 18.46 | The lost connection: reconnecting, connected again, the machine off, the agent stopped on it with Restart, the Agents page in both cases, a message waiting |
-| 18.47 | The other place for the list, inside Remote access: option 2 of the question put to JeanBrasse. It goes if the tab is chosen |
+| 18.48 | Settings, Machines: revoking, an agent could not be stopped, so nothing is revoked yet |
+
+The shape of Settings waits for the owner's answer: a column on the left, where the machines have their own page, or tabs on top,
+where they have their own tab (18.01 to 18.28 and 18.48 are drawn on tabs until then). 18.47, the list inside Remote access, is no
+longer an option: its frames are gone and its number stays empty.
 
 Generated against the code, not from memory. Anything removed from the app
 (ClaudeMon, Support, the 3D view, Obsidian, Automations, Scheduled Tasks,
