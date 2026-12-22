@@ -329,27 +329,6 @@
             },
             {
               "type": "frame",
-              "id": "5BWgWY",
-              "name": "working line",
-              "gap": 8,
-              "padding": [
-                0,
-                12
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "n7VZbv",
-                  "name": "square",
-                  "fill": "$b-ok",
-                  "width": 7,
-                  "height": 7
-                }
-              ]
-            },
-            {
-              "type": "frame",
               "id": "8XYXM4",
               "name": "Chats",
               "clip": true,
@@ -3732,27 +3711,6 @@
               ]
             },
             {
-              "type": "frame",
-              "id": "3fJUuM",
-              "name": "working line",
-              "gap": 8,
-              "padding": [
-                0,
-                12
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "twBVwH",
-                  "name": "square",
-                  "fill": "$b-ok",
-                  "width": 7,
-                  "height": 7
-                }
-              ]
-            },
-            {
               "type": "ref",
               "id": "P8M3dv",
               "ref": "8XYXM4",
@@ -4408,27 +4366,6 @@
                   "fontFamily": "Geist Mono",
                   "fontSize": 11.5,
                   "fontWeight": "normal"
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "g5MDkr",
-              "name": "working line",
-              "gap": 8,
-              "padding": [
-                0,
-                12
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "rectangle",
-                  "id": "mehxpe",
-                  "name": "square",
-                  "fill": "$b-ok",
-                  "width": 7,
-                  "height": 7
                 }
               ]
             },
