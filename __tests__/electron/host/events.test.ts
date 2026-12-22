@@ -1,3 +1,5 @@
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 /**
@@ -16,7 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  *  7. A subscriber that is slow (its promise takes time) holds the engine or the others back.
  *  8. The tray panel starts to receive what was sent to the main window alone: every byte of every terminal.
  *  9. A notification changes: its text, whether it is silent, or its click, which opens the window on the agent; the
- *     click after the window was closed throws.
+ *     click after the window was closed throws. Or one is raised with the notifications off in Settings.
+ * 10. main.ts does not subscribe, and every page stops moving; or does it twice, or once the window is already open.
  */
 
 interface FakeWindow {
@@ -46,6 +49,7 @@ vi.mock('electron', () => ({
 
 import { emit, notify, subscribe, type EngineEvent } from '../../../electron/host/events';
 import { showEngineEvents } from '../../../electron/host/desktop-events';
+import { sendNotification } from '../../../electron/utils';
 
 /** A window as Electron gives it: every use of one that is destroyed throws. */
 function fakeWindow(): FakeWindow & Record<string, unknown> {
@@ -256,5 +260,23 @@ describe('the desktop app shows it', () => {
     expect(() => electron.notifications[0].click!()).not.toThrow();
     main = null;
     expect(() => electron.notifications[0].click!()).not.toThrow();
+  });
+
+  it('9: sendNotification announces it, with the system\'s sound unless the user has one, and not when they are off', () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    const heard: EngineEvent[] = [];
+    join((e) => { heard.push(e); });
+    sendNotification('Ada finished', 'the tests pass', 'a1', { notificationsEnabled: false });
+    sendNotification('Ada finished', 'the tests pass', 'a1');
+    expect(heard).toEqual([]);
+    sendNotification('Ada finished', 'the tests pass', 'a1', { notificationsEnabled: true, notificationSounds: { stop: '/no/such/sound.aiff' } });
+    expect(heard).toEqual([{ kind: 'notification', title: 'Ada finished', body: 'the tests pass', agentId: 'a1', silent: false }]);
+  });
+
+  it('10: main.ts subscribes once, as it loads, before it can open a window', () => {
+    const main = fs.readFileSync(path.resolve(__dirname, '../../../electron/main.ts'), 'utf8');
+    expect(main.match(/showEngineEvents\(/g)).toHaveLength(1);
+    expect(main).toMatch(/^showEngineEvents\(getMainWindow\);$/m);
+    expect(main.indexOf('showEngineEvents(getMainWindow)')).toBeLessThan(main.indexOf('createWindow();'));
   });
 });
