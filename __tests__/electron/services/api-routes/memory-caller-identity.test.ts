@@ -7,25 +7,19 @@ import * as path from 'node:path';
  * The project and the agent of a memory request come from the caller's own identity, never from what the request
  * says about itself (BAC-989, BAC-991, BAC-893).
  *
- * The four memory routes answer for the caller the token names: an agent of project A that names project B, or
- * another agent, gets its own project and its own name, or a plain refusal. Tars's own window and the super chat
- * (the internal pass) keep naming the project they act on. A shared memory takes no write from an agent.
- *
- * How it fails, written before the code (22/12):
- * 1. GET /api/memory/context: an agent of project A names project B and reads B's memory.
- * 2. GET /api/memory/context: an agent of project A names another agent and that agent's project, and reads B's
- *    memory.
- * 3. GET /api/memory/context: an agent names no project and is answered nothing instead of its own project's memory.
- * 4. GET /api/memory/search: an agent of project A names project B and searches B's memory.
- * 5. GET /api/memory/search: an agent of project A names another agent and that agent's project, and searches B's
- *    memory.
- * 6. GET /api/memory/search: an agent names no project and searches nowhere instead of its own project's memory.
- * 7. POST /api/memory/remember: an agent of project A names project B, or another agent, and the observation lands
- *    in B's ledger or under another agent's name.
- * 8. POST /api/memory/write: an agent of project A names project B and the note lands in B's memory, or a shared
- *    memory takes a write from an agent.
- * 9. Over-correction: Tars's own window and the super chat (internal) can no longer read or write where they name;
- *    or an agent can no longer read or write its own project.
+ * What must hold, one per test:
+ * 1. An agent that names another project gets its own project's memory.
+ * 2. An agent that names another agent and that agent's project gets its own project's memory.
+ * 3. An agent that names no project gets its own project's memory.
+ * 4. An agent that names another project searches its own project only.
+ * 5. An agent that names another agent and that agent's project searches its own project only.
+ * 6. An agent that names no project searches its own project.
+ * 7. An agent's observation is recorded under its own project and its own name; naming another project or another
+ *    agent is refused, and nothing is recorded.
+ * 8. An agent writes its own project only; naming another project is refused, and a shared memory takes no write
+ *    from an agent.
+ * 9. Tars's own window and the super chat keep naming the project they act on, and an agent still reads and
+ *    writes its own project.
  *
  * The route and the memory hub are the real ones, on this run's throwaway HOME; the fleet is a fake, and the
  * Hermes gateway is not reached.
