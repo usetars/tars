@@ -15,6 +15,8 @@ import * as path from 'node:path';
  *  2. A non-endpoint agent is refused too.
  *  3. Once the proxy listens, the endpoint agent is still refused or starts without the proxy address and token.
  *  4. The refusal does not name the agent, does not say what to do, or shows the user a port (the drawn words, S2sGq).
+ *  5. The window shows the error's class name before the words: Electron hands it the error as text, name first, and the
+ *     window takes away "Error: " alone (seen in e2e/endpoint-proxy-port-held.spec.ts, relais995-6).
  */
 
 const hoisted = vi.hoisted(() => ({
@@ -65,6 +67,7 @@ vi.mock('../../../electron/core/agent-tokens', async (importOriginal) => {
 import { spawnAgentPty } from '../../../electron/core/agent-pty';
 import { configureTraces, endpointLaunchForAgent } from '../../../electron/services/traces-runtime';
 import { ENDPOINT_PROXY_PORT } from '../../../electron/constants';
+import { ipcReason } from '../../../src/lib/ipc-error';
 import type { AgentStatus, AppSettings } from '../../../electron/types';
 import { moveTestHome } from '../../setup/test-home';
 
@@ -132,6 +135,14 @@ describe('an endpoint agent while the proxy is not listening', () => {
     expect(() => spawn('q')).toThrow(/^Q was not started: your model servers are not ready yet\. Try again in a minute\.$/);
     expect(hoisted.minted).toEqual([]);
     expect(hoisted.spawned).toEqual([]);
+  });
+
+  it('5. reads in the window as the drawn words alone, once Electron carried it there', () => {
+    endpointAgent('q');
+    let refused: unknown;
+    try { spawn('q'); } catch (err) { refused = err; }
+    expect(ipcReason(new Error(`Error invoking remote method 'agent:start': ${String(refused)}`), 'no reason'))
+      .toBe('Q was not started: your model servers are not ready yet. Try again in a minute.');
   });
 
   it('2. leaves a non-endpoint agent free to start', () => {
