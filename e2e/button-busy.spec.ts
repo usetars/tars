@@ -59,6 +59,9 @@ test('a button at work keeps its width, its focus and its place, and is pressed 
     const asked = () => app.evaluate(() => (globalThis as Held).asked);
 
     await button!.focus();
+    // The card is still coming in: its place is read once it stays where it is.
+    let last = Number.NaN;
+    await expect.poll(async () => { const { x } = await read(); const still = x === last; last = x; return still; }, { intervals: [250] }).toBe(true);
     const before = await read();
     await stepShot(page, 'rest');
     await page.keyboard.press('Enter');
