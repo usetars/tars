@@ -31,7 +31,7 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 /** The role an identity carries: the lines after "## Your role", up to the next heading. */
 const roleOf = (identity: string) => /## Your role\n([\s\S]*?)\n\n## /.exec(identity)?.[1] ?? null;
 
-test(`an agent's role is kept through a first task and a restart`, async () => {
+test("an agent's role is kept through a first task and a restart", async () => {
   test.setTimeout(180_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-role-kept-`)));
   const project = path.join(home, 'projects', 'shop');

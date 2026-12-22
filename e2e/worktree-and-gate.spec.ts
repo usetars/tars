@@ -28,7 +28,7 @@ const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd,
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
 type Entry = { me: string; what: string; status?: number; body?: Record<string, unknown> };
 
-test(`a gate the orchestrator hands goes first in the slot, a plain task does not, and a task gets its worktree`, async () => {
+test("a gate the orchestrator hands goes first in the slot, a plain task does not, and a task gets its worktree", async () => {
   test.setTimeout(180_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-wt-gate-`)));
   const project = path.join(home, 'projects', 'shop');

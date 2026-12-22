@@ -64,7 +64,7 @@ function seed(home: string, agents: unknown[], projects: string[]): void {
 }
 
 
-test(`a project added or opened on the Projects page is offered its setup, and its team takes one permission level`, async () => {
+test("a project added or opened on the Projects page is offered its setup, and its team takes one permission level", async () => {
   test.setTimeout(240_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-setup-panel-')));
   const harbor = path.join(home, 'projects', 'harbor');
@@ -126,13 +126,13 @@ test(`a project added or opened on the Projects page is offered its setup, and i
     await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md: the checks, each agent\'s area, and how a change is delivered.');
     await expect(setup.locator('[data-setup="permission"]')).toHaveCount(0);
     seen.added = (await setup.innerText()).replace(/\s+/g, ' ');
-    await stepShot(page, `4-added`);
+    await stepShot(page, '4-added');
     // 4, 10. Its yes writes an AGENTS.md, and nothing beside it.
     await setup.locator('[data-setup="claude-md"]').getByRole('button', { name: 'write AGENTS.md' }).click();
     await expect(setup.locator('[data-setup="claude-md"]')).toHaveText('Wrote AGENTS.md.', { timeout: 30_000 });
     expect(fs.readFileSync(path.join(dock, 'AGENTS.md'), 'utf8')).toContain('# dock');
     expect(fs.existsSync(path.join(dock, 'CLAUDE.md'))).toBe(false);
-    await stepShot(page, `4-written`);
+    await stepShot(page, '4-written');
     await page.getByRole('button', { name: 'close' }).first().click();
     await expect(setup).toHaveCount(0);
 
@@ -168,7 +168,7 @@ test(`a project added or opened on the Projects page is offered its setup, and i
     await expect.poll(() => modes(), { timeout: 15_000 }).toEqual({ lead: 'bypass', fe: 'bypass', chat: 'bypass' });
     seen.modes = modes();
     seen.panel = (await setup.innerText()).replace(/\s+/g, ' ');
-    await stepShot(page, `5-team-level`);
+    await stepShot(page, '5-team-level');
     await page.getByRole('button', { name: 'close' }).first().click();
 
     // 9. The folder Claude Code has seen: add it to Tars, then its offers.
@@ -178,7 +178,7 @@ test(`a project added or opened on the Projects page is offered its setup, and i
     await expect(unknown).toContainText('Tars does not know this folder yet: add it to Tars, and it is offered its CI and AGENTS.md.', { timeout: 30_000 });
     await expect(setup).not.toContainText('not one of Tars');
     seen.unknown = await unknown.innerText();
-    await stepShot(page, `6-not-known`);
+    await stepShot(page, '6-not-known');
     await unknown.getByRole('button', { name: 'add it to Tars' }).click();
     await expect(setup.locator('[data-setup="claude-md"]')).toContainText('A short AGENTS.md', { timeout: 30_000 });
     const added = await page.evaluate(() => window.electronAPI!.fs!.listProjects());

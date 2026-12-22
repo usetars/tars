@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron, type Locator, type Page } from '@playwright/test';
+import { test, expect, _electron as electron } from '@playwright/test';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -48,7 +48,7 @@ function seed(home: string): void {
   fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
 }
 
-test(`brain names, opens and saves the instructions file each project has`, async () => {
+test('brain names, opens and saves the instructions file each project has', async () => {
   test.setTimeout(240_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-agents-md-')));
   seed(home);
@@ -66,14 +66,13 @@ test(`brain names, opens and saves the instructions file each project has`, asyn
     await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
     await page.setViewportSize({ width: 1440, height: 900 });
 
-    let scope: Page | Locator = page;
     await page.goto(`${DEV_URL}/chats`, { waitUntil: 'domcontentloaded' });
     const sidebar = page.getByRole('complementary', { name: 'Sidebar' });
     await expect(sidebar.getByRole('navigation', { name: 'Main menu' })).toBeVisible({ timeout: 90_000 });
     await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 30_000 });
     await sidebar.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Brain' }).click();
-    scope = page.getByRole('dialog', { name: 'Brain' });
+    const scope = page.getByRole('dialog', { name: 'Brain' });
     await scope.getByRole('radio', { name: 'Agents' }).click();
 
     // 2. A box per file, named after it and its project.
@@ -84,7 +83,7 @@ test(`brain names, opens and saves the instructions file each project has`, asyn
     seen.boxes = (await canvas.locator('button', { hasText: 'instructions' }).allInnerTexts()).map(t => t.replace(/\s+/g, ' ')).sort();
     recordValues(seen);
     for (const [project, files] of Object.entries(PROJECTS)) for (const f of Object.keys(files)) await expect(box(f, project)).toHaveCount(1);
-    await stepShot(page, `1-boxes`);
+    await stepShot(page, '1-boxes');
 
     // 3, 4, 5, 6. Opened, edited, saved: the file each box leads to, and no other.
     const want = onDisk();

@@ -32,7 +32,7 @@ const MARKED_YES = /^\s*[❯>]\s.*\byes\b/im;
 type Agent = { id: string; currentSessionId?: string };
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown>; list(): Promise<Agent[]> } } };
 
-test(`the real claude takes its first task after the question it asked at its start`, async () => {
+test("the real claude takes its first task after the question it asked at its start", async () => {
   test.skip(process.env.E2E_LIVE !== '1' || !CLAUDE, 'live: E2E_LIVE=1 and E2E_CLAUDE');
   test.setTimeout(10 * 60_000);
   const OUT = test.info().outputPath();

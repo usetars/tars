@@ -47,7 +47,7 @@ function signedInClaude(home: string): string {
   ].join('\n'));
 }
 
-test(`a team created idle keeps each member's role, without the brief`, async () => {
+test("a team created idle keeps each member's role, without the brief", async () => {
   test.setTimeout(240_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dorothy-e2e-team-role-'));
   const project = path.join(home, 'projects', 'harbor');
@@ -99,7 +99,7 @@ test(`a team created idle keeps each member's role, without the brief`, async ()
     const start = modal.getByText('Start on deploy', { exact: true }).locator('xpath=../..').getByRole('switch');
     await start.click();
     await expect(start).toHaveAttribute('aria-checked', 'false');
-    await stepShot(page, `1-created-idle`);
+    await stepShot(page, '1-created-idle');
     await modal.getByRole('button', { name: 'Deploy 2 agents', exact: true }).click();
     await expect(modal).toHaveCount(0, { timeout: 60_000 });
 
@@ -119,7 +119,7 @@ test(`a team created idle keeps each member's role, without the brief`, async ()
       expect.soft(agent!.savedPrompt, `${name}'s role is its role alone`).toBe(role);
       expect.soft(agent!.firstTask?.text, `${name} keeps the brief as its first task`).toBe(BRIEF);
     }
-    await stepShot(page, `2-deployed`);
+    await stepShot(page, '2-deployed');
 
     // 5.
     seen.errors = errors;

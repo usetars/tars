@@ -35,7 +35,7 @@ const RULE = 'You never do the work yourself';
 const CREATE = 'create_agent';
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
 
-test(`a fresh project's orchestrator is told and made to only orchestrate, on claude and on codex`, async () => {
+test("a fresh project's orchestrator is told and made to only orchestrate, on claude and on codex", async () => {
   test.setTimeout(180_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-orch-only-`)));
   const shop = path.join(home, 'projects', 'shop');

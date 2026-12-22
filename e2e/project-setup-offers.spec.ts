@@ -37,7 +37,7 @@ type Setup = { projectSetup: {
   setTeamPermissionMode(p: string, mode: string): Promise<{ success: boolean; agents?: Array<{ id: string; success: boolean }> }>;
 } };
 
-test(`a project is offered its CI and AGENTS.md, written on a yes, and its team takes one permission level`, async () => {
+test("a project is offered its CI and AGENTS.md, written on a yes, and its team takes one permission level", async () => {
   test.setTimeout(180_000);
   const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-setup-`)));
   const project = path.join(home, 'projects', 'shop');

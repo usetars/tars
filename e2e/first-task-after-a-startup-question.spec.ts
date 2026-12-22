@@ -153,7 +153,7 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 
 test.skip(process.platform === 'win32', 'the stand-in runs the bash hooks; the rule is platform-free and its unit tests run everywhere');
 
-test(`the first task reaches an agent whose CLI asked a question before its session`, async () => {
+test("the first task reaches an agent whose CLI asked a question before its session", async () => {
   test.setTimeout(420_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-asked-`));
   const project = path.join(home, 'projects', 'demo');

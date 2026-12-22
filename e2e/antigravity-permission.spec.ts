@@ -90,7 +90,7 @@ type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): P
 
 test.skip(process.platform === 'win32', 'the stand-in runs the bash hooks; the reading of the screen is platform-free and its unit tests run everywhere');
 
-test(`an Antigravity agent at a permission question is waiting, and says on what`, async () => {
+test("an Antigravity agent at a permission question is waiting, and says on what", async () => {
   test.setTimeout(240_000);
   const home = fs.mkdtempSync(path.join(os.tmpdir(), `dorothy-e2e-agy-asks-`));
   const project = path.join(home, 'projects', 'demo');
