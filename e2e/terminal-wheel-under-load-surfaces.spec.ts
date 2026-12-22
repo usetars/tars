@@ -11,19 +11,23 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * both kept the fault orchestrator-board-wheel-under-load.spec.ts shows on the Dashboard.
  *
  * The renderer's CPU is throttled (CDP Emulation.setCPUThrottlingRate, E2E_CPU_RATE, 12 unless given). One agent on a
- * stand-in that prints 300 numbered lines, then one every 200 ms, started from the window. Per surface, the terminal is
- * opened, and E2E_WHEEL_ROUNDS times (5 unless given):
+ * stand-in that prints 300 numbered lines, then one every E2E_LINE_MS (50 unless given), started from the window. Per
+ * surface, the terminal is opened, and E2E_WHEEL_ROUNDS times (5 unless given):
  * 0. it is taken down to its last line and follows its output again;
  * 1. the wheel goes up 400 over it, and its viewport is seen above where it stood;
  * 2. 1 s later it is still above where the wheel started;
  * 3. 3 s of output later, it has not moved down by more than two rows.
- * Red on 8128be013 (#629 before L1); green on its head.
+ *
+ * Why 50 ms and not the Dashboard spec's 200: the fault needs a line written in the same frame as the user's scroll.
+ * The Dashboard draws five terminals, so its frames are long and one often holds both. Each surface here draws one, and
+ * at 200 ms its frames held both in none of 20 rounds: the spec passed without the fix (22/12, the Linux VM).
  *
  * The artefact: each round's viewports and the row height in values.json, a screenshot after each round.
  */
 
 const RATE = Number(process.env.E2E_CPU_RATE ?? 12);
 const ROUNDS = Number(process.env.E2E_WHEEL_ROUNDS ?? 5);
+const LINE_MS = Number(process.env.E2E_LINE_MS ?? 50);
 const AGENT = 'w-1';
 
 type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
@@ -37,7 +41,7 @@ function seed(home: string): void {
     'let n = 0;',
     "const line = () => process.stdout.write('line ' + (++n) + ' of ' + process.env.CLAUDE_AGENT_ID + '\\r\\n');",
     'for (let i = 0; i < 300; i++) line();',
-    'setInterval(line, 200);',
+    `setInterval(line, ${LINE_MS});`,
     'process.stdin.resume();',
     '',
   ].join('\n'));
@@ -80,7 +84,7 @@ for (const s of SURFACES) {
     const app = await launchSandboxed(electron, home, {
       env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(s.port), DOROTHY_E2E: '1' },
     });
-    const seen: Record<string, unknown> = { surface: s.name, rate: RATE, rounds: ROUNDS };
+    const seen: Record<string, unknown> = { surface: s.name, rate: RATE, rounds: ROUNDS, lineMs: LINE_MS };
     const tag = s.port === 31589 ? 'dialog' : 'tray';
     try {
       const page = await app.firstWindow();
