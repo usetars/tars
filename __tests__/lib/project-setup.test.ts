@@ -76,6 +76,11 @@ describe('the AGENTS.md offer', () => {
     expect(claudeMdDoneLine({ success: true, path: 'C:\\work\\dock\\AGENTS.md' }).text).toBe('Wrote AGENTS.md.');
   });
 
+  it('says what the one line it offers is for, when an older Claude Code does not read the AGENTS.md the project has', () => {
+    expect(claudeMdLine({ state: 'offer', path: `${P}/CLAUDE.md`, content: '@AGENTS.md\n', leads: 'AGENTS.md' }, P))
+      .toEqual({ tone: 'waiting', text: 'A one-line CLAUDE.md: your version of Claude Code reads AGENTS.md through it.', offer: true });
+  });
+
   it('written says so; refused says main\'s error (4)', () => {
     expect(claudeMdDoneLine({ success: true, path: `${P}/AGENTS.md` })).toEqual({ tone: 'running', text: 'Wrote AGENTS.md.' });
     const error = `The project has an AGENTS.md already: ${P}/AGENTS.md. Tars writes nothing over it.`;

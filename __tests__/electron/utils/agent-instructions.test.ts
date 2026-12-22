@@ -25,6 +25,12 @@ import * as path from 'path';
  * L4. CLAUDE.md or AGENTS.md is already a link, to another file or to nothing: the text is written through it.
  * L5. A bundle without the resource leaves one of the two files behind, or a link to nothing.
  * L6. The second start, on the first one's files, breaks the link or the text.
+ * From QA's measure and the Audit of #1015, written before their code:
+ * L7. A ~/.tars/AGENTS.md the user had before Tars wrote one (2.1.1 never touched that name) is written over, or taken
+ *     away by a bundle without the resource. It is kept beside, under a name of its own (AGENTS.before-tars-<date>.md),
+ *     once: never a text of Tars's own, a link or a copy, and never over one kept before. If it cannot be kept, it is
+ *     left as it is, and CLAUDE.md still holds the rules.
+ * L8. The link is made and its rename fails: CLAUDE.md.tmp is left behind.
  *
  * So the assertions are about what actually lands in the destination file when
  * a CLAUDE.md is sitting exactly where the old code looked for it.
@@ -283,6 +289,67 @@ describe('AGENTS.md holds the text, and CLAUDE.md leads to it (BAC-1071)', () =>
       expect(fs.readlinkSync(dest()), what).toBe('AGENTS.md');
       expect(fs.readFileSync(dest(), 'utf-8'), what).toBe(shipped());
     }
+  });
+
+  /** What was kept beside Tars's own, by its text. */
+  const keptTexts = () => fs.readdirSync(dataDir).filter(f => /^AGENTS\.before-tars-[\w-]+\.md$/.test(f)).map(f => fs.readFileSync(path.join(dataDir, f), 'utf-8')).sort();
+
+  it('L7. an AGENTS.md the user had is kept beside Tars\'s, once, and nothing of Tars\'s own ever is', () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(dest(), 'the rules of 2.1.1');
+    fs.writeFileSync(agentsMd(), 'mine');
+    for (const start of ['first', 'second']) {
+      utils.ensureAgentInstructions();
+      expect(keptTexts(), start).toEqual(['mine']);
+      expect(fs.readFileSync(agentsMd(), 'utf-8'), start).toBe(shipped());
+      expect(fs.readFileSync(dest(), 'utf-8'), start).toBe(shipped());
+    }
+    // Another one, later, never takes the first one's place.
+    fs.rmSync(dest());
+    fs.writeFileSync(agentsMd(), 'another');
+    utils.ensureAgentInstructions();
+    expect(keptTexts()).toEqual(['another', 'mine']);
+    // Tars's own: its two copies of an older version, where no link can be made, and a first start cut between the two.
+    for (const [claude, agents] of [['the rules of 2.1.2', 'the rules of 2.1.2'], ['the rules of 2.1.1', shipped()]]) {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+      fs.mkdirSync(dataDir, { recursive: true });
+      fs.writeFileSync(dest(), claude);
+      fs.writeFileSync(agentsMd(), agents);
+      utils.ensureAgentInstructions();
+      expect(keptTexts(), claude).toEqual([]);
+    }
+  });
+
+  it('L7. a bundle without the resource keeps the user\'s too', async () => {
+    const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-empty-'));
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(agentsMd(), 'mine');
+    appPath = empty;
+    vi.resetModules();
+    const broken = await import('../../../electron/utils');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    broken.ensureAgentInstructions();
+    warn.mockRestore();
+    expect(keptTexts()).toEqual(['mine']);
+    expect(fs.existsSync(agentsMd())).toBe(false);
+    fs.rmSync(empty, { recursive: true, force: true });
+  });
+
+  it('L7. one that cannot be kept is left as it is, and the agents still get the rules', () => {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(agentsMd(), 'mine');
+    const refused = () => { throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); };
+    utils.publishInstructions(dataDir, 'the rules', undefined, refused);
+    expect(fs.readFileSync(agentsMd(), 'utf-8')).toBe('mine');
+    expect(fs.readFileSync(dest(), 'utf-8')).toBe('the rules');
+    expect(fs.readdirSync(dataDir).sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
+  });
+
+  it.skipIf(!posix)('L8. a link that cannot take the name is not left behind', () => {
+    // A folder in CLAUDE.md's place: no rename over it, and no copy either.
+    fs.mkdirSync(path.join(dest(), 'in the way'), { recursive: true });
+    expect(() => utils.publishInstructions(dataDir, 'the rules')).toThrow();
+    expect(fs.readdirSync(dataDir).sort()).toEqual(['AGENTS.md', 'CLAUDE.md']);
   });
 
   it('L5. a bundle without the resource takes both away, a link to nothing included', async () => {

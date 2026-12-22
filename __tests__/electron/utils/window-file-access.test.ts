@@ -57,6 +57,8 @@ import * as path from 'node:path';
  *  W12. A CLAUDE.md that only says `@AGENTS.md` is shown and saved as that line, over which the Brain writes the
  *       whole text; or a CLAUDE.md that says more is taken for one; or the line leads out of what the window may touch.
  *  W13. ~/.tars/CLAUDE.md or AGENTS.md, which every agent can replace, is a link to another file, read through it.
+ *  W14. (the Audit of #1015) A project's AGENTS.override.md, which Codex and Pi read before its AGENTS.md, cannot be
+ *      saved; or it can where no CLI reads one (~/.tars, ~/.claude, a project's .claude).
  */
 
 import { windowMayRead, windowMayWrite, localFileServes, mayBeProject, instructionTarget } from '../../../electron/utils/window-file-access';
@@ -141,6 +143,15 @@ describe('AGENTS.md, as CLAUDE.md (BAC-1071)', () => {
     }
     for (const f of [path.join(project, 'docs', 'AGENTS.md'), path.join(PRIVATE_DIR, 'AGENTS.md'), path.join(DATA_DIR, 'tmp', 'AGENTS.md'), at('.codex', 'AGENTS.md'), at('other', 'AGENTS.md')]) {
       expect(windowMayWrite(put(f), [project]), f).toBe(false);
+    }
+  });
+
+  it('W14. an AGENTS.override.md is read and saved at a project\'s root, and nowhere else', () => {
+    const file = put(path.join(project, 'AGENTS.override.md'));
+    expect(windowMayRead(file, [project])).toBe(true);
+    expect(windowMayWrite(file, [project])).toBe(true);
+    for (const other of [path.join(DATA_DIR, 'AGENTS.override.md'), at('.claude', 'AGENTS.override.md'), path.join(project, '.claude', 'AGENTS.override.md'), path.join(project, 'docs', 'AGENTS.override.md'), at('other', 'AGENTS.override.md')]) {
+      expect(windowMayWrite(put(other), [project]), other).toBe(false);
     }
   });
 
