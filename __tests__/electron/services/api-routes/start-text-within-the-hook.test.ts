@@ -205,10 +205,10 @@ describe('what a Claude Code session is told at its start', () => {
   });
 
   it('H13. a team given by its names alone says what it leaves out, and where to read it', () => {
-    for (let i = 0; i < 40; i++) put(`t${i}`, `Teammate number ${i}`, { branchName: `feat/some-long-branch-name-${i}` });
+    for (let i = 0; i < 40; i++) put(`t${i}`, `Teammate number ${i}`, { branchName: `feat/some-long-branch-name-${i}`, skills: ['react-best-practices', 'security-review'] });
     const text = bootstrapText(agents.get('lead')!);
     expect(text.match(/^- "Teammate number /gm)).toHaveLength(40);
-    expect(text).not.toContain('feat/some-long-branch-name-1,');
+    expect(text).not.toContain('feat/some-long-branch-name-1');
     expect(text).toMatch(/shortened: list_agents gives the CLI and the status of each/);
   });
 

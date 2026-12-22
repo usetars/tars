@@ -206,6 +206,8 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
         if (now !== shown) { shown = now; since = Date.now(); }
         await page.waitForTimeout(300);
       }
+      // The Dashboard shows one project at a time.
+      await page.getByText(path.basename(who.project), { exact: true }).first().click();
       const panel = page.locator(`[data-agent-panel="${who.id}"]`);
       await panel.scrollIntoViewIfNeeded();
       const types = async (words: string) => {
@@ -230,7 +232,8 @@ test('the first message typed into a real claude, codex and qwen reaches the mod
       const texts = textsOf(hit.body);
       const opening = who.cli === 'claude' ? '# Tars agent identity' : '[Tars: you are agent "';
       const holder = texts.find(t => t.includes(opening)) ?? '';
-      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split('\n</system-reminder>')[0];
+      // Claude Code puts a block of its own (its environment) after what the hook said, in the same text.
+      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split(/\n\n# Environment\nYou have been invoked|\n<\/system-reminder>/)[0];
       const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
       const missing = {
         role: start.includes(roleOf(who.name)) ? [] : ['the role'],
