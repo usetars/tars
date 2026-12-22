@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import type { Terminal } from 'xterm';
 
-import { terminalKeyAction, pageShortcutDigit, panelShortcutIndex, searchShortcut, type KeyLike } from '@/lib/terminal-keys';
+import { foldShortcut, terminalKeyAction, pageShortcutDigit, panelShortcutIndex, searchShortcut, type KeyLike } from '@/lib/terminal-keys';
 import { attachShiftEnterHandler } from '@/lib/terminal';
 
 /**
@@ -33,6 +33,9 @@ import { attachShiftEnterHandler } from '@/lib/terminal';
  * 8. The search's key (3.0.0): Cmd+K does not open it from a terminal or a field on macOS; Ctrl+K there, or in a
  *    terminal elsewhere, is taken from the program, whose key it is to cut the end of a line; it fires with one more
  *    modifier held, or on another letter's key.
+ * 9. The sidebar's key (design/b/shell-home.pen, 4.54): Cmd+B does nothing on macOS, or Ctrl+B, a CLI's own, folds the
+ *    sidebar; elsewhere Ctrl+Shift+B, the board's broadcast to every agent, folds it, or Ctrl+Shift+S does not, or
+ *    AltGr or another modifier with it does.
  */
 
 type Target = { tagName: string; isContentEditable?: boolean; className?: string } | null;
@@ -206,5 +209,26 @@ describe('the search (8)', () => {
     expect(searchShortcut(key('k', { ctrlKey: true, altKey: true }), 'win32', BODY)).toBe(false);
     expect(searchShortcut(key('j', { metaKey: true }), 'darwin', BODY)).toBe(false);
     expect(searchShortcut(key('K', { metaKey: true }), 'darwin', BODY)).toBe(true);
+  });
+});
+
+describe('the key that folds the sidebar (9)', () => {
+  it('darwin: Cmd+B alone', () => {
+    expect(foldShortcut(key('b', { metaKey: true }), 'darwin')).toBe(true);
+    expect(foldShortcut(key('B', { metaKey: true }), 'darwin')).toBe(true);
+    for (const mods of [{ ctrlKey: true }, { ctrlKey: true, shiftKey: true }, { metaKey: true, shiftKey: true }, { metaKey: true, altKey: true }, { metaKey: true, ctrlKey: true }, {}]) {
+      expect(foldShortcut(key('b', mods), 'darwin'), JSON.stringify(mods)).toBe(false);
+    }
+    expect(foldShortcut(key('s', { ctrlKey: true, shiftKey: true }), 'darwin')).toBe(false);
+  });
+
+  it('win32 and linux: Ctrl+Shift+S alone, never the broadcast\'s Ctrl+Shift+B', () => {
+    for (const p of ['win32', 'linux']) {
+      expect(foldShortcut(key('S', { ctrlKey: true, shiftKey: true }), p)).toBe(true);
+      expect(foldShortcut(key('B', { ctrlKey: true, shiftKey: true }), p)).toBe(false);
+      for (const mods of [{ ctrlKey: true }, { shiftKey: true }, { ctrlKey: true, shiftKey: true, altKey: true }, { ctrlKey: true, shiftKey: true, metaKey: true }]) {
+        expect(foldShortcut(key('s', mods), p), JSON.stringify(mods)).toBe(false);
+      }
+    }
   });
 });
