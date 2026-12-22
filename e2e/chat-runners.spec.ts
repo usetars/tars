@@ -46,6 +46,9 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    orchestrator may steer or restart it with a reason (reason_required without one): a steer ends chat C's request
  *    and tells C who interrupted it and why, in the same session; a restart cuts it, starts a new session, and C is
  *    told its work was cut (17/12: a worker held a chat's task for five hours, out of its orchestrator's reach);
+ * 9b. that steer when the Esc does not take (BAC-913, the Audit's B1 on #993): it is answered not interrupted and
+ *    waits its turn, chat C's request stays in hand and C is told of no interrupt, then the end of its work, once,
+ *    and only then does the steer's message go in;
  * 10. a chat whose runner was stopped goes on with its conversation, under a new id (--fork-session), not a new one;
  * 11. a chat whose runner's CLI ended by itself goes on with the same session (--resume <its id>);
  * 12. under 2 GB free, a first send answers with the reason and makes no worktree (R7);
@@ -106,6 +109,8 @@ const line = (o) => fs.appendFileSync(transcript, JSON.stringify(o) + '\n');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let interrupted = false;
 let holdWake = null;
+// A hold that takes no Esc, as a CLI whose turn an Esc does not end in time: no interrupt goes on record.
+let deaf = false;
 
 async function turn(prompt) {
   record('prompts.jsonl', { sid, prompt });
@@ -115,6 +120,7 @@ async function turn(prompt) {
   if (prompt.includes('HOLD>>')) {
     const release = path.join(process.env.HOME, 'release-' + id);
     interrupted = false;
+    deaf = prompt.includes('NOESC>>');
     const wake = new Promise((r) => { holdWake = r; });
     while (!interrupted && !fs.existsSync(release)) await Promise.race([sleep(100), wake]);
     holdWake = null;
@@ -163,7 +169,9 @@ process.stdin.on('data', (data) => {
     if (piece === '\x1b[200~') { pasting = true; continue; }
     if (piece === '\x1b[201~') { pasting = false; continue; }
     for (const ch of piece) {
-      if (ch === '\x1b' && piece === '\x1b' && holdWake) {
+      if (ch === '\x1b' && piece === '\x1b' && holdWake && deaf) {
+        record('escapes.jsonl', { sid });
+      } else if (ch === '\x1b' && piece === '\x1b' && holdWake) {
         interrupted = true;
         holdWake();
       } else if (ch === '\r' && !pasting) {
@@ -564,6 +572,35 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     await page.waitForTimeout(1_500);
     expect(promptsOf('w1').some((p) => p.includes('QUEUED>> later'))).toBe(false);
 
+    // 9b. The orchestrator's steer whose Esc does not take: chat C's work goes on, and C hears nothing until its end.
+    await atRest('w1');
+    await atRest(runnerC.id);
+    const toldC = (what: string) => promptsOf(runnerC.id).filter((p) => p.includes(what)).length;
+    const [cutBefore, endedBefore] = [toldC('was interrupted by'), toldC('has finished its turn')];
+    const forDeaf = await api('/api/agents/w1/dispatch', runnerC.id, { message: 'Work an Esc does not stop\nHOLD>> NOESC>> until released' });
+    expect(forDeaf.status).toBe(200);
+    const refDeaf = String(forDeaf.body.taskRef);
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('NOESC>>')), { timeout: 30_000 }).toBe(true);
+    await expect.poll(async () => (await agentOf('w1'))?.status, { timeout: 30_000 }).toBe('running');
+    await page.waitForTimeout(500);
+    const steerNotTaken = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER-LATER>> once it ends', mode: 'steer', reason: 'stuck in one turn' });
+    await page.waitForTimeout(2_000);
+    const whileItRuns = {
+      escapes: lines<{ id: string }>(path.join(home, 'escapes.jsonl')).filter((e) => e.id === 'w1').length,
+      requestStillThere: (await agentOf('w1'))!.taskQueue?.some((r) => r.ref === refDeaf) ?? false,
+      toldInterrupted: toldC('was interrupted by') - cutBefore,
+      steerTyped: promptsOf('w1').some((p) => p.includes('STEER-LATER>>')),
+    };
+    keep({ forDeaf, steerNotTaken, whileItRuns });
+    expect(steerNotTaken).toMatchObject({ status: 200, body: { interrupted: false, queued: true } });
+    expect(whileItRuns).toEqual({ escapes: 1, requestStillThere: true, toldInterrupted: 0, steerTyped: false });
+    release('w1');
+    await expect.poll(() => promptsOf('w1').some((p) => p.includes('STEER-LATER>>')), { timeout: 60_000 }).toBe(true);
+    await expect.poll(() => toldC('has finished its turn') - endedBefore, { timeout: 60_000 }).toBe(1);
+    const afterItEnds = { toldInterrupted: toldC('was interrupted by') - cutBefore, toldEnded: toldC('has finished its turn') - endedBefore };
+    keep({ afterItEnds });
+    expect(afterItEnds).toEqual({ toldInterrupted: 0, toldEnded: 1 });
+
     // 9. The worker busy with chat C's work: chat B's runner may not restart it, nor another project's orchestrator
     //    steer it; the worker's own project's orchestrator may steer or restart it, with a reason. The steer ends
     //    chat C's request and tells C who interrupted it and why; a restart cuts it and tells C it was cut.
@@ -587,9 +624,10 @@ test("chats: each runs its own conversation, within the RAM's limit, and owns it
     const w1Before = launchesOf('w1').length;
     const steerByLead = await api('/api/agents/w1/dispatch', 'o1', { message: 'STEER>> drop that', mode: 'steer', reason: 'stuck in one turn since this morning' });
     keep({ steerByLead });
-    expect(steerByLead.status).toBe(200);
+    expect(steerByLead).toMatchObject({ status: 200, body: { interrupted: true } });
     await expect.poll(() => promptsOf('w1').some((p) => p.includes('STEER>> drop that')), { timeout: 30_000 }).toBe(true);
     await expect.poll(() => promptsOf(runnerC.id).some((p) => p.includes('was interrupted by "Lead" : stuck in one turn since this morning')), { timeout: 30_000 }).toBe(true);
+    expect(toldC('was interrupted by') - cutBefore).toBe(1);
     expect(launchesOf('w1').length).toBe(w1Before);
     expect((await agentOf('w1'))!.taskQueue?.some((r) => r.ref === refC) ?? false).toBe(false);
     await atRest('w1');

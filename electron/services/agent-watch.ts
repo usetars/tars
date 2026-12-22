@@ -11,6 +11,7 @@ import { hasOrchestratorPowers } from '../core/agent-role';
 import { levelOf } from '../core/permission-ceiling';
 import { leadsAnswerWorkers } from './lead-answers';
 import { lastInterruptAt, pendingBackgroundWork } from './agent-truth';
+import { endSteeredWork } from './steer-cut';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { scheduleTick } from '../utils/agents-tick';
 import { carriedSince, type CarriedNote } from './carry-over';
@@ -592,6 +593,8 @@ function queueForRequester(child: AgentStatus, news: News): void {
   // any other route got a new ptyId, so this one is not about the work it is
   // finishing now, and nobody is owed a word about it.
   if (link.ptyId !== child.ptyId) return;
+  // A rest an orchestrator's steer made, read here before its route did: told as that, not as a turn that finished.
+  if (news.kind === 'ended' && endSteeredWork(child)) return;
 
   // Spent, once the work it was recorded for is actually over, whether or not
   // the requester can still be reached. This is what stops a hand start from
