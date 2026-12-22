@@ -3,7 +3,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as pty from 'node-pty';
 import { spawnPty } from './pty-spawn';
-import { managedCliEnv } from '../providers/cli-provider';
+import { managedCliEnv, readAppSettingsFromDisk } from '../providers/cli-provider';
 import { GROK_FOREIGN_SIGN_IN } from '../providers/grok-home';
 import { chromeLaunchEnv } from '../services/chrome-without-asking';
 import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tokens';
@@ -14,7 +14,7 @@ import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
 import { refuseOnFullDisk } from './disk-space';
-import { stateModLaunchEnv } from '../services/state-mod';
+import { launchedClaudeVersion, stateModLaunchEnv } from '../services/state-mod';
 import { agentTmpEnvOrNone } from '../services/agent-tmp';
 import { chatsReadEnv } from './chat-inbox';
 import { cliLaunchExit, reportHandledError } from '../services/error-reports/handled';
@@ -164,7 +164,12 @@ export function spawnAgentPty(opts: {
   // records what the CLI loads as it starts here (services/start-context.ts): its folder, its environment (the
   // account's config folder included), its command line.
   const endpointSession = agentId
-    ? openEndpointSession(agentId, { binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args })
+    ? openEndpointSession(agentId, {
+      binary: opts.binaryName, cwd: opts.cwd, home: env.HOME || os.homedir(), env, args: opts.args,
+      ...(opts.binaryName === 'claude'
+        ? { claudeVersion: launchedClaudeVersion({ settingsPath: readAppSettingsFromDisk().cliPaths?.claude, envPath: env.PATH ?? '' }) }
+        : {}),
+    })
     : { env: {} as Record<string, string> };
   // The pid of a claude that started Tars itself (a dev run, an e2e from an
   // agent): the state mod reads CLAUDE_PID as "another claude started this

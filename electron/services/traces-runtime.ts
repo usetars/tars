@@ -18,7 +18,6 @@ import {
 import { openTraceDb, whenAnswered, type TraceDb } from './trace-db';
 import { InterruptKeys, interruptKeyOf, type InterruptKey } from '../core/interrupt-keys';
 import { takeSessionStart } from '../core/session-start';
-import { launchedClaudeVersion } from './state-mod';
 import { hashedFiles, injectedEntry, instructionFilesOf, setOpenSessionSink, startContextOf, takePromptInjections, withInjected, type Injected, type StartContextFile, type StartPlaces } from './start-context';
 import type { OneTaskQueue, QueueEvent } from '../core/one-task';
 import { liveTaskLedger } from './task-ledger';
@@ -1388,7 +1387,6 @@ export function openEndpointSession(agentId: string, places?: Omit<StartPlaces, 
       // What it starts from: the instruction files its harness loads now, and what Tars injected into its prompt.
       live.startFiles = injected.reduce(withInjected, places ? hashedFiles(instructionFilesOf({
         ...places, dataDir: DATA_DIR,
-        ...(places.binary === 'claude' ? { claudeVersion: launchedClaudeVersion({ settingsPath: settings.cliPaths?.claude, envPath: places.env.PATH ?? '' }) } : {}),
       })) : []);
       start.startContext = startContextOf(harness, live.startFiles);
       live.readsHookContext = places?.binary === 'claude';
