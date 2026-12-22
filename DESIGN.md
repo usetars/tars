@@ -484,7 +484,7 @@ words and the pages come from `src/lib/pager.ts`; the pager only draws them.
 Frames `Usage · pages · five rows a card`, `· states`, `· narrowest window`.
 
 ### Tabs and the segmented control
-The Dashboard's project tabs, like every tab, are `ui/Button` with its `active`
+Workspace's project tabs, like every tab, are `ui/Button` with its `active`
 prop: the chosen one is the accent's tint with `accent-ink`, on a transparent
 border, never the full accent.
 `ui/SegmentedControl` draws the options as words 2px apart at 14.5, 36 tall (40
