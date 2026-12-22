@@ -325,6 +325,13 @@ function namesOf(modelId: string): string[] {
   return names;
 }
 
+/** The price a Tars provider's own entry lists under this very id, or null: no other provider, no other name. */
+export function listedPrice(modelId: string, providerId: string): ModelCost | null {
+  const catalog = catalogSync();
+  const key = PROVIDER_KEYS[providerId];
+  return (catalog && key && pricedModels(catalog, key).get(modelId.toLowerCase())) || null;
+}
+
 /**
  * The price of exactly this model, or null: a neighbour's is never taken (BAC-1059). The id is looked up as it is, at
  * the agent's own provider then at the others, then the same without its date or version (transcripts carry

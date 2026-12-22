@@ -859,7 +859,7 @@ The price of exactly this model, or `null`: never a neighbour's (BAC-1059, 2.1.2
 3. The same without what does not change the model: a full date (`-20251001`, `-2025-12-11`, `@20251001`), Bedrock's version (`-v1:0`), Claude Code's `[1m]`, and the `anthropic/` or `us.anthropic.` before a Claude id. Transcripts carry dated ids like `claude-haiku-4-5-20251001` that the catalogue may list undated. A month and a day (`-0731`) is not one of them: vendors price those builds apart.
 4. The exact id in `FLOOR`.
 
-The Antigravity CLI names a model without the `-preview` Google lists it under until its final release, so `agyPricing` asks for that name when the model's own is not listed.
+The Antigravity CLI names one model otherwise than Google's list, measured: its `gemini-3.1-pro` is Google's `gemini-3.1-pro-preview`, so `agyPricing` reads that pair, and no other, in Google's prices before it asks another provider.
 
 An agent on an inference endpoint has no public price either. `priceFor` is not told so: its callers are, from the task's `endpointId` in the task ledger (§6), for the task's own cost and for its session's transcripts on the Usage page. A task recorded before 2.1.2 has no `endpointId`, and is still priced by its model's name. With no price the cost is `unknown` in the window and in the bots' `usage`, or `≥` when only part of it is.
 

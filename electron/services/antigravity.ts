@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import type { AgentPermissionMode } from '../types';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { nodeHookCommand, usesNodeHooks } from '../utils/hook-command';
-import { priceFor } from './model-catalog';
+import { listedPrice, priceFor } from './model-catalog';
 import type { Pricing, UsageLine } from './transcript-usage';
 
 /**
@@ -204,14 +204,20 @@ export function agyUsageLine(line: string, conversationId: string): UsageLine | 
 const AGY_EFFORT_SUFFIX = /-(?:low|medium|high|xhigh|max)$/i;
 
 /**
- * A reply's price, from the model catalogue's Google entry (models.dev), its effort taken off the slug; null when
- * the catalogue does not know the model. Never another model's rate: an unknown price is said to be unknown. agy
- * leaves out the `-preview` Google lists a model under until its final release (`gemini-3.1-pro-preview`): that
- * name is asked last, for the same model.
+ * What Google's entry of the catalogue calls a model agy names otherwise, each pair measured, never deduced from the
+ * name: agy 1.5.27's `gemini-3.1-pro-high` asked Google for `gemini-3.1-pro-preview`.
+ */
+const GOOGLE_NAMES = new Map([['gemini-3.1-pro', 'gemini-3.1-pro-preview']]);
+
+/**
+ * A reply's price, its effort taken off the slug: Google's in the model catalogue (models.dev), under the model's own
+ * name, then under the one measured for it, then the exact name at another provider. Null when none lists it: an
+ * unknown price is said to be unknown, never another model's.
  */
 export function agyPricing(model: string): Pricing | null {
   const id = model.replace(AGY_EFFORT_SUFFIX, '');
-  const live = priceFor(id, 'gemini') ?? priceFor(`${id}-preview`, 'gemini');
+  const googleName = GOOGLE_NAMES.get(id.toLowerCase());
+  const live = listedPrice(id, 'gemini') ?? (googleName ? listedPrice(googleName, 'gemini') : null) ?? priceFor(id, 'gemini');
   if (!live || typeof live.input !== 'number' || typeof live.output !== 'number') return null;
   // A cached read at the input's rate when the catalogue gives none: agy reports no cache writes.
   const cacheRead = live.cache_read ?? live.input;
