@@ -25,6 +25,13 @@ import * as path from 'node:path';
  *  H9. A session Tars did not start (agent_id is its session's) gets a memory past the cap.
  *  H10. A CLI with no such hook reads other words than the bootstrap's, or in another order.
  *  H11. An orchestrator with all the lessons its section may hold (4 KB), a role and a team goes past the cap.
+ * Found on 22/12 in the first version of this fix (8a965a02f), where each is red:
+ *  H12. Lessons left out for want of room go with nothing to say so.
+ *  H13. A team given by its names alone does not say that its CLIs and statuses were left out.
+ *  H14. A teammate's status changes between the hook's two questions, the bootstrap then the memory: the memory takes the
+ *       room of a bootstrap that was never sent, and the two pass the cap by a few characters, so all of it goes to a file.
+ *  H15. The delivery rules are not whole, or differ, on a CLI that reads no file of Tars's own (codex, Qwen Code): this
+ *       text is all it has of them.
  * On the real app, with the hook itself: e2e/start-text-within-the-hook.spec.ts.
  */
 
@@ -53,7 +60,7 @@ vi.mock('../../../../electron/services/hermes-client', async (original) => ({
 }));
 
 const { agents } = await import('../../../../electron/core/agent-manager');
-const { bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../../electron/services/agent-guide');
+const { bootstrapForHook, bootstrapText, guideForPrompt, HOOK_TEXT_MAX_CHARS } = await import('../../../../electron/services/agent-guide');
 const { registerMemoryRoutes } = await import('../../../../electron/services/api-routes/memory-routes');
 const { resetLessonsStore } = await import('../../../../electron/services/lessons-runtime');
 const { createLessons } = await import('../../../../electron/services/lessons');
@@ -78,8 +85,9 @@ async function memory(agentId: string | null): Promise<string> {
 }
 
 /** As hooks/session-start.sh and hooks/tars-hook.mjs join the two. */
-async function hookText(agentId: string): Promise<string> {
-  const boot = bootstrapText(agents.get(agentId)!);
+async function hookText(agentId: string, between = () => {}): Promise<string> {
+  const boot = bootstrapForHook(agents.get(agentId)!);
+  between();
   const mem = await memory(agentId);
   return mem ? `${boot}\n\n${mem}` : boot;
 }
@@ -188,9 +196,39 @@ describe('what a Claude Code session is told at its start', () => {
     agents.get('lead')!.savedPrompt = 'ROLE-START '.padEnd(5000, 'r');
     const text = bootstrapText(agents.get('lead')!);
     expect(text.length).toBeLessThanOrEqual(CAP);
+    expect(text, 'H12').toMatch(/^\(\d+ more lessons are left out here, for want of room\.\)$/m);
     for (const words of ['ROLE-START', '## Orchestration rules', 'tars_guide gives the details', 'lesson_record', '## Your team', 'list_agents names them all']) expect(text, words).toContain(words);
     // Nothing to fit, nothing cut: the same agent's section has every lesson line its own limit allows.
     expect(store.sectionFor({ id: 'lead', projectPath: PROJECT }).split('\n- (').length).toBeGreaterThan(8);
+  });
+
+  it('H13. a team given by its names alone says what it leaves out, and where to read it', () => {
+    for (let i = 0; i < 40; i++) put(`t${i}`, `Teammate number ${i}`, { branchName: `feat/some-long-branch-name-${i}` });
+    const text = bootstrapText(agents.get('lead')!);
+    expect(text.match(/^- "Teammate number /gm)).toHaveLength(40);
+    expect(text).not.toContain('feat/some-long-branch-name-1,');
+    expect(text).toMatch(/shortened: list_agents gives the CLI and the status of each/);
+  });
+
+  it('H14. a teammate that changes between the two questions does not push the two past the cap', async () => {
+    for (let i = 0; i < 6; i++) put(`t${i}`, `Teammate ${i}`, { status: 'completed' });
+    // A digest that fills its budget to the character: cut at it.
+    h.hermesChars = 20_000;
+    const text = await hookText('w', () => { for (let i = 0; i < 6; i++) agents.get(`t${i}`)!.status = 'idle'; });
+    expect(text.length).toBeLessThanOrEqual(CAP);
+    expect(text).toContain('cut here to fit');
+  });
+
+  it.each(['claude', 'codex', 'qwen-code'] as const)('H15. %s: the delivery rules are whole, for a worker and for an orchestrator', (provider) => {
+    const said = (id: string) => {
+      const a = agents.get(id)!;
+      a.provider = provider;
+      return provider === 'claude' ? bootstrapText(a) : guideForPrompt(a, getProvider(provider).configDir);
+    };
+    const worker = said('w');
+    for (const rule of ['on its own branch, in its own worktree (worktree_new), as a pull request into the default branch', 'you never merge it, and never commit or push to the default branch', 'QA, then the Audit, gate it before it is merged, CI green too', 'its worktree goes (worktree_remove)', 'With no git remote, the same on local branches', 'a verdict first (MERGE or FIX FIRST), in the reports folder, never over an earlier one, and you report defects, never patch them']) expect(worker, rule).toContain(rule);
+    const lead = said('lead');
+    for (const rule of ['each piece on its own branch, the worker delivers a pull request and never merges it', 'QA\'s verdict, then the Audit\'s, CI green', 'A red gate goes back to the worker', 'its worktree goes (worktree_remove)', 'With no git remote, the same on local branches']) expect(lead, rule).toContain(rule);
   });
 
   it('H10. a CLI with no such hook reads the same words in the same order', () => {

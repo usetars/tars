@@ -46,7 +46,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
-import { afterStopNote, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
+import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -2533,7 +2533,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     }
 
     // Its role, its rules, how Tars works and its team, the same words a CLI with no such hook starts on.
-    const context = bootstrapText(agent);
+    const context = req.callerAgentId === agent.id ? bootstrapForHook(agent) : bootstrapText(agent);
     // Part of what the agent's session starts from, when its own hook asks (services/start-context.ts).
     if (req.callerAgentId === agent.id) noteHookInjection(agent.id, 'bootstrap', context);
     sendJson({ context });

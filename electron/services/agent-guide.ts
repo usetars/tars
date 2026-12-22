@@ -336,7 +336,7 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
       // first prompt (2.0.7, the owner's rule of 10/11).
       `- You orchestrate, and only that. You never do the work yourself: development, research, investigation, reading code or logs to diagnose, QA and audit all go to your project's agents. You split the work, delegate each piece, follow it, read what your agents report, and report to the user. A question whose answer needs the code, the logs or the web is a task for an agent too.`,
       `- No agent of your project fits a piece of work, or your project has none yet: create the one it needs with create_agent (a developer, a QA, an auditor), then delegate to it.`,
-      `- Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so. A red gate goes back to the worker. tars_guide workflow says more.`,
+      `- Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so. A red gate goes back to the worker; once it is merged, its worktree goes (worktree_remove). With no git remote, the same on local branches, and you merge with git. tars_guide workflow says more.`,
       `- Write each task as a spec, a line each. Target: the end state. Change: what to do. Constraints: what must not break. May touch: the files, folders and tools allowed. Proof: the observable check of acceptance. tars_guide delegation says more.`,
       `- delegate_task hands a task to the agent's own terminal and returns its full final answer, tokens and cost (claude, Qwen Code, Antigravity; codex, pi, gemini, grok: the answer only; Kilo: the answer and its tokens; opencode, amp: delivered only). timeoutSeconds is how long it waits: 3600 s when you give none; the task is never stopped there. If it says the task may still be working, read it with task_status: never send it twice. start_agent is deprecated.`,
       // A CLI with no session hook (guideForPrompt): codex and Qwen Code make their calls one at a time, so a second
@@ -358,7 +358,7 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
       // Line 7, the worker's side (Tars-Backend's sentences, #926 at e101ce3503): on Codex a refusal is codex's own
       // choice, which ends the turn without the reason, and the delay types nothing.
       `- When your CLI asks for a permission, Tars puts the question to your orchestrator or to the user: an allow lets that one call run; a refusal says who refused it and why, so take another way and do not ask again for the same call, and a question nobody answers is refused after the owner's delay. On Codex, a refusal stops your turn and what to do instead comes in a message, and a question nobody answers stays for the user, in your terminal.`,
-      `- You deliver a change on its own branch, in its own worktree (worktree_new), as a pull request into the default branch: you never merge it and never commit to the default branch. As QA or the Audit you gate: a verdict first, in the reports folder, and you report defects, never patch them.`,
+      `- You deliver a change on its own branch, in its own worktree (worktree_new), as a pull request into the default branch: you never merge it, and never commit or push to the default branch. QA, then the Audit, gate it before it is merged, CI green too; once it is merged, its worktree goes (worktree_remove). With no git remote, the same on local branches; with no repository, work in place and say so in your report. As QA or the Audit you gate: a verdict first (MERGE or FIX FIRST), in the reports folder, never over an earlier one, and you report defects, never patch them.`,
       hermes
         ? `- The kanban is the project's Hermes board (one lane per agent): claim a task with assign_task, finish it with mark_task_done, file a follow-up you find with create_task.`
         : `- There is no kanban board in this Tars (no Hermes gateway is set up): the task you are given is the work, and your report says what is done; use no kanban tool.`,
@@ -374,11 +374,13 @@ export function identitySection(role: GuideRole, folder: string | null, why?: st
 
 /**
  * The most characters a hook's additionalContext may hold in Claude Code: past it, the model gets the first 2,000 and
- * the name of a file nothing tells it to read (code.claude.com/docs/en/hooks, BAC-1048). Tars's SessionStart hook hands
- * the bootstrap and the project's memory in one such text.
+ * the name of a file nothing tells it to read (BAC-1048). Tars's SessionStart hook hands the bootstrap and the project's
+ * memory in one such text.
  */
 export const HOOK_TEXT_MAX_CHARS = 10_000;
 
+/** What the bootstrap leaves of it to the memory, which says at least where the notes are (memory-hub.ts, hookMemory). */
+const MEMORY_MIN_CHARS = 300;
 /** The fewest characters kept for a role that must be cut, and for the team under the rules. */
 const ROLE_MIN_CHARS = 1000;
 const TEAM_MIN_CHARS = 1000;
@@ -387,17 +389,17 @@ const TEAM_MIN_CHARS = 1000;
  * An agent's role, its rules, how Tars works and its team, in that order: what the bootstrap gives a claude session, and
  * what guideForPrompt gives every agent on a CLI with no session hook, in these same words (BAC-890: a codex lead
  * started with nobody's name but its own; BAC-906, line 5: a worker too). The team comes last, since what cuts a text
- * cuts its end. With `max`, the whole holds in it: the team's lines are shortened, then counted, and a role too long is
- * cut and says so; of the rules, only lessons are left out, as the lessons' own limit does.
+ * cuts its end. With `max`, the whole holds in it, and what gives way says so: first lessons, then the team's details,
+ * then the end of a long role, then the team's last names. The rules never do.
  */
 export function startSection(agent: AgentStatus, opts: { oneCallAtATime?: boolean; max?: number } = {}): string {
   const max = opts.max ?? Infinity;
   const rulesWith = (lessonsMax: number) => `${roleRules(agent)}\n\n${agentGuideSection(agent, { oneCallAtATime: opts.oneCallAtATime, lessonsMax })}\n\n`;
   let role = agent.savedPrompt ? `## Your role\n${agent.savedPrompt}\n\n` : '';
-  // The role and the team each keep their share; the lessons take what the rules leave of the rest.
-  const kept = Math.min(role.length, ROLE_MIN_CHARS) + TEAM_MIN_CHARS;
-  const rules = rulesWith(Math.max(0, max - rulesWith(0).length - kept));
-  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - TEAM_MIN_CHARS);
+  const team = teamSection(agent, Infinity).length;
+  // The shortest the rules can be holds the line that counts the lessons left out.
+  const rules = rulesWith(Math.max(0, max - rulesWith(0).length - role.length - team));
+  const room = Math.max(ROLE_MIN_CHARS, max - rules.length - Math.min(team, TEAM_MIN_CHARS));
   if (role.length > room) role = `${role.slice(0, room - ROLE_CUT.length)}${ROLE_CUT}`;
   return `${role}${rules}${teamSection(agent, max - role.length - rules.length)}`;
 }
@@ -418,7 +420,25 @@ export function bootstrapText(agent: AgentStatus): string {
   const inChat = chatIdentityOf(agent);
   if (inChat) lines.push(inChat);
   const identity = `${lines.join('\n')}\n\n`;
-  return identity + startSection(agent, { max: HOOK_TEXT_MAX_CHARS - identity.length });
+  return identity + startSection(agent, { max: HOOK_TEXT_MAX_CHARS - MEMORY_MIN_CHARS - identity.length });
+}
+
+/** How long the bootstrap each agent's hook was last answered is. */
+const bootstrapLengths = new Map<string, number>();
+
+/** The bootstrap an agent's own hook is answered with. */
+export function bootstrapForHook(agent: AgentStatus): string {
+  const text = bootstrapText(agent);
+  bootstrapLengths.set(agent.id, text.length);
+  return text;
+}
+
+/**
+ * How much of the hook's text its bootstrap took, for the memory the hook asks for next: as it was answered, not as it
+ * would be now, since a teammate's status changes its length in between.
+ */
+export function bootstrapTaken(agent: AgentStatus): number {
+  return bootstrapLengths.get(agent.id) ?? bootstrapText(agent).length;
 }
 
 /**
@@ -444,12 +464,13 @@ function teamLines(agent: AgentStatus): Array<{ full: string; short: string }> {
     });
 }
 
-/** The agent's team within `max` characters: each line whole, else each one short, else those that fit and how many more. */
+/** The agent's team within `max` characters: each line whole, else each one short, else those that fit and how many more, and it says which. */
 function teamSection(agent: AgentStatus, max: number): string {
   const head = `## Your team (project ${agent.projectPath})\n`;
   const team = teamLines(agent);
   if (!team.length) return `${head}(no other agents in this project)`;
-  for (const lines of [team.map(l => l.full), team.map(l => l.short)]) {
+  const short = '- (shortened: list_agents gives the CLI and the status of each)';
+  for (const lines of [team.map(l => l.full), [...team.map(l => l.short), short]]) {
     const text = head + lines.join('\n');
     if (text.length <= max) return text;
   }

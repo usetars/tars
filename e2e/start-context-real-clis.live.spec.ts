@@ -1,0 +1,267 @@
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
+import * as fs from 'fs';
+import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
+import type { AddressInfo } from 'net';
+import { execFileSync } from 'child_process';
+import { launchSandboxed, markWhatsNewSeen, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { DEV_URL, apiPort } from './ports.mjs';
+import { LATEST_RELEASE, WHATS_NEW_STORAGE_KEY } from '@/data/changelog';
+
+/**
+ * What the model of a real Claude Code, a real Codex and a real Qwen Code is told with the first message their owner
+ * types (BAC-1048, BAC-1054): the first request of each, as it leaves the CLI, read on a server of this file.
+ *
+ * The real app on a sandbox HOME, two projects, each with an orchestrator, a worker and ten teammates, and 300 memory
+ * notes (750 KB). Each agent is started from the window with no task, then a person types in its terminal, keys and all,
+ * twice. No account, no real key, no network: the server answers "ok" to the three APIs.
+ *
+ * The ways it fails, written before the run:
+ * 1. The first request does not hold the agent's role whole, each of its teammates, or the delivery rules whole.
+ *    Claude Code: they are in a file, behind `<persisted-output>`. Codex and Qwen Code: nothing gave them.
+ * 2. The start text is over what the CLI lets through: 10,000 characters for Claude Code's hook.
+ * 3. What the person typed is not in that request, or is not what opens their message.
+ * 4. The second message carries the start text again (Codex, Qwen Code).
+ * The artefact: values.json (each text's length, what it holds), requests/<agent>.json (each first request, whole),
+ * screenshots, app.log. Live, macOS and Linux; a CLI not named is left out, and values.json says which ran:
+ *   E2E_LIVE=1 E2E_CLAUDE=<claude> TARS_HARNESS_CODEX=<codex> E2E_QWEN=<qwen> npx playwright test e2e/start-context-real-clis.live.spec.ts
+ */
+
+const KEY = `sk-ant-api03-e2e-live-${'0'.repeat(80)}-AAAAAAAA`;
+const MODEL = 'stand-in-coder';
+const DIST = path.resolve('electron', 'dist');
+const BINS: Record<string, string> = { claude: process.env.E2E_CLAUDE ?? '', codex: process.env.TARS_HARNESS_CODEX ?? '', 'qwen-code': process.env.E2E_QWEN ?? '' };
+/** Claude Code's cap on what one hook says; the others' texts are messages, which none of them caps near this. */
+const HOOK_CAP = 10_000;
+
+const DELIVERY: Record<string, string[]> = {
+  worker: [
+    'You deliver a change on its own branch, in its own worktree (worktree_new), as a pull request into the default branch: you never merge it, and never commit or push to the default branch.',
+    'QA, then the Audit, gate it before it is merged, CI green too; once it is merged, its worktree goes (worktree_remove).',
+    'As QA or the Audit you gate: a verdict first (MERGE or FIX FIRST), in the reports folder, never over an earlier one, and you report defects, never patch them.',
+  ],
+  orchestrator: [
+    "Every change goes through the gate loop: each piece on its own branch, the worker delivers a pull request and never merges it, QA's verdict, then the Audit's, CI green (gh pr checks), and only then you merge, or the user does if they said so.",
+    'A red gate goes back to the worker; once it is merged, its worktree goes (worktree_remove).',
+  ],
+};
+
+type Hit = { url: string; body: Record<string, unknown> & { tools?: unknown[] }; raw: string };
+type Api = { electronAPI: { agent: { start(p: { id: string; prompt: string }): Promise<unknown> } } };
+
+/** The Messages API, the Responses API and chat completions, each answering "ok"; every request is kept whole. */
+async function recorder() {
+  const hits: Hit[] = [];
+  const server = http.createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on('data', c => chunks.push(c));
+    req.on('end', () => {
+      const url = (req.url ?? '').split('?')[0];
+      const json = (body: unknown) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(body)); };
+      if (req.method === 'GET') { json({ object: 'list', data: [{ id: MODEL, object: 'model', owned_by: 'stand-in' }] }); return; }
+      if (url.endsWith('/count_tokens')) { json({ input_tokens: 10 }); return; }
+      const raw = Buffer.concat(chunks).toString();
+      let body: Hit['body'] = {};
+      try { body = JSON.parse(raw || '{}'); } catch { /* not JSON */ }
+      hits.push({ url, body, raw });
+      const stream = body.stream === true;
+      const open = () => res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+      const send = (type: string, data: object) => res.write(`event: ${type}\ndata: ${JSON.stringify({ type, ...data })}\n\n`);
+      const id = `r${hits.length}`;
+      if (url.endsWith('/messages')) {
+        const message = { id, type: 'message', role: 'assistant', model: body.model, content: [] as unknown[], stop_reason: null as string | null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } };
+        if (!stream) { json({ ...message, content: [{ type: 'text', text: 'ok' }], stop_reason: 'end_turn' }); return; }
+        open();
+        send('message_start', { message });
+        send('content_block_start', { index: 0, content_block: { type: 'text', text: '' } });
+        send('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'ok' } });
+        send('content_block_stop', { index: 0 });
+        send('message_delta', { delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 1 } });
+        send('message_stop', {});
+      } else if (url.endsWith('/responses')) {
+        const item = { type: 'message', id: `m${id}`, role: 'assistant', status: 'completed', content: [{ type: 'output_text', text: 'ok', annotations: [] }] };
+        const usage = { input_tokens: 10, output_tokens: 1, total_tokens: 11, input_tokens_details: { cached_tokens: 0 }, output_tokens_details: { reasoning_tokens: 0 } };
+        const response = { id, object: 'response', created_at: Math.floor(Date.now() / 1000), model: body.model, status: 'completed', output: [item], usage };
+        open();
+        send('response.created', { response: { ...response, status: 'in_progress', output: [] } });
+        send('response.output_item.added', { output_index: 0, item: { ...item, status: 'in_progress', content: [] } });
+        send('response.output_text.delta', { output_index: 0, item_id: item.id, content_index: 0, delta: 'ok' });
+        send('response.output_item.done', { output_index: 0, item });
+        send('response.completed', { response });
+      } else {
+        const base = { id, created: Math.floor(Date.now() / 1000), model: MODEL };
+        const usage = { prompt_tokens: 10, completion_tokens: 1, total_tokens: 11 };
+        if (!stream) { json({ ...base, object: 'chat.completion', usage, choices: [{ index: 0, message: { role: 'assistant', content: 'ok' }, finish_reason: 'stop' }] }); return; }
+        open();
+        for (const more of [{ choices: [{ index: 0, delta: { role: 'assistant', content: 'ok' }, finish_reason: null }] }, { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }, { choices: [], usage }]) {
+          res.write(`data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...more })}\n\n`);
+        }
+        res.write('data: [DONE]\n\n');
+      }
+      res.end();
+    });
+  });
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
+  return { hits, url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => { server.closeAllConnections(); server.close(); } };
+}
+
+/** Every text a request holds. */
+function textsOf(value: unknown): string[] {
+  if (typeof value === 'string') return [value];
+  return value && typeof value === 'object' ? Object.values(value).flatMap(textsOf) : [];
+}
+
+test('the first message typed into a real claude, codex and qwen reaches the model with the role, the team and the delivery rules whole', async () => {
+  test.skip(process.env.E2E_LIVE !== '1', 'live: E2E_LIVE=1');
+  test.skip(process.platform === 'win32', 'macOS and Linux');
+  const present = Object.entries(BINS).filter(([, bin]) => bin && fs.existsSync(bin)).map(([cli]) => cli);
+  test.skip(!present.length, 'no CLI named: E2E_CLAUDE, TARS_HARNESS_CODEX, E2E_QWEN');
+  test.setTimeout(12 * 60_000);
+
+  const out = test.info().outputPath();
+  fs.mkdirSync(path.join(out, 'requests'), { recursive: true });
+  const home = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'tars-start-context-')));
+  const dir = path.join(home, '.tars');
+  const [alpha, beta] = ['alpha', 'beta'].map(name => path.join(home, 'projects', name));
+  for (const d of [alpha, beta, dir, path.join(home, '.claude'), path.join(home, '.codex')]) fs.mkdirSync(d, { recursive: true });
+  for (const p of [alpha, beta]) {
+    execFileSync('git', ['init', '-q', p]);
+    const memory = path.join(home, '.claude', 'projects', p.replace(/[^a-zA-Z0-9]/g, '-'), 'memory');
+    fs.mkdirSync(memory, { recursive: true });
+    fs.writeFileSync(path.join(memory, 'MEMORY.md'), '# Index\n- one line of the index\n');
+    for (let i = 0; i < 300; i++) fs.writeFileSync(path.join(memory, `note_${String(i).padStart(3, '0')}.md`), `NOTE-${i} `.padEnd(2500, 'x'));
+  }
+
+  const server = await recorder();
+  fs.writeFileSync(path.join(home, '.claude', 'settings.json'), JSON.stringify({ skipDangerousModePermissionPrompt: true }));
+  fs.writeFileSync(path.join(home, '.claude.json'), JSON.stringify({
+    numStartups: 5, installMethod: 'npm', autoUpdates: false, hasCompletedOnboarding: true, bypassPermissionsModeAccepted: true,
+    lastOnboardingVersion: '9.9.9', lastReleaseNotesSeen: '9.9.9', customApiKeyResponses: { approved: [KEY.slice(-20)], rejected: [] }, projects: {},
+  }));
+  fs.writeFileSync(path.join(home, '.codex', 'config.toml'), [`model = "${MODEL}"`, 'model_provider = "stand-in"', 'check_for_update_on_startup = false', '', '[model_providers.stand-in]', 'name = "Stand-in"', `base_url = "${server.url}/v1"`, 'wire_api = "responses"', ''].join('\n'));
+
+  const at = { createdAt: '2026-12-22T08:00:00.000Z', lastActivity: '2026-12-22T08:00:00.000Z' };
+  const agent = (id: string, name: string, projectPath: string, more: Record<string, unknown> = {}) => ({ id, name, character: 'robot', status: 'idle', provider: 'claude', role: 'worker', permissionMode: 'bypass', projectPath, skills: [], traces: false, ...at, ...more });
+  const roleOf = (who: string) => `ROLE-OF-${who} starts here. ${'You keep the parser and its tests, and you say what you changed in plain words. '.repeat(10)}The role of ${who} ends here.`;
+  /** The agents typed into: which CLI, which role, in which project. */
+  const typed = [
+    { id: 'aaaa1111-0000-4000-8000-000000001048', name: 'Alma', cli: 'claude', role: 'worker', project: alpha },
+    { id: 'aaaa2222-0000-4000-8000-000000001048', name: 'Aldo', cli: 'codex', role: 'orchestrator', project: alpha },
+    { id: 'bbbb1111-0000-4000-8000-000000001054', name: 'Bela', cli: 'codex', role: 'worker', project: beta },
+    { id: 'bbbb2222-0000-4000-8000-000000001054', name: 'Bruno', cli: 'claude', role: 'orchestrator', project: beta },
+    { id: 'bbbb3333-0000-4000-8000-000000001054', name: 'Berta', cli: 'qwen-code', role: 'worker', project: beta },
+  ];
+  const crew = [alpha, beta].flatMap((p, n) => Array.from({ length: 10 }, (_, i) => agent(`cccc${n}000-0000-4000-8000-0000000000${String(i).padStart(2, '0')}`, `Teammate ${n}-${i}`, p)));
+  const all = [
+    ...typed.map(t => agent(t.id, t.name, t.project, {
+      role: t.role, provider: t.cli, savedPrompt: roleOf(t.name), ...(BINS[t.cli] ? { cliPath: BINS[t.cli] } : {}),
+      ...(t.cli === 'qwen-code' ? { endpointId: 'ep-0c1048', model: MODEL } : {}),
+    })),
+    ...crew,
+  ];
+  fs.writeFileSync(path.join(dir, 'agents.json'), JSON.stringify(all, null, 2));
+  fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([alpha, beta]));
+  fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
+  fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({
+    autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9',
+    cliPaths: { claude: BINS.claude, codex: BINS.codex, qwencode: BINS['qwen-code'], additionalPaths: present.map(c => path.dirname(BINS[c])) },
+    inferenceEndpoints: [{ id: 'ep-0c1048', name: 'Stand-in', baseUrl: `${server.url}/v1`, models: [MODEL], approved: true, approvedBaseUrl: `${server.url}/v1`, holdMaxSeconds: 30, extraHeaders: {}, approvedExtraHeaders: {} }],
+  }, null, 2));
+
+  const versions = Object.fromEntries(present.map(c => [c, execFileSync(BINS[c], ['--version'], { encoding: 'utf8', timeout: 60_000 }).trim()]));
+  const values: Record<string, unknown> = { versions, hookCap: HOOK_CAP, agents: {} };
+  const noProxy = Object.fromEntries(['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY'].flatMap(name => [[name, ''], [name.toLowerCase(), '']]));
+  let app: ElectronApplication | undefined;
+  try {
+    app = await launchSandboxed(electron, home, {
+      env: {
+        NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(32048), DOROTHY_E2E: '1', CODEX_HOME: path.join(home, '.codex'),
+        ANTHROPIC_BASE_URL: server.url, ANTHROPIC_API_KEY: KEY, CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1', DISABLE_AUTOUPDATER: '1', ...noProxy,
+      },
+    });
+    const opened = app;
+    for (const from of [opened.process().stdout, opened.process().stderr]) from?.on('data', d => fs.appendFileSync(path.join(out, 'app.log'), d));
+    const page: Page = await opened.firstWindow();
+    await page.setViewportSize({ width: 1600, height: 1000 }).catch(() => {});
+    await markWhatsNewSeen(page, WHATS_NEW_STORAGE_KEY, String(LATEST_RELEASE.id));
+    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => !!(window as unknown as Partial<Api>).electronAPI, null, { timeout: 120_000 });
+    const screen = (id: string) => opened.evaluate((_e, { dist, id }) => {
+      const req = process.mainModule!.require;
+      const a = (req(`${dist}/core/agent-manager.js`).agents as Map<string, { ptyId?: string }>).get(id);
+      const pty = a?.ptyId ? (req(`${dist}/core/pty-manager.js`).ptyProcesses as Map<string, unknown>).get(a.ptyId) : undefined;
+      return ((req(`${dist}/core/terminal-mirror.js`).terminalText(pty) ?? []) as string[]).filter(l => l.trim()).join('\n');
+    }, { dist: DIST, id });
+
+    for (const who of typed.filter(t => present.includes(t.cli))) {
+      const said: Record<string, unknown> = { cli: who.cli, role: who.role };
+      (values.agents as Record<string, unknown>)[who.name] = said;
+      await page.evaluate(id => { void (window as unknown as Api).electronAPI.agent.start({ id, prompt: '' }); }, who.id);
+      // Up, as a person sees it: a screen that has been the same for 4 seconds.
+      let shown = '';
+      let since = Date.now();
+      for (const end = Date.now() + 90_000; Date.now() < end && !(shown.split('\n').length > 3 && Date.now() - since > 4000);) {
+        const now = await screen(who.id);
+        if (now !== shown) { shown = now; since = Date.now(); }
+        await page.waitForTimeout(300);
+      }
+      const panel = page.locator(`[data-agent-panel="${who.id}"]`);
+      await panel.scrollIntoViewIfNeeded();
+      const types = async (words: string) => {
+        await panel.locator('.xterm-screen').click();
+        await page.keyboard.type(words, { delay: 25 });
+        await page.waitForTimeout(600);
+        await page.keyboard.press('Enter');
+      };
+      /** The turn's own request: the CLIs ask for a title or a summary too, with no tools. */
+      const requestWith = (words: string) => server.hits.find(h => (h.body.tools?.length ?? 0) > 0 && h.raw.includes(words));
+      const first = `hello ${who.name}, are you there?`;
+      await types(first);
+      await expect.poll(() => !!requestWith(first), { timeout: 60_000, message: `${who.name} (${who.cli}): the first message reaches the model` }).toBe(true).catch(() => {});
+      said.screen = (await screen(who.id)).split('\n').slice(-14);
+      await stepShot(page, `${who.name}-${who.cli}`);
+      const hit = requestWith(first);
+      recordValues(values);
+      expect.soft(!!hit, `${who.name} (${who.cli}): the first message reaches the model`).toBe(true);
+      if (!hit) continue;
+      fs.writeFileSync(path.join(out, 'requests', `${who.name}-${who.cli}-${who.role}.json`), JSON.stringify(hit.body, null, 1));
+
+      const texts = textsOf(hit.body);
+      const opening = who.cli === 'claude' ? '# Tars agent identity' : '[Tars: you are agent "';
+      const holder = texts.find(t => t.includes(opening)) ?? '';
+      const start = holder.slice(Math.max(0, holder.indexOf(opening))).split('\n</system-reminder>')[0];
+      const mates = all.filter(a => a.projectPath === who.project && a.id !== who.id);
+      const missing = {
+        role: start.includes(roleOf(who.name)) ? [] : ['the role'],
+        team: mates.filter(m => !start.includes(`"${m.name}" (id: ${m.id})`)).map(m => m.name),
+        delivery: DELIVERY[who.role].filter(rule => !start.includes(rule)),
+        guide: start.includes('tars_guide gives the details') ? [] : ['the pointer to tars_guide'],
+      };
+      Object.assign(said, { start: { characters: start.length, bytes: Buffer.byteLength(start), limit: who.cli === 'claude' ? HOOK_CAP : null }, teammates: mates.length, missing, persistedToAFile: texts.some(t => t.includes('<persisted-output>') && t.includes('# Tars agent identity')), requestBytes: Buffer.byteLength(hit.raw) });
+      recordValues(values);
+      expect.soft(missing, `1: ${who.name} (${who.cli}, ${who.role}), what its first request lacks`).toEqual({ role: [], team: [], delivery: [], guide: [] });
+      if (who.cli === 'claude') {
+        expect.soft(said.persistedToAFile, `1: ${who.name}, put in a file`).toBe(false);
+        expect.soft(start.length, `2: ${who.name}, what its hook said`).toBeLessThanOrEqual(HOOK_CAP);
+      } else {
+        expect.soft(holder.startsWith(first), `3: ${who.name}, the person's words open their message`).toBe(true);
+      }
+
+      // The second message, once the first is answered.
+      await page.waitForTimeout(3000);
+      const second = `and now, ${who.name}?`;
+      await types(second);
+      await expect.poll(() => !!requestWith(second), { timeout: 60_000, message: `${who.name}: the second message reaches the model` }).toBe(true).catch(() => {});
+      const next = requestWith(second);
+      said.timesInTheSecondRequest = next ? textsOf(next.body).join('\n').split(`ROLE-OF-${who.name} starts here.`).length - 1 : null;
+      recordValues(values);
+      expect.soft(said.timesInTheSecondRequest, `4: ${who.name}, its role in the conversation after the second message`).toBe(1);
+    }
+  } finally {
+    recordValues(values);
+    await app?.close().catch(() => {});
+    server.close();
+    await removeHome(home);
+  }
+});

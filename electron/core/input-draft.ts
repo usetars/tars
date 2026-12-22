@@ -76,7 +76,7 @@ export function emptyDraft(): Draft {
 type Token =
   | { k: 'text'; s: string }
   | { k: 'paste'; s: string }
-  | { k: 'enter' }
+  | { k: 'enter'; at?: number }
   | { k: 'newline' }
   | { k: 'backspace' }
   | { k: 'delete' }
@@ -209,7 +209,7 @@ function tokenize(data: string): Token[] {
     const code = ch.charCodeAt(0);
     if (code < 0x20 || (code >= 0x7f && code <= 0x9f)) {
       flush();
-      tokens.push({ k: CONTROL[ch] ?? 'other' } as Token);
+      tokens.push({ k: CONTROL[ch] ?? 'other', at: i } as Token);
       i++;
       continue;
     }
@@ -336,6 +336,40 @@ export function feedDraftSubmitting(d: Draft, data: string): { draft: Draft; sub
     draft = apply(draft, t);
   }
   return { draft, submitted };
+}
+
+/** A line a CLI runs rather than sends to its model: a slash command (a path has a second slash), or a shell one. */
+const COMMAND = /^(?:\/[\w:-]*(?:\s|$)|!)/;
+/** Ends in a file or a skill being named: the CLIs list what fits under it, and an Enter there picks one. */
+const PICKING = /(?:^|\s)[@$]\S*$/;
+
+/**
+ * Where, in this chunk, an Enter sends the CLI's model a message a person typed, and what brings the caret to the
+ * message's end first: what the CLI is owed goes in there (pty-manager.ts, writeHumanInput). Not an Enter that runs a
+ * command, picks from a list, or answers a menu: arrows alone, or one character ("1", "y").
+ *
+ * `typed` is what was typed and pasted since the last message, for a field the draft model lost track of (a long
+ * paste): the caller keeps it from one chunk to the next, and it is not followed as a draft is.
+ */
+export function messageEnter(d: Draft, typed: string, data: string): { typed: string; at?: number; toEnd: string } {
+  let draft = d;
+  for (const t of tokenize(data)) {
+    if (t.k === 'enter') {
+      const followed = draft.state !== 'unknown' && !!draft.text;
+      const text = (followed ? draft.text : typed).replace(/^\s+/, '');
+      const newline = followed && draft.cursor === draft.text.length && draft.text.endsWith('\\');
+      if (PICKING.test(text)) typed += ' ';
+      else if (!newline) {
+        if (text.trim().length > 1 && !COMMAND.test(text)) {
+          return { typed: '', at: t.at, toEnd: followed ? '\x1b[C'.repeat(draft.text.length - draft.cursor) : '\x05' };
+        }
+        typed = '';
+      }
+    } else if (t.k === 'clear') typed = '';
+    else if (t.k === 'text' || t.k === 'paste') typed += t.s;
+    draft = apply(draft, t);
+  }
+  return { typed, toEnd: '' };
 }
 
 /**

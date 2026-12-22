@@ -13,7 +13,7 @@ import {
   type MemorySourceId,
   type MemoryWriteTarget,
 } from '../memory-hub';
-import { bootstrapText, HOOK_TEXT_MAX_CHARS } from '../agent-guide';
+import { bootstrapTaken, HOOK_TEXT_MAX_CHARS } from '../agent-guide';
 import { getProvider } from '../../providers';
 import { usableHermesConnection } from '../hermes-config';
 import { noteHookInjection } from '../traces-runtime';
@@ -103,7 +103,7 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
       // text, which its CLI cuts past a size; memory_read names none, and is answered everything.
       const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
       const context = req.url.searchParams.get('agent_id') === null ? await assembleDigest(ask) : await hookMemory({
-        ...ask, max: HOOK_TEXT_MAX_CHARS, taken: agent ? bootstrapText(agent).length : 0,
+        ...ask, max: HOOK_TEXT_MAX_CHARS, taken: agent ? bootstrapTaken(agent) : 0,
         // Claude Code loads its project's MEMORY.md itself, on every account (its projects folder is one).
         withoutIndex: !needsPromptInjection(getProvider(agent?.provider).configDir),
       });
