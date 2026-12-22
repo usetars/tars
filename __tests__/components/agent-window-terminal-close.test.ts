@@ -37,6 +37,7 @@ vi.mock('@/lib/terminal', () => ({
   disposeTerminalSafely: () => {},
   keySender: () => () => {},
   keepUserScroll: () => () => {},
+  noteUserMoves: () => ({ moved: () => false, stop: () => {} }),
   passWheelToProgram: () => {},
   stripCursorSequences: (s: string) => s,
   stripTerminalReplies: (s: string) => s,
