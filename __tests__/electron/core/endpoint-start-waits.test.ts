@@ -297,7 +297,8 @@ describe('an agent on a model server, started while the endpoint proxy waits for
     const agent = restingAgent();
     expect(await dispatch(agent.id, 'the task')).toEqual({ status: 503, data: { error: NOT_READY, code: 'model_servers_not_ready' } });
     expect(agent).toMatchObject({ status: 'error', error: NOT_READY });
-    expect(agent.taskQueue ?? []).toEqual([]);
+    // The request goes off the agent just after its asker is answered, as for a full disk: a tick later than this line.
+    await vi.waitFor(() => expect(agent.taskQueue ?? []).toEqual([]));
     expect(minted).toEqual([]);
     expect(received).toBe(0);
   });
