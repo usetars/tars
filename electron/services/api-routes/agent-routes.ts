@@ -47,7 +47,7 @@ import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
 import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
-import { inItsPrompt, notePromptInjection } from '../start-context';
+import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
 import { app } from 'electron';
@@ -2529,12 +2529,6 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     const agent = visibleAgent(req);
     if (!agent) {
       refuseUnknown(req, sendJson);
-      return;
-    }
-
-    // Its own hook, and its prompt has it (services/start-context.ts): once. Claude Code has only its hook.
-    if (req.callerAgentId === agent.id && inItsPrompt(agent.id, 'guide') && needsPromptInjection(getProvider(agent.provider).configDir)) {
-      sendJson({ context: '' });
       return;
     }
 

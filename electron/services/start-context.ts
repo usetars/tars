@@ -611,29 +611,12 @@ export function setOpenSessionSink(sink: OpenSessionSink | undefined): void {
   openSession = sink;
 }
 
-/** What Tars put in the prompt each agent's session starts on, until the turn that takes it begins (promptTaken). */
-const inPrompt = new Map<string, Set<Injected>>();
-
-/**
- * Whether the agent's session starts on it already: its hook, asking for the same text, is then given nothing. Qwen Code
- * alone has both. Tars's prompt carries it, not the hook, which may not run and whose answer another version may not read.
- */
-export function inItsPrompt(agentId: string, what: Injected): boolean {
-  return !!inPrompt.get(agentId)?.has(what);
-}
-
-/** The turn that took it began: a conversation its CLI opens from now on (/clear, a compaction) has it from the hook. */
-export function promptTaken(agentId: string): void {
-  inPrompt.delete(agentId);
-}
-
 /**
  * Tars injects this into the prompt a session starts on (agent-guide.ts guideForPrompt, the memory): to the agent's
  * session already open when it takes it, else to the next spawn of its terminal (the API's path composes the prompt
  * before it spawns).
  */
 export function notePromptInjection(agentId: string, what: Injected, text: string, now: number = Date.now()): void {
-  inPrompt.set(agentId, new Set([...inPrompt.get(agentId) ?? [], what]));
   const entry = injectedEntry(what, text);
   if (openSession?.(agentId, entry)) return;
   const held = owed.get(agentId);
