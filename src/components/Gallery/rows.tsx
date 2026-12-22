@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react';
 import {
-  Button, Chip, Dropdown, ErrorState, FieldError, Input, Label, MenuPicker, Pager, PasswordInput, SegmentedControl, Select, SortHeader, StatusBadge, Textarea, Toggle,
+  Button, Chip, Dropdown, ErrorState, FieldError, Input, Label, MenuItem, MenuPicker, Pager, PasswordInput, SegmentedControl, Select, SortHeader, StatusBadge, Textarea, Toggle,
 } from '@/components/ui';
+import { menuBoxClass } from '@/components/ui/Menu';
 
 /**
  * The gallery's one list: each row is a row of design/b/components.pen (`C · The pieces` and `C · More pieces, every
@@ -17,6 +18,8 @@ export interface GalleryRow {
 }
 
 const none = () => {};
+/** A menu held open, for its rows alone: a real one opens from its button and goes at the first press elsewhere. */
+const openMenu = (label: string, rows: ReactNode) => <div role="menu" aria-label={label} className={`w-[200px] ${menuBoxClass}`}>{rows}</div>;
 const PROJECTS = [{ value: 'atlas-api', label: 'atlas-api' }, { value: 'docs-site', label: 'docs-site' }, { value: 'mobile-client', label: 'mobile-client' }];
 const MODELS = [{ value: 'opus', label: 'Opus 5.5', detail: '1M' }, { value: 'sonnet', label: 'Sonnet 5', detail: '200k' }];
 const THEMES = [{ value: 'dark', label: 'Dark' }, { value: 'light', label: 'Light' }, { value: 'system', label: 'System' }];
@@ -117,6 +120,13 @@ export const ROWS: GalleryRow[] = [
     ],
   },
   {
+    row: 15, name: 'Menu row', file: 'ui/Menu.tsx',
+    cells: [
+      { state: 'rest', piece: openMenu('A menu', <><MenuItem>Rename</MenuItem><MenuItem>Settle</MenuItem></>) },
+      { state: 'selected', piece: openMenu('A choice', <><MenuItem checked>All projects</MenuItem><MenuItem checked={false}>atlas-api</MenuItem></>) },
+    ],
+  },
+  {
     row: 17, name: 'Agent state', file: 'ui/StatusBadge.tsx',
     cells: (['running', 'waiting', 'error', 'idle'] as const).map(tone => ({ state: tone, piece: <StatusBadge tone={tone} /> })),
   },
@@ -136,14 +146,19 @@ export const ROWS: GalleryRow[] = [
     row: 21, name: 'Tooltip', file: 'ui/Tooltip.tsx',
     cells: [{ state: 'disabled, its reason', piece: <Button size="icon" variant="ghost" aria-label="Arrange the panels" disabledReason="No agent is running">1</Button> }],
   },
+  {
+    row: 22, name: 'Menu, with its keys', file: 'ui/Menu.tsx',
+    cells: [
+      { state: 'rest', piece: openMenu('Actions', <><MenuItem keyHint="R">Rename</MenuItem><MenuItem keyHint="S">Snooze</MenuItem><MenuItem keyHint="P">Pin</MenuItem><MenuItem danger keyHint="⌫">Delete</MenuItem></>) },
+      { state: 'disabled, its reason', piece: openMenu('Actions, one greyed', <><MenuItem keyHint="R">Rename</MenuItem><MenuItem danger keyHint="⌫" disabledReason="The chat is running">Delete</MenuItem></>) },
+    ],
+  },
 ];
 
 /** The rows of the drawing with no shared piece in the app yet, or whose piece is not in the gallery yet. */
 export const NOT_BUILT: ReadonlyArray<readonly [number, string]> = [
-  [15, 'Menu row'],
   [16, 'Page tip'],
   [20, 'Fixed pieces'],
-  [22, 'Menu, with its keys'],
   [23, 'Dialog'],
   [24, 'Sheet, a side panel'],
   [25, 'Toast'],

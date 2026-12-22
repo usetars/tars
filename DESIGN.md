@@ -437,6 +437,17 @@ Frame: row 21 of `design/b/components.pen`. Every piece in every state is on
 `/gallery` in a development build, never in a packaged app: a piece that changes
 changes its row there (`src/components/Gallery/rows.tsx`).
 
+### Menus: `ui/Menu`
+A menu of actions: `Menu` with `MenuItem` rows, 32 tall, 13, on `surface` in
+`border-strong`, the row under the pointer or the focus on `surface-raised`. No
+glyph before a word unless the row opens a page (More). A row's key is at its
+right in Geist Mono 11.5 `text-muted`, and only if pressing it works: `keyHint`
+draws it, presses the row and announces it. The start of a word goes to its row;
+the arrows, Home, End, Tab and Escape are `FloatingPanel`'s. The action that
+destroys comes last, in `danger`. `checked` is for a menu that chooses one value
+(the project filter): the tint, its ink and a check. A greyed row takes
+`disabledReason`. Frames: rows 15 and 22 of `design/b/components.pen`.
+
 ### Chips: `ui/Chip`
 A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen
 one is the tint, its label in `accent-ink` at 500, a box and never a rule.
