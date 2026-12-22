@@ -298,14 +298,14 @@ export class WorkspaceRecorder {
   }
 
   /** Survival over the stored versions, to the last boundary or to `final`; null for a turn across a failed one. */
-  private async writeSurvival(traceId: string, final: Map<string, Version> | undefined, basis: 'session_end' | 'merged' | 'deleted'): Promise<boolean> {
+  private async writeSurvival(traceId: string, final: Map<string, Version> | undefined, basis: 'session_end' | 'merged' | 'deleted', histories?: PathHistory[]): Promise<boolean> {
     const store = this.deps.store;
     const points = await store.workspacePoints(traceId);
     const turnStarts = points.filter(p => p.kind === 'turn');
     const turns = turnStarts.length;
     if (!turns) return false;
-    const histories = (await store.workspaceHistories(traceId)).map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
-    const results = survival(histories, turns, final, await store.workspaceRenames(traceId));
+    const read = histories ?? (await store.workspaceHistories(traceId)).map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
+    const results = survival(read, turns, final, await store.workspaceRenames(traceId));
     const lastFailed = points.map(p => p.failed);
     const rows = turnStarts.map((t, k) => {
       // A failed boundary at or after this turn's end: its lines cannot be followed.
@@ -371,7 +371,8 @@ export class WorkspaceRecorder {
         for (const m of missing) if (ids.has(m.last.id)) final.set(m.path, versionOf(m.last));
       }
       const basis = merged ? 'merged' : 'deleted';
-      await this.writeSurvival(traceId, final, basis);
+      const decoded = histories.map(h => ({ path: h.path, versions: h.versions.map(versionOf) }));
+      await this.writeSurvival(traceId, final, basis, decoded);
       return basis;
     } catch {
       return 'unknown';
@@ -386,6 +387,7 @@ export class WorkspaceRecorder {
   async finalizeDue(dirOf: (s: { traceId: string; agentId: string; projectPath: string }) => string | undefined, limit = 10, now = this.now()): Promise<Array<{ traceId: string; result: FinalizeResult }>> {
     const out: Array<{ traceId: string; result: FinalizeResult }> = [];
     for (const s of await this.deps.store.workspaceToFinalize(limit, now)) {
+      await this.deps.store.beginFinalCheck(s.traceId, now);
       const result = await this.finalize(s.traceId, dirOf(s) ?? s.projectPath);
       await this.deps.store.noteFinalCheck(s.traceId, result, now);
       out.push({ traceId: s.traceId, result });
