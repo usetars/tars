@@ -32,6 +32,9 @@ import { EventEmitter } from 'node:events';
  * W10. The agent is stopped or deleted while its start waits, for the proxy or for the local API (the Audit's M4): it
  *     starts again all the same, or a deleted one gets a terminal nothing names; or the stop loses who asked for it.
  *     An agent that was stopped already, started, then stopped again while it waits: the same.
+ * W11. Started, stopped, then started again from the window before the wait is over (the Audit's B2 at 78777fec8): the
+ *     second start joins the opening the stop ended and is refused with it; or two starts after the stop open two
+ *     terminals; or a second stop, asked while the second start waits, does not hold it.
  */
 
 const { tmpHome, minted } = vi.hoisted(() => {
@@ -427,6 +430,45 @@ describe('an agent on a model server, started while the endpoint proxy waits for
     await asked;
     expect(ptyProcesses.size).toBe(0);
     expect(minted).toEqual([]);
+    expect(agent.status).toBe('stopped');
+  });
+
+  it.each([
+    ['the proxy', {}],
+    ['the local API', { endpointId: undefined, model: undefined }],
+  ] as Array<[string, Partial<AgentStatus>]>)('W11. started, stopped and started again while %s waits for its port: it starts once', async (port, own) => {
+    const onProxy = port === 'the proxy';
+    if (onProxy) await hold();
+    else noteApiPhase('retrying');
+    const agent = restingAgent(own);
+    const first = start(agent).then(() => 'opened', (e: Error) => e.message);
+    if (onProxy) await failedTries(1);
+    else await new Promise((resolve) => setTimeout(resolve, 50));
+    await stop(agent);
+    const again = [start(agent), start(agent)];
+    if (onProxy) await release();
+    else noteApiPhase('listening');
+
+    expect(await first).toContain('was stopped or deleted while it waited to start');
+    const [second, third] = await Promise.all(again);
+    expect(second).toBe(third);
+    expect([...ptyProcesses.keys()]).toEqual([second]);
+    expect(minted).toEqual([agent.id]);
+    expect(agent.status).toBe('idle');
+    expect(agent.stoppedBy).toBeUndefined();
+  });
+
+  it('W11. stopped a second time while the second start waits, it stays stopped', async () => {
+    noteApiPhase('retrying');
+    const agent = restingAgent({ endpointId: undefined, model: undefined });
+    const starts = [start(agent).catch(() => 'refused')];
+    await stop(agent);
+    starts.push(start(agent).catch(() => 'refused'));
+    await stop(agent);
+    noteApiPhase('listening');
+
+    expect(await Promise.all(starts)).toEqual(['refused', 'refused']);
+    expect(ptyProcesses.size).toBe(0);
     expect(agent.status).toBe('stopped');
   });
 
