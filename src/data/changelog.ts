@@ -16,6 +16,7 @@ export const CHANGELOG: Release[] = [
       'On Linux, the Vault follows what agents write in the project folders again when one of those folders cannot be read. One such folder used to stop it from following any of them.',
       'Tars no longer reopens its trace storage during shutdown when an endpoint request was still in flight.',
       'With several Claude accounts, an agent on your second account no longer stops on Claude Code\'s "trust this folder?" question when its project is reached through a link to another folder: its first task now arrives, as on your first account.',
+      'Agents are told what really happens to the work they leave running: it goes on in their session after they answer, and the wait an orchestrator sets on a task never stops the task. They are still told to wait for their builds and tests before they answer.',
     ],
   },
   {
