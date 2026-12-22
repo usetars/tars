@@ -68,7 +68,7 @@ import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } fro
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
 import { INTERRUPT_CONFIRM_MS, INTERRUPT_SLACK_MS, interruptTurn } from '../bus-delivery';
-import { endSteeredWork, noteSteer } from '../steer-cut';
+import { endSteeredWork, noteSteer, steerOf } from '../steer-cut';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { createWaitsDigest, WAITS_MINUTE_MS } from '../waits-digest';
 import { scheduleTick } from '../../utils/agents-tick';
@@ -1468,13 +1468,18 @@ async function runInTerminal(
       const outcome = ended?.outcome === 'running' || !ended ? 'stopped' : ended.outcome;
       // Or its CLI's own log said the turn was interrupted, which stopped its task (codex: task-watch.ts).
       if (!interrupted && outcome === 'stopped' && ended && (turnInterruptedAt(agent.id) ?? -Infinity) >= ended.startedAt) interrupted = true;
+      // Or its project's orchestrator steered the agent off it, which ended the task (steer-cut.ts): by whom and why goes with its end.
+      const cutAt = lastInterruptAt(agent);
+      const steer = outcome === 'stopped' && ended && cutAt !== undefined && cutAt >= ended.startedAt ? steerOf(agent.id, cutAt) : undefined;
+      if (steer) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
       const result = (ended && transcriptRead(agent) ? await readFinalAnswer({ ...ended, configDir: accountFolderOf(ended.accountId) }) : null)
         ?? agent.lastCleanOutput ?? undefined;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
-      if ((outcome === 'error' && agent.error) || backgroundLeft.length) {
-        noteRunEnd(taskId, { ...(outcome === 'error' && agent.error ? { error: agent.error } : {}), backgroundLeft });
+      const error = steer ? `interrupted by ${envelopeValue(steer.by)}: ${steer.reason}` : outcome === 'error' && agent.error ? agent.error : undefined;
+      if (error || backgroundLeft.length) {
+        noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
       }
       ledger?.terminalEnded(taskId, { ...(result ? { result } : {}), stopReason });
       const done = ledger?.task(taskId);
@@ -1485,7 +1490,7 @@ async function runInTerminal(
           ok: outcome === 'completed', started: true, taskId, outcome, stopReason,
           ...(result ? { text: result } : {}), ...(usage ? { usage } : {}),
           ...(backgroundLeft.length ? { backgroundLeft } : {}),
-          ...(outcome === 'error' && agent.error ? { error: agent.error } : {}),
+          ...(error ? { error } : {}),
           ...(asked ? { model: asked } : {}),
           ...(taskRestarts.get(taskId) ? { restartedAfterStop: taskRestarts.get(taskId) } : {}),
           ...(taskNewConversations.get(taskId) ? { newConversation: taskNewConversations.get(taskId) } : {}),

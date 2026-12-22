@@ -2,6 +2,7 @@ import { saveAgents } from '../core/agent-manager';
 import { endWorkerRequests } from '../core/task-requests';
 import type { AgentStatus } from '../types';
 import { lastInterruptAt } from './agent-truth';
+import { liveTaskLedger } from './task-ledger';
 
 /**
  * A steer by the worker's project's orchestrator, through another asker's work
@@ -60,6 +61,9 @@ export function endSteeredWork(worker: AgentStatus): boolean {
   if (!sameWork(link, steer.link) && !(began >= steer.from && began <= cut)) return false;
   const keep = new Set((worker.taskQueue ?? []).map(r => r.ref).filter(ref => ref !== link.taskRef));
   endWorkerRequests(worker, 'steered', { withLinked: true, keep, by: steer.by, reason: steer.reason });
+  // Its task in the ledger too, now: left open, the steer's own turn joined it, and a delegated one's follow then put
+  // the agent at rest under that turn (runInTerminal).
+  liveTaskLedger()?.stateChanged({ id: worker.id, status: 'stopped' });
   saveAgents();
   return true;
 }

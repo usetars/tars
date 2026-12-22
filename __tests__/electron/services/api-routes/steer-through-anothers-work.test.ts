@@ -38,6 +38,12 @@ import { EventEmitter } from 'node:events';
  *  7. The steer neither ends it nor tells its asker, and the steer's own request
  *     cannot take the link: its answer goes to the old asker.
  *  8. Not interrupted, it is ended all the same.
+ * N3. The work in hand is a delegated task (/run-task):
+ *  9. Its place in the agent's queue is never given back, or its task stays
+ *     open: every later task waits behind it for ever. Or its follow, reading
+ *     the cut after the steer's message went in, puts the agent at rest under
+ *     that message, and the task queued behind goes in beside it. Or whoever
+ *     follows it is told only `interrupted`, not by whom nor why.
  */
 
 type FakePty = { pid: number; process: string; write: ReturnType<typeof vi.fn>; kill: ReturnType<typeof vi.fn>; resize: ReturnType<typeof vi.fn>; onData: ReturnType<typeof vi.fn>; onExit: ReturnType<typeof vi.fn> };
@@ -63,7 +69,7 @@ import { ptyProcesses, resetTerminalInput, writeHumanInput, writeProgrammaticInp
 import { spawnAgentPty } from '../../../../electron/core/agent-pty';
 import { oneTaskQueue } from '../../../../electron/core/one-task';
 import { bindTurn, enqueueRequest, requestDelivered } from '../../../../electron/core/task-requests';
-import { noteTurn } from '../../../../electron/services/task-ledger';
+import { liveTaskLedger, noteTurn } from '../../../../electron/services/task-ledger';
 import { startTaskWatch, stopTaskWatch } from '../../../../electron/services/task-watch';
 import { transcriptPath } from '../../../../electron/utils/resume-session';
 import type { RouteApp, RouteContext, RouteRequest } from '../../../../electron/services/api-routes/types';
@@ -234,6 +240,7 @@ describe("the asker is told once, and only of an interrupt that took (B1)", () =
 
   it('3. the interrupt took and the terminal takes no message: the asker is told once, the orchestrator that nothing went in', async () => {
     // A person's draft holds what is typed after it, up to the 20 messages a terminal keeps.
+    // A person's draft holds what is typed after it, up to the 20 messages a terminal keeps.
     writeHumanInput(w.terminal as never, 'a draft');
     for (let i = 0; i < 20; i++) writeProgrammaticInput(w.terminal as never, `filler ${i}`, true, { agentId: 'w', from: 'Tars', sender: { kind: 'tars' } });
     onEsc = () => recordInterrupt();
@@ -322,5 +329,40 @@ describe('a request linked with no id, by an older Tars (B2)', () => {
     rest();
     await later(2_000);
     expect(times(c.terminal, 'has finished its turn')).toBe(1);
+  });
+});
+
+describe('a delegated task in hand (N3)', () => {
+  it('9. its place is given back, its task ends interrupted by whom and why, and the next task waits for the steer\'s turn', async () => {
+    rest();
+    await later(2_000);
+    w.terminal.write.mockClear(); c.terminal.write.mockClear();
+    const run = call('/api/agents/w/run-task', { task: 'TASK-A review' }, 'c');
+    await later(1_500);
+    begin(envelope('c', w.agent.requestedBy!.taskRef!));
+    await later(1_500);
+    expect(oneTaskQueue.busyRun('w')).toBeTruthy();
+    const behind = call('/api/agents/w/run-task', { task: 'TASK-B next', answer: 'started' }, 'x');
+    await later(1_000);
+    await Promise.resolve();
+    expect(behind.answer()?.data).toMatchObject({ queued: true });
+
+    onEsc = () => recordInterrupt();
+    const s = steer();
+    await later(3_000);
+    await s.done;
+    await run.done;
+    expect(run.answer()?.data, JSON.stringify(run.answer())).toMatchObject({ ok: false, outcome: 'stopped', stopReason: 'interrupted', error: `interrupted by "LEAD": ${WHY}` });
+    expect(liveTaskLedger()!.openTaskOf('w')).toBeFalsy();
+    expect(times(c.terminal, TOLD)).toBe(1);
+    expect(times(w.terminal, 'STEER-ONE')).toBe(1);
+    expect(w.agent.status, "at rest under the steer's message").toBe('running');
+    expect(typedInto(w.terminal), 'typed beside the steer').not.toContain('TASK-B');
+
+    begin(envelope('lead', w.agent.requestedBy!.taskRef!));
+    await later(1_000);
+    rest();
+    await later(3_000);
+    expect(times(w.terminal, 'TASK-B')).toBe(1);
   });
 });
