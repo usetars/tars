@@ -55622,6 +55622,7 @@
                       "type": "frame",
                       "id": "3bmCWy",
                       "name": "agent Devin",
+                      "reusable": true,
                       "width": "fill_container",
                       "stroke": "$b-line",
                       "strokeWidth": {
@@ -55907,6 +55908,7 @@
                           "type": "frame",
                           "id": "YovqPv",
                           "name": "h",
+                          "reusable": true,
                           "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
@@ -56176,6 +56178,7 @@
                           "type": "frame",
                           "id": "iGBtRP",
                           "name": "h",
+                          "reusable": true,
                           "width": "fill_container",
                           "gap": 10,
                           "alignItems": "center",
@@ -105618,12 +105621,471 @@
       "layout": "none",
       "children": [
         {
+          "type": "frame",
           "id": "fbrHvR",
-          "type": "ref",
-          "ref": "gEWqUx",
-          "name": "Sidebar",
           "x": 0,
-          "y": 0
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 800,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "HAH23N",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "DhFrsD",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "GzUHoa",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "MiqVXX",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "GwdG6t",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "7MSKNf",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "type": "frame",
+              "id": "HV3V9U",
+              "name": "Chats",
+              "reusable": true,
+              "clip": true,
+              "width": "fill_container",
+              "height": "fill_container",
+              "layout": "vertical",
+              "gap": 2,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "mQprSe",
+                  "name": "h Pinned",
+                  "width": "fill_container",
+                  "gap": 8,
+                  "padding": [
+                    6,
+                    12,
+                    4,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "qPbSg8",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Pinned",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "rSkSoo",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    }
+                  ]
+                },
+                {
+                  "id": "45BByy",
+                  "type": "ref",
+                  "ref": "XsRRdT",
+                  "name": "chat Tars"
+                },
+                {
+                  "type": "frame",
+                  "id": "nJ7686",
+                  "name": "project atlas-api",
+                  "width": "fill_container",
+                  "height": 36,
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "6cckL6",
+                      "name": "folder",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "VjpqLk",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "atlas-api",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "ebvMKy",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "XheMzA",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "4",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "URuNAb",
+                  "type": "ref",
+                  "ref": "nAhF5D",
+                  "name": "chat Orion"
+                },
+                {
+                  "type": "frame",
+                  "id": "psdqik",
+                  "name": "chat Pilot",
+                  "width": "fill_container",
+                  "height": 54,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "sh03cD",
+                      "name": "top",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "sh03cE",
+                          "name": "square",
+                          "fill": "$b-ok",
+                          "width": 7,
+                          "height": 7
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03cF",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Pilot",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "sh03cG",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03cH",
+                          "name": "t",
+                          "fill": "$b-ok",
+                          "content": "working",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sh03cI",
+                      "name": "sub",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        17
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "sh03cJ",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "Antigravity · Gemini 3 Pro",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "frame",
+                  "id": "BpqiXb",
+                  "name": "chat Copilot",
+                  "width": "fill_container",
+                  "height": 54,
+                  "layout": "vertical",
+                  "gap": 3,
+                  "padding": [
+                    0,
+                    12
+                  ],
+                  "justifyContent": "center",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "g23Nqo",
+                      "name": "top",
+                      "width": "fill_container",
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "rectangle",
+                          "id": "MHkypX",
+                          "name": "square",
+                          "fill": "$b-text-3",
+                          "width": 7,
+                          "height": 7
+                        },
+                        {
+                          "type": "text",
+                          "id": "v2FFSm",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Copilot",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "5XrupM",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pY2cki",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "20m",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "xAGZb2",
+                      "name": "sub",
+                      "width": "fill_container",
+                      "padding": [
+                        0,
+                        0,
+                        0,
+                        17
+                      ],
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "ip3PYw",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "copilot · Claude Sonnet 5",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "5eKDrb",
+                  "type": "ref",
+                  "ref": "Lo8SEu",
+                  "name": "chat Release notes 2.0.7"
+                },
+                {
+                  "type": "frame",
+                  "id": "VbYhv7",
+                  "name": "project harbor-billing",
+                  "width": "fill_container",
+                  "height": 36,
+                  "gap": 10,
+                  "padding": [
+                    8,
+                    12,
+                    0,
+                    12
+                  ],
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "sWZNaH",
+                      "name": "folder",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "folder",
+                      "library": "lucide",
+                      "fill": "$b-text-3"
+                    },
+                    {
+                      "type": "text",
+                      "id": "BAjYMH",
+                      "name": "t",
+                      "fill": "$b-text-2",
+                      "content": "harbor-billing",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "600"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "Y2YZfd",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "text",
+                      "id": "3XGffm",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "2",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist Mono",
+                      "fontSize": 11.5,
+                      "fontWeight": "normal"
+                    }
+                  ]
+                },
+                {
+                  "id": "Md3XzD",
+                  "type": "ref",
+                  "ref": "pDfmpR",
+                  "name": "chat Docs Writer"
+                },
+                {
+                  "id": "3sFfiG",
+                  "type": "ref",
+                  "ref": "qQUxPH",
+                  "name": "chat Invoice rounding"
+                }
+              ]
+            },
+            {
+              "id": "kFXt2A",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "sh03ap",
+              "type": "ref",
+              "ref": "sh0001",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "GQkdm2",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
         },
         {
           "type": "frame",
@@ -106020,6 +106482,108 @@
                           "fontWeight": "normal"
                         }
                       ]
+                    },
+                    {
+                      "id": "sh03aw",
+                      "type": "ref",
+                      "ref": "3bmCWy",
+                      "name": "agent Devin"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sh03bM",
+                      "name": "agent Vibe",
+                      "width": "fill_container",
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "id": "sh03bN",
+                          "type": "ref",
+                          "ref": "YovqPv",
+                          "name": "h"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03bg",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "vibe · Devstral 2",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03bl",
+                          "name": "t",
+                          "fill": "$b-text-2",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Last: the French strings, 1h ago.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 15,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sh03bm",
+                      "name": "agent Hermes",
+                      "width": "fill_container",
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "top": 1
+                      },
+                      "layout": "vertical",
+                      "gap": 8,
+                      "padding": [
+                        20,
+                        0
+                      ],
+                      "children": [
+                        {
+                          "id": "sh03bn",
+                          "type": "ref",
+                          "ref": "iGBtRP",
+                          "name": "h"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03c6",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "Hermes Agent · Hermes 4",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "sh03cB",
+                          "name": "t",
+                          "fill": "$b-text-2",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Last: sent 2 issues to Orion at 09:01.",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 15,
+                          "fontWeight": "normal"
+                        }
+                      ]
                     }
                   ]
                 }
@@ -106057,12 +106621,112 @@
       "layout": "none",
       "children": [
         {
+          "type": "frame",
           "id": "McHTVF",
-          "type": "ref",
-          "ref": "ZXra23",
-          "name": "Sidebar",
           "x": 0,
-          "y": 0
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 1000,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "Dgdyq5",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "JCaWp6",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "rsiXpZ",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "C9gikZ",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "VGMxBs",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "KnvpeP",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "id": "t3EBgr",
+              "type": "ref",
+              "ref": "HV3V9U",
+              "name": "Chats"
+            },
+            {
+              "id": "Yar44e",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "sh03dp",
+              "type": "ref",
+              "ref": "sh0001",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "uhiVRo",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
         },
         {
           "type": "frame",
@@ -106472,12 +107136,112 @@
       "layout": "none",
       "children": [
         {
+          "type": "frame",
           "id": "7uGy8u",
-          "type": "ref",
-          "ref": "e8qjCp",
-          "name": "Sidebar",
           "x": 0,
-          "y": 0
+          "y": 0,
+          "name": "Sidebar",
+          "width": 264,
+          "height": 1440,
+          "fill": "$b-bg",
+          "layout": "vertical",
+          "gap": 16,
+          "padding": [
+            24,
+            12,
+            0,
+            12
+          ],
+          "children": [
+            {
+              "id": "PvA4QK",
+              "type": "ref",
+              "ref": "pGz3va",
+              "name": "Brand"
+            },
+            {
+              "type": "frame",
+              "id": "FQ4itz",
+              "name": "Search",
+              "width": "fill_container",
+              "height": 40,
+              "stroke": "$b-field",
+              "strokeWidth": {
+                "bottom": 1
+              },
+              "gap": 10,
+              "padding": [
+                0,
+                2
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "icon",
+                  "id": "h4crtE",
+                  "name": "search",
+                  "width": 16,
+                  "height": 16,
+                  "icon": "search",
+                  "library": "lucide",
+                  "fill": "$b-text-3"
+                },
+                {
+                  "type": "text",
+                  "id": "YckVs6",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "Search chats",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist",
+                  "fontSize": 14.5,
+                  "fontWeight": "normal"
+                },
+                {
+                  "type": "frame",
+                  "id": "dMJsJr",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "text",
+                  "id": "zyQQxe",
+                  "name": "t",
+                  "fill": "$b-text-3",
+                  "content": "/",
+                  "lineHeight": 1.45,
+                  "fontFamily": "Geist Mono",
+                  "fontSize": 11.5,
+                  "fontWeight": "normal"
+                }
+              ]
+            },
+            {
+              "id": "G5qNYH",
+              "type": "ref",
+              "ref": "HV3V9U",
+              "name": "Chats"
+            },
+            {
+              "id": "yJwoFz",
+              "type": "ref",
+              "ref": "mHLXY5",
+              "name": "Later"
+            },
+            {
+              "id": "sh03eJ",
+              "type": "ref",
+              "ref": "sh0001",
+              "name": "Tars Cloud"
+            },
+            {
+              "id": "ak5P9o",
+              "type": "ref",
+              "ref": "YrDHjP",
+              "name": "Pages"
+            }
+          ]
         },
         {
           "type": "frame",
@@ -106603,7 +107367,7 @@
       "id": "vuGm8T",
       "x": 0,
       "y": 178080,
-      "name": "5.23 · Home: the load window running, its card and the band · dark · 1200×800 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · dark · 1200×800 · anim linear (the progress), enter (the card, 160 ms)",
       "theme": {
         "mode": "dark"
       },
@@ -106641,293 +107405,6 @@
             56
           ],
           "children": [
-            {
-              "type": "frame",
-              "id": "aGkWBr",
-              "name": "load window banner",
-              "reusable": true,
-              "width": "fill_container",
-              "height": 48,
-              "fill": "$b-accent-tint",
-              "stroke": "$b-line",
-              "strokeWidth": 1,
-              "gap": 12,
-              "padding": [
-                0,
-                10,
-                0,
-                16
-              ],
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "cdSLRv",
-                  "name": "brand grid",
-                  "reusable": true,
-                  "width": 15,
-                  "height": 15,
-                  "layout": "none",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "HUJiCw",
-                      "x": 0,
-                      "y": 0,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "c9xJcW",
-                      "x": 3.95,
-                      "y": 0,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "xKbbZp",
-                      "x": 7.89,
-                      "y": 0,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "f3mMWN",
-                      "x": 11.84,
-                      "y": 0,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "LW7bAc",
-                      "x": 0,
-                      "y": 3.95,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "fqWiHP",
-                      "x": 3.95,
-                      "y": 3.95,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "WoWqbe",
-                      "x": 7.89,
-                      "y": 3.95,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "XZoiw3",
-                      "x": 11.84,
-                      "y": 3.95,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "xVvzFK",
-                      "x": 0,
-                      "y": 7.89,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "RKN6d7",
-                      "x": 3.95,
-                      "y": 7.89,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "ctCrBS",
-                      "x": 7.89,
-                      "y": 7.89,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "SdaXDJ",
-                      "x": 11.84,
-                      "y": 7.89,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "LHetYh",
-                      "x": 0,
-                      "y": 11.84,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "Ktprka",
-                      "x": 3.95,
-                      "y": 11.84,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "MSh2WT",
-                      "x": 7.89,
-                      "y": 11.84,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    },
-                    {
-                      "type": "rectangle",
-                      "id": "pUjkSd",
-                      "x": 11.84,
-                      "y": 11.84,
-                      "name": "square",
-                      "fill": "$b-accent",
-                      "width": 3.16,
-                      "height": 3.16
-                    }
-                  ]
-                },
-                {
-                  "type": "text",
-                  "id": "ANdB3f",
-                  "name": "t",
-                  "fill": "$b-text",
-                  "content": "Load window",
-                  "lineHeight": 1.45,
-                  "fontFamily": "Geist",
-                  "fontSize": 14.5,
-                  "fontWeight": "600"
-                },
-                {
-                  "type": "text",
-                  "id": "ZTzUTa",
-                  "name": "t",
-                  "fill": "$b-text-2",
-                  "content": "harbor-billing · 3 agents · 12 of 40 tasks · until 03:00",
-                  "lineHeight": 1.45,
-                  "fontFamily": "Geist Mono",
-                  "fontSize": 12.5,
-                  "fontWeight": "normal"
-                },
-                {
-                  "type": "frame",
-                  "id": "cLs3pJ",
-                  "name": "sp",
-                  "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "FABHZd",
-                  "name": "button Details",
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    12
-                  ],
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "CwXdi9",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Details",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "500"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "yj9VFf",
-                  "name": "button Stop",
-                  "height": 32,
-                  "stroke": "$b-err",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    12
-                  ],
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "heXSSw",
-                      "name": "square",
-                      "width": 15,
-                      "height": 15,
-                      "icon": "square",
-                      "library": "lucide",
-                      "fill": "$b-err"
-                    },
-                    {
-                      "type": "text",
-                      "id": "Jx5kfi",
-                      "name": "t",
-                      "fill": "$b-err",
-                      "content": "Stop",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 13,
-                      "fontWeight": "500"
-                    }
-                  ]
-                }
-              ]
-            },
             {
               "id": "Ed7YWC",
               "type": "ref",
@@ -106988,10 +107465,175 @@
                           "alignItems": "center",
                           "children": [
                             {
+                              "type": "frame",
                               "id": "UH9cKV",
-                              "type": "ref",
-                              "ref": "cdSLRv",
-                              "name": "brand grid"
+                              "name": "brand grid",
+                              "reusable": true,
+                              "width": 15,
+                              "height": 15,
+                              "layout": "none",
+                              "children": [
+                                {
+                                  "type": "rectangle",
+                                  "id": "dsDAp5",
+                                  "x": 0,
+                                  "y": 0,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "4pnW4p",
+                                  "x": 3.95,
+                                  "y": 0,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "i4ecCG",
+                                  "x": 7.89,
+                                  "y": 0,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "5KVTEE",
+                                  "x": 11.84,
+                                  "y": 0,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "YwD6gJ",
+                                  "x": 0,
+                                  "y": 3.95,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "Ga56y5",
+                                  "x": 3.95,
+                                  "y": 3.95,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "5uxWCQ",
+                                  "x": 7.89,
+                                  "y": 3.95,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "ZdZJ9x",
+                                  "x": 11.84,
+                                  "y": 3.95,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "2FmTTa",
+                                  "x": 0,
+                                  "y": 7.89,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "TrKoAf",
+                                  "x": 3.95,
+                                  "y": 7.89,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "TNUQiU",
+                                  "x": 7.89,
+                                  "y": 7.89,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "TLSPMS",
+                                  "x": 11.84,
+                                  "y": 7.89,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "qCojGZ",
+                                  "x": 0,
+                                  "y": 11.84,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "mHTJWa",
+                                  "x": 3.95,
+                                  "y": 11.84,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "e3rUez",
+                                  "x": 7.89,
+                                  "y": 11.84,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                },
+                                {
+                                  "type": "rectangle",
+                                  "id": "y44Ucw",
+                                  "x": 11.84,
+                                  "y": 11.84,
+                                  "name": "square",
+                                  "fill": "$b-accent",
+                                  "width": 3.16,
+                                  "height": 3.16
+                                }
+                              ]
                             },
                             {
                               "type": "text",
@@ -107194,7 +107836,7 @@
       "id": "txEMAx",
       "type": "ref",
       "ref": "vuGm8T",
-      "name": "5.23 · Home: the load window running, its card and the band · light · 1200×800 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · light · 1200×800 · anim linear (the progress), enter (the card, 160 ms)",
       "x": 1360,
       "y": 178080,
       "theme": {
@@ -107206,7 +107848,7 @@
       "id": "ao64Ui",
       "x": 2720,
       "y": 178080,
-      "name": "5.23 · Home: the load window running, its card and the band · dark · 1600×1000 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · dark · 1600×1000 · anim linear (the progress), enter (the card, 160 ms)",
       "theme": {
         "mode": "dark"
       },
@@ -107244,12 +107886,6 @@
             56
           ],
           "children": [
-            {
-              "id": "RtNmak",
-              "type": "ref",
-              "ref": "aGkWBr",
-              "name": "load window banner"
-            },
             {
               "id": "mEUCCF",
               "type": "ref",
@@ -107313,7 +107949,7 @@
                             {
                               "id": "vNRMU3",
                               "type": "ref",
-                              "ref": "cdSLRv",
+                              "ref": "UH9cKV",
                               "name": "brand grid"
                             },
                             {
@@ -107517,7 +108153,7 @@
       "id": "zJ82Hu",
       "type": "ref",
       "ref": "ao64Ui",
-      "name": "5.23 · Home: the load window running, its card and the band · light · 1600×1000 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · light · 1600×1000 · anim linear (the progress), enter (the card, 160 ms)",
       "x": 4480,
       "y": 178080,
       "theme": {
@@ -107529,7 +108165,7 @@
       "id": "8T6RWD",
       "x": 6240,
       "y": 178080,
-      "name": "5.23 · Home: the load window running, its card and the band · dark · 2560×1440 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · dark · 2560×1440 · anim linear (the progress), enter (the card, 160 ms)",
       "theme": {
         "mode": "dark"
       },
@@ -107567,12 +108203,6 @@
             80
           ],
           "children": [
-            {
-              "id": "gta9p5",
-              "type": "ref",
-              "ref": "aGkWBr",
-              "name": "load window banner"
-            },
             {
               "id": "WvKbqY",
               "type": "ref",
@@ -107644,7 +108274,7 @@
       "id": "T9T8uu",
       "type": "ref",
       "ref": "8T6RWD",
-      "name": "5.23 · Home: the load window running, its card and the band · light · 2560×1440 · anim linear (the progress), enter (the card, 160 ms)",
+      "name": "5.23 · Home: the load window running, its card · light · 2560×1440 · anim linear (the progress), enter (the card, 160 ms)",
       "x": 8960,
       "y": 178080,
       "theme": {
@@ -109890,5 +110520,5 @@
       ]
     }
   },
-  "fileToken": "8b89619d-6a1c-4254-ad99-5881e291668f"
+  "fileToken": "7d5c74f2-f68f-4703-abda-b63dfc3a8221"
 }
