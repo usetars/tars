@@ -2,7 +2,7 @@ import { test, expect, _electron as electron, type Locator, type Page } from '@p
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { launchSandboxed, recordValues, removeHome, stepShot } from './fixture.mjs';
+import { launchSandboxed, listenForErrors, recordValues, removeHome, stepShot } from './fixture.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
 import { PAGES } from './surfaces.mjs';
 
@@ -77,7 +77,7 @@ test('the sidebar: every page is reached, agents and chats by project, a click o
   const seen: Record<string, unknown> = {};
   try {
     const page = await app.firstWindow();
-    page.on('pageerror', e => pageErrors.push(String(e)));
+    listenForErrors(page, pageErrors);
     await page.setViewportSize({ width: 1440, height: 900 });
     const go = async (route: string) => {
       await page.goto(`${DEV_URL}${route}`, { waitUntil: 'domcontentloaded' });

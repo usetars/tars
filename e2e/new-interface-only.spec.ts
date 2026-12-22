@@ -107,7 +107,7 @@ async function openGeneral(page: Page): Promise<Locator> {
   await sidebarOf(page).getByRole('button', { name: 'Settings', exact: true }).click();
   const card = page.getByRole('dialog', { name: 'Settings' });
   await expect(card).toBeVisible({ timeout: 30_000 });
-  await expect(card.locator('[data-settings-row]', { hasText: 'Start agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
+  await expect(card.locator('[data-settings-row]', { hasText: 'Resume my agents when Tars opens' })).toBeVisible({ timeout: 60_000 });
   return card;
 }
 
