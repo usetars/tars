@@ -531,7 +531,7 @@ const KILO_MODES = ['code', 'architect', 'ask', 'debug', 'orchestrator'];
 function kiloRules(cwd: string, home: string): Named[] {
   const pair = (base: string, prefix: string, folder: string): Named[] => {
     const seen = new Set<string>();
-    return ['.kilo', '.kilocode'].flatMap((k) => {
+    return ['.kilo', '.kilocode'].flatMap((k): Named[] => {
       const dir = path.join(base, k, folder);
       const label = `${prefix}${k}/${folder}`;
       const entries = entriesOf(dir);
@@ -608,7 +608,7 @@ function kiloFiles({ cwd, home, env }: StartPlaces): Named[] {
     ...kiloMemory(main ?? top ?? cwd, home, env),
     ...configNames(configs),
     // An agent's prompt written in a config, which replaces the agent's own.
-    ...configs.flatMap(c => (/"prompt"\s*:/.test(textOf(c.file) || '') ? [{ label: `${c.label}#agent.prompt`, state: UNRESOLVED }] : [])),
+    ...configs.flatMap((c): Named[] => (/"prompt"\s*:/.test(textOf(c.file) || '') ? [{ label: `${c.label}#agent.prompt`, state: UNRESOLVED }] : [])),
   ];
 }
 
