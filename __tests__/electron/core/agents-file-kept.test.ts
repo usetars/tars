@@ -28,6 +28,8 @@ import * as path from 'path';
  * U3. Try again on a file put right loads the agents, does once what the launch does for them, and saves work again;
  *     still damaged, nothing changes;
  * U4. no agents.json and a backup that cannot be read: not a new install, nothing is written over either.
+ * U5. the backup used in place of a file that is damaged or gone is said once a start, with the damaged file's copy; an
+ *     empty list Tars read is not one it could not read, and is not said.
  */
 
 /** Errors the next reads of a file get, by its name. */
@@ -159,7 +161,7 @@ describe('while agents.json is unread', () => {
     fs.writeFileSync(AGENTS_FILE, cut);
     run();
     const [first] = copies();
-    expect(manager.agentsLoadFailure()).toEqual({ reason: 'is damaged', copy: path.join(tmp, first) });
+    expect(manager.agentsLoadFailure()).toEqual({ reason: 'is damaged', file: path.join(tmp, first) });
     if (process.platform !== 'win32') expect(fs.statSync(path.join(tmp, first)).mode & 0o777).toBe(0o600);
 
     await start();
@@ -172,18 +174,18 @@ describe('while agents.json is unread', () => {
     expect(copies().map(name => fs.readFileSync(path.join(tmp, name), 'utf-8')).sort()).toEqual([cut, 'other bytes'].sort());
   });
 
-  it('U1. a file that could not be opened has a reason and no copy', () => {
+  it('U1. a file that could not be opened has a reason, without its code, and no copy', () => {
     fs.writeFileSync(AGENTS_FILE, good);
     refused.reads = { 'agents.json': ['EACCES'] };
     manager.loadAgents();
-    expect(manager.agentsLoadFailure()).toEqual({ reason: 'could not be opened (EACCES)' });
+    expect(manager.agentsLoadFailure()).toEqual({ reason: 'could not be opened', file: AGENTS_FILE });
     expect(copies()).toEqual([]);
   });
 
   it('U2. creating an agent is refused, and allowed once they are read', () => {
     fs.writeFileSync(AGENTS_FILE, cut);
     manager.loadAgents();
-    expect(manager.agentsRefusal()).toMatch(/could not read your agents/);
+    expect(manager.agentsRefusal()).toBe('Tars could not read your agents: the file is damaged. No agent can be created until they can be read.');
     fs.writeFileSync(AGENTS_FILE, good);
     manager.retryAgentsLoad();
     expect(manager.agentsRefusal()).toBeNull();
@@ -214,5 +216,26 @@ describe('while agents.json is unread', () => {
     expect(manager.agentsLoadFailure()).not.toBeNull();
     expect(fs.existsSync(AGENTS_FILE)).toBe(false);
     expect(fs.readFileSync(BACKUP_FILE, 'utf-8')).toBe(bytes);
+  });
+
+  it('U5. the backup used in place of a damaged file is said once, with the file kept', () => {
+    fs.writeFileSync(AGENTS_FILE, cut);
+    fs.writeFileSync(BACKUP_FILE, listOf(agent('a')));
+    run();
+    expect(manager.takeBackupUse()).toEqual({ damaged: path.join(tmp, copies()[0]) });
+    expect(manager.takeBackupUse()).toBeNull();
+  });
+
+  it('U5. the backup used in place of a file that is gone is said, with no damaged file', () => {
+    fs.writeFileSync(BACKUP_FILE, listOf(agent('a')));
+    run();
+    expect(manager.takeBackupUse()).toEqual({});
+  });
+
+  it.each([['a good file', good], ['an empty list', listOf()]])('U5. nothing is said of %s', (_case, bytes) => {
+    fs.writeFileSync(AGENTS_FILE, bytes);
+    fs.writeFileSync(BACKUP_FILE, listOf(agent('a')));
+    run();
+    expect(manager.takeBackupUse()).toBeNull();
   });
 });
