@@ -44,9 +44,7 @@ BODY=$(printf '%s' "$INPUT" | jq -c --arg agent "$AGENT_ID" '
 if [ -z "$BODY" ]; then
   BODY="{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"waiting\", \"waiting_reason\": \"permission\"}"
 fi
-printf '%s' "$BODY" | curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  --data-binary @- \
+tars_post /api/hooks/status "$BODY" \
   > /dev/null 2>&1
 
 echo '{"continue":true,"suppressOutput":true}'

@@ -35,17 +35,13 @@ if [ -n "$TRANSCRIPT_PATH" ] && [ -f "$TRANSCRIPT_PATH" ]; then
     | last // empty' "$TRANSCRIPT_PATH" 2>/dev/null | head -c 4000)
 
   if [ -n "$LAST_ASSISTANT_MSG" ]; then
-    curl -s --max-time 3 -X POST "$API_URL/api/hooks/output" -H @<(tars_auth) \
-      -H "Content-Type: application/json" \
-      -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"output\": $(printf '%s' "$LAST_ASSISTANT_MSG" | jq -Rs .)}" \
+    tars_post /api/hooks/output "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"output\": $(printf '%s' "$LAST_ASSISTANT_MSG" | jq -Rs .)}" \
       > /dev/null 2>&1
   fi
 fi
 
 # Update agent status to "completed" (session ended)
-curl -s --max-time 3 -X POST "$API_URL/api/hooks/status" -H @<(tars_auth) \
-  -H "Content-Type: application/json" \
-  -d "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"completed\", \"reason\": \"$REASON\"}" \
+tars_post /api/hooks/status "{\"agent_id\": \"$AGENT_ID\", \"session_id\": \"$SESSION_ID\", \"status\": \"completed\", \"reason\": \"$REASON\"}" \
   > /dev/null 2>&1
 
 # Output hook response
