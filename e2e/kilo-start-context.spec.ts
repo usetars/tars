@@ -41,6 +41,8 @@ const CASES = [
 ] as const;
 const taskOf = (name: string) => `Task of ${name}: run the probe and report what it printed.`;
 
+test.skip(process.platform === 'win32', 'the stand-in Kilo is a #!node script under /tmp; the start context is held by its unit on every platform');
+
 test('the trace of a kilo session names the instruction file its agent read, and no other', async () => {
   test.setTimeout(5 * 60_000);
   const home = fs.mkdtempSync('/tmp/dorothy-e2e-kilo-context-');

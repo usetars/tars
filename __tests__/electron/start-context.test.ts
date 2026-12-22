@@ -129,13 +129,17 @@ import {
  * K6. A linked worktree's session, which is where Tars's agents work, misses what Kilo reads in the main worktree: the
  *     skills of its .kilo, .kilocode, .claude and .agents folders. Its AGENTS.md, rules and configs are not read.
  *     Named `repo:{main-worktree}/`, never by the main worktree's path or folder name.
- * K7. An agent's own prompt is missing: the .md under agent, agents, mode and modes of its config folders, which
- *     replace or add an agent's prompt, a linked file or folder too (Kilo follows links there), at any depth under agent
- *     and agents, right under mode and modes; an agent's `prompt` in a config is `unresolved`. A folder linked to one
- *     above it does not hold the walk.
+ * K7. An agent's own prompt is missing or another agent's is listed: the .md under agent, agents, mode and modes of its
+ *     config folders, which replace or add an agent's prompt, a linked file or folder inside the project too (a link
+ *     leaving it is neither listed nor opened); a file under agent or agents is named by its path below that folder
+ *     (team/code), so only code.md and mode/code.md name the agent code; mode and modes are read one level deep; a
+ *     project's file replaces a user's file of the same name; an agent's `prompt` in a config is `unresolved`. A folder
+ *     linked to one above it does not hold the walk.
  * K8. Kilo's memory of the project is missing when it is on, or listed when it is off (its default): its three files,
  *     under `{project}`, never the folder made of the project's name.
  * K9. Tars's own rules, ~/.tars/AGENTS.md or CLAUDE.md, are listed: Kilo does not read them.
+ * K10. With KILO_DISABLE_PROJECT_CONFIG set, its project AGENTS.md, configs, skills and agent files are left out,
+ *      while its project legacy rules and user files are still read.
  */
 
 const sha = (b: string | Buffer) => createHash('sha256').update(b).digest('hex');
@@ -1044,9 +1048,12 @@ describe('kilo (BAC-1075)', () => {
     expect(there(project, {}, "kilo --agent 'plan'")).not.toContain('user:~/.config/kilo/agent/code.md');
   });
 
-  it('skips its project files when KILO_DISABLE_PROJECT_CONFIG is set (K10)', () => {
+  it('skips its project files but still reads its project legacy rules when KILO_DISABLE_PROJECT_CONFIG is set (K10)', () => {
     write(path.join(project, 'AGENTS.md'), 'project');
     write(path.join(project, '.kilo', 'rules', 'r.md'), 'rule');
+    write(path.join(project, '.kilocode', 'rules', 'r2.md'), 'rule 2');
+    write(path.join(project, '.kilocoderules'), 'legacy');
+    write(path.join(project, '.kilo', 'rules-code', 'rc.md'), 'mode rule');
     write(path.join(project, '.kilo', 'agent', 'code.md'), 'agent');
     skill(path.join(project, '.kilo', 'skills'), 's1');
     write(path.join(project, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
@@ -1054,11 +1061,53 @@ describe('kilo (BAC-1075)', () => {
     write(path.join(home, '.kilo', 'rules', 'u.md'), 'user rule');
     write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'user agent');
     expect(there(project, { KILO_DISABLE_PROJECT_CONFIG: '1' }).sort()).toEqual([
+      'repo:.kilo/rules-code/rc.md', 'repo:.kilo/rules/r.md', 'repo:.kilocode/rules/r2.md', 'repo:.kilocoderules',
       'user:~/.config/kilo/AGENTS.md', 'user:~/.config/kilo/agent/code.md', 'user:~/.kilo/rules/u.md',
     ].sort());
   });
 
-  it('follows the links of its agents\' folders, and reads mode and modes one level deep (K7)', () => {
+  it('keeps only the project\'s agent when the project and the user have one of the same name (K7)', () => {
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'user code');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'project code');
+    expect(there()).toEqual(['repo:.kilo/agent/code.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('project code') });
+  });
+
+  it('names an agent by its path below agent/ or agents/, so a subfolder is not the agent code (K7)', () => {
+    write(path.join(project, '.kilo', 'agents', 'code.md'), 'top-level agents');
+    write(path.join(project, '.kilo', 'agents', 'team', 'code.md'), 'nested');
+    expect(there()).toEqual(['repo:.kilo/agents/code.md']);
+  });
+
+  it('does not list or open a project link that leaves the project, and follows one inside it (K1, K4, K7)', () => {
+    const outside = path.join(root, 'outside');
+    write(path.join(outside, 'AGENTS.md'), 'outside agents');
+    write(path.join(outside, 'sk', 'SKILL.md'), 'outside skill');
+    write(path.join(outside, 'code.md'), 'outside agent');
+    write(path.join(outside, 'legacy'), 'outside legacy');
+    write(path.join(outside, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    write(path.join(project, '.kilo', 'inside', 'sk', 'SKILL.md'), 'inside skill');
+    write(path.join(project, '.kilo', 'inside', 'code.md'), 'inside agent');
+    fs.symlinkSync(path.join(outside, 'AGENTS.md'), path.join(project, 'AGENTS.md'));
+    fs.mkdirSync(path.join(project, '.kilo', 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(outside, 'sk'), path.join(project, '.kilo', 'skills', 'sk'));
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(outside, 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.symlinkSync(path.join(outside, 'legacy'), path.join(project, '.kilocoderules'));
+    fs.symlinkSync(path.join(outside, 'kilo.json'), path.join(project, 'kilo.json'));
+    expect(there()).toEqual([]);
+    fs.rmSync(path.join(project, 'AGENTS.md'));
+    fs.rmSync(path.join(project, '.kilo', 'skills', 'sk'), { recursive: true, force: true });
+    fs.rmSync(path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.rmSync(path.join(project, '.kilocoderules'));
+    fs.rmSync(path.join(project, 'kilo.json'));
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'sk'), path.join(project, '.kilo', 'skills', 'sk'));
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    expect(there().sort()).toEqual(['repo:.kilo/agent/code.md', 'repo:.kilo/skills/sk/SKILL.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('inside agent') });
+  });
+
+  it('follows the links of its agents\' folders inside the project, and reads mode and modes one level deep (K7)', () => {
     const shared = path.join(root, 'shared');
     write(path.join(shared, 'code.md'), 'shared code agent');
     write(path.join(shared, 'team', 'review.md'), 'shared review');
@@ -1067,8 +1116,14 @@ describe('kilo (BAC-1075)', () => {
     fs.symlinkSync(path.join(shared, 'team'), path.join(project, '.kilo', 'agent', 'team'));
     fs.symlinkSync(path.join(project, '.kilo', 'agent'), path.join(shared, 'team', 'loop'));
     write(path.join(project, '.kilo', 'modes', 'sub', 'ask.md'), 'too deep');
-    expect(there()).toEqual(['repo:.kilo/agent/code.md', 'repo:.kilo/agent/team/review.md']);
-    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('shared code agent') });
+    expect(there()).toEqual([]);
+    expect(ctxOf('kilo').files).not.toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('shared code agent') });
+    fs.rmSync(path.join(project, '.kilo', 'agent'), { recursive: true, force: true });
+    write(path.join(project, '.kilo', 'inside', 'code.md'), 'inside code agent');
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    expect(there()).toEqual(['repo:.kilo/agent/code.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('inside code agent') });
   });
 
   it('reads its memory of the project when it is on, under a label that does not name the project (K8)', () => {
