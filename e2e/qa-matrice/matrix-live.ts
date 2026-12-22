@@ -129,9 +129,9 @@ export function redactSecrets(text: string): string {
 
 /** La meme chose dans toute une valeur : chaque texte et chaque cle, a toute profondeur. */
 export function masquer<T>(v: T): T {
-  if (typeof v === 'string') return redactSecrets(v) as T;
-  if (Array.isArray(v)) return v.map((x) => masquer(x)) as T;
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), masquer(x)])) as T;
+  if (typeof v === 'string') return redactSecrets(v) as unknown as T;
+  if (Array.isArray(v)) return v.map((x) => masquer(x)) as unknown as T;
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [redactSecrets(k), masquer(x)])) as unknown as T;
   return v;
 }
 
