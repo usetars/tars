@@ -51,14 +51,14 @@ const sha = (s: string) => crypto.createHash('sha256').update(s).digest('hex');
 const KEYS: Record<string, { key: string; envVar: string; set?: string }> = {
   codex: { key: 'sk-e2e-codex-1111', envVar: 'CODEX_API_KEY' },
   gemini: { key: 'e2e-gemini-2222', envVar: 'GEMINI_API_KEY' },
-  grok: { key: 'xai-e2e-grok-3333', envVar: 'GROK_API_KEY' },
+  grok: { key: 'xai-e2e-grok-3333', envVar: 'XAI_API_KEY' },
   amp: { key: 'sgamp-e2e-amp-4444', envVar: 'AMP_API_KEY' },
   opencode: { key: 'sk-or-e2e-opencode-5555', envVar: 'OPENROUTER_API_KEY', set: 'OPENROUTER_API_KEY' },
   pi: { key: 'e2e-pi-mistral-6666', envVar: 'MISTRAL_API_KEY', set: 'MISTRAL_API_KEY' },
 };
 
 type Rec = { name: string; pid: number; agent: string | null; argv: string[]; keys: string[]; hashes: Record<string, string> };
-type KeyState = { id: string; envVar: string | null; hasKey: boolean };
+type KeyState = { id: string; envVar: string | null; envVarFrom?: string; hasKey: boolean };
 type Api = { electronAPI: {
   cliKeys: { list(): Promise<KeyState[]>; set(id: string, patch: { key?: string | null; envVar?: string | null }): Promise<{ success: boolean; error?: string }> };
   appSettings: { get(): Promise<unknown>; save(s: unknown): Promise<unknown> };
@@ -146,6 +146,15 @@ for (const newInterface of [false, true]) {
         expect.soft(list.find((c) => c.id === cli), cli).toMatchObject({ hasKey: true, envVar: k.envVar });
         expect.soft(listAfterSave.find((c) => c.id === cli)?.hasKey, `${cli} after a save from the window`).toBe(true);
       }
+
+      // 2b. Grok's default is XAI_API_KEY; a user who chose GROK_API_KEY on purpose keeps it.
+      const chosen = await api((a) => a.cliKeys.set('grok', { envVar: 'GROK_API_KEY' }));
+      const listChosen = await api((a) => a.cliKeys.list());
+      keep({ chosen, listChosen });
+      expect.soft(chosen).toMatchObject({ success: true });
+      expect.soft(listChosen.find((c) => c.id === 'grok')).toMatchObject({ hasKey: true, envVar: 'GROK_API_KEY', envVarFrom: 'chosen' });
+      const back = await api((a) => a.cliKeys.set('grok', { envVar: 'XAI_API_KEY' }));
+      expect.soft(back).toMatchObject({ success: true });
 
       // 3, 4. Each agent started from the window.
       for (const cli of Object.keys(KEYS)) await api((a, id) => a.agent.start({ id: id as string, prompt: '' }), `a-${cli}`);

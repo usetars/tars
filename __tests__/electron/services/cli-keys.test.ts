@@ -41,6 +41,15 @@ import * as path from 'node:path';
  *      one set since.
  *  K10. (the Audit's L3 on #459) A variable chosen for a CLI whose variable is
  *      its own (codex, amp) is stored, or changes where its key goes.
+ *  K11. Grok 2.0.21 (public 1.0.112, commit 87734434fd21), run on the PC
+ *      against a loopback stand-in of xAI's API (22/12): it sends XAI_API_KEY
+ *      as its key (`Authorization: Bearer`), takes GROK_CODE_XAI_API_KEY too
+ *      (its older name, which XAI_API_KEY wins over), and never reads
+ *      GROK_API_KEY: with that one alone it makes no request and says it is
+ *      not signed in. Tars's default was GROK_API_KEY. Failing ways: a key
+ *      set with no variable chosen goes under GROK_API_KEY; a user who chose
+ *      GROK_API_KEY on purpose loses it; the window still shows GROK_API_KEY
+ *      as the default.
  */
 
 import { CLI_KEYS, keyEnvFor, keyVariableOf, cliKeyStates, withCliKey, withoutCliKeys, keepCliKeys, codexKeyConfig, qwenEnvKey } from '../../../electron/services/cli-keys';
@@ -70,7 +79,7 @@ describe('a key per CLI, in its agents\' environment', () => {
     }
     expect(getProvider('codex').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ CODEX_API_KEY: 'k-codex' });
     expect(getProvider('gemini').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ GEMINI_API_KEY: 'k-gemini' });
-    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ GROK_API_KEY: 'k-grok' });
+    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ XAI_API_KEY: 'k-grok' });
     expect(getProvider('amp').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ AMP_API_KEY: 'k-amp' });
     expect(getProvider('kilo').getPtyEnvVars('a', '/p', [], s)).toMatchObject({ KILO_API_KEY: 'k-kilo' });
     expect(getProvider('codex').getPtyEnvVars('a', '/p', [], s).OPENAI_API_KEY).toBeUndefined();
@@ -190,6 +199,32 @@ describe('a key per CLI, in its agents\' environment', () => {
       const forged = { ...r.settings, cliApiKeys: { [cli]: { key: KEY, envVar: 'OPENAI_API_KEY' } } } as AppSettings;
       expect(keyEnvFor(cli, forged)).toEqual({ [cli === 'codex' ? 'CODEX_API_KEY' : 'AMP_API_KEY']: KEY });
     }
+  });
+
+  it('K11. grok\'s key goes under XAI_API_KEY by default, and a user who chose GROK_API_KEY keeps it', () => {
+    const r = withCliKey(settings(), 'grok', { key: KEY });
+    if (!r.ok) throw new Error(r.error);
+    expect(keyVariableOf('grok', r.settings)).toEqual({ name: 'XAI_API_KEY', from: 'default' });
+    expect(keyEnvFor('grok', r.settings)).toEqual({ XAI_API_KEY: KEY });
+    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], r.settings)).toMatchObject({ XAI_API_KEY: KEY });
+    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], r.settings).GROK_API_KEY).toBeUndefined();
+    expect(cliKeyStates(r.settings).find((c) => c.id === 'grok')).toMatchObject({
+      envVar: 'XAI_API_KEY', envVarFrom: 'default', envVarFixed: false, envVarChoices: ['GROK_API_KEY', 'XAI_API_KEY'], hasKey: true,
+    });
+    // A user who chose GROK_API_KEY on purpose keeps it, even though grok reads only XAI_API_KEY.
+    const chosen = withCliKey(r.settings, 'grok', { envVar: 'GROK_API_KEY' });
+    if (!chosen.ok) throw new Error(chosen.error);
+    expect(keyVariableOf('grok', chosen.settings)).toEqual({ name: 'GROK_API_KEY', from: 'chosen' });
+    expect(keyEnvFor('grok', chosen.settings)).toEqual({ GROK_API_KEY: KEY });
+    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], chosen.settings)).toMatchObject({ GROK_API_KEY: KEY });
+    expect(getProvider('grok').getPtyEnvVars('a', '/p', [], chosen.settings).XAI_API_KEY).toBeUndefined();
+    // Choosing XAI_API_KEY explicitly is the same variable as the default, and reported as chosen.
+    const explicit = withCliKey(r.settings, 'grok', { envVar: 'XAI_API_KEY' });
+    if (!explicit.ok) throw new Error(explicit.error);
+    expect(keyVariableOf('grok', explicit.settings)).toEqual({ name: 'XAI_API_KEY', from: 'chosen' });
+    // A key stored before without a variable chosen moves to the default grok reads.
+    const stored = { cliApiKeys: { grok: { key: KEY } } } as unknown as AppSettings;
+    expect(keyEnvFor('grok', stored)).toEqual({ XAI_API_KEY: KEY });
   });
 });
 
