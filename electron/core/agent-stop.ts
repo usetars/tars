@@ -83,6 +83,7 @@ export async function stopAgent(
   agent.waitingReason = undefined;
   agent.error = undefined;
   agent.stalledSince = undefined;
+  agent.sleepHeld = undefined;
   // The killed session is a tombstone: its hooks outlive the kill, and a
   // SessionEnd posting `completed` under it would bring the agent back.
   if (agent.currentSessionId) agent.lastKilledSessionId = agent.currentSessionId;

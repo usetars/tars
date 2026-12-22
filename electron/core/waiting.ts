@@ -7,3 +7,8 @@
 export function isWaitingOnAnswer(agent: { status?: string; waitingReason?: string }): boolean {
   return agent.status === 'waiting' && !!agent.waitingReason && agent.waitingReason !== 'idle';
 }
+
+/** The states of one rest, whose clock is `restSince`: idle, completed, or waiting on the idle prompt. */
+export function isRest(status: string | undefined, waitingReason: string | undefined): boolean {
+  return status === 'idle' || status === 'completed' || (status === 'waiting' && waitingReason === 'idle');
+}

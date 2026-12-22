@@ -40,6 +40,7 @@ import { trustAgainInAccount } from '../services/claude-accounts/launch';
 import { emitAgentStatus } from '../services/agent-events';
 import { agentStatusOnExit } from './quit-state';
 import { clearStop } from './agent-stop';
+import { isRest } from './waiting';
 import { wakeFromSleep } from './agent-asleep';
 import { clearNoTerminal, markNoTerminal } from './no-terminal';
 import { currentApiCall } from '../services/api-routes/call-context';
@@ -133,10 +134,6 @@ function watchStatus(agent: AgentStatus, previous: AgentStatus | undefined): voi
       },
     });
   }
-}
-
-function isRest(status: AgentStatus['status'], waitingReason: string | undefined): boolean {
-  return status === 'idle' || status === 'completed' || (status === 'waiting' && waitingReason === 'idle');
 }
 
 class AgentMap extends Map<string, AgentStatus> {
@@ -607,10 +604,10 @@ function parseAgentsFile(raw: string): { agents: AgentStatus[]; version: number 
  * What a restart reads back of an agent, as text: its record without what loadAgents throws away (the session it
  * owned, the wait, the terminal's folder, the timers) or sets again (a status other than stopped or asleep is read
  * `idle`), and without what only says the moment of a turn: its times (lastActivity, statusSince, the turn's, the idle
- * prompt's, the dialog's, the session's registration and terminal, which die with the session a load forgets), what
- * the terminal last showed (statusLine, programStatus, the status's last reconciliation) and the last answer's tail
- * the hooks keep (lastCleanOutput, whose whole is the CLI's transcript). Two lists that give the same text differ only
- * in what a crash may lose for an autosave period, as it always could (markAgentsDirty).
+ * prompt's, the dialog's, the sleep pass's, the session's registration and terminal, which die with the session a load
+ * forgets), what the terminal last showed (statusLine, programStatus, the status's last reconciliation) and the last
+ * answer's tail the hooks keep (lastCleanOutput, whose whole is the CLI's transcript). Two lists that give the same
+ * text differ only in what a crash may lose for an autosave period, as it always could (markAgentsDirty).
  */
 function durableText(list: AgentStatus[]): string {
   return JSON.stringify(list.map(a => ({
@@ -618,6 +615,7 @@ function durableText(list: AgentStatus[]): string {
     status: a.status === 'stopped' || a.status === 'asleep' ? a.status : 'idle',
     statusSince: undefined,
     restSince: undefined,
+    sleepHeld: undefined,
     lastActivity: undefined,
     statusLine: undefined,
     programStatus: undefined,
@@ -869,6 +867,9 @@ export function loadAgents() {
       // Runtime only: a stall is measured on a live CLI (services/stall-watch.ts),
       // and what a Stop hook counted inside one died with it.
       agent.stalledSince = undefined;
+      // Nor is why the sleep pass left it awake true of an agent with no terminal: off the file too.
+      if (agent.sleepHeld) markAgentsDirty();
+      agent.sleepHeld = undefined;
       // A permission question held for the window died with the CLI that asked.
       agent.permissionAsk = undefined;
       agent.restPending = undefined;

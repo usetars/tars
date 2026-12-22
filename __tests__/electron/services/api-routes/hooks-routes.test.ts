@@ -18,11 +18,11 @@ import { EventEmitter } from 'events';
  * 6. The window is told a stale waiting reason from the request rather than
  *    the one the agent holds, and a metadata change while status stays
  *    waiting tells it nothing.
+ * 7. An idle prompt notification after a failed turn, or while a question is
+ *    being asked, tells the person the agent is waiting for them.
  * 8. (the Audit's m1 on #996) A CLI typed by hand in an agent's terminal registers its session, and the rest of the
  *    CLI before it goes on: resumed after a night, it is put to sleep within the minute. Or an agent at work gets a
  *    rest, or a `/clear`, which starts no CLI, begins one.
- * 7. An idle prompt notification after a failed turn, or while a question is
- *    being asked, tells the person the agent is waiting for them.
  */
 
 const pushed = vi.hoisted(() => [] as Array<{ channel: string; payload: unknown }>);

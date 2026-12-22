@@ -229,11 +229,21 @@ export async function checkSleep(
   now: number = Date.now(),
   read: { procs?: () => Promise<Proc[] | undefined>; born?: () => Promise<BornProcess[] | undefined> } = {},
 ): Promise<SleepOutcome[]> {
+  // Its terminal gone, by a stop or by itself, an agent is held by nothing (the Audit's B1 on #996).
+  const forget = (agent: AgentStatus) => {
+    if (!agent.sleepHeld) return;
+    agent.sleepHeld = undefined;
+    markAgentsDirty();
+  };
+  for (const agent of agents.values()) if (!agent.ptyId) forget(agent);
   const watched = [...agents.values()].filter((a) => a.ptyId);
   const outcomes: SleepOutcome[] = [];
   const held = (agent: AgentStatus, why: SleepRefusal) => {
-    if (agent.sleepHeld?.why !== why) markAgentsDirty();
-    agent.sleepHeld = { why, at: new Date(now).toISOString() };
+    if (!agent.ptyId) forget(agent);
+    else {
+      if (agent.sleepHeld?.why !== why) markAgentsDirty();
+      agent.sleepHeld = { why, at: new Date(now).toISOString() };
+    }
     outcomes.push({ agentId: agent.id, slept: false, why });
   };
   const candidates: AgentStatus[] = [];
