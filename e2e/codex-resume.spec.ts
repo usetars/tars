@@ -160,7 +160,7 @@ for (const newInterface of [false, true]) {
           const req = process.mainModule!.require;
           const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
           for (const a of req(`${dist}/core/agent-manager.js`).agents.values()) {
-            a.statusSince = fortyMinutesAgo;
+            a.statusSince = a.restSince = fortyMinutesAgo;
             a.lastTurnStartedAt = undefined;
             a.workHandedAt = undefined;
           }

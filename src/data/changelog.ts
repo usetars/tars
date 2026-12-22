@@ -23,6 +23,7 @@ export const CHANGELOG: Release[] = [
       'A link to a part of Settings now opens it even when your settings take a moment to load. It opened the top of the page instead, or the AI providers list rather than the provider it named.',
       'A project\'s orchestrator can now interrupt an agent that works on a task a chat asked for, by saying why. The chat is told once who interrupted it and why, and only if the turn was really interrupted: otherwise its task goes on and the message waits for the end of the turn.',
       'Started from a terminal set to French, or to another language that writes decimals with a comma, Tars reads the swap in use again. The Resources page said "not read".',
+      'An idle Claude Code agent goes to sleep after 30 minutes of rest, as Tars says, and no longer after 31: the reminder Claude Code sends a minute after each turn restarted the count.',
     ],
   },
   {
