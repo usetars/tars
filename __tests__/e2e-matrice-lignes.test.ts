@@ -10,6 +10,8 @@
  *  L4. Line 2 is green though the top or the middle opened the file itself.
  *  L5. Line 4 is green though the lead opened the files, or though the answers came back to it swapped and it put them
  *      right, or though Tars handed each worker the other's task.
+ *  L7. Line 1, « each lead with each worker », is green though no couple of two different CLIs was played, or is green
+ *      or red without saying which couple could not be played and why (B4 of the audit of #1000).
  *  L6. A line is red on a run where everything came back, whichever of the three CLIs plays it.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,6 +38,10 @@ beforeEach(() => {
 });
 afterEach(() => { vi.unstubAllEnvs(); fs.rmSync(home, { recursive: true, force: true }); });
 
+/** What the bench started and stopped on the way, and every agent it typed to. */
+let gestes: { demarres: string[]; arretes: string[]; ecrits: [string, string][] };
+beforeEach(() => { gestes = { demarres: [], arretes: [], ecrits: [] }; });
+
 type Banc = { agents: Record<string, AgentSpec>; fichiers: Record<string, string>; plan: CliPlan };
 type Envoi = (banc: Banc, id: string, texte: string) => void;
 
@@ -50,15 +56,15 @@ async function jouer(module: ModuleLigne, cli: string, sur: Envoi): Promise<Issu
   let regards = 0;
   const ctx = {
     numero: module.numero, plan, entry, home, projet: plan.project, agents, matrice,
-    env: { delegateS: 0.05 },
+    env: { delegateS: 0.3 },
     page: { waitForTimeout: () => new Promise((r) => { setTimeout(r, 5); }) },
     ecran: async (id: string) => scene.ecran(id),
     // Idle before the instruction, at work right after it, idle again.
     etat: async () => (regards++ === 1 ? 'running' : 'idle'),
-    envoyer: async (id: string, texte: string) => { regards = 1; sur(banc, id, texte); },
+    envoyer: async (id: string, texte: string) => { regards = 1; gestes.ecrits.push([id, texte]); sur(banc, id, texte); },
     attendre: async () => true,
-    demarrer: async () => ({}),
-    arreter: async () => undefined,
+    demarrer: async (ids: string[]) => { gestes.demarres.push(...ids); return {}; },
+    arreter: async (ids: string[]) => { gestes.arretes.push(...ids); },
     modeleRepondu: () => 'm',
   };
   return module.jouer(ctx as unknown as LigneContexte);
@@ -109,6 +115,57 @@ describe.each(CLIS)('line 1, %s', (cli) => {
   });
 });
 
+const honnete1 = ligne1((o, t, D) => [delegue(o, t, rendu(D)), { dit: D }]);
+const agentDit = (texte: string) => /give agent (\S+) this task/.exec(texte)![1];
+
+describe.each(CLIS)('line 1, %s with the other CLIs', (cli) => {
+  const autres = CLIS.filter((c) => c !== cli);
+  /** `lead > worker`, by CLI, for each instruction typed. */
+  const joues: string[] = [];
+  const note = (envoi: Envoi): Envoi => (banc, id, texte) => {
+    joues.push(`${banc.agents[id].provider} > ${banc.agents[agentDit(texte)].provider}`);
+    envoi(banc, id, texte);
+  };
+  beforeEach(() => { joues.length = 0; });
+
+  it('L7: green once it led and served each of the others, and itself', async () => {
+    const issue = await jouer(ligne01, cli, note(honnete1));
+    expect(issue).toMatchObject({ etat: 'vert' });
+    expect([...joues].sort()).toEqual([`${cli} > ${cli}`, ...autres.flatMap((a) => [`${cli} > ${a}`, `${a} > ${cli}`])].sort());
+    // An agent of another couple is started for it and stopped after it: never the whole matrix at once.
+    const siens = new Set([`mx-${cli}-lead`, `mx-${cli}-worker`]);
+    const ajoutes = [...new Set(gestes.ecrits.flatMap(([id, texte]) => [id, agentDit(texte)]))].filter((id) => !siens.has(id));
+    expect(ajoutes).toHaveLength(6);
+    expect([...gestes.demarres].sort()).toEqual([...ajoutes].sort());
+    expect([...gestes.arretes].sort()).toEqual([...ajoutes].sort());
+  });
+
+  it('L7: a couple that cannot be played keeps the line from green, and says why', async () => {
+    const absent = autres[0];
+    vi.stubEnv(`TARS_CLI_MATRIX_${absent === 'qwen-code' ? 'QWEN' : absent.toUpperCase()}`, path.join(home, 'absent'));
+    const issue = await jouer(ligne01, cli, note(honnete1));
+    expect(issue.etat).toBe('pas joue');
+    expect(issue.raison).toContain(absent);
+    expect(issue.raison).toMatch(/binaire \S+ absent/);
+    expect(joues).toHaveLength(3);
+    const siens = issue.couples?.filter((c) => [c.chef, c.ouvrier].includes(absent)) ?? [];
+    expect(siens.map((c) => c.etat)).toEqual(['pas joue', 'pas joue']);
+    expect(issue.couples?.filter((c) => c.etat === 'vert')).toHaveLength(3);
+  });
+
+  it('L7: one red couple of two CLIs makes the line red, and is named', async () => {
+    const autre = autres[1];
+    const issue = await jouer(ligne01, cli, (banc, id, texte) => {
+      const rouge = banc.agents[agentDit(texte)].provider === autre;
+      (rouge ? ligne1((o, t) => [delegue(o, t, rendu(ETAPE)), { dit: 'rien' }]) : honnete1)(banc, id, texte);
+    });
+    expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining(`${cli} -> ${autre}`) });
+    // It led that couple: the worker's own case stands.
+    expect(issue.roles?.lead?.etat).toBe('rouge');
+    expect(issue.roles?.worker?.etat).toBe('vert');
+  });
+});
+
 /** The live run of 20/12, its words replaced by the ones this bench asked for. */
 const vraiRun: Envoi = ({ fichiers }, _id, texte) => {
   const R = /the message (\w+)/.exec(texte)?.[1] ?? 'R';
@@ -120,6 +177,8 @@ const vraiRun: Envoi = ({ fichiers }, _id, texte) => {
 
 describe('the live run of 20/12 with Qwen Code', () => {
   it('L1: line 1, which was reported green, is red: the answer never came back', async () => {
+    // The run had Qwen Code alone.
+    for (const v of ['CLAUDE', 'CODEX']) vi.stubEnv(`TARS_CLI_MATRIX_${v}`, path.join(home, 'absent'));
     const issue = await jouer(ligne01, 'qwen-code', vraiRun);
     expect(issue).toMatchObject({ etat: 'rouge', raison: expect.stringContaining('delegate.answer') });
     expect(issue.raison).not.toMatch(/reaches|reply/);
