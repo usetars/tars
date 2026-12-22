@@ -213,7 +213,7 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     const told = '[startup] Tars: startup step skipped. Tars stopped while it cleaned up old traces. That is off until you quit Tars and open it again. Recording is not affected.';
-    await expect.soft.poll(said, { timeout: 30_000, message: 'what the user is told' }).toContain(told);
+    await expect.poll(said, { timeout: 30_000, message: 'what the user is told' }).toContain(told);
     expect.soft(said(), 'sent as a notification').toContain('[notification] title="Tars: startup step skipped"');
     // Open for the time that makes a start a good one, and then some: longer than a branch check takes to begin.
     await expect.poll(() => readRunState(home).shortCrashes, { timeout: 60_000, message: 'the launch holds' }).toBe(0);

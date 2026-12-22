@@ -1216,13 +1216,13 @@ project path is encoded as a folder name (slashes → dashes).
 A run that stops without a quit within two minutes of its start is a short crash. After three in a row, Tars
 starts in safe mode: it skips its four heavy startup steps (the run token cleanup, the traces sweep, the move of the
 old local kanban to Hermes, the Claude usage scan) and says so in a system notification and in the main process log
-(`[startup] Tars: safe mode. ...`, the notification's own words, there with notifications off too). A run open for two minutes, a quit, or a reboot of the machine sets the count back to 0,
-and the next start is a normal one.
+(`[startup] Tars: safe mode. ...`, the notification's own words, there with notifications off too). A run open for
+two minutes, a quit, or a reboot of the machine sets the count back to 0, and the next start is a normal one.
 
-Apart from that, a start skips the steps that were under way when the last run crashed, whenever it crashed,
-and says so the same way (`[startup] Tars: startup step skipped. ...`): the traces sweep is on the record each time it runs, the hourly one included. A launch that skips the traces sweep starts
-none by itself until Tars is started again: nothing is deleted from the trace store meanwhile, past its size limit
-too. Saving the traces' settings still runs one.
+Apart from that, a start skips the steps that were under way when the last run crashed, whenever it crashed, and says
+so the same way (`[startup] Tars: startup step skipped. ...`): the traces sweep is on the record each time it runs,
+the hourly one included. A launch that skips the traces sweep starts none by itself until Tars is started again:
+nothing is deleted from the trace store meanwhile, past its size limit too. Saving the traces' settings still runs one.
 
 To look: `cat ~/.tars-private/run-state.json`. To get a normal start: quit Tars, then open it.
 
