@@ -478,6 +478,31 @@ interface HeavySlotStatus {
   /** Since midnight, oldest first, each with whom it was sent to. */
   alerts: Array<{ at: string; ticket: string; agentName: string; project: string; label: string; text: string; sentTo: string[] }>;
 }
+export type AlertSignal = 'disk' | 'memory' | 'swap';
+export interface MachineAlert {
+  at: string;
+  signal: AlertSignal;
+  /** The level crossed: GB free, % free, or MB a minute. */
+  level: number;
+  /** The figure that crossed it. */
+  value: number;
+  /** When its level was no longer said. */
+  endedAt?: string;
+  /** Each project's orchestrator: told at `at`, not told because of `why`, or still owed the note with neither. */
+  told: Array<{ project: string; agentName: string | null; at?: string; afterTurn?: boolean; why?: 'no-orchestrator' | 'not-running' | 'busy' }>;
+}
+export interface MachineAlertsView {
+  /** The levels said now. */
+  said: { diskGb: number | null; memoryPct: number | null; swap: boolean };
+  /** Free disk under which Tars starts no agent, in GB. */
+  startFloorGb: number;
+  /** Since local midnight, oldest first. */
+  alerts: MachineAlert[];
+}
+export interface MachineAlertsApi {
+  status: () => Promise<MachineAlertsView | null>;
+  onChanged: (callback: (view: MachineAlertsView | null) => void) => () => void;
+}
 type VaultSubfolder = 'reports' | 'tools';
 type VaultFailure = { error: string; code: string };
 interface VaultProjectFolder {
@@ -2845,6 +2870,8 @@ export interface ElectronAPI {
     /** Said during a run: free disk at 10, 6 and 3 GB, fast swap growth; and a lease given back without its holder. Tars never stops the run. */
     onAlert: (callback: (alert: HeavySlotStatus['alerts'][number]) => void) => () => void;
   };
+  /** The machine's disk, memory and swap alerts, and the day's list (electron/services/machine-alerts.ts). */
+  machineAlerts?: MachineAlertsApi;
   // Vault
   vault?: {
     /**
