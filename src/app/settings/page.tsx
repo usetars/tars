@@ -79,7 +79,13 @@ function SettingsPageInner() {
   // Deep-link: `?section=` names a page or one of its blocks (every sub-page id of 2.1.0 still lands).
   useEffect(() => {
     const named = settingsTarget(sectionParam);
-    if (!named || (named.block && !settingsSectionOffered(named.block))) return;
+    if (!named || (named.block && !settingsSectionOffered(named.block))) {
+      // Going elsewhere (no section, or one this window does not know or offer) forgets a link still waiting for the
+      // settings to be read: once they are drawn, the page never pulls back to where that link pointed (BAC-1058).
+      setScrollTo(null);
+      setTarget(t => (t.block === null ? t : { block: null, seq: t.seq + 1 }));
+      return;
+    }
     setActivePage(named.page);
     setScrollTo(named.block);
     setTarget(t => ({ block: named.block, seq: t.seq + 1 }));
