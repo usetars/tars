@@ -441,9 +441,10 @@ deletes no session.
   named by the variable, `user:$CODEX_HOME/AGENTS.md`, whenever the variable is set); it does hold the names of the
   files and folders inside the folders a CLI reads, as the user or the project named them (a skill's folder, a rule's
   file), and qwen's and kilo's project memory folder as `{project}`. Kilo, a fork of opencode, also reads its legacy
-  rules (`.kilo/rules`, `.kilocode/rules`, `.kilocoderules`), its agents' prompts, its memory of the project when the
-  user turns it on and, in a linked worktree, the skills, agents and configs of the main one
-  (`repo:{main-worktree}/`); it does not read `~/.tars`. The walk follows no link under qwen's rules (qwen follows
+  rules (`.kilo/rules`, `.kilocode/rules`, `.kilocoderules`), its active agent's prompt, its memory of the project when
+  the user turns it on and, in a linked worktree, the skills of the main one (`repo:{main-worktree}/`), not its
+  AGENTS.md, rules or configs. `KILO_DISABLE_PROJECT_CONFIG` skips its project files and keeps its user files. It does
+  not read `~/.tars`. The walk follows no link under qwen's rules (qwen follows
   none) and walks below no linked skill folder whose real path leaves its skills folder (its own SKILL.md is listed);
   a file is read through a descriptor opened without blocking, so a FIFO in its place cannot hold the main process.
   Read from the CLIs' code, not measured: codex's AGENTS.override.md and its experimental_instructions_file and

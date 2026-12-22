@@ -12,7 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
-      'The recorded session of a Kilo agent now names the instruction files the agent read, such as AGENTS.md, each with its fingerprint. Until now it named none.',
+      'The recorded session of a Kilo agent now names the instruction files the agent read, such as AGENTS.md, its active agent\'s prompt and its skills, each with its fingerprint. Until now it named none.',
       'Tars now writes a project\'s instructions in AGENTS.md, the file Claude Code, Codex and Qwen Code all read. A project that has an AGENTS.md or a CLAUDE.md keeps it as it is, and Tars offers nothing more. The Brain page names each of these files by its project, opens and saves both, and says so when a save was refused.',
       'An agent no longer misses its project\'s rules because of the file they are in. Claude Code now reads both files when a project has the two, where it left out AGENTS.md; Codex reads a CLAUDE.md when there is no AGENTS.md, and no longer cuts a file at 32 KB. A choice you made in your own Claude Code or Codex settings is kept.',
     ],

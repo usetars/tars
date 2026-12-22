@@ -110,11 +110,10 @@ import {
  * Kilo's list (BAC-1075), measured on Kilo 7.9.0 with one word per file (kilo-2212/, the project's folder). Until then a
  * Kilo session listed no file at all, whatever its agent had read. The ways its list can be wrong:
  * K1. A project's file is missing, or one that is not read is listed: AGENTS.md, else CLAUDE.md, else CONTEXT.md, every
- *     one of the first name found from the session's folder to the repository's root (outside a repository, to the
- *     filesystem's root), never one above the repository, nor one below the session's folder.
- * K2. The user's file is the wrong one: only the first there of $KILO_CONFIG_DIR/AGENTS.md, its config folder's
- *     AGENTS.md and ~/.claude/CLAUDE.md. A KILO_CONFIG_DIR with no AGENTS.md leaves the next one read, unlike opencode's.
- *     ~/.kilo/AGENTS.md is not read.
+ *     one of the first name found from the session's folder to the repository's root (outside a repository, only the
+ *     session's folder), never one above the repository, nor one below the session's folder.
+ * K2. The user's file is the wrong one: with KILO_CONFIG_DIR set, its AGENTS.md then ~/.claude/CLAUDE.md; otherwise its
+ *     config folder's AGENTS.md then ~/.claude/CLAUDE.md. ~/.kilo/AGENTS.md is not read.
  * K3. A legacy rule is missing: the .md files right under ~/.kilo/rules and ~/.kilocode/rules, and under .kilo/rules,
  *     .kilocode/rules and rules-<mode> of the session's folder (not above it), with .kilocoderules and
  *     .kilocoderules-<mode>. One name in both folders is read once, .kilo's; a sub-folder's file is not read.
@@ -124,8 +123,8 @@ import {
  *     under the config's label, in each place it reads one: its config folder (config.json too), .kilo and .kilocode,
  *     the project, $KILO_CONFIG_DIR, $KILO_CONFIG. opencode's own folders are not read.
  * K6. A linked worktree's session, which is where Tars's agents work, misses what Kilo reads in the main worktree: the
- *     skills and the configs of its .kilo, .kilocode, .claude and .agents folders. Its AGENTS.md and rules are not
- *     read. Named `repo:{main-worktree}/`, never by the main worktree's path or folder name.
+ *     skills of its .kilo, .kilocode, .claude and .agents folders. Its AGENTS.md, rules and configs are not read.
+ *     Named `repo:{main-worktree}/`, never by the main worktree's path or folder name.
  * K7. An agent's own prompt is missing: the .md under agent, agents, mode and modes of its config folders, which
  *     replace or add an agent's prompt, a linked file or folder too (Kilo follows links there), at any depth under agent
  *     and agents, right under mode and modes; an agent's `prompt` in a config is `unresolved`. A folder linked to one
@@ -920,7 +919,7 @@ describe('kilo (BAC-1075)', () => {
     expect(there()).toEqual(expect.arrayContaining(['repo:kilo.json#skills.paths', 'repo:kilo.json#skills.urls']));
   });
 
-  it('in a linked worktree, reads the main one\'s skills and configs, not its AGENTS.md or its rules, and never names it (K6)', () => {
+  it('in a linked worktree, reads the main one\'s skills, not its AGENTS.md, rules or configs, and never names it (K6)', () => {
     const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { stdio: 'ignore' });
     const main = path.join(home, 'work', 'acme-client');
     const linked = path.join(home, 'work', 'wt-7');
@@ -937,10 +936,13 @@ describe('kilo (BAC-1075)', () => {
     skill(path.join(main, '.claude', 'skills'), 's2');
     skill(path.join(main, 'pkg', '.agents', 'skills'), 's3');
     write(path.join(linked, 'AGENTS.md'), 'linked a');
-    const root0 = ['repo:AGENTS.md', 'repo:{main-worktree}/.claude/skills/s2/SKILL.md', 'repo:{main-worktree}/.kilo/skills/s1/SKILL.md', 'repo:{main-worktree}/.kilocode/kilo.json#instructions'];
+    const root0 = ['repo:AGENTS.md', 'repo:{main-worktree}/.claude/skills/s2/SKILL.md', 'repo:{main-worktree}/.kilo/skills/s1/SKILL.md'];
     expect(there(linked).sort()).toEqual(root0.sort());
     expect(there(path.join(linked, 'pkg'))).toContain('repo:{main-worktree}/pkg/.agents/skills/s3/SKILL.md');
     expect(there(linked).some(l => l.includes('acme'))).toBe(false);
+    const linkedLabels = ctxOf('kilo', linked).files.map(f => f.path);
+    expect(linkedLabels).not.toContain('repo:{main-worktree}/kilo.json#instructions');
+    expect(linkedLabels).not.toContain('repo:{main-worktree}/.kilocode/kilo.json#instructions');
     // The main worktree's own session lists its files once, by their own place.
     expect(there(main)).toContain('repo:.kilo/skills/s1/SKILL.md');
     expect(there(main).some(l => l.includes('{main-worktree}'))).toBe(false);

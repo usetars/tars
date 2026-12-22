@@ -58,15 +58,17 @@
  *   config's skills.paths. Not ~/.opencode/AGENTS.md. A config's `instructions`, `skills.paths` and `skills.urls` are
  *   listed `unresolved`.
  * - kilo 7.9.0 (measured on 22/12, BAC-1075, kilo-2212/ in the project's folder; a fork of opencode, with its own
- *   rules): every AGENTS.md from the session's folder to the repository's root (outside a repository, to the
- *   filesystem's root), or every CLAUDE.md there when there is none, or every CONTEXT.md; the first there of
- *   KILO_CONFIG_DIR's AGENTS.md, its config folder's (~/.config/kilo) and ~/.claude/CLAUDE.md; its legacy rules
- *   (kiloRules); skills and skill in its config folders (.kilo and .kilocode up to the root and in the home, its config
- *   folder, KILO_CONFIG_DIR), .claude/skills and .agents/skills up to the root and in the home, each at any depth; the
- *   prompts of the agents in its config folders; its memory of the project, off unless the user turns it on. In a
- *   linked worktree, the skills, agents and configs of the main worktree's folders too, named `repo:{main-worktree}/`,
- *   not its AGENTS.md nor its rules. Not ~/.tars, opencode's folders, nor ~/.kilo/AGENTS.md. A config's
- *   `instructions`, `skills.paths`, `skills.urls` and an agent's `prompt` are listed `unresolved`.
+ *   rules): every AGENTS.md from the session's folder to the repository's root (outside a repository, only its own
+ *   folder), or every CLAUDE.md there when there is none, or every CONTEXT.md; its user file: when KILO_CONFIG_DIR is
+ *   set, its AGENTS.md then ~/.claude/CLAUDE.md, otherwise its config folder's (~/.config/kilo) AGENTS.md then
+ *   ~/.claude/CLAUDE.md; its legacy rules (kiloRules); skills and skill in its config folders (.kilo and .kilocode up
+ *   to the root and in the home, its config folder, KILO_CONFIG_DIR), .claude/skills and .agents/skills up to the root
+ *   and in the home, each at any depth; the prompt of the active agent (--agent, else code) in its config folders; its
+ *   memory of the project, off unless the user turns it on. KILO_DISABLE_PROJECT_CONFIG skips its project's files,
+ *   rules, skills and configs, and the main worktree's folders, keeping the user's files. In a linked worktree, the
+ *   skills of the main worktree's folders too, named `repo:{main-worktree}/`, not its AGENTS.md, rules or configs.
+ *   Not ~/.tars, opencode's folders, nor ~/.kilo/AGENTS.md. A config's `instructions`, `skills.paths`, `skills.urls`
+ *   and the active agent's `prompt` are listed `unresolved`.
  * Read from the CLIs' own code, not measured: codex's AGENTS.override.md and its experimental_instructions_file and
  * instructions keys; pi's CLAUDE.md fallback; qwen's QWEN_CODE_MEMORY_BASE_DIR and QWEN_RUNTIME_DIR (and, not listed,
  * QWEN_CODE_MEMORY_LOCAL, its project-scope switch and its team memory); a rules folder that is itself a link (read,
@@ -585,7 +587,7 @@ function kiloFiles({ cwd, home, env, args }: StartPlaces): Named[] {
   const config: Root = { dir: path.join(xdg.dir, 'kilo'), label: `${xdg.label}/kilo` };
   const configDir = setRoot(['KILO_CONFIG_DIR'], env);
   const set = configDir ? [configDir] : [];
-  // The project's folders, nearest first, then the main worktree's own when the session is in a linked one.
+  // The project's folders, nearest first, then the main worktree's skills when the session is in a linked one.
   type At = { dir: string; label: string };
   const at = (d: string, name: string): At => ({ dir: path.join(d, name), label: repoLabel(cwd, path.join(d, name)) });
   const main = mainWorktreeOf(top);
@@ -597,7 +599,8 @@ function kiloFiles({ cwd, home, env, args }: StartPlaces): Named[] {
   const above = projectOff ? [] : foldersUp(cwd, top ?? 'root').filter(d => d !== home);
   const own = ['.kilocode', '.kilo'];
   const user: At[] = [config, ...own.map(k => homeRoot(home, k)), ...set].map(r => ({ dir: r.dir, label: `user:${r.label}` }));
-  const configFolders: At[] = [...above.flatMap(d => own.map(k => at(d, k))), ...(projectOff ? [] : own.flatMap(mainAt)), ...user];
+  const mainOwn: At[] = projectOff ? [] : own.flatMap(mainAt);
+  const configFolders: At[] = [...above.flatMap(d => own.map(k => at(d, k))), ...user];
   const skillFolders: At[] = projectOff ? [] : [
     ...foldersUp(cwd, top).flatMap(d => ['.claude', '.agents'].map(k => at(d, k))), ...['.claude', '.agents'].flatMap(mainAt),
   ];
@@ -618,6 +621,7 @@ function kiloFiles({ cwd, home, env, args }: StartPlaces): Named[] {
     ...kiloRules(cwd, home, projectOff),
     ...walk(configFolders, ['skills', 'skill'], 'skills'),
     ...walk(skillFolders, ['skills'], 'skills'),
+    ...walk(mainOwn, ['skills', 'skill'], 'skills'),
     ...userSkills(homeRoot(home, '.claude')),
     ...userSkills(homeRoot(home, '.agents')),
     ...forAgent(walk(configFolders, ['agent', 'agents'], 'agents')),
