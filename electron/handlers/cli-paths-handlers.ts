@@ -5,16 +5,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import { execFileHeldAsync, execHeldAsync } from '../core/held-exec';
 import type { AppSettings, CLIPaths } from '../types';
-import { dataPath } from '../constants';
-import { getPath, joinPathEntries, pathEntries, realFs, type Env, type FsProbe } from '../platform';
+import { realFs, type Env, type FsProbe } from '../platform';
 import { findWindowsCli, windowsCliDirs, windowsCliFile, windowsGcloudDirs, type CliLookup } from '../providers/cli-exec';
 
 // Held for the quit (BAC-670): a login shell or a `which` asked as the quit began ran on after it.
 const execAsync = execHeldAsync;
 const execFileAsync = execFileHeldAsync;
-
-// Shared config file path that MCP can read
-const CLI_PATHS_CONFIG_FILE = dataPath('cli-paths.json');
 
 export interface CLIPathsHandlerDependencies {
   getAppSettings: () => AppSettings;
@@ -22,7 +18,7 @@ export interface CLIPathsHandlerDependencies {
   saveAppSettings: (settings: AppSettings) => void;
 }
 
-type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
+type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; kilo: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
 
 /**
  * Detect CLI paths from the system.
@@ -33,11 +29,11 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
   // extension: its own lookup, in Node, below. darwin/linux: as it always was.
   if (process.platform === 'win32') return detectWindowsCLIPaths(savedPaths, process.env);
   const homeDir = os.homedir();
-  const paths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const paths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
 
   // If a user manually set a path in settings, use it if the binary exists
   if (savedPaths) {
-    const cliKeys = ['amp', 'antigravity', 'claude', 'codex', 'gemini', 'grok', 'qwencode', 'opencode', 'pi', 'gws', 'gcloud', 'gh', 'node', 'minimax'] as const;
+    const cliKeys = ['amp', 'antigravity', 'claude', 'codex', 'gemini', 'grok', 'qwencode', 'opencode', 'kilo', 'pi', 'gws', 'gcloud', 'gh', 'node', 'minimax'] as const;
     for (const key of cliKeys) {
       const savedPath = savedPaths[key];
       if (savedPath && fs.existsSync(savedPath)) {
@@ -66,6 +62,7 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
     '/usr/local/bin',
     path.join(homeDir, '.local/bin'),
     path.join(homeDir, '.grok/bin'),       // Grok CLI default install dir
+    path.join(homeDir, '.kilo/bin'),       // Kilo CLI default install dir
     path.join(homeDir, 'Library/pnpm'),   // pnpm global bin (macOS)
     path.join(homeDir, '.yarn/bin'),       // yarn global bin
   ];
@@ -199,6 +196,29 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
       });
       if (stdout.trim()) {
         paths.opencode = stdout.trim();
+      }
+    } catch {
+      // Ignore
+    }
+  }
+
+  // Check for kilo
+  if (!paths.kilo) for (const dir of commonPaths) {
+    const kiloPath = path.join(dir, 'kilo');
+    if (fs.existsSync(kiloPath)) {
+      paths.kilo = kiloPath;
+      break;
+    }
+  }
+
+  // Try which command for kilo
+  if (!paths.kilo) {
+    try {
+      const { stdout } = await execAsync('which kilo', {
+        env: { ...process.env, PATH: `${commonPaths.join(':')}:${process.env.PATH}` },
+      });
+      if (stdout.trim()) {
+        paths.kilo = stdout.trim();
       }
     } catch {
       // Ignore
@@ -421,7 +441,7 @@ async function detectCLIPaths(savedPaths?: Partial<CLIPaths>): Promise<DetectedP
 
 /** The file each key names on disk (Qwen Code installs as `qwen`, the Antigravity CLI as `agy`), in the order the detection above reaches them. */
 const WINDOWS_CLI_NAMES: Array<[keyof DetectedPaths, string]> = [
-  ['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['opencode', 'opencode'],
+  ['claude', 'claude'], ['codex', 'codex'], ['gemini', 'gemini'], ['grok', 'grok'], ['opencode', 'opencode'], ['kilo', 'kilo'],
   ['amp', 'amp'], ['pi', 'pi'], ['gws', 'gws'], ['gcloud', 'gcloud'], ['gh', 'gh'], ['node', 'node'],
   ['qwencode', 'qwen'], ['minimax', 'minimax'], ['antigravity', 'agy'],
 ];
@@ -437,7 +457,7 @@ const WINDOWS_CLI_NAMES: Array<[keyof DetectedPaths, string]> = [
  * What was found and could not be used is logged.
  */
 export function detectWindowsCLIPaths(savedPaths: Partial<CLIPaths> | undefined, env: Env, fs: FsProbe = realFs): DetectedPaths {
-  const paths: DetectedPaths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
+  const paths: DetectedPaths = { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '' };
   const lookupFor = (key: keyof DetectedPaths): CliLookup => (key === 'gcloud' ? 'present' : 'startable');
   const installDirs = windowsCliDirs(env);
 
@@ -453,87 +473,6 @@ export function detectWindowsCLIPaths(savedPaths: Partial<CLIPaths> | undefined,
     if (found.path) paths[key] = found.path;
   }
   return paths;
-}
-
-/**
- * The folders cli-paths.json's fullPath starts with, after the user's own:
- * where CLIs are installed on this platform. On darwin/linux the list it has
- * always been.
- */
-function defaultCliDirs(homeDir: string): string[] {
-  if (process.platform === 'win32') return windowsCliDirs(process.env);
-  const defaultPaths = [
-    '/opt/homebrew/bin',
-    '/usr/local/bin',
-    path.join(homeDir, '.local/bin'),
-    path.join(homeDir, 'Library/pnpm'),
-    path.join(homeDir, '.yarn/bin'),
-  ];
-
-  // Add nvm paths
-  const nvmDir = path.join(homeDir, '.nvm/versions/node');
-  if (fs.existsSync(nvmDir)) {
-    try {
-      const versions = fs.readdirSync(nvmDir);
-      for (const version of versions) {
-        defaultPaths.push(path.join(nvmDir, version, 'bin'));
-      }
-    } catch {
-      // Ignore
-    }
-  }
-  return defaultPaths;
-}
-
-/**
- * The process PATH as entries: `;`-separated on Windows, whose every drive
- * holds a colon, under whatever spelling the variable has there. darwin/linux:
- * split on `:` exactly as before, an unset PATH giving one empty entry.
- */
-function processPathEntries(): string[] {
-  if (process.platform === 'win32') return pathEntries(getPath(process.env, 'win32'), 'win32');
-  return (process.env.PATH || '').split(':');
-}
-
-/**
- * Save CLI paths to the shared config file that MCP can read
- */
-function saveCLIPathsConfig(paths: CLIPaths): void {
-  const configDir = path.dirname(CLI_PATHS_CONFIG_FILE);
-  if (!fs.existsSync(configDir)) {
-    fs.mkdirSync(configDir, { recursive: true });
-  }
-
-  // Build full PATH string from configured paths, with this platform's
-  // separator: `C:\tools` joined with `:` read back as `C` and `\tools`.
-  const allPaths = [...new Set([
-    ...paths.additionalPaths,
-    ...defaultCliDirs(os.homedir()),
-    ...processPathEntries(),
-  ])];
-
-  const config = {
-    ...paths,
-    fullPath: joinPathEntries(allPaths, process.platform),
-    updatedAt: new Date().toISOString(),
-  };
-
-  fs.writeFileSync(CLI_PATHS_CONFIG_FILE, JSON.stringify(config, null, 2));
-}
-
-/**
- * Load CLI paths config from file
- */
-function loadCLIPathsConfig(): CLIPaths | null {
-  try {
-    if (fs.existsSync(CLI_PATHS_CONFIG_FILE)) {
-      const content = fs.readFileSync(CLI_PATHS_CONFIG_FILE, 'utf-8');
-      return JSON.parse(content);
-    }
-  } catch {
-    // Ignore
-  }
-  return null;
 }
 
 type DetectedCLIPaths = Awaited<ReturnType<typeof detectCLIPaths>>;
@@ -583,7 +522,7 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
   // Get CLI paths from app settings
   ipcMain.handle('cliPaths:get', async () => {
     const settings = getAppSettings();
-    return settings.cliPaths || { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [] };
+    return settings.cliPaths || { amp: '', antigravity: '', claude: '', codex: '', gemini: '', grok: '', qwencode: '', opencode: '', kilo: '', pi: '', gws: '', gcloud: '', gh: '', node: '', minimax: '', additionalPaths: [] };
   });
 
   // Save CLI paths
@@ -594,52 +533,9 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
       setAppSettings(updatedSettings);
       saveAppSettings(updatedSettings);
 
-      // Also save to shared config file for MCP
-      saveCLIPathsConfig(paths);
-
       return { success: true };
     } catch (error) {
       return { success: false, error: String(error) };
     }
   });
-}
-
-/**
- * Get CLI paths config for use by other parts of the app
- */
-export function getCLIPathsConfig(): CLIPaths & { fullPath: string } {
-  const config = loadCLIPathsConfig();
-  if (config) {
-    return config as CLIPaths & { fullPath: string };
-  }
-
-  // Return defaults
-  const defaultPaths = defaultCliDirs(os.homedir());
-
-  return {
-    amp: '',
-    antigravity: '',
-    claude: '',
-    codex: '',
-    gemini: '',
-    grok: '',
-    qwencode: '',
-    opencode: '',
-    pi: '',
-    gws: '',
-    gcloud: '',
-    gh: '',
-    node: '',
-    minimax: '',
-    additionalPaths: [],
-    fullPath: joinPathEntries([...new Set([...defaultPaths, ...processPathEntries()])], process.platform),
-  };
-}
-
-/**
- * Get the full PATH string including configured and default paths
- */
-export function getFullPath(): string {
-  const config = getCLIPathsConfig();
-  return config.fullPath;
 }

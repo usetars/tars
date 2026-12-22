@@ -610,13 +610,14 @@ const slotGate: SlotGate = async (agentId) => {
   });
 };
 
-/** Called once by handlers/chat-handlers.ts, with the store it made. */
-export function startChatRunners(chatStore: ChatStore): void {
-  if (store) return;
-  store = chatStore;
-  // A record is a claim: an agent marked a chat's runner keeps the mark, and
-  // the orchestrator's powers with it, only while a chat names it (L1).
-  const unconfirmed = unconfirmedRunners(agents, (chatId) => chatStore.get(chatId));
+/**
+ * A record is a claim: an agent marked a chat's runner keeps the mark, and the orchestrator's powers with it, only
+ * while a chat names it (L1). At the start, and for the agents read after it (main.ts, BAC-1089).
+ */
+export function confirmChatRunners(): void {
+  if (!store) return;
+  const chats = store;
+  const unconfirmed = unconfirmedRunners(agents, (chatId) => chats.get(chatId));
   for (const agent of unconfirmed) {
     console.warn(`[chat-runners] ${agent.name || agent.id}: marked as a chat's runner, but no chat names it; a worker from now on`);
     agent.kind = undefined;
@@ -624,6 +625,13 @@ export function startChatRunners(chatStore: ChatStore): void {
     agent.teamOrchestratorId = undefined;
   }
   if (unconfirmed.length) saveAgents();
+}
+
+/** Called once by handlers/chat-handlers.ts, with the store it made. */
+export function startChatRunners(chatStore: ChatStore): void {
+  if (store) return;
+  store = chatStore;
+  confirmChatRunners();
   setSlotGate(slotGate);
   setChatLookup({
     byId: (chatId) => chatStore.get(chatId),

@@ -4,13 +4,17 @@ import { DATA_DIR } from '../../constants';
 import { RouteApp, RouteContext, RouteRequest } from './types';
 import {
   assembleDigest,
+  hookMemory,
   searchMemory,
   writeMemory,
   memoryStatus,
+  needsPromptInjection,
   type MemorySettings,
   type MemorySourceId,
   type MemoryWriteTarget,
 } from '../memory-hub';
+import { bootstrapTaken, HOOK_TEXT_MAX_CHARS } from '../agent-guide';
+import { getProvider } from '../../providers';
 import { usableHermesConnection } from '../hermes-config';
 import { noteHookInjection } from '../traces-runtime';
 import { isOverseerHermesSession } from '../overseer-store';
@@ -94,10 +98,14 @@ export function registerMemoryRoutes(app: RouteApp, ctx: RouteContext): void {
       return;
     }
     try {
-      const context = await assembleDigest({
-        projectPath,
-        settings: memorySettings(ctx),
-        hermes: usableHermesConnection(),
+      const ask = { projectPath, settings: memorySettings(ctx), hermes: usableHermesConnection() };
+      // The hook names its agent, or its session when Tars did not start it, and says the bootstrap and this in one
+      // text, which its CLI cuts past a size; memory_read names none, and is answered everything.
+      const agent = req.callerAgentId ? agents.get(req.callerAgentId) : undefined;
+      const context = req.url.searchParams.get('agent_id') === null ? await assembleDigest(ask) : await hookMemory({
+        ...ask, max: HOOK_TEXT_MAX_CHARS, taken: agent ? bootstrapTaken(agent) : 0,
+        // Claude Code loads its project's MEMORY.md itself, on every account (its projects folder is one).
+        withoutIndex: !needsPromptInjection(getProvider(agent?.provider).configDir),
       });
       // Part of what the agent's session starts from, served to its own hook (services/start-context.ts).
       if (req.callerAgentId && context.trim()) noteHookInjection(req.callerAgentId, 'memory', context);

@@ -12,7 +12,7 @@ import { killTree } from '../platform/kill-tree';
 import { v4 as uuidv4 } from 'uuid';
 import * as os from 'os';
 import { app, BrowserWindow } from 'electron';
-import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, typesText } from './input-draft';
+import { Draft, confirmStarted, confirmSubmitted, emptyDraft, feedDraft, feedDraftSubmitting, isKeystroke, messageEnter, typesText } from './input-draft';
 import { broadcastToAllWindows } from '../utils/broadcast';
 import { envelopeValue } from '../utils/envelope-value';
 import { twoZones } from '../utils/two-zones';
@@ -677,6 +677,8 @@ interface TerminalInput {
   lastKeyClosesPanel: boolean;
   /** Text was typed since the field was last seen to empty: a session's start then settles nothing (noteSessionStarted). */
   textTyped?: boolean;
+  /** While the CLI is owed its start (oweToFirstMessage): what a person typed since their last message (messageEnter). */
+  typed?: string;
   /** Its process has exited: nothing is written into it again (see terminalExited). */
   gone?: boolean;
   /** Non-null while Tars owns the field: keys typed meanwhile land here. */
@@ -756,8 +758,10 @@ function feedHumanKeys(ptyProcess: pty.IPty, state: TerminalInput, data: string)
  * and the project's memory, for a CLI with no SessionStart hook that started
  * on no task (startAgentCli, ipc-handlers.ts). Given as a prompt, they made
  * `opencode run` and `amp -x` run once and exit, and every other CLI start a
- * turn nobody asked for (the Audit's N1 on #448). They go in once, ahead of the
- * first message Tars types into the terminal (takeField). Keyed by the
+ * turn nobody asked for (the Audit's N1 on #448). They go in once, with the
+ * first message that goes into the terminal, typed by Tars (takeField) or by a
+ * person (writeHumanInput; until 2.1.2 only Tars's carried them, and a codex
+ * agent its owner talked to never learned who it was: BAC-1054). Keyed by the
  * terminal, so a CLI started again in it, or in another, is owed afresh.
  */
 const owedToFirstMessage = new WeakMap<pty.IPty, string>();
@@ -950,10 +954,36 @@ export function writeHumanInput(ptyProcess: pty.IPty, data: string): void {
     state.held.push(data);
     return;
   }
+  const owed = owedToFirstMessage.get(ptyProcess);
+  // Into its CLI only: the shell left by one that exited would run the text line by line.
+  if (owed && !(cliProbe && !cliProbe(ptyProcess))) {
+    const { at, toEnd, typed } = messageEnter(state.draft, state.typed ?? '', data);
+    state.typed = typed;
+    if (at !== undefined) {
+      sendWithOwed(ptyProcess, state, { before: data.slice(0, at), toEnd, after: data.slice(at + 1) }, owed);
+      return;
+    }
+  }
   feedHumanKeys(ptyProcess, state, data);
   ptyProcess.write(data);
   if (state.queue.length > 0) pump(ptyProcess);
   fieldChanged(ptyProcess);
+}
+
+/**
+ * A person's message, sent with what its CLI is owed after it, under Tars's own line. The field is Tars's from the paste
+ * to the Enter, which trails it as in takeField: the keys typed meanwhile are held, and go in after.
+ */
+function sendWithOwed(ptyProcess: pty.IPty, state: TerminalInput, keys: { before: string; toEnd: string; after: string }, owed: string): void {
+  owedToFirstMessage.delete(ptyProcess);
+  state.held = keys.after ? [keys.after] : [];
+  if (keys.before) {
+    feedHumanKeys(ptyProcess, state, keys.before);
+    write(ptyProcess, state, keys.before);
+  }
+  if (keys.toEnd) write(ptyProcess, state, keys.toEnd);
+  for (const piece of owedAfter(owed)) write(ptyProcess, state, piece);
+  enterWhenNoDialog(ptyProcess, state, () => feedHumanKeys(ptyProcess, state, '\r'));
 }
 
 /**
@@ -1240,18 +1270,6 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
   }
   const opensTurn = !inTurn;
 
-  const done = () => {
-    const held = state.held ?? [];
-    state.held = null;
-    state.lastWriteAt = Date.now();
-    for (const data of held) {
-      state.draft = feedDraft(state.draft, data);
-      write(ptyProcess, state, data);
-    }
-    pump(ptyProcess);
-    fieldChanged(ptyProcess);
-  };
-
   // What the CLI may have put back after a cut turn: Tars's own message, no longer.
   if (refilled !== undefined) write(ptyProcess, state, '\x7f'.repeat(refilled + REFILL_SLACK));
   // Only a request an agent made carries an id (core/task-requests.ts): Tars's
@@ -1277,6 +1295,11 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
     const handOff = !item.origin ? undefined : !item.origin.note ? handOffFrom(item.origin.sender) : opensTurn ? { source: 'tars' as const } : undefined;
     if (item.origin && handOff) noteHandOff(item.origin.agentId, { ...handOff, text: item.origin.task ?? item.data, ref: taskRef });
   }
+  enterWhenNoDialog(ptyProcess, state);
+}
+
+/** The Enter that ends what Tars pasted into a field it holds, then the field given back with the keys held meanwhile. */
+function enterWhenNoDialog(ptyProcess: pty.IPty, state: TerminalInput, before?: () => void): void {
   const enter = () => {
     // A dialog that opened after the paste would take this Enter as its answer
     // (the Audit's gate of #174, reachable by /dispatch into a running turn).
@@ -1286,9 +1309,18 @@ function takeField(ptyProcess: pty.IPty, state: TerminalInput, item: Waiting): v
       setTimeout(enter, FIELD_PROBE_MS);
       return;
     }
+    before?.();
     write(ptyProcess, state, '\r');
     state.inFlight = undefined;
-    done();
+    const held = state.held ?? [];
+    state.held = null;
+    state.lastWriteAt = Date.now();
+    for (const data of held) {
+      state.draft = feedDraft(state.draft, data);
+      write(ptyProcess, state, data);
+    }
+    pump(ptyProcess);
+    fieldChanged(ptyProcess);
   };
   setTimeout(enter, PROGRAMMATIC_SUBMIT_DELAY_MS);
 }
@@ -1457,11 +1489,13 @@ function writeBody(ptyProcess: pty.IPty, state: TerminalInput, data: string, sen
     data = quoteSenderLookAlikes(data);
   }
   paste(data);
-  if (owed && sender) {
-    paste('\n\n' + senderLine({ kind: 'tars' }) + '\n');
-    paste(asTypedText(owed));
-  }
+  if (owed && sender) for (const piece of owedAfter(owed)) type(piece);
   return chars;
+}
+
+/** What a CLI is owed as it is typed after a message, under Tars's own line: each piece a paste of its own (writeBody). */
+function owedAfter(owed: string): string[] {
+  return ['\n\n' + senderLine({ kind: 'tars' }) + '\n', asTypedText(owed)].map(text => '\x1b[200~' + text + '\x1b[201~');
 }
 
 /**

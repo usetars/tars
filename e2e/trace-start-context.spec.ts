@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import { execFileSync } from 'child_process';
-import { launchSandboxed, recordValues, removeHome } from './fixture.mjs';
+import { launchSandboxed, recordValues, removeHome, exportedLines } from './fixture.mjs';
 import { writeFakeClis } from './fake-clis.mjs';
 import { startStandIn, MODEL_ID } from './stand-in-openai-endpoint.mjs';
 import { DEV_URL, apiPort } from './ports.mjs';
@@ -145,12 +145,15 @@ test('an ordinary traced session records the instruction files it loaded at its 
     await api('agent', 'stop', C);
     await expect.poll(async () => (await sessionsOfC())[1]?.session.endedAt ?? null, { timeout: 30_000 }).not.toBeNull();
     const ended = await sessionsOfC();
-    const held = await app.evaluate((_e, { dist, ids }) => {
-      const req = process.mainModule!.require;
-      const runtime = req(`${dist}/services/traces-runtime.js`);
-      const exported = [...req(`${dist}/services/trace-export.js`).traceExportLines(runtime.traceStore(), {})] as string[];
-      return { exported, previews: ids.map((id: string) => JSON.stringify(runtime.traceUploader().preview(id))) };
-    }, { dist, ids: ended.map(s => s.session.traceId) });
+    const held = {
+      exported: await exportedLines(app, dist),
+      previews: await app.evaluate(async (_e, { dist, ids }) => {
+        const runtime = process.mainModule!.require(`${dist}/services/traces-runtime.js`);
+        const previews: string[] = [];
+        for (const id of ids) previews.push(JSON.stringify(await runtime.traceUploader().preview(id)));
+        return previews;
+      }, { dist, ids: ended.map(s => s.session.traceId) }),
+    };
     fs.writeFileSync(test.info().outputPath('traces-export.jsonl'), `${held.exported.join('\n')}\n`);
     fs.writeFileSync(test.info().outputPath('upload-previews.json'), `[${held.previews.join(',\n')}]\n`);
     // The export lists the newest session first: read in the order they started.

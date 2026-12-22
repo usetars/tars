@@ -305,7 +305,8 @@ async function costsOf(tasks: TaskRecord[], opts: { homeDir?: string }): Promise
       if ((task.usageTurns ?? 0) > (task.sessionedTurns ?? 0)) missing = false;
       for (const [model, t] of Object.entries(task.usageByModel)) merge(model, turnCounts(t));
     }
-    if (!fromTranscript && !fromTurns) {
+    const totalCounted = Array.from(counted.values()).reduce((sum, c) => sum + c.input + c.output + c.cacheRead + c.cacheWrite, 0);
+    if ((!fromTranscript && !fromTurns) || totalCounted === 0) {
       out.set(task.id, { costUSD: null, tokens: null, byModel: {}, tokensByModel: {}, from: null, partial: false });
       continue;
     }

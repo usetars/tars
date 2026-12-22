@@ -9,7 +9,7 @@ import { redactSecrets } from '../../utils/redact-secrets';
 import { publishedWaitingOn } from '../../utils/waiting-on';
 import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
-import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch } from '../../core/agent-manager';
+import { agents, saveAgents, killStalePty, ensureProjectTrusted, appendAgentOutput, armTaskStartWatch, agentsRefusal } from '../../core/agent-manager';
 import { markNoTerminal } from '../../core/no-terminal';
 import { launchPrompt, noteTurnCut, ptyProcesses, withdrawWaiting, writeProgrammaticInput, type DropInfo, type MessageSender } from '../../core/pty-manager';
 import { agentInbox } from '../agent-inbox';
@@ -31,6 +31,7 @@ import type { AgentWakeVia } from '../../types';
 import { sessionStarted, sessionStarting, SENDER_WAIT_MS, launchBegins, launchAbandoned, dialogShown, takeSlot } from '../../core/agent-launch';
 import { getProvider, isValidProvider } from '../../providers';
 import { planModeRefusal } from '../../providers/plan-mode';
+import { endpointAutoRefusal } from '../../providers/endpoint-auto';
 import { notOfferedRefusal, offeredProviderIds } from '../../providers/not-offered';
 // An agent may name any CLI, since an agent in bypass can run any binary itself (SECURITY.md): what is
 // refused is only what could not start, on the platform Tars runs on (2.0.2).
@@ -45,7 +46,7 @@ import { AgentStatus, AgentCharacter, AgentRole, AgentProvider, AgentEffort, Age
 import { RouteApp, RouteContext, RouteRequest, SendJson } from './types';
 import { getSuperAgentInstructionsPath } from '../../utils';
 import { promptMemoryBlock, needsPromptInjection } from '../memory-hub';
-import { afterStopNote, agentGuideSection, guideForPrompt, guideIndex, guideTopic, teamSection } from '../agent-guide';
+import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIndex, guideTopic } from '../agent-guide';
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
@@ -62,11 +63,12 @@ import { typeLaunchTask } from '../../core/typed-task';
 import { accountDir } from '../claude-accounts/registry';
 import { announceTask, firstLineOf } from '../task-banner';
 import { keptSender, queueRight, queueView, replayJobOf, type RunTaskReplay } from '../agent-queues';
-import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, endWorkerRequests, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart } from '../../core/task-requests';
+import { taskOfPrompt, requestTitle, enqueueRequest, requestDelivered, requestDropped, requestStartsSession, requestGivenUp, mayInterrupt, mayRestart, cutWorkOf, projectLeadMayRestart, projectLeadMaySteer } from '../../core/task-requests';
 import { clientRequestIdOf, liveReceipts, payloadHash, type ReceiptOutcome } from '../request-receipts';
 import { isPermissionLevel, levelOf, modeGapMark, raises, type PermissionLevel } from '../../core/permission-ceiling';
 import { canInterrupt } from '../bus-store';
-import { interruptTurn } from '../bus-delivery';
+import { INTERRUPT_CONFIRM_MS, INTERRUPT_SLACK_MS, interruptTurn } from '../bus-delivery';
+import { endSteeredWork, noteSteer, steerOf } from '../steer-cut';
 import { broadcastToAllWindows } from '../../utils/broadcast';
 import { createWaitsDigest, WAITS_MINUTE_MS } from '../waits-digest';
 import { scheduleTick } from '../../utils/agents-tick';
@@ -219,6 +221,12 @@ async function spawnAgentSession(
     sendJson({ error: wider.error }, wider.status);
     return false;
   }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, opts.permissionMode ?? levelOf(agent), agent.endpointId);
+  if (noAuto) {
+    sendJson({ error: noAuto }, 400);
+    return false;
+  }
   // A session started while the quit ends the others would be in no map the
   // quit ends: refused before anything here ends the old terminal (the Audit's
   // gate of #235: a /start 200 ms into the quit answered 200 and its CLI
@@ -293,7 +301,7 @@ async function spawnAgentSessionInSlot(
 
   // Provider env vars: CLAUDE_* tracking vars + ANTHROPIC_BASE_URL /
   // ANTHROPIC_API_KEY for alt providers (OpenRouter, DeepSeek, Moonshot...).
-  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi });
+  const providerEnvVars = cliProvider.getPtyEnvVars(agent.id, agent.projectPath, agent.skills || [], appSettings, { model: opts.model ?? agent.model, effort: agent.effort, orchestratorMode: isSuperAgentApi, secondaryProjectPath: agent.secondaryProjectPath });
 
   const keyRefusal = missingKeyRefusal(agent.provider, providerEnvVars);
   if (keyRefusal) {
@@ -411,7 +419,7 @@ async function spawnAgentSessionInSlot(
   const taskPrompt = `${identityHeader}${guideBlock}${memoryBlock}\n\n${newConversation ? `${NEW_CONVERSATION_NOTE}\n\n` : ''}${afterStopNote(agent, prompt)}${firstBlock}${launchPrompt(opts.sender, prompt)}`;
 
   // Build the CLI command through the provider so non-claude CLIs (codex,
-  // gemini, grok, opencode, pi) get their own syntax instead of claude flags,
+  // gemini, grok, opencode, kilo, pi) get their own syntax instead of claude flags,
   // once what its line needs is read from the CLI (codex's flags), off the
   // main thread.
   await cliProvider.prepareLaunch?.(binaryPath, effectiveMode);
@@ -1238,17 +1246,17 @@ function followTask(workerId: string, askerId: string): () => void {
  * whose hooks say both, or whose turns Tars reads and posts as those hooks
  * would (core/end-of-turn.ts): claude, the providers that run it, Qwen Code (Claude Code's hooks), gemini
  * (BeforeAgent and AfterAgent, hooks/gemini/, since 2.0.4), the Antigravity CLI (PreInvocation and Stop,
- * hooks/antigravity/, 2.0.7), and codex, from
- * its session log (services/codex-sessions.ts). opencode, amp, pi and grok
- * have no such hook.
+ * hooks/antigravity/, 2.0.7), grok (native hooks, hooks/grok/), and codex, from
+ * its session log (services/codex-sessions.ts). Kilo's plugin posts both.
+ * opencode, amp and pi have no such hook.
  */
 function turnsHeard(agent: AgentStatus): boolean {
   return hasEndOfTurn(agent);
 }
 
-/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's. */
+/** Whether its final answer can be read from a transcript Tars knows: Claude Code's, Qwen Code's, the Antigravity CLI's, grok's. */
 function transcriptRead(agent: AgentStatus): boolean {
-  return hasClaudeHooks(agent) || agent.provider === 'antigravity';
+  return hasClaudeHooks(agent) || agent.provider === 'antigravity' || agent.provider === 'grok';
 }
 
 /** What the asker is told of a task typed into a CLI whose turns Tars cannot see. */
@@ -1261,7 +1269,10 @@ function deliveredText(agent: AgentStatus): string {
 async function terminalUsage(task: TaskWithResult): Promise<Record<string, unknown> | undefined> {
   if (task.source === 'acp') return undefined;
   try {
-    const cost = (await readTaskCosts([task])).get(task.id);
+    const sessions = new Set(task.sessionIds);
+    const tasks = (liveTaskLedger()?.tasks() ?? []).filter((t) => t.id === task.id || t.sessionIds.some((id) => sessions.has(id)));
+    if (!tasks.some((t) => t.id === task.id)) tasks.push(task);
+    const cost = (await readTaskCosts(tasks)).get(task.id);
     if (!cost?.tokens) return undefined;
     return {
       inputTokens: cost.tokens.input, outputTokens: cost.tokens.output,
@@ -1465,13 +1476,18 @@ async function runInTerminal(
       const outcome = ended?.outcome === 'running' || !ended ? 'stopped' : ended.outcome;
       // Or its CLI's own log said the turn was interrupted, which stopped its task (codex: task-watch.ts).
       if (!interrupted && outcome === 'stopped' && ended && (turnInterruptedAt(agent.id) ?? -Infinity) >= ended.startedAt) interrupted = true;
+      // Or its project's orchestrator steered the agent off it, which ended the task (steer-cut.ts): by whom and why goes with its end.
+      const cutAt = lastInterruptAt(agent);
+      const steer = outcome === 'stopped' && ended && cutAt !== undefined && cutAt >= ended.startedAt ? steerOf(agent.id, cutAt) : undefined;
+      if (steer) interrupted = true;
       const stopReason = interrupted ? 'interrupted' : outcome === 'completed' ? 'end_turn' : outcome === 'error' ? 'error' : 'stopped';
       const result = (ended && transcriptRead(agent) ? await readFinalAnswer({ ...ended, configDir: accountFolderOf(ended.accountId) }) : null)
         ?? agent.lastCleanOutput ?? undefined;
       // What it left running in the background: told to its asker, never waited for.
       const backgroundLeft = ended && !interrupted ? pendingBackgroundWork(agent, ended.startedAt) : [];
-      if ((outcome === 'error' && agent.error) || backgroundLeft.length) {
-        noteRunEnd(taskId, { ...(outcome === 'error' && agent.error ? { error: agent.error } : {}), backgroundLeft });
+      const error = steer ? `interrupted by ${envelopeValue(steer.by)}: ${steer.reason}` : outcome === 'error' && agent.error ? agent.error : undefined;
+      if (error || backgroundLeft.length) {
+        noteRunEnd(taskId, { ...(error ? { error } : {}), backgroundLeft });
       }
       ledger?.terminalEnded(taskId, { ...(result ? { result } : {}), stopReason });
       const done = ledger?.task(taskId);
@@ -1482,7 +1498,7 @@ async function runInTerminal(
           ok: outcome === 'completed', started: true, taskId, outcome, stopReason,
           ...(result ? { text: result } : {}), ...(usage ? { usage } : {}),
           ...(backgroundLeft.length ? { backgroundLeft } : {}),
-          ...(outcome === 'error' && agent.error ? { error: agent.error } : {}),
+          ...(error ? { error } : {}),
           ...(asked ? { model: asked } : {}),
           ...(taskRestarts.get(taskId) ? { restartedAfterStop: taskRestarts.get(taskId) } : {}),
           ...(taskNewConversations.get(taskId) ? { newConversation: taskNewConversations.get(taskId) } : {}),
@@ -2210,6 +2226,11 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
     const noPlan = planModeRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode);
     if (noPlan) return { status: 400, error: noPlan };
   }
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964).
+  if (update.provider !== undefined || update.permissionMode !== undefined || update.endpointId !== undefined) {
+    const noAuto = endpointAutoRefusal(update.provider ?? agent.provider, update.permissionMode ?? agent.permissionMode, endpointAfter);
+    if (noAuto) return { status: 400, error: `Not changed: ${noAuto}` };
+  }
   // Refused as its next launch would be: an API-key provider without its key.
   if (update.provider !== undefined) {
     const keyRefusal = missingKeyRefusal(update.provider, getProvider(update.provider).getPtyEnvVars(agent.id, agent.projectPath, agent.skills, ctx.getAppSettings(), { orchestratorMode: hasOrchestratorPowers(agent) }));
@@ -2221,7 +2242,7 @@ function updateFrom(body: unknown, agent: AgentStatus, ctx: RouteContext): { upd
 /** What a restart for new settings waits on, as update_agent's answer says it (core/agent-restart.ts). */
 const WAIT_TEXT: Record<RestartWait, string> = {
   turn: 'its turn ends',
-  permission: 'its permission question is answered and its turn ends',
+  permission: 'its question is answered and its turn ends',
   note: 'what Tars owes it has been typed in',
   background: 'the work it left running in the background has reported back',
   launch: 'its CLI, starting from its last restart, is up',
@@ -2527,24 +2548,8 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       return;
     }
 
-    const lines = [
-      `# Tars agent identity`,
-      ``,
-      `You are "${agent.name || agent.id}" (agent id: ${agent.id}), ${agent.kind === 'chat' ? 'orchestrator' : agent.role || 'worker'} of project ${agent.projectPath}.`,
-    ];
-    if (agent.worktreePath) {
-      lines.push(`You work in the worktree ${agent.worktreePath}${agent.branchName ? ` (branch ${agent.branchName})` : ''}: stay inside this directory.`);
-    }
-    // A chat's runner: which chat, and that others may run beside it (core/chat-identity.ts).
-    const inChat = chatIdentityOf(agent);
-    if (inChat) lines.push(inChat);
-    // Its role, its team and its rules (services/agent-guide.ts), the same words a CLI with no such hook starts on.
-    lines.push(``, teamSection(agent));
-
-    // How Tars works, for this role, and the project's folder (services/agent-guide.ts).
-    lines.push(``, agentGuideSection(agent));
-
-    const context = lines.join('\n');
+    // Its role, its rules, how Tars works and its team, the same words a CLI with no such hook starts on.
+    const context = req.callerAgentId === agent.id ? bootstrapForHook(agent) : bootstrapText(agent);
     // Part of what the agent's session starts from, when its own hook asks (services/start-context.ts).
     if (req.callerAgentId === agent.id) noteHookInjection(agent.id, 'bootstrap', context);
     sendJson({ context });
@@ -2608,6 +2613,11 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     // tasks and billed. Only the MCP calls this route, always as an agent.
     const driver = resolveDriver(req, sendJson);
     if (!driver) return;
+    const unread = agentsRefusal();
+    if (unread) {
+      sendJson({ error: unread }, 409);
+      return;
+    }
 
     const { projectPath, name, skills = [], character, permissionMode, secondaryProjectPath, provider, model, effort, cliPath } = req.body as {
       projectPath: string;
@@ -2991,8 +3001,10 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       // Never across another asker's work: it would cut it (core/task-requests.ts). Its own project's orchestrator may
-      // restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
-      const cutByLead = mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, asker ? agents.get(asker) : undefined);
+      // steer or restart it, with a reason, whoever's work it holds: a worker stuck in one turn is not out of its reach (17/12).
+      const lead = asker ? agents.get(asker) : undefined;
+      const cutByLead = (mode === 'steer' && !mayInterrupt(agent, asker) && projectLeadMaySteer(agent, lead))
+        || (mode === 'restart' && !mayRestart(agent, asker) && projectLeadMayRestart(agent, lead));
       if (!cutByLead && ((mode === 'steer' && !mayInterrupt(agent, asker)) || (mode === 'restart' && !mayRestart(agent, asker)))) {
         // Another chat's work, by its name: no chat cuts another's (ORCHESTRATOR-PER-CHAT.md 4.3, M1).
         const otherChat = chatOfAsker(cutWorkOf(agent, asker, mode));
@@ -3007,15 +3019,22 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         return;
       }
       const by = senderName(agent, req);
+      let through: { byId: string; by: string; reason: string } | undefined;
       if (cutByLead) {
         const leadReason = stopReasonOf(reason);
         if (!leadReason) {
-          send({ error: `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`, code: 'reason_required' }, 400);
+          send({
+            error: mode === 'steer'
+              ? `${name} holds another asker's work, which a steer interrupts: say in one line why, as reason. The asker is told it was interrupted.`
+              : `${name} holds another asker's work, which a restart cuts: say in one line why, as reason. The asker is told it was cut.`,
+            code: 'reason_required',
+          }, 400);
           return;
         }
-        const cut = cutWorkOf(agent, asker, 'restart');
+        const cut = cutWorkOf(agent, asker, mode);
         const chat = chatOfAsker(cut);
-        console.log(`[dispatch] ${by} restarts ${name}, cutting ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+        console.log(`[dispatch] ${by} ${mode === 'steer' ? 'steers' : 'restarts'} ${name}, through ${chat ? `the work of the chat ${envelopeValue(chat.title)} (#${chat.number})` : `the work agent ${cut} asked for`}: ${leadReason}`);
+        if (mode === 'steer' && asker) through = { byId: asker, by, reason: leadReason };
       }
       if (mode === 'restart' && agent.status !== 'stopped') {
         await stopAgent(agent, { by, reason: stopReasonOf(reason) ?? `restarted by ${by} with a new message` }, { save: saveAgents, announce: announceAgent });
@@ -3025,8 +3044,16 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       let interrupted: boolean | undefined;
       const pty = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
       if (mode === 'steer' && agent.status === 'running' && pty && cliRunningIn(pty) && !dialogShown(agent, pty)) {
+        // Another asker's work: its request ends, and its asker is told, only once the interrupt is on record. Until
+        // then nothing changed: the work goes on, and its own end is told (steer-cut.ts).
+        if (through) noteSteer(agent, through, { slackMs: INTERRUPT_SLACK_MS, withinMs: INTERRUPT_CONFIRM_MS });
         interrupted = await interruptTurn(agent, pty);
+        if (interrupted && through) endSteeredWork(agent);
+      } else if (through) {
+        // No turn Tars may put an Esc into (a dialog, a rest): never typed into the other asker's turn.
+        interrupted = false;
       }
+      let notTyped = false;
       await performDispatch(agent, {
         message, model, permissionMode, from: by, sender: senderOf(agent, req), mark: markFor(agent, req),
         untilRest: mode === 'queue' || interrupted === false,
@@ -3037,7 +3064,15 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
         // After the wait: a sender refused 409 typed nothing and takes no link.
         // A note hands nothing over: nobody's request.
         onAccepted: () => (note ? undefined : requestFor(agent, req, message)),
-      }, ctx, interrupted === undefined ? send : (data, status) => send(status && status >= 300 ? data : { ...(data as object), interrupted }, status));
+        onDropped: () => { notTyped = true; },
+      }, ctx, interrupted === undefined ? send : (data, status) => {
+        // The turn was cut and its asker told: a message its terminal then refused is said so, never as sent.
+        if (interrupted && notTyped) {
+          send({ error: `${name}'s turn was interrupted, but its terminal took no message: nothing was typed. Send it again.`, code: 'not_typed', interrupted }, 409);
+          return;
+        }
+        send({ ...(data as object), interrupted }, status);
+      });
     });
   });
 

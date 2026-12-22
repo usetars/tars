@@ -15,6 +15,7 @@ import type { AgentPermissionMode, AgentStatus, AppSettings } from '../types';
 import { isSuperAgent, getSuperAgentInstructionsPath } from '../utils';
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { getProvider } from '../providers';
+import { endpointAutoRefusal } from '../providers/endpoint-auto';
 import type { CLIProvider } from '../providers/cli-provider';
 import { launchPrompt, waitsForTurnEnd, writeProgrammaticInput, type DropInfo, type MessageSender } from '../core/pty-manager';
 import { agentInbox } from './agent-inbox';
@@ -332,6 +333,11 @@ export async function startWithTask(
   fleet: BotFleet, agent: AgentStatus, task: string, from: BotChannel,
   opts: { resume: boolean; reply: Reply<StartOutcome>; onDropped?: (info?: DropInfo) => void },
 ): Promise<void> {
+  const permissionMode = agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal');
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+  // refused before a slot is taken or a terminal opened, as from the window and the API.
+  const noAuto = endpointAutoRefusal(getProvider(agent.provider).id, permissionMode, agent.endpointId);
+  if (noAuto) throw new Error(noAuto);
   let launch: object | null = null;
   // A chat's runner starts within the RAM's limit, whoever starts it: refused,
   // nothing is opened and the bot says why (core/agent-launch.ts; the Audit's
@@ -381,14 +387,14 @@ export async function startWithTask(
     const binaryPath = provider.resolveBinaryPath(fleet.settings());
     const mcpConfigPath = mcpConfigPathFor(provider, hasOrchestratorPowers(agent));
     // What its line needs read from the CLI (codex's flags), off the main thread.
-    await provider.prepareLaunch?.(binaryPath, agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal'));
+    await provider.prepareLaunch?.(binaryPath, permissionMode);
     const command = provider.buildInteractiveCommand({
       agentId: agent.id,
       resumeSessionId: opts.resume || asleep ? consumeResumeSessionId(agent) ?? undefined : undefined,
       binaryPath,
       prompt: withGuide(agent, provider, launchPrompt({ kind: 'channel', channel: from }, task)),
       model: agent.model,
-      permissionMode: agent.permissionMode ?? (agent.skipPermissions ? 'bypass' : 'normal'),
+      permissionMode,
       effort: agent.effort,
       secondaryProjectPath: agent.secondaryProjectPath,
       obsidianVaultPaths: agent.obsidianVaultPaths,
@@ -463,6 +469,10 @@ export async function forwardToOrchestrator(
     onDropped?: (info?: DropInfo) => void;
   },
 ): Promise<void> {
+  // Claude Code's auto mode asks a classifier an inference endpoint never answers (BAC-964):
+  // refused before a terminal is opened, as from the window and the API.
+  const noAuto = endpointAutoRefusal(getProvider(orchestrator.provider).id, opts.permissionMode, orchestrator.endpointId);
+  if (noAuto) throw new Error(noAuto);
   const prompt = opts.context ? `${opts.context} ${opts.message}` : opts.message;
   let launch: object | null = null;
   try {
