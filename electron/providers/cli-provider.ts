@@ -1,8 +1,11 @@
+import * as os from 'os';
+import * as path from 'path';
 import type { AgentProvider, AppSettings, AgentPermissionMode, AgentEffort } from '../types';
 import { loadSettingsWithSecrets } from '../services/settings-secrets';
 import { updatesOffEnv } from './updates-off';
 import { shellQuote } from '../utils/shell-quote';
 import { approvalsAsHeld } from '../services/endpoint-approvals';
+import { readRegularText } from '../utils/regular-file';
 
 /**
  * Synchronously read the persisted app settings. Providers use this in
@@ -32,6 +35,8 @@ export interface InteractiveCommandParams {
   /** The agent it launches: a CLI whose settings Tars writes for each agent (Qwen Code) writes them again for this launch. */
   agentId?: string;
   binaryPath: string;
+  /** The folder the session starts in, whose own CLI settings a launch must not override (BAC-1071). */
+  workingDir?: string;
   prompt: string;
   model?: string;
   verbose?: boolean;
@@ -260,19 +265,49 @@ export function orchestratorToolFlags(orchestratorMode: boolean | undefined): st
  * two tools. The setting rides on the command line, a settings source of
  * Tars's for this launch alone, never a file of the user's; inline flag
  * settings outrank the user's and the project's own. An orchestrator gets
- * nothing of it: what its CLI and the user's settings give it stays.
+ * nothing of it: what its CLI and the user's settings give it stays. `more` is
+ * what else goes in that one --settings: of two on a line, one would be lost.
  *
  * Measured on 2.1.332 and 2.1.280: the setting is taken without a word, and
  * the tools named exist in both, so no warning is printed at start.
  */
-export function workerPeerFlags(orchestratorMode: boolean | undefined): string {
+export function workerPeerFlags(orchestratorMode: boolean | undefined, more: object = {}): string {
   if (orchestratorMode) return '';
-  return ` --settings '${JSON.stringify({ crossSessionInbound: 'refuse' })}' --disallowed-tools "SendMessage" "ListAgents" ${OWN_COMPUTER_USE_DENY}`;
+  return ` --settings '${JSON.stringify({ crossSessionInbound: 'refuse', ...more })}' --disallowed-tools "SendMessage" "ListAgents" ${OWN_COMPUTER_USE_DENY}`;
 }
 
-/** The flags of an agent's role on the claude binary: an orchestrator's restriction, or a worker's, each with Claude Code's own computer use denied. */
+/** Claude Code's own plugin that reads AGENTS.md, by the name its options go under. */
+const AGENTS_MD_PLUGIN = 'cc-plugin-agents-md@builtin';
+
+/**
+ * The setting that makes Claude Code read a project's AGENTS.md beside its CLAUDE.md, each once (BAC-1071). By default
+ * it reads the AGENTS.md only where no CLAUDE.md is, in the folder or above it, so an agent in a project with both lost
+ * every rule of the AGENTS.md. Measured on 2.1.354; an older one that reads no AGENTS.md takes it without a word.
+ *
+ * Nothing when the user chose for themselves in ~/.claude/settings.json (the source of every account's copy), which a
+ * setting on the command line would outrank, or when that file cannot be read. A project's own file has no say:
+ * Claude Code does not apply this option from there.
+ */
+function bothInstructionFiles(): object {
+  try {
+    const text = readRegularText(path.join(os.homedir(), '.claude', 'settings.json'));
+    const said = text === null ? null : JSON.parse(text);
+    if (said?.pluginConfigs?.[AGENTS_MD_PLUGIN]?.options?.instructionFiles !== undefined) return {};
+  } catch {
+    return {};
+  }
+  return { pluginConfigs: { [AGENTS_MD_PLUGIN]: { options: { instructionFiles: 'claude-md-and-agents-md' } } } };
+}
+
+/**
+ * The flags of an agent's role on the claude binary: an orchestrator's restriction, or a worker's, each with Claude
+ * Code's own computer use denied and both of a project's instruction files read.
+ */
 export function roleToolFlags(orchestratorMode: boolean | undefined): string {
-  return orchestratorToolFlags(orchestratorMode) + workerPeerFlags(orchestratorMode);
+  const files = bothInstructionFiles();
+  if (!orchestratorMode) return workerPeerFlags(orchestratorMode, files);
+  const settings = Object.keys(files).length ? ` --settings '${JSON.stringify(files)}'` : '';
+  return settings + orchestratorToolFlags(orchestratorMode);
 }
 
 /**

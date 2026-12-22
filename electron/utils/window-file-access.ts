@@ -13,15 +13,15 @@ import { inCredentialPlace, landsUnderSafeRoot, realTarget } from './real-target
  * these three took paths.
  *
  * Writes: the instruction files the Brain edits, by name, and nothing else:
- * ~/.claude/CLAUDE.md, ~/.tars/CLAUDE.md, and a project's CLAUDE.md or
- * .claude/CLAUDE.md. fs:write-text-file wrote any text under ~/.dorothy,
+ * the CLAUDE.md and the AGENTS.md (BAC-1071) of ~/.claude, of ~/.tars, and of
+ * a project or its .claude. fs:write-text-file wrote any text under ~/.dorothy,
  * ~/.claude, ~/.codex, ~/.gemini, ~/.grok and every project: statusline.sh
  * (which Claude Code runs), bin/tars-mcp-node (which every Tars MCP server
  * runs on), a CLI's hooks or config, a project's git hooks. One call from a
  * compromised page ran code in every agent.
  *
  * Reads (fs:read-text-file): what the Brain and the code panel show, under the
- * CLIs' folders and the projects, and of ~/.tars only its CLAUDE.md. Never a
+ * CLIs' folders and the projects, and of ~/.tars only those two. Never a
  * secret: nothing under ~/.tars-private, the settings or a copy of them, the
  * shared token, the Hermes files, a CLI's own credentials, by name, by real
  * path, or through a hard link into the private folder.
@@ -91,11 +91,21 @@ export function mayBeProject(p: unknown): boolean {
   return !!real && !inCredentialPlace(resolved, real);
 }
 
+/** The two names an instructions file has: every CLI but Claude Code's, and Claude Code's own. */
+const INSTRUCTION_NAMES = ['CLAUDE.md', 'AGENTS.md'];
+
+/** Of ~/.tars, its two instruction files, neither leading to another file: every agent can write there. */
+function isTarsInstructions(resolved: string, real: string | null | undefined): boolean {
+  const dir = realTarget(DATA_DIR);
+  return !!real && !!dir && INSTRUCTION_NAMES.some((n) => samePath(resolved, path.join(DATA_DIR, n)))
+    && INSTRUCTION_NAMES.some((n) => samePath(real, path.join(dir, n)));
+}
+
 export function windowMayRead(target: string, projects: string[]): boolean {
   const resolved = path.resolve(target);
   if (isSecretFile(resolved)) return false;
-  if (samePath(resolved, path.join(DATA_DIR, 'CLAUDE.md'))) return true;
   const real = realTarget(resolved);
+  if (isTarsInstructions(resolved, real)) return true;
   if (!real || isWithinDir(real, DATA_DIR)) return false;
   // The target's own place, never the list's: a project on a mount gone
   // offline is not looked at to read another (fs-roots-home.test.ts, 7).
@@ -106,11 +116,8 @@ export function windowMayRead(target: string, projects: string[]): boolean {
 
 /** The instruction files the Brain edits, and only those. */
 export function instructionFiles(projects: string[]): string[] {
-  return [
-    path.join(home(), '.claude', 'CLAUDE.md'),
-    path.join(DATA_DIR, 'CLAUDE.md'),
-    ...projectRoots(projects).flatMap((p) => [path.join(p, 'CLAUDE.md'), path.join(p, '.claude', 'CLAUDE.md')]),
-  ];
+  return [path.join(home(), '.claude'), DATA_DIR, ...projectRoots(projects).flatMap((p) => [p, path.join(p, '.claude')])]
+    .flatMap((dir) => INSTRUCTION_NAMES.map((n) => path.join(dir, n)));
 }
 
 export function windowMayWrite(target: string, projects: string[]): boolean {
@@ -119,7 +126,34 @@ export function windowMayWrite(target: string, projects: string[]): boolean {
   if (isSecretFile(resolved)) return false;
   // Followed as the write follows it: what it really writes is a markdown file.
   const real = realTarget(resolved);
+  if (isUnder(resolved, DATA_DIR)) return isTarsInstructions(resolved, real);
   return !!real && real.toLowerCase().endsWith('.md');
+}
+
+/**
+ * The file that holds a CLAUDE.md's text: the AGENTS.md beside it when all it says is `@AGENTS.md`, the line by which
+ * Claude Code reads that file, else itself. A link is followed by the read and the write themselves.
+ */
+export function instructionTarget(file: string): string {
+  if (path.basename(file) !== 'CLAUDE.md') return file;
+  try {
+    const at = fs.lstatSync(file).isSymbolicLink() ? fs.realpathSync(file) : file;
+    const stat = fs.statSync(at);
+    if (!stat.isFile() || stat.size > 100 || !/^@(\.\/)?AGENTS\.md$/.test(fs.readFileSync(at, 'utf8').trim())) return file;
+    const leads = path.join(path.dirname(at), 'AGENTS.md');
+    return fs.existsSync(leads) ? leads : file;
+  } catch {
+    return file;
+  }
+}
+
+/**
+ * The file the Brain shows and saves for one it may touch: the text behind the line, when the window may both read and
+ * write it, else the file asked for. The same answer for both, or a save would write one file's text over the other.
+ */
+export function editedFile(file: string, projects: string[]): string {
+  const leads = instructionTarget(file);
+  return windowMayRead(leads, projects) && windowMayWrite(leads, projects) ? leads : file;
 }
 
 export function localFileServes(target: string): boolean {

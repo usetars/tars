@@ -96,7 +96,7 @@ import { readCodexModels } from '../providers/codex-cli';
 import { agyAccountModels } from '../providers/agy-models';
 import { cliKeyStates, withCliKey } from '../services/cli-keys';
 import { keepSecrets, secretStates, setSecret, settingsForWindow, type SecretField } from '../services/settings-secrets';
-import { isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
+import { editedFile, isSecretFile, mayBeProject, windowMayRead, windowMayWrite } from '../utils/window-file-access';
 import { mcpConfigPathFor } from '../services/mcp-roles';
 import { registerFirstRunHandlers } from './first-run-handlers';
 import { bindOnWindowName } from '../services/default-correctors';
@@ -867,6 +867,7 @@ function registerAgentHandlers(deps: IpcHandlerDependencies): void {
       resumeSessionId: resumeSessionId ?? undefined,
       forkSession,
       binaryPath,
+      workingDir: agent.worktreePath || agent.projectPath,
       prompt: promptWithMemory,
       model: resolvedModel,
       verbose: appSettingsForCommand.verboseModeEnabled,
@@ -2450,8 +2451,9 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
    */
   ipcMain.handle('fs:read-text-file', async (_event, filePath: string) => {
     try {
-      const target = path.resolve(String(filePath || '').replace(/^~/, os.homedir()));
-      if (!windowMayRead(target, readCustomProjects())) return { content: '', error: 'Path outside allowed roots' };
+      const asked = path.resolve(String(filePath || '').replace(/^~/, os.homedir()));
+      if (!windowMayRead(asked, readCustomProjects())) return { content: '', error: 'Path outside allowed roots' };
+      const target = editedFile(asked, readCustomProjects());
       if (!fs.existsSync(target) || !fs.statSync(target).isFile()) return { content: '', error: 'Not found' };
       return { content: fs.readFileSync(target, 'utf-8') };
     } catch (err) {
@@ -2461,9 +2463,9 @@ function registerFileSystemHandlers(deps: IpcHandlerDependencies): void {
 
   ipcMain.handle('fs:write-text-file', async (_event, params: { filePath: string; content: string }) => {
     try {
-      const target = path.resolve(String(params?.filePath || '').replace(/^~/, os.homedir()));
-      if (!windowMayWrite(target, readCustomProjects())) return { success: false, error: 'Only an instruction file (CLAUDE.md) is written from here' };
-      fs.writeFileSync(target, String(params?.content ?? ''), 'utf-8');
+      const asked = path.resolve(String(params?.filePath || '').replace(/^~/, os.homedir()));
+      if (!windowMayWrite(asked, readCustomProjects())) return { success: false, error: 'Only an instruction file (AGENTS.md or CLAUDE.md) is written from here' };
+      fs.writeFileSync(editedFile(asked, readCustomProjects()), String(params?.content ?? ''), 'utf-8');
       return { success: true };
     } catch (err) {
       return { success: false, error: err instanceof Error ? err.message : String(err) };

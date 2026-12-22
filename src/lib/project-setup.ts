@@ -1,5 +1,6 @@
 import type { ElectronAPI } from '@/types/electron';
 import type { StatusTone } from '@/components/ui';
+import { lastPathPart } from '@/lib/display-path';
 
 /**
  * What the window says of a project's setup offers (2.0.7; PR 586's electronAPI.projectSetup; frame `First run
@@ -49,14 +50,16 @@ export function ciDoneLine(a: CiAnswer, projectPath: string): SetupLine & { note
   };
 }
 
-export function claudeMdLine(c: Offer['claudeMd']): OfferLine {
+/** The instructions file main offers or found, by its own name: AGENTS.md, or CLAUDE.md (BAC-1071). */
+export function claudeMdLine(c: Offer['claudeMd'], projectPath: string): OfferLine {
+  const file = inProject(c.path, projectPath);
   return c.state === 'offer'
-    ? { tone: 'waiting', text: 'A short CLAUDE.md: the checks, each agent\'s area, and how a change is delivered.', offer: true }
-    : { tone: 'running', text: 'Has its CLAUDE.md.', offer: false };
+    ? { tone: 'waiting', text: `A short ${file}: the checks, each agent's area, and how a change is delivered.`, offer: true }
+    : { tone: 'running', text: `Has its ${file}.`, offer: false };
 }
 
 export function claudeMdDoneLine(a: ClaudeMdAnswer): SetupLine {
-  return a.success ? { tone: 'running', text: 'Wrote CLAUDE.md.' } : { tone: 'error', text: a.error };
+  return a.success ? { tone: 'running', text: `Wrote ${lastPathPart(a.path)}.` } : { tone: 'error', text: a.error };
 }
 
 /** The agents main sets to one level: the project's own, never a chat's runner (services/project-setup.ts teamOf). */

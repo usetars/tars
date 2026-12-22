@@ -54,7 +54,7 @@ const PLAIN = 'Rebase onto main and say what fell';
  * which is the whole of this bug.
  */
 const VARIADIC = new Set(['--add-dir', '--mcp-config', '--disallowed-tools', '--allowed-tools', '--betas', '--file']);
-const TAKES_VALUE = new Set(['--model', '--permission-mode', '--effort', '--append-system-prompt-file', '--resume', '--output-format']);
+const TAKES_VALUE = new Set(['--model', '--permission-mode', '--effort', '--append-system-prompt-file', '--resume', '--output-format', '--settings']);
 const BOOLEAN = new Set(['--verbose', '--dangerously-skip-permissions', '--chrome', '--strict-mcp-config', '-p', '--print']);
 
 interface Parsed {

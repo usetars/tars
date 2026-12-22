@@ -3120,11 +3120,11 @@ export interface ElectronAPI {
   };
 
   // What a project is offered so that the owner's workflow runs there (electron/services/project-setup.ts): its CI
-  // workflow (committed on chore/ci in a worktree, never pushed) and its CLAUDE.md (never over one it has), written
+  // workflow (committed on chore/ci in a worktree, never pushed) and its AGENTS.md (never over an instructions file it has, nor beside one), written
   // only on the owner's yes; and one permission level for its whole team, applied as agent:update applies it.
   projectSetup?: {
     /**
-     * `members` (2.1.0): the team the window will deploy. Given, the CLAUDE.md offered names it as the deploy writes it,
+     * `members` (2.1.0): the team the window will deploy. Given, the AGENTS.md offered names it as the deploy writes it,
      * byte for byte (the deploy's `setup.claudeMd` builds it the same way); ask again whenever the team changes. Left
      * out, the project's agents alone, as before.
      */
