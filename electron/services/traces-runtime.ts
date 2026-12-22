@@ -98,6 +98,8 @@ export interface TracesDeps {
    * loads: a require cycle (a provider loads this module) that types cannot see and that fails at runtime.
    */
   queue?: Pick<OneTaskQueue, 'lookup' | 'busyRun' | 'onEvent'>;
+  /** The startup sweep's place in the safe-start record: skip it, mark it in progress, clear it, or note it skipped. */
+  startupSweep?: { skip: boolean; begin: () => void; end: () => void; skipped: () => void };
 }
 
 export interface PowerSource {
@@ -1024,28 +1026,44 @@ function changed(): void {
 
 /** A sweep asked for while one runs, by each request past the cap: one more after it, not one for each. */
 let sweeping: 'no' | 'once' | 'again' = 'no';
+let sweepWaiters: Array<() => void> = [];
 
-export function sweepTraces(): void {
+export function sweepTraces(): Promise<void> {
   // Nothing to sweep for a user who has never traced a session: the store is not created for that (the Audit's I2).
-  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return;
-  if (sweeping !== 'no') { sweeping = 'again'; return; }
+  if (!deps || (!store && !fs.existsSync(TRACES_DB_FILE))) return Promise.resolve();
+  if (sweeping !== 'no') {
+    sweeping = 'again';
+    return new Promise<void>((resolve) => { sweepWaiters.push(resolve); });
+  }
   const t = traceSettingsOf(deps.getSettings());
-  const over = () => {
-    const more = sweeping === 'again';
-    sweeping = 'no';
-    if (more) sweepTraces();
-  };
+  const settleWaiters = () => { const waiters = sweepWaiters; sweepWaiters = []; for (const resolve of waiters) resolve(); };
   sweeping = 'once';
-  ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
-    if (r.deleted) changed();
-    // The private list of sessions whose training is off keeps only the sessions the store still holds.
-    pruneAllowed();
-    over();
-  }, (err) => {
-    console.error(`[traces] sweep failed: ${(err as Error).message}`);
-    sweeping = 'no';
+  const swept = new Promise<void>((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; resolve(); };
+    ask('', () => traceStore().sweep({ capBytes: t.capBytes, retentionDays: t.retentionDays, now: Date.now() }), (r) => {
+      if (r.deleted) changed();
+      // The private list of sessions whose training is off keeps only the sessions the store still holds.
+      pruneAllowed();
+      const more = sweeping === 'again';
+      sweeping = 'no';
+      if (more) {
+        const waiters = sweepWaiters;
+        sweepWaiters = [];
+        void sweepTraces().then(() => { for (const resolve of waiters) resolve(); });
+      } else settleWaiters();
+      finish();
+    }, (err) => {
+      console.error(`[traces] sweep failed: ${(err as Error).message}`);
+      sweeping = 'no';
+      settleWaiters();
+      finish();
+    });
   });
-  finalizeWorkspaces().catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`));
+  const finalized = finalizeWorkspaces()
+    .catch((err) => console.error(`[traces] a session's survival was not measured again: ${(err as Error).message}`))
+    .then(() => undefined);
+  return Promise.all([swept, finalized]).then(() => undefined);
 }
 
 /** The proxy on its port, and the hourly sweep. Called once at startup. */
@@ -1099,7 +1117,12 @@ export function startTracesRuntime(d: TracesDeps): void {
   prTimer.unref?.();
   sweepTimer = setInterval(sweepTraces, 3600_000);
   sweepTimer.unref?.();
-  sweepTraces();
+  const startup = d.startupSweep;
+  if (startup?.skip) startup.skipped();
+  else if (startup) {
+    startup.begin();
+    void sweepTraces().finally(startup.end);
+  } else sweepTraces();
   uploadTimer = setInterval(uploadPass, 5 * 60_000);
   uploadTimer.unref?.();
   // The tool calls of Qwen Code's and opencode's traced sessions, from their own logs (harness-tool-logs.ts).

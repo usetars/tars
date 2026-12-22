@@ -159,7 +159,7 @@ import { oneTaskQueue } from './core/one-task';
 import { replayQueuedItem } from './services/api-routes/agent-routes';
 import { startTaskWatch, turnInterrupted } from './services/task-watch';
 import { cliRunningIn } from './core/agent-pty';
-import { beginRun, type PreviousRun } from './services/run-state';
+import { beginRun, noteSkipped, noteStep, recordHeld, type PreviousRun } from './services/run-state';
 import { endRestartRecovery, startRestartRecovery } from './services/restart-recovery';
 import { startStallWatch, stopStallWatch, readProcesses, cliProcess, processTreeOf } from './services/stall-watch';
 import { filesOpenBy, openFilesReadable } from './platform/open-files';
@@ -251,6 +251,56 @@ function startKeepAwake(): void {
 }
 let stopTmpRetention: () => void = () => undefined;
 let previousRun: PreviousRun | null = null;
+let startupSafeMode = false;
+const startupSkipped: string[] = [];
+const STARTUP_STEP_LABELS: Record<string, string> = {
+  'run-token-sweep': 'run token cleanup',
+  'traces-sweep': 'trace cleanup',
+  'claude-stats': 'Claude usage scan',
+  'kanban-migrate': 'kanban migration',
+};
+
+function startupStepLabel(name: string): string {
+  return STARTUP_STEP_LABELS[name] ?? name;
+}
+
+function markStartupStepSkipped(name: string): void {
+  noteSkipped(name);
+  if (!startupSkipped.includes(name)) startupSkipped.push(name);
+}
+
+/** Under DOROTHY_E2E only, never in a packaged build: a spec kills the process inside a named startup step. */
+function maybeKillInStartupStep(name: string): void {
+  if (process.env.DOROTHY_E2E === '1' && !app.isPackaged && process.env.DOROTHY_E2E_KILL_STEP === name) {
+    process.kill(process.pid, 'SIGKILL');
+  }
+}
+
+/**
+ * Runs one heavy startup step in the safe-start record: skipped in safe mode or after the last launch died in it,
+ * noted while it runs and cleared after. A failure is logged, never a reason to abort the launch.
+ */
+function runStartupStep(name: string, work: () => unknown): void {
+  if (startupSafeMode || previousRun?.diedInStep === name) {
+    markStartupStepSkipped(name);
+    return;
+  }
+  noteStep(name);
+  maybeKillInStartupStep(name);
+  let result: unknown;
+  try {
+    result = work();
+  } catch (err) {
+    noteStep(null);
+    console.error(`[startup] ${name} failed:`, err);
+    return;
+  }
+  if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+    void Promise.resolve(result)
+      .catch(err => console.error(`[startup] ${name} failed:`, err))
+      .finally(() => noteStep(null));
+  } else noteStep(null);
+}
 let recovery: { flush: () => void } | null = null;
 // Off unless the user turned them on; followed live (services/error-reports).
 // Every IPC handler registered from here on is timed for the health samples
@@ -499,8 +549,14 @@ function initApiServer() {
     packaged: app.isPackaged,
     queue: oneTaskQueue,
     emit: (channel, payload) => { const w = getMainWindow(); if (w && !w.isDestroyed()) w.webContents.send(channel, payload); },
+    startupSweep: {
+      skip: startupSafeMode || previousRun?.diedInStep === 'traces-sweep',
+      begin: () => { noteStep('traces-sweep'); maybeKillInStartupStep('traces-sweep'); },
+      end: () => noteStep(null),
+      skipped: () => markStartupStepSkipped('traces-sweep'),
+    },
   });
-  moveLocalKanbanToHermes();
+  runStartupStep('kanban-migrate', () => moveLocalKanbanToHermes());
   // Sentry's new errors, as parked tasks on the board of the project named in
   // Settings, told to its orchestrator. Does nothing until the token, the
   // project, error reports and Hermes are all there (services/error-triage.ts).
@@ -517,19 +573,19 @@ function initApiServer() {
  * parked, on their project; ~/.tars/kanban-tasks.json stays as it is, the
  * backup. Whatever Hermes did not take is tried again at the next launch.
  */
-function moveLocalKanbanToHermes() {
+function moveLocalKanbanToHermes(): Promise<void> {
   setKanbanAgentDirectory(id => agents.get(id));
   const hermes = hermesKanban();
-  if (!hermes) return;
+  if (!hermes) return Promise.resolve();
   if ('unusable' in hermes) {
     console.warn(`[kanban] local board not moved to Hermes: ${hermes.unusable}`);
-    return;
+    return Promise.resolve();
   }
-  void migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
+  return migrateLocalTasks(hermes, KANBAN_FILE, path.join(DATA_DIR, 'kanban-moved-to-hermes.json')).then(r => {
     if (r.moved || r.errors.length) {
       console.log(`[kanban] local board to Hermes: ${r.moved} moved, ${r.skipped} already there${r.errors.length ? `, ${r.errors.length} left for the next launch: ${r.errors.join('; ')}` : ''}`);
     }
-  }, err => console.warn('[kanban] local board to Hermes: not attempted:', err));
+  }, err => { console.warn('[kanban] local board to Hermes: not attempted:', err); });
 }
 
 /**
@@ -668,11 +724,15 @@ app.whenReady().then(async () => {
   // Once, at this version's first launch, the reviewers named before it become their project's correctors: here,
   // before the API server answers, so no name given over it is taken for an old one (services/default-correctors.ts).
   migrateDefaultCorrectors(agents.values());
-  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
-  sweepRunTokenFolders();
   // Whether the last run stopped abruptly, and who was working then, read
   // before this run's record replaces it (services/run-state.ts).
   previousRun = beginRun({ appVersion: app.getVersion() });
+  startupSafeMode = previousRun?.safeMode === true;
+  const holdAsked = Number(process.env.DOROTHY_E2E_START_HOLD_MS);
+  const holdMs = process.env.DOROTHY_E2E === '1' && !app.isPackaged && Number.isFinite(holdAsked) && holdAsked >= 200 ? holdAsked : 120_000;
+  setTimeout(() => recordHeld(), holdMs).unref?.();
+  // And the run token folders a delegated run or a crash left behind (services/acp/run-token-file.ts).
+  runStartupStep('run-token-sweep', () => sweepRunTokenFolders());
   // A run that did not quit is reported once, at this launch, when error
   // reports are on (services/health/abrupt-end.ts): its samples are read here,
   // before this run's first, and sent once every handler is registered, below.
@@ -1196,7 +1256,7 @@ app.whenReady().then(async () => {
   // After loadCatalog, which installs a fresh disk copy as it is called: a scan
   // started before it priced with another object, and the first minute past it
   // scanned everything again for the swap.
-  prewarmClaudeStats();
+  runStartupStep('claude-stats', () => prewarmClaudeStats());
 
   // Registration only has to finish before an agent starts, not before the
   // window paints. It used to hold the main thread through the first render.
@@ -1241,6 +1301,15 @@ app.whenReady().then(async () => {
   // `gh` while the reports go out (the relay is on), for the user's event reports.
   startGithubWatch(() => [...agents.values()].map(agent => agent.projectPath).filter(Boolean), reportsOn);
 
+  if (startupSkipped.length) {
+    const labels = startupSkipped.map(startupStepLabel).join(', ');
+    const title = startupSafeMode ? 'Tars: safe mode' : 'Tars: startup step skipped';
+    const body = startupSafeMode
+      ? `Skipped after 3 short crashes in a row: ${labels}. Tars leaves safe mode after a launch that stays open.`
+      : `Skipped after the last launch stopped during it: ${labels}.`;
+    console.log(`[startup] ${startupSafeMode ? 'safe mode' : 'step skipped'}: ${startupSkipped.join(', ')}`);
+    sendNotification(title, body, undefined, appSettings);
+  }
   console.log('App initialization complete');
 });
 
