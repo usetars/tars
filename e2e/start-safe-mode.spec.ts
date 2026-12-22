@@ -71,11 +71,17 @@ function seedTraces(home: string, project: string, sessions: number): void {
   expect(Number(due), 'sessions due a check').toBe(sessions);
 }
 
-/** What the main process prints from now on: each notification's title as it is sent, and the startup notice in full. */
-function printed(app: Awaited<ReturnType<typeof launchSandboxed>>): () => string {
+/** A launch, and all the main process prints from its first moment: listened to before the fixture's own questions to the app, which its start does not wait for. */
+async function launchListened(home: string, env: Record<string, string>): Promise<{ app: Awaited<ReturnType<typeof launchSandboxed>>; said: () => string }> {
   let out = '';
-  app.process().stdout?.on('data', (chunk) => { out += String(chunk); });
-  return () => out;
+  const listened = {
+    launch: async (options: Parameters<typeof electron.launch>[0]) => {
+      const app = await electron.launch(options);
+      app.process().stdout?.on('data', (chunk) => { out += String(chunk); });
+      return app;
+    },
+  };
+  return { app: await launchSandboxed(listened as typeof electron, home, { env }), said: () => out };
 }
 
 async function launchUntilKilled(home: string, step: string): Promise<void> {
@@ -124,21 +130,19 @@ test('three short startup crashes put Tars in safe mode, it skips the heavy step
 
   // The fourth launch has no kill step: it reaches safe mode, skips the heavy
   // startup steps, opens its window and stays open.
-  const app = await launchSandboxed(electron, home, {
-    env: envFor(home, { DOROTHY_E2E_START_HOLD_MS: '20000' }),
-  });
-  const said = printed(app);
+  const { app, said } = await launchListened(home, envFor(home, { DOROTHY_E2E_START_HOLD_MS: '20000' }));
   let during: RunState = {};
   let afterHold: RunState = {};
   try {
-    const page = await app.firstWindow();
-    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+    // Read before the page: its first compilation may take longer than the hold, which ends safe mode.
     await expect.poll(() => readRunState(home).safeMode, { timeout: 30_000 }).toBe(true);
     await expect.poll(() => readRunState(home).skippedSteps, { timeout: 30_000 })
       .toEqual(['run-token-sweep', 'traces-sweep', 'kanban-migrate', 'claude-stats']);
     during = readRunState(home);
+    const page = await app.firstWindow();
+    await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     await expect.poll(said, { timeout: 60_000 }).toContain('[startup] Tars: safe mode. Tars stopped 3 times in a row just after starting. Off until you quit Tars and open it again: removing leftover task files, cleaning up old traces, moving old kanban tasks to Hermes, counting Claude usage in advance. Recording is not affected.');
-    expect(said(), 'sent as a notification').toContain('[notification] title="Tars: safe mode"');
+    await expect.poll(said, { message: 'sent as a notification' }).toContain('[notification] title="Tars: safe mode"');
     expect(during).toMatchObject({ safeMode: true, shortCrashes: 3 });
     expect(during.steps ?? []).toEqual([]);
     // The board still says who holds a task: its agents' names are not part of the migration that is skipped.
@@ -185,14 +189,14 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
   const real = execFileSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).trim();
   fs.writeFileSync(path.join(slow, 'git'), `#!/bin/sh\ncase " $* " in *" merge-base "*) echo check >> '${checks}'; sleep 8;; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
   const checked = () => (fs.existsSync(checks) ? fs.readFileSync(checks, 'utf8').split('\n').filter(Boolean).length : 0);
-  const launch = (extra: Record<string, string> = {}) => launchSandboxed(electron, home, { env: envFor(home, { ...extra, PATH: `${slow}${path.delimiter}${sandboxPath(home)}` }) });
+  const launch = (extra: Record<string, string> = {}) => launchListened(home, envFor(home, { ...extra, PATH: `${slow}${path.delimiter}${sandboxPath(home)}` }));
 
   const values: Record<string, unknown> = {};
   const keep = (more: Record<string, unknown>) => { Object.assign(values, more); recordValues(values); };
   let app: Awaited<ReturnType<typeof launchSandboxed>> | null = null;
   try {
     // The sweep is in its first branch check: the migration, started right after it in the same tick, has ended.
-    app = await launch();
+    ({ app } = await launch());
     await app.firstWindow();
     await expect.poll(checked, { timeout: 90_000, message: 'the sweep checks a branch' }).toBeGreaterThan(0);
     await expect.poll(() => readRunState(home).steps ?? [], { timeout: 60_000 }).not.toContain('kanban-migrate');
@@ -208,13 +212,14 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
 
     // The next launch: it skips the sweep, tells the user, checks no branch, and stays open.
     const before = checked();
-    app = await launch({ DOROTHY_E2E_START_HOLD_MS: '20000' });
-    const said = printed(app);
+    const skipping = await launch({ DOROTHY_E2E_START_HOLD_MS: '20000' });
+    app = skipping.app;
+    const said = skipping.said;
     const page = await app.firstWindow();
     await page.goto(`${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
     const told = '[startup] Tars: startup step skipped. Tars stopped while it cleaned up old traces. That is off until you quit Tars and open it again. Recording is not affected.';
-    await expect.poll(said, { timeout: 30_000, message: 'what the user is told' }).toContain(told);
-    expect.soft(said(), 'sent as a notification').toContain('[notification] title="Tars: startup step skipped"');
+    await expect.poll(said, { timeout: 60_000, message: 'what the user is told' }).toContain(told);
+    await expect.soft.poll(said, { message: 'sent as a notification' }).toContain('[notification] title="Tars: startup step skipped"');
     // Open for the time that makes a start a good one, and then some: longer than a branch check takes to begin.
     await expect.poll(() => readRunState(home).shortCrashes, { timeout: 60_000, message: 'the launch holds' }).toBe(0);
     await page.waitForTimeout(5000);
@@ -229,7 +234,7 @@ test('Tars killed while the traces sweep runs, after the kanban migration ended,
     app = null;
 
     // And the one after a quit sweeps again: nothing is given up.
-    app = await launch();
+    ({ app } = await launch());
     await app.firstWindow();
     await expect.poll(() => checked() - before, { timeout: 90_000, message: 'the launch after sweeps again' }).toBeGreaterThan(0);
     keep({ launchAfter: readRunState(home) });
