@@ -37,6 +37,9 @@ import { PiProvider } from '../../../electron/providers/pi-provider';
  *      every start), or removes it from another file than the one it wrote.
  *  W6. What Tars wrote in the old places, where nothing reads, stays there
  *      for ever under Tars's names.
+ *  W7. An agent on pi that already had Tars's servers written without
+ *      `"exposure": "direct"` is not written again once, or a server the user
+ *      added is touched.
  */
 
 const SERVER = '/Applications/Tars.app/Contents/Resources/mcp-orchestrator/dist/bundle.js';
@@ -111,7 +114,7 @@ describe('pi', () => {
 
   it('W3. writes mcpServers.<name> into ~/.pi/agent/mcp.json', async () => {
     await new PiProvider().registerMcpServer('claude-mgr-orchestrator', '/usr/local/bin/node', [SERVER]);
-    expect(read(file()).mcpServers['claude-mgr-orchestrator']).toEqual({ command: '/usr/local/bin/node', args: [SERVER] });
+    expect(read(file()).mcpServers['claude-mgr-orchestrator']).toEqual({ command: '/usr/local/bin/node', args: [SERVER], exposure: 'direct' });
   });
 
   it('W2. follows PI_CODING_AGENT_DIR', async () => {
@@ -146,5 +149,23 @@ describe('pi', () => {
     fs.writeFileSync(legacy, JSON.stringify({ mcpServers: { 'tars-memory': { command: 'node', args: [SERVER] } } }));
     await new PiProvider().registerMcpServer('tars-memory', 'node', [SERVER]);
     expect(read(legacy)).toEqual({ mcpServers: {} });
+  });
+
+  it('W7. an old Tars server is present but not current, is rewritten once, and leaves the user\'s server alone', async () => {
+    const userServer = { command: 'my-mcp', args: ['--serve'] };
+    fs.mkdirSync(path.dirname(file()), { recursive: true });
+    fs.writeFileSync(file(), JSON.stringify({ mcpServers: {
+      'tars-memory': { command: 'node', args: [SERVER] },
+      docs: userServer,
+    } }));
+
+    const p = new PiProvider();
+    expect(p.isMcpServerRegistered('tars-memory', SERVER)).toBe(true);
+    expect(p.isMcpServerCurrent('tars-memory', SERVER)).toBe(false);
+
+    await p.registerMcpServer('tars-memory', 'node', [SERVER]);
+
+    expect(p.isMcpServerCurrent('tars-memory', SERVER)).toBe(true);
+    expect(read(file()).mcpServers.docs).toEqual(userServer);
   });
 });
