@@ -143,7 +143,7 @@ for (const newInterface of [false, true]) {
           const req = process.mainModule!.require;
           const { agents } = req(`${dist}/core/agent-manager.js`);
           const fortyMinutesAgo = new Date(Date.now() - 40 * 60_000).toISOString();
-          for (const a of agents.values()) { a.statusSince = fortyMinutesAgo; a.lastTurnStartedAt = undefined; a.workHandedAt = undefined; }
+          for (const a of agents.values()) { a.statusSince = a.restSince = fortyMinutesAgo; a.lastTurnStartedAt = undefined; a.workHandedAt = undefined; }
           // Windows has no process table for the pass to read (agent-sleep.ts
           // reads ps: there it refuses every agent). It is
           // handed the one ps shows on macOS for these stand-ins, each CLI its

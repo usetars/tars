@@ -34,6 +34,9 @@ import * as path from 'path';
  *    renderer cannot see when the rest began.
  * 10. (BAC-920, before its code) A saved restSince is lost on load, or an old
  *    record without one is not left to count from statusSince.
+ * 11. (BAC-920, before its code) A CLI started at its prompt, with no task, inherits the rest of the one before it: an
+ *    agent whose CLI ended two hours ago, or one rested yesterday and resumed as Tars opens, is put to sleep within a
+ *    minute of its start. Its rest begins with that CLI; an agent at work gets none.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-since-'));
@@ -246,5 +249,24 @@ describe('when the rest began (BAC-920)', () => {
 
     const tick = pushed.filter(p => p.channel === 'agents:tick').at(-1)!.payload as Array<{ id: string; restSince?: string }>;
     expect(tick.find(t => t.id === 'a')?.restSince).toBe('2026-09-24T09:00:00.000Z');
+  });
+
+  it('11. begins with the CLI started at its prompt, not with the rest of the one before it', async () => {
+    const terminal = { write: () => undefined, onData: () => ({ dispose: () => undefined }), pid: 1 } as unknown as import('node-pty').IPty;
+    const start = { platform: 'posix', shell: '/bin/bash', args: [], typedLine: 'gemini', cwd: tmp, env: {} } as unknown as import('../../../electron/platform').Launch;
+    const launch = (a: AgentStatus) => manager.launchIntoTerminal(a, terminal, start, { ptyProcesses: new Map(), initAgentPty: async () => 'x' });
+    // Its CLI ended at 09:00; one read back from the file rested since the day before; one is at work.
+    manager.agents.set('ended', agent('ended', { provider: 'gemini', status: 'completed' }));
+    manager.agents.set('loaded', agent('loaded', { provider: 'gemini', restSince: '2026-09-23T08:00:00.000Z' }));
+    manager.agents.set('working', agent('working', { provider: 'gemini', status: 'running' }));
+
+    vi.setSystemTime(new Date('2026-09-24T11:00:00.000Z'));
+    const ended = manager.agents.get('ended')!;
+    ended.status = 'idle';
+    for (const id of ['ended', 'loaded', 'working']) await launch(manager.agents.get(id)!);
+
+    expect(ended.restSince).toBe('2026-09-24T11:00:00.000Z');
+    expect(manager.agents.get('loaded')!.restSince).toBe('2026-09-24T11:00:00.000Z');
+    expect(manager.agents.get('working')!.restSince).toBeUndefined();
   });
 });
