@@ -12,6 +12,7 @@ export const CHANGELOG: Release[] = [
     date: '2026-12-21',
     updates: [
       'Quitting Tars now ends its main process within seconds and frees the local API port, so a new Tars can start right away instead of finding the port still in use.',
+      'The recorded session of a Kilo agent now names the instruction files the agent read, such as AGENTS.md, each with its fingerprint. Until now it named none.',
     ],
   },
   {

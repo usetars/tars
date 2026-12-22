@@ -421,23 +421,26 @@ deletes no session.
 - the start also holds the instruction files the session loaded at its start (`startContext`,
   `services/start-context.ts`), in every traced session: one SHA-256 over the lot, then each file its harness reads
   as it starts, as measured for each traced harness at its pinned version (codex 0.163.0, qwen-code 0.25.2, pi 1.5.2,
-  opencode 1.19.6), every file and folder each one names in its requests read, not only planted markers: its context
+  opencode 1.19.6, and kilo 7.9.0 since 2.1.2, which was listed as reading none), every file and folder each one names in its requests read, not only planted markers: its context
   files (AGENTS.md, QWEN.md, CLAUDE.md and the like, opencode's CONTEXT.md when neither of the two others is there, in
   its folder, the folders above it and the CLI's own folder, one per folder where the CLI reads one), each skill's
-  SKILL.md (at any depth for codex, pi and opencode, one level for qwen; codex's own skills, which it writes into
+  SKILL.md (at any depth for codex, pi, opencode and kilo, one level for qwen; codex's own skills, which it writes into
   `$CODEX_HOME/skills/.system` at its start; opencode's in `~/.opencode` and `$OPENCODE_CONFIG_DIR` too), qwen's rules
   and what QWEN.md imports with @, qwen's two auto memory indexes (the user's MEMORY.md and the project's), and what
   codex's config.toml names or holds; each by a typed label (`repo:AGENTS.md`, `user:~/.codex/AGENTS.md`,
   `user:~/.agents/skills/<name>/SKILL.md`, `repo:QWEN.md#import-1`), and its SHA-256: null when absent, `unreadable`
   when it is there and is not a regular file Tars could read (a folder, a FIFO, no permission, over 8 MiB), or for a
   folder that could not be listed or whose walk stopped at its limits (8 folders deep, 4000 entries, 200 rows: the rows
-  found are kept), `unresolved` for an opencode config's `instructions`, `skills.paths` and `skills.urls`, which Tars
-  does not follow (a reader takes neither for absent); then what Tars injects at that start (`tars:agent-guide`,
+  found are kept), `unresolved` for an opencode or kilo config's `instructions`, `skills.paths` and `skills.urls`, and
+  the prompt a kilo config gives an agent, which Tars does not follow (a reader takes neither for absent); then what Tars injects at that start (`tars:agent-guide`,
   `tars:memory`, `tars:bootstrap`, `tars:orchestrator-instructions`), hashed as Tars injects it. A label never holds
   an absolute path, a folder above the session's by name, or the folder a variable sets (it is named by the variable,
   `user:$CODEX_HOME/AGENTS.md`, whenever the variable is set); it does hold the names of the files and folders inside
-  the folders a CLI reads, as the user or the project named them (a skill's folder, a rule's file), and qwen's project
-  memory folder as `{project}`. The walk follows no link under qwen's rules (qwen follows none) and walks below no
+  the folders a CLI reads, as the user or the project named them (a skill's folder, a rule's file), and qwen's and
+  kilo's project memory folder as `{project}`. Kilo, a fork of opencode, also reads its legacy rules (`.kilo/rules`,
+  `.kilocode/rules`, `.kilocoderules`), its agents' prompts, its memory of the project when the user turns it on and,
+  in a linked worktree, the skills, agents and configs of the main one (`repo:{main-worktree}/`); it does not read
+  `~/.tars`. The walk follows no link under qwen's rules (qwen follows none) and walks below no
   linked skill folder whose real path leaves its skills folder (its own SKILL.md is listed); a file is read through a
   descriptor opened without blocking, so a FIFO in its place cannot hold the main process. Read from the CLIs' code,
   not measured: codex's AGENTS.override.md and its experimental_instructions_file and instructions keys, pi's
