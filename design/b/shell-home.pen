@@ -19367,7 +19367,7 @@
                               "name": "call",
                               "clip": true,
                               "width": "fill_container",
-                              "height": 99,
+                              "height": 98,
                               "layout": "vertical",
                               "children": [
                                 {
@@ -19545,7 +19545,8 @@
                                       "fontSize": 13.5,
                                       "fontWeight": "500"
                                     }
-                                  ]
+                                  ],
+                                  "opacity": 0.4
                                 }
                               ],
                               "width": "fill_container",
@@ -20268,7 +20269,7 @@
                           "name": "call",
                           "clip": true,
                           "width": "fill_container",
-                          "height": 160,
+                          "height": 118,
                           "layout": "vertical",
                           "children": [
                             {
@@ -21987,10 +21988,73 @@
                               ]
                             },
                             {
-                              "type": "ref",
+                              "type": "frame",
                               "id": "johnLb",
-                              "ref": "S5Fwwu",
-                              "name": "b"
+                              "name": "b",
+                              "gap": 10,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "tXC96Q",
+                                  "name": "button Decline",
+                                  "height": 44,
+                                  "stroke": "$b-line-strong",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    20
+                                  ],
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "xB3mmv",
+                                      "name": "t",
+                                      "fill": "$b-text",
+                                      "content": "Decline",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 13.5,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "6fWYRR",
+                                  "name": "button Allow once",
+                                  "height": 44,
+                                  "fill": "$b-accent",
+                                  "stroke": "$b-accent",
+                                  "strokeWidth": 1,
+                                  "gap": 8,
+                                  "padding": [
+                                    0,
+                                    20
+                                  ],
+                                  "justifyContent": "center",
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "text",
+                                      "id": "BLzMn6",
+                                      "name": "t",
+                                      "fill": "$b-on-accent",
+                                      "content": "Allow once",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "Geist",
+                                      "fontSize": 13.5,
+                                      "fontWeight": "500"
+                                    }
+                                  ]
+                                }
+                              ],
+                              "width": "fill_container",
+                              "justifyContent": "end",
+                              "reusable": true
                             }
                           ],
                           "reusable": true
@@ -28798,7 +28862,7 @@
                             {
                               "type": "ref",
                               "id": "xeTPVT",
-                              "ref": "S5Fwwu",
+                              "ref": "johnLb",
                               "name": "b"
                             }
                           ],
@@ -94375,7 +94439,8 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ]
+                  ],
+                  "opacity": 0.4
                 }
               ],
               "reusable": true
@@ -94385,6 +94450,35 @@
               "id": "A96dEW",
               "ref": "nMkZoK",
               "name": "Row"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sh070W",
+          "name": "tooltip",
+          "x": 966,
+          "y": 223,
+          "width": 142,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "padding": [
+            6,
+            10
+          ],
+          "justifyContent": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "sh070X",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Show all of it first",
+              "lineHeight": 1.4,
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
             }
           ]
         }
@@ -94463,6 +94557,35 @@
               "name": "Row"
             }
           ]
+        },
+        {
+          "type": "frame",
+          "id": "sh071O",
+          "name": "tooltip",
+          "x": 1366,
+          "y": 223,
+          "width": 142,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "padding": [
+            6,
+            10
+          ],
+          "justifyContent": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "sh071P",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Show all of it first",
+              "lineHeight": 1.4,
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
+            }
+          ]
         }
       ],
       "reusable": true
@@ -94537,6 +94660,35 @@
               "id": "LaB54J",
               "ref": "a6XMhy",
               "name": "Row"
+            }
+          ]
+        },
+        {
+          "type": "frame",
+          "id": "sh072G",
+          "name": "tooltip",
+          "x": 2294,
+          "y": 235,
+          "width": 142,
+          "fill": "$b-raised",
+          "stroke": "$b-line-strong",
+          "strokeWidth": 1,
+          "padding": [
+            6,
+            10
+          ],
+          "justifyContent": "center",
+          "children": [
+            {
+              "type": "text",
+              "id": "sh072H",
+              "name": "t",
+              "fill": "$b-text",
+              "content": "Show all of it first",
+              "lineHeight": 1.4,
+              "fontFamily": "Geist",
+              "fontSize": 13,
+              "fontWeight": "normal"
             }
           ]
         }
@@ -95117,7 +95269,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh075e",
+                          "id": "sh075q",
                           "name": "square",
                           "fill": "$b-wait",
                           "width": 7,
@@ -95190,7 +95342,7 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh075g",
+                  "id": "sh075s",
                   "ref": "sh00Vc",
                   "name": "chat QA"
                 },
@@ -95273,7 +95425,7 @@
             },
             {
               "type": "ref",
-              "id": "sh074x",
+              "id": "sh0759",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -95504,14 +95656,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sh0757",
+                              "id": "sh075J",
                               "name": "state asks you",
                               "gap": 6,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "rectangle",
-                                  "id": "sh0758",
+                                  "id": "sh075K",
                                   "name": "square",
                                   "fill": "$b-wait",
                                   "width": 7,
@@ -95519,7 +95671,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sh0759",
+                                  "id": "sh075L",
                                   "name": "t",
                                   "fill": "$b-wait",
                                   "content": "asks you",
@@ -95561,7 +95713,7 @@
                     },
                     {
                       "type": "ref",
-                      "id": "sh075A",
+                      "id": "sh075M",
                       "ref": "sh02tt",
                       "name": "agent Frontend"
                     },
@@ -95702,7 +95854,7 @@
             },
             {
               "type": "ref",
-              "id": "sh076h",
+              "id": "sh076t",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -95829,14 +95981,14 @@
                             },
                             {
                               "type": "frame",
-                              "id": "sh076r",
+                              "id": "sh0773",
                               "name": "state asks you",
                               "gap": 6,
                               "alignItems": "center",
                               "children": [
                                 {
                                   "type": "rectangle",
-                                  "id": "sh076s",
+                                  "id": "sh0774",
                                   "name": "square",
                                   "fill": "$b-wait",
                                   "width": 7,
@@ -95844,7 +95996,7 @@
                                 },
                                 {
                                   "type": "text",
-                                  "id": "sh076t",
+                                  "id": "sh0775",
                                   "name": "t",
                                   "fill": "$b-wait",
                                   "content": "asks you",
@@ -95875,7 +96027,7 @@
                     },
                     {
                       "type": "ref",
-                      "id": "sh076u",
+                      "id": "sh0776",
                       "ref": "sh02xH",
                       "name": "agent Frontend"
                     },
@@ -96016,7 +96168,7 @@
             },
             {
               "type": "ref",
-              "id": "sh078R",
+              "id": "sh078d",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -96090,7 +96242,7 @@
                     },
                     {
                       "type": "ref",
-                      "id": "sh078e",
+                      "id": "sh078q",
                       "ref": "sh02xH",
                       "name": "agent Frontend"
                     },
@@ -96349,13 +96501,13 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07B9",
+                  "id": "sh07BL",
                   "ref": "jJxsxA",
                   "name": "chat QA"
                 },
                 {
                   "type": "frame",
-                  "id": "sh07BI",
+                  "id": "sh07BU",
                   "name": "chat Handbook",
                   "width": "fill_container",
                   "height": 54,
@@ -96369,7 +96521,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07BJ",
+                      "id": "sh07BV",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -96377,7 +96529,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07BQ",
+                          "id": "sh07Bc",
                           "name": "square",
                           "fill": "#00000000",
                           "width": 7,
@@ -96387,7 +96539,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07BL",
+                          "id": "sh07BX",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Handbook",
@@ -96398,14 +96550,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07BM",
+                          "id": "sh07BY",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07BN",
+                          "id": "sh07BZ",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "waking",
@@ -96418,7 +96570,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07BO",
+                      "id": "sh07Ba",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -96430,7 +96582,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07BP",
+                          "id": "sh07Bb",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "opencode · docs",
@@ -96445,7 +96597,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07BR",
+                  "id": "sh07Bd",
                   "name": "chat Notes",
                   "width": "fill_container",
                   "height": 54,
@@ -96459,7 +96611,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07BS",
+                      "id": "sh07Be",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -96467,7 +96619,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07BZ",
+                          "id": "sh07Bl",
                           "name": "square",
                           "fill": "#00000000",
                           "width": 7,
@@ -96477,7 +96629,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07BU",
+                          "id": "sh07Bg",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Notes",
@@ -96488,14 +96640,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07BV",
+                          "id": "sh07Bh",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07BW",
+                          "id": "sh07Bi",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "asleep",
@@ -96508,7 +96660,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07BX",
+                      "id": "sh07Bj",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -96520,7 +96672,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07BY",
+                          "id": "sh07Bk",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "pi · Claude Sonnet · main",
@@ -96613,7 +96765,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07AB",
+              "id": "sh07AN",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -96745,7 +96897,7 @@
             },
             {
               "type": "frame",
-              "id": "sh07AM",
+              "id": "sh07AY",
               "name": "Ask",
               "width": "fill_container",
               "fill": "$b-accent-tint",
@@ -96758,7 +96910,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh07AN",
+                  "id": "sh07AZ",
                   "name": "t",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -96766,20 +96918,20 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07AO",
+                      "id": "sh07Aa",
                       "name": "h",
                       "gap": 10,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "ref",
-                          "id": "sh07Am",
+                          "id": "sh07Ay",
                           "ref": "FM4kww",
                           "name": "mark QA"
                         },
                         {
                           "type": "text",
-                          "id": "sh07Ag",
+                          "id": "sh07As",
                           "name": "t",
                           "fill": "$b-accent-ink",
                           "content": "QA asks a question",
@@ -96792,7 +96944,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh07Ah",
+                      "id": "sh07At",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Keep the old /v1 export route, or remove it?",
@@ -96805,7 +96957,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07Ak",
+                  "id": "sh07Aw",
                   "name": "button Answer",
                   "height": 44,
                   "fill": "$b-accent",
@@ -96821,7 +96973,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh07Al",
+                      "id": "sh07Ax",
                       "name": "t",
                       "fill": "$b-on-accent",
                       "content": "Answer",
@@ -97305,7 +97457,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Cz",
+              "id": "sh07DB",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -97344,8 +97496,8 @@
             },
             {
               "type": "ref",
-              "id": "sh07DA",
-              "ref": "sh07AM",
+              "id": "sh07DM",
+              "ref": "sh07AY",
               "name": "Ask"
             },
             {
@@ -97799,7 +97951,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Fn",
+              "id": "sh07Fz",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -97838,8 +97990,8 @@
             },
             {
               "type": "ref",
-              "id": "sh07Fy",
-              "ref": "sh07AM",
+              "id": "sh07GA",
+              "ref": "sh07AY",
               "name": "Ask"
             },
             {
@@ -98148,7 +98300,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07Iq",
+                          "id": "sh07J2",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -98226,7 +98378,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07Is",
+                  "id": "sh07J4",
                   "name": "chat QA",
                   "width": "fill_container",
                   "height": 54,
@@ -98240,7 +98392,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07It",
+                      "id": "sh07J5",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -98248,7 +98400,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07J0",
+                          "id": "sh07JC",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -98256,7 +98408,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07Iv",
+                          "id": "sh07J7",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "QA",
@@ -98267,14 +98419,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07Iw",
+                          "id": "sh07J8",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07Ix",
+                          "id": "sh07J9",
                           "name": "t",
                           "fill": "$b-err",
                           "content": "error",
@@ -98287,7 +98439,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07Iy",
+                      "id": "sh07JA",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -98299,7 +98451,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07Iz",
+                          "id": "sh07JB",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "gemini · Gemini 3 Pro · qa",
@@ -98314,13 +98466,13 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07J1",
-                  "ref": "sh07BR",
+                  "id": "sh07JD",
+                  "ref": "sh07Bd",
                   "name": "chat Notes"
                 },
                 {
                   "type": "frame",
-                  "id": "sh07JA",
+                  "id": "sh07JM",
                   "name": "chat Handbook",
                   "width": "fill_container",
                   "height": 54,
@@ -98334,7 +98486,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07JB",
+                      "id": "sh07JN",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -98342,7 +98494,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07JI",
+                          "id": "sh07JU",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -98350,7 +98502,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07JD",
+                          "id": "sh07JP",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Handbook",
@@ -98361,14 +98513,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07JE",
+                          "id": "sh07JQ",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07JF",
+                          "id": "sh07JR",
                           "name": "t",
                           "fill": "$b-err",
                           "content": "error",
@@ -98381,7 +98533,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07JG",
+                      "id": "sh07JS",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -98393,7 +98545,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07JH",
+                          "id": "sh07JT",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "opencode · docs",
@@ -98485,7 +98637,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Ib",
+              "id": "sh07In",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -98773,14 +98925,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "sh07Im",
+                                      "id": "sh07Iy",
                                       "name": "state stopped",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "rectangle",
-                                          "id": "sh07In",
+                                          "id": "sh07Iz",
                                           "name": "square",
                                           "fill": "$b-text-3",
                                           "width": 7,
@@ -98788,7 +98940,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "sh07Io",
+                                          "id": "sh07J0",
                                           "name": "t",
                                           "fill": "$b-text-3",
                                           "content": "stopped",
@@ -99409,7 +99561,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07K1",
+              "id": "sh07KD",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -100138,7 +100290,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07LR",
+              "id": "sh07Ld",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -100491,7 +100643,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07N4",
+                          "id": "sh07NG",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -100580,7 +100732,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07N5",
+                          "id": "sh07NH",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -100659,7 +100811,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07N7",
+                  "id": "sh07NJ",
                   "name": "chat QA",
                   "width": "fill_container",
                   "height": 54,
@@ -100673,7 +100825,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07N8",
+                      "id": "sh07NK",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -100681,7 +100833,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07NF",
+                          "id": "sh07NR",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -100689,7 +100841,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07NA",
+                          "id": "sh07NM",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "QA",
@@ -100700,14 +100852,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07NB",
+                          "id": "sh07NN",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07NC",
+                          "id": "sh07NO",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "12m",
@@ -100720,7 +100872,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07ND",
+                      "id": "sh07NP",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -100732,7 +100884,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07NE",
+                          "id": "sh07NQ",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "gemini · Gemini 3 Pro · qa",
@@ -100748,7 +100900,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07NG",
+                  "id": "sh07NS",
                   "name": "chat Handbook",
                   "width": "fill_container",
                   "height": 54,
@@ -100762,7 +100914,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07NH",
+                      "id": "sh07NT",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -100770,7 +100922,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07NO",
+                          "id": "sh07Na",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -100778,7 +100930,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07NJ",
+                          "id": "sh07NV",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Handbook",
@@ -100789,14 +100941,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07NK",
+                          "id": "sh07NW",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07NL",
+                          "id": "sh07NX",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "2h",
@@ -100809,7 +100961,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07NM",
+                      "id": "sh07NY",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -100821,7 +100973,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07NN",
+                          "id": "sh07NZ",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "opencode · docs",
@@ -100837,7 +100989,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07NP",
+                  "id": "sh07Nb",
                   "name": "chat Notes",
                   "width": "fill_container",
                   "height": 54,
@@ -100851,7 +101003,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07NQ",
+                      "id": "sh07Nc",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -100859,7 +101011,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07NX",
+                          "id": "sh07Nj",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -100867,7 +101019,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07NS",
+                          "id": "sh07Ne",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Notes",
@@ -100878,14 +101030,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07NT",
+                          "id": "sh07Nf",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07NU",
+                          "id": "sh07Ng",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "12m",
@@ -100898,7 +101050,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07NV",
+                      "id": "sh07Nh",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -100910,7 +101062,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07NW",
+                          "id": "sh07Ni",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "pi · Claude Sonnet · main",
@@ -101003,7 +101155,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Mr",
+              "id": "sh07N3",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -101291,14 +101443,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "sh07N1",
+                                      "id": "sh07ND",
                                       "name": "state error",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "rectangle",
-                                          "id": "sh07N2",
+                                          "id": "sh07NE",
                                           "name": "square",
                                           "fill": "$b-err",
                                           "width": 7,
@@ -101306,7 +101458,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "sh07N3",
+                                          "id": "sh07NF",
                                           "name": "t",
                                           "fill": "$b-err",
                                           "content": "error",
@@ -101739,7 +101891,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07OF",
+              "id": "sh07OR",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -102267,7 +102419,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Pd",
+              "id": "sh07Pp",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -102627,7 +102779,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07RF",
+                          "id": "sh07RR",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -102715,7 +102867,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07RG",
+                          "id": "sh07RS",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -102787,7 +102939,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07RH",
+                  "id": "sh07RT",
                   "name": "chat QA",
                   "width": "fill_container",
                   "height": 54,
@@ -102801,7 +102953,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07RI",
+                      "id": "sh07RU",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -102809,7 +102961,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07RP",
+                          "id": "sh07Rb",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -102817,7 +102969,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07RK",
+                          "id": "sh07RW",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "QA",
@@ -102828,14 +102980,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07RL",
+                          "id": "sh07RX",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07RM",
+                          "id": "sh07RY",
                           "name": "t",
                           "fill": "$b-err",
                           "content": "blocked",
@@ -102848,7 +103000,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07RN",
+                      "id": "sh07RZ",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -102860,7 +103012,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07RO",
+                          "id": "sh07Ra",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "gemini · Gemini 3 Pro · qa",
@@ -102875,7 +103027,7 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07RQ",
+                  "id": "sh07Rc",
                   "ref": "tSX6A6",
                   "name": "chat Local Coder"
                 },
@@ -102958,7 +103110,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07R1",
+              "id": "sh07RD",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -103246,14 +103398,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "sh07RB",
+                                      "id": "sh07RN",
                                       "name": "state blocked · sign in",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "rectangle",
-                                          "id": "sh07RC",
+                                          "id": "sh07RO",
                                           "name": "square",
                                           "fill": "$b-err",
                                           "width": 7,
@@ -103261,7 +103413,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "sh07RD",
+                                          "id": "sh07RP",
                                           "name": "t",
                                           "fill": "$b-err",
                                           "content": "blocked · sign in",
@@ -103976,7 +104128,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07S7",
+              "id": "sh07SJ",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -104799,7 +104951,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07TD",
+              "id": "sh07TP",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -105148,7 +105300,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07UY",
+                  "id": "sh07Uk",
                   "name": "chat Researcher",
                   "width": "fill_container",
                   "height": 54,
@@ -105162,7 +105314,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07UZ",
+                      "id": "sh07Ul",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -105170,7 +105322,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07Ug",
+                          "id": "sh07Us",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -105178,7 +105330,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07Ub",
+                          "id": "sh07Un",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Researcher",
@@ -105189,14 +105341,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07Uc",
+                          "id": "sh07Uo",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07Ud",
+                          "id": "sh07Up",
                           "name": "t",
                           "fill": "$b-err",
                           "content": "error",
@@ -105209,7 +105361,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07Ue",
+                      "id": "sh07Uq",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -105221,7 +105373,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07Uf",
+                          "id": "sh07Ur",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "claude · DeepSeek R1 · rese…",
@@ -105236,7 +105388,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07Ui",
+                  "id": "sh07Uu",
                   "name": "chat Tryout",
                   "width": "fill_container",
                   "height": 54,
@@ -105250,7 +105402,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07Uj",
+                      "id": "sh07Uv",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -105258,7 +105410,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07Uq",
+                          "id": "sh07V2",
                           "name": "square",
                           "fill": "$b-err",
                           "width": 7,
@@ -105266,7 +105418,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07Ul",
+                          "id": "sh07Ux",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Tryout",
@@ -105277,14 +105429,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07Um",
+                          "id": "sh07Uy",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07Un",
+                          "id": "sh07Uz",
                           "name": "t",
                           "fill": "$b-err",
                           "content": "error",
@@ -105297,7 +105449,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07Uo",
+                      "id": "sh07V0",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -105309,7 +105461,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07Up",
+                          "id": "sh07V1",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "claude · llama-4-70b · main",
@@ -105401,7 +105553,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07UJ",
+              "id": "sh07UV",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -106163,7 +106315,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07VP",
+              "id": "sh07Vb",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -106814,7 +106966,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07WV",
+              "id": "sh07Wh",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -107224,7 +107376,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Xb",
+              "id": "sh07Xn",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -107562,7 +107714,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Y7",
+              "id": "sh07YJ",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -107797,7 +107949,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Yd",
+              "id": "sh07Yp",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -108118,7 +108270,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07ZP",
+                  "id": "sh07Zb",
                   "name": "chat Coder",
                   "width": "fill_container",
                   "height": 54,
@@ -108132,7 +108284,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07ZQ",
+                      "id": "sh07Zc",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -108140,7 +108292,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07ZX",
+                          "id": "sh07Zj",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -108148,7 +108300,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07ZS",
+                          "id": "sh07Ze",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Coder",
@@ -108159,14 +108311,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07ZT",
+                          "id": "sh07Zf",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07ZU",
+                          "id": "sh07Zg",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "12m",
@@ -108179,7 +108331,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07ZV",
+                      "id": "sh07Zh",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -108191,7 +108343,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07ZW",
+                          "id": "sh07Zi",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "qwen-code · qwen3-coder-plu…",
@@ -108206,20 +108358,20 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07ZY",
-                  "ref": "sh07NP",
+                  "id": "sh07Zk",
+                  "ref": "sh07Nb",
                   "name": "chat Notes"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07Zh",
-                  "ref": "sh07N7",
+                  "id": "sh07Zt",
+                  "ref": "sh07NJ",
                   "name": "chat QA"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07Zq",
-                  "ref": "sh07NG",
+                  "id": "sh07a2",
+                  "ref": "sh07NS",
                   "name": "chat Handbook"
                 },
                 {
@@ -108301,7 +108453,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07Z9",
+              "id": "sh07ZL",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -108643,7 +108795,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07ap",
+              "id": "sh07b1",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -108986,7 +109138,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07cV",
+              "id": "sh07ch",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -109342,13 +109494,13 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07eR",
+                  "id": "sh07ed",
                   "ref": "jJxsxA",
                   "name": "chat QA"
                 },
                 {
                   "type": "frame",
-                  "id": "sh07ea",
+                  "id": "sh07em",
                   "name": "chat Scout",
                   "width": "fill_container",
                   "height": 54,
@@ -109362,7 +109514,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07eb",
+                      "id": "sh07en",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -109370,7 +109522,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07ei",
+                          "id": "sh07eu",
                           "name": "square",
                           "fill": "$b-ok",
                           "width": 7,
@@ -109378,7 +109530,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07ed",
+                          "id": "sh07ep",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Scout",
@@ -109389,14 +109541,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07ee",
+                          "id": "sh07eq",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07ef",
+                          "id": "sh07er",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "working",
@@ -109409,7 +109561,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07eg",
+                      "id": "sh07es",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -109421,7 +109573,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07eh",
+                          "id": "sh07et",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "grok · Composer 2.5 Fast…",
@@ -109436,37 +109588,37 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07ej",
+                  "id": "sh07ev",
                   "ref": "QEsMUB",
                   "name": "chat Coder"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07es",
-                  "ref": "sh07NG",
+                  "id": "sh07f4",
+                  "ref": "sh07NS",
                   "name": "chat Handbook"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07f1",
+                  "id": "sh07fD",
                   "ref": "UF6cTp",
                   "name": "chat Reviewer"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07fA",
-                  "ref": "sh07BR",
+                  "id": "sh07fM",
+                  "ref": "sh07Bd",
                   "name": "chat Notes"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07fJ",
+                  "id": "sh07fV",
                   "ref": "vhZqdQ",
                   "name": "chat Researcher"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07fS",
+                  "id": "sh07fe",
                   "ref": "tSX6A6",
                   "name": "chat Local Coder"
                 },
@@ -109555,7 +109707,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07eB",
+              "id": "sh07eN",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -109994,7 +110146,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07h1",
+              "id": "sh07hD",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -110414,7 +110566,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07jr",
+              "id": "sh07k3",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -111156,7 +111308,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07oV",
+                  "id": "sh07oh",
                   "name": "chat Lyra",
                   "width": "fill_container",
                   "height": 54,
@@ -111170,7 +111322,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07oW",
+                      "id": "sh07oi",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -111178,7 +111330,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07od",
+                          "id": "sh07op",
                           "name": "square",
                           "fill": "$b-ok",
                           "width": 7,
@@ -111186,7 +111338,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07oY",
+                          "id": "sh07ok",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Lyra",
@@ -111197,14 +111349,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07oZ",
+                          "id": "sh07ol",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07oa",
+                          "id": "sh07om",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "working",
@@ -111217,7 +111369,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07ob",
+                      "id": "sh07on",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -111229,7 +111381,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07oc",
+                          "id": "sh07oo",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "claude · Opus 5.5 · main",
@@ -111266,7 +111418,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07oe",
+                          "id": "sh07oq",
                           "name": "square",
                           "fill": "$b-ok",
                           "width": 7,
@@ -111360,7 +111512,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07og",
+                          "id": "sh07os",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -111817,7 +111969,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07oL",
+              "id": "sh07oX",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -112169,6 +112321,51 @@
                       "fontFamily": "Geist Mono",
                       "fontSize": 13.5,
                       "fontWeight": "normal"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "sh07p6",
+                      "name": "m",
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "sh07p3",
+                          "name": "button Show all",
+                          "height": 32,
+                          "gap": 8,
+                          "padding": [
+                            0,
+                            12
+                          ],
+                          "justifyContent": "center",
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "icon",
+                              "id": "sh07p4",
+                              "name": "chevron-down",
+                              "width": 15,
+                              "height": 15,
+                              "icon": "chevron-down",
+                              "library": "lucide",
+                              "fill": "$b-text-2"
+                            },
+                            {
+                              "type": "text",
+                              "id": "sh07p5",
+                              "name": "t",
+                              "fill": "$b-text-2",
+                              "content": "Show all",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 13,
+                              "fontWeight": "500"
+                            }
+                          ]
+                        }
+                      ]
                     }
                   ]
                 },
@@ -112227,7 +112424,8 @@
                       "fontSize": 13.5,
                       "fontWeight": "500"
                     }
-                  ]
+                  ],
+                  "opacity": 0.4
                 }
               ]
             },
@@ -112558,14 +112756,14 @@
                                     },
                                     {
                                       "type": "frame",
-                                      "id": "sh07oS",
+                                      "id": "sh07oe",
                                       "name": "state working",
                                       "gap": 6,
                                       "alignItems": "center",
                                       "children": [
                                         {
                                           "type": "rectangle",
-                                          "id": "sh07oT",
+                                          "id": "sh07of",
                                           "name": "square",
                                           "fill": "$b-ok",
                                           "width": 7,
@@ -112573,7 +112771,7 @@
                                         },
                                         {
                                           "type": "text",
-                                          "id": "sh07oU",
+                                          "id": "sh07og",
                                           "name": "t",
                                           "fill": "$b-ok",
                                           "content": "working",
@@ -113285,7 +113483,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07p3",
+              "id": "sh07ph",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -113696,7 +113894,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07pl",
+              "id": "sh07qP",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -114041,7 +114239,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07rr",
+                      "id": "sh07sV",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -114049,7 +114247,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07rz",
+                          "id": "sh07sd",
                           "name": "square",
                           "fill": "$b-ok",
                           "width": 7,
@@ -114057,7 +114255,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07rt",
+                          "id": "sh07sX",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Pilot",
@@ -114068,14 +114266,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07ru",
+                          "id": "sh07sY",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07rv",
+                          "id": "sh07sZ",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "working",
@@ -114088,7 +114286,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07rw",
+                      "id": "sh07sa",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -114100,7 +114298,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07rx",
+                          "id": "sh07sb",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "Antigravity · Gemini 3 Pro",
@@ -114137,7 +114335,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07s9",
+                          "id": "sh07sn",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -114209,7 +114407,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh07s0",
+                  "id": "sh07se",
                   "name": "chat Cursor",
                   "width": "fill_container",
                   "height": 54,
@@ -114223,7 +114421,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07s1",
+                      "id": "sh07sf",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -114231,7 +114429,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07s8",
+                          "id": "sh07sm",
                           "name": "square",
                           "fill": "$b-ok",
                           "width": 7,
@@ -114239,7 +114437,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07s3",
+                          "id": "sh07sh",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Cursor",
@@ -114250,14 +114448,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07s4",
+                          "id": "sh07si",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07s5",
+                          "id": "sh07sj",
                           "name": "t",
                           "fill": "$b-ok",
                           "content": "working",
@@ -114270,7 +114468,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07s6",
+                      "id": "sh07sk",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -114282,7 +114480,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07s7",
+                          "id": "sh07sl",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "cursor · Composer 2 · search",
@@ -114297,19 +114495,19 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh07sA",
+                  "id": "sh07so",
                   "ref": "bn9HPW",
                   "name": "chat Devin"
                 },
                 {
                   "type": "ref",
-                  "id": "sh07sJ",
+                  "id": "sh07sx",
                   "ref": "RTbYKX",
                   "name": "chat Vibe"
                 },
                 {
                   "type": "frame",
-                  "id": "sh07sS",
+                  "id": "sh07t6",
                   "name": "chat Hermes",
                   "width": "fill_container",
                   "height": 54,
@@ -114323,7 +114521,7 @@
                   "children": [
                     {
                       "type": "frame",
-                      "id": "sh07sT",
+                      "id": "sh07t7",
                       "name": "top",
                       "width": "fill_container",
                       "gap": 10,
@@ -114331,7 +114529,7 @@
                       "children": [
                         {
                           "type": "rectangle",
-                          "id": "sh07sa",
+                          "id": "sh07tE",
                           "name": "square",
                           "fill": "$b-text-3",
                           "width": 7,
@@ -114339,7 +114537,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07sV",
+                          "id": "sh07t9",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Hermes",
@@ -114350,14 +114548,14 @@
                         },
                         {
                           "type": "frame",
-                          "id": "sh07sW",
+                          "id": "sh07tA",
                           "name": "sp",
                           "width": "fill_container",
                           "height": 1
                         },
                         {
                           "type": "text",
-                          "id": "sh07sX",
+                          "id": "sh07tB",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "12m",
@@ -114370,7 +114568,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07sY",
+                      "id": "sh07tC",
                       "name": "sub",
                       "width": "fill_container",
                       "padding": [
@@ -114382,7 +114580,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh07sZ",
+                          "id": "sh07tD",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "Hermes Agent · Hermes 4 · r…",
@@ -114474,7 +114672,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07qT",
+              "id": "sh07r7",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -114884,13 +115082,13 @@
                     },
                     {
                       "type": "ref",
-                      "id": "sh07qa",
+                      "id": "sh07rE",
                       "ref": "3bmCWy",
                       "name": "agent Devin"
                     },
                     {
                       "type": "frame",
-                      "id": "sh07r0",
+                      "id": "sh07re",
                       "name": "agent Vibe",
                       "width": "fill_container",
                       "stroke": "$b-line",
@@ -114906,13 +115104,13 @@
                       "children": [
                         {
                           "type": "ref",
-                          "id": "sh07r1",
+                          "id": "sh07rf",
                           "ref": "YovqPv",
                           "name": "h"
                         },
                         {
                           "type": "text",
-                          "id": "sh07rK",
+                          "id": "sh07ry",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "vibe · Devstral 2",
@@ -114923,7 +115121,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07rP",
+                          "id": "sh07s3",
                           "name": "t",
                           "fill": "$b-text-2",
                           "textGrowth": "fixed-width",
@@ -114938,7 +115136,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh07rQ",
+                      "id": "sh07s4",
                       "name": "agent Hermes",
                       "width": "fill_container",
                       "stroke": "$b-line",
@@ -114954,13 +115152,13 @@
                       "children": [
                         {
                           "type": "ref",
-                          "id": "sh07rR",
+                          "id": "sh07s5",
                           "ref": "iGBtRP",
                           "name": "h"
                         },
                         {
                           "type": "text",
-                          "id": "sh07rk",
+                          "id": "sh07sO",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "Hermes Agent · Hermes 4",
@@ -114971,7 +115169,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh07rp",
+                          "id": "sh07sT",
                           "name": "t",
                           "fill": "$b-text-2",
                           "textGrowth": "fixed-width",
@@ -115115,7 +115313,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07uj",
+              "id": "sh07vN",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -115630,7 +115828,7 @@
             },
             {
               "type": "ref",
-              "id": "sh07wT",
+              "id": "sh07x7",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
@@ -118203,7 +118401,7 @@
     },
     {
       "type": "frame",
-      "id": "sh085d",
+      "id": "sh086H",
       "x": 0,
       "y": 184800,
       "name": "5.26 · Home: two agents ask · dark · 1200×800 · anim M2a (an agent asks you), enter (the second ask)",
@@ -118218,7 +118416,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "sh085e",
+          "id": "sh086I",
           "x": 0,
           "y": 0,
           "name": "Sidebar",
@@ -118236,13 +118434,13 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh085f",
+              "id": "sh086J",
               "ref": "pGz3va",
               "name": "Brand"
             },
             {
               "type": "frame",
-              "id": "sh0862",
+              "id": "sh086g",
               "name": "Search",
               "width": "fill_container",
               "height": 40,
@@ -118259,7 +118457,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sh0863",
+                  "id": "sh086h",
                   "name": "search",
                   "width": 16,
                   "height": 16,
@@ -118269,7 +118467,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sh0864",
+                  "id": "sh086i",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Search chats",
@@ -118280,14 +118478,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh0865",
+                  "id": "sh086j",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sh0866",
+                  "id": "sh086k",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "/",
@@ -118300,7 +118498,7 @@
             },
             {
               "type": "frame",
-              "id": "sh0867",
+              "id": "sh086l",
               "name": "Chats",
               "clip": true,
               "width": "fill_container",
@@ -118310,7 +118508,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh0868",
+                  "id": "sh086m",
                   "name": "h Pinned",
                   "width": "fill_container",
                   "gap": 8,
@@ -118324,7 +118522,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh0869",
+                      "id": "sh086n",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "Pinned",
@@ -118335,7 +118533,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh086A",
+                      "id": "sh086o",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
@@ -118344,13 +118542,13 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh086B",
+                  "id": "sh086p",
                   "ref": "XsRRdT",
                   "name": "chat Tars"
                 },
                 {
                   "type": "frame",
-                  "id": "sh086J",
+                  "id": "sh086x",
                   "name": "project atlas-api",
                   "width": "fill_container",
                   "height": 36,
@@ -118365,7 +118563,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sh086K",
+                      "id": "sh086y",
                       "name": "folder",
                       "width": 15,
                       "height": 15,
@@ -118375,7 +118573,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh086L",
+                      "id": "sh086z",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "atlas-api",
@@ -118386,14 +118584,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh086M",
+                      "id": "sh0870",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "text",
-                      "id": "sh086N",
+                      "id": "sh0871",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "5",
@@ -118406,37 +118604,37 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh086O",
+                  "id": "sh0872",
                   "ref": "nAhF5D",
                   "name": "chat Orion"
                 },
                 {
                   "type": "ref",
-                  "id": "sh086W",
+                  "id": "sh087A",
                   "ref": "Ra9tcM",
                   "name": "chat Frontend"
                 },
                 {
                   "type": "ref",
-                  "id": "sh086e",
+                  "id": "sh087I",
                   "ref": "yG8bTp",
                   "name": "chat Backend"
                 },
                 {
                   "type": "ref",
-                  "id": "sh086m",
+                  "id": "sh087Q",
                   "ref": "Lo8SEu",
                   "name": "chat Release notes 2.0.7"
                 },
                 {
                   "type": "ref",
-                  "id": "sh08BU",
+                  "id": "sh08C8",
                   "ref": "sh00Vc",
                   "name": "chat QA"
                 },
                 {
                   "type": "frame",
-                  "id": "sh086u",
+                  "id": "sh087Y",
                   "name": "project harbor-billing",
                   "width": "fill_container",
                   "height": 36,
@@ -118451,7 +118649,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sh086v",
+                      "id": "sh087Z",
                       "name": "folder",
                       "width": 15,
                       "height": 15,
@@ -118461,7 +118659,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh086w",
+                      "id": "sh087a",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "harbor-billing",
@@ -118472,14 +118670,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh086x",
+                      "id": "sh087b",
                       "name": "sp",
                       "width": "fill_container",
                       "height": 1
                     },
                     {
                       "type": "text",
-                      "id": "sh086y",
+                      "id": "sh087c",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "2",
@@ -118492,13 +118690,13 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh086z",
+                  "id": "sh087d",
                   "ref": "UD8eFw",
                   "name": "chat Docs Writer"
                 },
                 {
                   "type": "ref",
-                  "id": "sh0877",
+                  "id": "sh087l",
                   "ref": "qQUxPH",
                   "name": "chat Invoice rounding"
                 }
@@ -118507,19 +118705,19 @@
             },
             {
               "type": "ref",
-              "id": "sh087F",
+              "id": "sh087t",
               "ref": "mHLXY5",
               "name": "Later"
             },
             {
               "type": "ref",
-              "id": "sh087Q",
+              "id": "sh0884",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
             {
               "type": "ref",
-              "id": "sh087X",
+              "id": "sh088B",
               "ref": "YrDHjP",
               "name": "Pages"
             }
@@ -118527,7 +118725,7 @@
         },
         {
           "type": "frame",
-          "id": "sh087m",
+          "id": "sh088Q",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -118546,7 +118744,7 @@
           "children": [
             {
               "type": "frame",
-              "id": "sh087n",
+              "id": "sh088R",
               "name": "Header",
               "width": "fill_container",
               "gap": 12,
@@ -118554,14 +118752,14 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh087o",
+                  "id": "sh088S",
                   "name": "t",
                   "layout": "vertical",
                   "gap": 10,
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh087p",
+                      "id": "sh088T",
                       "name": "t",
                       "fill": "$b-text-3",
                       "content": "atlas-api · thursday 10 december",
@@ -118572,7 +118770,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh087q",
+                      "id": "sh088U",
                       "name": "Title",
                       "fill": "$b-text",
                       "content": "Three agents at work.",
@@ -118584,7 +118782,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh087r",
+                      "id": "sh088V",
                       "name": "t",
                       "fill": "$b-text-2",
                       "content": "2 ask you · 1 working",
@@ -118597,14 +118795,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh087s",
+                  "id": "sh088W",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "frame",
-                  "id": "sh087t",
+                  "id": "sh088X",
                   "name": "button New chat",
                   "height": 40,
                   "stroke": "$b-line-strong",
@@ -118619,7 +118817,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sh087u",
+                      "id": "sh088Y",
                       "name": "plus",
                       "width": 15,
                       "height": 15,
@@ -118629,7 +118827,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh087v",
+                      "id": "sh088Z",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "New chat",
@@ -118645,7 +118843,7 @@
             },
             {
               "type": "frame",
-              "id": "sh08BN",
+              "id": "sh08C1",
               "name": "Asks",
               "width": "fill_container",
               "layout": "vertical",
@@ -118653,7 +118851,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh087w",
+                  "id": "sh088a",
                   "name": "Ask",
                   "width": "fill_container",
                   "fill": "$b-accent-tint",
@@ -118666,13 +118864,13 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh087x",
+                      "id": "sh088b",
                       "ref": "dhNMe5",
                       "name": "t"
                     },
                     {
                       "type": "frame",
-                      "id": "sh088I",
+                      "id": "sh088w",
                       "name": "button Decline",
                       "height": 44,
                       "stroke": "$b-line-strong",
@@ -118687,7 +118885,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh088J",
+                          "id": "sh088x",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Decline",
@@ -118700,7 +118898,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh088K",
+                      "id": "sh088y",
                       "name": "button Allow once",
                       "height": 44,
                       "fill": "$b-accent",
@@ -118716,7 +118914,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh088L",
+                          "id": "sh088z",
                           "name": "t",
                           "fill": "$b-on-accent",
                           "content": "Allow once",
@@ -118731,7 +118929,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh08Ax",
+                  "id": "sh08Bb",
                   "name": "Ask",
                   "width": "fill_container",
                   "fill": "$b-accent-tint",
@@ -118744,13 +118942,13 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08Ay",
+                      "id": "sh08Bc",
                       "ref": "VTUhep",
                       "name": "t"
                     },
                     {
                       "type": "frame",
-                      "id": "sh08BJ",
+                      "id": "sh08Bx",
                       "name": "button Decline",
                       "height": 44,
                       "stroke": "$b-line-strong",
@@ -118765,7 +118963,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh08BK",
+                          "id": "sh08By",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Decline",
@@ -118778,7 +118976,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh08BL",
+                      "id": "sh08Bz",
                       "name": "button Allow once",
                       "height": 44,
                       "stroke": "$b-line-strong",
@@ -118793,7 +118991,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh08BM",
+                          "id": "sh08C0",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Allow once",
@@ -118810,7 +119008,7 @@
             },
             {
               "type": "frame",
-              "id": "sh088M",
+              "id": "sh0890",
               "name": "Row",
               "width": "fill_container",
               "height": "fill_container",
@@ -118818,13 +119016,13 @@
               "children": [
                 {
                   "type": "ref",
-                  "id": "sh088N",
+                  "id": "sh0891",
                   "ref": "ynW6rB",
                   "name": "Focus, Main"
                 },
                 {
                   "type": "frame",
-                  "id": "sh089T",
+                  "id": "sh08A7",
                   "name": "Others",
                   "clip": true,
                   "width": "fill_container",
@@ -118833,19 +119031,19 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh089U",
+                      "id": "sh08A8",
                       "ref": "gFxyqC",
                       "name": "agent Backend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh089u",
+                      "id": "sh08AY",
                       "ref": "HkAh3y",
                       "name": "agent Frontend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh08AK",
+                      "id": "sh08Ay",
                       "ref": "nrYkFt",
                       "name": "agent QA"
                     }
@@ -118860,8 +119058,8 @@
     },
     {
       "type": "ref",
-      "id": "sh08Bn",
-      "ref": "sh085d",
+      "id": "sh08CR",
+      "ref": "sh086H",
       "name": "5.26 · Home: two agents ask · light · 1200×800 · anim M2a (an agent asks you), enter (the second ask)",
       "x": 1360,
       "y": 184800,
@@ -118871,7 +119069,7 @@
     },
     {
       "type": "frame",
-      "id": "sh08Hn",
+      "id": "sh08IR",
       "x": 2720,
       "y": 184800,
       "name": "5.26 · Home: two agents ask · dark · 1600×1000 · anim M2a (an agent asks you), enter (the second ask)",
@@ -118886,7 +119084,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "sh08Ho",
+          "id": "sh08IS",
           "x": 0,
           "y": 0,
           "name": "Sidebar",
@@ -118904,13 +119102,13 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08Hp",
+              "id": "sh08IT",
               "ref": "pGz3va",
               "name": "Brand"
             },
             {
               "type": "frame",
-              "id": "sh08IC",
+              "id": "sh08Iq",
               "name": "Search",
               "width": "fill_container",
               "height": 40,
@@ -118927,7 +119125,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sh08ID",
+                  "id": "sh08Ir",
                   "name": "search",
                   "width": 16,
                   "height": 16,
@@ -118937,7 +119135,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sh08IE",
+                  "id": "sh08Is",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Search chats",
@@ -118948,14 +119146,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh08IF",
+                  "id": "sh08It",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sh08IG",
+                  "id": "sh08Iu",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "/",
@@ -118968,25 +119166,25 @@
             },
             {
               "type": "ref",
-              "id": "sh08IH",
-              "ref": "sh0867",
+              "id": "sh08Iv",
+              "ref": "sh086l",
               "name": "Chats"
             },
             {
               "type": "ref",
-              "id": "sh08JP",
+              "id": "sh08K3",
               "ref": "mHLXY5",
               "name": "Later"
             },
             {
               "type": "ref",
-              "id": "sh08Ja",
+              "id": "sh08KE",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
             {
               "type": "ref",
-              "id": "sh08Jh",
+              "id": "sh08KL",
               "ref": "YrDHjP",
               "name": "Pages"
             }
@@ -118994,7 +119192,7 @@
         },
         {
           "type": "frame",
-          "id": "sh08Jw",
+          "id": "sh08Ka",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119013,13 +119211,13 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08Jx",
-              "ref": "sh087n",
+              "id": "sh08Kb",
+              "ref": "sh088R",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sh08NX",
+              "id": "sh08OB",
               "name": "Asks",
               "width": "fill_container",
               "layout": "vertical",
@@ -119027,13 +119225,13 @@
               "children": [
                 {
                   "type": "ref",
-                  "id": "sh08K6",
+                  "id": "sh08Kk",
                   "ref": "kaKKPY",
                   "name": "Ask"
                 },
                 {
                   "type": "frame",
-                  "id": "sh08N7",
+                  "id": "sh08Nl",
                   "name": "Ask",
                   "width": "fill_container",
                   "fill": "$b-accent-tint",
@@ -119046,13 +119244,13 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08N8",
+                      "id": "sh08Nm",
                       "ref": "VTUhep",
                       "name": "t"
                     },
                     {
                       "type": "frame",
-                      "id": "sh08NT",
+                      "id": "sh08O7",
                       "name": "button Decline",
                       "height": 44,
                       "stroke": "$b-line-strong",
@@ -119067,7 +119265,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh08NU",
+                          "id": "sh08O8",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Decline",
@@ -119080,7 +119278,7 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh08NV",
+                      "id": "sh08O9",
                       "name": "button Allow once",
                       "height": 44,
                       "stroke": "$b-line-strong",
@@ -119095,7 +119293,7 @@
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh08NW",
+                          "id": "sh08OA",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "Allow once",
@@ -119113,7 +119311,7 @@
             },
             {
               "type": "frame",
-              "id": "sh08KW",
+              "id": "sh08LA",
               "name": "Row",
               "width": "fill_container",
               "height": "fill_container",
@@ -119121,13 +119319,13 @@
               "children": [
                 {
                   "type": "ref",
-                  "id": "sh08KX",
+                  "id": "sh08LB",
                   "ref": "wyScKB",
                   "name": "Focus, Main"
                 },
                 {
                   "type": "frame",
-                  "id": "sh08Ld",
+                  "id": "sh08MH",
                   "name": "Others",
                   "clip": true,
                   "width": "fill_container",
@@ -119136,19 +119334,19 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08Le",
+                      "id": "sh08MI",
                       "ref": "ZABVL8",
                       "name": "agent Backend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh08M4",
+                      "id": "sh08Mi",
                       "ref": "xzFgvG",
                       "name": "agent Frontend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh08MU",
+                      "id": "sh08N8",
                       "ref": "jh6QQL",
                       "name": "agent QA"
                     }
@@ -119163,8 +119361,8 @@
     },
     {
       "type": "ref",
-      "id": "sh08Nx",
-      "ref": "sh08Hn",
+      "id": "sh08Ob",
+      "ref": "sh08IR",
       "name": "5.26 · Home: two agents ask · light · 1600×1000 · anim M2a (an agent asks you), enter (the second ask)",
       "x": 4480,
       "y": 184800,
@@ -119174,7 +119372,7 @@
     },
     {
       "type": "frame",
-      "id": "sh08Tx",
+      "id": "sh08Ub",
       "x": 6240,
       "y": 184800,
       "name": "5.26 · Home: two agents ask · dark · 2560×1440 · anim M2a (an agent asks you), enter (the second ask)",
@@ -119189,7 +119387,7 @@
       "children": [
         {
           "type": "frame",
-          "id": "sh08Ty",
+          "id": "sh08Uc",
           "x": 0,
           "y": 0,
           "name": "Sidebar",
@@ -119207,13 +119405,13 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08Tz",
+              "id": "sh08Ud",
               "ref": "pGz3va",
               "name": "Brand"
             },
             {
               "type": "frame",
-              "id": "sh08UM",
+              "id": "sh08V0",
               "name": "Search",
               "width": "fill_container",
               "height": 40,
@@ -119230,7 +119428,7 @@
               "children": [
                 {
                   "type": "icon",
-                  "id": "sh08UN",
+                  "id": "sh08V1",
                   "name": "search",
                   "width": 16,
                   "height": 16,
@@ -119240,7 +119438,7 @@
                 },
                 {
                   "type": "text",
-                  "id": "sh08UO",
+                  "id": "sh08V2",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "Search chats",
@@ -119251,14 +119449,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh08UP",
+                  "id": "sh08V3",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "text",
-                  "id": "sh08UQ",
+                  "id": "sh08V4",
                   "name": "t",
                   "fill": "$b-text-3",
                   "content": "/",
@@ -119271,25 +119469,25 @@
             },
             {
               "type": "ref",
-              "id": "sh08UR",
-              "ref": "sh0867",
+              "id": "sh08V5",
+              "ref": "sh086l",
               "name": "Chats"
             },
             {
               "type": "ref",
-              "id": "sh08VZ",
+              "id": "sh08WD",
               "ref": "mHLXY5",
               "name": "Later"
             },
             {
               "type": "ref",
-              "id": "sh08Vk",
+              "id": "sh08WO",
               "ref": "sh000I",
               "name": "Tars Cloud"
             },
             {
               "type": "ref",
-              "id": "sh08Vr",
+              "id": "sh08WV",
               "ref": "YrDHjP",
               "name": "Pages"
             }
@@ -119297,7 +119495,7 @@
         },
         {
           "type": "frame",
-          "id": "sh08W6",
+          "id": "sh08Wk",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119316,19 +119514,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08W7",
-              "ref": "sh087n",
+              "id": "sh08Wl",
+              "ref": "sh088R",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh08Zh",
-              "ref": "sh08NX",
+              "id": "sh08aL",
+              "ref": "sh08OB",
               "name": "Asks"
             },
             {
               "type": "frame",
-              "id": "sh08Wg",
+              "id": "sh08XK",
               "name": "Row",
               "width": "fill_container",
               "height": "fill_container",
@@ -119336,13 +119534,13 @@
               "children": [
                 {
                   "type": "ref",
-                  "id": "sh08Wh",
+                  "id": "sh08XL",
                   "ref": "GG8pCr",
                   "name": "Focus, Main"
                 },
                 {
                   "type": "frame",
-                  "id": "sh08Xn",
+                  "id": "sh08YR",
                   "name": "Others",
                   "clip": true,
                   "width": 536,
@@ -119351,19 +119549,19 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08Xo",
+                      "id": "sh08YS",
                       "ref": "ZABVL8",
                       "name": "agent Backend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh08YE",
+                      "id": "sh08Ys",
                       "ref": "xzFgvG",
                       "name": "agent Frontend"
                     },
                     {
                       "type": "ref",
-                      "id": "sh08Ye",
+                      "id": "sh08ZI",
                       "ref": "jh6QQL",
                       "name": "agent QA"
                     }
@@ -119378,8 +119576,8 @@
     },
     {
       "type": "ref",
-      "id": "sh08a7",
-      "ref": "sh08Tx",
+      "id": "sh08al",
+      "ref": "sh08Ub",
       "name": "5.26 · Home: two agents ask · light · 2560×1440 · anim M2a (an agent asks you), enter (the second ask)",
       "x": 8960,
       "y": 184800,
@@ -119389,7 +119587,7 @@
     },
     {
       "type": "frame",
-      "id": "sh08g7",
+      "id": "sh08gl",
       "x": 0,
       "y": 186480,
       "name": "5.27 · Home: a long ask, shown whole · dark · 1200×800 · anim enter (the call opens whole)",
@@ -119404,7 +119602,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh08g8",
+          "id": "sh08gm",
           "ref": "gbePj5",
           "name": "Sidebar",
           "x": 0,
@@ -119412,7 +119610,7 @@
         },
         {
           "type": "frame",
-          "id": "sh08iG",
+          "id": "sh08iu",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119431,13 +119629,13 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08iH",
+              "id": "sh08iv",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "frame",
-              "id": "sh08iQ",
+              "id": "sh08j4",
               "name": "Ask",
               "width": "fill_container",
               "fill": "$b-accent-tint",
@@ -119450,7 +119648,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh08iR",
+                  "id": "sh08j5",
                   "name": "t",
                   "width": "fill_container",
                   "layout": "vertical",
@@ -119458,19 +119656,19 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08iS",
+                      "id": "sh08j6",
                       "ref": "xnSBqe",
                       "name": "h"
                     },
                     {
                       "type": "frame",
-                      "id": "sh08im",
+                      "id": "sh08jQ",
                       "name": "call",
                       "layout": "vertical",
                       "children": [
                         {
                           "type": "text",
-                          "id": "sh08lV",
+                          "id": "sh08m9",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "git rebase --onto origin/main feat/inbox~3 feat/inbox \\",
@@ -119481,7 +119679,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lW",
+                          "id": "sh08mA",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm ci \\",
@@ -119492,7 +119690,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lX",
+                          "id": "sh08mB",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm run build \\",
@@ -119503,7 +119701,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lY",
+                          "id": "sh08mC",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm run e2e -- --grep \"inbox|archive|trash\" \\",
@@ -119514,7 +119712,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lZ",
+                          "id": "sh08mD",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && git push --force-with-lease origin feat/inbox \\",
@@ -119525,7 +119723,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08la",
+                          "id": "sh08mE",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && gh pr edit 412 --add-label ready \\",
@@ -119536,7 +119734,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lb",
+                          "id": "sh08mF",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm run lint \\",
@@ -119547,7 +119745,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08lc",
+                          "id": "sh08mG",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm run lint:design \\",
@@ -119558,7 +119756,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08ld",
+                          "id": "sh08mH",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && npm run check:names \\",
@@ -119569,7 +119767,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08le",
+                          "id": "sh08mI",
                           "name": "t",
                           "fill": "$b-text",
                           "content": "  && node scripts/report.mjs --since 10:00",
@@ -119582,14 +119780,14 @@
                     },
                     {
                       "type": "frame",
-                      "id": "sh08iq",
+                      "id": "sh08jU",
                       "name": "m",
                       "gap": 8,
                       "alignItems": "center",
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sh08ir",
+                          "id": "sh08jV",
                           "name": "button Show all",
                           "height": 32,
                           "gap": 8,
@@ -119602,7 +119800,7 @@
                           "children": [
                             {
                               "type": "icon",
-                              "id": "sh08is",
+                              "id": "sh08jW",
                               "name": "chevron-up",
                               "width": 15,
                               "height": 15,
@@ -119612,7 +119810,7 @@
                             },
                             {
                               "type": "text",
-                              "id": "sh08it",
+                              "id": "sh08jX",
                               "name": "t",
                               "fill": "$b-text-2",
                               "content": "Show less",
@@ -119625,7 +119823,7 @@
                         },
                         {
                           "type": "text",
-                          "id": "sh08iu",
+                          "id": "sh08jY",
                           "name": "t",
                           "fill": "$b-text-3",
                           "content": "10 lines",
@@ -119640,7 +119838,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh08iv",
+                  "id": "sh08jZ",
                   "name": "button Decline",
                   "height": 44,
                   "stroke": "$b-line-strong",
@@ -119655,7 +119853,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh08iw",
+                      "id": "sh08ja",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Decline",
@@ -119668,7 +119866,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh08ix",
+                  "id": "sh08jb",
                   "name": "button Allow once",
                   "height": 44,
                   "fill": "$b-accent",
@@ -119684,7 +119882,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh08iy",
+                      "id": "sh08jc",
                       "name": "t",
                       "fill": "$b-on-accent",
                       "content": "Allow once",
@@ -119700,7 +119898,7 @@
             },
             {
               "type": "frame",
-              "id": "sh08iz",
+              "id": "sh08jd",
               "name": "Row",
               "width": "fill_container",
               "height": "fill_container",
@@ -119708,7 +119906,7 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh08j0",
+                  "id": "sh08je",
                   "name": "Focus, Main",
                   "width": 500,
                   "height": "fill_container",
@@ -119716,13 +119914,13 @@
                   "children": [
                     {
                       "type": "ref",
-                      "id": "sh08j1",
+                      "id": "sh08jf",
                       "ref": "Adwyg5",
                       "name": "h"
                     },
                     {
                       "type": "frame",
-                      "id": "sh08jP",
+                      "id": "sh08k3",
                       "name": "chat",
                       "clip": true,
                       "width": "fill_container",
@@ -119737,7 +119935,7 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "sh08jQ",
+                          "id": "sh08k4",
                           "name": "lines",
                           "clip": true,
                           "width": "fill_container",
@@ -119747,7 +119945,7 @@
                           "children": [
                             {
                               "type": "text",
-                              "id": "sh08je",
+                              "id": "sh08kI",
                               "name": "t",
                               "fill": "$b-text",
                               "textGrowth": "fixed-width",
@@ -119762,7 +119960,7 @@
                         },
                         {
                           "type": "ref",
-                          "id": "sh08jo",
+                          "id": "sh08kS",
                           "ref": "Gdgxr4",
                           "name": "composer 9b"
                         }
@@ -119772,7 +119970,7 @@
                 },
                 {
                   "type": "ref",
-                  "id": "sh08k6",
+                  "id": "sh08kk",
                   "ref": "gvzbJT",
                   "name": "Others"
                 }
@@ -119785,8 +119983,8 @@
     },
     {
       "type": "ref",
-      "id": "sh08m1",
-      "ref": "sh08g7",
+      "id": "sh08mf",
+      "ref": "sh08gl",
       "name": "5.27 · Home: a long ask, shown whole · light · 1200×800 · anim enter (the call opens whole)",
       "x": 1360,
       "y": 186480,
@@ -119796,7 +119994,7 @@
     },
     {
       "type": "frame",
-      "id": "sh08ro",
+      "id": "sh08sS",
       "x": 2720,
       "y": 186480,
       "name": "5.27 · Home: a long ask, shown whole · dark · 1600×1000 · anim enter (the call opens whole)",
@@ -119811,7 +120009,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh08rp",
+          "id": "sh08sT",
           "ref": "ULBARe",
           "name": "Sidebar",
           "x": 0,
@@ -119819,7 +120017,7 @@
         },
         {
           "type": "frame",
-          "id": "sh08tx",
+          "id": "sh08ub",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119838,19 +120036,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh08ty",
+              "id": "sh08uc",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh08u7",
-              "ref": "sh08iQ",
+              "id": "sh08ul",
+              "ref": "sh08j4",
               "name": "Ask"
             },
             {
               "type": "ref",
-              "id": "sh08ug",
+              "id": "sh08vK",
               "ref": "LuHTL9",
               "name": "Row"
             }
@@ -119861,8 +120059,8 @@
     },
     {
       "type": "ref",
-      "id": "sh08xl",
-      "ref": "sh08ro",
+      "id": "sh08yP",
+      "ref": "sh08sS",
       "name": "5.27 · Home: a long ask, shown whole · light · 1600×1000 · anim enter (the call opens whole)",
       "x": 4480,
       "y": 186480,
@@ -119872,7 +120070,7 @@
     },
     {
       "type": "frame",
-      "id": "sh093b",
+      "id": "sh094F",
       "x": 6240,
       "y": 186480,
       "name": "5.27 · Home: a long ask, shown whole · dark · 2560×1440 · anim enter (the call opens whole)",
@@ -119887,7 +120085,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh093c",
+          "id": "sh094G",
           "ref": "JFjCmU",
           "name": "Sidebar",
           "x": 0,
@@ -119895,7 +120093,7 @@
         },
         {
           "type": "frame",
-          "id": "sh095k",
+          "id": "sh096O",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119914,19 +120112,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh095l",
+              "id": "sh096P",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh095u",
-              "ref": "sh08iQ",
+              "id": "sh096Y",
+              "ref": "sh08j4",
               "name": "Ask"
             },
             {
               "type": "ref",
-              "id": "sh096T",
+              "id": "sh0977",
               "ref": "a6XMhy",
               "name": "Row"
             }
@@ -119937,8 +120135,8 @@
     },
     {
       "type": "ref",
-      "id": "sh099Y",
-      "ref": "sh093b",
+      "id": "sh09AC",
+      "ref": "sh094F",
       "name": "5.27 · Home: a long ask, shown whole · light · 2560×1440 · anim enter (the call opens whole)",
       "x": 8960,
       "y": 186480,
@@ -119948,7 +120146,7 @@
     },
     {
       "type": "frame",
-      "id": "sh09FO",
+      "id": "sh09G2",
       "x": 0,
       "y": 188160,
       "name": "5.28 · Home: stopping the load window, the confirmation · dark · 1200×800 · anim 1C (the dialog)",
@@ -119963,7 +120161,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh09FP",
+          "id": "sh09G3",
           "ref": "gbePj5",
           "name": "Sidebar",
           "x": 0,
@@ -119971,7 +120169,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09HX",
+          "id": "sh09IB",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -119990,19 +120188,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh09HY",
+              "id": "sh09IC",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh09Hh",
+              "id": "sh09IL",
               "ref": "9iD4h7",
               "name": "Ask"
             },
             {
               "type": "ref",
-              "id": "sh09I7",
+              "id": "sh09Il",
               "ref": "HVBqEv",
               "name": "Row"
             }
@@ -120010,7 +120208,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09LD",
+          "id": "sh09Lr",
           "x": 0,
           "y": 0,
           "name": "scrim",
@@ -120021,7 +120219,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09LE",
+          "id": "sh09Ls",
           "x": 320,
           "y": 275,
           "name": "DialogShell (role dialog)",
@@ -120040,21 +120238,21 @@
           "children": [
             {
               "type": "frame",
-              "id": "sh09LF",
+              "id": "sh09Lt",
               "name": "head",
               "width": "fill_container",
               "gap": 12,
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh09LG",
+                  "id": "sh09Lu",
                   "name": "t",
                   "layout": "vertical",
                   "gap": 8,
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh09LH",
+                      "id": "sh09Lv",
                       "name": "t",
                       "fill": "$b-text",
                       "textGrowth": "fixed-width",
@@ -120068,7 +120266,7 @@
                     },
                     {
                       "type": "text",
-                      "id": "sh09LI",
+                      "id": "sh09Lw",
                       "name": "t",
                       "fill": "$b-text-2",
                       "textGrowth": "fixed-width",
@@ -120083,14 +120281,14 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh09LJ",
+                  "id": "sh09Lx",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "frame",
-                  "id": "sh09LK",
+                  "id": "sh09Ly",
                   "name": "icon button x",
                   "width": 32,
                   "height": 32,
@@ -120102,7 +120300,7 @@
                   "children": [
                     {
                       "type": "icon",
-                      "id": "sh09LL",
+                      "id": "sh09Lz",
                       "name": "x",
                       "width": 15,
                       "height": 15,
@@ -120116,7 +120314,7 @@
             },
             {
               "type": "frame",
-              "id": "sh09LM",
+              "id": "sh09M0",
               "name": "foot",
               "width": "fill_container",
               "gap": 10,
@@ -120124,14 +120322,14 @@
               "children": [
                 {
                   "type": "frame",
-                  "id": "sh09LN",
+                  "id": "sh09M1",
                   "name": "sp",
                   "width": "fill_container",
                   "height": 1
                 },
                 {
                   "type": "frame",
-                  "id": "sh09LO",
+                  "id": "sh09M2",
                   "name": "button Cancel",
                   "height": 40,
                   "stroke": "$b-line-strong",
@@ -120146,7 +120344,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh09LP",
+                      "id": "sh09M3",
                       "name": "t",
                       "fill": "$b-text",
                       "content": "Cancel",
@@ -120159,7 +120357,7 @@
                 },
                 {
                   "type": "frame",
-                  "id": "sh09LQ",
+                  "id": "sh09M4",
                   "name": "button Stop",
                   "height": 40,
                   "stroke": "$b-err",
@@ -120174,7 +120372,7 @@
                   "children": [
                     {
                       "type": "text",
-                      "id": "sh09LR",
+                      "id": "sh09M5",
                       "name": "t",
                       "fill": "$b-err",
                       "content": "Stop",
@@ -120195,8 +120393,8 @@
     },
     {
       "type": "ref",
-      "id": "sh09Lr",
-      "ref": "sh09FO",
+      "id": "sh09MV",
+      "ref": "sh09G2",
       "name": "5.28 · Home: stopping the load window, the confirmation · light · 1200×800 · anim 1C (the dialog)",
       "x": 1360,
       "y": 188160,
@@ -120206,7 +120404,7 @@
     },
     {
       "type": "frame",
-      "id": "sh09SA",
+      "id": "sh09So",
       "x": 2720,
       "y": 188160,
       "name": "5.28 · Home: stopping the load window, the confirmation · dark · 1600×1000 · anim 1C (the dialog)",
@@ -120221,7 +120419,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh09SB",
+          "id": "sh09Sp",
           "ref": "ULBARe",
           "name": "Sidebar",
           "x": 0,
@@ -120229,7 +120427,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09UJ",
+          "id": "sh09Ux",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -120248,19 +120446,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh09UK",
+              "id": "sh09Uy",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh09UT",
+              "id": "sh09V7",
               "ref": "9iD4h7",
               "name": "Ask"
             },
             {
               "type": "ref",
-              "id": "sh09Ut",
+              "id": "sh09VX",
               "ref": "oeDkvZ",
               "name": "Row"
             }
@@ -120268,7 +120466,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09Xz",
+          "id": "sh09Yd",
           "x": 0,
           "y": 0,
           "name": "scrim",
@@ -120279,8 +120477,8 @@
         },
         {
           "type": "ref",
-          "id": "sh09Y0",
-          "ref": "sh09LE",
+          "id": "sh09Ye",
+          "ref": "sh09Ls",
           "name": "DialogShell (role dialog)",
           "x": 520,
           "y": 375
@@ -120290,8 +120488,8 @@
     },
     {
       "type": "ref",
-      "id": "sh09Yd",
-      "ref": "sh09SA",
+      "id": "sh09ZH",
+      "ref": "sh09So",
       "name": "5.28 · Home: stopping the load window, the confirmation · light · 1600×1000 · anim 1C (the dialog)",
       "x": 4480,
       "y": 188160,
@@ -120301,7 +120499,7 @@
     },
     {
       "type": "frame",
-      "id": "sh09ew",
+      "id": "sh09fa",
       "x": 6240,
       "y": 188160,
       "name": "5.28 · Home: stopping the load window, the confirmation · dark · 2560×1440 · anim 1C (the dialog)",
@@ -120316,7 +120514,7 @@
       "children": [
         {
           "type": "ref",
-          "id": "sh09ex",
+          "id": "sh09fb",
           "ref": "JFjCmU",
           "name": "Sidebar",
           "x": 0,
@@ -120324,7 +120522,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09h5",
+          "id": "sh09hj",
           "x": 264,
           "y": 0,
           "name": "Main",
@@ -120343,19 +120541,19 @@
           "children": [
             {
               "type": "ref",
-              "id": "sh09h6",
+              "id": "sh09hk",
               "ref": "pGhkdY",
               "name": "Header"
             },
             {
               "type": "ref",
-              "id": "sh09hF",
+              "id": "sh09ht",
               "ref": "9iD4h7",
               "name": "Ask"
             },
             {
               "type": "ref",
-              "id": "sh09hf",
+              "id": "sh09iJ",
               "ref": "WYGWfZ",
               "name": "Row"
             }
@@ -120363,7 +120561,7 @@
         },
         {
           "type": "frame",
-          "id": "sh09kl",
+          "id": "sh09lP",
           "x": 0,
           "y": 0,
           "name": "scrim",
@@ -120374,8 +120572,8 @@
         },
         {
           "type": "ref",
-          "id": "sh09km",
-          "ref": "sh09LE",
+          "id": "sh09lQ",
+          "ref": "sh09Ls",
           "name": "DialogShell (role dialog)",
           "x": 1000,
           "y": 595
@@ -120385,8 +120583,8 @@
     },
     {
       "type": "ref",
-      "id": "sh09lP",
-      "ref": "sh09ew",
+      "id": "sh09m3",
+      "ref": "sh09fa",
       "name": "5.28 · Home: stopping the load window, the confirmation · light · 2560×1440 · anim 1C (the dialog)",
       "x": 8960,
       "y": 188160,
