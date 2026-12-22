@@ -1,146 +1,153 @@
 ---
 name: Tars
-description: Flat, dense control room for running many AI coding-agent CLIs side by side. Electron desktop, dark by default.
+description: Editorial control room for running many AI coding-agent CLIs side by side (direction B). Electron desktop, dark by default.
 default-theme: dark
 colors:
   dark:
-    bg: "#121212"
-    surface: "#1A1A1A"
-    surface-raised: "#222222"
-    surface-elevated: "#262626"
-    term-bg: "#0F0F0F"        # --term-bg; xterm never reads it
-    border: "#2A2A2A"
-    border-strong: "#3A3A3A"
-    text-primary: "#F5F4F2"
-    text-secondary: "#9B9B9B"
-    text-muted: "#898989"
+    bg: "#0E0E0D"
+    surface: "#161615"
+    surface-raised: "#1F1E1C"
+    surface-elevated: "#1F1E1C"
+    term-bg: "#0A0A09"
+    border: "#2A2926"
+    border-strong: "#3B3935"
+    field: "#736F68"
+    text-primary: "#F4F2EE"
+    text-secondary: "#ABA79F"
+    text-muted: "#8A857D"
     accent: "#FF9E42"
-    accent-dim: "#FF9E4216"
-    accent-focus: "#FF9E4266"
-    on-accent: "#1E1E1E"
-    scrim: "#00000099"
-    knob: "#121212"
+    accent-tint: "#2A1C0F"
+    accent-ink: "#FFB066"
+    on-accent: "#141210"
+    scrim: "#000000B3"
+    knob: "#141210"
     status-running: "#4CC38A"
     status-waiting: "#E8C547"
-    status-error: "#E5534B"
-    status-error-40: "#E5534B66"
-    status-idle: "#898989"
+    status-error: "#EC625A"
+    status-idle: "#8A857D"
   light:
-    bg: "#FAF9F7"
-    surface: "#FFFFFF"
-    surface-raised: "#F3F1EE"
-    surface-elevated: "#FFFFFF"
-    term-bg: "#F3F1EE"        # --term-bg; xterm never reads it
-    border: "#DAD6CE"
-    border-strong: "#BFBAB1"
-    text-primary: "#1E1E1E"
-    text-secondary: "#4A4A4A"
-    text-muted: "#6B6B6B"
-    accent: "#C77012"
-    accent-dim: "#C7701214"
-    accent-focus: "#C7701266"
-    on-accent: "#1E1E1E"
-    scrim: "#1E1E1E66"
-    knob: "#FFFFFF"
-    status-running: "#1A7F37"
-    status-waiting: "#9A6700"
-    status-error: "#CF222E"
-    status-error-40: "#CF222E66"
-    status-idle: "#6B6B6B"
+    bg: "#FBFAF7"
+    surface: "#F3F0EA"
+    surface-raised: "#EAE6DE"
+    surface-elevated: "#F3F0EA"
+    term-bg: "#F3F0EA"
+    border: "#E3DED5"
+    border-strong: "#CBC4B8"
+    field: "#86827A"
+    text-primary: "#171614"
+    text-secondary: "#55514A"
+    text-muted: "#6B665E"
+    accent: "#C76A0E"
+    accent-tint: "#F8EBDC"
+    accent-ink: "#8F4C06"
+    on-accent: "#171614"
+    scrim: "#17161466"
+    knob: "#171614"
+    status-running: "#187734"
+    status-waiting: "#8D5E00"
+    status-error: "#C9212D"
+    status-idle: "#6B665E"
 typography:
   families:
-    ui: Roboto Condensed
-    mono: Roboto Mono
+    ui: Geist
+    mono: Geist Mono
     term-mono: JetBrains Mono, Menlo, Monaco, Courier New, monospace
     display: Instrument Serif
-  scale: [9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 18, 20, 24, 28, 32, 36, 40, 44]
+  scale: [11.5, 12, 12.5, 13, 13.5, 14.5, 15, 16, 17, 18, 20, 26, 28, 32, 36, 44]
   roles:
-    page-title:     { family: display, size: 24,   weight: 400, leading: 1.15 }
-    page-subtitle:  { family: ui,      size: 12.5, weight: 400, leading: 1.4 }
-    wordmark:       { family: display, size: 20 }
+    page-title:     { family: ui,      size: 44,   weight: 600, leading: 1.1, tracking: -3% }
+    dialog-title:   { family: ui,      size: 32,   weight: 600, leading: 1.1, tracking: -3% }
+    page-subtitle:  { family: ui,      size: 17,   weight: 400, leading: 1.4 }
+    wordmark:       { family: display, size: 28 }
     splash-wordmark:{ family: display, size: 36 }
-    body:           { family: ui,      size: 14,   weight: 400, leading: 1.5 }
-    control:        { family: ui,      size: 12,   weight: 500 }
-    label:          { family: ui,      size: 12,   weight: 500 }
-    section-label:  { family: ui,      size: 10,   weight: 500, transform: uppercase }
-    hint:           { family: ui,      size: 10 }
+    body:           { family: ui,      size: 15,   weight: 400, leading: 1.45 }
+    control:        { family: ui,      size: 13.5, weight: 500 }
+    label:          { family: ui,      size: 13.5, weight: 500 }
+    section-label:  { family: ui,      size: 13,   weight: 500 }
+    meta:           { family: mono,    size: 11.5 }
     terminal:       { family: term-mono, size: 13,  weight: 400 }
     value-mono:     { family: mono,    size: 12,   weight: 400 }
 rounded:
-  control: 2px
-  dot: 999px
+  control: 0
 spacing:
   step: 8
   scale: [2, 4, 6, 8, 10, 12, 14, 16, 20, 24]
   gutters: [16, 24]
 layout:
   sidebar-width: 240
-  header-height: 84            # spec only - no page mounts ui/PageHeader
-  header-padding: [0, 0, 14, 0]
+  header-padding: [0, 0, 32, 0]   # no fixed height since B
   content-padding: [24, 24, 24, 24]
   pane-gap: 8
-  control-height-small: 26
-  control-height-standard: 32
+  control-height-small: 32
+  control-height-standard: 40
+  control-height-ask: 44
 components:
   button-primary:
-    height: 32
+    height: 40
     background: "{accent}"
     text: "{on-accent}"
     border: "1px solid {accent}"
   button-secondary:
-    height: 32
-    background: "{surface}"
+    height: 40
+    background: transparent
     text: "{text-primary}"
-    border: "1px solid {border}"
+    border: "1px solid {border-strong}"
   button-ghost:
-    height: 32
+    height: 40
     background: transparent
     text: "{text-secondary}"
     border: 1px solid transparent
   button-danger:
-    height: 32
+    height: 40
     background: transparent
     text: "{status-error}"
-    border: "1px solid {status-error} @ 40%"
+    border: "1px solid {status-error}"
   field:
-    height: 32
-    background: "{surface-raised}"
-    border: "1px solid {border}"
-    focus-border: "{accent} @ 40%"
-    text: 12
+    height: 40
+    background: "{bg}"
+    border: "1px solid {field}"
+    focus-border: "{accent}"
+    text: 15
   field-read-only:
     background: "{surface}"
-    border: "1px solid {border}"
-    focus-border: "{accent} @ 40%"
+    border: "1px solid {field}"
+    focus-border: "{accent}"
     text: "{text-secondary}"
     cursor: default
+  chip:
+    height: 40
+    border: "1px solid {border}"
+    active-background: "{accent-tint}"
+    active-text: "{accent-ink}"
   nav-item-active:
     background: "{accent} @ 20%"
     text: "{accent}"
   tab-active:
-    background: "{surface}"
-    text: "{text-primary}"
+    background: "{accent-tint}"
+    text: "{accent-ink}"
   segmented-active:
-    background: "{surface-raised}"
-    border: "1px solid {border-strong}"
+    height: 36
+    background: "{accent-tint}"
+    text: "{accent-ink}"
   toggle:
-    track: 40x20
-    knob: 14x14
+    track: 46x26
+    knob: 18x18
     on-track: "{accent}"
     on-knob: "{on-accent}"
     off-track: "{surface-raised}"
-    off-knob: "{text-secondary}"
+    off-border: "1px solid {border-strong}"
+    off-knob: "{text-muted}"
   card:
     background: "{surface}"
     border: "1px solid {border}"
-    rounded: 2px
+    rounded: 0
     shadow: none
   terminal-pane:
     header: "{surface}"
     body: "{term-bg}"
     border: "1px solid {border}"
   status-dot:
-    size: 6
+    size: 7
     shape: square
   agent-mark:
     grid: 4x4, the left half drawn from the agent's name, the right half mirrored
@@ -156,29 +163,31 @@ components:
   modal:
     scrim: "{scrim}"
     panel: "{surface}"
-    border: "1px solid {border}"
+    border: "1px solid {border-strong}"
+    padding: [36, 40, 32, 40]
+    top: 70
 ---
 
 ## Overview
 
-Tars runs twenty agents at once. The screen is a wall of live terminals, agent
-cards, cost figures and diffs, and the interface's whole job is to get out of
-the way of that data. So: flat surfaces, no shadows, no gradients, a single 2px
-radius, and colour reserved for things that mean something: an agent's state,
-money, an accent on the one control you are meant to press.
+Tars runs twenty agents at once. The screen is a wall of live terminals, agents,
+costs and diffs, and the interface's whole job is to get out of the way of that
+data. Direction B, editorial (JeanBrasse's choice of 2026-12-04, drawn as the
+`B · …` frames of `design/modern-a.pen`, its variables `b-*`): square
+corners everywhere, no shadows, no gradients, large type, air between blocks,
+and colour reserved for what means something: an agent's state, the current
+item, the one control you are meant to press.
 
-Depth is done with value, not elevation. Four greys stack in dark
-(`bg` → `surface` → `surface-raised` → `surface-elevated`, 18 → 26 → 34 → 38 in
-sRGB) and a 1px `border` line separates anything the greys don't. A card is a
-rectangle with a hairline around it. It never lifts off the page.
+Depth is done with value, not elevation. Three warm greys stack in dark
+(`bg` → `surface` → `surface-raised`), and a list separates its items with a
+hairline above each rather than a box around it. A box is kept for what you act
+on: an ask, a board card, a code to scan, a field, a dialog.
 
-Three families, three jobs. **Instrument Serif** carries the page title and the
-wordmark and nothing else: it is the only warm thing on the screen and it earns
-its place by being rare. **Roboto Condensed** is the UI: it fits more label into
-a 240px sidebar and a narrow table column than an unnarrowed grotesque, which is
-the whole argument for it. **Roboto Mono** is for anything the machine wrote: branch
-names, paths, model ids, versions, token counts. The terminal is the one exception:
-xterm is handed `JetBrains Mono, Menlo, Monaco, Courier New, monospace` directly.
+Three families, three jobs. **Geist** is the interface. **Geist Mono** is for
+anything the machine wrote: branch names, paths, model ids, versions, times,
+token counts, and an agent's state. **Instrument Serif** carries the wordmark and
+nothing else. The terminal is the one exception: xterm is handed its own
+monospace stack directly.
 
 Dark is the launch default (`<html class="dark">` in `src/app/layout.tsx`, with
 an inline script that reads `localStorage['tars-theme']` before first paint so a
@@ -192,135 +201,159 @@ re-exported to Tailwind through `@theme inline`.
 
 | Token | Dark | Light | CSS variable(s) | Used for |
 |---|---|---|---|---|
-| `bg` | `#121212` | `#FAF9F7` | `--background`, `--bg-primary` | The page behind everything |
-| `surface` | `#1A1A1A` | `#FFFFFF` | `--card`, `--popover`, `--bg-secondary` | Cards, sidebar, panels, menus |
-| `surface-raised` | `#222222` | `#F3F1EE` | `--secondary`, `--muted`, `--bg-tertiary` (and `--input`, dark only, light `--input` is `#FFFFFF`) | Field fills, chips |
-| `surface-elevated` | `#262626` | `#FFFFFF` | `--bg-elevated` | The one step above a card |
-| `term-bg` | `#0F0F0F` | `#F3F1EE` | `--term-bg` | Nominally the terminal canvas: nothing reads it; xterm carries its own literals |
-| `border` | `#2A2A2A` | `#DAD6CE` | `--border`, `--border-primary` | Every hairline |
-| `border-strong` | `#3A3A3A` | `#BFBAB1` | `--border-accent` | Hover edges, scrollbar thumb |
-| `text-primary` | `#F5F4F2` | `#1E1E1E` | `--foreground`, `--text-primary` | Titles, values, active labels |
-| `text-secondary` | `#9B9B9B` | `#4A4A4A` | `--muted-foreground`, `--text-secondary` | Subtitles, inactive labels |
-| `text-muted` | `#898989` | `#6B6B6B` | `--text-muted` | Meta, timestamps, hints |
-| `accent` | `#FF9E42` | `#C77012` | `--primary`, `--accent`, `--ring`, `--info` | The mark, one CTA, focus ring |
-| `accent-dim` | `#FF9E42` @ 8.6% | `#C77012` @ 7.8% | `bg-primary/…` | Active-item fill |
-| `accent-focus` | `#FF9E42` @ 40% | `#C77012` @ 40% | `border-primary/40` | A field's border while it holds the focus |
-| `on-accent` | `#1E1E1E` | `#1E1E1E` | `--primary-foreground` | Text on an accent fill |
-| `status-running` | `#4CC38A` | `#1A7F37` | `--success` | Agent working |
-| `status-waiting` | `#E8C547` | `#9A6700` | `--warning` | Agent asking |
-| `status-error` | `#E5534B` | `#CF222E` | `--danger`, `--destructive` | Agent failed, destructive action |
-| `status-error-40` | `#E5534B` @ 40% | `#CF222E` @ 40% | `border-danger/40` | The danger button's border |
-| `status-idle` | `#898989` | `#6B6B6B` | `--color-status-idle` → `--text-muted` | Agent spawned, doing nothing, or stopped |
+| `bg` | `#0E0E0D` | `#FBFAF7` | `--background`, `--bg-primary`, `--input` | The page, a field's fill |
+| `surface` | `#161615` | `#F3F0EA` | `--card`, `--popover`, `--bg-secondary`, `--bg-elevated` | Cards, menus, dialogs, the composer, a terminal's head |
+| `surface-raised` | `#1F1E1C` | `#EAE6DE` | `--secondary`, `--muted`, `--bg-tertiary` | An off toggle, hover |
+| `term-bg` | `#0A0A09` | `#F3F0EA` | `--term-bg` | The terminal, a command to approve |
+| `border` | `#2A2926` | `#E3DED5` | `--border`, `--border-primary` | Hairlines |
+| `border-strong` | `#3B3935` | `#CBC4B8` | `--border-accent` | Outline buttons, dialogs, the scrollbar thumb |
+| `field` | `#736F68` | `#86827A` | `--field` | A field's line |
+| `text-primary` | `#F4F2EE` | `#171614` | `--foreground`, `--text-primary` | Titles, values, active labels |
+| `text-secondary` | `#ABA79F` | `#55514A` | `--muted-foreground`, `--text-secondary` | The sentence under a title, inactive labels |
+| `text-muted` | `#8A857D` | `#6B665E` | `--text-muted` | Meta, times, section labels |
+| `accent` | `#FF9E42` | `#C76A0E` | `--primary`, `--accent`, `--ring`, `--info` | The mark, the primary button, the focus ring |
+| `accent-tint` | `#2A1C0F` | `#F8EBDC` | `--accent-dim` | The current page or chat, an ask, a chosen tab, filter, chip or segment: opaque |
+| `accent-ink` | `#FFB066` | `#8F4C06` | `--accent-ink` | Text and icons on the tint |
+| `on-accent` | `#141210` | `#171614` | `--primary-foreground`, `--knob` | Text on an accent fill, the toggle's knob when on |
+| `scrim` | `#000000` @ 70% | `#171614` @ 40% | `--scrim` | Behind a dialog or a card of More |
+| `status-running` | `#4CC38A` | `#187734` | `--success` | Agent working |
+| `status-waiting` | `#E8C547` | `#8D5E00` | `--warning` | Agent asking, waiting |
+| `status-error` | `#EC625A` | `#C9212D` | `--danger`, `--destructive` | Agent failed, destructive action |
+| `status-idle` | `#8A857D` | `#6B665E` | `--color-status-idle` → `--text-muted` | Agent spawned, doing nothing, or stopped |
 
-Two colours are deliberately not what the Pencil frames drew:
-
-- **`text-muted` dark.** The frames use `#727272`. That is 3.62:1 on a card and
-  3.31:1 on a field: under AA for the 10-12px it is always used at. The code
-  lifts it to `#898989`, the darkest value that still clears 4.5:1 on `bg`, `surface`
-  **and** `surface-raised` at once (5.36 / 4.98 / 4.55): on a dark ground anything
-  lighter passes too, so this is the floor, not the ceiling.
-- **`status-idle`.** The frames drew it at `#727272` dark and `#9B9B9B` light;
-  the light one is 2.64:1 on `bg`. The token is bound to `text-muted` instead,
-  which is the same visual read and passes in both themes.
+The accent does not change in dark. The tint is opaque, so text on it measures
+the same over any background.
 
 ### Contrast, measured
 
-Every ratio below is computed from the shipped hex values, not copied from a
-comment. AA (4.5:1) is the floor for all body and control text.
+Every ratio below is computed from the shipped hex values. AA (4.5:1) is the
+floor for body and control text.
 
 **Dark**: text on `bg` / `surface` / `surface-raised` / `term-bg`:
 
-| Colour | `#121212` | `#1A1A1A` | `#222222` | `#0F0F0F` |
+| Colour | `#0E0E0D` | `#161615` | `#1F1E1C` | `#0A0A09` |
 |---|---|---|---|---|
-| `text-primary` | 17.04 | 15.83 | 14.47 | 17.44 |
-| `text-secondary` | 6.74 | 6.26 | 5.72 | 6.90 |
-| `text-muted` | 5.36 | 4.98 | 4.55 | 5.48 |
-| `accent` | 9.12 | 8.47 | 7.74 | 9.33 |
-| `status-running` | 8.46 | 7.86 | 7.18 | 8.65 |
-| `status-waiting` | 11.16 | 10.37 | 9.48 | 11.42 |
-| `status-error` | 5.06 | 4.70 | 4.30 | 5.18 |
+| `text-primary` | 17.27 | 16.20 | 14.90 | 17.71 |
+| `text-secondary` | 8.06 | 7.55 | 6.95 | 8.26 |
+| `text-muted` | 5.27 | 4.94 | 4.55 | 5.41 |
+| `accent` | 9.40 | 8.81 | 8.11 | 9.64 |
+| `status-running` | 8.72 | 8.17 | 7.52 | 8.94 |
+| `status-waiting` | 11.50 | 10.79 | 9.92 | 11.80 |
+| `status-error` | 5.94 | 5.57 | 5.12 | 6.09 |
 
 **Light**: text on `bg` / `surface` / `surface-raised`:
 
-| Colour | `#FAF9F7` | `#FFFFFF` | `#F3F1EE` |
+| Colour | `#FBFAF7` | `#F3F0EA` | `#EAE6DE` |
 |---|---|---|---|
-| `text-primary` | 15.84 | 16.67 | 14.79 |
-| `text-secondary` | 8.42 | 8.86 | 7.86 |
-| `text-muted` | 5.06 | 5.33 | 4.73 |
-| `accent` | 3.47 | 3.65 | 3.24 |
-| `status-running` | 4.83 | 5.08 | 4.51 |
-| `status-waiting` | 4.63 | 4.87 | 4.32 |
-| `status-error` | 5.09 | 5.36 | 4.75 |
+| `text-primary` | 17.32 | 15.90 | 14.53 |
+| `text-secondary` | 7.56 | 6.94 | 6.34 |
+| `text-muted` | 5.46 | 5.01 | 4.58 |
+| `accent` | 3.66 | 3.36 | 3.07 |
+| `status-running` | 5.40 | 4.95 | 4.53 |
+| `status-waiting` | 5.39 | 4.95 | 4.52 |
+| `status-error` | 5.38 | 4.94 | 4.51 |
 
-Fills, and the two numbers that decide the light theme:
+Fills, and what the light theme has to respect:
 
-- `on-accent` on `accent`: **8.11:1** dark, **4.57:1** light. White on `#C77012`
-  is 3.65:1 and fails, which is why `--primary-foreground` is `#1E1E1E` in both
-  themes. (The frames draw the dark button's label at `#121212`, 9.12:1; the code
-  uses `#1E1E1E`. Either passes; the code value is canonical.)
-- `text-primary` on an `accent-dim` fill: 13.53:1 dark (`#2E261E` over `surface`),
-  15.28:1 light (`#FBF4EC` over `surface`). The active nav item is legible because
-  of its text colour, not its fill.
-- **Light `accent` never carries body text.** 3.47:1 on `bg` clears the 3:1 large-text
-  threshold and nothing else. In light it is a fill, a border, and a 24px+ figure.
-  A 12px orange label in light is a bug.
-- `StatusBadge` puts its own colour at 10% behind itself, which costs roughly half
-  a point: dark error lands at 4.22:1, light warning at 4.29:1, light info at 3.26:1.
-  Badges are therefore always redundant: the same state is on the dot and in the
-  row's text. Never put the only copy of a message inside one.
+- `on-accent` on `accent`: **9.10:1** dark, **4.73:1** light.
+- `accent-ink` on `accent-tint`: **9.17:1** dark, **5.59:1** light;
+  `text-primary` on the tint 14.77 and 15.42.
+- **Light `accent` never carries body text.** 3.66:1 on `bg` clears the 3:1
+  large-text threshold and nothing else. In light it is a fill, a border, and a
+  figure of 24px or more; text on the tint is `accent-ink`.
+- **A state word clears AA wherever it sits.** `StatusBadge` paints the word
+  alone, on a card (`surface`) or a raised row, so the light states are a little
+  darker than B's first values: `#1A7F37`, `#9A6700` and `#CF222E` measured 4.08,
+  3.91 and 4.30 on `surface-raised`; `#187734`, `#8D5E00` and `#C9212D` measure
+  4.53, 4.52 and 4.51 there (the Audit of #755, M1).
+- **A chosen tab, filter, chip or segment is the tint with its ink** (the owner's
+  29-A), and nothing else is: the raised surface is a hover. The tint against
+  `bg` is 1.17:1 dark and 1.12 light, so the fill alone says little; its label in
+  `accent-ink`, at 9.17:1 dark and 5.59 light on it, carries the state, and
+  `aria-checked`, `aria-pressed` or `aria-selected` says it.
+- **A field's line is a boundary by contrast**: `field` is 3.87:1 on `bg`, 3.62 on
+  `surface` and 3.33 on `surface-raised` dark; 3.67, 3.36 and 3.07 light. It takes
+  the place of `border-strong`, 1.68 and 1.66 on `bg`, which outlines buttons and
+  dialogs, whose words say what they are.
+- Light `text-muted` was `#736E66` in the first sketch of B: 4.45:1 on
+  `surface`, under AA, so it is `#6B665E`.
 
 ## Typography
 
-The scale, in px: **9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 14, 15, 16, 18,
-20, 24, 28, 32, 36, 40, 44.** Nothing between the steps, nothing below 9.
+The scale, in px: **11.5, 12, 12.5, 13, 13.5, 14, 14.5, 15, 16, 17, 18, 20, 26,
+28, 32, 34, 36, 44**, the one `design/modern-a.pen` (#746) draws, and no other. The older steps (9 to 11, 24, 40) stay in `@theme` while the
+screens still using them move to B, screen by screen; nothing new goes under 11.5.
 
 | Size | Family | Where |
 |---|---|---|
+| 44 | ui 600, -3% | Page title (`PageHeader`) |
+| 36 | ui 600, -3% | A thread's title |
 | 36 | display | Splash wordmark |
-| 24 | display | Page title (`PageHeader`) |
-| 20 | display | Sidebar wordmark (16 in the mobile top bar) |
-| 14 | ui | Body default (`body { font-size: 14px; line-height: 1.5 }`), standard `ui/Button` |
-| 13 | term-mono | Terminal (`xterm` `fontSize: 13`, JetBrains Mono) |
-| 12.5 | ui | Page subtitle |
-| 12 | ui / mono | Fields, dropdowns, badges, `sm` buttons, table cells |
-| 11 | ui | Dense controls, dialog footers |
-| 10.5 | mono | The detail line under a slow operation |
-| 10 | ui | Section labels (uppercase), dropdown hints |
-| 9 | ui | Smallest counters |
+| 34 | ui 600, -3% | A phone screen's title (the mobile app) |
+| 32 | ui 600, -3% | Dialog title (`DialogShell`) |
+| 28 | display | Sidebar wordmark |
+| 18 | ui 500 or 600 | A title inside a page: 600 for an ask, 500 for a setting |
+| 17 | ui | The sentence under a page title, in `text-secondary` |
+| 16 | ui | The sentence under a dialog title |
+| 15 | ui | Body default (`body { font-size: 15px; line-height: 1.45 }`), a field's value |
+| 14.5 | ui | A chip, a segmented option, a chat's title in the sidebar |
+| 14 | ui | Snoozed and Settled, at the sidebar's foot |
+| 13.5 | ui 500 | A standard or ask button, a field's label |
+| 13 | ui 500 | A small button, a section label in `text-muted`, sentence case |
+| 13 | term-mono | Terminal (`xterm` `fontSize: 13`) |
+| 11.5 to 12.5 | mono | Meta: times, paths, models, an agent's state |
 
-`Roboto Condensed`, `Roboto Mono` and `Instrument Serif` are pulled through
-`next/font/google` in `src/app/layout.tsx` and self-hosted at build time, so
-there is no runtime request to Google and the app types correctly offline.
-They bind to `--font-sans-loaded` / `--font-mono-loaded` / `--font-serif-loaded`,
-which `@theme inline` maps to `--font-sans` / `--font-mono` / `--font-serif`.
+`Geist`, `Geist Mono` and `Instrument Serif` are committed files under
+`public/fonts` (their README gives their origin, licences and hashes), declared
+in `src/app/fonts.css` and preloaded by `src/app/layout.tsx`. No build fetches
+them, so a build with no network works and no build draws them differently, on
+macOS, Windows and Linux alike. Change a file only on purpose, with the surfaces
+references re-recorded. They bind to `--font-sans-loaded` /
+`--font-mono-loaded` / `--font-serif-loaded`, which `@theme inline` maps to
+`--font-sans` / `--font-mono` / `--font-serif`.
 
 Serif is applied only through `.font-serif`: headings default to the UI family.
-Body copy runs `letter-spacing: 0.01em` and `font-feature-settings: "ss01","ss02","cv01"`.
-`td`, `th`, `code` and `pre` get `font-variant-numeric: tabular-nums`, so a
-column of costs or token counts never jitters as it updates.
-
-Two `text-[8px]` survivors, in `src/components/Sidebar.tsx` and
-`src/app/usage/page.tsx`, are below the scale's floor and are the only
-exceptions in the tree. Don't add a third.
+Body copy runs no extra tracking. `td`, `th`, `code` and `pre` get
+`font-variant-numeric: tabular-nums`, so a column of costs or token counts never
+jitters as it updates.
 
 ## Layout & Spacing
 
-The shell is identical on all sixty-odd frames.
+The shell is NewShell, the only one since 3.0.0 (JeanBrasse, 26/11), and it is
+identical on every page: `Shell · Dashboard`, `Shell · Kanban`, `Shell · Schedules`,
+`Shell · Projects` and the `Shell · chats` frames draw it around the main column,
+`Shell · <page> card` around a page of More. The classic shell (a 216 sidebar listing
+every page) is gone; its frames wait in the retired area of `tars-redesign.pen`.
 
-- **Sidebar: 240px** (72 collapsed). `surface` fill, `border` on its right edge.
-  Brand at the top (10px square + wordmark), the nav in the middle, then a
-  What's new row and a connection line (a green dot and the word `Connected`,
-  no port and no mono) and below those the Settings link and the Light/Dark
-  toggle, which are what actually sit at the very bottom.
-- **Header.** A 24px serif title, a 12.5px subtitle in `text-secondary` saying
-  what the screen is for, and the page's actions right-aligned on the same block.
-  `ui/PageHeader` carries only its own `pb-3.5`; the 22px top gutter is the page
-  container's job, and 22 + title + 2 + subtitle + 14 is where the 84 comes from.
-  It is written and mounted nowhere (no page imports it) so no 84px header
-  ships today and every screen still rolls its own heading.
-- **Content: padding 24 on all four sides** at desktop, 16 below `lg`
-  (`p-4 lg:p-6 pb-6` on the main element). So the left edge of content is
-  x=264 with the sidebar open: 240 + 24.
+- **Sidebar: 240px, fixed, no collapse** (`NewShell/NewSidebar.tsx`). `surface`
+  fill, `border` on its right edge. From the top: the brand row, 54 tall, `18`
+  from the edge (13px square + 20px serif wordmark), which is also a window drag
+  region; the main menu, `8` in, rows 32 tall: Chat and Projects, a divider, then
+  Dashboard, Kanban and Schedules, the current row a box (`accent-dim` fill,
+  `accent` border); New chat, a standard button the sidebar's width; the fixed
+  entry Tars, all projects; the chat list, which takes the height left and
+  scrolls in it; the update row while there is one to install; More, 32 tall
+  over a `border` rule, its menu opening above it; the connection line (a 6px
+  square and the word `Connected`), `18` in and `14` from the bottom.
+- **The drag strip**: 28 tall across the sidebar's width (`window-drag`, the macOS
+  traffic lights' column). On Windows, `WindowsCaption` adds its band up to the
+  native buttons (32 tall, `Shell · Windows caption`) and makes the page header a
+  drag region, its controls excepted.
+- **Header.** `ui/PageHeader`: the title in Geist 44/600 at -3%, the sentence at
+  17 in `text-secondary` 10 below it saying what the screen is for, and the
+  page's actions aligned to its foot on the right, ending `pb-8` (32). It has no
+  fixed height; the top gutter is the main column's.
+- **Main column: margin-left 240, padding 22 top, 26 on the sides, 22 at the
+  bottom** (`ml-[240px] px-[26px] pt-[22px] pb-[22px]`, `NewShell.tsx`). So the
+  left edge of content is x=266: 240 + 26. The window's minimum width is 1200,
+  so the column is never under 960 and there is no mobile layout.
+- **A page of More is a card** above the app (`NewShell/PageCard.tsx`): over the
+  `scrim`, `min(1080, viewport - 64)` wide and `viewport - 128` tall, `surface`
+  fill, `border-accent` edge. Its head, padded `22` on the left and `14` on the
+  right, top and bottom, carries the page's icon, its name in 22px serif, `esc`
+  and a 26px close square; its body scrolls, padded `18` on top, `26` on the
+  sides, `22` at the bottom, and its page drops the title the head repeats
+  (`ui/CardTitle`), keeping its subtitle and actions.
 - **Status bar** at the foot of the terminal grid, not the content column
   (`TerminalsView/components/StatusBar.tsx`): the agent count and the per-state
   counts (running, waiting, idle, error) on the left, the total output-line
@@ -328,13 +361,16 @@ The shell is identical on all sixty-odd frames.
 
 The spacing step is **8**: the terminal grid's gap is 8, and card grids and
 section stacks are multiples of it. Inside a component the steps are 2, 4, 6, 8,
-10, 12, 14, 16, 20, 24. The shell's 24 gutter is on the step; the sidebar's own
-`px-6` / `px-5` (24 / 20) are the only shell values worth looking up.
+10, 12, 14, 16, 20, 24. The shell's 26 gutter and 22 top are off the step on
+purpose, the same on every page. The header has no fixed height since B: a 44
+title, 10, a 17 sentence, then 32.
 
-Control heights are **26 (small)** and **32 (standard)**. There is no third
-height. A padding-driven height drifts with its content (an icon makes a button
-taller than the word beside it) so `ui/Button` and `ui/Field` both hard-code
-`h-[26px]` / `h-8` and a field sits flush with the button next to it.
+Control heights are **32 (small)**, **40 (standard)** and **44 (the answer to
+an ask)**; a segmented option is 36, or 40 beside a 40 control. A padding-driven
+height drifts with its content (an icon makes a button taller than the word
+beside it) so `ui/Button` and `ui/Field` both hard-code `h-8` / `h-10` / `h-11`
+and a field sits flush with the button next to it. Controls still sized by hand
+at 26 outside `ui/` move to these heights with their screens.
 
 ## Components
 
@@ -353,35 +389,39 @@ in 12, and `MetaChip`, `LoadingState` and `StatusBadge` in the rest. The
 every screen does today.
 
 ### Buttons: `ui/Button`
-Four variants, three sizes, nothing else: `sm` 26px tall, `md` 32px, and `icon`,
-the small height made square (26 by 26, no padding) for a glyph or a figure
-alone, as a pager's arrows and pages. A `px-0` passed with `sm` loses to the
-size's own padding, which squeezed a 12px chevron into the 4px left between the
-two. `primary` is an accent fill with
-`on-accent` text; `secondary` is `surface` with a `border`; `ghost` is
-`text-secondary` with a transparent border; `danger` is red text on a 40% red
-border, no fill. Every variant carries a border (transparent where it should
-not show) because a fill with no border renders 2px shorter than the outlined
-button beside it and no two buttons in a row share an edge.
-
-One primary per screen, and nothing claims it yet: `variant="primary"` appears
-nowhere in `src/`, and `src/components/Dashboard/index.tsx` renders no button at
-all, only a heading and a dynamic import of `TerminalsView`.
+Four variants, four sizes, nothing else: `sm` 32px tall, `md` 40px, `lg` 44px
+for the answer to an ask (Allow once, Decline), and `icon`, the small height
+made square (32 by 32, no padding) for a glyph or a figure alone. `primary` is
+an accent fill with `on-accent` text; `secondary` is an outline in
+`border-strong` on no fill; `ghost` is `text-secondary` with a transparent
+border; `danger` is red text in a red outline, no fill. Every variant carries a
+border (transparent or of its own fill where it should not show) because a fill
+with no border renders 2px shorter than the outlined button beside it. Labels
+are 13 (`sm`) or 13.5, weight 500. A disabled button never explains itself in
+the page: its reason is in its tooltip only. Frames: rows 1 to 6 of
+`design/b/components.pen`.
 
 ### Fields: `ui/Field`
-`Label`, `Input`, `PasswordInput`, `Select`, `Textarea` and `FieldError`. 32px
-tall, `surface-raised` fill, 1px `border`, 12px text, `border` → `accent @ 40%`
-on focus. Pass `error` and the border goes `danger`; pair it with a `FieldError`
-caption (one short 11px line of red text under the field), never a tooltip.
-Disabled is the browser's own state at 40% opacity. Read-only (`readOnly` on
-`Input`, `PasswordInput` or `Textarea`) reads as read-only: the panel's
-`surface` fill instead of `surface-raised`, the value in `text-secondary` and the
-default cursor; the text stays selectable. On focus, by click or by keyboard, it
-takes the standard `accent @ 40%` border like any field, since a field draws no
-focus outline and that border is the only sign it holds the focus. A disabled
-field keeps the disabled look, and `Select` never takes this one, since the
-browser matches `:read-only` on both. The frame is `Settings · Connection`, rows
-`row Gateway URL · Local` and the incoming webhook, and the focus state `RKPfa`.
+`Label`, `Input`, `PasswordInput`, `Select`, `Textarea` and `FieldError`. 40px
+tall (32 `compact`, in dense tables), the page's own `bg` as fill, a 1px
+`field` outline, the value at 15, `field` → `accent` on focus.
+The label sits 8 above, 13.5/500 in `text-secondary`. Pass `error` and the
+border goes `danger`; pair it with a `FieldError` caption (one short 12.5px line
+of red text under the field), never a tooltip. Disabled is the browser's own
+state at 40% opacity; why it is disabled is said in a tooltip and nowhere else,
+as for a button. Read-only (`readOnly` on `Input`, `PasswordInput` or
+`Textarea`) reads as read-only: the `surface` fill, the value in
+`text-secondary` and the default cursor; the text stays selectable, and on focus
+it takes the accent border like any field. `Select` never takes it, since the
+browser matches `:read-only` on it. Frames: rows 10 to 12 of
+`design/b/components.pen`, which draw the field underlined, with no box: the box
+goes with that change.
+
+### Chips: `ui/Chip`
+A 40px box in the hairline, its label at 14.5 in `text-secondary`; the chosen
+one is the tint, its label in `accent-ink` at 500, a box and never a rule.
+`MetaChip`, the read-only provider, model and branch under a card, stays a
+label on the raised fill in 11.5 mono. Frame: `B · New agent`, the CLI chips.
 
 ### Dropdown: `ui/Dropdown`
 The themed replacement for `<select>`. A native select renders its popup through
@@ -392,38 +432,43 @@ per million, model id). Closes on outside mousedown and on Escape. The panel is
 as wide as its own content, at least as wide as the trigger and at most 24rem:
 sized to the trigger alone it left the model picker in a team's member grid too
 narrow to read a model name in, and uncapped a long label would widen the page.
+Its trigger is the same box as `ui/Field` (`B · New agent`): 40 tall, or 32 in a
+dense row (`size="sm"`), on `bg` in the `field` line, the primary edge while open,
+its chevron 16 (14 when small).
 
 ### Pager: `ui/Pager`
-Under a table that holds more rows than a page: the rows a page (a `Dropdown`,
-26px), which rows show and of how many (`6 to 10 of 23`, `all 7` when one page
-holds them), and the pages, `icon` buttons, the one shown a box (`active`:
-`surface-raised` and `border-strong`), never an underline. Past seven pages, the
+Under a table that holds more rows than a page: the rows a page (a small
+`Dropdown`, 32px, the height of its page buttons), which rows show and of how many (`6 to 10 of 23`, `all 7` when one page
+holds them), and the pages, `icon` buttons, the one shown a box (`active`: the
+tint and its ink), never an underline. Past seven pages, the
 first, the last, the one shown and its neighbours, a gap between. Narrower than
 520px (a container query on the pager itself), previous, `2 / 5` and next. The
 words and the pages come from `src/lib/pager.ts`; the pager only draws them.
 Frames `Usage · pages · five rows a card`, `· states`, `· narrowest window`.
 
 ### Tabs and the segmented control
-Project tabs on the Dashboard: the active tab is a `surface` box against the
-`bg` strip. `ui/Button`'s `active` prop is the segmented cell: a 26px cell whose
-border darkens to `border-strong` over a `surface-raised` fill, never an accent
-fill. The seven layout presets (`single 2-col 2-row 2x2 3x2 3x3 focus`, in
+The Dashboard's project tabs, like every tab, are `ui/Button` with its `active`
+prop: the chosen one is the accent's tint with `accent-ink`, on a transparent
+border, never the full accent.
+`ui/SegmentedControl` draws the options as words 2px apart at 14.5, 36 tall (40
+beside a 40 control), the chosen one in the tint and `accent-ink`, the
+others in `text-secondary` (row 8 of `design/b/components.pen`). The seven layout presets (`single 2-col 2-row 2x2 3x2 3x3 focus`, in
 `TerminalsView/constants.ts`) are offered nowhere: `LayoutPresetSelector.tsx`,
 their chevron dropdown, is rendered by no page. A project's board follows its
 agent count, a custom tab its own preset, and a project's board with its
 orchestrator and another agent opens in the orchestrator layout, its header's
 `Orchestrator | Equal grid` switch the app's `ui/SegmentedControl`
 (`Dashboard · orchestrator layout`). And there is no
-`Dark Light System` picker anywhere: the sidebar has a single Light/Dark toggle
-button and Settings, General, Appearance offers a `ui/SegmentedControl` for the
-*terminal* theme, dark and light. Where state is shown, it is the box. There is no
+`Dark Light System` picker anywhere: Settings, General, Appearance offers two
+`ui/SegmentedControl`, dark and light: **Window colors** for the window and
+**Session colors** for the terminals. Where state is shown, it is the box. There is no
 underline and no bar.
 
 ### Sortable table headers
 `ui/SortHeader`, on the Usage page's agent table (`Usage · cost per agent`, its
 `col header states`): the column's name in the header's 10px capitals on a
 26px button that overhangs its column by its own 6px padding, so the name stays
-in line with the values under it. Sorted, it is the selected cell's box,
+in line with the values under it. Sorted, it is a box,
 `surface-raised` and `border-strong`, with a 12px lucide `arrow-down` (figures
 highest first, words Z to A) or `arrow-up` (figures lowest first, words A to Z,
 which a word column's first click gives), before the name over a column of
@@ -432,14 +477,14 @@ figures and after it over a column of words. Not sorted, no box, and the name li
 global one.
 
 ### Toggle
-A 40×20 track with a 14×14 square knob and a 2px inset. On: `accent` track and
-border, an `on-accent` knob, knob right. Off: `surface-raised` track, a
-`text-secondary` knob, knob left. Square, like everything else. It lives at
-`src/components/Settings/Toggle.tsx`, outside `ui/`, and the `--knob` variable
-drawn for it is unused.
+A 46×26 track with an 18×18 square knob 4px in. On: `accent` track and border,
+an `on-accent` knob, knob right. Off: `surface-raised` track in a
+`border-strong` outline, a `text-muted` knob, knob left. Square, like
+everything else. It lives at `src/components/Settings/Toggle.tsx`, outside
+`ui/`. Frame: `B · pieces`, its toggles.
 
 ### Cards and panels
-`surface` fill, 1px `border`, 2px radius, no shadow. An agent card
+`surface` fill, 1px `border`, square, no shadow. An agent card
 (`AgentList/AgentManagementCard`) is: the agent's mark at 16, its name, and the
 status as a word in its tone, right-aligned; one line of task text, or the error
 reason in red, or for a stopped agent who stopped it, when and why in
@@ -464,8 +509,8 @@ on `#1a1a2e` and `TERMINAL_THEME_LIGHT` on `#FFFFFF`. It is the one surface the
 tokens don't reach, and the one place the pre-fork teal (`#3D9B94`) survives.
 
 ### Status dots and badges: `ui/StatusBadge`
-A state is a 6px **square** in its colour, `StatusSquare`, or the word itself in
-that colour, `StatusBadge`: no fill, no border, no pill. Four tones, running,
+A state is a 7px **square** in its colour, `StatusSquare`, or the word itself in
+that colour in 11.5 mono, `StatusBadge`: no fill, no border, no pill. Four tones, running,
 waiting, error and idle, with the older five names folded onto them. The square
 marks rooms, notices and the menus that pick an agent as a target (the room's
 recipients, Add agent), where the state decides the pick. A row about an agent
@@ -494,13 +539,13 @@ a large fleet can share one; the name beside it is what tells them apart.
 Frame: `Agent mark`.
 
 ### Modals
-Full-bleed `scrim`, then a `surface` panel with a `border`. Header band: serif
-title, subtitle, divider. Footer band: divider, cancel on the left, the
-forward action on the right, the primary last. Multi-step dialogs (New agent →
-Project / Model / Tools / Task) put a row of step markers under the header: 28px
-numbered circles joined by 40px connector lines, the reached ones filled
-`text-primary` with `bg` as their numeral, the current one also ringed. They are
-round, against the rule.
+`ui/DialogShell`: the full-bleed `scrim`, then a square `surface` panel in a
+`border-strong` outline, 70 from the top of the window and as tall as its
+content. Padding 36 on top, 40 on the sides, 32 at the foot, and 26 of air
+between the head, the body and the foot, with no rule between them. Head: the
+title in Geist 32/600 at -3%, the sentence at 16 in `text-secondary`. Foot:
+the secondary action on the left, cancel then the forward action on the right,
+the primary last, 10 apart. Frame: `B · New agent`.
 
 ### Loading: `ui/Loading`
 Three stages, because a spinner that shows for 200ms is a flash and one that
@@ -529,14 +574,11 @@ progress.
 ## Do's and Don'ts
 
 - **Don't use an accent rule.** Never a 2px orange bar to the left of, or under,
-  an active item. Active state is carried by the *box*: an `accent-dim` fill for
-  nav and menu rows, or `surface` + `border` for tabs and segmented cells. The
-  label of an active nav item should stay `text-primary`: measured off the frames,
-  the active and inactive rows differ only by fill and by `text-primary` vs
-  `text-secondary`. `Sidebar.tsx` does neither: nav rows, What's New and Settings
-  all render active as `bg-primary/20 text-primary`, a 20% accent fill under an
-  orange label, which in light also fails contrast. `Dropdown` is the one that
-  reads right, at `bg-primary/10` with `bg-primary/5` on hover. Orange rules and
+  an active item. Active state is carried by the *box*: the `accent-dim` tint, for
+  a nav or menu row as for a chosen tab, filter, chip or segment, whose label
+  takes `accent-ink` with it. The current row of `NewShell/NewSidebar.tsx` is an
+  `accent-dim` box with an accent edge, under a `text-primary` label. Never the
+  plain accent as a label on the tint: in light it fails contrast. Orange rules and
   orange labels are AI design slop.
 - **Don't use `>_` as a mark.** The mark is an orange **square**. Loaders and the
   app icon are a 4×4 grid of them that fills. `src/components/Brand.tsx` is the
@@ -586,11 +628,11 @@ progress.
 
 [lucide](https://lucide.dev) (`lucide-react`), at 12px (`w-3 h-3`) in dense
 controls and 16px (`w-4 h-4`) at standard size: 204 and 267 occurrences, the two
-that carry the app. A third size leaked in and stayed: 20px (`w-5 h-5`, 75
-occurrences) is every sidebar nav icon and the agent-card status glyphs. Default
+that carry the app. The sidebar's rows take 14px (`w-3.5 h-3.5`); a third size
+leaked in and stayed, 20px (`w-5 h-5`), the agent-card status glyphs. Default
 stroke, coloured with `text-secondary` or `text-muted` and lifting to
 `text-primary` on hover. Used in the frames: `chevron-down` (dropdowns), `check`
-(selected row), `menu` / `x` (mobile sidebar), `download` / `external-link` /
+(selected row), `x` (a card's close), `download` / `external-link` /
 `rotate-cw` (updater), `loader-2`, which is meant to be updater-only, the app's
 own waiting state being the square pulse, but is imported by 49 files today,
 including `AgentList/AgentCard.tsx`, where it is the running-agent spinner.

@@ -26,7 +26,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  *    false. The card's late line is not read: the deny clears the question, and the card with it;
  * 7. the window a chat's page opens has no project list: its side panel says "No projects added yet" whatever the
  *    fleet has (QA's L1 on PR 578), where the Agents page's window lists them.
- * The chat's page exists in the new interface only; the Dashboard's panel is the classic shell's.
+ * Asked on a chat's page and on the Dashboard's panel.
  * Red on main (58f2863b4) with the frames: on the chat's page no window opens. Case 6 is red on a mutant that opens
  * the window without `taken` (PermissionAskNotice's answer). Case 7 is red at 9c7efa146 (no projects passed); the
  * Dashboard case (4) is red on a mutant whose panel opens the window over itself (QA's L2; the mutant is in the PR's report).
@@ -64,10 +64,10 @@ function standIn(home: string): string {
   ].join('\n'));
 }
 
-for (const { newInterface, late } of [{ newInterface: true, late: false }, { newInterface: false, late: false }, { newInterface: true, late: true }]) {
-  const where = newInterface ? 'a chat\'s page (new interface)' : 'the Dashboard\'s panel';
+for (const { onChat, late } of [{ onChat: true, late: false }, { onChat: false, late: false }, { onChat: true, late: true }]) {
+  const where = onChat ? 'a chat\'s page' : 'the Dashboard\'s panel';
   const name = late
-    ? 'ask in terminal on a question Tars no longer holds opens no window, from a chat\'s page (new interface)'
+    ? 'ask in terminal on a question Tars no longer holds opens no window, from a chat\'s page'
     : `ask in terminal leads to the terminal that shows Claude Code's dialog, from ${where}`;
   test(name, async () => {
     test.setTimeout(240_000);
@@ -88,24 +88,24 @@ for (const { newInterface, late } of [{ newInterface: true, late: false }, { new
       sessionIds: [], pinned: false, snoozedUntil: null, settledAt: null, inbox: true, createdAt: at, updatedAt: at, lastActivityAt: at,
     }] }, null, 2));
     fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
-    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9', newInterface }));
-    const seen: Record<string, unknown> = { newInterface, late };
-    const tag = late ? 'new-chat-late-' : newInterface ? 'new-chat-' : 'dashboard-';
+    fs.writeFileSync(path.join(dir, 'app-settings.json'), JSON.stringify({ autoStartAgentsOnLaunch: false, ollamaBaseUrl: 'http://127.0.0.1:9' }));
+    const seen: Record<string, unknown> = { onChat, late };
+    const tag = late ? 'new-chat-late-' : onChat ? 'new-chat-' : 'dashboard-';
     const errors: string[] = [];
 
     const app = await launchSandboxed(electron, home, {
-      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(late ? 31597 : newInterface ? 31595 : 31596), DOROTHY_E2E: '1' },
+      env: { NODE_ENV: 'development', DOROTHY_DEV_URL: DEV_URL, DOROTHY_API_PORT: apiPort(late ? 31597 : onChat ? 31595 : 31596), DOROTHY_E2E: '1' },
     });
     try {
       const page = await app.firstWindow();
       listenForErrors(page, errors);
       await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(newInterface ? `${DEV_URL}/chats/?chat=${CHAT}` : `${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
+      await page.goto(onChat ? `${DEV_URL}/chats/?chat=${CHAT}` : `${DEV_URL}/`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator(SPLASH)).toHaveCount(0, { timeout: 90_000 });
       await page.waitForFunction(() => !!window.electronAPI);
       await page.evaluate(() => window.electronAPI!.agent!.start({ id: 'lead', prompt: '' } as never));
 
-      const ask = (newInterface ? page.getByRole('main') : page).locator('[data-permission-ask="lead"]').first();
+      const ask = page.getByRole('main').locator('[data-permission-ask="lead"]').first();
       await expect(ask).toBeVisible({ timeout: 60_000 });
       await expect(ask).toContainText('tabs_context_mcp');
       await stepShot(page, `${tag}1-asked`);
@@ -136,7 +136,7 @@ for (const { newInterface, late } of [{ newInterface: true, late: false }, { new
       expect(seen.answer).toMatchObject({ decision: 'ask' });
       await expect(ask).toHaveCount(0, { timeout: 30_000 });
 
-      if (newInterface) {
+      if (onChat) {
         // 1, 2. The orchestrator's window opens, its terminal showing the dialog.
         const win = page.getByRole('dialog').filter({ hasText: 'Harbor Orchestrator' });
         await expect(win).toBeVisible({ timeout: 15_000 });
