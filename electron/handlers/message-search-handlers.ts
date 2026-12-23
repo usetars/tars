@@ -1,13 +1,9 @@
 import { ipcMain } from 'electron';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { API_TOKEN_FILE, BRIDGE_TOKEN_FILE, PRIVATE_DIR } from '../constants';
 import { agentStatusEmitter } from '../services/agent-events';
 import { allChats, chatsWorking, runnerOf } from '../services/chat-runners';
 import type { Chat } from '../services/chats';
-import { startMessageSearchRuntime, type MessageSearchRuntime } from '../services/message-search-runtime';
-import { readSecrets } from '../services/settings-secrets';
-import { projectEnvValues, type ScrubContext } from '../services/trace-scrub';
+import { startMessageSearchRuntime, type MessageSearchRuntime, type MessageSearchRuntimeDeps } from '../services/message-search-runtime';
+import { messageSearchSecrets } from '../services/message-search-secrets';
 import type { AgentStatus } from '../types';
 
 /**
@@ -31,7 +27,7 @@ export interface MessageSearchHandlerDeps {
   chats?: () => Chat[];
   runnerOf?: (chat: Chat) => AgentStatus | undefined;
   busy?: () => boolean;
-  scrub?: () => Partial<ScrubContext>;
+  scrub?: MessageSearchRuntimeDeps['scrub'];
   dbFile?: string;
   homeDir?: string;
   sliceMs?: number;
@@ -42,36 +38,6 @@ export interface MessageSearchHandlerDeps {
 const argsOf = (raw: unknown): Record<string, unknown> =>
   (raw && typeof raw === 'object' && !Array.isArray(raw) ? raw as Record<string, unknown> : {});
 
-/** The secrets Tars holds and the projects' .env values, read at each sync so a key added since the last one is masked too. */
-function scrubNow(chats: () => Chat[]): Partial<ScrubContext> {
-  const known: string[] = [];
-  const collect = (value: unknown): void => {
-    if (typeof value === 'string') {
-      if (value.length >= 8) known.push(value);
-    } else if (value && typeof value === 'object') {
-      for (const inner of Object.values(value as Record<string, unknown>)) collect(inner);
-    }
-  };
-  collect(readSecrets());
-  for (const file of [API_TOKEN_FILE, BRIDGE_TOKEN_FILE, path.join(PRIVATE_DIR, 'traces-reader-token')]) {
-    try {
-      const value = fs.readFileSync(file, 'utf8').trim();
-      if (value.length >= 8) known.push(value);
-    } catch {
-      // No such token on this install.
-    }
-  }
-  const envValues: string[] = [];
-  for (const projectPath of new Set(chats().map((chat) => chat.projectPath))) {
-    try {
-      envValues.push(...projectEnvValues(projectPath));
-    } catch {
-      // A project folder that is gone has no .env values to mask.
-    }
-  }
-  return { knownSecrets: [...new Set(known)], envValues: [...new Set(envValues)] };
-}
-
 export function registerMessageSearchHandlers(deps: MessageSearchHandlerDeps): MessageSearchRuntime {
   const chats = deps.chats ?? allChats;
   const runtime = startMessageSearchRuntime({
@@ -79,7 +45,7 @@ export function registerMessageSearchHandlers(deps: MessageSearchHandlerDeps): M
     runnerOf: deps.runnerOf ?? runnerOf,
     nameOf: deps.nameOf,
     busy: deps.busy ?? (() => chatsWorking() > 0),
-    scrub: deps.scrub ?? (() => scrubNow(chats)),
+    scrub: deps.scrub ?? (() => messageSearchSecrets(chats().map((chat) => chat.projectPath))),
     dbFile: deps.dbFile,
     homeDir: deps.homeDir,
     sliceMs: deps.sliceMs,

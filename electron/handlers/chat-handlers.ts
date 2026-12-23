@@ -168,7 +168,10 @@ export function registerChatHandlers(deps: {
   });
   ipcMain.handle('chat:rename', (_e, raw: unknown) => {
     const renamed = store.rename(argsOf(raw).chatId, argsOf(raw).title);
-    if (!('error' in renamed)) renameRunner(renamed);
+    if (!('error' in renamed)) {
+      renameRunner(renamed);
+      requestMessageSearchSync();
+    }
     return answer(renamed);
   });
   ipcMain.handle('chat:pin', (_e, raw: unknown) => answer(store.pin(argsOf(raw).chatId, argsOf(raw).pinned)));

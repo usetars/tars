@@ -20,7 +20,8 @@ import type { ScrubContext } from './trace-scrub';
  * a message, a query or a path.
  *
  * A sync yields to the event loop in small slices (message-search.ts,
- * sliceMs), so the main process is never held for long. The search answers
+ * sliceMs), and so does a search between two pieces of the messages it looks
+ * through, so the main process is never held for long. The search answers
  * with what is already indexed, and `filling` says a sync is running or
  * waiting.
  */
@@ -54,8 +55,8 @@ export interface MessageSearchRuntimeDeps {
   nameOf: (agentId: string) => string | undefined;
   /** True while Tars is not at rest (a chat's runner is working): the first sync waits. */
   busy?: () => boolean;
-  /** The secrets to mask, read at each sync (settings, tokens, the projects' .env values). */
-  scrub?: () => Partial<ScrubContext>;
+  /** The secrets to mask, asked at each sync that has something to index (settings, tokens, the projects' .env values). */
+  scrub?: () => Partial<ScrubContext> | Promise<Partial<ScrubContext>>;
   dbFile?: string;
   homeDir?: string;
   sliceMs?: number;
@@ -74,7 +75,7 @@ export interface MessageSearchRuntime {
   requestSync(): void;
   /** Run one sync now, waiting for one in flight. Never throws. */
   syncNow(): Promise<void>;
-  search(query: unknown, limit?: unknown): MessageSearchAnswer;
+  search(query: unknown, limit?: unknown): Promise<MessageSearchAnswer>;
   status(): { available: boolean; filling: boolean };
   stop(): void;
 }
@@ -85,6 +86,12 @@ interface Folded {
   ends: number[];
 }
 
+/** How long a search looks through messages before it lets the main thread run. */
+const SEARCH_SLICE_MS = 15;
+/** How much of a message is looked through at once, in UTF-16 units. */
+const PIECE_UNITS = 32 * 1024;
+/** What no word holds: a message is cut in pieces there. */
+const SEPARATOR = /[\s\p{P}\p{S}]/u;
 const CONTEXT_BEFORE = 60;
 const CONTEXT_AFTER = 120;
 const EXCERPT_MAX = 180;
@@ -110,49 +117,94 @@ function foldWithMap(text: string): Folded {
   return { folded, starts, ends };
 }
 
+/** The same folding, without the ranges: far faster on a long text. */
+function fold(text: string): string {
+  if (!/[\u0080-\uffff]/.test(text)) return text.toLowerCase();
+  return text.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+}
+
 function queryTokens(query: string): string[] {
   const raw = query.match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
   const tokens: string[] = [];
   for (const token of raw) {
-    const folded = token.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
+    const folded = fold(token);
     if (folded && !tokens.includes(folded)) tokens.push(folded);
   }
   return tokens;
 }
 
-function marksIn(folded: Folded, tokens: string[]): MessageSearchMark[] {
-  if (!tokens.length || !folded.folded) return [];
+/** Any of the query's words, whole, in a folded text. */
+function wordsPattern(tokens: string[]): RegExp {
   const alternatives = tokens.map((token) => token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
-  const pattern = new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, 'gu');
-  const marks: MessageSearchMark[] = [];
-  for (const match of folded.folded.matchAll(pattern)) {
-    const at = match.index ?? 0;
-    const to = at + match[0].length;
-    marks.push({ start: folded.starts[at], end: folded.ends[to - 1] });
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${alternatives})(?![\\p{L}\\p{N}])`, 'gu');
+}
+
+function marksIn(text: string, words: RegExp): MessageSearchMark[] {
+  const { folded, starts, ends } = foldWithMap(text);
+  return [...folded.matchAll(words)].map((match) => ({ start: starts[match.index], end: ends[match.index + match[0].length - 1] }));
+}
+
+type Pause = () => Promise<void>;
+
+/** Lets the main thread run once a slice of work is done. */
+function pauser(): Pause {
+  let since = Date.now();
+  return async () => {
+    if (Date.now() - since < SEARCH_SLICE_MS) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    since = Date.now();
+  };
+}
+
+/**
+ * Where the first of the query's words is in a message, however long: looked
+ * for a piece at a time, each cut after a separator so no word is in two. The
+ * ranges are made for the piece that holds it, not for the whole message.
+ */
+async function firstMark(text: string, words: RegExp, pause: Pause): Promise<MessageSearchMark | null> {
+  // Inside a run with no separator longer than a piece: what is left of it is no word of its own.
+  let midRun = false;
+  for (let at = 0; at < text.length; await pause()) {
+    let start = at;
+    let end = Math.min(text.length, at + PIECE_UNITS);
+    if (end < text.length) {
+      const full = end;
+      while (end > start && !SEPARATOR.test(text[end - 1])) end -= 1;
+      if (end === start) {
+        midRun = true;
+        at = full;
+        continue;
+      }
+    }
+    at = end;
+    if (midRun) while (start < end && !SEPARATOR.test(text[start])) start += 1;
+    midRun = false;
+    const piece = text.slice(start, end);
+    if (fold(piece).search(words) === -1) continue;
+    const [mark] = marksIn(piece, words);
+    if (mark) return { start: start + mark.start, end: start + mark.end };
   }
-  return marks;
+  return null;
 }
 
 const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
 /** A short window of a message around the first word found, with the marks of every query word in it. */
-export function excerptOf(text: string, query: string): { excerpt: string; marks: MessageSearchMark[] } {
-  if (!text) return { excerpt: '', marks: [] };
+export async function excerptOf(text: string, query: string, pause: Pause = pauser()): Promise<{ excerpt: string; marks: MessageSearchMark[] }> {
   const tokens = queryTokens(query);
-  if (!tokens.length) return { excerpt: text.slice(0, EXCERPT_MAX), marks: [] };
-  const whole = foldWithMap(text);
-  const found = marksIn(whole, tokens);
-  if (!found.length) return { excerpt: text.slice(0, EXCERPT_MAX), marks: [] };
-  let start = Math.max(0, found[0].start - CONTEXT_BEFORE);
-  let end = Math.min(text.length, found[0].end + CONTEXT_AFTER);
+  const words = tokens.length ? wordsPattern(tokens) : null;
+  const first = words && await firstMark(text, words, pause);
+  if (!words || !first) return { excerpt: text.slice(0, EXCERPT_MAX), marks: [] };
+  let start = Math.max(0, first.start - CONTEXT_BEFORE);
+  let end = Math.min(text.length, first.end + CONTEXT_AFTER);
   if (start > 0 && isLowSurrogate(text.charCodeAt(start))) start -= 1;
   if (end < text.length && isLowSurrogate(text.charCodeAt(end))) end += 1;
   const excerpt = text.slice(start, end);
-  return { excerpt, marks: marksIn(foldWithMap(excerpt), tokens) };
+  return { excerpt, marks: marksIn(excerpt, words) };
 }
 
-function toView(hit: MessageSearchHit, query: string): MessageSearchHitView {
-  const { excerpt, marks } = excerptOf(hit.text, query);
+async function toView(hit: MessageSearchHit, text: string, query: string, pause: Pause): Promise<MessageSearchHitView> {
+  const { excerpt, marks } = await excerptOf(text, query, pause);
   return {
     chatId: hit.chatId,
     chatTitle: hit.chatTitle,
@@ -269,6 +321,8 @@ export function startMessageSearchRuntime(deps: MessageSearchRuntimeDeps): Messa
     try {
       await index.sync(deps.chats(), { runnerOf: deps.runnerOf, nameOf: deps.nameOf });
     } catch (err) {
+      // Stopped meanwhile: the index closed under the sync.
+      if (closed) return;
       if (looksBroken(err)) becomeUnavailable();
       else console.warn(`[message-search] a sync failed (${errorCode(err)})`);
     }
@@ -343,14 +397,23 @@ export function startMessageSearchRuntime(deps: MessageSearchRuntimeDeps): Messa
     armInitial();
   };
 
-  const search = (rawQuery: unknown, rawLimit?: unknown): MessageSearchAnswer => {
+  const search = async (rawQuery: unknown, rawLimit?: unknown): Promise<MessageSearchAnswer> => {
     const query = typeof rawQuery === 'string' ? rawQuery : '';
     const limit = typeof rawLimit === 'number' && Number.isInteger(rawLimit) && rawLimit >= 1 ? Math.min(200, rawLimit) : 50;
     const filling = !closed && (pending || running !== null);
-    if (closed || unavailable || !index) return { available: false, filling: false, hits: [] };
+    const asked = index;
+    if (closed || unavailable || !asked) return { available: false, filling: false, hits: [] };
     if (!query.trim()) return { available: true, filling, hits: [] };
     try {
-      const hits = index.search(query, { limit }).map((hit) => toView(hit, query));
+      const pause = pauser();
+      const hits: MessageSearchHitView[] = [];
+      for (const hit of asked.search(query, { limit })) {
+        // One text at a time: fifty of them can be a hundred megabytes. Null: its chat was deleted meanwhile.
+        const text = asked.textOf(hit.rowid);
+        if (text !== null) hits.push(await toView(hit, text, query, pause));
+        await pause();
+        if (index !== asked) return { available: false, filling: false, hits: [] };
+      }
       return { available: true, filling, hits };
     } catch (err) {
       if (looksBroken(err)) {

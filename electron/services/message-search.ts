@@ -5,13 +5,15 @@ import * as path from 'node:path';
 import { MESSAGE_SEARCH_DB_FILE } from '../constants';
 import type { AgentStatus } from '../types';
 import { redactSecrets } from '../utils/redact-secrets';
-import { readChatItems, type NumberedItem } from './chat-history';
+import { chatFilesKey, readChatItems, type NumberedItem } from './chat-history';
 import type { Chat } from './chats';
 import type { ScrubContext } from './trace-scrub';
 
 export { MESSAGE_SEARCH_DB_FILE };
 
 export interface MessageSearchHit {
+  /** What `textOf` takes. */
+  rowid: number;
   chatId: string;
   chatTitle: string;
   itemId: string;
@@ -19,14 +21,13 @@ export interface MessageSearchHit {
   kind: string;
   at: string | null;
   speaker: string;
-  text: string;
 }
 
 export interface MessageSearchOptions {
   dbFile?: string;
   homeDir?: string;
-  /** The secrets to mask, or a getter read at each sync so settings changed since the last one are masked too. */
-  scrub?: Partial<ScrubContext> | (() => Partial<ScrubContext>);
+  /** The secrets to mask, or a getter asked at each sync that has something to index, so settings changed since the last one are masked too. */
+  scrub?: Partial<ScrubContext> | (() => Partial<ScrubContext> | Promise<Partial<ScrubContext>>);
   sliceMs?: number;
 }
 
@@ -45,6 +46,8 @@ export interface MessageSearchSyncResult {
 export interface MessageSearch {
   sync(chats: Chat[], deps?: MessageSearchSyncDeps): Promise<MessageSearchSyncResult>;
   search(query: string, opts?: { limit?: number }): MessageSearchHit[];
+  /** A hit's whole text, which can be megabytes: read one at a time. Null once the message is gone. */
+  textOf(rowid: number): string | null;
   close(): void;
 }
 
@@ -53,6 +56,7 @@ interface ChatRow {
   title: string;
   indexed_count: number;
   last_item_id: string | null;
+  files_key: string | null;
 }
 
 interface MessageRow {
@@ -70,7 +74,8 @@ const SCHEMA = `
     chat_id TEXT PRIMARY KEY,
     title TEXT NOT NULL,
     indexed_count INTEGER NOT NULL DEFAULT 0,
-    last_item_id TEXT
+    last_item_id TEXT,
+    files_key TEXT
   );
   CREATE TABLE IF NOT EXISTS messages (
     rowid INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,10 +167,9 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
   const dbFile = options.dbFile ?? MESSAGE_SEARCH_DB_FILE;
   const homeDir = options.homeDir ?? os.homedir();
   const sliceMs = Math.max(1, Math.min(50, options.sliceMs ?? 35));
-  const scrubNow = (): ((text: string) => string) => {
-    const scrub = typeof options.scrub === 'function' ? options.scrub() : options.scrub;
-    return secretScrubber(scrub);
-  };
+  const scrubNow = async (): Promise<(text: string) => string> => (
+    secretScrubber(await (typeof options.scrub === 'function' ? options.scrub() : options.scrub))
+  );
 
   prepareIndexFile(dbFile);
   const db = new Database(dbFile);
@@ -192,10 +196,10 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
   }
   restrictIndexFiles(dbFile);
 
-  const getChat = db.prepare('SELECT chat_id, title, indexed_count, last_item_id FROM chats WHERE chat_id = ?');
+  const getChat = db.prepare('SELECT chat_id, title, indexed_count, last_item_id, files_key FROM chats WHERE chat_id = ?');
   const insertChat = db.prepare('INSERT INTO chats (chat_id, title, indexed_count, last_item_id) VALUES (?, ?, 0, NULL)');
   const updateTitle = db.prepare('UPDATE chats SET title = ? WHERE chat_id = ?');
-  const updateState = db.prepare('UPDATE chats SET indexed_count = ?, last_item_id = ? WHERE chat_id = ?');
+  const updateState = db.prepare('UPDATE chats SET indexed_count = ?, last_item_id = ?, files_key = ? WHERE chat_id = ?');
   const deleteMessages = db.prepare('DELETE FROM messages WHERE chat_id = ?');
   const deleteMessageBatch = db.prepare('DELETE FROM messages WHERE rowid IN (SELECT rowid FROM messages WHERE chat_id = ? LIMIT 256)');
   const deleteChat = db.prepare('DELETE FROM chats WHERE chat_id = ?');
@@ -209,8 +213,8 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
     }
   });
   const searchStmt = db.prepare(`
-    SELECT m.chat_id AS chatId, c.title AS chatTitle, m.item_id AS itemId,
-           m.n AS n, m.kind AS kind, m.at AS at, m.speaker AS speaker, m.text AS text
+    SELECT m.rowid AS rowid, m.chat_id AS chatId, c.title AS chatTitle, m.item_id AS itemId,
+           m.n AS n, m.kind AS kind, m.at AS at, m.speaker AS speaker
     FROM messages_fts
     JOIN messages m ON m.rowid = messages_fts.rowid
     JOIN chats c ON c.chat_id = m.chat_id
@@ -218,13 +222,14 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
     ORDER BY bm25(messages_fts), m.rowid
     LIMIT ?
   `);
+  const textStmt = db.prepare('SELECT text FROM messages WHERE rowid = ?').pluck();
 
   let tail: Promise<unknown> = Promise.resolve();
   let closed = false;
 
   async function runSync(chats: Chat[], deps: MessageSearchSyncDeps): Promise<MessageSearchSyncResult> {
     if (closed) throw new Error('message search is closed');
-    const scrub = scrubNow();
+    let scrub: ((text: string) => string) | null = null;
     let indexed = 0;
     let removed = 0;
     let sliceStart = Date.now();
@@ -247,16 +252,24 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
     }
 
     for (const chat of chats) {
+      const runner = deps.runnerOf?.(chat) ?? deps.runners?.get(chat.id);
+      const state = getChat.get(chat.id) as ChatRow | undefined;
+      // Taken before the read: what the chat gains meanwhile is for the next sync.
+      const filesKey = await chatFilesKey(chat, { runner, homeDir });
+      if (state && state.files_key === filesKey) {
+        if (state.title !== chat.title) updateTitle.run(chat.title, chat.id);
+        await yieldIfDue();
+        continue;
+      }
       let items: NumberedItem[];
       try {
-        const runner = deps.runnerOf?.(chat) ?? deps.runners?.get(chat.id);
-        items = await readChatItems(chat, { runner, nameOf: deps.nameOf, homeDir });
+        // A chat already indexed that gained something is likely to gain again at its next turn: only that one is kept.
+        items = await readChatItems(chat, { runner, nameOf: deps.nameOf, homeDir, keep: state?.files_key ? 'recent' : 'none' });
       } catch {
         continue;
       }
       await yieldIfDue();
 
-      const state = getChat.get(chat.id) as ChatRow | undefined;
       let start = state?.indexed_count ?? 0;
       if (start > items.length || (start > 0 && items[start - 1]?.id !== state?.last_item_id)) {
         deleteMessages.run(chat.id);
@@ -266,9 +279,10 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
       else insertChat.run(chat.id, chat.title);
 
       if (start < items.length) {
+        scrub ??= await scrubNow();
         let batch: MessageRow[] = [];
         let bytes = 0;
-        const runnerName = (deps.runnerOf?.(chat) ?? deps.runners?.get(chat.id))?.name
+        const runnerName = runner?.name
           || (chat.runnerId ? deps.nameOf?.(chat.runnerId) : undefined)
           || undefined;
         const flush = (): void => {
@@ -280,7 +294,8 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
         };
         for (let i = start; i < items.length; i += 1) {
           const item = items[i];
-          const text = scrub(item.text);
+          // What parts the sessions was said by nobody.
+          const text = item.kind === 'divider' ? '' : scrub(item.text);
           if (text) {
             batch.push({ chatId: chat.id, itemId: item.id, n: item.n, kind: item.kind, at: item.at, speaker: speakerOf(item, runnerName), text });
             bytes += Buffer.byteLength(text, 'utf8');
@@ -292,7 +307,7 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
         }
         flush();
       }
-      updateState.run(items.length, items.length ? items[items.length - 1].id : null, chat.id);
+      updateState.run(items.length, items.length ? items[items.length - 1].id : null, filesKey, chat.id);
       await yieldIfDue();
     }
 
@@ -335,6 +350,9 @@ export function openMessageSearch(options: MessageSearchOptions = {}): MessageSe
         ? Math.max(1, Math.min(200, requested))
         : 50;
       return searchStmt.all(match, limit) as MessageSearchHit[];
+    },
+    textOf(rowid) {
+      return (textStmt.get(rowid) as string | undefined) ?? null;
     },
     close() {
       if (closed) return;
