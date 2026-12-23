@@ -22,8 +22,6 @@ export interface ProgramDef {
   connect: string;
   /** Tars starts an agent on it: such a program, and no other, lets the step be passed (canContinue). */
   starts: boolean;
-  /** The command asked for its version, for one the detection of the CLIs does not look for. */
-  command?: string;
 }
 
 /** The order of the frames: no program is put forward. */
@@ -37,12 +35,12 @@ export const PROGRAMS: readonly ProgramDef[] = [
   { id: 'pi', word: 'pi', also: 'Pi', by: 'Pi · its provider keys', connect: 'A provider key', starts: true },
   { id: 'grok', word: 'grok', also: 'Grok', by: 'Grok · xAI', connect: 'A key', starts: true },
   { id: 'amp', word: 'amp', also: 'Amp', by: 'Amp · Sourcegraph', connect: 'Sign in', starts: true },
-  { id: 'cursor', word: 'Cursor', also: 'cursor-agent', by: '', connect: '', starts: false, command: 'cursor-agent' },
-  { id: 'copilot', word: 'GitHub Copilot', also: 'copilot', by: '', connect: '', starts: false, command: 'copilot' },
-  { id: 'devin', word: 'Devin', also: 'devin', by: '', connect: '', starts: false, command: 'devin' },
-  { id: 'vibe', word: 'Mistral Vibe', also: 'vibe', by: '', connect: '', starts: false, command: 'vibe' },
-  { id: 'hermes', word: 'Hermes', also: 'Hermes Agent', by: 'Hermes Agent', connect: 'Sign in', starts: false, command: 'hermes' },
-  { id: 'ollama', word: 'Ollama', also: 'local models · on claude', by: 'local models', connect: '', starts: true, command: 'ollama' },
+  { id: 'cursor', word: 'Cursor', also: 'cursor-agent', by: '', connect: '', starts: false },
+  { id: 'copilot', word: 'GitHub Copilot', also: 'copilot', by: '', connect: '', starts: false },
+  { id: 'devin', word: 'Devin', also: 'devin', by: '', connect: '', starts: false },
+  { id: 'vibe', word: 'Mistral Vibe', also: 'vibe', by: '', connect: '', starts: false },
+  { id: 'hermes', word: 'Hermes', also: 'Hermes Agent', by: 'Hermes Agent', connect: 'Sign in', starts: false },
+  { id: 'ollama', word: 'Ollama', also: 'local models · on claude', by: 'local models', connect: '', starts: true },
   // The hosted ones, and Custom: a server of one's own.
   { id: 'keys', word: 'API keys', also: `${KEY_PROVIDERS.length + 1} providers · on claude`, by: `${KEY_PROVIDERS.length + 1} providers`, connect: '', starts: true },
 ];
@@ -105,20 +103,20 @@ const TONES = {
 
 export const stateTone = ({ kind }: Pick<ProgramState, 'kind'>) => TONES[kind];
 
-/** What main says of a program's sign-in (electronAPI.programs), as its facts: no word yet, and it is being asked. */
-export function signInFacts(is: ProgramSignIn | undefined): Pick<ProgramFacts, 'connected' | 'asking' | 'who'> {
+/**
+ * What main says of a program's sign-in (electronAPI.programs), as its facts: no word yet, and it is being asked. One linked on
+ * another machine that is silent has no answer, whichever program it is.
+ */
+export function signInFacts(is: ProgramSignIn | undefined): Pick<ProgramFacts, 'connected' | 'asking' | 'who' | 'error'> {
   if (!is) return { connected: null, asking: true };
   if (is.state === 'ready') return { connected: true, who: is.plan ?? (is.by === 'key' ? 'key set' : undefined) };
+  if (is.noAnswer) return { connected: null, error: 'no answer' };
   return { connected: is.state === 'not-signed-in' ? false : null };
 }
 
-/** Hermes, on this computer or another: signed in, or one that asks for no sign-in and gave its version. */
-export function hermesFacts({ installed, version, session, sessionVersion }: {
-  installed: boolean | null; version: string | null; session: 'none' | 'signed-in' | 'signed-out' | 'unreachable'; sessionVersion?: string;
-}): ProgramFacts {
-  const connected = session === 'signed-in' || (session === 'none' && !!sessionVersion) ? true : session === 'signed-out' ? false : null;
-  return { found: connected === null ? installed : true, version: sessionVersion ?? version, connected };
-}
+/** The facts of a program only main looks for, on this computer or on another it is linked on: what it says, whole. */
+export const programFacts = (is: ProgramSignIn | undefined): ProgramFacts =>
+  ({ found: is ? is.state !== 'not-installed' : null, version: is?.version ?? null, ...signInFacts(is) });
 
 const NO_CLAUDE = 'claude is not installed';
 
@@ -184,8 +182,8 @@ export function agentStep(states: States): { done: boolean; word: string; tone: 
   return { done: false, word: looking ? 'checking' : 'none ready', tone: looking ? 'idle' : 'waiting', open: !looking };
 }
 
-/** Whether a program has a page of its own: not one Tars cannot start, Hermes apart, whose sign-in Tars reads. */
-const hasPage = (id: ProgramId) => id === 'hermes' || PROGRAMS.some(p => p.id === id && p.starts);
+/** Whether a program has a page of its own: one Tars starts, or whose second step it can say something of. */
+const hasPage = (id: ProgramId) => PROGRAMS.some(p => p.id === id && (p.starts || !!p.connect));
 
 /** The button of a program's row, which opens its page. One not installed has none until Tars can install it. */
 export function programAction(id: ProgramId, state: ProgramState): 'Details' | 'Sign in' | 'Add a key' | null {
@@ -221,5 +219,5 @@ export function programSteps(id: ProgramId, f: ProgramFacts): ProgramStep[] {
       : state.kind === 'refused' ? { mark: 'refused', text: word }
         : state.kind === 'installed' ? { mark: 'now', text: '', aside: 'sign-in unknown' }
           : { mark: 'now', text: word };
-  return [{ title: 'Install', mark: 'done', text: f.version ?? 'installed' }, { title: connect, ...second }];
+  return [{ title: 'Install', mark: 'done', text: f.version ?? (f.error ? '' : 'installed') }, { title: connect, ...second }];
 }
