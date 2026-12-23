@@ -25,6 +25,7 @@ import {
   SocialDataSection,
   TasmaniaSection,
   GoogleWorkspaceSection,
+  DictationSection,
   AIProvidersSection,
   ClaudeAccountsSection,
   PermissionsSection,
@@ -223,6 +224,8 @@ function SettingsPageInner() {
             onUpdateLocalSettings={updateLocalAppSettings}
           />
         );
+      case 'dictation':
+        return <DictationSection />;
       case 'ai-providers':
         return (
           <AIProvidersSection

@@ -1,4 +1,5 @@
 import { rendererPlatform } from '@/lib/display-path';
+import { dictationApi } from '@/lib/dictation';
 import { errorReportsOffered } from '@/lib/error-reports';
 import type { SettingsGroup } from '@/components/Settings/constants';
 
@@ -21,5 +22,6 @@ export function offeredSettingsGroups(groups: SettingsGroup[], platform: string 
 export function settingsSectionOffered(id: string, platform: string = rendererPlatform()): boolean {
   // General's Privacy block holds the crash reports alone, which a Windows build does not offer (lib/error-reports.ts).
   if (id === 'privacy') return errorReportsOffered(platform);
+  if (id === 'dictation') return dictationApi() !== undefined;
   return id !== 'claude-accounts' || claudeAccountsOffered(platform);
 }

@@ -53,6 +53,7 @@ export const SETTINGS_PAGES: SettingsPageDef[] = [
     { id: 'google-workspace', title: 'Google', keywords: ['gmail', 'calendar', 'drive'] },
     { id: 'slack', title: 'Slack' },
     { id: 'discord', title: 'Discord' },
+    { id: 'dictation', title: 'Dictation', keywords: ['voice', 'speech', 'transcribe', 'Parakeet', 'Whisper'] },
   ] },
   { id: 'extensions', label: 'Extensions', blocks: [
     { id: 'skills', title: 'Skills & plugins', keywords: ['plugins'] },

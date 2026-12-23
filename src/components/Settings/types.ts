@@ -163,7 +163,7 @@ export interface AppSettings {
   secretsSet?: SecretsSet;
 }
 
-export type SettingsSection = 'general' | 'startup' | 'session-recording' | 'privacy' | 'notification-events' | 'terminal' | 'text-size' | 'git' | 'notifications' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'permissions-allow' | 'permissions-deny' | 'permissions-supervisor' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
+export type SettingsSection = 'general' | 'startup' | 'session-recording' | 'privacy' | 'notification-events' | 'terminal' | 'text-size' | 'git' | 'notifications' | 'slack' | 'discord' | 'socialdata' | 'tasmania' | 'google-workspace' | 'dictation' | 'ai-providers' | 'claude-accounts' | 'inference-endpoints' | 'permissions' | 'permissions-allow' | 'permissions-deny' | 'permissions-supervisor' | 'skills' | 'hermes' | 'hermes-gateways' | 'memory' | 'mcp' | 'cli' | 'system';
 
 /**
  * The seven tabs of Settings (3.0.0, frame 15.159 of design/b/settings.pen). A `SettingsSection` is a block of a tab,

@@ -29,6 +29,7 @@ export { SocialDataSection } from './SocialDataSection';
 export { TasmaniaSection } from './TasmaniaSection';
 export { TasmaniaIcon } from './TasmaniaIcon';
 export { GoogleWorkspaceSection } from './GoogleWorkspaceSection';
+export { DictationSection } from './DictationSection';
 export { AIProvidersSection } from './AIProvidersSection';
 export { ClaudeAccountsSection } from './ClaudeAccountsSection';
 export { InferenceEndpointsSection } from './InferenceEndpointsSection';
