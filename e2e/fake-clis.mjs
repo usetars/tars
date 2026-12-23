@@ -123,12 +123,12 @@ const GEMINI_REDACTED = /TOKEN|SECRET|PASSWORD|KEY|AUTH|CREDENTIAL/i;
  *   while a SessionStart hook still ran (1753 ms, hook 1635 to 2692 ms), lost; after it, kept; the field drawn at 2828
  *   and 3450 ms for hooks ending at 2751 and 3368 ms.
  * - gemini: as qwen-code, its fork, with the same field. Assumed, not measured: not installed here.
- * - opencode, pi, grok, amp: nothing on screen until DRAWS_AT_MS, a slow start, then keys KEYS_AFTER_MS after that
+ * - opencode, pi, grok, amp: nothing on screen until DRAWS_AT_MS (FAKE_DRAWS_AT_MS), a slow start, then keys KEYS_AFTER_MS after that
  *   first drawing. Assumed, not measured: not installed here, and amp and grok reach no prompt without a login or a key.
  * codex's is e2e/fake-codex.mjs: at once, at its prompt (measured on 0.163).
  */
 const READY = { claude: 'at-once', 'qwen-code': 'field', gemini: 'field', opencode: 'boot', pi: 'boot', grok: 'boot', amp: 'boot' };
-const DRAWS_AT_MS = 3000;
+const DRAWS_AT_MS = Number(process.env.FAKE_DRAWS_AT_MS) || 3000;
 const KEYS_AFTER_MS = 1200;
 const FIELD = '> Type your message or @path/to/file';
 
