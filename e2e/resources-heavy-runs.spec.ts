@@ -123,8 +123,10 @@ for (const newInterface of [false, true]) {
         const share = /(\d+) % of (\d+) GB · floor 20 %/.exec(memSub);
         expect(share).not.toBeNull();
         const shown = Number.parseFloat(values['FREE MEMORY']) * (values['FREE MEMORY'].endsWith('MB') ? 1 / 1024 : 1);
-        // The figure is the share of the total, to the rounding of the share's whole percent.
-        expect(Math.abs(shown - (Number(share![1]) / 100) * Number(share![2]))).toBeLessThan(0.02 * Number(share![2]));
+        // The figure is the share of the total, to the rounding of what is shown: a whole percent, a whole GB ("20 GB" for 19.5), a tenth.
+        const [part, total] = [Number(share![1]) / 100, Number(share![2])];
+        expect(shown).toBeGreaterThan((part - 0.005) * (total - 0.5) - 0.06);
+        expect(shown).toBeLessThan((part + 0.005) * (total + 0.5) + 0.06);
       }
       const disk = await page.evaluate(() => window.electronAPI!.system.disk());
       expect(Math.abs(Number.parseFloat(values['FREE DISK']) - disk!.freeBytes / 1024 ** 3)).toBeLessThan(0.2);
