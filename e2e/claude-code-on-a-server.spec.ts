@@ -23,12 +23,15 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 3. The user picks one of Claude's own models: the agent stays on the server, or starts there; or picking it for one
  *    agent moves another.
  * 4. Claude Code in auto mode on a server is saved or created; the refusal is not the app's own sentence; or part of
- *    a refused save is kept (the name, the mode).
+ *    a refused save is kept (the name, the mode). An agent already saved that way is changed by being opened.
  * 5. New agent does not offer the server's models to Claude Code; or the agent made there is not on the server, does not
  *    start, or gets no answer from it.
  * 6. "Claude Code is signed out" is shown for an agent on a server, which needs no Claude account, or holds its save or
  *    its creation; or it is no longer shown for Claude's own models.
  * 7. An uncaught error in the page.
+ * 8. New agent, which opens in auto, refuses its first create once a server's model is picked: the mode shown does not
+ *    become manual, becomes bypass, or is not the one saved. The same for an agent moved to Claude Code from another
+ *    program; or going back to one of Claude's own models changes the mode shown.
  *
  * The real app, its window driven as a user does. The server is a stand-in on the loopback that speaks Anthropic
  * Messages and takes its own key only. Claude Code is the stand-in of fake-clis.mjs, behind a script that says it is
@@ -42,6 +45,8 @@ const KEPT = '11111111-0000-4000-8000-000000001170';
 const OTHER = '22222222-0000-4000-8000-000000001170';
 const LEAVES = '33333333-0000-4000-8000-000000001170';
 const REFUSED = '44444444-0000-4000-8000-000000001170';
+const MOVED = '55555555-0000-4000-8000-000000001170';
+const IN_AUTO = '66666666-0000-4000-8000-000000001170';
 const AUTO_REFUSED = 'Claude Code auto mode cannot run on an inference endpoint';
 type Api = { electronAPI: Record<string, Record<string, (...a: unknown[]) => Promise<unknown>>> };
 type Agent = { id: string; name?: string; provider?: string; model?: string; permissionMode?: string; endpointId?: string };
@@ -112,7 +117,7 @@ if (argv[0] === 'auth' && argv[1] === 'status') {
 `;
 
 test('an agent running Claude Code on a model server is made, edited and kept there from the window', async () => {
-  test.setTimeout(6 * 60_000);
+  test.setTimeout(8 * 60_000);
   const home = fs.mkdtempSync('/tmp/dorothy-e2e-claude-server-');
   const project = path.join(home, 'projects', 'project-a');
   const dir = path.join(home, '.tars');
@@ -135,6 +140,9 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     agent(OTHER, 'Other program', { provider: 'grok', cliPath: undefined }),
     agent(LEAVES, 'Leaves'),
     agent(REFUSED, 'Refused'),
+    agent(MOVED, 'Moved', { provider: 'codex', permissionMode: 'auto', cliPath: undefined }),
+    // Saved before the app refused it.
+    agent(IN_AUTO, 'In auto', { permissionMode: 'auto' }),
   ], null, 2));
   fs.writeFileSync(path.join(dir, 'projects.json'), JSON.stringify([project]));
   fs.writeFileSync(path.join(dir, 'hermes-connection.json'), JSON.stringify({ mode: 'local', localPort: 9, authMode: 'token' }));
@@ -184,11 +192,20 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     };
     const modelOf = (d: Locator) => d.getByRole('button', { name: 'Model', exact: true });
     const signedOutLine = (d: Locator) => d.locator('[data-claude-signed-out]');
-    const mode = async (d: Locator, value: string) => {
+    const modeRadio = async (d: Locator, value: string) => {
       const group = d.getByRole('radiogroup', { name: 'Permission mode', exact: true });
       if (!(await group.count())) await d.getByRole('button', { name: /^Options/ }).click();
-      await group.getByRole('radio', { name: value, exact: true }).click();
+      return group.getByRole('radio', { name: value, exact: true });
     };
+    const mode = async (d: Locator, value: string) => (await modeRadio(d, value)).click();
+    /** The mode the selector shows: `manual` is `normal` once saved. */
+    const showsMode = async (d: Locator, value: string, words: string) =>
+      expect.soft(await modeRadio(d, value), words).toHaveAttribute('aria-checked', 'true');
+    const pickServerModel = async (d: Locator) => {
+      await modelOf(d).click();
+      await page.locator(`[role="option"][data-value="@server/${EP}/${MODEL}"]`).click({ timeout: 15_000 });
+    };
+    const ownModel = page.locator('[role="option"]:not([data-value^="@server/"]):not([data-value="default"])').first();
     const save = () => edit.getByRole('button', { name: 'Save changes', exact: true }).click();
     /** The dialog closed by its save; one left open is closed, so the next step has the page. */
     const saved = async () => {
@@ -236,10 +253,9 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     await page.locator('[role="option"][data-value="claude"]').click({ timeout: 15_000 });
     await expect.soft(modelOf(edit), '1: Claude Code picked again keeps it').toHaveText(MODEL);
     await modelOf(edit).click();
-    const own = page.locator('[role="option"]:not([data-value^="@server/"]):not([data-value="default"])').first();
-    await expect(own).toBeVisible({ timeout: 15_000 });
-    const picked = await own.getAttribute('data-value');
-    await own.click();
+    await expect(ownModel).toBeVisible({ timeout: 15_000 });
+    const picked = await ownModel.getAttribute('data-value');
+    await ownModel.click();
     await expect.soft(signedOutLine(edit), '6: signed out is said for one of Claude\'s own models').toBeVisible();
     await stepShot(page, '02-claude-model-picked');
     await save();
@@ -272,33 +288,69 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     expect.soft(saveWords ?? '', '4: the save is refused in the app\'s words').toContain(AUTO_REFUSED);
     expect.soft(after, '4: nothing of it is kept').toEqual(before);
 
-    // 5, 6, 4. New agent: Claude Code on the server's model, refused in auto mode, then made in bypass.
-    await page.getByRole('button', { name: '+ Agent', exact: true }).click({ timeout: 60_000 });
+    // 4. Already in auto on its server: opened, it still says so, and its save is refused until a mode is chosen.
+    const inAutoBefore = await runs(IN_AUTO);
+    await openEdit(IN_AUTO);
+    await showsMode(edit, 'auto', '4: opened, it shows the mode it is saved in');
+    await edit.getByLabel('Agent name').fill('In auto, renamed');
+    await save();
+    const inAutoRefused = await comes(async () => (await notSaved.count()) > 0, 30_000);
+    const inAutoWords = inAutoRefused ? await notSaved.getAttribute('title') : null;
+    if (await edit.count()) await edit.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const inAutoAfter = await runs(IN_AUTO);
+    keep({ inAutoWords, inAutoBefore, inAutoAfter });
+    expect.soft(inAutoWords ?? '', '4: its rename is refused in the app\'s words').toContain(AUTO_REFUSED);
+    expect.soft(inAutoAfter, '4: and changes nothing of it').toEqual(inAutoBefore);
+
+    // 5, 6, 8. New agent as it opens, in auto: a server's model picked, a task, and it is made at the first try.
     const made = dialog('New agent');
-    await expect(made).toBeVisible({ timeout: 30_000 });
-    await made.getByLabel('Agent name').fill('Made here');
-    await made.getByRole('button', { name: 'Project', exact: true }).click();
-    await page.getByRole('option').filter({ hasText: 'project-a' }).first().click();
+    const openNew = async (name: string) => {
+      await page.getByRole('button', { name: '+ Agent', exact: true }).click({ timeout: 60_000 });
+      await expect(made).toBeVisible({ timeout: 30_000 });
+      await made.getByLabel('Agent name').fill(name);
+      await made.getByRole('button', { name: 'Project', exact: true }).click();
+      await page.getByRole('option').filter({ hasText: 'project-a' }).first().click();
+      await made.getByPlaceholder('Describe what you want done.').fill('Say hello.');
+    };
+    const create = made.getByRole('button', { name: 'Create and start', exact: true });
+    const beforeFirst = (await list()).map(a => a.id);
+    await openNew('First try');
     await expect.soft(signedOutLine(made), '6: signed out is said before a server is picked').toBeVisible({ timeout: 15_000 });
-    await modelOf(made).click();
-    await page.locator(`[role="option"][data-value="@server/${EP}/${MODEL}"]`).click({ timeout: 15_000 });
+    await showsMode(made, 'auto', '8: New agent opens in auto');
+    await pickServerModel(made);
     await expect.soft(modelOf(made), '5: the server\'s model is picked').toHaveText(MODEL);
     await expect.soft(signedOutLine(made), '6: signed out is no longer said').toHaveCount(0);
+    await showsMode(made, 'manual', '8: on the server it shows manual');
     await made.getByRole('button', { name: 'What it runs', exact: true }).click();
     const claudeRow = page.locator('[role="option"][data-value="claude"]');
     await expect(claudeRow).toBeVisible();
     const claudeRowSays = await claudeRow.innerText();
     await made.getByRole('button', { name: 'What it runs', exact: true }).click();
-    await made.getByPlaceholder('Describe what you want done.').fill('Say hello.');
+    await stepShot(page, '04-server-model-picked');
+    await create.click();
+    const firstMade = await comes(async () => (await made.count()) === 0, 30_000);
+    if (!firstMade) await made.getByRole('button', { name: 'Cancel', exact: true }).click();
+    const first = (await list()).find(a => !beforeFirst.includes(a.id))?.id ?? '';
+    const firstReached = firstMade && await comes(() => messagesOf(first).length > 0);
+    if (firstReached) await comes(() => sessions().some(s => s.agent === first), 15_000);
+    keep({ claudeRowSays, firstMade, first: await runs(first), firstMessages: messagesOf(first), firstSessions: sessions().filter(s => s.agent === first) });
+    expect.soft(claudeRowSays, '6: nor beside Claude Code in the list').not.toContain('signed out');
+    expect.soft(firstMade, '8: made at the first try').toBe(true);
+    expect.soft(await runs(first), '8: on the server, in the mode shown').toEqual({ name: 'First try', provider: 'claude', model: MODEL, permissionMode: 'normal', endpointId: EP });
+    expect.soft(firstReached, '8: it starts there').toBe(true);
+    expect.soft(sessions().filter(s => s.agent === first).map(s => s.answer), '8: and is answered').toContain(`SERVER-OK ${marker}`);
+
+    // 4, 5. Auto chosen by hand on a server: refused, then made in bypass.
+    await openNew('Made here');
+    await pickServerModel(made);
     await mode(made, 'auto');
     const known = (await list()).map(a => a.id);
-    const create = made.getByRole('button', { name: 'Create and start', exact: true });
     await create.click();
     const notCreated = made.getByRole('alert').filter({ hasText: 'Not created' });
     await expect(notCreated, '4: auto mode on a server is not created').toBeVisible({ timeout: 30_000 });
     const createWords = await notCreated.getAttribute('title');
     const afterRefusal = (await list()).map(a => a.id);
-    await stepShot(page, '04-auto-not-created');
+    await stepShot(page, '05-auto-not-created');
     await mode(made, 'bypass');
     await create.click();
     await expect(made).toHaveCount(0, { timeout: 60_000 });
@@ -306,14 +358,32 @@ test('an agent running Claude Code on a model server is made, edited and kept th
     const id = created?.id ?? '';
     const createdReached = await comes(() => messagesOf(id).length > 0);
     await comes(() => sessions().some(s => s.agent === id), 15_000);
-    await stepShot(page, '05-created');
-    keep({ claudeRowSays, createWords, created: await runs(id), createdMessages: messagesOf(id), createdSessions: sessions().filter(s => s.agent === id) });
-    expect.soft(claudeRowSays, '6: nor beside Claude Code in the list').not.toContain('signed out');
+    await stepShot(page, '06-created');
+    keep({ createWords, created: await runs(id), createdMessages: messagesOf(id), createdSessions: sessions().filter(s => s.agent === id) });
     expect.soft(createWords ?? '', '4: in the app\'s words').toContain(AUTO_REFUSED);
     expect.soft(afterRefusal, '4: and no agent is made').toEqual(known);
     expect.soft(await runs(id), '5: it is on the server').toEqual({ name: 'Made here', provider: 'claude', model: MODEL, permissionMode: 'bypass', endpointId: EP });
     expect.soft(createdReached, '5: it starts there').toBe(true);
     expect.soft(sessions().filter(s => s.agent === id).map(s => s.answer), '5: and is answered').toContain(`SERVER-OK ${marker}`);
+
+    // 8. Another program's agent, in auto on the server, moved to Claude Code: it leaves the server, then goes back to it.
+    await openEdit(MOVED);
+    await edit.getByRole('button', { name: 'What it runs', exact: true }).click();
+    await page.locator('[role="option"][data-value="claude"]').click({ timeout: 15_000 });
+    await showsMode(edit, 'auto', '8: Claude Code on its own models keeps auto');
+    await pickServerModel(edit);
+    await showsMode(edit, 'manual', '8: on the server it shows manual');
+    await modelOf(edit).click();
+    await ownModel.click({ timeout: 15_000 });
+    await showsMode(edit, 'manual', '8: back on one of Claude\'s own models, the mode shown stays');
+    await pickServerModel(edit);
+    await stepShot(page, '07-moved-to-claude');
+    await save();
+    const movedSaved = await saved();
+    const moved = await runs(MOVED);
+    keep({ movedSaved, moved });
+    expect.soft(movedSaved, '8: the move is saved at the first try').toBe(true);
+    expect.soft(moved, '8: on the server, in the mode shown').toEqual({ name: 'Moved', provider: 'claude', model: MODEL, permissionMode: 'normal', endpointId: EP });
 
     expect.soft(server.hits.filter(h => !h.ownKey), 'the server only ever saw its own key').toEqual([]);
     expect.soft(pageErrors, '7: uncaught errors in the page').toEqual([]);
