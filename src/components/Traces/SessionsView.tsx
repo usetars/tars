@@ -8,7 +8,7 @@ import type { HarnessId, TraceFilter, TraceSessionSummary, TraceSettingsView } f
 import { bytes } from '@/components/Resources/format';
 import { Notice, Unread } from '@/components/Resources/bits';
 import { fmtTokens } from '@/lib/usage-format';
-import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outcomeOf, projectNameOf, reasonOf, sizeOf } from '@/lib/traces-format';
+import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outcomeOf, projectNameOf, reasonOf, recordingPausedOf, sizeOf } from '@/lib/traces-format';
 import { useEndpoints } from '@/hooks/useEndpoints';
 import { useElectronAgents } from '@/hooks/useElectron';
 import { StateLine } from './bits';
@@ -73,6 +73,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
     return tracesApi()?.onChanged(read);
   }, []);
   const { agents } = useElectronAgents();
+  const pausedLine = stats && recording?.record !== false ? recordingPausedOf(stats) : null;
   const [selected, setSelected] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<{ traceIds?: string[]; label: string; body: string } | null>(null);
   /** A removal main refused: said in its dialog, above its answers; the dialog's button tries again. */
@@ -116,13 +117,16 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
         : onServers === 0 ? `recording on · 0 of ${agents.length} agents use your own model servers`
           : 'recording on · nothing recorded yet';
     return (
-      <section data-traces-empty className="border border-border bg-card px-[18px] py-[22px] space-y-1.5">
-        <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
-        <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
-        <div className="pt-2">
-          <Button variant="primary" onClick={onRecording}><Settings className="w-3.5 h-3.5" />General</Button>
-        </div>
-      </section>
+      <>
+        {pausedLine && <Notice tone="waiting">{pausedLine}</Notice>}
+        <section data-traces-empty className="border border-border bg-card px-[18px] py-[22px] space-y-1.5">
+          <h2 className="font-serif text-lg leading-tight text-foreground">No sessions yet</h2>
+          <p data-traces-empty-line className="font-mono text-[11px] text-muted-foreground">{line}</p>
+          <div className="pt-2">
+            <Button variant="primary" onClick={onRecording}><Settings className="w-3.5 h-3.5" />General</Button>
+          </div>
+        </section>
+      </>
     );
   }
 
@@ -140,6 +144,8 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
           <StateLine word={`recording ${recording.record ? 'on' : 'off'} · ${shared ? `shared with ${shared}` : 'not shared'}`} tone={recording.record ? 'running' : 'idle'} />
         </div>
       )}
+
+      {pausedLine && <Notice tone="waiting">{pausedLine}</Notice>}
 
       {stats?.bodiesDropped && (
         <Notice tone="waiting">

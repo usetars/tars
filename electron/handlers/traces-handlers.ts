@@ -8,7 +8,7 @@ import {
 } from '../services/inference-endpoints';
 import {
   endpointWaits, gateInputOf, readerTokenStatus, revokeReaderToken, rotateReaderToken, sweepTraces, traceSettingsOf, traceStore,
-  withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
+  traceRecordingState, withdrawUploadConsent, holdRevoke, setTraining, trainingNote, uploadConsentAt,
 } from '../services/traces-runtime';
 import type { TraceFilter } from '../services/trace-store';
 import { CLOSED_MODELS_WARNING, traceDecision } from '../services/trace-gate';
@@ -384,7 +384,12 @@ export function registerTracesHandlers(deps: TracesHandlerDeps): void {
 
   ipcMain.handle('traces:stats', () => {
     const t = traceSettingsOf(deps.getAppSettings());
-    return whenAnswered(traceStore().stats(), s => ({ bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests, oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject }));
+    const recording = traceRecordingState();
+    return whenAnswered(traceStore().stats(), s => ({
+      bytes: s.bytes, capBytes: t.capBytes, retentionDays: t.retentionDays, sessions: s.sessions, requests: s.requests,
+      oldest: s.oldest, bodiesDropped: s.bodiesDropped, byProject: s.byProject,
+      recordingPaused: recording.recordingPaused, freeBytes: recording.freeBytes, floorBytes: recording.floorBytes,
+    }));
   });
 
   ipcMain.handle('traces:list', (_e, filter: unknown) => traceStore().list(cleanFilter(filter)));

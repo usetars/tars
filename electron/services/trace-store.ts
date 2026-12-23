@@ -541,6 +541,16 @@ CREATE TABLE IF NOT EXISTS request_messages (
   PRIMARY KEY (request_id, position)
 );
 CREATE INDEX IF NOT EXISTS request_messages_hash ON request_messages(message_hash);
+CREATE TABLE IF NOT EXISTS message_links (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  trace_id TEXT NOT NULL,
+  parent_id INTEGER NOT NULL DEFAULT 0,
+  message_hash TEXT NOT NULL,
+  depth INTEGER NOT NULL,
+  prefix_hash TEXT NOT NULL,
+  UNIQUE(trace_id, prefix_hash)
+);
+CREATE INDEX IF NOT EXISTS message_links_hash ON message_links(message_hash);
 CREATE TABLE IF NOT EXISTS blobs (hash TEXT PRIMARY KEY, size INTEGER NOT NULL, stored INTEGER NOT NULL, codec TEXT NOT NULL, data BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS typed_inputs (
   id INTEGER PRIMARY KEY, agent_id TEXT NOT NULL, at INTEGER NOT NULL, author TEXT NOT NULL, author_detail TEXT,
@@ -631,6 +641,12 @@ const ADDED_COLUMNS: ReadonlyArray<readonly [table: string, column: string, type
   // for the rows of 2.1.1, whose tries all ended.
   ['workspace_final', 'reason', 'TEXT'],
   ['workspace_final', 'unfinished', 'INTEGER'],
+  // BAC-1118: a request's links to its messages, stored once per unique history prefix in message_links. Old rows read
+  // 0 and keep their request_messages rows; new and converted rows read 1 and point at their chain's head.
+  ['requests', 'links_version', 'INTEGER NOT NULL DEFAULT 0'],
+  ['requests', 'link_head', 'INTEGER'],
+  ['requests', 'input_links', 'INTEGER'],
+  ['requests', 'link_count', 'INTEGER'],
 ];
 
 /** Per request, what the cap counts on top of its blobs: the rows themselves. */
@@ -711,6 +727,14 @@ CREATE INDEX IF NOT EXISTS requests_tools ON requests(tools_hash);
  * hash or the request's id (measured on 20/12, 2.1.0 counted none: 423 MB counted for a file of 2,008 MB).
  */
 const LINK_BYTES = 235;
+
+/** How many old requests one piece of the links' conversion reads (BAC-1118). */
+export const LINKS_MIGRATION_ROWS = 200;
+
+/** A unique history prefix of a trace, 128 bits of SHA-256 over the parent prefix and the message's hash. */
+function prefixHashOf(parentPrefix: string, messageHash: string): string {
+  return createHash('sha256').update(parentPrefix).update('\0').update(messageHash).digest('hex').slice(0, 32);
+}
 
 /** How long after its end a session's branch is still watched for a merge or a deletion (as the PR watch, 14 days). */
 const WORKSPACE_FINAL_DAYS = 14;
@@ -996,6 +1020,79 @@ export class TraceStore {
       this.db.prepare('UPDATE store_totals SET bytes = bytes + ?, n = n + ?, scanned = ? WHERE src = ?').run(part.bytes, part.n, to, next.src);
       return !this.db.prepare('SELECT 1 FROM store_totals WHERE scanned < upto').get();
     }).immediate();
+  }
+
+  /** Whether every old request of this store has been read by the links' conversion (BAC-1118). */
+  linksMigrationDone(): boolean {
+    const row = this.db.prepare(`SELECT v FROM meta WHERE k = 'links_mig_version'`).get() as { v?: string } | undefined;
+    return row?.v === '1';
+  }
+
+  /**
+   * One piece of the conversion of a 2.1.1 or 2.1.2 store's links, in its own transaction: read `rows` old requests,
+   * build or reuse their message_links prefixes, write the head and counts, delete their request_messages rows, and
+   * move the cursor with them. A request whose directions are not an input prefix followed by at most one output is
+   * left old, readable by the fallback. A crash rolls the whole piece back, cursor included.
+   */
+  migrateLinksPiece(rows = LINKS_MIGRATION_ROWS): { done: boolean; converted: number } {
+    return this.db.transaction(() => {
+      const doneRow = this.db.prepare(`SELECT v FROM meta WHERE k = 'links_mig_version'`).get() as { v?: string } | undefined;
+      if (doneRow?.v === '1') return { done: true, converted: 0 };
+      const uptoRow = this.db.prepare(`SELECT v FROM meta WHERE k = 'links_mig_upto'`).get() as { v?: string } | undefined;
+      let upto: number;
+      if (uptoRow?.v !== undefined) upto = Number(uptoRow.v);
+      else {
+        upto = (this.db.prepare('SELECT COALESCE(MAX(rowid), 0) AS n FROM requests').get() as { n: number }).n;
+        this.db.prepare(`INSERT INTO meta (k, v) VALUES ('links_mig_upto', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`).run(String(upto));
+      }
+      const cursorRow = this.db.prepare(`SELECT v FROM meta WHERE k = 'links_mig_cursor'`).get() as { v?: string } | undefined;
+      const cursor = cursorRow?.v !== undefined ? Number(cursorRow.v) : 0;
+      if (cursor >= upto) {
+        this.db.prepare(`INSERT INTO meta (k, v) VALUES ('links_mig_version', '1') ON CONFLICT(k) DO UPDATE SET v = excluded.v`).run();
+        return { done: true, converted: 0 };
+      }
+      const batch = this.db.prepare(`SELECT rowid, request_id, trace_id, links_version FROM requests
+        WHERE rowid > ? AND rowid <= ? ORDER BY rowid LIMIT ?`).all(cursor, upto, rows) as Array<{ rowid: number; request_id: string; trace_id: string; links_version: number | null }>;
+      const readLinks = this.db.prepare('SELECT message_hash, direction FROM request_messages WHERE request_id = ? ORDER BY position');
+      const update = this.db.prepare('UPDATE requests SET links_version = 1, link_head = ?, input_links = ?, link_count = ? WHERE request_id = ?');
+      const dropLinks = this.db.prepare('DELETE FROM request_messages WHERE request_id = ?');
+      const linkStatements = this.linkStatements();
+      let converted = 0;
+      let last = cursor;
+      for (const req of batch) {
+        last = req.rowid;
+        if (num(req.links_version) !== 0) continue;
+        const old = readLinks.all(req.request_id) as Array<{ message_hash: string; direction: string }>;
+        let inputs = 0;
+        let sawOutput = false;
+        let valid = true;
+        for (const l of old) {
+          if (l.direction === 'input') { if (sawOutput) { valid = false; break; } inputs++; }
+          else if (l.direction === 'output') { if (sawOutput) { valid = false; break; } sawOutput = true; }
+          else { valid = false; break; }
+        }
+        if (!valid) continue;
+        const hashes = old.map(l => String(l.message_hash));
+        const head = hashes.length ? this.writeLinks(String(req.trace_id), hashes, linkStatements).head : null;
+        update.run(head, inputs, hashes.length, req.request_id);
+        if (old.length) dropLinks.run(req.request_id);
+        converted++;
+      }
+      const done = batch.length < rows || last >= upto;
+      this.db.prepare(`INSERT INTO meta (k, v) VALUES ('links_mig_cursor', ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v`).run(String(done ? upto : last));
+      if (done) this.db.prepare(`INSERT INTO meta (k, v) VALUES ('links_mig_version', '1') ON CONFLICT(k) DO UPDATE SET v = excluded.v`).run();
+      return { done, converted };
+    }).immediate();
+  }
+
+  /** The whole conversion, in place: for tests and tools; the application runs it by pieces in the store's thread. */
+  migrateLinks(rows = LINKS_MIGRATION_ROWS): { converted: number } {
+    let converted = 0;
+    for (;;) {
+      const r = this.migrateLinksPiece(rows);
+      converted += r.converted;
+      if (r.done) return { converted };
+    }
   }
 
   close(): void {
@@ -1987,23 +2084,28 @@ export class TraceStore {
     let newMessages = 0;
     const dropped = this.bodiesDropped;
     let toolsHash: string | undefined;
+    let linkHead: number | null = null;
+    let inputLinks = 0;
+    let linkCount = 0;
     if (req && !dropped) {
       if (req.system !== undefined) added += this.putBlob(req.system).added;
       if (req.tools) { const t = this.putBlob(req.tools); toolsHash = t.hash; added += t.added; }
-      const link = this.db.prepare('INSERT INTO request_messages (request_id, position, message_hash, direction) VALUES (?, ?, ?, ?)');
-      req.input.forEach((m, i) => {
+      const hashes: string[] = [];
+      req.input.forEach((m) => {
         const b = this.putBlob(m);
         if (b.added) newMessages++;
         added += b.added;
-        link.run(requestId, i, b.hash, 'input');
-        links++;
+        hashes.push(b.hash);
       });
+      inputLinks = hashes.length;
       if (resp.output !== null) {
         const b = this.putBlob(resp.output);
         added += b.added;
-        link.run(requestId, req.input.length, b.hash, 'output');
-        links++;
+        hashes.push(b.hash);
       }
+      linkCount = hashes.length;
+      links = linkCount;
+      if (hashes.length) linkHead = this.writeLinks(rec.traceId, hashes).head;
     } else if (req?.tools) {
       toolsHash = hashOf(req.tools);
     }
@@ -2026,8 +2128,9 @@ export class TraceStore {
     this.db.prepare(`INSERT INTO requests (request_id, upstream_request_id, trace_id, turn_id, seq, side, surface, model_requested,
       model_served, params_json, system_hash, tools_hash, started_at, ttft_ms, total_ms, tokens_in, tokens_cached, tokens_out, status, error,
       finish_reason, streamed, req_bytes, resp_bytes, new_messages, attempts, held_ms, bodies_dropped, live_sessions,
-      rtt_ms, clock_offset_ms, queue_ms, upstream_ms, cancel_json, context_reset_json, history_keys, link_bytes)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      rtt_ms, clock_offset_ms, queue_ms, upstream_ms, cancel_json, context_reset_json, history_keys, link_bytes,
+      links_version, link_head, input_links, link_count)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
       requestId, rec.upstreamRequestId ?? null, rec.traceId, turnId ?? null, seqRow.n, side ? 1 : 0, rec.surface, req?.model ?? null,
       resp.modelServed ?? null, params, systemHash ?? null, toolsHash ?? null, rec.startedAt,
       ttft, total, resp.usage.input, resp.usage.cached, resp.usage.output,
@@ -2037,7 +2140,7 @@ export class TraceStore {
       newMessages, rec.attempts, rec.heldMs, dropped ? 1 : 0, typeof rec.liveSessions === 'number' ? rec.liveSessions : null,
       rec.timing?.rttMs ?? null, rec.timing?.clockOffsetMs ?? null, rec.timing?.queueMs ?? null, rec.timing?.upstreamMs ?? null,
       rec.cancel ? JSON.stringify(rec.cancel) : null, reset ? JSON.stringify(reset) : null,
-      keys, linkBytes);
+      keys, linkBytes, 1, linkHead, inputLinks, linkCount);
     // The harness's own session id: the first it sent stays (a resumed session keeps the id it began with).
     if (rec.nativeSessionId) {
       this.db.prepare('UPDATE traces SET native_session_id = ? WHERE trace_id = ? AND native_session_id IS NULL').run(rec.nativeSessionId, rec.traceId);
@@ -2081,6 +2184,54 @@ export class TraceStore {
   }
 
   /**
+   * The message_links nodes of one request's hash sequence, from its root: reuse every prefix already there and insert
+   * only the suffix that is new. A retry of the same history adds nothing (BAC-1118).
+   */
+  private linkStatements(): { find: Database.Statement; insert: Database.Statement } {
+    return {
+      find: this.db.prepare('SELECT id, parent_id, message_hash, depth FROM message_links WHERE trace_id = ? AND prefix_hash = ?'),
+      insert: this.db.prepare('INSERT INTO message_links (trace_id, parent_id, message_hash, depth, prefix_hash) VALUES (?, ?, ?, ?, ?)'),
+    };
+  }
+
+  private writeLinks(traceId: string, hashes: string[], prepared?: { find: Database.Statement; insert: Database.Statement }): { head: number | null; count: number } {
+    let parentId = 0;
+    let parentPrefix = '';
+    let head: number | null = null;
+    const { find, insert } = prepared ?? this.linkStatements();
+    for (let i = 0; i < hashes.length; i++) {
+      const hash = hashes[i];
+      const prefix = prefixHashOf(parentPrefix, hash);
+      const depth = i + 1;
+      const existing = find.get(traceId, prefix) as { id: number; parent_id: number; message_hash: string; depth: number } | undefined;
+      if (existing) {
+        // A prefix hash is 128 bits, and still checked: a mismatch fails the piece and leaves the store as it was.
+        if (existing.parent_id !== parentId || existing.message_hash !== hash || existing.depth !== depth) {
+          throw new Error(`message_links prefix collision on trace ${traceId}`);
+        }
+        parentId = existing.id;
+      } else {
+        parentId = Number(insert.run(traceId, parentId, hash, depth, prefix).lastInsertRowid);
+      }
+      parentPrefix = prefix;
+      head = parentId;
+    }
+    return { head, count: hashes.length };
+  }
+
+  /** A request's output hash, through message_links for a new row and request_messages for an old one. */
+  private outputHashOf(prev: Row): string | undefined {
+    if (num(prev.links_version) === 1) {
+      const head = optNum(prev.link_head);
+      if (head === undefined || num(prev.link_count) <= num(prev.input_links)) return undefined;
+      const row = this.db.prepare('SELECT message_hash FROM message_links WHERE id = ?').get(head) as Row | undefined;
+      return row ? String(row.message_hash) : undefined;
+    }
+    const out = this.db.prepare(`SELECT message_hash FROM request_messages WHERE request_id = ? AND direction = 'output'`).get(String(prev.request_id)) as Row | undefined;
+    return out ? String(out.message_hash) : undefined;
+  }
+
+  /**
    * How this request's history rewrites the last main request's (trace-wire.ts historyRewrite), or nothing: never for a
    * history kept server-side (`previous_response_id`, only the new items sent), nor when either request's bodies were
    * not kept (past the cap: nothing to compare). The tokens it dropped: the earlier prompt less this one, as the
@@ -2088,7 +2239,7 @@ export class TraceStore {
    */
   private rewriteOf(rec: WireRecord, req: NonNullable<ReturnType<typeof parseRequest>>, promptTokens: number, harness: string): { reset?: ContextReset; kept?: boolean; again: boolean } | undefined {
     if (this.bodiesDropped || req.params.previous_response_id !== undefined) return undefined;
-    const prev = this.db.prepare(`SELECT request_id, tokens_in, history_keys FROM requests WHERE trace_id = ? AND side = 0 AND bodies_dropped = 0
+    const prev = this.db.prepare(`SELECT request_id, tokens_in, history_keys, links_version, link_head, input_links, link_count FROM requests WHERE trace_id = ? AND side = 0 AND bodies_dropped = 0
       AND history_keys IS NOT NULL ORDER BY rowid DESC LIMIT 1`).get(rec.traceId) as Row | undefined;
     const keys = jsonOf<string[]>(prev?.history_keys) ?? [];
     if (!prev || !keys.length) return undefined;
@@ -2097,8 +2248,8 @@ export class TraceStore {
     if (cur.length === keys.length && cur.every((k, i) => k === keys[i])) return { again: true };
     // A harness whose history is not measured is never marked on the wire's guess (the Audit's I-1 on #687).
     if (!REWRITE_MEASURED.has(harness)) return { again: false };
-    const out = this.db.prepare(`SELECT message_hash FROM request_messages WHERE request_id = ? AND direction = 'output'`).get(prev.request_id) as Row | undefined;
-    const output = out ? this.getBlob(String(out.message_hash)) : undefined;
+    const outputHash = this.outputHashOf(prev);
+    const output = outputHash === undefined ? undefined : this.getBlob(outputHash);
     const askedTool = (Array.isArray(output) ? output : output === undefined ? [] : [output]).flatMap(i => partsOf(i)).some(p => p.kind === 'tool_call');
     const rewrite = historyRewrite(rec.surface, { keys, askedTool }, req.input);
     if (!rewrite) return { again: false };
@@ -2284,9 +2435,26 @@ export class TraceStore {
     system?: unknown; tools?: unknown[]; input: TraceMessageView[]; output: TraceMessageView[];
     raw: { system?: unknown; tools?: unknown[]; input: unknown[]; output?: unknown };
   } | null {
-    const r = this.db.prepare('SELECT system_hash, tools_hash FROM requests WHERE request_id = ?').get(requestId) as Row | undefined;
+    const r = this.db.prepare('SELECT system_hash, tools_hash, links_version, link_head, input_links, link_count FROM requests WHERE request_id = ?').get(requestId) as Row | undefined;
     if (!r) return null;
-    const links = this.db.prepare('SELECT message_hash, direction FROM request_messages WHERE request_id = ? ORDER BY position').all(requestId) as Row[];
+    let links: Array<{ message_hash: string; direction: string }>;
+    if (num(r.links_version) === 1) {
+      const head = optNum(r.link_head);
+      if (head === undefined) {
+        links = [];
+      } else {
+        // One walk up parent_id, root first: the chain is the request's sequence of hashes.
+        const chain = this.db.prepare(`WITH RECURSIVE chain(id, parent_id, message_hash, depth) AS (
+            SELECT id, parent_id, message_hash, depth FROM message_links WHERE id = ?
+            UNION ALL
+            SELECT m.id, m.parent_id, m.message_hash, m.depth FROM message_links m JOIN chain c ON m.id = c.parent_id
+          ) SELECT message_hash FROM chain ORDER BY depth`).all(head) as Array<{ message_hash: string }>;
+        const inputs = Math.min(num(r.input_links), chain.length);
+        links = chain.map((c, i) => ({ message_hash: String(c.message_hash), direction: i < inputs ? 'input' : 'output' }));
+      }
+    } else {
+      links = this.db.prepare('SELECT message_hash, direction FROM request_messages WHERE request_id = ? ORDER BY position').all(requestId) as Array<{ message_hash: string; direction: string }>;
+    }
     const system = this.getBlob(optStr(r.system_hash));
     const tools = this.getBlob(optStr(r.tools_hash)) as unknown[] | undefined;
     const inputRaw: unknown[] = [];
@@ -2321,6 +2489,7 @@ export class TraceStore {
    */
   private dropUnused(hashes: string[]): void {
     const drop = this.db.prepare(`DELETE FROM blobs WHERE hash = ? AND NOT EXISTS (SELECT 1 FROM request_messages WHERE message_hash = blobs.hash)
+      AND NOT EXISTS (SELECT 1 FROM message_links WHERE message_hash = blobs.hash)
       AND NOT EXISTS (SELECT 1 FROM requests WHERE system_hash = blobs.hash) AND NOT EXISTS (SELECT 1 FROM requests WHERE tools_hash = blobs.hash)`);
     for (const h of hashes) drop.run(h);
   }
@@ -2333,10 +2502,12 @@ export class TraceStore {
     let deleted = 0;
     for (const traceId of ids) {
       const used = (this.db.prepare(`SELECT message_hash AS h FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)
+        UNION SELECT message_hash FROM message_links WHERE trace_id = ?
         UNION SELECT system_hash FROM requests WHERE trace_id = ? AND system_hash IS NOT NULL
-        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
+        UNION SELECT tools_hash FROM requests WHERE trace_id = ? AND tools_hash IS NOT NULL`).all(traceId, traceId, traceId, traceId) as Array<{ h: string }>).map(r => r.h);
       const sent = !!this.db.prepare('SELECT 1 FROM uploads WHERE trace_id = ?').get(traceId);
       this.db.prepare('DELETE FROM request_messages WHERE request_id IN (SELECT request_id FROM requests WHERE trace_id = ?)').run(traceId);
+      this.db.prepare('DELETE FROM message_links WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM requests WHERE trace_id = ?').run(traceId);
       this.db.prepare('DELETE FROM typed_inputs WHERE used_by IN (SELECT turn_id FROM turns WHERE trace_id = ?)').run(traceId);
       this.db.prepare('DELETE FROM turns WHERE trace_id = ?').run(traceId);

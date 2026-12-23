@@ -8,6 +8,7 @@ import { describeSecretFileError, writeSecretFileSync } from '../utils/secret-fi
 import { hasOrchestratorPowers } from '../core/agent-role';
 import { ModelServersNotReady, notApprovedWords, notReadyWords } from '../core/model-servers';
 import { isQuitting } from '../core/quit-state';
+import { LAUNCH_MIN_FREE_BYTES, freeSpace } from '../core/disk-space';
 import { safeGit } from '../utils/safe-git';
 import { updateSharedJsonSync } from '../utils/shared-file';
 import { endpointProxySettled, isEndpointProxyListening, startEndpointProxy, stopEndpointProxy, type HoldEvent, type ProxySession } from './endpoint-proxy';
@@ -122,6 +123,48 @@ let uploader: TraceUploader | null = null;
 let uploadTimer: NodeJS.Timeout | null = null;
 let uploadSoon: NodeJS.Timeout | null = null;
 export const TRACES_INSTALL_FILE = privatePath('traces-install.json');
+
+/** Free space under which recording pauses (BAC-1118): the same floor a launch is refused under. */
+export const TRACES_MIN_FREE_BYTES = LAUNCH_MIN_FREE_BYTES;
+let recordingPaused = false;
+let lastFreeBytes: number | null = null;
+let floorTimer: NodeJS.Timeout | null = null;
+
+function gbText(n: number): string {
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : `${Math.round(n / 1024 ** 2)} MB`;
+}
+
+/**
+ * Whether trace writes are allowed now, refreshing the disk-floor state. Under the floor recording pauses and no new
+ * request, blob, link, workspace snapshot, tool call, event or intervention is written; when the space comes back the
+ * next check resumes it. A disk whose free space cannot be read pauses nothing. The change is said once.
+ */
+function refreshRecordingFloor(emit: boolean): void {
+  const free = freeSpace();
+  const paused = free !== null && free < TRACES_MIN_FREE_BYTES;
+  const freeChanged = free !== lastFreeBytes;
+  lastFreeBytes = free;
+  if (paused !== recordingPaused) {
+    recordingPaused = paused;
+    if (paused) console.warn(`[traces] recording paused: only ${gbText(free!)} free on this disk; it resumes under ${gbText(TRACES_MIN_FREE_BYTES)}.`);
+    else console.info('[traces] recording resumed: free space is back above the floor.');
+    if (emit) deps?.emit('traces:changed');
+  } else if (paused && freeChanged && emit) {
+    // The line shows how much is free: keep it current while recording stays paused.
+    deps?.emit('traces:changed');
+  }
+}
+
+export function traceRecordingAllowed(): boolean {
+  refreshRecordingFloor(true);
+  return !recordingPaused;
+}
+
+/** The disk-floor state the window reads with the traces' stats. */
+export function traceRecordingState(): { recordingPaused: boolean; freeBytes: number | null; floorBytes: number } {
+  refreshRecordingFloor(false);
+  return { recordingPaused, freeBytes: lastFreeBytes, floorBytes: TRACES_MIN_FREE_BYTES };
+}
 
 /**
  * The consent to upload, in a file of its own beside the install, in the private folder no agent is handed: it holds
@@ -950,6 +993,7 @@ function folderOf(agentId: string): string | undefined {
  * measured again on the default branch (a few per sweep, each git call bounded).
  */
 export async function finalizeWorkspaces(limit = 10): Promise<void> {
+  if (!traceRecordingAllowed()) return;
   const checked = await turnWorkspace().finalizeDue((s) => folderOf(s.agentId), limit);
   if (checked.some(c => c.result === 'merged' || c.result === 'deleted')) changed();
 }
@@ -1130,6 +1174,11 @@ function prEveryMs(): number {
 
 export function startTracesRuntime(d: TracesDeps): void {
   configureTraces(d);
+  recordingPaused = false;
+  lastFreeBytes = null;
+  traceRecordingAllowed();
+  floorTimer = setInterval(() => { traceRecordingAllowed(); }, 30_000);
+  floorTimer.unref?.();
   watchPower(d.power);
   chooseGh(d.packaged === true);
   prTimer = setInterval(prWatchPass, prEveryMs());
@@ -1178,7 +1227,7 @@ function ensureProxy(): void {
     // the answer's tools, after), the turn's start and the previous turn's end. Off the request's path: next tick.
     onRequest: (r) => {
       setImmediate(() => {
-        if (!store) return;
+        if (!store || !traceRecordingAllowed()) return;
         ask('a turn was not looked for', () => traceStore().opensTurnAt(r.traceId, r.surface, r.body), (opens) => {
           if (opens) void turnWorkspace().turnStarted(r.traceId, r.startedAt, folderOf(r.agentId));
         });
@@ -1187,6 +1236,7 @@ function ensureProxy(): void {
     record: (rec) => {
       if (!store) return;
       if (!requestRecorded(rec)) return;
+      if (!traceRecordingAllowed()) return;
       ask(`a request of ${rec.traceId} was not recorded`, () => traceStore().ingest(rec), (recorded) => {
         if (!recorded) return;
         changed();
@@ -1250,6 +1300,10 @@ function requestRecorded(rec: WireRecord): boolean {
 
 export function stopTracesRuntime(): void {
   stopEndpointProxy();
+  if (floorTimer) clearInterval(floorTimer);
+  floorTimer = null;
+  recordingPaused = false;
+  lastFreeBytes = null;
   unwatchPower?.();
   unwatchPower = null;
   queueEvents?.();
@@ -1540,6 +1594,7 @@ let unwatchPower: (() => void) | null = null;
 
 /** A power event, stamped on every traced session open now: a session cut by sleep is not a session abandoned. */
 export function notePowerEvent(kind: TraceEvent['kind'], at = Date.now()): void {
+  if (!traceRecordingAllowed()) return;
   for (const s of sessions.values()) {
     if (s.traced) ask(`the ${kind} event was not kept on ${s.traceId}`, () => traceStore().addEvent(s.traceId, { at, kind }), () => changed());
   }
@@ -1575,7 +1630,7 @@ function endTracedSession(live: LiveSession, endedAt: number): void {
   const agent = agentOf(live.agentId);
   const folder = agent?.worktreePath || agent?.projectPath;
   // The last turn's end, then each turn's survival (turn-workspace.ts).
-  const lastTurn = turnWorkspace().sessionEnded(live.traceId, endedAt, folder).catch(() => undefined);
+  const lastTurn = (traceRecordingAllowed() ? turnWorkspace().sessionEnded(live.traceId, endedAt, folder) : Promise.resolve(undefined)).catch(() => undefined);
   const ended = gitOutcome(folder).then(async (git) => {
     let ok = false;
     try {
@@ -1661,6 +1716,7 @@ function liveSessionOf(agentId: string): LiveSession | undefined {
  * never saw. An agent with no traced session has nowhere to keep either.
  */
 function onQueueEvent(e: QueueEvent): void {
+  if (!traceRecordingAllowed()) return;
   const live = liveSessionOf(e.agentId);
   if (!live) return;
   const told = (set: boolean) => { if (set) changed(); };
@@ -1812,7 +1868,7 @@ type Sender =
 
 /** What Tars typed into a traced agent's terminal, and from whom: the turn it opens is attributed to them. */
 export function noteTypedForTraces(origin: { agentId: string; from?: string; sender?: Sender; taskRef?: string } | undefined, text: string): void {
-  if (!origin || !deps || !store || !liveTraceOf(origin.agentId)) return;
+  if (!origin || !deps || !store || !liveTraceOf(origin.agentId) || !traceRecordingAllowed()) return;
   const s = origin.sender;
   let author: Exclude<TurnAuthor, 'unknown'> = 'user';
   let detail: string | undefined;
@@ -1884,11 +1940,12 @@ function duringOf(live: LiveSession): During | undefined | Promise<During | unde
 }
 
 function addIntervention(live: LiveSession | undefined, e: InterventionEvent): void {
-  if (live) ask('an intervention not recorded', () => traceStore().addIntervention(live.traceId, e), (set) => { if (set) changed(); });
+  if (live && traceRecordingAllowed()) ask('an intervention not recorded', () => traceStore().addIntervention(live.traceId, e), (set) => { if (set) changed(); });
 }
 
 /** An interruption on the session as it was when it came, once it is known what it cut: nothing, at an idle prompt. */
 function interrupted(live: LiveSession | undefined, during: During | undefined | Promise<During | undefined>, e: { at: number; by: Extract<InterventionEvent, { kind: 'interrupted' }>['by'] }): void {
+  if (!traceRecordingAllowed()) return;
   ask('an interruption not recorded', () => during, (what) => { if (what) addIntervention(live, { kind: 'interrupted', at: e.at, by: e.by, during: what }); });
 }
 
@@ -1946,7 +2003,7 @@ export function cutOf(agentId: string, startedAt: number, at: number): Pick<Requ
  */
 export function noteCliInterrupt(agentId: string, at: number = Date.now()): void {
   const live = liveSessionOf(agentId);
-  if (!live) return;
+  if (!live || !traceRecordingAllowed()) return;
   const key = lastKeys.get(agentId);
   const ending = tarsEndings.get(agentId);
   const said = (key && at - key.at <= CLI_TIE_MS) || (ending && at - ending.at <= CLI_TIE_MS);
@@ -1962,7 +2019,7 @@ export function noteCliInterrupt(agentId: string, at: number = Date.now()): void
  * session finds none. Nothing for an agent never traced (no session opened the store in this run).
  */
 export function noteToolCall(agentId: string, part: ToolCallPart): void {
-  if (!deps || !store) return;
+  if (!deps || !store || !traceRecordingAllowed()) return;
   ask('a tool call not recorded', () => traceStore().noteToolCall(agentId, part), (added) => { if (added) changed(); });
 }
 

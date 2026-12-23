@@ -4,8 +4,9 @@
  * Sizes in Tars's own unit (a GB is 1024³ bytes, components/Resources/format.ts), tokens as the Usage page writes
  * them (lib/usage-format.ts). A figure the main process did not give is never said as zero.
  */
-import type { EndpointView, TraceOutcome, TraceSessionSummary } from '@/types/electron';
+import type { EndpointView, TraceOutcome, TraceSessionSummary, TraceStats } from '@/types/electron';
 import type { StatusTone } from '@/components/ui';
+import { bytes } from '@/components/Resources/format';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -124,6 +125,12 @@ export function sizeOf(n: number | undefined): string {
   if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
   if (n < 1024 ** 3) return `${(n / 1024 ** 2).toFixed(1)} MB`;
   return `${(n / 1024 ** 3).toFixed(1)} GB`;
+}
+
+/** The one line the Traces page and Settings show while recording is paused under the disk floor (BAC-1118). */
+export function recordingPausedOf(s: Pick<TraceStats, 'recordingPaused' | 'freeBytes' | 'floorBytes'>): string | null {
+  if (!s.recordingPaused || s.freeBytes === null) return null;
+  return `Recording paused: only ${bytes(s.freeBytes)} free on this disk. Tars resumes when ${bytes(s.floorBytes)} is free.`;
 }
 
 /**
