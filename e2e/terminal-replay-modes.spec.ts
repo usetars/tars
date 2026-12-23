@@ -180,7 +180,7 @@ test('a panel remounted after a long turn, and the agent window, still send the 
     await expect(page.locator('.xterm')).toHaveCount(0, { timeout: 15_000 });
     await sidebar.getByRole('button', { name: 'More' }).click();
     await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Agents', exact: true }).click();
-    await page.getByText(AGENT.name, { exact: true }).first().click();
+    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
     await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
     const agentWindow = page.locator('.xterm .xterm-screen');
     await expect(page.locator('.xterm .xterm-rows')).toContainText('turn over', { timeout: 30_000 });
