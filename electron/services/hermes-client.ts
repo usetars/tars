@@ -692,6 +692,10 @@ export interface HermesBoardSummary {
   name: string;
   /** Its cards, the archived ones left out; null when Hermes does not say. */
   total: number | null;
+  /** Its archived cards; null when Hermes does not say, which is not zero: it answers no count at all for a board it cannot read. */
+  archived: number | null;
+  /** The Hermes project the board is for; null when it has none or Hermes does not say. */
+  projectName: string | null;
 }
 
 /** Hermes's boards: what each kanban call takes as `board`. */
@@ -706,7 +710,9 @@ export async function fetchHermesBoards(conn: HermesConnection): Promise<{ succe
         const counts = b.counts && typeof b.counts === 'object' && !Array.isArray(b.counts) ? Object.entries(b.counts as Record<string, unknown>) : [];
         const numbers = counts.filter((c): c is [string, number] => typeof c[1] === 'number');
         const total = numbers.length ? numbers.reduce((n, [column, cards]) => (column === 'archived' ? n : n + cards), 0) : typeof b.total === 'number' ? b.total : null;
-        return [{ slug: b.slug, name: typeof b.name === 'string' && b.name.trim() ? b.name : b.slug, total }];
+        const archived = numbers.find(([column, cards]) => column === 'archived' && Number.isInteger(cards) && cards >= 0)?.[1] ?? null;
+        const projectName = typeof b.project_name === 'string' && b.project_name.trim() ? b.project_name.trim() : null;
+        return [{ slug: b.slug, name: typeof b.name === 'string' && b.name.trim() ? b.name : b.slug, total, archived, projectName }];
       }),
     };
   } catch (err) { return { success: false, error: messageOf(err) }; }

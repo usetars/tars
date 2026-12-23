@@ -17,6 +17,8 @@
  * 7. More runs are asked for than Hermes takes, which it refuses.
  * 8. A profile's folder on the gateway reaches the window; or a board's archived cards are counted.
  * 9. A refusal, or no gateway at all, throws in the window instead of being an answer.
+ * 10. A board's archived cards or its project's name is missing, empty or of another type, and the window is given a
+ *    number or a name Hermes never said (a 0 for "not counted", "null", an object), or loses the board.
  */
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'node:http';
@@ -154,8 +156,33 @@ describe('Hermes\'s profiles and boards', () => {
       { slug: 'side', name: '', total: 4 }, { slug: 'new' }, { name: 'no slug' },
     ] }] };
     expect(await fetchHermesBoards(conn())).toEqual({ success: true, boards: [
-      { slug: 'default', name: 'Default', total: 3 }, { slug: 'side', name: 'side', total: 4 }, { slug: 'new', name: 'new', total: null },
+      { slug: 'default', name: 'Default', total: 3, archived: 9, projectName: null },
+      { slug: 'side', name: 'side', total: 4, archived: null, projectName: null },
+      { slug: 'new', name: 'new', total: null, archived: null, projectName: null },
     ] });
+  });
+
+  it('10. a board\'s archived cards and its project, as Hermes says them', async () => {
+    answers = { 'GET /api/plugins/kanban/boards': [200, { boards: [
+      { slug: 'a', name: 'A', counts: { todo: 1, archived: 6 }, project_name: ' Atlas ' }, { slug: 'b', name: 'B', counts: { archived: 0 } },
+    ] }] };
+    expect(await fetchHermesBoards(conn())).toEqual({ success: true, boards: [
+      { slug: 'a', name: 'A', total: 1, archived: 6, projectName: 'Atlas' }, { slug: 'b', name: 'B', total: 0, archived: 0, projectName: null },
+    ] });
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ['missing', {}],
+    ['null', { counts: null, project_name: null }],
+    ['empty', { counts: {}, project_name: '  ' }],
+    ['not counted', { counts: { todo: 2 }, project_name: '' }],
+    ['of another type', { counts: { archived: '6' }, project_name: { name: 'Atlas' } }],
+    ['a list and a number', { counts: [6], project_name: 7 }],
+    ['no count of cards', { counts: { archived: -1 }, project_name: false }],
+    ['half a card', { counts: { archived: 1.5 }, project_name: ['Atlas'] }],
+  ])('10. %s: neither is made up, and the board stays', async (_what, fields) => {
+    answers = { 'GET /api/plugins/kanban/boards': [200, { boards: [{ slug: 'a', name: 'A', ...fields }] }] };
+    expect(await fetchHermesBoards(conn())).toMatchObject({ success: true, boards: [{ slug: 'a', name: 'A', archived: null, projectName: null }] });
   });
 
   it('9. a refusal, an older Hermes and no gateway are answers', async () => {

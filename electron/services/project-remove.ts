@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { hasOrchestratorPowers } from '../core/agent-role';
 import { sameFolder, type RemovedProjects } from './removed-projects';
 
 /**
@@ -73,7 +74,7 @@ export function createProjectRemoval(deps: ProjectRemovalDeps): { remove(params:
     }
 
     // Who hands out work goes first, so nobody is given any, nor made, while the others go.
-    const rank = (a: ProjectAgent) => (a.role === 'orchestrator' || a.kind === 'chat' ? 0 : 1);
+    const rank = (a: ProjectAgent) => (hasOrchestratorPowers(a) ? 0 : 1);
     const gone = new Set<string>();
     const failed = new Set<string>();
     const kept: ProjectRemoved['kept'] = [];
