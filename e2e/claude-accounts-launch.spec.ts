@@ -48,6 +48,7 @@ function writeStandIn(home: string): string {
   fs.writeFileSync(bin, [
     `#!${process.execPath}`,
     "const fs = require('fs'); const path = require('path');",
+    "if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }",
     "const [cmd, sub] = process.argv.slice(2);",
     "const home = process.env.HOME;",
     "const d = process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude');",

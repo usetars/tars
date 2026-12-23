@@ -42,6 +42,7 @@ test(`deleting an agent through the api ends its cli deaf to the hangup, and its
   const cli = path.join(home, 'deaf-cli.cjs');
   fs.writeFileSync(cli, [
     `#!${process.execPath}`,
+    "if (process.argv[2] === '--version') { console.log('2.1.288 (Claude Code)'); process.exit(0); }",
     "process.on('SIGHUP', () => {}); process.on('SIGTERM', () => {});",
     "const { spawn } = require('child_process');",
     `const child = spawn('/bin/sh', ['-c', 'trap "" HUP TERM; exec sleep 300'], { stdio: 'ignore' });`,
