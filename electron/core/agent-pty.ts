@@ -10,6 +10,7 @@ import { mintAgentToken, revokeTerminalToken, tarsInstanceId } from './agent-tok
 import { API_PORT } from '../constants';
 import { rememberTerminalOwner, terminalExited } from './pty-manager';
 import { attachTerminalMirror, noteLaunchLine, panelSizeOf } from './terminal-mirror';
+import { heardInTerminal, listenForDrawing } from './cli-ready';
 import { accountEnvFor, withAccountEnv, type AccountEnv } from './account-env';
 import { refuseWhileQuitting } from './quit-state';
 import { childEnv, currentFolderLookupsOff, type Env } from '../platform';
@@ -301,7 +302,13 @@ export function spawnAgentPty(opts: {
     // What shellReady waits on: a launch typed before the shell has printed its
     // prompt goes through the terminal's canonical mode (see shellReady).
     listening.add(spawned);
-    spawned.onData(() => { if (!tarsPrinting.has(spawned)) heardFrom.set(spawned, { lastAt: Date.now() }); });
+    // And what a message to a CLI still starting waits on: its first drawing (cli-ready.ts).
+    listenForDrawing(spawned);
+    spawned.onData((data) => {
+      if (tarsPrinting.has(spawned)) return;
+      heardFrom.set(spawned, { lastAt: Date.now() });
+      heardInTerminal(spawned, data, () => holderOf(spawned));
+    });
   }
   // Said where the user sees the agent start: in its terminal, as its output, once the caller has subscribed to it.
   if (notes.length) setImmediate(() => { for (const note of notes) printInTerminal(spawned, note); });
@@ -409,6 +416,18 @@ export function cliRunningIn(ptyProcess: pty.IPty | undefined, platform: NodeJS.
   return foreground !== path.basename(spawned.shell)
     && foreground !== spawned.shell
     && foreground !== NODE_PTY_HELPER;
+}
+
+/**
+ * Who prints in a terminal: its CLI, the shell it was opened with on its way to that CLI (it reads the login files), or
+ * null, a shell at its prompt. A CLI that is a script of that same shell reads as the shell for its whole life.
+ */
+function holderOf(ptyProcess: pty.IPty): 'cli' | 'shell' | null {
+  if (!cliRunningIn(ptyProcess)) return null;
+  const spawned = spawnedAs.get(ptyProcess);
+  if (!spawned?.runsCommand || process.platform === 'win32') return 'cli';
+  const foreground = ptyProcess.process;
+  return foreground === path.basename(spawned.shell) || foreground === spawned.shell || foreground === NODE_PTY_HELPER ? 'shell' : 'cli';
 }
 
 /**

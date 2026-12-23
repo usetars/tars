@@ -4,6 +4,7 @@ import { ptyProcesses, type MessageSender } from './pty-manager';
 import { cliRunningIn } from './agent-pty';
 import { dialogOnScreen, kiloTuiReady, launchLineOf, rowsSinceLaunch } from './terminal-mirror';
 import { getProvider } from '../providers';
+import { FIELD_WAIT_MS, fieldShown, hasField, launchTaskOwed, newCliIn, screenSettled } from './cli-ready';
 import { lastInterruptAt } from '../services/agent-truth';
 
 /**
@@ -177,6 +178,11 @@ export function launchAbandoned(agentId: string, launch: object): void {
 export function sessionStarting(agent: StartingAgent): boolean {
   const launch = launchesUnderWay.get(agent.id);
   if (!launch) return false;
+  // Stopped since the launch began: nothing is coming up, and whoever waits is let go at once.
+  if (agent.stoppedAt && Date.parse(agent.stoppedAt) > launch.since) {
+    launchesUnderWay.delete(agent.id);
+    return false;
+  }
   const elapsed = Date.now() - launch.since;
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
   // Past CLI_BOOT_MS, only a CLI that runs is still starting: see CLI_UP_MS.
@@ -203,6 +209,7 @@ const cliLaunchedAtByTerminal = new WeakMap<object, number>();
 
 export function noteCliLaunched(ptyProcess: object): void {
   cliLaunchedAtByTerminal.set(ptyProcess, Date.now());
+  newCliIn(ptyProcess);
 }
 
 export function cliLaunchedAt(ptyProcess: object | undefined): number | undefined {
@@ -211,6 +218,7 @@ export function cliLaunchedAt(ptyProcess: object | undefined): number | undefine
 
 type StartingAgent = {
   id: string; ptyId?: string; provider?: AgentProvider; sessionRegisteredAt?: string; lastTurnStartedAt?: string;
+  stoppedAt?: string;
 };
 
 /**
@@ -218,8 +226,7 @@ type StartingAgent = {
  * launch began (its SessionStart), not once the process has exec'd: measured
  * in a sandbox on 2026-09-23, a message typed the moment claude 2.1.280
  * exec'd landed in its field and the Enter after it was lost, the CLI not yet
- * taking keys. The other CLIs send no SessionStart; for them the exec is all
- * there is to go on.
+ * taking keys.
  *
  * A launch that carries a task is up once that task's turn has begun (its
  * UserPromptSubmit), not at its SessionStart: in between, claude submits the
@@ -232,6 +239,15 @@ type StartingAgent = {
  * footer are painted was run by the shell (kilo-real-1). A bare launch is up once its TUI is ready; one that carries
  * a task is up once that task's turn has begun (its UserPromptSubmit), since the TUI then shows the turn, not its
  * input box. A terminal without a mirror keeps the old rule.
+ *
+ * The others (cli-ready.ts says what was measured), since 3.0.0: until then each was up at its exec, and what was
+ * typed before it read was lost while its sender heard it was sent.
+ * - Qwen Code and Gemini: once their field is drawn, which comes after their SessionStart hooks; FIELD_WAIT_MS after
+ *   the session at most. Gemini, whose hooks may be off, FIELD_WAIT_MS after its first drawing without them.
+ * - codex keeps what is typed from its first instant (measured on 0.163): its exec is enough.
+ * - opencode: once its bottom bar is drawn, on its session's view (measured, OpenCodeProvider.upOnScreen).
+ * - pi, grok, amp, agy: a settle after their first drawing, and once amp's launch task is in. One that draws nothing
+ *   is not up: a sender waits its time and is told, rather than told it was sent.
  */
 function sessionUp(agent: StartingAgent, launch: { since: number; withTask: boolean }): boolean {
   const terminal = agent.ptyId ? ptyProcesses.get(agent.ptyId) : undefined;
@@ -243,13 +259,17 @@ function sessionUp(agent: StartingAgent, launch: { since: number; withTask: bool
     }
     return kiloTuiReady(terminal) !== false;
   }
-  if (!hasClaudeHooks(agent)) {
-    const provider = getProvider(agent.provider);
-    if (provider.upOnScreen) return provider.upOnScreen(rowsSinceLaunch(terminal) ?? [], launchLineOf(terminal));
-    return true;
+  const at = Date.parse((launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt) ?? '');
+  const reported = at >= launch.since;
+  if (hasField(agent.provider)) {
+    if (reported) return launch.withTask || fieldShown(terminal, agent.provider) !== false || Date.now() - at >= FIELD_WAIT_MS;
+    return !hasClaudeHooks(agent) && screenSettled(terminal, FIELD_WAIT_MS) !== false;
   }
-  const at = launch.withTask ? agent.lastTurnStartedAt : agent.sessionRegisteredAt;
-  return !!at && Date.parse(at) >= launch.since;
+  if (hasClaudeHooks(agent)) return reported;
+  if (agent.provider === 'codex') return true;
+  const provider = getProvider(agent.provider);
+  if (provider.upOnScreen) return provider.upOnScreen(rowsSinceLaunch(terminal) ?? [], launchLineOf(terminal));
+  return !launchTaskOwed(terminal) && screenSettled(terminal) !== false;
 }
 
 /**
