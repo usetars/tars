@@ -84,7 +84,7 @@ test('a gemini agent starts when its settings file cannot be written, and its te
     values.status = (await page.evaluate((id) => (window as unknown as Api).electronAPI.agent.get(id), AGENT.id))?.status;
 
     // And in the panel a person opens.
-    await page.getByText(AGENT.name, { exact: true }).first().click();
+    await page.locator('[data-agent-card]').getByText(AGENT.name, { exact: true }).click();
     await expect(page.locator('.xterm')).toHaveCount(1, { timeout: 15_000 });
     const rows = page.locator('.xterm .xterm-rows > div');
     await expect.poll(async () => (await rows.allInnerTexts()).join('\n').replace(/ /g, ' ').includes('[Tars] Tars could not turn off Gemini\'s updater'), { timeout: 15_000, message: 'the panel does not show it (2)' }).toBe(true);
