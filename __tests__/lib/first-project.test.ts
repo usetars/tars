@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  addedSummary, addLabel, foundProjects, middleCut, pickedLine, projectCount, readingLine, refusedLines, rowsBelow,
+  addedSummary, addLabel, foundProjects, middleCut, pickedLine, projectCount, readingLine, rowsBelow,
   sourceChips, takeUpBatches, takeUpAccounts, unreadLine, waitingAccount,
   type ConversationSource, type RecentConversation, type TakeUpResult,
 } from '../../src/lib/first-project';
@@ -26,6 +26,7 @@ import {
  * 12. The rows below the list's foot are counted from the whole list, or a row half shown is counted as hidden.
  * 13. (frame `A8`, added after the screen, before its change.) A refused project vanishes, is counted as added, or shows
  *    main's sentence instead of a short reason; a conversation not resumed is silent.
+ * 14. (Added with its change.) A project whose orchestrator could not be made reads as if all went well.
  */
 
 const conv = (over: Partial<RecentConversation> & { id: string }): RecentConversation => ({
@@ -152,8 +153,15 @@ describe('the add', () => {
     expect(rows.find(r => r.name === 'odd')?.why).toBe('EIO: i/o error, write');
   });
 
-  it('when main refused every one, each is said above the list (13)', () => {
-    expect(refusedLines([{ folder: '/Users/you/code/pier-notes', error: 'Folder not found' }])).toEqual(['pier-notes could not be added · not found']);
+  it('a project left without its orchestrator is added, and its row says so (14)', () => {
+    const picked = foundProjects([conv({ id: 'a' })], ['/Users/you/code/new-one']);
+    const none = picked.map(p => ({ folder: p.folder, error: 'Claude Code is not installed.' }));
+    const { line, rows } = addedSummary(picked, [{ key: 'claude:a', success: true, agentId: '1', name: 'x' }], [], none);
+    expect(line).toBe('2 projects · 1 agent');
+    expect(rows.map(r => [r.name, r.refused, r.partial, r.word, r.why])).toEqual([
+      ['atlas-api', false, true, '1 agent · no orchestrator', 'Claude Code is not installed.'],
+      ['new-one', false, true, 'no orchestrator', 'Claude Code is not installed.'],
+    ]);
   });
 
   it('a project with no conversation is added with no count (10)', () => {
