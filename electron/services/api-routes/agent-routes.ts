@@ -50,7 +50,7 @@ import { afterStopNote, bootstrapForHook, bootstrapText, guideForPrompt, guideIn
 import { notePromptInjection } from '../start-context';
 import { noteHookInjection, waitForEndpointProxy } from '../traces-runtime';
 import { ensureProjectFiles } from '../../utils/project-files';
-import { app } from 'electron';
+import { host } from '../../host/host';
 import { usableHermesConnection } from '../hermes-config';
 import { consumeResumeSessionId, nextStartResumes, resumeAsksAccount } from '../../utils/resume-session';
 import { spendFirstTask, withFirstTask } from '../../core/first-task';
@@ -2610,7 +2610,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
   // GET /api/guide[?topic=]: the tars_guide tool. The guide of the Tars that
   // answers, stamped with its version, with the caller's project folder.
   app_.get('/api/guide', (req, sendJson) => {
-    const version = app?.getVersion?.() ?? 'unknown';
+    const version = host().version;
     const topic = req.url.searchParams.get('topic');
     if (!topic) {
       sendJson({ text: guideIndex(version) });

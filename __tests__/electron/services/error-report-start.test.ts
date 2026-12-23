@@ -87,7 +87,8 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); });
  */
 async function fresh() {
   const { startErrorReports: start } = await import('../../../electron/services/error-reports');
-  return (isEnabled: () => boolean) => start(isEnabled, 'darwin');
+  const { guardRendererBridge } = await import('../../../electron/services/error-reports/window-bridge');
+  return (isEnabled: () => boolean) => start(isEnabled, 'darwin', { guardRenderer: guardRendererBridge });
 }
 
 describe('the SDK in the main process', () => {
@@ -236,6 +237,10 @@ describe('main.ts', () => {
     const setters = main.match(/setAppSettings: \([^)]*\)[^\n]*=> \{[^}]*\}/g) ?? [];
     expect(setters.length).toBeGreaterThanOrEqual(2);
     for (const setter of setters) expect(setter, setter).toContain('errorReports.sync()');
+  });
+
+  it('10. guards what the window sends the SDK', () => {
+    expect(main).toMatch(/startErrorReports\([\s\S]*?\n  guardRenderer: guardRendererBridge,\n\}\);/);
   });
 });
 

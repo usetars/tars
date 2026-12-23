@@ -1,7 +1,8 @@
-import { app, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
+import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron';
 import { execFileHeld } from '../core/held-exec';
 import * as path from 'path';
 import { DATA_DIR, privatePath } from '../constants';
+import { host } from '../host/host';
 import type { AgentStatus, AppSettings } from '../types';
 import { safeGit } from '../utils/safe-git';
 import { buildFullPath } from '../utils/path-builder';
@@ -32,7 +33,7 @@ export interface LoadHandlerDeps {
 /** gh, read-only: an E2E's stand-in under DOROTHY_E2E in a build that is not packaged, else gh where a shell finds it. */
 function ghCommand(): string {
   const asked = process.env.DOROTHY_E2E_GH;
-  return process.env.DOROTHY_E2E === '1' && !app.isPackaged && asked && path.isAbsolute(asked) ? asked : 'gh';
+  return process.env.DOROTHY_E2E === '1' && !host().isPackaged && asked && path.isAbsolute(asked) ? asked : 'gh';
 }
 
 function gh(args: string[]): Promise<string> {
