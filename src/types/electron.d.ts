@@ -1970,6 +1970,106 @@ export interface HermesGatewayView {
   path: string;
 }
 
+/** What projects.remove did: the folder itself is left as it is. */
+export interface ProjectRemoved {
+  success: true;
+  path: string;
+  /** How many agents were deleted, or stopped. */
+  agents: number;
+  /** How many chats this call settled. */
+  chats: number;
+  /** An agent whose work was saved on a wip/ branch, or whose worktree was kept: agent:remove's own words. */
+  kept: Array<{ name: string; savedTo?: string; worktreeKept?: string }>;
+}
+
+export interface ProjectNotRemoved {
+  success: false;
+  code: 'invalid' | 'not-added' | 'chats-unavailable' | 'busy' | 'partial';
+  /** One sentence the window shows as it is. */
+  error: string;
+  /** partial only: the names of the agents still there. */
+  left?: string[];
+}
+
+export interface SessionList {
+  /** Newest first. */
+  sessions: ProjectSession[];
+  /** How many match, those past `limit` included. */
+  total: number;
+  /** The CLIs whose sessions could not be read, and why, in one sentence each. */
+  unread: Array<{ provider: AgentProvider; error: string }>;
+}
+
+export interface ProjectSession {
+  /** Opaque, stable from one call to the next, unique across CLIs: what `read` takes. Never a file path. */
+  key: string;
+  provider: AgentProvider;
+  /** The project it is shown under: the agent's project when it ran in a worktree. */
+  projectPath: string;
+  /** The CLI's own title, or the first thing the user wrote, on one line, secrets masked; null when neither is known. */
+  title: string | null;
+  /** The agent of Tars that had it, while it is still in the fleet; null otherwise. */
+  agent: { id: string; name: string } | null;
+  /** What the user and the agent wrote, tool calls left out; null when the CLI's record does not say. */
+  messages: number | null;
+  /** ISO. */
+  lastActiveAt: string;
+}
+
+export interface SessionMessage {
+  who: 'you' | 'agent';
+  /** Secrets masked, tool calls left out, cut at 2000 characters. */
+  text: string;
+  /** ISO; null when the record does not say. */
+  at: string | null;
+}
+
+/** One past run of a Hermes schedule, as hermes:crons:runs gives it. */
+export interface HermesCronRun {
+  id: string;
+  /** Hermes's own word for how it ended (completed, failed, cancelled, missed); absent when Hermes does not say. */
+  status?: string;
+  /** ISO, both. No `finishedAt`: still running, or Hermes does not say. */
+  startedAt?: string;
+  finishedAt?: string;
+  /** Hermes's title for it, and the start of what it answered. */
+  title?: string;
+  preview?: string;
+  /** Hermes says it is running now. */
+  active?: boolean;
+}
+
+/** A schedule to create. `active: false`: created, then paused, so it is listed and can be resumed. */
+export interface HermesCronDraft {
+  name: string;
+  /** What Hermes takes: a cron expression, `every 30m`, `2h`, an ISO date. */
+  schedule: string;
+  prompt: string;
+  /** One of hermes.profiles(); absent: Hermes's own default. */
+  profile?: string;
+  /** Where the answer goes; absent: `local`, kept in Hermes. */
+  deliver?: string;
+  /** Absent: true. */
+  active?: boolean;
+}
+
+export interface HermesProfile {
+  /** What `profile` takes in every schedule call. */
+  name: string;
+  /** What to show: its display name, else `name`. */
+  label: string;
+  isDefault: boolean;
+  model: string | null;
+}
+
+export interface HermesBoardSummary {
+  /** What `board` takes in every kanban call. */
+  slug: string;
+  name: string;
+  /** Its cards, the archived ones left out; null when Hermes does not say. */
+  total: number | null;
+}
+
 export interface ElectronAPI {
   // PTY terminal management
   pty: {
@@ -2211,6 +2311,29 @@ export interface ElectronAPI {
     readProjectFiles: (params: { paths: string[]; relative: string[] }) => Promise<{ files: Record<string, string> }>;
     addCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
     removeCustomProject: (projectPath: string) => Promise<{ success: boolean; projects?: string[]; error?: string }>;
+  };
+
+  /** A project taken off Tars, its folder left as it is. Mirror of the `projects` namespace in electron/preload.ts. */
+  projects?: {
+    /**
+     * Settles the project's chats, takes its agents away or stops them, then drops its folder from Tars's list.
+     * `agents`: 'remove' deletes them, their uncommitted work saved on a wip/ branch first; 'stop' leaves them in Agents.
+     */
+    remove: (params: { path: string; agents: 'remove' | 'stop' }) => Promise<ProjectRemoved | ProjectNotRemoved>;
+    /** The paths removed and not added again since. */
+    removed: () => Promise<string[]>;
+    /** After each removal, and after a removed project is added again: the whole list. */
+    onRemovedChanged: (callback: (removed: string[]) => void) => () => void;
+  };
+
+  /** The conversations the CLIs keep of a project, read only. Mirror of the `sessions` namespace in electron/preload.ts. */
+  sessions?: {
+    list: (params?: { projectPath?: string; query?: string; limit?: number }) => Promise<SessionList>;
+    /** Its first messages, oldest first, for reading. */
+    read: (params: { key: string; limit?: number }) => Promise<
+      | { success: true; messages: SessionMessage[]; total: number }
+      | { success: false; code: 'not-found' | 'unreadable'; error: string }
+    >;
   };
 
   // Claude data
@@ -3160,12 +3283,36 @@ export interface ElectronAPI {
     cronAction: (params: { action: 'pause' | 'resume' | 'trigger'; jobId: string; profile?: string }) => Promise<{ success: boolean; job?: unknown; error?: string }>;
     cronUpdate: (params: { jobId: string; updates: Record<string, unknown>; profile?: string }) => Promise<{ success: boolean; job?: unknown; error?: string; needsSignIn?: boolean }>;
     cronDelete: (params: { jobId: string; profile?: string }) => Promise<{ success: boolean; error?: string }>;
+    /**
+     * Creates a schedule. With `active: false` it is created, then paused: Hermes takes a schedule created disabled,
+     * answers yes, and never runs it nor says so. When the pause fails the schedule is taken away again; when that
+     * fails too, `leftActive` is its id: it exists, and it runs.
+     */
+    cronCreate?: (draft: HermesCronDraft) => Promise<
+      | { success: true; job: Record<string, unknown> }
+      | { success: false; error: string; needsSignIn?: boolean; leftActive?: string }
+    >;
+    /** A schedule's past runs, newest first; 20 unless `limit`, 100 at most. */
+    cronRuns?: (params: { jobId: string; profile?: string; limit?: number }) => Promise<
+      | { success: true; runs: HermesCronRun[] }
+      | { success: false; error: string; needsSignIn?: boolean }
+    >;
+    /** The Hermes profiles a schedule can be given to. */
+    profiles?: () => Promise<
+      | { success: true; profiles: HermesProfile[] }
+      | { success: false; error: string; needsSignIn?: boolean }
+    >;
+    /** Hermes's boards. Every kanban call takes `board`, a slug of these; absent, it is `default`. */
+    kanbanBoards?: () => Promise<
+      | { success: true; boards: HermesBoardSummary[] }
+      | { success: false; error: string; needsSignIn?: boolean }
+    >;
     kanbanBoard: (params?: { board?: string }) => Promise<{ success: boolean; board?: unknown; error?: string; needsSignIn?: boolean }>;
-    kanbanGetTask: (params: { taskId: string }) => Promise<{ success: boolean; detail?: unknown; error?: string; needsSignIn?: boolean }>;
-    kanbanCreateTask: (task: Record<string, unknown>) => Promise<{ success: boolean; task?: unknown; error?: string; needsSignIn?: boolean }>;
-    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown> }) => Promise<{ success: boolean; task?: unknown; error?: string; needsSignIn?: boolean }>;
-    kanbanDeleteTask: (params: { taskId: string }) => Promise<{ success: boolean; error?: string; needsSignIn?: boolean }>;
-    kanbanAddComment: (params: { taskId: string; body: string }) => Promise<{ success: boolean; error?: string; needsSignIn?: boolean }>;
+    kanbanGetTask: (params: { taskId: string; board?: string }) => Promise<{ success: boolean; detail?: unknown; error?: string; needsSignIn?: boolean }>;
+    kanbanCreateTask: (task: Record<string, unknown>, board?: string) => Promise<{ success: boolean; task?: unknown; error?: string; needsSignIn?: boolean }>;
+    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown>; board?: string }) => Promise<{ success: boolean; task?: unknown; error?: string; needsSignIn?: boolean }>;
+    kanbanDeleteTask: (params: { taskId: string; board?: string }) => Promise<{ success: boolean; error?: string; needsSignIn?: boolean }>;
+    kanbanAddComment: (params: { taskId: string; body: string; board?: string }) => Promise<{ success: boolean; error?: string; needsSignIn?: boolean }>;
     /** The webhook secret, put on the clipboard by the main process (the Audit's L2 on PR 466). */
     copyWebhookSecret: () => Promise<{ copied: boolean }>;
     getConnectionInfo: () => Promise<{
