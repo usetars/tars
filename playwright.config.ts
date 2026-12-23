@@ -1,5 +1,6 @@
 import { defineConfig } from '@playwright/test';
 import * as path from 'node:path';
+import { LANE_STEP, laneHome, laneScreen } from './e2e/lanes.mjs';
 import { DEV_PORT } from './e2e/ports.mjs';
 
 // One directory per run, named once here in the runner and handed to the
@@ -9,10 +10,20 @@ import { DEV_PORT } from './e2e/ports.mjs';
 // E2E_RUN_DIR names it outright.
 process.env.E2E_RUN_DIR ||= path.join('test-results', 'runs', new Date().toISOString().replace(/[:.]/g, '-'));
 
+// A worker loads this file before its first spec: the app it starts opens on its lane's screen, and the tools the spec
+// starts have its lane's home (e2e/lanes.mjs).
+const screen = laneScreen();
+if (screen) process.env.DISPLAY = screen;
+const home = laneHome();
+if (home) process.env.HOME = home;
+
 export default defineConfig({
   testDir: './e2e',
-  // One Electron instance drives every surface — keep it serial.
+  // One spec at a time unless the command says otherwise: --workers=4 on Linux gives each worker its own ports,
+  // screen and home (e2e/lanes.mjs), and is refused where the workers would share one.
   workers: 1,
+  // For the global setup, which cannot import e2e/lanes.mjs itself: see there.
+  metadata: { laneStep: LANE_STEP },
   fullyParallel: false,
   timeout: 60_000,
   outputDir: process.env.E2E_RUN_DIR,
@@ -57,8 +68,10 @@ export default defineConfig({
     // back from every other, 27 minutes for its two shells, which nearly
     // doubled the default suite. Run at every release gate, by `npm run
     // e2e:auto` when a diff touches what a delegation goes through
-    // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`.
-    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/ }] : []),
+    // (scripts/scope-checks.mjs), and by hand: `npm run e2e:matrix`. Its two
+    // shells are two tests of one file: fullyParallel gives each a lane when the
+    // run has two (e2e/lanes.mjs).
+    ...(process.env.E2E_MATRIX === '1' ? [{ name: 'matrix', testMatch: /cli-matrix(\.live)?\.spec\.ts$/, fullyParallel: true }] : []),
   ],
   webServer: {
     // E2E_PORT_OFFSET moves this with every suite's API port: see e2e/ports.mjs.
