@@ -10210,7 +10210,7 @@
                           "id": "pr03pl",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "Antigravity · Gemini 3 Pro · export",
+                          "content": "Antigravity · export",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 11.5,
@@ -20909,76 +20909,6 @@
                               "gap": 11,
                               "children": [
                                 {
-                                  "type": "frame",
-                                  "id": "pr09LH",
-                                  "name": "what it did",
-                                  "width": "fill_container",
-                                  "layout": "vertical",
-                                  "gap": 5,
-                                  "children": [
-                                    {
-                                      "type": "frame",
-                                      "id": "pr09LI",
-                                      "name": "did",
-                                      "gap": 8,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "icon",
-                                          "id": "pr09LJ",
-                                          "name": "pencil",
-                                          "width": 13,
-                                          "height": 13,
-                                          "icon": "pencil",
-                                          "library": "lucide",
-                                          "fill": "$b-text-3"
-                                        },
-                                        {
-                                          "type": "text",
-                                          "id": "pr09LK",
-                                          "name": "t",
-                                          "fill": "$b-text-2",
-                                          "content": "Changed Inbox.tsx, 48 lines in and 3 out",
-                                          "lineHeight": 1.45,
-                                          "fontFamily": "Geist",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    },
-                                    {
-                                      "type": "frame",
-                                      "id": "pr09LL",
-                                      "name": "did",
-                                      "gap": 8,
-                                      "alignItems": "center",
-                                      "children": [
-                                        {
-                                          "type": "icon",
-                                          "id": "pr09LM",
-                                          "name": "circle-check",
-                                          "width": 13,
-                                          "height": 13,
-                                          "icon": "circle-check",
-                                          "library": "lucide",
-                                          "fill": "$b-text-3"
-                                        },
-                                        {
-                                          "type": "text",
-                                          "id": "pr09LN",
-                                          "name": "t",
-                                          "fill": "$b-text-2",
-                                          "content": "Ran the inbox probe: it passes",
-                                          "lineHeight": 1.45,
-                                          "fontFamily": "Geist",
-                                          "fontSize": 12.5,
-                                          "fontWeight": "normal"
-                                        }
-                                      ]
-                                    }
-                                  ]
-                                },
-                                {
                                   "type": "text",
                                   "id": "pr09LO",
                                   "name": "t",
@@ -21294,11 +21224,9 @@
                               ],
                               "reusable": true
                             }
-                          ],
-                          "reusable": true
+                          ]
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -21512,111 +21440,6 @@
                               "textGrowth": "fixed-width",
                               "width": "fill_container",
                               "content": "Wires the inbox panel.",
-                              "lineHeight": 1.45,
-                              "fontFamily": "Geist",
-                              "fontSize": 15,
-                              "fontWeight": "normal"
-                            }
-                          ],
-                          "reusable": true
-                        },
-                        {
-                          "type": "frame",
-                          "id": "pr09Mh",
-                          "name": "agent QA",
-                          "width": "fill_container",
-                          "stroke": "$b-line",
-                          "strokeWidth": {
-                            "top": 1
-                          },
-                          "layout": "vertical",
-                          "gap": 8,
-                          "padding": [
-                            20,
-                            0
-                          ],
-                          "children": [
-                            {
-                              "type": "frame",
-                              "id": "pr09Mi",
-                              "name": "h",
-                              "width": "fill_container",
-                              "gap": 10,
-                              "alignItems": "center",
-                              "children": [
-                                {
-                                  "type": "ref",
-                                  "id": "pr09Mj",
-                                  "ref": "pr047I",
-                                  "name": "mark QA"
-                                },
-                                {
-                                  "type": "text",
-                                  "id": "pr09N0",
-                                  "name": "t",
-                                  "fill": "$b-text",
-                                  "content": "QA",
-                                  "lineHeight": 1.45,
-                                  "fontFamily": "Geist",
-                                  "fontSize": 16,
-                                  "fontWeight": "500"
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "pr09N1",
-                                  "name": "sp",
-                                  "width": "fill_container",
-                                  "height": 1
-                                },
-                                {
-                                  "type": "frame",
-                                  "id": "pr09N2",
-                                  "name": "state idle",
-                                  "gap": 6,
-                                  "alignItems": "center",
-                                  "children": [
-                                    {
-                                      "type": "rectangle",
-                                      "id": "pr09N3",
-                                      "name": "square",
-                                      "fill": "$b-text-3",
-                                      "width": 7,
-                                      "height": 7
-                                    },
-                                    {
-                                      "type": "text",
-                                      "id": "pr09N4",
-                                      "name": "t",
-                                      "fill": "$b-text-3",
-                                      "content": "idle",
-                                      "lineHeight": 1.45,
-                                      "fontFamily": "Geist Mono",
-                                      "fontSize": 11.5,
-                                      "fontWeight": "normal"
-                                    }
-                                  ]
-                                }
-                              ]
-                            },
-                            {
-                              "type": "text",
-                              "id": "pr09N5",
-                              "name": "t",
-                              "fill": "$b-text-3",
-                              "content": "kilo · Claude Sonnet 5",
-                              "lineHeight": 1.45,
-                              "fontFamily": "Geist Mono",
-                              "fontSize": 11.5,
-                              "fontWeight": "normal"
-                            },
-                            {
-                              "type": "text",
-                              "id": "pr09N6",
-                              "name": "t",
-                              "fill": "$b-text-2",
-                              "textGrowth": "fixed-width",
-                              "width": "fill_container",
-                              "content": "Last: tested the export route, 40m ago.",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
                               "fontSize": 15,
@@ -22147,7 +21970,8 @@
                                     }
                                   ]
                                 }
-                              ]
+                              ],
+                              "reusable": true
                             },
                             {
                               "type": "text",
@@ -22184,8 +22008,7 @@
                           ],
                           "reusable": true
                         }
-                      ],
-                      "reusable": true
+                      ]
                     },
                     {
                       "type": "frame",
@@ -23263,10 +23086,68 @@
                   "gap": 40,
                   "children": [
                     {
-                      "type": "ref",
+                      "type": "frame",
                       "id": "pr09ty",
-                      "ref": "pr09Kq",
-                      "name": "Focus, Main"
+                      "name": "Focus, Main",
+                      "width": 500,
+                      "height": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "pr09tz",
+                          "ref": "pr09Kr",
+                          "name": "h"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pr09uN",
+                          "name": "chat",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "$b-surface",
+                          "layout": "vertical",
+                          "gap": 11,
+                          "padding": [
+                            16,
+                            20
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pr09uO",
+                              "name": "lines",
+                              "clip": true,
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 11,
+                              "children": [
+                                {
+                                  "type": "text",
+                                  "id": "pr09uW",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "The panel is wired: the inbox opens with its 6 messages. I asked Frontend for the empty state.",
+                                  "lineHeight": 1.55,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 14,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "pr09ug",
+                              "ref": "pr09LY",
+                              "name": "composer 9b"
+                            }
+                          ]
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -23372,12 +23253,6 @@
                               "fontWeight": "normal"
                             }
                           ]
-                        },
-                        {
-                          "type": "ref",
-                          "id": "pr09vp",
-                          "ref": "pr09Mh",
-                          "name": "agent QA"
                         }
                       ]
                     }
@@ -23635,10 +23510,75 @@
                   "gap": 40,
                   "children": [
                     {
-                      "type": "ref",
+                      "type": "frame",
                       "id": "pr0A5k",
-                      "ref": "pr09WQ",
-                      "name": "Focus, Main"
+                      "name": "Focus, Main",
+                      "width": 640,
+                      "height": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "pr0A5l",
+                          "ref": "pr09Kr",
+                          "name": "h"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pr0A69",
+                          "name": "chat",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "$b-surface",
+                          "layout": "vertical",
+                          "gap": 11,
+                          "padding": [
+                            16,
+                            20
+                          ],
+                          "children": [
+                            {
+                              "type": "ref",
+                              "id": "pr0A6D",
+                              "ref": "pr09Wt",
+                              "name": "what it did"
+                            },
+                            {
+                              "type": "text",
+                              "id": "pr0A6N",
+                              "name": "t",
+                              "fill": "$b-text",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "The panel is wired: the inbox opens with its 6 messages. I asked Frontend for the empty state.",
+                              "lineHeight": 1.55,
+                              "fontFamily": "Geist",
+                              "fontSize": 14,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "pr0A6O",
+                              "ref": "pr09LP",
+                              "name": "delegation Frontend"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pr0A6X",
+                              "name": "spacer",
+                              "width": "fill_container",
+                              "height": "fill_container"
+                            },
+                            {
+                              "type": "ref",
+                              "id": "pr0A6Y",
+                              "ref": "pr09LY",
+                              "name": "composer 9b"
+                            }
+                          ]
+                        }
+                      ]
                     },
                     {
                       "type": "frame",
@@ -24628,10 +24568,129 @@
                           "reusable": true
                         },
                         {
-                          "type": "ref",
+                          "type": "frame",
                           "id": "pr0AU5",
-                          "ref": "pr09LF",
-                          "name": "chat"
+                          "name": "chat",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "$b-surface",
+                          "layout": "vertical",
+                          "gap": 11,
+                          "padding": [
+                            16,
+                            20
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pr0AU6",
+                              "name": "lines",
+                              "clip": true,
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 11,
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "pr0AU7",
+                                  "name": "what it did",
+                                  "width": "fill_container",
+                                  "layout": "vertical",
+                                  "gap": 5,
+                                  "children": [
+                                    {
+                                      "type": "frame",
+                                      "id": "pr0AU8",
+                                      "name": "did",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "pr0AU9",
+                                          "name": "pencil",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "pencil",
+                                          "library": "lucide",
+                                          "fill": "$b-text-3"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "pr0AUA",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Changed Inbox.tsx, 48 lines in and 3 out",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 12.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pr0AUB",
+                                      "name": "did",
+                                      "gap": 8,
+                                      "alignItems": "center",
+                                      "children": [
+                                        {
+                                          "type": "icon",
+                                          "id": "pr0AUC",
+                                          "name": "circle-check",
+                                          "width": 13,
+                                          "height": 13,
+                                          "icon": "circle-check",
+                                          "library": "lucide",
+                                          "fill": "$b-text-3"
+                                        },
+                                        {
+                                          "type": "text",
+                                          "id": "pr0AUD",
+                                          "name": "t",
+                                          "fill": "$b-text-2",
+                                          "content": "Ran the inbox probe: it passes",
+                                          "lineHeight": 1.45,
+                                          "fontFamily": "Geist",
+                                          "fontSize": 12.5,
+                                          "fontWeight": "normal"
+                                        }
+                                      ]
+                                    }
+                                  ],
+                                  "reusable": true
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "pr0AUE",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "The panel is wired: the inbox opens with its 6 messages. I asked Frontend for the empty state.",
+                                  "lineHeight": 1.55,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 14,
+                                  "fontWeight": "normal"
+                                },
+                                {
+                                  "type": "ref",
+                                  "id": "pr0AUF",
+                                  "ref": "pr09LP",
+                                  "name": "delegation Frontend"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "pr0AUO",
+                              "ref": "pr09LY",
+                              "name": "composer 9b"
+                            }
+                          ]
                         }
                       ]
                     },
@@ -24746,7 +24805,8 @@
                               "fontSize": 15,
                               "fontWeight": "normal"
                             }
-                          ]
+                          ],
+                          "reusable": true
                         },
                         {
                           "type": "ref",
@@ -24755,17 +24815,114 @@
                           "name": "agent Frontend"
                         },
                         {
-                          "type": "ref",
+                          "type": "frame",
                           "id": "pr0AVX",
-                          "ref": "pr09Mh",
-                          "name": "agent QA"
+                          "name": "agent QA",
+                          "width": "fill_container",
+                          "stroke": "$b-line",
+                          "strokeWidth": {
+                            "top": 1
+                          },
+                          "layout": "vertical",
+                          "gap": 8,
+                          "padding": [
+                            20,
+                            0
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pr0AVY",
+                              "name": "h",
+                              "width": "fill_container",
+                              "gap": 10,
+                              "alignItems": "center",
+                              "children": [
+                                {
+                                  "type": "ref",
+                                  "id": "pr0AVZ",
+                                  "ref": "pr047I",
+                                  "name": "mark QA"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "pr0AVq",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "content": "QA",
+                                  "lineHeight": 1.45,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 16,
+                                  "fontWeight": "500"
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pr0AVr",
+                                  "name": "sp",
+                                  "width": "fill_container",
+                                  "height": 1
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pr0AVs",
+                                  "name": "state idle",
+                                  "gap": 6,
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pr0AVt",
+                                      "name": "square",
+                                      "fill": "$b-text-3",
+                                      "width": 7,
+                                      "height": 7
+                                    },
+                                    {
+                                      "type": "text",
+                                      "id": "pr0AVu",
+                                      "name": "t",
+                                      "fill": "$b-text-3",
+                                      "content": "idle",
+                                      "lineHeight": 1.45,
+                                      "fontFamily": "Geist Mono",
+                                      "fontSize": 11.5,
+                                      "fontWeight": "normal"
+                                    }
+                                  ]
+                                }
+                              ]
+                            },
+                            {
+                              "type": "text",
+                              "id": "pr0AVv",
+                              "name": "t",
+                              "fill": "$b-text-3",
+                              "content": "kilo · Claude Sonnet 5",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist Mono",
+                              "fontSize": 11.5,
+                              "fontWeight": "normal"
+                            },
+                            {
+                              "type": "text",
+                              "id": "pr0AVw",
+                              "name": "t",
+                              "fill": "$b-text-2",
+                              "textGrowth": "fixed-width",
+                              "width": "fill_container",
+                              "content": "Last: tested the export route, 40m ago.",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist",
+                              "fontSize": 15,
+                              "fontWeight": "normal"
+                            }
+                          ]
                         }
                       ]
                     }
                   ]
                 }
-              ],
-              "reusable": true
+              ]
             }
           ]
         }
@@ -26073,10 +26230,120 @@
               ]
             },
             {
-              "type": "ref",
+              "type": "frame",
               "id": "pr0B2g",
-              "ref": "pr0ATe",
-              "name": "in the margins"
+              "name": "in the margins",
+              "width": "fill_container",
+              "height": "fill_container",
+              "padding": [
+                0,
+                28
+              ],
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pr0B2h",
+                  "name": "Row",
+                  "width": "fill_container",
+                  "height": "fill_container",
+                  "gap": 40,
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pr0B2i",
+                      "name": "Focus, Main",
+                      "width": 500,
+                      "height": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "pr0B2j",
+                          "ref": "pr0ATh",
+                          "name": "h"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pr0B37",
+                          "name": "chat",
+                          "clip": true,
+                          "width": "fill_container",
+                          "height": "fill_container",
+                          "fill": "$b-surface",
+                          "layout": "vertical",
+                          "gap": 11,
+                          "padding": [
+                            16,
+                            20
+                          ],
+                          "children": [
+                            {
+                              "type": "frame",
+                              "id": "pr0B38",
+                              "name": "lines",
+                              "clip": true,
+                              "width": "fill_container",
+                              "height": "fill_container",
+                              "layout": "vertical",
+                              "gap": 11,
+                              "children": [
+                                {
+                                  "type": "ref",
+                                  "id": "pr0B39",
+                                  "ref": "pr0AU7",
+                                  "name": "what it did"
+                                },
+                                {
+                                  "type": "text",
+                                  "id": "pr0B3G",
+                                  "name": "t",
+                                  "fill": "$b-text",
+                                  "textGrowth": "fixed-width",
+                                  "width": "fill_container",
+                                  "content": "The panel is wired: the inbox opens with its 6 messages. I asked Frontend for the empty state.",
+                                  "lineHeight": 1.55,
+                                  "fontFamily": "Geist",
+                                  "fontSize": 14,
+                                  "fontWeight": "normal"
+                                }
+                              ]
+                            },
+                            {
+                              "type": "ref",
+                              "id": "pr0B3Q",
+                              "ref": "pr09LY",
+                              "name": "composer 9b"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pr0B3i",
+                      "name": "Others",
+                      "clip": true,
+                      "width": "fill_container",
+                      "height": "fill_container",
+                      "layout": "vertical",
+                      "children": [
+                        {
+                          "type": "ref",
+                          "id": "pr0B3j",
+                          "ref": "pr0AUh",
+                          "name": "agent Backend"
+                        },
+                        {
+                          "type": "ref",
+                          "id": "pr0B49",
+                          "ref": "pr09MH",
+                          "name": "agent Frontend"
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
