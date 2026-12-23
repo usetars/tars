@@ -16,8 +16,8 @@ import { failedLoad, failedResponse, loadFailurePage, showLoadFailures } from '.
  *     frame inside the page, a status under 400, or the dev server's own error page (a 500 with Next's overlay says
  *     more to a developer than this line).
  * L4. The failure page itself, a data: URL, failing or being reported, is loaded again, in a loop.
- * L5. Reload goes anywhere but the app's own address: the address that failed (a deep route, the 404), nothing, or an
- *     address a script must compute.
+ * L5. Reload goes anywhere but the address that failed: the start page instead (a deep route, the 404), nothing, or
+ *     an address a script must compute.
  * L6. The page does not say what failed: neither the address nor Chromium's error, nor the status.
  * L7. The address or the error writes markup into the page: a quote, a <, an &.
  * L8. The page runs script or reaches outside itself: a <script>, an inline handler, a policy that lets script run, a
@@ -60,37 +60,37 @@ describe('what is a failure', () => {
     }
   });
   it('L4. the failure page itself is never one', () => {
-    const page = loadFailurePage({ url: APP, error: 'ERR_FILE_NOT_FOUND' }, APP);
+    const page = loadFailurePage({ url: APP, error: 'ERR_FILE_NOT_FOUND' });
     expect(failedLoad({ errorCode: -2, errorDescription: 'ERR_FAILED', validatedURL: page, isMainFrame: true })).toBeNull();
     expect(failedResponse({ url: page, httpResponseCode: 404, httpStatusText: 'Not Found' })).toBeNull();
   });
 });
 
 describe('the page', () => {
-  it('L5. its one address is Reload\'s, the app\'s own, whatever failed', () => {
+  it('L5. its one address is Reload\'s, the address that failed, never the start page', () => {
     for (const failed of [APP, 'app://-/settings/', 'http://localhost:3000/agents?x=1']) {
-      const page = html(loadFailurePage({ url: failed, error: 'ERR_FAILED' }, APP));
+      const page = html(loadFailurePage({ url: failed, error: 'ERR_FAILED' }));
       const addresses = [...page.matchAll(/\b(?:href|src|action|srcset|data|poster|formaction)\s*=\s*"([^"]*)"/gi)].map((m) => m[1]);
-      expect(addresses).toEqual([APP]);
-      expect(page).toMatch(/<a [^>]*href="app:\/\/-\/index.html"[^>]*>[\s\S]*Reload[\s\S]*<\/a>/);
+      expect(addresses).toEqual([failed]);
+      expect(page).toMatch(/<a [^>]*>[\s\S]*Reload[\s\S]*<\/a>/);
     }
-    const dev = html(loadFailurePage({ url: 'http://127.0.0.1:3100/', error: 'ERR_CONNECTION_REFUSED' }, 'http://127.0.0.1:3100/'));
-    expect(dev).toContain('href="http://127.0.0.1:3100/"');
+    const dev = html(loadFailurePage({ url: 'http://127.0.0.1:3100/usage', error: 'ERR_CONNECTION_REFUSED' }));
+    expect(dev).toContain('href="http://127.0.0.1:3100/usage"');
   });
   it('L6. it says that the window could not open, at which address, and why', () => {
-    const page = html(loadFailurePage({ url: APP, error: 'ERR_FILE_NOT_FOUND' }, APP));
+    const page = html(loadFailurePage({ url: APP, error: 'ERR_FILE_NOT_FOUND' }));
     expect(page).toContain('Tars could not open its window.');
     expect(page).toContain('app://-/index.html');
     expect(page).toContain('ERR_FILE_NOT_FOUND');
   });
   it('L7. the address and the error are text, never markup', () => {
-    const page = html(loadFailurePage({ url: 'app://-/a"><script>alert(1)</script>&b=\'1\'', error: '<img src=x onerror=alert(1)>' }, APP));
+    const page = html(loadFailurePage({ url: 'app://-/a"><script>alert(1)</script>&b=\'1\'', error: '<img src=x onerror=alert(1)>' }));
     expect(page).not.toMatch(/<script|<img/i);
     expect(page).toContain('a&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;&amp;b=&#39;1&#39;');
     expect(page).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
   it('L8. it runs no script and fetches nothing', () => {
-    const page = html(loadFailurePage({ url: APP, error: 'ERR_FAILED' }, APP));
+    const page = html(loadFailurePage({ url: APP, error: 'ERR_FAILED' }));
     expect(page).not.toMatch(/<script|<iframe|<img|<link|<object|<embed/i);
     expect(page).not.toMatch(/\son[a-z]+\s*=/i);
     expect(page).not.toMatch(/url\(|@import|@font-face|javascript:/i);
@@ -105,7 +105,7 @@ describe('the window', () => {
     const contents = new EventEmitter() as EventEmitter & { loadURL(url: string): Promise<void> };
     const loaded: string[] = [];
     contents.loadURL = (url: string) => { loaded.push(url); return Promise.resolve(); };
-    showLoadFailures(contents, APP);
+    showLoadFailures(contents);
     return { contents, loaded, settle: () => new Promise((r) => setTimeout(r, 0)) };
   }
 
@@ -137,7 +137,7 @@ describe('the window', () => {
   it('L1. a page that cannot be put in either is said, never thrown', async () => {
     const contents = new EventEmitter() as EventEmitter & { loadURL(url: string): Promise<void> };
     contents.loadURL = () => Promise.reject(new Error('ERR_ABORTED'));
-    showLoadFailures(contents, APP);
+    showLoadFailures(contents);
     contents.emit('did-fail-load', {}, -6, 'ERR_FILE_NOT_FOUND', APP, true);
     await new Promise((r) => setTimeout(r, 10));
   });

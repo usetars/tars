@@ -70,15 +70,23 @@ export function resolveDevUrl(raw: string | undefined = process.env.DOROTHY_DEV_
   return raw;
 }
 
-/** Where a packaged build's window starts: the renderer's index, off the app:// protocol. */
-const PACKAGED_START_URL = 'app://-/index.html';
+/** Where a packaged build's window starts: Home, off the app:// protocol. */
+const PACKAGED_START_URL = 'app://-/home/index.html';
 
 /**
- * The address of the app's own page: the dev server in an unpackaged build, app:// in a packaged one (isDevBuild).
- * The window starts there, and the page shown when it does not load reloads there (core/load-failure.ts).
+ * The address of the app's own first page: Home, in a packaged build and in development (3.0.0). `/` stays the
+ * Workspace. A DOROTHY_DEV_URL that resolveDevUrl honours and that names a path (even just `/`) is loaded as given:
+ * the specs open Workspace at `${DEV_URL}/` and usage-speed.bench at `/usage`. A bare origin names no path, so the
+ * window opens on that dev server's Home; one resolveDevUrl ignores falls back to the default dev server's Home.
+ * The choice is made here, never by a redirect in the renderer, which cannot tell a launch from a spec's goto or a
+ * reload. resolveDevUrl itself stays the dev server's origin: the tray panel adds /tray-panel to it.
  */
-export function appStartUrl(): string {
-  return isDevBuild() ? resolveDevUrl() : PACKAGED_START_URL;
+export function appStartUrl(raw: string | undefined = process.env.DOROTHY_DEV_URL): string {
+  if (!isDevBuild()) return PACKAGED_START_URL;
+  const devUrl = resolveDevUrl(raw);
+  // resolveDevUrl answers `raw` itself only when it honours it.
+  if (devUrl !== raw) return `${DEFAULT_DEV_URL}/home`;
+  return /^https?:\/\/[^/?#]+\//.test(devUrl) ? devUrl : new URL('/home', devUrl).href;
 }
 
 /** An address of the app's own: app://, and in an unpackaged build the dev server's loopback origins. */
@@ -214,7 +222,7 @@ export function createWindow() {
   // A page that does not load is said in the window, with Reload, never left
   // blank (core/load-failure.ts).
   const startUrl = appStartUrl();
-  showLoadFailures(mainWindow.webContents, startUrl);
+  showLoadFailures(mainWindow.webContents);
 
   // Load the Next.js app. The mode comes from the build, never from NODE_ENV -
   // see isDevBuild(). In production the custom app:// protocol serves the
