@@ -921,7 +921,7 @@ const AGENT_TOOLS: Tool[] = [
     name: "task_move",
     description: "Move an item of an agent's queue: to the head, so it goes in next, or just before another item of the same queue. The project's orchestrator moves any item of its agents' queues; a worker only what it sent itself.",
     schema: {
-      taskId: z.string().describe("The item's task id: t- and 8 hex characters"),
+      taskId: z.string().describe("The item's task id, short (t-xxxxxxxx) or long"),
       before: z.string().optional().describe("The task id it goes just before; omitted, it goes to the head"),
     },
     failure: "moving the task",
@@ -935,7 +935,7 @@ const AGENT_TOOLS: Tool[] = [
     name: "task_cancel",
     description: "Cancel a task you asked another agent for, while it still waits to go into that agent's terminal, or waits its turn behind that agent's work in hand (delegate_task and start_agent name it). Its id is the t-xxxxxxxx Tars named in the line it typed before your message, or in the answer that said it was queued. Only the agent that asked may cancel it, or the project's orchestrator with a reason, which the chat that asked is told. A task already in the agent's terminal cannot be taken back: stop the agent to end it.",
     schema: {
-      taskId: z.string().describe("The task's id: t- and 8 hex characters"),
+      taskId: z.string().describe("The task's id, short (t-xxxxxxxx) or long"),
       reason: z.string().optional().describe("Why. Required when the task was asked for by another chat: that chat is told it."),
     },
     failure: "cancelling the task",

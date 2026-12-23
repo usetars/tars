@@ -1,4 +1,5 @@
 import { agents, saveAgents } from '../../core/agent-manager';
+import { hasOrchestratorPowers } from '../../core/agent-role';
 import { ptyProcesses, withdrawWaiting } from '../../core/pty-manager';
 import { requestDropped } from '../../core/task-requests';
 import { cancelRight, cancelVerdict } from '../../core/task-cancel';
@@ -42,6 +43,23 @@ function queueCaller(req: RouteRequest): QueueCaller | undefined {
 /** Its asker, or the agent it was for: who learns from a cancel or a move that a task started. */
 const isOf = (callerId: string | undefined, agentId: string, requesterId: string | null | undefined): boolean =>
   !!callerId && (callerId === requesterId || callerId === agentId);
+
+/**
+ * Who may know of a task (services/task-ids.ts): its asker, the agent that runs it, its project's orchestrator
+ * (hasOrchestratorPowers, as readsAnswersOf has it) or Tars. Another project's agent, a same-project peer and the
+ * shared token may not: an id of theirs is answered as one no task has.
+ */
+function readsTaskOf(req: RouteRequest): (agentId: string, requesterId: string | null) => boolean {
+  if (req.internal) return () => true;
+  const callerId = req.callerAgentId;
+  if (!callerId) return () => false;
+  const caller = agents.get(callerId);
+  return (agentId, requesterId) => {
+    if (callerId === agentId || callerId === requesterId) return true;
+    const worker = agents.get(agentId);
+    return !!caller && !!worker && hasOrchestratorPowers(caller) && caller.projectPath === worker.projectPath;
+  };
+}
 
 /**
  * An agent's queue (2.0.5, lot 2, services/agent-queues.ts): read in order, paused and resumed, an item moved.
@@ -97,7 +115,7 @@ function registerQueueRoutes(app_: RouteApp): void {
   // POST /api/tasks/:ref/move, `{ before? }`: to the head of its agent's queue, or just before another of its items.
   app_.post(/^\/api\/tasks\/([^/]+)\/move$/, (req, sendJson) => {
     const caller = queueCaller(req);
-    const ids = caller ? taskIdsOf(req.params.id, (...task) => caller.kind !== 'agent' || isOf(caller.agent.id, ...task)) : {};
+    const ids = caller ? taskIdsOf(req.params.id, readsTaskOf(req)) : {};
     if (ids.several) { sendJson({ error: severalTasksText(req.params.id, ids.several) }, 409); return; }
     // One that started is in no queue, though its short id may wait there again.
     const item = ids.taskId ? undefined : oneTaskQueue.find(ids.ref ?? '');
@@ -125,7 +143,7 @@ export function registerTaskRoutes(app_: RouteApp): void {
   app_.post(/^\/api\/tasks\/([^/]+)\/cancel$/, (req, sendJson) => {
     const callerId = req.callerAgentId;
     const { reason } = (req.body ?? {}) as { reason?: unknown };
-    const ids = taskIdsOf(req.params.id, (...task) => isOf(callerId, ...task));
+    const ids = taskIdsOf(req.params.id, readsTaskOf(req));
     if (ids.several) {
       sendJson({ error: severalTasksText(req.params.id, ids.several) }, 409);
       return;
@@ -161,7 +179,7 @@ export function registerTaskRoutes(app_: RouteApp): void {
       sendJson({ success: true, cancelled: queued.ref, queuedRun: true, worker: { id: queued.agentId, name: worker?.name } });
       return;
     }
-    const verdict = cancelVerdict(ids.ref ?? req.params.id, callerId, reason, agents.values());
+    const verdict = cancelVerdict(req.params.id, callerId, reason, agents.values());
     // Started already (its turn taken, or typed in), and no longer held anywhere: said so, not "no such task" (2.0.5,
     // the window's frames of #535). Its asker, or the agent it was for, only: anyone else learns nothing of it.
     const gone = !verdict.ok && verdict.error === 'not_found';

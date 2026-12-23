@@ -336,6 +336,9 @@ function lineOf(v: unknown): Line | null {
     return task ? { t: 'task', task } : null;
   }
   if (!isId(l.id) || !isTime(l.at)) return null;
+  if (l.t === 'ref') {
+    return isTaskRef(l.ref) ? { t: 'ref', id: l.id, at: l.at, ref: l.ref } : null;
+  }
   if (l.t === 'turn') {
     if (l.sessionId !== undefined && !(typeof l.sessionId === 'string' && SESSION_ID.test(l.sessionId))) return null;
     return { t: 'turn', id: l.id, at: l.at, ...(typeof l.sessionId === 'string' ? { sessionId: l.sessionId } : {}) };
@@ -369,6 +372,8 @@ function lineOf(v: unknown): Line | null {
 
 type Line =
   | { t: 'task'; task: TaskRecord }
+  /** A task's short id, added once the delegation that follows names it (BAC-1109): no text, no second text line. */
+  | { t: 'ref'; id: string; at: number; ref: string }
   | { t: 'turn'; id: string; at: number; sessionId?: string }
   | { t: 'end'; id: string; at: number; outcome: Exclude<TaskOutcome, 'running'> }
   | { t: 'acp'; id: string; at: number; outcome: Exclude<TaskOutcome, 'running'>; stopReason: string; usage: Omit<AcpUsage, 'costUSD'> | null; costUSD: number | null }
@@ -496,6 +501,10 @@ export function createTaskLedger(opts: {
       return;
     }
     const task = byId.get(line.id);
+    if (line.t === 'ref') {
+      if (task && task.ref === undefined) task.ref = line.ref;
+      return;
+    }
     // A turn's usage comes after the Stop that ended its task.
     if (line.t === 'usage') {
       if (task) addUsage(task, line, line.sessionId);
@@ -844,7 +853,7 @@ export function createTaskLedger(opts: {
 
     named(taskId, ref) {
       const task = byId.get(taskId);
-      if (task && task.ref === undefined && isTaskRef(ref)) write({ t: 'task', task: { ...task, ref } });
+      if (task && task.ref === undefined && isTaskRef(ref)) write({ t: 'ref', id: taskId, at: now(), ref });
     },
 
     delegatedOpen(agentId) {
