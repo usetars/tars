@@ -244,7 +244,7 @@ export const GoogleWorkspaceSection = ({ appSettings, onSaveAppSettings }: Googl
             variant={next === 2 ? 'primary' : 'secondary'}
             onClick={signIn}
             disabled={!toolsReady}
-            title={toolsReady ? undefined : 'Install the Google tools first.'}
+            disabledReason={toolsReady ? undefined : 'Install the Google tools first.'}
           >
             {authenticated ? 'Switch account' : 'Sign in with Google'}
           </Button>

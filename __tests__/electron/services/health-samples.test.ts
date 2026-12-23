@@ -158,7 +158,9 @@ describe('the health samples file', () => {
     const app = path.resolve(__dirname, '../../../src/app');
     const routes = fs.readdirSync(app, { withFileTypes: true })
       .filter((d) => d.isDirectory() && fs.existsSync(path.join(app, d.name, 'page.tsx')))
-      .map((d) => `/${d.name}`);
+      .map((d) => `/${d.name}`)
+      // The pieces' page is a development one: in the app that ships it is a 404 (src/app/gallery/page.tsx).
+      .filter((route) => route !== '/gallery');
     expect([...APP_PAGES].sort()).toEqual(['/', ...routes].sort());
   });
 

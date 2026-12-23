@@ -8726,7 +8726,7 @@
                       "width": 204,
                       "height": 88,
                       "fill": "$b-bg",
-                      "stroke": "$b-line-strong",
+                      "stroke": "$b-field",
                       "strokeWidth": 1,
                       "padding": [
                         10,
@@ -10022,7 +10022,7 @@
                       "name": "layer",
                       "width": 116,
                       "height": 32,
-                      "fill": "$b-surface"
+                      "fill": "$b-raised"
                     },
                     {
                       "type": "frame",
@@ -22991,7 +22991,7 @@
                       "width": 204,
                       "height": 88,
                       "fill": "$b-bg",
-                      "stroke": "$b-line-strong",
+                      "stroke": "$b-field",
                       "strokeWidth": 1,
                       "padding": [
                         10,
@@ -24287,7 +24287,7 @@
                       "name": "layer",
                       "width": 116,
                       "height": 32,
-                      "fill": "$b-surface"
+                      "fill": "$b-raised"
                     },
                     {
                       "type": "frame",

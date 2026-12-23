@@ -21,6 +21,9 @@ import * as path from 'node:path';
 /** @type {Surface[]} */
 export const PAGES = [
   { name: 'dashboard', route: '/' },
+  // The shared pieces in every state (3.0.0): a development page, never in a packaged app. Each row mirrors a row of
+  // design/b/components.pen.
+  { name: 'gallery', route: '/gallery' },
   // The room list counts the agents the sweep launches as it starts, and chat
   // is the second surface visited: waiting lets those counts settle. Better
   // than masking the list: a masked panel is a pink rectangle in the baseline

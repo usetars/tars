@@ -158,9 +158,10 @@ describe('the window header of a stopped agent', () => {
 
   it('offers no second stop, which would file the stop under you and lose who and why (6)', () => {
     const stop = windowHeader(agent()).match(/<button[^>]*>stop<\/button>/)?.[0] ?? '';
-    expect(stop).toMatch(/ disabled=""/);
+    // Greyed by aria-disabled since 3.0.0: the keyboard still reaches it, and its tip says why.
+    expect(stop).toMatch(/ aria-disabled="true"/);
     const live = windowHeader(agent({ status: 'running', cliRunning: true })).match(/<button[^>]*>stop<\/button>/)?.[0] ?? '';
-    expect(live).not.toMatch(/ disabled=""/);
+    expect(live).not.toMatch(/disabled="/);
   });
 });
 

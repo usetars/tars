@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
+import type { InputHTMLAttributes, KeyboardEvent, MouseEvent, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 // Direction B: a field is a line under its value, in a token of its own, 3:1
 // against whatever it sits on, its value at 15 (rows 11 and 12 of `C · The
 // pieces, every state`, design/b/components.pen).
-const BASE = 'px-3.5 text-[15px] text-foreground placeholder:text-muted-foreground outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed';
+const BASE = 'px-3.5 text-[15px] text-foreground placeholder:text-muted-foreground outline-none transition-colors disabled:opacity-40 disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:cursor-not-allowed';
 /**
  * The line under a field: 1px, 2 in the accent on focus. The pixel of padding
  * is the second one's room, so the value does not move when it comes.
@@ -37,6 +38,8 @@ interface FieldProps {
    * `never`.
    */
   compact?: boolean;
+  /** Why it is greyed, said in a tooltip (ui/Tooltip). It keeps its place in the Tab order and takes no typing. */
+  disabledReason?: DisabledReason;
 }
 
 /**
@@ -65,28 +68,39 @@ export function FieldError({ children }: { children: ReactNode }) {
   return <p className="mt-1.5 text-[12.5px] text-danger">{children}</p>;
 }
 
-export function Input({ className = '', mono, width = 'full', error, compact, ...rest }: InputHTMLAttributes<HTMLInputElement> & FieldProps & { mono?: boolean }) {
-  return <input className={`${BASE} ${UNDERLINE} ${READ_ONLY} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} ${WIDTHS[width]} ${border(error)} ${mono ? 'font-mono' : ''} ${className}`} {...rest} />;
+/** What stops the typing in a field greyed with a reason, which the browser does not know is disabled. */
+const LOCKED = { readOnly: true };
+
+export function Input({ className = '', mono, width = 'full', error, compact, disabledReason, ...rest }: InputHTMLAttributes<HTMLInputElement> & FieldProps & { mono?: boolean }) {
+  const { control, tip } = useDisabledReason<HTMLInputElement, typeof rest>(rest, disabledReason);
+  return (
+    <>
+      <input className={`${BASE} ${UNDERLINE} ${disabledReason ? '' : READ_ONLY} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} ${WIDTHS[width]} ${border(error)} ${mono ? 'font-mono' : ''} ${className}`} {...control} {...(disabledReason ? LOCKED : {})} />
+      {tip}
+    </>
+  );
 }
 
 /**
  * A secret with a word, not a glyph: the reveal affordance reads `show`/`hide`
  * in muted mono at the right inside edge instead of an eye icon.
  */
-export function PasswordInput({ className = '', width = 'full', error, disabled, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & FieldProps) {
+export function PasswordInput({ className = '', width = 'full', error, disabled, disabledReason, ...rest }: Omit<InputHTMLAttributes<HTMLInputElement>, 'type'> & FieldProps) {
   const [shown, setShown] = useState(false);
+  const { control, tip } = useDisabledReason<HTMLInputElement, typeof rest & { disabled?: boolean }>({ ...rest, disabled }, disabledReason);
   return (
     <span className={`relative block ${WIDTHS[width]} ${className}`}>
       <input
         type={shown ? 'text' : 'password'}
-        disabled={disabled}
-        className={`${BASE} ${UNDERLINE} ${READ_ONLY} ${CONTROL_HEIGHT} w-full ${border(error)} font-mono pr-14`}
-        {...rest}
+        className={`${BASE} ${UNDERLINE} ${disabledReason ? '' : READ_ONLY} ${CONTROL_HEIGHT} w-full ${border(error)} font-mono pr-14`}
+        {...control}
+        {...(disabledReason ? LOCKED : {})}
       />
+      {tip}
       <button
         type="button"
         onClick={() => setShown((v) => !v)}
-        disabled={disabled}
+        disabled={disabled || !!disabledReason}
         className="absolute right-3 top-1/2 -translate-y-1/2 font-mono text-[11.5px] text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
       >
         {shown ? 'hide' : 'show'}
@@ -95,20 +109,34 @@ export function PasswordInput({ className = '', width = 'full', error, disabled,
   );
 }
 
+/** What keeps a select greyed with a reason on its value: its list opens on a press, and a letter or an arrow picks. */
+const SHUT = {
+  onMouseDown: (e: MouseEvent<HTMLSelectElement>) => e.preventDefault(),
+  onKeyDown: (e: KeyboardEvent<HTMLSelectElement>) => { if (e.key !== 'Tab') e.preventDefault(); },
+};
+
 /**
  * The native indicator is a grey square no theme can reach, so it is suppressed
  * and a chevron drawn over the right inside edge. `className` lands on the
  * wrapper - it is the element that carries the field's box in the layout.
  */
-export function Select({ className = '', children, width = 'full', error, compact, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & FieldProps) {
+export function Select({ className = '', children, width = 'full', error, compact, disabledReason, ...rest }: SelectHTMLAttributes<HTMLSelectElement> & FieldProps) {
+  const { control, tip } = useDisabledReason<HTMLSelectElement, typeof rest>(rest, disabledReason);
   return (
     <span className={`relative block ${WIDTHS[width]} ${className}`}>
-      <select className={`${BASE} ${UNDERLINE} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} w-full ${border(error)} appearance-none pr-10`} {...rest}>{children}</select>
+      <select className={`${BASE} ${UNDERLINE} ${compact ? CONTROL_HEIGHT_SM : CONTROL_HEIGHT} w-full ${border(error)} appearance-none pr-10`} {...control} {...(disabledReason ? SHUT : {})}>{children}</select>
+      {tip}
       <ChevronDown className="w-4 h-4 text-muted-foreground absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
     </span>
   );
 }
 
-export function Textarea({ className = '', width = 'full', error, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps) {
-  return <textarea className={`${BASE} ${BOX} ${READ_ONLY} ${WIDTHS[width]} ${border(error)} py-2.5 resize-y ${className}`} {...rest} />;
+export function Textarea({ className = '', width = 'full', error, disabledReason, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & FieldProps) {
+  const { control, tip } = useDisabledReason<HTMLTextAreaElement, typeof rest>(rest, disabledReason);
+  return (
+    <>
+      <textarea className={`${BASE} ${BOX} ${disabledReason ? '' : READ_ONLY} ${WIDTHS[width]} ${border(error)} py-2.5 resize-y ${className}`} {...control} {...(disabledReason ? LOCKED : {})} />
+      {tip}
+    </>
+  );
 }

@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 import { Check, ChevronDown, Search } from 'lucide-react';
 import { filterOptions, initialIndex, stepIndex } from './dropdown-logic';
 import { FloatingPanel } from './FloatingPanel';
+import { useDisabledReason, type DisabledReason } from './Tooltip';
 
 export interface DropdownOption<T extends string = string> {
   value: T;
@@ -54,6 +55,7 @@ export function Dropdown<T extends string = string>({
   caption,
   footer,
   panelMinWidth,
+  disabledReason,
 }: {
   value: T | '';
   options: DropdownOption<T>[];
@@ -91,6 +93,8 @@ export function Dropdown<T extends string = string>({
   footer?: ReactNode;
   /** The panel's width at least, when its frame draws it wider than its rows. */
   panelMinWidth?: number;
+  /** Why it is greyed, said in a tooltip (ui/Tooltip). Its list then stays shut. */
+  disabledReason?: DisabledReason;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -164,7 +168,19 @@ export function Dropdown<T extends string = string>({
     if (next >= 0) setActiveIndex(next);
   }
 
+  const { control, tip } = useDisabledReason<HTMLButtonElement, { title?: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void }>({
+    title,
+    onClick: e => {
+      // Take the caret out of whatever was focused before opening. The
+      // Chat pickers sit inside the composer, so the message box kept
+      // focus and typing a filter went into the message instead.
+      if (!open) e.currentTarget.focus();
+      setOpen(o => !o);
+    },
+  }, disabledReason);
+
   function onKeyDown(e: React.KeyboardEvent) {
+    if (disabledReason) return;
     if (!open) {
       if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -214,15 +230,8 @@ export function Dropdown<T extends string = string>({
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-label={ariaLabel}
-        onClick={e => {
-          // Take the caret out of whatever was focused before opening. The
-          // Chat pickers sit inside the composer, so the message box kept
-          // focus and typing a filter went into the message instead.
-          if (!open) (e.currentTarget as HTMLButtonElement).focus();
-          setOpen(o => !o);
-        }}
-        title={title}
-        className={`w-full flex items-center justify-between gap-2 transition-colors ${
+        {...control}
+        className={`w-full flex items-center justify-between gap-2 transition-colors aria-disabled:opacity-40 aria-disabled:cursor-not-allowed ${
           quiet
             ? 'bg-transparent border border-transparent text-muted-foreground hover:text-foreground hover:border-border'
             // The line under a field (ui/Field), 2px in the accent on focus or while the list is open; the pixel of
@@ -244,8 +253,9 @@ export function Dropdown<T extends string = string>({
           className={`${size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} text-muted-foreground shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
         />
       </button>
+      {tip}
 
-      {open && (
+      {open && !disabledReason && (
         <FloatingPanel
           anchor={ref}
           panelRef={panelRef}

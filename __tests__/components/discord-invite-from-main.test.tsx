@@ -84,10 +84,10 @@ function section(answer?: (token: string) => Promise<string | null>, set = true)
   return {
     asked,
     setToken: (on: boolean) => { settings.secretsSet = { discordBotToken: on }; page!.rerender(); },
-    // Nothing under the label (series 2): why no link is offered is the button's title.
+    // Nothing under the label (series 2): why no link is offered is the button's disabledReason, its tooltip.
     said: () => {
       expect(row().props.description, 'the row says something under its label').toBeUndefined();
-      return String(button().props.title ?? '');
+      return String(button().props.disabledReason ?? '');
     },
     disabled: () => button().props.disabled as boolean,
     copy: async () => { (button().props.onClick as () => Promise<void>)(); await settle(); },
