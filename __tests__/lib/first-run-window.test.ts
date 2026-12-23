@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
+import { setupItems, setupChoice, githubLine, teamLine, firstTaskPreview, type SetupFacts } from '../../src/lib/first-run';
 
 /**
  * The first run's window in 2.1.0 (FRO-868 to FRO-872; frames `First run (2.1.0)` and `First run (2.1.0) · states`),
@@ -8,10 +8,8 @@ import { claudeStepState, setupItems, setupChoice, githubLine, teamLine, firstTa
  * preview. These functions give each fact its words and its way on; the window draws them.
  *
  * How it can fail, written before the code:
- * W1. (FRO-871) While `claude auth status` has not answered (up to 20 s), the Claude step offers Sign in, and a
- *     signed-in user signs in again for nothing. It must read "checking", with no Sign in.
- * W2. (FRO-871) A Claude Code signed out, or whose check failed, offers no Sign in; a missing Claude Code offers one,
- *     which cannot work.
+ * W1, W2. (FRO-871) Left with the Claude step (3.0.0): the first run asks for any one agent, whose failures are in
+ *     __tests__/lib/setup-programs.test.ts.
  * W3. (FRO-869) The setup is not one list under the folder in main's order (repository, github, ci, claudeMd), or the
  *     list offers a line the folder does not need: a repository already there with its first commit, a remote already
  *     there, an AGENTS.md or a CLAUDE.md already written, a CI for a stack Tars cannot test.
@@ -45,25 +43,6 @@ function plain(over: Partial<SetupFacts> = {}): SetupFacts {
     ...over,
   };
 }
-
-describe('W1, W2. the Claude step', () => {
-  it('W1. reads checking, with no Sign in, while claude auth status has not answered', () => {
-    for (const account of [null, { signedIn: null, email: null, subscriptionType: null, error: null }]) {
-      const s = claudeStepState(account);
-      expect(s.done).toBe(false);
-      expect(s.word).toMatch(/^checking/);
-      expect(s.canSignIn, JSON.stringify(account)).toBe(false);
-    }
-  });
-  it('W2. offers Sign in once it answers signed out, or its check failed; never for a missing Claude Code', () => {
-    expect(claudeStepState({ signedIn: false, email: null, subscriptionType: null, error: null }).canSignIn).toBe(true);
-    expect(claudeStepState({ signedIn: null, email: null, subscriptionType: null, error: 'claude did not answer' }).canSignIn).toBe(true);
-    expect(claudeStepState({ signedIn: null, email: null, subscriptionType: null, error: null, code: 'cli-missing' }).canSignIn).toBe(false);
-    const signedIn = claudeStepState({ signedIn: true, email: 'new.user@example.com', subscriptionType: 'pro', error: null });
-    expect(signedIn).toMatchObject({ done: true, canSignIn: false });
-    expect(signedIn.word).toContain('new.user@example.com');
-  });
-});
 
 describe('W3, W4, W5. the setup list under the folder', () => {
   it('W3, W4. a plain folder: the four lines, in main\'s order, every one ticked', () => {
