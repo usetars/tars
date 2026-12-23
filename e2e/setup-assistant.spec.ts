@@ -30,7 +30,7 @@ import { test, expect, _electron as electron, type ElectronApplication, type Pag
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
-import { SHOP_ID, claudeConversation, seed } from './first-start-home';
+import { SHOP_ID, claudeConversation, computer, seed, type Found } from './first-start-home';
 import { DEV_URL, apiPort } from './ports.mjs';
 import { CLIS } from '../src/lib/clis';
 import { PROGRAMS } from '../src/lib/setup-programs';
@@ -42,23 +42,6 @@ const region = (page: Page, name: string) => page.getByRole('region', { name, ex
 
 /** Claude Code's and codex's stand-ins, where the seed put them. */
 const cliPaths = (home: string) => (JSON.parse(fs.readFileSync(path.join(home, '.tars', 'app-settings.json'), 'utf8')) as { cliPaths: { claude: string; codex: string } }).cliPaths;
-
-interface Found { paths: Record<string, string>; commands?: Record<string, string>; ollama?: boolean }
-
-/** What main finds on this computer, whatever the one that runs the test holds: these programs, and no other. */
-const computer = (app: ElectronApplication, found: Found) => app.evaluate(({ ipcMain }, is) => {
-  const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...a: unknown[]) => unknown> })._invokeHandlers;
-  const kept = globalThis as unknown as { realVersion?: (...a: unknown[]) => unknown };
-  kept.realVersion ??= handlers.get('shell:version')!;
-  handlers.set('cliPaths:detect', () => is.paths);
-  handlers.set('ollama:test', () => ({ reachable: !!is.ollama }));
-  handlers.set('shell:version', (event: unknown, asked: unknown) => {
-    const { binary } = asked as { binary: string };
-    if (/[\\/]/.test(binary)) return kept.realVersion!(event, asked);
-    const output = is.commands?.[binary];
-    return output ? { success: true, output } : { success: false, error: `${binary} is not on this computer` };
-  });
-}, found);
 
 /** The page behind a program's row: its steps, as they read. */
 const detail = (page: Page) => page.locator('[data-program-step]').evaluateAll(all => all.map(li => ({

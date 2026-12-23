@@ -8,11 +8,12 @@
 // 6. A program Tars cannot start yet has a button, or lets the step be passed.
 // 7. A key, or a server of models, counts with no program installed that can use it.
 // 8. The detail says "signed in" of a program Tars cannot ask, or marks a step done before the one above it.
+// 9. The first run asks for one program in particular, or offers its button while the programs are still looked for.
 import { describe, expect, it } from 'vitest';
 import { CLIS } from '../../src/lib/clis';
 import { KEY_PROVIDERS } from '../../src/lib/key-providers';
 import {
-  blockedLine, canContinue, hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, stateTone, stateWord, TOTAL,
+  agentStep, blockedLine, canContinue, hermesFacts, keysFacts, ollamaFacts, PROGRAMS, programAction, programSteps, programState, readyCount, readyNames, stateTone, stateWord, TOTAL,
   type ProgramFacts, type ProgramId, type ProgramState,
 } from '../../src/lib/setup-programs';
 
@@ -101,6 +102,11 @@ describe('the way on', () => {
     expect(readyCount(all().states, 0)).toBe('0 of 27 ready');
     expect(readyNames(some.states)).toBe('claude, codex, Hermes, API keys');
     expect(readyNames(all().states)).toBe('');
+  });
+  it('is the same for the first run: any one, and nothing to click while they are looked for (9)', () => {
+    expect(agentStep(all().states)).toEqual({ done: false, word: 'none ready', tone: 'waiting', open: true });
+    expect(agentStep(all({ claude: { kind: 'checking' } }).states)).toEqual({ done: false, word: 'checking', tone: 'idle', open: false });
+    expect(agentStep(all({ claude: programState(found({ connected: false })), kilo: ready }).states)).toEqual({ done: true, word: 'kilo', tone: 'running', open: false });
   });
   it('gives each the same button for the same state, and none to one it cannot start (2, 6)', () => {
     for (const { id } of PROGRAMS) {
