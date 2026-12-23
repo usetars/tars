@@ -3,16 +3,10 @@ import { RefreshCw, RotateCcw } from 'lucide-react';
 import { Button } from '@/components/ui';
 import { SettingsRow } from './SettingsRow';
 import { RELEASE_TAG_URL } from './constants';
+import { restartIntoUpdate, startUpdate, useUpdateFlow } from '@/hooks/useUpdateFlow';
 
-interface UpdateInfo {
-  currentVersion: string;
-  latestVersion: string;
-  hasUpdate: boolean;
-  downloadUrl?: string;
-  releaseUrl?: string;
-}
-
-type UpdateState = 'idle' | 'checking' | 'up-to-date' | 'update-available' | 'downloading' | 'downloaded' | 'error';
+/** What the check itself says; a version that is out is the shared flow's (useUpdateFlow), the sidebar's line's too. */
+type CheckState = 'idle' | 'checking' | 'up-to-date' | 'error';
 
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 
@@ -20,81 +14,46 @@ const clock = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.
  * The Tars version and its update, in one row of General › Updates (frames 5.02 and 5.05 to 5.08 of
  * design/settings-1812/c5-general.pen). The row itself says where the update is, and never opens a window:
  * out (Update to x.y.z), downloading in %, stopped with its reason (Retry), ready (Restart to update).
- * The state sits in the row, right of the label, never under it. The logic is System's update checker as it was.
+ * The state sits in the row, right of the label, never under it, and is the sidebar's line's own.
  */
 export function UpdateRow() {
   const [appVersion, setAppVersion] = useState<string | null>(null);
-  const [state, setState] = useState<UpdateState>('idle');
-  const [info, setInfo] = useState<UpdateInfo | null>(null);
+  const flow = useUpdateFlow(s => s.flow);
+  const [check, setCheck] = useState<CheckState>('idle');
   const [error, setError] = useState<string | null>(null);
-  const [percent, setPercent] = useState(0);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
 
   useEffect(() => {
     window.electronAPI?.app?.getVersion().then(r => setAppVersion(r?.version ?? null)).catch(() => {});
   }, []);
 
-  useEffect(() => {
-    const updates = window.electronAPI?.updates;
-    if (!updates) return;
-    const unsubs: (() => void)[] = [];
-    if (updates.onDownloadProgress) unsubs.push(updates.onDownloadProgress(p => setPercent(p.percent)));
-    if (updates.onUpdateDownloaded) unsubs.push(updates.onUpdateDownloaded(() => setState('downloaded')));
-    if (updates.onUpdateError) unsubs.push(updates.onUpdateError(err => { setState('error'); setError(err); }));
-    if (updates.onUpdateAvailable) {
-      unsubs.push(updates.onUpdateAvailable(available => {
-        if (!available.hasUpdate) return;
-        setInfo(available);
-        setState('update-available');
-        setCheckedAt(clock(new Date()));
-      }));
-    }
-    if (updates.onUpdateNotAvailable) {
-      unsubs.push(updates.onUpdateNotAvailable(available => {
-        setInfo({ currentVersion: available.currentVersion, latestVersion: available.latestVersion, hasUpdate: false });
-        setState('up-to-date');
-        setCheckedAt(clock(new Date()));
-      }));
-    }
-    return () => unsubs.forEach(fn => fn());
-  }, []);
+  useEffect(() => window.electronAPI?.updates?.onUpdateNotAvailable(() => {
+    setCheck('up-to-date');
+    setCheckedAt(clock(new Date()));
+  }), []);
 
-  const check = async () => {
+  const failed = (why: string) => { setCheck('error'); setError(why); };
+  const checkNow = async () => {
     if (!window.electronAPI?.updates) return;
-    setState('checking');
+    setCheck('checking');
     setError(null);
     try {
       const result = await window.electronAPI.updates.check();
       // electron-updater cannot check an unpacked app: a development run says so in the row.
-      if (result?.devMode) {
-        setState('error');
-        setError('only a packaged Tars can update');
-      }
+      if (result?.devMode) failed('only a packaged Tars can update');
+      else if (result?.error) failed('github.com did not answer');
     } catch (err) {
-      setState('error');
-      setError(err instanceof Error ? err.message : 'the check failed');
+      failed(err instanceof Error ? err.message : 'the check failed');
     }
   };
 
-  // An old release has no in-app download: its page opens instead (the fallback the checker reports).
-  const fallback = !!info?.downloadUrl;
-  const download = () => {
-    if (fallback && info?.downloadUrl) {
-      window.electronAPI?.updates?.openExternal(info.downloadUrl);
-      return;
-    }
-    if (!window.electronAPI?.updates?.download) return;
-    setState('downloading');
-    setPercent(0);
-    window.electronAPI.updates.download();
-  };
-  // A stopped download is retried as a download when the version was known, else as a new check.
-  const retry = () => (info?.hasUpdate ? download() : check());
-
-  const version = appVersion || info?.currentVersion || '...';
-  const latest = info?.latestVersion ?? '';
+  const version = appVersion || '...';
+  const state = flow?.at ?? check;
+  const latest = flow?.version ?? '';
+  const percent = flow?.percent ?? 0;
   // electron-updater's event names no release page (update-checker.ts): its tag's page, v<version>, is the same one.
-  const releaseUrl = info?.releaseUrl || (latest ? `${RELEASE_TAG_URL}${latest}` : '');
+  const releaseUrl = flow?.releasePage || `${RELEASE_TAG_URL}${latest}`;
+  const whatsNew = <Button size="sm" onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>;
 
   // The state, said in the row beside its button (series 2 of the owner's answers: nothing under a label).
   let line: { text: string; tone: string; title?: string } | null = null;
@@ -106,28 +65,40 @@ export function UpdateRow() {
     case 'up-to-date':
       line = { text: 'Up to date', tone: 'text-text-muted', title: checkedAt ? `checked ${checkedAt}` : undefined };
       break;
-    case 'update-available':
+    case 'available':
       control = (
         <div className="flex items-center gap-2">
-          {releaseUrl && (
-            <Button size="sm" onClick={() => window.electronAPI?.updates?.openExternal(releaseUrl)}>{"What's new"}</Button>
-          )}
-          <Button size="sm" variant="primary" onClick={download}>{fallback ? 'Open the download page' : `Update to ${latest}`}</Button>
+          {whatsNew}
+          <Button size="sm" variant="primary" onClick={startUpdate}>{flow?.downloadPage ? 'Open the download page' : `Update to ${latest}`}</Button>
         </div>
       );
       break;
     case 'downloading':
-      line = { text: `${percent.toFixed(0)}%`, tone: 'font-mono text-text-secondary' };
+      line = { text: `${percent}%`, tone: 'font-mono text-text-secondary' };
       break;
-    case 'downloaded':
-      control = <Button size="sm" variant="primary" onClick={() => window.electronAPI?.updates?.quitAndInstall()}>Restart to update</Button>;
+    case 'ready':
+      control = <Button size="sm" variant="primary" onClick={restartIntoUpdate}>Restart to update</Button>;
       break;
+    case 'restarting':
+      control = <Button size="sm" variant="primary" busy busyLabel="Restarting">Restart to update</Button>;
+      break;
+    case 'refused':
+      line = { text: 'Tars could not replace itself', tone: 'text-status-error' };
+      // The release's page has the installer: the way out when Tars cannot replace itself.
+      control = (
+        <div className="flex items-center gap-2">
+          {whatsNew}
+          <Button size="sm" onClick={restartIntoUpdate}><RotateCcw className="w-3 h-3" />Retry</Button>
+        </div>
+      );
+      break;
+    case 'stopped':
     case 'error':
-      line = { text: error || 'the update failed', tone: 'text-status-error' };
-      control = <Button size="sm" onClick={retry}><RotateCcw className="w-3 h-3" />Retry</Button>;
+      line = { text: (flow ? flow.reason : error) || 'the update failed', tone: 'text-status-error' };
+      control = <Button size="sm" onClick={flow ? startUpdate : checkNow}><RotateCcw className="w-3 h-3" />Retry</Button>;
       break;
   }
-  if (!control) control = <Button size="sm" onClick={check}><RefreshCw className="w-3 h-3" />Check now</Button>;
+  if (!control) control = <Button size="sm" onClick={checkNow}><RefreshCw className="w-3 h-3" />Check now</Button>;
   if (state === 'downloading') control = null;
 
   return (
@@ -137,7 +108,7 @@ export function UpdateRow() {
         <div className="min-w-0 flex items-center justify-end gap-3">
           {state === 'downloading' && (
             <span className="block h-[2px] w-[120px] shrink-0 bg-border">
-              <span className="block h-full bg-primary" style={{ width: `${Math.min(100, Math.max(0, percent))}%` }} />
+              <span className="block h-full bg-primary" style={{ width: `${percent}%` }} />
             </span>
           )}
           {line && (

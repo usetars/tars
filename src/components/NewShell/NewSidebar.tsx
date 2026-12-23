@@ -4,7 +4,7 @@ import { Fragment, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentType, HTMLAttributes } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowDownToLine, CalendarClock, Ellipsis, FolderPlus, LayoutGrid, Search, Settings, SquareKanban, SquarePen, X } from 'lucide-react';
+import { CalendarClock, Ellipsis, FolderPlus, LayoutGrid, Search, Settings, SquareKanban, SquarePen, X } from 'lucide-react';
 import { Brand } from '@/components/Brand';
 import { Menu, MenuItem, MenuRule, useDisabledReason, useNameTip, type DisabledReason } from '@/components/ui';
 import { useWhatsNewBadge } from '@/hooks/useWhatsNewBadge';
@@ -15,6 +15,7 @@ import { rendererPlatform } from '@/lib/terminal-keys';
 import { useStore } from '@/store';
 import { MORE_MENU, type MorePageId } from './more-pages';
 import { SidebarList } from './SidebarList';
+import { UpdateLine } from './UpdateLine';
 import { hoverEnd, hoverStart } from '@/lib/prefetch-on-hover';
 
 type Icon = ComponentType<{ className?: string }>;
@@ -130,7 +131,7 @@ function List({ place, ...rest }: { place: ShellPlace | null } & Pick<Parameters
 export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId) => void }) {
   const place = shellPlaceFor(useAppPathname());
   const whatsNewHasNew = useWhatsNewBadge();
-  const { vaultUnreadCount, pendingUpdateVersion, setUpdateBannerDismissed } = useStore();
+  const vaultUnreadCount = useStore(s => s.vaultUnreadCount);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [query, setQuery] = useState('');
@@ -181,17 +182,7 @@ export default function NewSidebar({ onOpenPage }: { onOpenPage: (id: MorePageId
         <List place={place} agents={agents} added={added} query={query} />
       </Suspense>
 
-      {/* Only while there is one to install. */}
-      {pendingUpdateVersion && (
-        <button
-          onClick={() => setUpdateBannerDismissed(false)}
-          title={`Update to ${pendingUpdateVersion}`}
-          className="shrink-0 h-10 px-3 flex items-center gap-2.5 bg-accent-dim text-accent-ink text-[13.5px]"
-        >
-          <ArrowDownToLine aria-hidden className="w-[15px] h-[15px] shrink-0" />
-          <span className="truncate">Update to {pendingUpdateVersion}</span>
-        </button>
-      )}
+      <UpdateLine />
 
       {/* Tars Cloud's account goes here, above the pages, once the app has one. */}
       <nav aria-label="Main menu" className="shrink-0 h-[60px] flex items-center gap-0.5 border-t border-border">

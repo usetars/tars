@@ -24,13 +24,6 @@ interface UiState {
   /** Badge on the Vault nav row, kept live by a main-process event so it is
    *  correct even when VaultView is not mounted. */
   vaultUnreadCount: number;
-  /** The version waiting to be installed, or null when the app is current.
-   *  Set by ClientLayout from the main process, read by the sidebar row. */
-  pendingUpdateVersion: string | null;
-  /** The update panel is dismissible, and dismissing it used to hide the
-   *  update until the next launch. The sidebar row clears this, so there is
-   *  always a way back to it. */
-  updateBannerDismissed: boolean;
   /** The Load window card's view, set by its head's switch and by what opens the card at Projects. */
   loadView: 'window' | 'projects';
   /** A page of More asked to open from outside the sidebar (a project page's Load agents card): NewShell opens it. */
@@ -38,8 +31,6 @@ interface UiState {
 
   setDarkMode: (dark: boolean) => void;
   setVaultUnreadCount: (count: number) => void;
-  setPendingUpdateVersion: (version: string | null) => void;
-  setUpdateBannerDismissed: (dismissed: boolean) => void;
   setLoadView: (view: 'window' | 'projects') => void;
   requestMore: (page: string) => void;
 }
@@ -47,15 +38,11 @@ interface UiState {
 export const useStore = create<UiState>((set) => ({
   darkMode: true,
   vaultUnreadCount: 0,
-  pendingUpdateVersion: null,
-  updateBannerDismissed: false,
   loadView: 'window',
   moreRequest: null,
 
   setDarkMode: (dark) => set({ darkMode: dark }),
   setVaultUnreadCount: (count) => set({ vaultUnreadCount: count }),
-  setPendingUpdateVersion: (version) => set({ pendingUpdateVersion: version }),
-  setUpdateBannerDismissed: (dismissed) => set({ updateBannerDismissed: dismissed }),
   setLoadView: (view) => set({ loadView: view }),
   requestMore: (page) => set({ moreRequest: { page, at: Date.now() } }),
 }));
