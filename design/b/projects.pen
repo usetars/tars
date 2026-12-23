@@ -15040,652 +15040,6 @@
     },
     {
       "type": "frame",
-      "id": "pj08Ct",
-      "x": 0,
-      "y": 16800,
-      "name": "8.11 · A project: removing, the confirmation · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 1200,
-      "height": 800,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj08Kt",
-          "type": "ref",
-          "ref": "pj005v",
-          "name": "Sidebar"
-        },
-        {
-          "type": "frame",
-          "id": "pj08FF",
-          "name": "Main",
-          "reusable": true,
-          "clip": true,
-          "width": "fill_container",
-          "height": "fill_container",
-          "layout": "vertical",
-          "gap": 28,
-          "padding": [
-            40,
-            64,
-            32,
-            56
-          ],
-          "children": [
-            {
-              "type": "frame",
-              "id": "pj08FG",
-              "name": "head",
-              "reusable": true,
-              "width": "fill_container",
-              "layout": "vertical",
-              "gap": 10,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "pj08FH",
-                  "name": "h",
-                  "width": "fill_container",
-                  "gap": 12,
-                  "alignItems": "end",
-                  "children": [
-                    {
-                      "type": "frame",
-                      "id": "pj08FI",
-                      "name": "t",
-                      "layout": "vertical",
-                      "gap": 6,
-                      "children": [
-                        {
-                          "type": "text",
-                          "id": "pj08FJ",
-                          "name": "t",
-                          "fill": "$b-text-3",
-                          "content": "Projects",
-                          "lineHeight": 1.45,
-                          "fontFamily": "Geist Mono",
-                          "fontSize": 12,
-                          "fontWeight": "normal"
-                        },
-                        {
-                          "type": "text",
-                          "id": "pj08FK",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "atlas-api",
-                          "lineHeight": 1.1,
-                          "fontFamily": "Geist",
-                          "fontSize": 44,
-                          "fontWeight": "600",
-                          "letterSpacing": -1
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pj08FL",
-                      "name": "sp",
-                      "width": "fill_container",
-                      "height": 1
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pj08FM",
-                      "name": "button Edit team",
-                      "height": 40,
-                      "stroke": "$b-line-strong",
-                      "strokeWidth": 1,
-                      "gap": 8,
-                      "padding": [
-                        0,
-                        16
-                      ],
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "pj08FN",
-                          "name": "users",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "users",
-                          "library": "lucide",
-                          "fill": "$b-text"
-                        },
-                        {
-                          "type": "text",
-                          "id": "pj08FO",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "Edit team",
-                          "lineHeight": 1.45,
-                          "fontFamily": "Geist",
-                          "fontSize": 13.5,
-                          "fontWeight": "500"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pj08FP",
-                      "name": "icon button more",
-                      "width": 40,
-                      "height": 40,
-                      "stroke": "$b-line-strong",
-                      "strokeWidth": 1,
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "pj08FQ",
-                          "name": "ellipsis",
-                          "width": 16,
-                          "height": 16,
-                          "icon": "ellipsis",
-                          "library": "lucide",
-                          "fill": "$b-text-2"
-                        }
-                      ]
-                    },
-                    {
-                      "type": "frame",
-                      "id": "pj08FR",
-                      "name": "button New chat",
-                      "height": 40,
-                      "stroke": "$b-line-strong",
-                      "strokeWidth": 1,
-                      "gap": 8,
-                      "padding": [
-                        0,
-                        16
-                      ],
-                      "justifyContent": "center",
-                      "alignItems": "center",
-                      "children": [
-                        {
-                          "type": "icon",
-                          "id": "pj08FS",
-                          "name": "square-pen",
-                          "width": 14,
-                          "height": 14,
-                          "icon": "square-pen",
-                          "library": "lucide",
-                          "fill": "$b-text"
-                        },
-                        {
-                          "type": "text",
-                          "id": "pj08FT",
-                          "name": "t",
-                          "fill": "$b-text",
-                          "content": "New chat",
-                          "lineHeight": 1.45,
-                          "fontFamily": "Geist",
-                          "fontSize": 13.5,
-                          "fontWeight": "500"
-                        }
-                      ]
-                    }
-                  ]
-                },
-                {
-                  "id": "pj08FU",
-                  "type": "ref",
-                  "ref": "pj041W",
-                  "name": "line"
-                }
-              ]
-            },
-            {
-              "id": "pj08Fd",
-              "type": "ref",
-              "ref": "pj065z",
-              "name": "tiles"
-            },
-            {
-              "id": "pj08Fw",
-              "type": "ref",
-              "ref": "pj041y",
-              "name": "cols"
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "pj08KR",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 1200,
-          "height": 800,
-          "fill": "$b-scrim"
-        },
-        {
-          "type": "frame",
-          "id": "pj08KS",
-          "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
-          "name": "dialog Remove atlas-api from Tars?",
-          "reusable": true,
-          "width": 640,
-          "fill": "$b-surface",
-          "stroke": "$b-line-strong",
-          "strokeWidth": 1,
-          "layout": "vertical",
-          "gap": 24,
-          "padding": 40,
-          "children": [
-            {
-              "type": "frame",
-              "id": "pj08KT",
-              "name": "head",
-              "reusable": true,
-              "width": "fill_container",
-              "gap": 8,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "pj08KU",
-                  "name": "t",
-                  "layout": "vertical",
-                  "gap": 8,
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "pj08KV",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Remove atlas-api from Tars?",
-                      "lineHeight": 1.1,
-                      "fontFamily": "Geist",
-                      "fontSize": 32,
-                      "fontWeight": "600",
-                      "letterSpacing": -0.6
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08KW",
-                  "name": "sp",
-                  "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08KX",
-                  "name": "icon button close",
-                  "width": 32,
-                  "height": 32,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pj08KY",
-                      "name": "x",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "x",
-                      "library": "lucide",
-                      "fill": "$b-text-2"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "pj08KZ",
-              "name": "what",
-              "layout": "vertical",
-              "gap": 10,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "pj08Ka",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj08Kb",
-                      "name": "square",
-                      "fill": "$b-err",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj08Kc",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Its 4 agents stop and are removed.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08Kd",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj08Ke",
-                      "name": "square",
-                      "fill": "$b-text-3",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj08Kf",
-                      "name": "t",
-                      "fill": "$b-text-2",
-                      "content": "Its 5 chats move to Settled.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08Kg",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj08Kh",
-                      "name": "square",
-                      "fill": "$b-text-3",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj08Ki",
-                      "name": "t",
-                      "fill": "$b-text-2",
-                      "content": "~/projects/atlas-api stays on disk, untouched.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "type": "frame",
-              "id": "pj08Km",
-              "name": "foot",
-              "reusable": true,
-              "width": "fill_container",
-              "gap": 10,
-              "alignItems": "center",
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "pj08Kn",
-                  "name": "sp",
-                  "width": "fill_container",
-                  "height": 1
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08Ko",
-                  "name": "button Cancel",
-                  "height": 44,
-                  "stroke": "$b-line-strong",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    16
-                  ],
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "text",
-                      "id": "pj08Kp",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Cancel",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 13.5,
-                      "fontWeight": "500"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj08Kq",
-                  "name": "button Remove",
-                  "height": 44,
-                  "stroke": "$b-err",
-                  "strokeWidth": 1,
-                  "gap": 8,
-                  "padding": [
-                    0,
-                    16
-                  ],
-                  "justifyContent": "center",
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "icon",
-                      "id": "pj08Kr",
-                      "name": "log-out",
-                      "width": 16,
-                      "height": 16,
-                      "icon": "log-out",
-                      "library": "lucide",
-                      "fill": "$b-err"
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj08Ks",
-                      "name": "t",
-                      "fill": "$b-err",
-                      "content": "Remove",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 13.5,
-                      "fontWeight": "500"
-                    }
-                  ]
-                }
-              ]
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "pj08Nf",
-      "type": "ref",
-      "ref": "pj08Ct",
-      "name": "8.11 · A project: removing, the confirmation · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 1360,
-      "y": 16800,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
-      "id": "pj08YR",
-      "x": 2720,
-      "y": 16800,
-      "name": "8.11 · A project: removing, the confirmation · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 1600,
-      "height": 1000,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj08gP",
-          "type": "ref",
-          "ref": "pj00Ll",
-          "name": "Sidebar"
-        },
-        {
-          "type": "frame",
-          "id": "pj08an",
-          "name": "Main",
-          "reusable": true,
-          "clip": true,
-          "width": "fill_container",
-          "height": "fill_container",
-          "layout": "vertical",
-          "gap": 28,
-          "padding": [
-            40,
-            64,
-            32,
-            56
-          ],
-          "children": [
-            {
-              "id": "pj08ao",
-              "type": "ref",
-              "ref": "pj08FG",
-              "name": "head"
-            },
-            {
-              "id": "pj08bB",
-              "type": "ref",
-              "ref": "pj06RL",
-              "name": "tiles"
-            },
-            {
-              "id": "pj08bS",
-              "type": "ref",
-              "ref": "pj04Ma",
-              "name": "cols"
-            }
-          ]
-        },
-        {
-          "type": "frame",
-          "id": "pj08fx",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 1600,
-          "height": 1000,
-          "fill": "$b-scrim"
-        },
-        {
-          "id": "pj08fy",
-          "type": "ref",
-          "ref": "pj08KS",
-          "name": "dialog Remove atlas-api from Tars?",
-          "x": 612,
-          "y": 320
-        }
-      ]
-    },
-    {
-      "id": "pj08jR",
-      "type": "ref",
-      "ref": "pj08YR",
-      "name": "8.11 · A project: removing, the confirmation · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 4480,
-      "y": 16800,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
-      "id": "pj08uR",
-      "x": 6240,
-      "y": 16800,
-      "name": "8.11 · A project: removing, the confirmation · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 2560,
-      "height": 1440,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj092P",
-          "type": "ref",
-          "ref": "pj00eP",
-          "name": "Sidebar"
-        },
-        {
-          "id": "pj08wn",
-          "type": "ref",
-          "ref": "pj08an",
-          "name": "Main"
-        },
-        {
-          "type": "frame",
-          "id": "pj091x",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 2560,
-          "height": 1440,
-          "fill": "$b-scrim"
-        },
-        {
-          "id": "pj091y",
-          "type": "ref",
-          "ref": "pj08KS",
-          "name": "dialog Remove atlas-api from Tars?",
-          "x": 1092,
-          "y": 540
-        }
-      ]
-    },
-    {
-      "id": "pj095l",
-      "type": "ref",
-      "ref": "pj08uR",
-      "name": "8.11 · A project: removing, the confirmation · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 8960,
-      "y": 16800,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
       "id": "pj09H5",
       "x": 0,
       "y": 18480,
@@ -24902,10 +24256,200 @@
           "name": "Sidebar"
         },
         {
-          "id": "pj0FSz",
-          "type": "ref",
-          "ref": "pj08FF",
-          "name": "Main"
+          "type": "frame",
+          "id": "pj08FF",
+          "name": "Main",
+          "reusable": true,
+          "clip": true,
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": [
+            40,
+            64,
+            32,
+            56
+          ],
+          "children": [
+            {
+              "type": "frame",
+              "id": "pj08FG",
+              "name": "head",
+              "reusable": true,
+              "width": "fill_container",
+              "layout": "vertical",
+              "gap": 10,
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "pj08FH",
+                  "name": "h",
+                  "width": "fill_container",
+                  "gap": 12,
+                  "alignItems": "end",
+                  "children": [
+                    {
+                      "type": "frame",
+                      "id": "pj08FI",
+                      "name": "t",
+                      "layout": "vertical",
+                      "gap": 6,
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pj08FJ",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "Projects",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 12,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pj08FK",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "atlas-api",
+                          "lineHeight": 1.1,
+                          "fontFamily": "Geist",
+                          "fontSize": 44,
+                          "fontWeight": "600",
+                          "letterSpacing": -1
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pj08FL",
+                      "name": "sp",
+                      "width": "fill_container",
+                      "height": 1
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pj08FM",
+                      "name": "button Edit team",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pj08FN",
+                          "name": "users",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "users",
+                          "library": "lucide",
+                          "fill": "$b-text"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pj08FO",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Edit team",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pj08FP",
+                      "name": "icon button more",
+                      "width": 40,
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pj08FQ",
+                          "name": "ellipsis",
+                          "width": 16,
+                          "height": 16,
+                          "icon": "ellipsis",
+                          "library": "lucide",
+                          "fill": "$b-text-2"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pj08FR",
+                      "name": "button New chat",
+                      "height": 40,
+                      "stroke": "$b-line-strong",
+                      "strokeWidth": 1,
+                      "gap": 8,
+                      "padding": [
+                        0,
+                        16
+                      ],
+                      "justifyContent": "center",
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pj08FS",
+                          "name": "square-pen",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "square-pen",
+                          "library": "lucide",
+                          "fill": "$b-text"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pj08FT",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "New chat",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 13.5,
+                          "fontWeight": "500"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "id": "pj08FU",
+                  "type": "ref",
+                  "ref": "pj041W",
+                  "name": "line"
+                }
+              ]
+            },
+            {
+              "id": "pj08Fd",
+              "type": "ref",
+              "ref": "pj065z",
+              "name": "tiles"
+            },
+            {
+              "id": "pj08Fw",
+              "type": "ref",
+              "ref": "pj041y",
+              "name": "cols"
+            }
+          ]
         },
         {
           "type": "frame",
@@ -26145,10 +25689,41 @@
           "name": "Sidebar"
         },
         {
-          "id": "pj0Fu3",
-          "type": "ref",
-          "ref": "pj08an",
-          "name": "Main"
+          "type": "frame",
+          "id": "pj08an",
+          "name": "Main",
+          "reusable": true,
+          "clip": true,
+          "width": "fill_container",
+          "height": "fill_container",
+          "layout": "vertical",
+          "gap": 28,
+          "padding": [
+            40,
+            64,
+            32,
+            56
+          ],
+          "children": [
+            {
+              "id": "pj08ao",
+              "type": "ref",
+              "ref": "pj08FG",
+              "name": "head"
+            },
+            {
+              "id": "pj08bB",
+              "type": "ref",
+              "ref": "pj06RL",
+              "name": "tiles"
+            },
+            {
+              "id": "pj08bS",
+              "type": "ref",
+              "ref": "pj04Ma",
+              "name": "cols"
+            }
+          ]
         },
         {
           "type": "frame",
@@ -34293,298 +33868,6 @@
       "name": "8.19 · Projects: twelve, long names · light · 2560×1440 · anim aucune",
       "x": 8960,
       "y": 30240,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
-      "id": "pj0I0b",
-      "x": 0,
-      "y": 31920,
-      "name": "8.27 · A project: removing, its agents stay stopped · dark · 1200×800 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 1200,
-      "height": 800,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj0I8b",
-          "type": "ref",
-          "ref": "pj005v",
-          "name": "Sidebar"
-        },
-        {
-          "id": "pj0I2x",
-          "type": "ref",
-          "ref": "pj08FF",
-          "name": "Main"
-        },
-        {
-          "type": "frame",
-          "id": "pj0I89",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 1200,
-          "height": 800,
-          "fill": "$b-scrim"
-        },
-        {
-          "type": "frame",
-          "id": "pj0I8A",
-          "layoutPosition": "absolute",
-          "x": 412,
-          "y": 220,
-          "name": "dialog Remove atlas-api from Tars?",
-          "reusable": true,
-          "width": 640,
-          "fill": "$b-surface",
-          "stroke": "$b-line-strong",
-          "strokeWidth": 1,
-          "layout": "vertical",
-          "gap": 24,
-          "padding": 40,
-          "children": [
-            {
-              "id": "pj0I8B",
-              "type": "ref",
-              "ref": "pj08KT",
-              "name": "head"
-            },
-            {
-              "type": "frame",
-              "id": "pj0I8H",
-              "name": "what",
-              "layout": "vertical",
-              "gap": 10,
-              "children": [
-                {
-                  "type": "frame",
-                  "id": "pj0I8I",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj0I8J",
-                      "name": "square",
-                      "fill": "$b-err",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj0I8K",
-                      "name": "t",
-                      "fill": "$b-text",
-                      "content": "Its 4 agents stop and stay in Agents.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj0I8L",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj0I8M",
-                      "name": "square",
-                      "fill": "$b-text-3",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj0I8N",
-                      "name": "t",
-                      "fill": "$b-text-2",
-                      "content": "Its 5 chats move to Settled.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                },
-                {
-                  "type": "frame",
-                  "id": "pj0I8O",
-                  "name": "l",
-                  "gap": 10,
-                  "alignItems": "center",
-                  "children": [
-                    {
-                      "type": "rectangle",
-                      "id": "pj0I8P",
-                      "name": "square",
-                      "fill": "$b-text-3",
-                      "width": 7,
-                      "height": 7
-                    },
-                    {
-                      "type": "text",
-                      "id": "pj0I8Q",
-                      "name": "t",
-                      "fill": "$b-text-2",
-                      "content": "~/projects/atlas-api stays on disk, untouched.",
-                      "lineHeight": 1.45,
-                      "fontFamily": "Geist",
-                      "fontSize": 14.5,
-                      "fontWeight": "normal"
-                    }
-                  ]
-                }
-              ]
-            },
-            {
-              "id": "pj0I8U",
-              "type": "ref",
-              "ref": "pj08Km",
-              "name": "foot"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "id": "pj0IBN",
-      "type": "ref",
-      "ref": "pj0I0b",
-      "name": "8.27 · A project: removing, its agents stay stopped · light · 1200×800 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 1360,
-      "y": 31920,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
-      "id": "pj0IM9",
-      "x": 2720,
-      "y": 31920,
-      "name": "8.27 · A project: removing, its agents stay stopped · dark · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 1600,
-      "height": 1000,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj0IU7",
-          "type": "ref",
-          "ref": "pj00Ll",
-          "name": "Sidebar"
-        },
-        {
-          "id": "pj0IOV",
-          "type": "ref",
-          "ref": "pj08an",
-          "name": "Main"
-        },
-        {
-          "type": "frame",
-          "id": "pj0ITf",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 1600,
-          "height": 1000,
-          "fill": "$b-scrim"
-        },
-        {
-          "id": "pj0ITg",
-          "type": "ref",
-          "ref": "pj0I8A",
-          "name": "dialog Remove atlas-api from Tars?",
-          "x": 612,
-          "y": 320
-        }
-      ]
-    },
-    {
-      "id": "pj0IX9",
-      "type": "ref",
-      "ref": "pj0IM9",
-      "name": "8.27 · A project: removing, its agents stay stopped · light · 1600×1000 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 4480,
-      "y": 31920,
-      "theme": {
-        "mode": "light"
-      }
-    },
-    {
-      "type": "frame",
-      "id": "pj0Ii9",
-      "x": 6240,
-      "y": 31920,
-      "name": "8.27 · A project: removing, its agents stay stopped · dark · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "theme": {
-        "mode": "dark"
-      },
-      "reusable": true,
-      "clip": true,
-      "width": 2560,
-      "height": 1440,
-      "fill": "$b-bg",
-      "children": [
-        {
-          "id": "pj0Iq7",
-          "type": "ref",
-          "ref": "pj00eP",
-          "name": "Sidebar"
-        },
-        {
-          "id": "pj0IkV",
-          "type": "ref",
-          "ref": "pj08an",
-          "name": "Main"
-        },
-        {
-          "type": "frame",
-          "id": "pj0Ipf",
-          "layoutPosition": "absolute",
-          "x": 0,
-          "y": 0,
-          "name": "scrim",
-          "width": 2560,
-          "height": 1440,
-          "fill": "$b-scrim"
-        },
-        {
-          "id": "pj0Ipg",
-          "type": "ref",
-          "ref": "pj0I8A",
-          "name": "dialog Remove atlas-api from Tars?",
-          "x": 1092,
-          "y": 540
-        }
-      ]
-    },
-    {
-      "id": "pj0ItT",
-      "type": "ref",
-      "ref": "pj0Ii9",
-      "name": "8.27 · A project: removing, its agents stay stopped · light · 2560×1440 · anim 1B (le dialogue au centre, en fondu seul) ; 5A1 (endormi : le carré se vide) ; 5W1 (réveillé : le carré se remplit) ; Start, Stop, Wake à largeur fixe (120, 108 à 32)",
-      "x": 8960,
-      "y": 31920,
       "theme": {
         "mode": "light"
       }
