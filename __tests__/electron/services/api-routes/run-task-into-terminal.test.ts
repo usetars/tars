@@ -795,10 +795,14 @@ describe('a task read by its id just after its end', () => {
     return { dev, ref, ledgerId };
   }
   const read = async (id: string, wait = '') => (await call('GET', `/api/tasks/${id}${wait}`, 'lead').answer).data.task as Record<string, unknown>;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  /** Its final line, written that long after its end (under the 2 s the reader takes a line within), and never once the case is over: the next one has the same transcript. */
+  const answersIn = (dev: AgentStatus, ms: number) => { later = setTimeout(() => claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn'), ms); };
+  afterEach(() => clearTimeout(later));
 
   it('(W1, W3) is given with its answer, by either of its ids', async () => {
     const { dev, ref, ledgerId } = await justEnded();
-    setTimeout(() => claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn'), 1_200);
+    answersIn(dev, 1_200);
     const both = await Promise.all([read(ref), read(ledgerId)]);
     for (const task of both) expect(task).toMatchObject({ outcome: 'completed', stopReason: 'end_turn', result: 'The notes are fine.' });
   });
@@ -818,7 +822,7 @@ describe('a task read by its id just after its end', () => {
 
   it('(W4) a wait that runs out while its answer is being read still gives it', async () => {
     const { dev, ref } = await justEnded();
-    setTimeout(() => claudeSays(dev, [{ type: 'text', text: 'The notes are fine.' }], 'end_turn'), 2_000);
+    answersIn(dev, 1_500);
     expect(await read(ref, '?wait=1')).toMatchObject({ outcome: 'completed', result: 'The notes are fine.' });
   }, 30_000);
 
