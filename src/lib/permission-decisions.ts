@@ -19,7 +19,7 @@ export interface DecisionLine {
   word: 'allowed' | 'denied';
   /** "Bash · npm test", or the tool alone. */
   what: string;
-  /** "by Orchestrator", "by Orchestrator · <its reason>", "by you", "nobody answered in 30 min" (": left to you" when it reached nothing), "by the switch ...". */
+  /** "by Orchestrator", "by Orchestrator · <its reason>", "by you", "nobody answered in 30 min", "by the switch ...". */
   who: string;
   /** "reached claude by its hook", "typed at codex's dialog", "not delivered · <why>". */
   delivered: string;
@@ -53,11 +53,9 @@ function who(e: PermissionDecisionEntry): string {
     }
     case 'person':
       return 'by you';
-    case 'delay': {
-      const said = Number.isInteger(by.minutes) && by.minutes > 0 ? `nobody answered in ${by.minutes} min` : 'nobody answered in time';
-      // A delay that reached nothing (codex: it types nothing, the worker still waits at its dialog for the person).
-      return e.delivered === 'not-delivered' ? `${said}: left to you` : said;
-    }
+    case 'delay':
+      // Always a refusal: a question the delay leaves at its dialog (codex) is not in the register.
+      return Number.isInteger(by.minutes) && by.minutes > 0 ? `nobody answered in ${by.minutes} min` : 'nobody answered in time';
     case 'owner-switch': {
       const name = flat(by.name);
       return name ? `by the switch ${OWNER_SWITCH_NAMES[name] ?? name}` : 'by an owner switch';
