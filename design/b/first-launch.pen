@@ -124410,10 +124410,67 @@
               "height": "fill_container"
             },
             {
-              "id": "s20Fn1",
-              "type": "ref",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0001",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0005",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0006",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0007",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0008",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -125330,10 +125387,67 @@
               "height": "fill_container"
             },
             {
-              "id": "s20FrL",
-              "type": "ref",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0009",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0013",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0014",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0015",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0016",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -126250,10 +126364,67 @@
               "height": "fill_container"
             },
             {
-              "id": "s20Fvf",
-              "type": "ref",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0017",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0021",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0022",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0023",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0024",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -126642,10 +126813,67 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
-              "id": "fp0033",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0025",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0029",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0030",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0031",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0032",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -127035,10 +127263,67 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
-              "id": "fp0069",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0033",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0037",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0038",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0039",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0040",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
@@ -127428,10 +127713,67 @@
               "height": "fill_container"
             },
             {
-              "type": "ref",
-              "id": "fp0105",
-              "ref": "s202ID",
-              "name": "footer"
+              "type": "frame",
+              "id": "nb0041",
+              "name": "footer",
+              "width": "fill_container",
+              "stroke": "$b-line",
+              "strokeWidth": {
+                "top": 1
+              },
+              "gap": 10,
+              "padding": [
+                16,
+                0,
+                0,
+                0
+              ],
+              "alignItems": "center",
+              "children": [
+                {
+                  "type": "frame",
+                  "id": "nb0045",
+                  "name": "sp",
+                  "width": "fill_container",
+                  "height": 1
+                },
+                {
+                  "type": "frame",
+                  "id": "nb0046",
+                  "name": "button Continue",
+                  "height": 40,
+                  "fill": "$b-accent",
+                  "gap": 8,
+                  "padding": [
+                    0,
+                    16
+                  ],
+                  "justifyContent": "center",
+                  "alignItems": "center",
+                  "children": [
+                    {
+                      "type": "icon",
+                      "id": "nb0047",
+                      "name": "arrow-right",
+                      "width": 15,
+                      "height": 15,
+                      "icon": "arrow-right",
+                      "library": "lucide",
+                      "fill": "$b-on-accent"
+                    },
+                    {
+                      "type": "text",
+                      "id": "nb0048",
+                      "name": "t",
+                      "fill": "$b-on-accent",
+                      "content": "Continue",
+                      "fontFamily": "Geist",
+                      "fontSize": 13.5,
+                      "fontWeight": "500"
+                    }
+                  ]
+                }
+              ]
             }
           ]
         }
