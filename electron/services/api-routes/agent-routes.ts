@@ -1237,6 +1237,11 @@ const RUN_MODEL = /^[A-Za-z0-9._:/[\]-]{1,100}$/;
 const TASK_WAIT_MAX_S = 120;
 const TASK_WAIT_STEP_MS = 500;
 /**
+ * How long after its end a task is held by a read of it, `wait` or not, while its answer is still being read: past the
+ * reader's own limit (FINAL_ANSWER_WAIT_MS), so that a missing answer is one Tars looked for, and never for long.
+ */
+const ANSWER_HOLD_MS = 10_000;
+/**
  * What a run answered beyond what the ledger keeps (its tools, what it left
  * running, its error), for the caller that waits on its task: the run-task
  * request that started it was answered at the start. In memory, the latest
@@ -3370,6 +3375,7 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
     }
     // `?wait=<s>`: held until the task ends, for one segment at most (120 s,
     // well under undici's 300 s), and answered `timeout: true` if it has not.
+    // Ended, it is held for its answer without being asked to (ANSWER_HOLD_MS).
     const waitS = Math.min(Math.max(Number(req.url.searchParams.get('wait')) || 0, 0), TASK_WAIT_MAX_S);
     const until = Date.now() + waitS * 1000;
     let queued = id ? oneTaskQueue.lookup(id) : undefined;
@@ -3413,13 +3419,14 @@ export function registerAgentRoutes(app_: RouteApp, ctx: RouteContext): void {
       }
       // Its end is the rest that ended it and the answer read after it: both.
       const open = (t: TaskWithResult) => t.outcome === 'running' || answering.has(t.id);
+      const heldUntil = (t: TaskWithResult) => (t.outcome === 'running' ? until : Math.max(until, (t.endedAt ?? 0) + ANSWER_HOLD_MS));
       let timedOut = false;
-      if (waitS > 0 && open(found)) {
-        while (found && open(found) && Date.now() < until) {
+      if (open(found)) {
+        while (found && open(found) && Date.now() < heldUntil(found)) {
           await new Promise((r) => setTimeout(r, TASK_WAIT_STEP_MS));
           found = liveTaskLedger()?.task(found.id) ?? found;
         }
-        timedOut = open(found);
+        timedOut = waitS > 0 && open(found);
       }
       const end = runEnds.get(found.id);
       // What the turn used and cost, read from the session (transcripts, the

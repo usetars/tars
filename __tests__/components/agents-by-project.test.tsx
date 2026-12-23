@@ -55,8 +55,8 @@ vi.mock('../../src/components/AgentWorld/AgentTerminalDialog', () => ({ default:
 vi.mock('../../src/components/Templates/TemplatesManagerDialog', () => ({ TemplatesManagerDialog: () => null }));
 
 const TARS = '/Users/you/tars';
-const CAPITAL = '/Users/you/1212-Capital';
-const SAKARTVELO = '/Users/you/sakartvelo';
+const ASPEN = '/Users/you/Aspen-Meadow';
+const MAPLE = '/Users/you/maple-creek';
 
 let created = 0;
 function agent(name: string, projectPath: string, over: Partial<AgentStatus> = {}): AgentStatus {
@@ -117,16 +117,16 @@ describe('groupByProject', () => {
 
 describe('projectLabels', () => {
   it('calls each project by its folder name when the names are unique', () => {
-    const labels = projectLabels([TARS, CAPITAL]);
-    expect([...labels.entries()]).toEqual([[TARS, 'tars'], [CAPITAL, '1212-Capital']]);
+    const labels = projectLabels([TARS, ASPEN]);
+    expect([...labels.entries()]).toEqual([[TARS, 'tars'], [ASPEN, 'Aspen-Meadow']]);
   });
 
   it('gives two projects that share a folder name their paths, and only those two', () => {
     const work = '/Users/you/work/tars';
-    const labels = projectLabels([TARS, CAPITAL, work]);
+    const labels = projectLabels([TARS, ASPEN, work]);
     expect(labels.get(TARS)).toBe('~/tars');
     expect(labels.get(work)).toBe('~/work/tars');
-    expect(labels.get(CAPITAL)).toBe('1212-Capital');
+    expect(labels.get(ASPEN)).toBe('Aspen-Meadow');
     expect(new Set(labels.values()).size).toBe(3);
   });
 });
@@ -136,9 +136,9 @@ describe('useAgentFiltering', () => {
     agent('Runner', TARS, { status: 'running', branchName: 'feat/frontend' }),
     agent('Waiter', TARS, { status: 'waiting' }),
     agent('Rester', TARS, { status: 'idle' }),
-    agent('Finisher', CAPITAL, { status: 'completed' }),
-    agent('Breaker', CAPITAL, { status: 'error', branchName: 'feat/backend' }),
-    agent('Halted', CAPITAL, { status: 'stopped', stoppedBy: 'you' }),
+    agent('Finisher', ASPEN, { status: 'completed' }),
+    agent('Breaker', ASPEN, { status: 'error', branchName: 'feat/backend' }),
+    agent('Halted', ASPEN, { status: 'stopped', stoppedBy: 'you' }),
   ];
 
   const filter = (statusFilter: string | null, searchQuery = '', projectFilter: string | null = null) => {
@@ -167,7 +167,7 @@ describe('useAgentFiltering', () => {
   });
 
   it('narrows to one project', () => {
-    expect(filter(null, '', CAPITAL)).toEqual(['Breaker', 'Finisher', 'Halted']);
+    expect(filter(null, '', ASPEN)).toEqual(['Breaker', 'Finisher', 'Halted']);
   });
 });
 
@@ -216,25 +216,25 @@ describe('the Agents page', () => {
     agent('Frontend Engineer', TARS, { status: 'running', branchName: 'feat/frontend' }),
     agent('Backend Engineer', TARS, { status: 'waiting', branchName: 'feat/backend' }),
     agent('QA Engineer', TARS, { status: 'completed' }),
-    agent('Analyst', CAPITAL, { status: 'error' }),
-    agent('Modeller', CAPITAL, { status: 'idle' }),
-    agent('Writer', SAKARTVELO, { status: 'running' }),
+    agent('Analyst', ASPEN, { status: 'error' }),
+    agent('Modeller', ASPEN, { status: 'idle' }),
+    agent('Writer', MAPLE, { status: 'running' }),
   ];
 
   it('gives each project a section, in the order the agents arrive when the tabs were never arranged', () => {
     open(seven());
     expect(sections().map(s => s.heading)).toEqual([
       ['tars', '~/tars', '4 agents'],
-      ['1212-Capital', '~/1212-Capital', '2 agents'],
-      ['sakartvelo', '~/sakartvelo', '1 agent'],
+      ['Aspen-Meadow', '~/Aspen-Meadow', '2 agents'],
+      ['maple-creek', '~/maple-creek', '1 agent'],
     ]);
   });
 
   it('follows the order stored by the Dashboard tabs, for the sections and the picker alike', () => {
-    storedOrder = JSON.stringify([SAKARTVELO, TARS, CAPITAL]);
+    storedOrder = JSON.stringify([MAPLE, TARS, ASPEN]);
     open(seven());
-    expect(sections().map(s => s.path)).toEqual([SAKARTVELO, TARS, CAPITAL]);
-    expect(pickerRows().map(r => r[0])).toEqual(['all', SAKARTVELO, TARS, CAPITAL]);
+    expect(sections().map(s => s.path)).toEqual([MAPLE, TARS, ASPEN]);
+    expect(pickerRows().map(r => r[0])).toEqual(['all', MAPLE, TARS, ASPEN]);
   });
 
   it('keeps each section\'s cards in the page\'s order: an orchestrator first, then newest first', () => {
@@ -250,14 +250,14 @@ describe('the Agents page', () => {
   });
 
   it('counts a stopped agent under Stopped, not Idle, and shows it alone under its chip', () => {
-    open([...seven(), agent('Halted', CAPITAL, { status: 'stopped', stoppedBy: 'Project Lead' })]);
+    open([...seven(), agent('Halted', ASPEN, { status: 'stopped', stoppedBy: 'Project Lead' })]);
     expect(chips()).toEqual(['All (8)', 'running (3)', 'waiting (1)', 'idle (2)', 'asleep (0)', 'stopped (1)', 'error (1)']);
     (chip('stopped').props.onClick as () => void)();
     expect(sections().flatMap(s => s.cards)).toEqual(['Halted']);
   });
 
   it('counts an asleep agent under Asleep, not Idle, and shows it alone under its chip', () => {
-    open([...seven(), agent('Dozing', CAPITAL, { status: 'asleep', asleepSince: '2026-10-05T12:02:00.000Z' })]);
+    open([...seven(), agent('Dozing', ASPEN, { status: 'asleep', asleepSince: '2026-10-05T12:02:00.000Z' })]);
     expect(chips()).toEqual(['All (8)', 'running (3)', 'waiting (1)', 'idle (2)', 'asleep (1)', 'stopped (0)', 'error (1)']);
     (chip('asleep').props.onClick as () => void)();
     expect(sections().flatMap(s => s.cards)).toEqual(['Dozing']);
@@ -278,8 +278,8 @@ describe('the Agents page', () => {
     expect(pickerRows()).toEqual([
       ['all', 'All projects', '7 agents'],
       [TARS, 'tars', '4 agents'],
-      [CAPITAL, '1212-Capital', '2 agents'],
-      [SAKARTVELO, 'sakartvelo', '1 agent'],
+      [ASPEN, 'Aspen-Meadow', '2 agents'],
+      [MAPLE, 'maple-creek', '1 agent'],
     ]);
     expect(picker().props.value).toBe('all');
   });
@@ -298,45 +298,45 @@ describe('the Agents page', () => {
 
   it('goes back to every project when the one on screen loses its last agent', () => {
     open(seven());
-    pick(SAKARTVELO);
-    expect(sections().map(s => s.path)).toEqual([SAKARTVELO]);
-    expect(picker().props.value).toBe(SAKARTVELO);
+    pick(MAPLE);
+    expect(sections().map(s => s.path)).toEqual([MAPLE]);
+    expect(picker().props.value).toBe(MAPLE);
 
-    fleet.agents = fleet.agents.filter(a => a.projectPath !== SAKARTVELO);
+    fleet.agents = fleet.agents.filter(a => a.projectPath !== MAPLE);
     page.rerender();
 
     expect(picker().props.value).toBe('all');
-    expect(sections().map(s => s.path)).toEqual([TARS, CAPITAL]);
+    expect(sections().map(s => s.path)).toEqual([TARS, ASPEN]);
     expect(chips()[0]).toBe('All (6)');
-    expect(pickerRows().map(r => r[0])).toEqual(['all', TARS, CAPITAL]);
+    expect(pickerRows().map(r => r[0])).toEqual(['all', TARS, ASPEN]);
   });
 
   it('does not bring the old pick back when a new agent later joins that project', () => {
     // Added at the QA gate of #130: the pick was only ignored while its project
     // had no agent, and came back by itself with the project's next agent.
     open(seven());
-    pick(SAKARTVELO);
-    fleet.agents = fleet.agents.filter(a => a.projectPath !== SAKARTVELO);
+    pick(MAPLE);
+    fleet.agents = fleet.agents.filter(a => a.projectPath !== MAPLE);
     page.rerender();
     expect(picker().props.value).toBe('all');
 
-    fleet.agents = [...fleet.agents, agent('Newcomer', SAKARTVELO)];
+    fleet.agents = [...fleet.agents, agent('Newcomer', MAPLE)];
     page.rerender();
 
     expect(picker().props.value).toBe('all');
-    expect(sections().map(s => s.path).sort()).toEqual([TARS, CAPITAL, SAKARTVELO].sort());
+    expect(sections().map(s => s.path).sort()).toEqual([TARS, ASPEN, MAPLE].sort());
   });
 
   it('clears the status, the search and the project together', () => {
     open(seven());
-    pick(CAPITAL);
+    pick(ASPEN);
     (chip('running').props.onClick as () => void)();
     search('nobody');
     expect(sections()).toEqual([]);
     const clear = ofType(tree(), 'button').find(b => textOf(b.props.children as never) === 'Clear filters')!;
     (clear.props.onClick as () => void)();
 
-    expect(sections().map(s => s.path)).toEqual([TARS, CAPITAL, SAKARTVELO]);
+    expect(sections().map(s => s.path)).toEqual([TARS, ASPEN, MAPLE]);
     expect(picker().props.value).toBe('all');
     expect(chip('All').props.active).toBe(true);
     expect(ofType(tree(), 'input').find(i => i.props.placeholder === 'filter by name or branch')!.props.value).toBe('');

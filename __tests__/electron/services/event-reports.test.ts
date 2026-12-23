@@ -37,7 +37,7 @@ let on = true;
 const channel = { async send(text: string, projectPath: string) { sent.push({ text, projectPath }); return true; } };
 
 const TARS = '/Users/someone/projects/tars';
-const CAPITAL = '/Users/someone/projects/1212-Capital';
+const ASPEN = '/Users/someone/projects/Aspen-Meadow';
 const T0 = new Date(2026, 8, 28, 9, 0, 0).getTime();
 const error = (agentId: string, reason = 'The API refused the request', projectPath = TARS) =>
   ({ kind: 'agent-error' as const, agentId, agentName: `Agent ${agentId}`, projectPath, reason });
@@ -89,16 +89,16 @@ describe('an event report', () => {
 
   it('8. events of two projects leave as two messages, each under its own project', async () => {
     r.reportEvent(error('a1', 'boom', TARS));
-    r.reportEvent(merged(7, 'Capital PR', CAPITAL));
+    r.reportEvent(merged(7, 'Aspen PR', ASPEN));
     await minutes(2.01);
 
-    expect(sent.map(s => s.projectPath).sort()).toEqual([CAPITAL, TARS].sort());
+    expect(sent.map(s => s.projectPath).sort()).toEqual([ASPEN, TARS].sort());
     const tars = sent.find(s => s.projectPath === TARS)!;
-    const capital = sent.find(s => s.projectPath === CAPITAL)!;
+    const aspen = sent.find(s => s.projectPath === ASPEN)!;
     expect(tars.text).toContain('Agent a1');
-    expect(tars.text).not.toContain('Capital PR');
-    expect(capital.text).toContain('Capital PR');
-    expect(capital.text.split('\n')[0]).toMatch(/1212-Capital/);
+    expect(tars.text).not.toContain('Aspen PR');
+    expect(aspen.text).toContain('Aspen PR');
+    expect(aspen.text.split('\n')[0]).toMatch(/Aspen-Meadow/);
   });
 
   it('3. says an event once, and again only once it happened again', async () => {
