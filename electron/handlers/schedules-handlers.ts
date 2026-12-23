@@ -15,10 +15,11 @@ import { scheduleList, schedules } from '../services/schedules-runtime';
  * schedules:changed (pushed)                           -> as list
  */
 export function registerSchedulesHandlers(): void {
+  const refusal = 'Only Tars\'s own window reads or changes the scheduled tasks.';
   /** Refused to anything but Tars's own window: a page inside it, or another window. */
   const owner = <T,>(e: Caller, act: () => T): T | { success: false; error: string } => (
-    host().fromOwner(e) ? act() : { success: false, error: 'Only Tars\'s own window changes the scheduled tasks.' });
-  host().handle('schedules:list', () => scheduleList());
+    host().fromOwner(e) ? act() : { success: false, error: refusal });
+  host().handle('schedules:list', (e) => (host().fromOwner(e) ? scheduleList() : { schedules: [], problem: refusal }));
   host().handle('schedules:create', (e, input: unknown) => owner(e, () => schedules().create(input)));
   host().handle('schedules:update', (e, input: unknown) => owner(e, () => schedules().update(input)));
   host().handle('schedules:pause', (e, id: unknown) => owner(e, () => schedules().pause(id)));

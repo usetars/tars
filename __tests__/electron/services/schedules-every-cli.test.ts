@@ -19,6 +19,7 @@ import { EventEmitter } from 'node:events';
  * 35. One the user takes out of the agent's line stays open, and every later one is skipped.
  * 36. One said never started, held behind a dialog or a draft, goes in later.
  * 37. An agent's own turn that fails is a run said done.
+ * 53. The agent is stopped, or begins something else, while Hermes is asked: it is started again, or typed into its turn.
  */
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tars-schedules-cli-'));
@@ -67,6 +68,7 @@ vi.mock('../../../electron/services/memory-hub', () => ({
 import { registerAgentRoutes, runScheduledTask } from '../../../electron/services/api-routes/agent-routes';
 import { createSchedules, type Schedules } from '../../../electron/services/schedules';
 import { agents } from '../../../electron/core/agent-manager';
+import { noteEndAsked } from '../../../electron/core/agent-stop';
 import { ptyProcesses } from '../../../electron/core/pty-manager';
 import { oneTaskQueue } from '../../../electron/core/one-task';
 import { noteTurn } from '../../../electron/services/task-ledger';
@@ -215,6 +217,37 @@ describe('the agent\'s line', () => {
     await until(() => runs()[0].endedAt !== null);
     expect(runs()).toMatchObject([{ outcome: 'not-started', why: expect.stringContaining('you took it back') }]);
     expect(schedules.list().schedules[0].failures).toBe(0);
+    rests(agent);
+  });
+});
+
+describe('while Hermes is asked (53)', () => {
+  const asking = () => {
+    let answer: (text: string | null) => void = () => undefined;
+    let asked = false;
+    const end = runScheduledTask('dev', { title: 'Scheduled', beginning: () => new Promise((r) => { asked = true; answer = r; }) });
+    return { end, answer: (t: string) => answer(t), asked: () => asked };
+  };
+
+  it('its agent stopped is not started again', async () => {
+    const agent = liveAgent('claude');
+    const run = asking();
+    await until(run.asked);
+    noteEndAsked('dev');
+    agent.status = 'stopped';
+    run.answer('Review.');
+    expect(await run.end).toMatchObject({ outcome: 'not-started' });
+    expect([typed.length, spawned.n]).toEqual([0, 0]);
+  });
+
+  it('its agent at work is not typed into, and it is tried again', async () => {
+    const agent = liveAgent('claude');
+    const run = asking();
+    await until(run.asked);
+    begins(agent, 'something the user typed');
+    run.answer('Review.');
+    expect(await run.end).toMatchObject({ outcome: 'not-yet' });
+    expect(typed).toEqual([]);
     rests(agent);
   });
 });

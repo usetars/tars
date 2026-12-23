@@ -2103,10 +2103,20 @@ export async function runScheduledTask(agentId: string, asked: { title: string; 
   }
   const giveBackTurn = turnToGiveBack(agent);
   try {
+    const ended = watchEnds(agent);
     const task = await asked.beginning();
     if (task === null) {
       oneTaskQueue.notStarted(ref, 'its schedule was paused, changed or removed');
       return { outcome: 'not-started', why: 'It was called off before it began.' };
+    }
+    // Hermes was asked meanwhile, and the agent went on: ended, no task starts it again; at work, it is not typed into.
+    if (ended() || !agents.has(agent.id)) {
+      oneTaskQueue.notStarted(ref, 'its agent was stopped or removed');
+      return { outcome: 'not-started', why: 'Its agent was stopped or removed as it began.' };
+    }
+    if (terminalTurn(agent)) {
+      oneTaskQueue.notStarted(ref, 'its agent began something else');
+      return { outcome: 'not-yet', why: 'Its agent began something else.' };
     }
     announceTask(agent.id);
     const { body } = await runInTerminal(agent, replayRequest(undefined), ctx, { task, ref, asSent: { from: 'Tars', sender: { kind: 'tars' } } }, () => undefined, giveBackTurn);

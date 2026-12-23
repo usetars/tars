@@ -41,6 +41,9 @@ import { createSchedules, type HermesRead, type RunEnd, type ScheduleDeps, type 
  * 46. The user's own pause becomes one that Hermes ends.
  * 47. A task saved again with nothing of its hour changed loses the hour just due; one given another text, or another
  *     agent, while it waited goes in as it was.
+ * 51. An hour put off is given again beside a later one already written skipped, or the count of its tries is lost with
+ *     Tars, or starts again at each later hour.
+ * 52. The agent is told nothing of the hours missed when the last one is only just gone, or is told of a sleep there was not.
  * 48. What waits behind a paused queue says nothing.
  * 49. A hidden character is kept, or a text whose lines end as Windows ends them is refused.
  */
@@ -289,9 +292,10 @@ describe('a run that did not begin', () => {
     const room = diskFull();
     expect(await given[0].begin()).toBeNull();
     await given[0].end({ outcome: 'not-started' });
-    expect(one(s)).toMatchObject({ nextAt: NINE, failures: 0, runs: [] });
+    expect(one(s)).toMatchObject({ retry: { plannedAt: NINE }, failures: 0, runs: [] });
     room();
     await look(s, NINE + 60_000);
+    expect(one(s).retry).toBeUndefined();
     expect(await given[1].begin()).toContain('Review what changed.');
   });
 
@@ -336,6 +340,61 @@ describe('a run that did not begin', () => {
     await look(s, NINE);
     s.update({ id, agentId: 'b', rule: { kind: 'cron', expr: '0 12 * * *' } });
     expect(one(s).nextAt).toBe(NINE + 3 * HOUR);
+  });
+
+  it('51. a run that waited past hours written skipped is caught up as itself, and none of them starts', async () => {
+    const before = open();
+    make(before, { rule: { kind: 'every', minutes: 60 } });
+    for (const h of [1, 2, 3]) await look(before, T0 + h * HOUR);
+    const after = open();
+    await look(after, T0 + 3 * HOUR + 60_000);
+    expect(one(after).runs.map((r) => [r.plannedAt, r.outcome, r.missed])).toEqual([
+      [T0 + HOUR, 'not-started', undefined], [T0 + 2 * HOUR, 'skipped', undefined], [T0 + 3 * HOUR, 'skipped', undefined], [T0 + HOUR, 'waiting', undefined],
+    ]);
+    expect(one(after).nextAt).toBe(T0 + 4 * HOUR);
+  });
+
+  it('51. its tries and what it missed are kept across a restart, and carried to the hour that comes after', async () => {
+    const before = open();
+    make(before);
+    await look(before, NINE + 24 * HOUR);
+    await given[0].begin();
+    await given[0].end({ outcome: 'not-yet', why: 'its CLI is still starting' });
+    const after = open();
+    expect(one(after).retry).toEqual({ plannedAt: NINE + 24 * HOUR, missed: 1, tries: 1 });
+    await look(after, NINE + 48 * HOUR);
+    expect(one(after).runs).toMatchObject([{ plannedAt: NINE + 48 * HOUR, missed: 2, tries: 1 }]);
+    await given[1].end({ outcome: 'not-yet', why: 'its CLI is still starting' });
+    await look(after, NINE + 48 * HOUR + 60_000);
+    await given[2].end({ outcome: 'not-yet', why: 'its CLI is still starting' });
+    expect(one(after)).toMatchObject({ failures: 1, runs: [{ outcome: 'failed' }] });
+    expect(one(after).retry).toBeUndefined();
+  });
+
+  it('51. one planned once is tried again though no hour is left', async () => {
+    const s = open();
+    make(s, { rule: { kind: 'once', at: '2026-12-23T09:00' } });
+    await look(s, NINE);
+    await given[0].end({ outcome: 'not-yet' });
+    expect(one(s).nextAt).toBeNull();
+    await look(s, NINE + 60_000);
+    expect(given).toHaveLength(2);
+    await given[1].end(DONE);
+    await look(s, NINE + 120_000);
+    expect(given).toHaveLength(2);
+  });
+
+  it('52. told of the hours missed though the last is only just gone, and of no sleep when its agent was at work', async () => {
+    const s = open();
+    make(s);
+    await look(s, NINE + 48 * HOUR + 30_000);
+    const prompt = await given[0].begin();
+    expect(prompt).toMatch(/2 earlier runs went by/);
+    expect(prompt).not.toMatch(/It starts late/);
+    await given[0].end(DONE);
+    await look(s, NINE + 72 * HOUR);
+    now += 10 * 60_000;
+    expect(await given[1].begin()).toMatch(/It starts late: its agent was at work, /);
   });
 
   it('48. behind a paused queue, it says so', async () => {

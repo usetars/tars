@@ -145,6 +145,7 @@ describe('who may (28, 50)', () => {
     mocks.owner = false;
     for (const c of acts) expect(mocks.handled.get(c)!({}, 's-1'), c).toMatchObject({ success: false, error: expect.any(String) });
     expect(mocks.did).toEqual([]);
+    expect(mocks.handled.get('schedules:list')!({})).toEqual({ schedules: [], problem: expect.any(String) });
     mocks.owner = true;
     for (const c of acts) expect(mocks.handled.get(c)!({}, 's-1'), c).toEqual({ success: true });
     expect(mocks.did).toHaveLength(8);

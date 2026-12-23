@@ -2270,8 +2270,8 @@ A scheduled task is work given to an agent with nobody there (3.0.0, `services/s
 the boundary.
 
 - **The window alone** makes, changes, starts or removes one. No route of the local API and no MCP tool does, for an
-  agent's token, the shared one or a gateway's secret, and each call is refused to a page inside the window or to
-  another one (`host().fromOwner`; `schedules-runtime.test.ts`, "who may").
+  agent's token, the shared one or a gateway's secret, and each call, the list's too, is refused to a page inside
+  the window or to another window (`host().fromOwner`; `schedules-runtime.test.ts`, "who may").
 - **An orchestrator can hold one back, never start one.** A run waits in its agent's queue as any task does, so a
   project's orchestrator can take it out or pause that queue: the run then says so.
 - **No wider than the agent.** The task goes in as any task Tars hands over, in the agent's own mode: a schedule sets

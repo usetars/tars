@@ -49,6 +49,8 @@ export interface ScheduleRun {
   /** How many hours before it were missed, and not caught up. */
   missed?: number;
   byHand?: true;
+  /** How many times its hour was put off before. */
+  tries?: number;
 }
 
 export type PauseCode = 'you' | 'failures' | 'agent-removed' | 'hermes-running' | 'hermes-unreadable';
@@ -66,6 +68,8 @@ export interface Schedule {
   paused: { code: PauseCode; why: string; at: number } | null;
   /** Null while it is paused, or when no hour is left. */
   nextAt: number | null;
+  /** An hour put off, nothing handed over for it yet: tried again at the next look, whatever `nextAt` says. */
+  retry?: { plannedAt: number; missed: number; tries: number };
   /** Where an interval counts from: when it was made active. */
   since: number;
   nextRun: number;
@@ -185,11 +189,14 @@ function isSchedule(v: unknown): v is Schedule {
   const s = v as Record<string, unknown>;
   const paused = s.paused as Schedule['paused'] | undefined;
   const hermes = s.hermes as Schedule['hermes'] | undefined;
+  const retry = s.retry as Schedule['retry'] | undefined;
   return typeof s.id === 'string' && !fieldsProblem(s as never, () => 'kept') && isTime(s.since) && isTime(s.createdAt)
+    && (retry === undefined || (!!retry && isTime(retry.plannedAt) && isCount(retry.missed) && isCount(retry.tries)))
     && s.machine === 'this-computer' && isCount(s.nextRun) && isCount(s.failures) && (s.nextAt === null || isTime(s.nextAt))
     && (paused === null || (!!paused && typeof paused === 'object' && PAUSES.includes(paused.code) && typeof paused.why === 'string' && isTime(paused.at)))
     && (hermes === undefined || (!!hermes && typeof hermes.jobId === 'string' && typeof hermes.address === 'string' && typeof hermes.stopped === 'boolean'))
     && Array.isArray(s.runs) && s.runs.every((r: Partial<ScheduleRun> | null) => !!r && isCount(r.n) && isTime(r.plannedAt)
+      && (r.missed === undefined || isCount(r.missed)) && (r.tries === undefined || isCount(r.tries))
       && (r.startedAt === null || isTime(r.startedAt)) && (r.endedAt === null || isTime(r.endedAt)) && OUTCOMES.includes(r.outcome as string));
 }
 
@@ -235,10 +242,9 @@ function wallText(at: number, zone: string): string {
 /** What the agent reads: Tars's own line, then the user's text as it was written. */
 function promptOf(s: Schedule, run: ScheduleRun, now: number): string {
   const planned = run.byHand ? 'started by the user now' : `planned for ${wallText(run.plannedAt, s.timeZone)}`;
-  const late = !run.byHand && now - run.plannedAt > LATE_MS
-    ? ` It starts late: this computer was asleep, or Tars was closed.${run.missed ? ` ${run.missed} earlier run${run.missed === 1 ? '' : 's'} went by and will not be caught up.` : ''}`
-    : '';
-  return `Scheduled task ${JSON.stringify(s.name)}, run ${run.n}, ${planned}.${late} ${s.hermes ? 'What follows was copied from a task of the user\'s Hermes.' : 'The user wrote what follows in Tars ahead of time.'}\n\n${s.text}`;
+  const late = !run.byHand && now - run.plannedAt > LATE_MS ? ' It starts late: its agent was at work, this computer was asleep, or Tars was closed.' : '';
+  const missed = run.missed ? ` ${run.missed} earlier run${run.missed === 1 ? '' : 's'} went by and will not be caught up.` : '';
+  return `Scheduled task ${JSON.stringify(s.name)}, run ${run.n}, ${planned}.${late}${missed} ${s.hermes ? 'What follows was copied from a task of the user\'s Hermes.' : 'The user wrote what follows in Tars ahead of time.'}\n\n${s.text}`;
 }
 
 export function createSchedules(deps: ScheduleDeps): Schedules {
@@ -246,8 +252,6 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   let problem: string | undefined;
   let hermesReadAt = -Infinity;
   let readingHermes = false;
-  /** Of an hour put back to be tried again: how many tries it had, and how many hours were missed before it. */
-  const putOff = new Map<string, { plannedAt: number; tries: number; missed: number }>();
 
   const find = (id: unknown) => all.find((s) => s.id === id);
 
@@ -280,11 +284,17 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   function pauseFor(s: Schedule, code: PauseCode, why: string): void {
     s.paused = { code, why, at: deps.now() };
     s.nextAt = null;
+    delete s.retry;
+  }
+  /** The hour of a run nothing was handed over for, due again at the next look. */
+  function putOff(s: Schedule, run: ScheduleRun, tries: number): void {
+    if (!run.byHand && !s.paused) s.retry = { plannedAt: run.plannedAt, missed: run.missed ?? 0, tries };
   }
   /** Active from now on: no hour gone by is due. */
   function activate(s: Schedule): void {
     s.paused = null;
     s.failures = 0;
+    delete s.retry;
     s.since = deps.now();
     s.nextAt = nextTime(s.rule, s.timeZone, s.since, s.since);
   }
@@ -310,10 +320,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     settle(() => {
       for (const s of all) for (const run of s.runs.filter(isOpen)) {
         // Still waiting for its turn, nothing had been handed over: its hour was missed like any other.
-        if (run.outcome === 'waiting' && !run.byHand && !s.paused) {
-          s.nextAt = Math.min(s.nextAt ?? Infinity, run.plannedAt);
-          putOff.set(s.id, { plannedAt: run.plannedAt, tries: 0, missed: run.missed ?? 0 });
-        }
+        if (run.outcome === 'waiting') putOff(s, run, run.tries ?? 0);
         run.why = run.outcome === 'waiting' ? 'Tars was closed while it waited for its turn.' : 'Tars was closed while it ran.';
         run.outcome = run.outcome === 'waiting' ? 'not-started' : 'stopped';
         run.endedAt = deps.now();
@@ -333,7 +340,6 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     // Written open, a run that waited is caught up at the next start, and one that had begun is said cut there.
     if (!now || deps.closing()) return;
     const { s, run } = now;
-    putOff.delete(id);
     settle(() => {
       run.outcome = end.outcome;
       run.endedAt = deps.now();
@@ -352,10 +358,9 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     const now = openRun(id, n);
     if (!now || deps.closing()) return;
     const { s, run } = now;
-    putOff.set(id, { plannedAt: run.plannedAt, tries, missed: run.missed ?? 0 });
     settle(() => {
       s.runs = s.runs.filter((r) => r !== run);
-      if (!s.paused) s.nextAt = Math.min(s.nextAt ?? Infinity, run.plannedAt);
+      putOff(s, run, tries);
     });
     deps.changed();
   }
@@ -364,8 +369,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   function tryAgain(id: string, n: number, why: string): void {
     const run = openRun(id, n)?.run;
     if (!run) return;
-    const kept = putOff.get(id);
-    const tries = (kept?.plannedAt === run.plannedAt ? kept.tries : 0) + 1;
+    const tries = (run.tries ?? 0) + 1;
     if (run.byHand || tries >= TRIES_MAX) close(id, n, { outcome: 'failed', why });
     else putBack(id, n, tries);
   }
@@ -455,7 +459,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
     });
     if (written) return prompt;
     if (now.run.byHand) close(id, n, { outcome: 'not-started', why: 'Tars could not write that it began. Is the disk full?' });
-    else putBack(id, n, putOff.get(id)?.tries ?? 0);
+    else putBack(id, n, now.run.tries ?? 0);
     return null;
   }
 
@@ -472,7 +476,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   }
 
   /** The run's number and the next hour written, then its start; or why there is none, written. */
-  function give(id: string, planned: { plannedAt: number; missed?: number; nextAt: number | null; byHand?: true }): boolean {
+  function give(id: string, planned: { plannedAt: number; missed?: number; tries?: number; nextAt: number | null; byHand?: true }): boolean {
     let begins: number | undefined;
     const written = change(() => {
       const s = find(id)!;
@@ -484,8 +488,10 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       const busy = s.runs.some(isOpen);
       const run: ScheduleRun = {
         n: s.nextRun++, plannedAt: planned.plannedAt, startedAt: null, endedAt: busy ? deps.now() : null, outcome: busy ? 'skipped' : 'waiting',
-        ...(busy ? { why: 'The run before it has not ended.' } : {}), ...(planned.missed ? { missed: planned.missed } : {}), ...(planned.byHand ? { byHand: true as const } : {}),
+        ...(busy ? { why: 'The run before it has not ended.' } : {}), ...(planned.missed ? { missed: planned.missed } : {}),
+        ...(planned.byHand ? { byHand: true as const } : {}), ...(planned.tries ? { tries: planned.tries } : {}),
       };
+      if (!busy && !planned.byHand) delete s.retry;
       // An open run is never let go: its end is still to come.
       s.runs = [...s.runs, run].filter((r, i, runs) => i >= runs.length - RUNS_KEPT || isOpen(r));
       if (!busy) begins = run.n;
@@ -497,12 +503,13 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
   function look(): void {
     if (problem || deps.closing()) return;
     const now = deps.now();
-    for (const { id, paused, nextAt, rule, timeZone, since } of [...all]) {
-      if (paused || nextAt === null) continue;
-      const due = dueSince(rule, timeZone, nextAt, now, since);
-      // An hour put back was the last of those missed then: they are still missed.
-      const kept = putOff.get(id);
-      if (due) give(id, kept?.plannedAt === nextAt ? { ...due, missed: due.missed + kept.missed } : due);
+    for (const { id, paused, nextAt, rule, timeZone, since, retry, runs } of [...all]) {
+      if (paused) continue;
+      const due = nextAt === null ? null : dueSince(rule, timeZone, nextAt, now, since);
+      if (retry && !runs.some(isOpen)) {
+        // Another hour has come since: that one is given, and the one put off is one more missed.
+        give(id, due ? { ...due, missed: due.missed + retry.missed + 1, tries: retry.tries } : { ...retry, nextAt });
+      } else if (due) give(id, due);
     }
     void lookAtHermes();
   }
@@ -554,7 +561,7 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
       if (wrong) return refused(wrong);
       const moved = next.timeZone !== s.timeZone || JSON.stringify(ruleOf(next.rule)) !== JSON.stringify(ruleOf(s.rule));
       const now = deps.now();
-      let nextAt = s.paused ? null : moved ? nextTime(next.rule, next.timeZone, now, now) : s.nextAt;
+      const nextAt = s.paused ? null : moved ? nextTime(next.rule, next.timeZone, now, now) : s.nextAt;
       if (moved && !s.paused && nextAt === null) return refused('That date has gone by. Choose another.');
       return answer(change(() => {
         const kept = find(p.id)!;
@@ -562,11 +569,9 @@ export function createSchedules(deps: ScheduleDeps): Schedules {
         const waiting = next.agentId !== kept.agentId ? kept.runs.find((r) => r.outcome === 'waiting') : undefined;
         if (waiting) {
           Object.assign(waiting, { outcome: 'not-started', why: 'It was given to another agent before it began.', endedAt: now });
-          if (!waiting.byHand && !moved && !kept.paused) {
-            nextAt = Math.min(nextAt ?? Infinity, waiting.plannedAt);
-            putOff.set(kept.id, { plannedAt: waiting.plannedAt, tries: 0, missed: waiting.missed ?? 0 });
-          }
+          putOff(kept, waiting, 0);
         }
+        if (moved) delete kept.retry;
         Object.assign(kept, { name: next.name.trim(), text: next.text, agentId: next.agentId, rule: ruleOf(next.rule), timeZone: next.timeZone, nextAt, ...(moved ? { since: now } : {}) });
       }));
     },

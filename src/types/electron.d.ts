@@ -42,6 +42,8 @@ export interface ScheduleEntry {
   /** `why` is a sentence to show as it is. */
   paused: { code: 'you' | 'failures' | 'agent-removed' | 'hermes-running' | 'hermes-unreadable'; why: string; at: number } | null;
   nextAt: number | null;
+  /** An hour nothing could be handed over for yet: tried again at the next look. */
+  retry?: { plannedAt: number; missed: number; tries: number };
   since: number;
   nextRun: number;
   /** In a row. At three, it is paused. */
