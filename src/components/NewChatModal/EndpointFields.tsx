@@ -5,8 +5,12 @@ import type { AgentProvider, EndpointView, HarnessId, HarnessSupport } from '@/t
 import type { StatusTone } from '@/components/ui';
 import { PROVIDER_REGISTRY } from '@/lib/providers';
 
-/** The five open harnesses Tars runs on an inference endpoint (PLAN.md § 4). */
-export const ENDPOINT_HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode', 'kilo'];
+/**
+ * The programs that run on a model server, for New agent, Edit agent and the Traces filter. The app's own list decides
+ * (electron/services/inference-endpoints.ts ENDPOINT_HARNESSES): one missing or added here does not compile.
+ */
+const ON_A_SERVER: Record<HarnessId, true> = { claude: true, codex: true, pi: true, 'qwen-code': true, opencode: true, kilo: true };
+export const ENDPOINT_HARNESSES = Object.keys(ON_A_SERVER) as HarnessId[];
 export const runsOnEndpoints = (p: AgentProvider): p is HarnessId => (ENDPOINT_HARNESSES as string[]).includes(p);
 
 type RunsOn = 'own' | 'endpoint';
@@ -32,7 +36,7 @@ export interface EndpointChoice {
 }
 
 /**
- * An open harness on a model server, in New agent and Edit agent: the model list picks the server's model (frame
+ * A program on a model server, in New agent and Edit agent: the model list picks the server's model (frame
  * 2.10); this says, in one line and only then, why a create or a save would be refused: a server not approved, a
  * model it does not serve, a harness whose tool calls failed. `blocked` tells the dialog so.
  */

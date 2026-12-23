@@ -99,7 +99,9 @@ export function ProviderAndModel({
   const [dynamicModels, setDynamicModels] = useState<ProviderModel[] | null>(null);
   // Account 1's `claude auth status`: an installed Claude Code that is signed out is not ready (QA's B3).
   const { view } = useClaudeAccounts();
-  const claudeSignedOut = view?.accounts.find(a => a.id === 'default')?.signedIn === false;
+  const onServer = runsOnEndpoints(provider) && endpointChoice?.endpointId;
+  // On a model server Claude Code runs without a Claude account: signed out is then nothing to say.
+  const claudeSignedOut = view?.accounts.find(a => a.id === 'default')?.signedIn === false && !(provider === 'claude' && onServer);
   const [signingIn, setSigningIn] = useState(false);
 
   // Switching provider twice quickly could land the first catalogue after the
@@ -147,7 +149,6 @@ export function ProviderAndModel({
     disabled: !e.approved,
     dividerBefore: i === 0 && own.length > 0,
   })));
-  const onServer = runsOnEndpoints(provider) && endpointChoice?.endpointId;
   const modelValue = onServer ? serverValue(endpointChoice!.endpointId!, model) : model;
   const modelOptions = [...own, ...serverOptions];
   const pickModel = (value: string) => {

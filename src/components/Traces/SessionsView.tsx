@@ -4,9 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { Button, DialogShell, Dropdown, SegmentedControl } from '@/components/ui';
 import type { DropdownOption, SegmentedOption } from '@/components/ui';
-import type { HarnessId, TraceFilter, TraceSessionSummary, TraceSettingsView } from '@/types/electron';
+import type { TraceFilter, TraceSessionSummary, TraceSettingsView } from '@/types/electron';
 import { bytes } from '@/components/Resources/format';
 import { Notice, Unread } from '@/components/Resources/bits';
+import { ENDPOINT_HARNESSES } from '@/components/NewChatModal/EndpointFields';
 import { fmtTokens } from '@/lib/usage-format';
 import { BACK_OFFICE_COPY_MANY, BACK_OFFICE_COPY_ONE, dayClockOf, marksOf, outcomeOf, projectNameOf, reasonOf, sizeOf } from '@/lib/traces-format';
 import { useEndpoints } from '@/hooks/useEndpoints';
@@ -23,7 +24,6 @@ const RANGES: readonly SegmentedOption<Range>[] = [
   { value: 'all', label: 'all' },
 ];
 const RANGE_MS: Record<Range, number | undefined> = { '24h': 864e5, '7d': 7 * 864e5, '30d': 30 * 864e5, all: undefined };
-const HARNESSES: HarnessId[] = ['codex', 'pi', 'qwen-code', 'opencode', 'kilo'];
 const ALL = '';
 
 /** The table's columns, as the frame sets them; the outcome takes what is left. */
@@ -151,7 +151,7 @@ export function SessionsView({ onOpen, onRecording }: { onOpen: (traceId: string
 
       <div className="flex items-center gap-2 shrink-0">
         <Dropdown size="sm" mono="trigger" ariaLabel="Project" className="w-[136px]" value={project} options={option('All projects', projects, projectNameOf)} onChange={setProject} />
-        <Dropdown size="sm" mono="trigger" ariaLabel="Harness" className="w-[136px]" value={harness} options={option('All coding agents', HARNESSES)} onChange={setHarness} />
+        <Dropdown size="sm" mono="trigger" ariaLabel="Harness" className="w-[136px]" value={harness} options={option('All coding agents', ENDPOINT_HARNESSES)} onChange={setHarness} />
         <Dropdown size="sm" mono="trigger" ariaLabel="Model" className="w-[160px]" value={model} options={option('All models', models)} onChange={setModel} />
         <Dropdown size="sm" mono="trigger" ariaLabel="Endpoint" className="w-[150px]" value={endpointId} options={[{ value: ALL, label: 'All model servers' }, ...(endpoints ?? []).map(e => ({ value: e.id, label: e.name }))]} onChange={setEndpointId} />
         <SegmentedControl ariaLabel="Started" options={RANGES} value={range} onChange={chooseRange} />
