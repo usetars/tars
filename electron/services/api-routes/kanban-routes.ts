@@ -260,7 +260,8 @@ export function tellAgentAsTars(orchestrator: AgentStatus, message: string): Pro
         settle('not-now');
       } else if (mode === 'start' || mode === 'queued') {
         // Started with the note as its task: it is the CLI's first prompt. Or in the agent's own queue, which keeps it
-        // on disk and gives it at its turn, and calls nobody back: waited on, it would hold its caller for good.
+        // on disk until its turn, and says nothing if it is cancelled or starts a session: waited on, it could hold its
+        // caller for good. Lost only if its terminal goes while it then waits behind a draft.
         settle('typed');
       } else if (!held) {
         // Written, and onWritten has settled it already; or refused by the
