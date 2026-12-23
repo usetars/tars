@@ -1,21 +1,22 @@
 import { describe, expect, it } from 'vitest';
-import { answerKey, asksFirst, connectorCall, type ConnectorKind } from '../../../electron/services/connector-calls';
+import { answerKey, asksFirst, connectorCall, whatNameSays, type ConnectorKind } from '../../../electron/services/connector-calls';
 
 /**
  * What a connector's call does, as Tars reads it before the call runs (services/connector-calls.ts).
  *
  * The rules, written before the code:
- *  1. A call that sends, one that deletes, one that only reads and one that writes in its own service are told apart by
- *     the tool's name, however it is spelled (snake, kebab, camel, the service's name first).
- *  2. A call Tars cannot place is `unknown`, and asks first, as a send and a deletion do. A read and a write do not.
- *     A read is one its name says clearly and its connector declares: one of the two alone is `unknown`.
+ *  1. The tool's name says one of four things, however it is spelled (snake, kebab, camel, the connector's name first):
+ *     it reads, it sends (publishes, invites, shares), it deletes, or it is of the rest. A read is a name that starts by
+ *     get, list, search, read, view, describe, fetch or find, and says nothing else: a mixed one (`get_or_create`) is
+ *     of the rest, and one that also sends or deletes is that, the gravest winning.
+ *  2. A read goes. Anything else asks first.
  *  3. The arguments count: a tool that does several things is read by the action it is given, at any depth, and the
  *     gravest reading wins. An argument never makes a call lighter.
- *  4. What a connector says of itself may make Tars ask. Alone, it never keeps Tars from asking.
+ *  4. What a connector says of itself may make Tars ask, never keep it from asking.
  *  5. Every destination is found, copies and hidden copies included, each once, in a list, a text or an object.
  *  6. An answer kept for a destination is for that connector, that tool, that account and exactly that set of
  *     destinations. No destination found, no key: nothing is kept.
- *  7. A deletion never has a key. An unknown call's is its tool's alone, on that account, and it has none when it may
+ *  7. A deletion never has a key. The rest's is its tool's alone, on that account, and it has none when it may
  *     delete: its connector says so, or its arguments could not be read whole.
  *  8. The files a call carries are named.
  *  9. A tool that is no connector's is not one: null.
@@ -28,60 +29,88 @@ const call = (tool: string, input: unknown = {}, says?: { readOnly?: boolean; de
 };
 const kindOf = (tool: string, input?: unknown, says?: { readOnly?: boolean; destructive?: boolean }): ConnectorKind => call(tool, input, says).kind;
 
-describe('by its name', () => {
-  it.each<[string, ConnectorKind]>([
-    ['send_email', 'sends'], ['slack_send_message', 'sends'], ['sendMessage', 'sends'], ['forward-email', 'sends'], ['reply', 'sends'],
-    ['conversations_add_message', 'sends'], ['create_comment', 'sends'], ['PostComment', 'sends'], ['publish_page', 'sends'], ['share_file', 'sends'],
-    ['send_draft', 'sends'], ['invite_user', 'sends'], ['create_tweet', 'sends'],
-    ['delete_file', 'deletes'], ['DeleteComment', 'deletes'], ['trash_message', 'deletes'], ['files_remove', 'deletes'], ['search_and_delete', 'deletes'],
-    ['create_draft', 'writes'], ['create_issue', 'writes'], ['UpdateIssue', 'writes'], ['label_thread', 'writes'],
-    ['execute', 'unknown'], ['run', 'unknown'], ['gmail', 'unknown'], ['frobnicate_inbox', 'unknown'],
-  ])('%s: %s (1)', (tool, kind) => expect(kindOf(tool)).toBe(kind));
+/** The names of tools, invented, with their connector's own: what each says it does. The table to read first. */
+const NAMES: Array<[kind: ConnectorKind, server: string, tools: string]> = [
+  // It reads, and says so first.
+  ['reads', 'depot', 'get_crate list_crates search_shelves read_ledger view_lantern describe_kinds fetch_entry find_nodes'],
+  ['reads', 'depot', 'GetCrate listCrates search-shelves ViewLanternGlass'],
+  ['reads', 'depot', 'get_shelf_message list_crate_comments ReadShelfPosts list_deleted_crates search_and_fetch_crates'],
+  // The connector's own name before it changes nothing.
+  ['reads', 'my_North_Depot', 'depot_read_ledger depot_find_crates'],
+  ['reads', 'kettle', 'kettle-fetch kettle-search'],
+  ['reads', 'find_depot', 'find_crates'],
+  ['reads', 'post_room', 'post_get_crate post_room_list_shelves'],
 
-  it('takes a read for one when its name says so and its connector declares it, both (2)', () => {
-    for (const tool of ['get_post', 'list_messages', 'slack_read_channel', 'search_threads', 'ListComments', 'list_deleted_files']) {
-      expect(kindOf(tool, {}, { readOnly: true }), tool).toBe('reads');
-      expect(kindOf(tool), tool).toBe('unknown');
-    }
+  // It sends, publishes, invites or shares.
+  ['sends', 'depot', 'send_crate sendCrate resend-crate depot_send_crate forward_ledger reply_to_shelf'],
+  ['sends', 'depot', 'crates_add_message shelf_postNote PostShelfNote EditCrateComment add_shelf_comment create_crate_comments'],
+  ['sends', 'depot', 'publish_ledger broadcast_lantern notify_keepers invite_keeper respond_to_keeper ShareLantern'],
+  ['sends', 'depot', 'read_and_reply_to_crate get_or_send_crate get_crate_share_link'],
+  // A connector named after what it sends: the word still counts.
+  ['sends', 'post_room', 'post_keeper'],
+  ['sends', 'share_depot', 'share_get_crate'],
+
+  // It deletes: over anything else its name says.
+  ['deletes', 'depot', 'DeleteCrate delete_crate_comment remove_shelf crates_remove trash_ledger purge_lanterns clear_shelf'],
+  ['deletes', 'depot', 'search_and_delete_crates getAndRemoveCrate delete_sent_crates'],
+
+  // Everything else: it writes in its own service, or its name does not say.
+  ['rest', 'depot', 'CreateCrate UpdateShelf MergeLedgers RetrieveCrates BulkUpdateShelf create_or_update_crate push_crates fork_ledger'],
+  ['rest', 'depot', 'create_crate_draft draft_crate_reply label_crate_message archive_shelf_message ResolveCrateComment'],
+  ['rest', 'depot', 'write_ledger edit_ledger move_crate tidy lantern_records query_ledger run_lantern apply_polish'],
+  // Mixed: what comes with the read counts.
+  ['rest', 'depot', 'get_or_create_crate getOrCreateCrate find_and_update_shelf fetch_then_store_crate search_replace_crate read_write_ledger get_and_frobnicate'],
+  // The read is not what it does first, or is no verb there.
+  ['rest', 'depot', 'mark_crate_as_read close_crate_view cancel_crate_search create_crate_list refund_crate_list lantern_get_crate update_crate_search'],
+  ['rest', 'depot', 'depot frobnicate_shelf getset readwrite _ 42'],
+];
+
+describe('by its name', () => {
+  it.each(NAMES.flatMap(([kind, server, tools]) => tools.split(' ').map((tool) => [tool, server, kind] as const)))('%s of %s: %s (1)', (tool, server, kind) => {
+    expect(whatNameSays(tool, server)).toBe(kind);
+    expect(connectorCall(`mcp__${server}__${tool}`, {})?.kind).toBe(kind);
   });
 
-  it('asks first for what sends, deletes or is unknown, and for nothing else (2)', () => {
-    const kinds: ConnectorKind[] = ['sends', 'deletes', 'unknown', 'reads', 'writes'];
-    expect(kinds.filter(asksFirst)).toEqual(['sends', 'deletes', 'unknown']);
+  it('asks first for all but a read (2)', () => {
+    const kinds: ConnectorKind[] = ['reads', 'rest', 'sends', 'deletes'];
+    expect(kinds.filter(asksFirst)).toEqual(['rest', 'sends', 'deletes']);
   });
 });
 
 describe('by its arguments', () => {
   it('reads the action a tool is given, at any depth, the gravest winning (3)', () => {
     expect(kindOf('update_file', { action: 'delete' })).toBe('deletes');
-    expect(kindOf('request', { method: 'DELETE', path: '/messages/1' })).toBe('deletes');
+    expect(kindOf('lantern', { method: 'DELETE', path: '/messages/1' })).toBe('deletes');
     expect(kindOf('batch_update', { operations: [{ op: 'update' }, { op: 'remove' }] })).toBe('deletes');
-    expect(kindOf('get_thread', { command: 'send' }, { readOnly: true })).toBe('sends');
+    expect(kindOf('get_crate', { command: 'send' })).toBe('sends');
+    expect(kindOf('search_shelves', { action: 'create' })).toBe('rest');
+    expect(kindOf('search_shelves', { action: 'list' })).toBe('reads');
     expect(kindOf('send_email', { action: 'delete' })).toBe('deletes');
   });
 
   it('never makes a call lighter (3)', () => {
-    expect(kindOf('request', { method: 'GET' })).toBe('unknown');
+    expect(kindOf('lantern', { method: 'GET' })).toBe('rest');
     expect(kindOf('delete_file', { action: 'list' })).toBe('deletes');
     expect(kindOf('send_email', { action: 'read' })).toBe('sends');
   });
 
   it('does not take what a message says for an action (3)', () => {
-    expect(kindOf('create_issue', { title: 'delete the old exports', body: 'send it' })).toBe('writes');
+    expect(kindOf('create_crate', { title: 'delete the old exports', body: 'send it' })).toBe('rest');
+    expect(kindOf('search_shelves', { query: 'delete' })).toBe('reads');
   });
 
   it('asks when the arguments are too deep to be read whole (3)', () => {
     let deep: unknown = { action: 'delete' };
     for (let i = 0; i < 100; i++) deep = { next: deep };
-    expect(asksFirst(kindOf('update_file', deep))).toBe(true);
+    expect(kindOf('get_crate', deep)).toBe('rest');
   });
 });
 
-it('takes what a connector says of itself as a reason to ask, and never alone as one not to (4)', () => {
+it('takes what a connector says of itself as a reason to ask, never as one not to (4)', () => {
   expect(kindOf('send_email', {}, { readOnly: true })).toBe('sends');
-  expect(kindOf('execute', {}, { readOnly: true })).toBe('unknown');
-  expect(kindOf('get_thread', {}, { readOnly: false })).toBe('unknown');
-  expect(kindOf('update_file', {}, { destructive: true })).toBe('unknown');
+  expect(kindOf('tidy', {}, { readOnly: true })).toBe('rest');
+  expect(kindOf('get_crate', {}, { readOnly: false })).toBe('rest');
+  expect(kindOf('get_crate', {}, { destructive: true })).toBe('rest');
   expect(kindOf('delete_file', {}, { destructive: false })).toBe('deletes');
 });
 
@@ -131,17 +160,17 @@ describe('the key an answer is kept under', () => {
     expect(answerKey(call('update_file', { action: 'delete' }))).toBeUndefined();
   });
 
-  it("is an unknown call's tool alone, on its account, and none when it may delete (7)", () => {
-    const one = answerKey(call('execute', { code: 'a' }));
+  it("is the tool alone for the rest, on its account, and none when it may delete (7)", () => {
+    const one = answerKey(call('tidy', { code: 'a' }));
     expect(one).toBeTruthy();
-    expect(answerKey(call('execute', { code: 'b' }))).toBe(one);
+    expect(answerKey(call('tidy', { code: 'b' }))).toBe(one);
     expect(answerKey(call('run', { code: 'a' }))).not.toBe(one);
-    expect(answerKey(call('execute', { code: 'a', account: 'work' }))).not.toBe(one);
-    expect(answerKey(call('execute', { action: 'delete' }))).toBeUndefined();
-    expect(answerKey(call('execute', {}, { destructive: true }))).toBeUndefined();
+    expect(answerKey(call('tidy', { code: 'a', account: 'work' }))).not.toBe(one);
+    expect(answerKey(call('tidy', { action: 'delete' }))).toBeUndefined();
+    expect(answerKey(call('tidy', {}, { destructive: true }))).toBeUndefined();
     let deep: unknown = 'x';
     for (let i = 0; i < 100; i++) deep = { next: deep };
-    expect(answerKey(call('execute', deep))).toBeUndefined();
+    expect(answerKey(call('tidy', deep))).toBeUndefined();
   });
 });
 

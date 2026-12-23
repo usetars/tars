@@ -22,11 +22,13 @@ import { createProtections, type Decided, type Policy } from '../../../electron/
  *  7. An agent stopped while it waits never starts from a later answer; the others go on waiting. A quit starts none.
  *  8. The question says what changed since the last set allowed there.
  * A connector's call:
- *  9. A call that reads or writes goes, unasked. A send, a deletion and an unknown call wait for the person.
+ *  9. A call that reads goes, unasked. Anything else waits for the person.
  * 10. The answers offered are the ones the owner's choice allows, and no other is taken: once; for the chat; always.
- *     Until the owner chose, once. A deletion is only ever allowed once, whatever the choice and the answers kept.
+ *     Until the owner chose, once. A deletion is only ever allowed once, whatever the choice and the answers kept. The
+ *     owner's choice is about sends: a call of the rest may always be allowed for good, for its tool, unless it may delete.
  * 11. Kept for the chat: that conversation, that key, until it ends. Kept always: that project, that key, until the
- *     person takes it back, which holds from the next call. Neither is read under a stricter choice made since.
+ *     person takes it back, which holds from the next call. Neither is read under a stricter choice made since, but for
+ *     the rest's, which no choice is about.
  * 12. An agent's questions wait in line, one shown at a time, each with its whole delay from when it is shown. Each ends
  *     by its own answer.
  * 13. Nobody answers, the agent stops, Tars quits: refused, with a reason the agent reads.
@@ -193,12 +195,12 @@ const ask = (tool: string, input: Record<string, unknown>, o: Ask = {}) => tars.
 const TO = { to: 'testers@atlas.example' };
 
 describe("a connector's call", () => {
-  it('lets a call that writes in its own service go, unasked (9)', async () => {
-    expect(await ask('create_draft', TO)).toEqual({ decision: 'allow' });
+  it('lets a call that reads go, unasked (9)', async () => {
+    expect(await ask('search_shelves', TO)).toEqual({ decision: 'allow' });
     expect(tars.questions()).toEqual([]);
   });
 
-  it.each(['send_email', 'delete_file', 'execute'])('holds %s for the person (9)', async (tool) => {
+  it.each(['send_crate', 'delete_crate', 'tidy', 'create_crate'])('holds %s for the person (9)', async (tool) => {
     const one = ask(tool, TO);
     expect(await now(one)).toBe('waiting');
     expect(only()).toMatchObject({ about: 'connector', agentIds: ['one'] });
@@ -246,6 +248,21 @@ describe("a connector's call", () => {
     expect(tars.forget(kept.id)).toBe(true);
     expect(tars.forget(kept.id)).toBe(false);
     expect(await now(ask('send_email', TO, { agent: 'four' }))).toBe('waiting');
+  });
+
+  it.each([undefined, 'never', 'chat', 'always'] as const)('asks once for a tool of the rest, and keeps the answer for that tool, sends being kept %s (10, 11)', async (lasts) => {
+    policy = { sendAnswerLasts: lasts };
+    const one = ask('create_crate', { title: 'one' });
+    expect(only().answers).toEqual(['allow-once', 'allow-always', 'deny']);
+    answer('allow-always');
+    expect(await one).toMatchObject({ decision: 'allow' });
+    tars.close();
+    tars = start();
+    expect(await ask('create_crate', { title: 'two' }, { agent: 'two', chat: 'chat-9' })).toMatchObject({ decision: 'allow' });
+    expect(await now(ask('update_crate', { title: 'two' }, { agent: 'three' }))).toBe('waiting');
+    expect(await now(ask('create_crate', { title: 'two' }, { agent: 'four', project: '/work/other' }))).toBe('waiting');
+    expect(await now(ask('create_crate', { action: 'delete' }, { agent: 'five' }))).toBe('waiting');
+    expect(tars.questions().at(-1)!.answers).toEqual(['allow-once', 'deny']);
   });
 
   it('reads no kept answer under a stricter choice made since (11)', async () => {
