@@ -13,13 +13,15 @@ export interface KeptSearch<T> {
 const NONE = { query: '', answer: null };
 /** The most main gives of either. */
 const MOST = 200;
+/** The sessions whose messages are counted: a count reads a whole transcript, and few of the rows are looked at. */
+const COUNTED = 20;
 /** How long main is given to fill its index, or to count, before the same words are asked again. */
 const AGAIN_MS = 2000;
 
 const messages = async (query: string) => (await window.electronAPI?.search?.messages({ query, limit: MOST })) ?? null;
-const sessions = async (query: string) => (await window.electronAPI?.sessions?.list({ query, limit: MOST })) ?? null;
+const sessions = async (query: string) => (await window.electronAPI?.sessions?.list({ query, limit: MOST, count: COUNTED })) ?? null;
 const filling = (answer: MessageSearchAnswer) => answer.available && answer.filling;
-const counting = (answer: SessionList) => answer.counting === true;
+const unread = (answer: SessionList) => answer.counting === true || answer.reading === true;
 
 /** Asks main once the typing rests, and again while its answer is not whole; nothing is asked under two characters. */
 function useKeptSearch<T>(typed: string, ask: (query: string) => Promise<T | null>, unfinished: (answer: T) => boolean): KeptSearch<T> {
@@ -49,4 +51,4 @@ function useKeptSearch<T>(typed: string, ask: (query: string) => Promise<T | nul
 /** What was said in the chats, by its words. */
 export const useMessageSearch = (typed: string): KeptSearch<MessageSearchAnswer> => useKeptSearch(typed, messages, filling);
 /** The conversations the CLIs keep, by their titles. */
-export const useSessionSearch = (typed: string): KeptSearch<SessionList> => useKeptSearch(typed, sessions, counting);
+export const useSessionSearch = (typed: string): KeptSearch<SessionList> => useKeptSearch(typed, sessions, unread);

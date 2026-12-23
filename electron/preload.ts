@@ -420,8 +420,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // The conversations the CLIs keep of a project, read only (handlers/sessions-handlers.ts)
   sessions: {
-    list: (params: { projectPath?: string; query?: string; limit?: number } = {}) => ipcRenderer.invoke('sessions:list', params),
+    list: (params: { projectPath?: string; query?: string; provider?: string; limit?: number; count?: number } = {}) => ipcRenderer.invoke('sessions:list', params),
     read: (params: { key: string; limit?: number }) => ipcRenderer.invoke('sessions:read', params),
+    last: () => ipcRenderer.invoke('sessions:last'),
   },
 
   // Claude data

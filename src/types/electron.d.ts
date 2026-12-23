@@ -2024,6 +2024,12 @@ export interface SessionList {
   total: number;
   /** The CLIs whose sessions could not be read, and why, in one sentence each. */
   unread: Array<{ provider: AgentProvider; error: string }>;
+  /** How many match for each CLI, the most first, whatever `limit` and `provider` leave out; absent when none does. */
+  byProvider?: Array<{ provider: AgentProvider; count: number }>;
+  /** The CLIs in use whose sessions Tars does not read. `byHand`: only those no agent here holds. */
+  notRead?: Array<{ provider: AgentProvider; byHand?: true }>;
+  /** Tars is still reading: this is what it knows so far, and the same call, a little later, gives more. */
+  reading?: true;
   /** Some `messages` are null only because Tars is still counting them: the same call, a little later, gives them. */
   counting?: true;
 }
@@ -2312,12 +2318,15 @@ export interface ElectronAPI {
 
   /** The conversations the CLIs keep of a project, read only. Mirror of the `sessions` namespace in electron/preload.ts. */
   sessions?: {
-    list: (params?: { projectPath?: string; query?: string; limit?: number }) => Promise<SessionList>;
+    /** `provider`: those of one CLI. `count`: how many of the rows given have their messages counted, all of them unless said. */
+    list: (params?: { projectPath?: string; query?: string; provider?: AgentProvider; limit?: number; count?: number }) => Promise<SessionList>;
     /** Its first messages, oldest first, for reading. */
     read: (params: { key: string; limit?: number }) => Promise<
       | { success: true; session: ProjectSession; messages: SessionMessage[]; total: number }
       | { success: false; code: 'not-found' | 'unreadable'; error: string }
     >;
+    /** When each project was last worked in, whatever the CLI. `reading`: more is on its way, ask again. */
+    last: () => Promise<{ projects: Array<{ projectPath: string; lastActiveAt: string }>; reading?: true }>;
   };
 
   // Claude data

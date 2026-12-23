@@ -1,4 +1,4 @@
-import type { AgentStatus, ChatView, ProjectSession } from '@/types/electron';
+import type { AgentStatus, ChatView, ProjectSession, SessionList } from '@/types/electron';
 import { projectNameOf } from '@/hooks/useChats';
 import { tildePath } from './display-path';
 import { agentSays } from './home';
@@ -171,7 +171,7 @@ export const chatsToSettle = (chats: readonly ChatView[], projectPath: string): 
 export function removalLines({ path, agents, chats }: { path: string; agents: number; chats: number }): string[] {
   return [
     ...(agents > 0 ? [agents === 1 ? 'Its agent stops and is removed.' : `Its ${agents} agents stop and are removed.`] : []),
-    ...(chats > 0 ? [`Its ${chats === 1 ? 'chat moves' : `${chats} chats move`} to Settled.`] : []),
+    ...(chats > 0 ? [`Its ${chats === 1 ? 'chat moves' : `${chats} chats move`} to Settled, read only.`] : []),
     `${tildePath(path)} stays on disk, untouched.`,
   ];
 }
@@ -180,18 +180,35 @@ export function removalLines({ path, agents, chats }: { path: string; agents: nu
 export const sessionTitle = (session: ProjectSession, now: Date): string =>
   session.title || [projectNameOf(session.projectPath), activeWords(Date.parse(session.lastActiveAt), now)].filter(Boolean).join(', ');
 
-/** The CLIs a project's sessions can be filtered by, in the order they come; none when there is only one. */
-export function sessionClis(sessions: readonly ProjectSession[]): string[] {
-  const clis = [...new Set(sessions.map(session => cliWord(session.provider)))];
-  return clis.length > 1 ? clis : [];
+type ByCli = SessionList['byProvider'];
+
+/** The CLIs a project's sessions can be filtered by, the most used first; none when there is only one. */
+export const sessionClis = (byCli: ByCli): Array<{ value: string; label: string }> =>
+  (byCli && byCli.length > 1 ? byCli.map(({ provider }) => ({ value: provider, label: cliWord(provider) })) : []);
+
+/** The tile of a project's sessions: how many, and of which CLI. */
+export function sessionsTile(byCli: ByCli): { large: string; small: string } {
+  if (!byCli) return { large: '', small: '' };
+  return { large: `${byCli.reduce((sum, one) => sum + one.count, 0)}`, small: byCli.map(one => `${cliWord(one.provider)} ${one.count}`).join(' · ') || 'none yet' };
+}
+
+/** The CLIs whose sessions were not read, each once: those that failed, then those Tars does not read. */
+export function notRead(list: Pick<SessionList, 'unread' | 'notRead'>): string[] {
+  const failed = list.unread.map(one => cliWord(one.provider));
+  const unknown = (list.notRead ?? []).filter(one => !failed.includes(cliWord(one.provider)));
+  return [...new Set([...failed, ...unknown.map(one => `${one.byHand ? 'some of ' : ''}${cliWord(one.provider)}`)])];
+}
+export function notReadWords(list: Pick<SessionList, 'unread' | 'notRead'>): string {
+  const names = notRead(list);
+  return names.length > 0 ? `Not read: ${names.join(', ')}.` : '';
 }
 
 /** What is shown of the sessions before the rest is asked for. */
-const SESSIONS = 5;
+export const SESSIONS = 5;
 
 /** The sessions a project's page lists, and how many more a press shows. The open one is listed wherever it comes. */
 export function sessionsShown(sessions: readonly ProjectSession[], { cli, all, open }: { cli: string | null; all: boolean; open: string | null }): { rows: ProjectSession[]; more: number } {
-  const kept = sessions.filter(session => cli === null || cliWord(session.provider) === cli);
+  const kept = sessions.filter(session => cli === null || session.provider === cli);
   const rows = all ? kept : kept.filter((session, i) => i < SESSIONS || session.key === open);
   return { rows, more: kept.length - rows.length };
 }

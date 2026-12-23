@@ -10,7 +10,8 @@ import { useFileSearch } from '@/hooks/useFileSearch';
 import { useMessageSearch, useSessionSearch } from '@/hooks/useKeptSearch';
 import { useProjectPrefs } from '@/hooks/useProjectPrefs';
 import { countWord, filesFound, messagesFound, messagesWord, paletteGroups, PALETTE_TABS, sessionsFound, sessionsWord, stepTo, type PaletteFound, type PaletteGroup, type PaletteOpen, type PaletteTab } from '@/lib/palette';
-import { cliWord, sidebarList } from '@/lib/sidebar-rows';
+import { notRead } from '@/lib/projects-page';
+import { sidebarList } from '@/lib/sidebar-rows';
 import { rendererPlatform } from '@/lib/terminal-keys';
 import { FOOT_PAGES, MORE_MENU, PAGE_KEYS } from './more-pages';
 
@@ -79,7 +80,7 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
 
   const typed = query.trim();
   const asked = ofMain ? typed.length >= 2 : typed.length > 0;
-  const answered = { files: files.query === typed || list.projects.length === 0, messages: said.query === typed && !(said.answer?.available && said.answer.filling && said.answer.hits.length === 0), sessions: past.query === typed };
+  const answered = { files: files.query === typed || list.projects.length === 0, messages: said.query === typed && !(said.answer?.available && said.answer.filling && said.answer.hits.length === 0), sessions: past.query === typed && !(past.answer?.reading && past.answer.total === 0) };
   const reading = asked && ofMain && !answered[tab];
   const { groups, word } = useMemo((): { groups: PaletteGroup[]; word: string } => {
     if (tab === 'everything' || tab === 'chats') {
@@ -96,7 +97,7 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
       const hits = said.answer?.hits ?? [];
       return { groups: hits.length > 0 ? [{ head: 'Messages', found: messagesFound(hits, chats ?? [], now) }] : [], word: said.answer?.available ? messagesWord(hits) : '' };
     }
-    return { groups: sessionsFound(past.answer?.sessions ?? [], now), word: past.answer ? sessionsWord(past.answer.total) : '' };
+    return { groups: sessionsFound(past.answer?.sessions ?? [], now), word: past.answer ? `${sessionsWord(past.answer.total)}${past.answer.reading ? ', still reading' : ''}` : '' };
   }, [tab, query, typed, asked, reading, list, agents, pages, mac, folded, files, said, past, chats, at, opened]);
 
   const all = groups.flatMap(group => group.found);
@@ -160,7 +161,7 @@ export function SearchWindow({ folded, onOpen, onClose }: { folded: boolean; onO
   if (asked && !reading) {
     if (inFiles) unread = files.unread.map(projectNameOf);
     if (tab === 'messages' && !said.answer?.available) unread = ['the messages'];
-    if (tab === 'sessions') unread = past.answer ? past.answer.unread.map(one => cliWord(one.provider)) : ['the sessions'];
+    if (tab === 'sessions') unread = past.answer ? notRead(past.answer) : ['the sessions'];
   }
   // Where nothing at all could be read, nobody knows whether it matches.
   const blind = (tab === 'messages' && !said.answer?.available) || (tab === 'sessions' && !past.answer);

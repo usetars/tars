@@ -118,6 +118,10 @@ export const HERMES_GATEWAYS_FILE = path.join(PRIVATE_DIR, 'hermes-gateways.json
 export const PROJECT_REGISTRY_FILE = path.join(PRIVATE_DIR, 'project-registry.json');
 /** The chats' message search index: private, because it holds every chat's text. */
 export const MESSAGE_SEARCH_DB_FILE = privatePath('message-search.db');
+/** What the project pages know of the CLIs' past sessions (services/project-sessions.ts): private, because it holds their
+ *  titles; and the folders those sessions ran in, which the list of projects reads alone. */
+export const SESSIONS_INDEX_FILE = privatePath('sessions-index.json');
+export const SESSION_FOLDERS_FILE = privatePath('session-folders.json');
 
 // Updates come from the fork. Pointing this at the upstream repo offered an
 // upstream build as an update to a fork install, which would overwrite it.

@@ -1255,6 +1255,22 @@ The window's channels for a new user's first steps (QA's fresh-install report, B
 
 **The first project's one screen** (3.0.0, `components/FirstRun/FirstProject.tsx`, its words and counts in `src/lib/first-project.ts`): a step of the setup assistant. It lists the folders of the last 30 days of conversations, every one ticked, the newest first, with the projects already added to Tars; a conversation nobody can take up (held by an agent, its folder gone or refused, its CLI missing, open elsewhere) is not counted, and one of a Claude account Tars does not have waits for its sign-in. One click, folder by folder, adds the project and makes the default team's orchestrator, not started (`teams.deploy`, with no `setup`: no repository, CI or AGENTS.md is written), then takes the conversations up 50 a call, each an agent asleep on it. The list that follows, until Continue, keeps each project main refused with its reason, and says the conversations not resumed. A project that has agents already is left out, and the step can then be passed without adding any; with nothing else found, one line says so.
 
+**The past sessions of a project** (3.0.0, `services/project-sessions.ts`, its page `components/Projects/ProjectSessions.tsx`; the window's alone, over `sessions:list`, `sessions:read` and `sessions:last`). The same row for every CLI, whoever began the session, Tars or the user: its title (the CLI's own, else the first words written, one line, secrets masked), its CLI, its agent while it is in the fleet, how many messages the user and the agent wrote, and when it was last active. A subagent's session, a one-shot run and a hidden one are not listed.
+
+| CLI | Where its sessions are read | Not measured |
+|---|---|---|
+| Claude Code | `<account>/projects/<folder>/<id>.jsonl` | |
+| codex | `$CODEX_HOME/sessions/<y>/<m>/<d>/rollout-*.jsonl`, their names in `session_index.jsonl` | |
+| pi | `~/.tars/pi/sessions` for Tars's agents, `~/.pi/agent/sessions` for the user's own | |
+| Qwen Code | `~/.qwen/projects/<folder>/chats/*.jsonl` and its `archive/` | the title and the archive, read in its public code |
+| OpenCode, Kilo | `<data>/opencode/opencode.db`, `<data>/kilo/kilo.db` (`services/opencode-store.ts`): the tables are chosen by what the file holds, `session` or OpenCode 2's `session_v2`, never by a version | OpenCode 2's tables, read in its public code; Kilo's, the same as OpenCode 1's there |
+| grok | `$GROK_HOME/agent-host/projects/<slug>/agent-transcripts` (in a terminal), and `$GROK_HOME/sessions/*/<id>/summary.json`, whose title and date are listed and whose words are not read | `summary.json`, from its documentation |
+| Antigravity | `~/.gemini/antigravity-cli/brain/<id>`, for the conversations an agent holds: nothing there says in which folder one was held | |
+
+What Tars does not read is named on the page and in the search, where it is used: Amp and the Gemini CLI, and the Antigravity conversations no agent holds (`some of antigravity`).
+
+What reading costs. Nothing is read when Tars starts. The first page that asks looks at the files' dates, finds where each session ran (from its folder's name, or the first 4 KB of its file), then reads the two ends of those of the projects asked for, the newest first, four at a time. An answer waits 250 ms at most, gives what is known and says `reading`; the window asks again every 2 s. A count reads a whole session once, then what it gained, and only for the rows in view. What is known is kept in `~/.tars-private/sessions-index.json`: a file whose inode, size and date have not changed, or a database whose size and date have not, is not read again, after a restart either. The folders the CLIs worked in are kept apart, in `~/.tars-private/session-folders.json`, which is all `fs:list-projects` reads of them: a folder worked in with any CLI is offered as a project once a page has found it, under the guards of the first run (`folderIssueOf`), and being listed gives the window no right to read it.
+
 ### Chats: `services/chats.ts`, `handlers/chat-handlers.ts`
 
 A chat is one conversation with a project's orchestrator on one topic (ORCHESTRATOR-PER-CHAT.md v2.2; 2.0.0 builds it in steps). The records and their runners are in, and the window reads them in its chat list and its chat pages, the shell's own since 3.0.0 (a preview behind a switch from 2.0.0 to 2.0.7).

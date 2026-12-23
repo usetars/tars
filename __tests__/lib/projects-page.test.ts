@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import {
-  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, removalLines, sessionClis, sessionsShown, sessionTitle, teamSays, workWord,
+  activeTile, activeWords, agentsNote, chatsNote, chatsToSettle, projectLines, projectsLine, notReadWords, removalLines, sessionClis, sessionsShown, sessionsTile, sessionTitle, teamSays, workWord,
   type ProjectLine, type ProjectsInput,
 } from '../../src/lib/projects-page';
+import { cliWord } from '../../src/lib/sidebar-rows';
 import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/electron';
 
 /**
@@ -21,6 +22,9 @@ import type { AgentStatus, ChatView, ProjectSession } from '../../src/types/elec
  * 11. an agent asleep says a sentence longer than its row, or hides why it could not wake;
  * 12. (8.07, 8.08) the project's sessions hide how many more there are, or the one that is open; a filter names two
  *     providers of one CLI twice, or is there for a single CLI; a session with no title has nothing to press.
+ * 13. (BAC-1179) the tile of the sessions counts only the ones sent, or says a number before anything was read;
+ * 14. a CLI whose sessions were not read is passed over in silence, or named twice; the removal does not say that a
+ *     chat put in Settled is there to be read only.
  */
 
 // In the window's own time, as the page reads it.
@@ -166,16 +170,16 @@ describe('the removal', () => {
 
   it('says one thing a line, and nothing of what there is none of (10)', () => {
     expect(removalLines({ path: ATLAS, agents: 4, chats: 5 })).toEqual([
-      'Its 4 agents stop and are removed.', 'Its 5 chats move to Settled.', '~/projects/atlas-api stays on disk, untouched.',
+      'Its 4 agents stop and are removed.', 'Its 5 chats move to Settled, read only.', '~/projects/atlas-api stays on disk, untouched.',
     ]);
-    expect(removalLines({ path: ATLAS, agents: 1, chats: 1 }).slice(0, 2)).toEqual(['Its agent stops and is removed.', 'Its chat moves to Settled.']);
+    expect(removalLines({ path: ATLAS, agents: 1, chats: 1 }).slice(0, 2)).toEqual(['Its agent stops and is removed.', 'Its chat moves to Settled, read only.']);
     expect(removalLines({ path: ATLAS, agents: 0, chats: 0 })).toEqual(['~/projects/atlas-api stays on disk, untouched.']);
   });
 });
 
 describe('the sessions of a project (12)', () => {
   const session = (key: string, provider: ProjectSession['provider'] = 'claude', title: string | null = key): ProjectSession => ({ key, provider, projectPath: ATLAS, title, agent: null, messages: 3, lastActiveAt: at(9, 9, 0) });
-  const seven = ['1', '2', '3', '4', '5', '6', '7'].map(key => session(key, key === '6' ? 'codex' : key === '2' ? 'deepseek' : 'claude'));
+  const seven = ['1', '2', '3', '4', '5', '6', '7'].map(key => session(key, key === '6' ? 'codex' : 'claude'));
   const shown = (o: Partial<Parameters<typeof sessionsShown>[1]> = {}) => {
     const { rows, more } = sessionsShown(seven, { cli: null, all: false, open: null, ...o });
     return [rows.map(row => row.key).join(''), more];
@@ -195,8 +199,22 @@ describe('the sessions of a project (12)', () => {
   });
 
   it('filters by the CLI they ran on, and offers no choice of one', () => {
-    expect(sessionClis(seven)).toEqual(['claude', 'codex']);
-    expect(sessionClis(seven.slice(0, 5))).toEqual([]);
+    expect(sessionClis([{ provider: 'claude', count: 6 }, { provider: 'qwen-code', count: 1 }])).toEqual([{ value: 'claude', label: 'claude' }, { value: 'qwen-code', label: cliWord('qwen-code') }]);
+    expect(sessionClis([{ provider: 'claude', count: 5 }])).toEqual([]);
+    expect(sessionClis(undefined)).toEqual([]);
+  });
+
+  it('says in a tile how many there are, and of which CLI, the most first (13)', () => {
+    expect(sessionsTile([{ provider: 'claude', count: 31 }, { provider: 'codex', count: 9 }, { provider: 'kilo', count: 8 }])).toEqual({ large: '48', small: 'claude 31 · codex 9 · kilo 8' });
+    expect(sessionsTile([])).toEqual({ large: '0', small: 'none yet' });
+    // Not read yet: no number is made up.
+    expect(sessionsTile(undefined)).toEqual({ large: '', small: '' });
+  });
+
+  it('names each CLI that was not read, once, and Antigravity as read in part (14)', () => {
+    expect(notReadWords({ unread: [], notRead: undefined })).toBe('');
+    expect(notReadWords({ unread: [{ provider: 'codex', error: 'x' }], notRead: [{ provider: 'amp' }, { provider: 'antigravity', byHand: true }] })).toBe('Not read: codex, amp, some of antigravity.');
+    expect(notReadWords({ unread: [{ provider: 'antigravity', error: 'x' }], notRead: [{ provider: 'antigravity', byHand: true }] })).toBe('Not read: antigravity.');
   });
 
   it('names one without a title by its project and its moment', () => {

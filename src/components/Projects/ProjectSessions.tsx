@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import { Button, SegmentedControl } from '@/components/ui';
-import { useProjectSessions, useSessionMessages } from '@/hooks/useProjectSessions';
-import { activeWords, sessionClis, sessionsShown, sessionTitle } from '@/lib/projects-page';
+import { useSessionMessages, type PastSessions } from '@/hooks/useProjectSessions';
+import { activeWords, notReadWords, sessionClis, sessionsShown, sessionTitle } from '@/lib/projects-page';
 import { cliWord } from '@/lib/sidebar-rows';
 import type { ProjectSession } from '@/types/electron';
 
@@ -61,21 +61,22 @@ function SessionRow({ session, open, now, onPress }: { session: ProjectSession; 
 }
 
 /**
- * The past conversations of a project that Tars reads, those of claude, codex and pi (8.07), and one opened to be read,
- * never to be written in (8.08). A project with none says nothing of them.
+ * The past conversations of a project, whichever CLI kept them (8.07), and one opened to be read, never to be written in
+ * (8.08). What is known shows at once, and says it while the rest is being read. A CLI Tars does not read is named; a
+ * project with none says nothing of them.
  */
-export function ProjectSessions({ projectPath, open, now, onOpen }: { projectPath: string; open: string | null; now: Date; onOpen: (key: string | null) => void }) {
-  const { list, problem } = useProjectSessions(projectPath);
-  const [cli, setCli] = useState<string | null>(null);
-  const [all, setAll] = useState(false);
+export function ProjectSessions({ past, open, now, onOpen }: { past: PastSessions; open: string | null; now: Date; onOpen: (key: string | null) => void }) {
+  const { list, problem, cli, setCli, all, showAll } = past;
   const read = useSessionMessages(open && list && !list.sessions.some(session => session.key === open) ? open : null);
 
   if (problem) return <p role="alert" className="text-[13.5px] text-text-secondary [overflow-wrap:anywhere]">Not read: the sessions. {problem}</p>;
-  if (!list || (list.total === 0 && list.unread.length === 0 && !open)) return null;
+  const blank = !!list && !list.byProvider && !list.reading && !notReadWords(list);
+  if (!list || (blank && !open)) return null;
   // One older than the listing, opened from the search: its row comes from its own reading.
   const old = read && 'session' in read ? read.session : undefined;
   const sessions = old ? [...list.sessions, old] : list.sessions;
-  const clis = sessionClis(sessions);
+  const clis = sessionClis(list.byProvider);
+  const total = (list.byProvider ?? []).reduce((sum, one) => sum + one.count, 0);
   const { rows, more } = sessionsShown(sessions, { cli, all, open });
   const press = (key: string) => onOpen(key === open ? null : key);
   const lost = open !== null && !rows.some(row => row.key === open) && read && 'error' in read;
@@ -84,16 +85,17 @@ export function ProjectSessions({ projectPath, open, now, onOpen }: { projectPat
     <section aria-label="Sessions" className="flex flex-col gap-1">
       <div className="min-h-8 flex flex-wrap items-center gap-2">
         <h2 className="text-[15px] font-semibold text-foreground">Sessions</h2>
-        <span className="font-mono text-[12px] text-text-muted">{list.total}</span>
+        <span className="font-mono text-[12px] text-text-muted">{total}</span>
+        {list.reading && <span role="status" className="font-mono text-[12px] text-text-muted">still reading</span>}
         <span className="flex-1" />
-        {clis.length > 0 && <SegmentedControl ariaLabel="Show the sessions of one CLI" options={[ALL, ...clis].map(value => ({ value, label: value }))} value={cli ?? ALL} onChange={value => { setCli(value === ALL ? null : value); setAll(false); }} />}
+        {clis.length > 0 && <SegmentedControl ariaLabel="Show the sessions of one CLI" options={[{ value: ALL, label: ALL }, ...clis]} value={cli ?? ALL} onChange={value => setCli(value === ALL ? null : value)} />}
       </div>
       {lost && <Messages session={undefined} sessionKey={open} />}
       <ul>
         {rows.map(session => <SessionRow key={session.key} session={session} open={session.key === open} now={now} onPress={() => press(session.key)} />)}
       </ul>
-      {more > 0 && <div className="pt-2"><Button size="sm" onClick={() => setAll(true)}>Show {more} more</Button></div>}
-      {list.unread.length > 0 && <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">Not read: {list.unread.map(one => cliWord(one.provider)).join(', ')}.</p>}
+      {more > 0 && <div className="pt-2"><Button size="sm" onClick={showAll}>Show {more} more</Button></div>}
+      {notReadWords(list) && <p className="text-[13px] text-text-muted [overflow-wrap:anywhere]">{notReadWords(list)}</p>}
     </section>
   );
 }
