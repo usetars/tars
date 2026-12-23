@@ -791,23 +791,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('hermes:crons:update', params),
     cronDelete: (params: { jobId: string; profile?: string }) =>
       ipcRenderer.invoke('hermes:crons:delete', params),
-    cronCreate: (draft: { name: string; schedule: string; prompt: string; profile?: string; deliver?: string; active?: boolean }) =>
-      ipcRenderer.invoke('hermes:crons:create', draft),
-    cronRuns: (params: { jobId: string; profile?: string; limit?: number }) =>
-      ipcRenderer.invoke('hermes:crons:runs', params),
-    profiles: () => ipcRenderer.invoke('hermes:profiles:list'),
-    kanbanBoards: () => ipcRenderer.invoke('hermes:kanban:boards'),
     kanbanBoard: (params?: { board?: string }) =>
       ipcRenderer.invoke('hermes:kanban:board', params ?? {}),
-    kanbanGetTask: (params: { taskId: string; board?: string }) =>
+    kanbanGetTask: (params: { taskId: string }) =>
       ipcRenderer.invoke('hermes:kanban:getTask', params),
-    kanbanCreateTask: (task: Record<string, unknown>, board?: string) =>
-      ipcRenderer.invoke('hermes:kanban:createTask', task, board),
-    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown>; board?: string }) =>
+    kanbanCreateTask: (task: Record<string, unknown>) =>
+      ipcRenderer.invoke('hermes:kanban:createTask', task),
+    kanbanUpdateTask: (params: { taskId: string; patch: Record<string, unknown> }) =>
       ipcRenderer.invoke('hermes:kanban:updateTask', params),
-    kanbanDeleteTask: (params: { taskId: string; board?: string }) =>
+    kanbanDeleteTask: (params: { taskId: string }) =>
       ipcRenderer.invoke('hermes:kanban:deleteTask', params),
-    kanbanAddComment: (params: { taskId: string; body: string; board?: string }) =>
+    kanbanAddComment: (params: { taskId: string; body: string }) =>
       ipcRenderer.invoke('hermes:kanban:addComment', params),
     testWebhook: (params: { agentName?: string; agentId?: string; projectPath?: string }) =>
       ipcRenderer.invoke('hermes:testWebhook', params),
