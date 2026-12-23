@@ -14,7 +14,7 @@
 //    step, or does not come back to the list.
 // Its artefact: values.json and one picture per state. Red on the parent, feat/v3-first-project: no page /setup.
 // 1 to 7 need the conversations' channels (PR 903) in the tree; 8 does not.
-import { test, expect, _electron as electron, type Page } from '@playwright/test';
+import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { launchSandboxed, recordValues } from './fixture.mjs';
@@ -26,8 +26,8 @@ const shot = (page: Page, name: string) => page.screenshot({ path: test.info().o
 const steps = (page: Page) => page.locator('[data-setup-step]').evaluateAll(all => all.map(li => [...li.children].map(c => c.textContent ?? '').join('|')));
 const region = (page: Page, name: string) => page.getByRole('region', { name, exact: true });
 
-async function open(home: string, at = '/') {
-  const app = await launchSandboxed(electron, home, {
+async function open(home: string, at = '/'): Promise<{ app: ElectronApplication; page: Page }> {
+  const app: ElectronApplication = await launchSandboxed(electron, home, {
     env: { NODE_ENV: 'development', DOROTHY_DEV_URL: `${DEV_URL}${at}`, DOROTHY_API_PORT: PORT, DOROTHY_E2E: '1' },
   });
   // 6. Every page Tars asks the system to open.
