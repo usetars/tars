@@ -49,6 +49,7 @@ export function countsLine(counts: ProjectCounts): string {
     ...say(counts.working, 'working'),
     ...say(counts.error, 'error', 'errors'),
     ...say(counts.waking, 'waking'),
-    ...(busy ? [] : [...say(counts.stopped, 'stopped'), ...say(counts.asleep, 'asleep'), ...say(counts.rest, 'idle')]),
+    ...say(counts.stopped, 'stopped'),
+    ...(busy ? [] : [...say(counts.asleep, 'asleep'), ...say(counts.rest, 'idle')]),
   ].join(' · ');
 }
