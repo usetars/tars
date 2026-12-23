@@ -1616,7 +1616,7 @@
                           "id": "pr002M",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "atlas-api · claude · Sonnet 5 · feat/inbox",
+                          "content": "atlas-api · claude · Sonnet 5 · inbox",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 12,
@@ -3219,7 +3219,7 @@
                               "id": "pr00Mn",
                               "name": "t",
                               "fill": "$b-text-3",
-                              "content": "feat/inbox",
+                              "content": "inbox",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist Mono",
                               "fontSize": 11.5,
@@ -8695,7 +8695,7 @@
                           "id": "pr02Xk",
                           "name": "t",
                           "fill": "$b-text-3",
-                          "content": "feat/inbox",
+                          "content": "inbox",
                           "lineHeight": 1.45,
                           "fontFamily": "Geist Mono",
                           "fontSize": 11.5,
@@ -19403,10 +19403,1401 @@
                   ]
                 },
                 {
-                  "type": "ref",
-                  "id": "pr07yU",
-                  "ref": "pr045U",
-                  "name": "In this chat, the column"
+                  "type": "frame",
+                  "id": "pz0001",
+                  "name": "In this chat, the column",
+                  "width": "fill_container",
+                  "layout": "vertical",
+                  "gap": 8,
+                  "children": [
+                    {
+                      "type": "text",
+                      "id": "pz0002",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "In this chat",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0003",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "pz0004",
+                          "name": "mark Backend",
+                          "width": 15,
+                          "height": 15,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0005",
+                              "x": 0,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0006",
+                              "x": 4,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0007",
+                              "x": 8,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0008",
+                              "x": 12,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0009",
+                              "x": 0,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0010",
+                              "x": 4,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0011",
+                              "x": 8,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0012",
+                              "x": 12,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0013",
+                              "x": 0,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0014",
+                              "x": 4,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0015",
+                              "x": 8,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0016",
+                              "x": 12,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0017",
+                              "x": 0,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0018",
+                              "x": 4,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0019",
+                              "x": 8,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0020",
+                              "x": 12,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0021",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Backend",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0022",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0023",
+                          "name": "state asks you",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0024",
+                              "name": "square",
+                              "fill": "$b-ok",
+                              "width": 7,
+                              "height": 7
+                            },
+                            {
+                              "type": "text",
+                              "id": "pz0025",
+                              "name": "t",
+                              "fill": "$b-ok",
+                              "content": "working",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist Mono",
+                              "fontSize": 11.5,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0026",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pz0027",
+                          "name": "t",
+                          "fill": "$b-text-2",
+                          "content": "Model",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0028",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0029",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "amp",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0030",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pz0031",
+                          "name": "t",
+                          "fill": "$b-text-2",
+                          "content": "Mode",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0032",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0033",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "edits allowed",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0034",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pz0035",
+                          "name": "t",
+                          "fill": "$b-text-2",
+                          "content": "Branch",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0036",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0037",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "export",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pz0038",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Delegated",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0039",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 8,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "text",
+                          "id": "pz0040",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "none",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pz0041",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Files",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0042",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pz0043",
+                          "name": "file",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "file",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0044",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "export.ts",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0045",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "src/routes",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0046",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0047",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "4 KB",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0048",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "09:52",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0049",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pz0050",
+                          "name": "file",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "file",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0051",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "export.test.ts",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0052",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "src/routes",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0053",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0054",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "6 KB",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0055",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "09:52",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0056",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "icon",
+                          "id": "pz0057",
+                          "name": "file",
+                          "width": 14,
+                          "height": 14,
+                          "icon": "file",
+                          "library": "lucide",
+                          "fill": "$b-text-3"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0058",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "limits.md",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0059",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "docs",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0060",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0061",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "2 KB",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0062",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "Mon",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "text",
+                      "id": "pz0063",
+                      "name": "t",
+                      "fill": "$b-text-3",
+                      "content": "Team",
+                      "lineHeight": 1.45,
+                      "fontFamily": "Geist",
+                      "fontSize": 13,
+                      "fontWeight": "500"
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0064",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "pz0065",
+                          "name": "mark Main",
+                          "width": 15,
+                          "height": 15,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0066",
+                              "x": 0,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0067",
+                              "x": 4,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0068",
+                              "x": 8,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0069",
+                              "x": 12,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0070",
+                              "x": 0,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0071",
+                              "x": 4,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0072",
+                              "x": 8,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0073",
+                              "x": 12,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0074",
+                              "x": 0,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0075",
+                              "x": 4,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0076",
+                              "x": 8,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0077",
+                              "x": 12,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0078",
+                              "x": 0,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0079",
+                              "x": 4,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0080",
+                              "x": 8,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-accent",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0081",
+                              "x": 12,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0082",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Orion",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0083",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "claude · Opus 5.5",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0084",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0085",
+                          "name": "state working",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0086",
+                              "name": "square",
+                              "fill": "$b-ok",
+                              "width": 7,
+                              "height": 7
+                            },
+                            {
+                              "type": "text",
+                              "id": "pz0087",
+                              "name": "t",
+                              "fill": "$b-ok",
+                              "content": "working",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist Mono",
+                              "fontSize": 11.5,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0088",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "pz0089",
+                          "name": "mark Frontend",
+                          "width": 15,
+                          "height": 15,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0090",
+                              "x": 0,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0091",
+                              "x": 4,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0092",
+                              "x": 8,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0093",
+                              "x": 12,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0094",
+                              "x": 0,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0095",
+                              "x": 4,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0096",
+                              "x": 8,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0097",
+                              "x": 12,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0098",
+                              "x": 0,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0099",
+                              "x": 4,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0100",
+                              "x": 8,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0101",
+                              "x": 12,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0102",
+                              "x": 0,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0103",
+                              "x": 4,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0104",
+                              "x": 8,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0105",
+                              "x": 12,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0106",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "Frontend",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0107",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "claude · Sonnet 5",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0108",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0109",
+                          "name": "state asks you",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0110",
+                              "name": "square",
+                              "fill": "$b-wait",
+                              "width": 7,
+                              "height": 7
+                            },
+                            {
+                              "type": "text",
+                              "id": "pz0111",
+                              "name": "t",
+                              "fill": "$b-wait",
+                              "content": "asks you",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist Mono",
+                              "fontSize": 11.5,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    },
+                    {
+                      "type": "frame",
+                      "id": "pz0112",
+                      "name": "r",
+                      "width": "fill_container",
+                      "height": 40,
+                      "stroke": "$b-line",
+                      "strokeWidth": {
+                        "bottom": 1
+                      },
+                      "gap": 10,
+                      "alignItems": "center",
+                      "children": [
+                        {
+                          "type": "frame",
+                          "id": "pz0113",
+                          "name": "mark QA",
+                          "width": 15,
+                          "height": 15,
+                          "layout": "none",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0114",
+                              "x": 0,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0115",
+                              "x": 4,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0116",
+                              "x": 8,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0117",
+                              "x": 12,
+                              "y": 0,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0118",
+                              "x": 0,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0119",
+                              "x": 4,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0120",
+                              "x": 8,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0121",
+                              "x": 12,
+                              "y": 4,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0122",
+                              "x": 0,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0123",
+                              "x": 4,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0124",
+                              "x": 8,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0125",
+                              "x": 12,
+                              "y": 8,
+                              "name": "m",
+                              "fill": "$b-text-2",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0126",
+                              "x": 0,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0127",
+                              "x": 4,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0128",
+                              "x": 8,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            },
+                            {
+                              "type": "rectangle",
+                              "id": "pz0129",
+                              "x": 12,
+                              "y": 12,
+                              "name": "m",
+                              "fill": "$b-line",
+                              "width": 3,
+                              "height": 3
+                            }
+                          ]
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0130",
+                          "name": "t",
+                          "fill": "$b-text",
+                          "content": "QA",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist",
+                          "fontSize": 14,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "text",
+                          "id": "pz0131",
+                          "name": "t",
+                          "fill": "$b-text-3",
+                          "content": "kilo · Claude Sonnet 5",
+                          "lineHeight": 1.45,
+                          "fontFamily": "Geist Mono",
+                          "fontSize": 11.5,
+                          "fontWeight": "normal"
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0132",
+                          "name": "sp",
+                          "width": "fill_container",
+                          "height": 1
+                        },
+                        {
+                          "type": "frame",
+                          "id": "pz0133",
+                          "name": "state working",
+                          "gap": 6,
+                          "alignItems": "center",
+                          "children": [
+                            {
+                              "type": "rectangle",
+                              "id": "pz0134",
+                              "name": "square",
+                              "fill": "$b-ok",
+                              "width": 7,
+                              "height": 7
+                            },
+                            {
+                              "type": "text",
+                              "id": "pz0135",
+                              "name": "t",
+                              "fill": "$b-ok",
+                              "content": "working",
+                              "lineHeight": 1.45,
+                              "fontFamily": "Geist Mono",
+                              "fontSize": 11.5,
+                              "fontWeight": "normal"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
                 }
               ]
             }
@@ -30539,30 +31930,184 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "pr0Ch7",
-                          "name": "no answer",
+                          "id": "pz0160",
+                          "name": "section no answer",
                           "width": "fill_container",
-                          "stroke": "$b-line",
-                          "strokeWidth": {
-                            "top": 1
-                          },
-                          "gap": 32,
-                          "padding": [
-                            14,
-                            0
-                          ],
-                          "alignItems": "center",
+                          "layout": "vertical",
+                          "gap": 6,
                           "children": [
                             {
-                              "id": "pr0ChG",
                               "type": "text",
+                              "id": "pz0143",
                               "name": "t",
-                              "content": "No answers yet",
-                              "fontSize": 15,
-                              "fill": "$b-text-3",
+                              "fill": "$b-text",
+                              "content": "No answers yet.",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
-                              "fontWeight": "normal"
+                              "fontSize": 17,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pz0144",
+                              "name": "ghosts (anim G)",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "pz0145",
+                                  "name": "ghost",
+                                  "opacity": 0.6,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0146",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0147",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0148",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0149",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0150",
+                                  "name": "ghost",
+                                  "opacity": 0.45,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0151",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0152",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0153",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0154",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0155",
+                                  "name": "ghost",
+                                  "opacity": 0.3,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0156",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0157",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0158",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0159",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
@@ -30704,30 +32249,184 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "pr0CpF",
-                          "name": "no answer",
+                          "id": "pz0185",
+                          "name": "section no answer",
                           "width": "fill_container",
-                          "stroke": "$b-line",
-                          "strokeWidth": {
-                            "top": 1
-                          },
-                          "gap": 32,
-                          "padding": [
-                            14,
-                            0
-                          ],
-                          "alignItems": "center",
+                          "layout": "vertical",
+                          "gap": 6,
                           "children": [
                             {
-                              "id": "pr0CpO",
                               "type": "text",
+                              "id": "pz0168",
                               "name": "t",
-                              "content": "No answers yet",
-                              "fontSize": 15,
-                              "fill": "$b-text-3",
+                              "fill": "$b-text",
+                              "content": "No answers yet.",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
-                              "fontWeight": "normal"
+                              "fontSize": 17,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pz0169",
+                              "name": "ghosts (anim G)",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "pz0170",
+                                  "name": "ghost",
+                                  "opacity": 0.6,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0171",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0172",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0173",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0174",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0175",
+                                  "name": "ghost",
+                                  "opacity": 0.45,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0176",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0177",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0178",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0179",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0180",
+                                  "name": "ghost",
+                                  "opacity": 0.3,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0181",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0182",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0183",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0184",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
@@ -30869,30 +32568,184 @@
                       "children": [
                         {
                           "type": "frame",
-                          "id": "pr0CxN",
-                          "name": "no answer",
+                          "id": "pz0210",
+                          "name": "section no answer",
                           "width": "fill_container",
-                          "stroke": "$b-line",
-                          "strokeWidth": {
-                            "top": 1
-                          },
-                          "gap": 32,
-                          "padding": [
-                            14,
-                            0
-                          ],
-                          "alignItems": "center",
+                          "layout": "vertical",
+                          "gap": 6,
                           "children": [
                             {
-                              "id": "pr0CxW",
                               "type": "text",
+                              "id": "pz0193",
                               "name": "t",
-                              "content": "No answers yet",
-                              "fontSize": 15,
-                              "fill": "$b-text-3",
+                              "fill": "$b-text",
+                              "content": "No answers yet.",
                               "lineHeight": 1.45,
                               "fontFamily": "Geist",
-                              "fontWeight": "normal"
+                              "fontSize": 17,
+                              "fontWeight": "600"
+                            },
+                            {
+                              "type": "frame",
+                              "id": "pz0194",
+                              "name": "ghosts (anim G)",
+                              "width": "fill_container",
+                              "layout": "vertical",
+                              "children": [
+                                {
+                                  "type": "frame",
+                                  "id": "pz0195",
+                                  "name": "ghost",
+                                  "opacity": 0.6,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0196",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0197",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0198",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0199",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0200",
+                                  "name": "ghost",
+                                  "opacity": 0.45,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0201",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0202",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0203",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0204",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                },
+                                {
+                                  "type": "frame",
+                                  "id": "pz0205",
+                                  "name": "ghost",
+                                  "opacity": 0.3,
+                                  "width": "fill_container",
+                                  "height": 58,
+                                  "stroke": "$b-line",
+                                  "strokeWidth": {
+                                    "bottom": 1
+                                  },
+                                  "gap": 14,
+                                  "padding": [
+                                    0,
+                                    12
+                                  ],
+                                  "alignItems": "center",
+                                  "children": [
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0206",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 16,
+                                      "height": 16
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0207",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 180,
+                                      "height": 10
+                                    },
+                                    {
+                                      "type": "frame",
+                                      "id": "pz0208",
+                                      "name": "sp",
+                                      "width": "fill_container",
+                                      "height": 1
+                                    },
+                                    {
+                                      "type": "rectangle",
+                                      "id": "pz0209",
+                                      "name": "square",
+                                      "fill": "$b-raised",
+                                      "width": 80,
+                                      "height": 10
+                                    }
+                                  ]
+                                }
+                              ]
                             }
                           ]
                         }
