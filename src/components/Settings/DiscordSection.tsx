@@ -212,7 +212,7 @@ export const DiscordSection = ({ appSettings, onSaveAppSettings, onSecretChanged
         label="Bot token"
         noun="token"
         set={tokenSet}
-        clearWarning="Clear the bot token? Discord stops now, and starts again once a token is set."
+        clearWarning="Remove the bot token? Discord stops now, and starts again once a token is set."
         onChanged={onSecretChanged}
       />
     </>

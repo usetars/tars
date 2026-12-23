@@ -41,7 +41,7 @@ vi.mock('react', async (importOriginal) => ({
  *    same sentence.
  *
  * Series 2 (the owner's of 18 December: one label per row, nothing under it; QA's port of 18/12): the count of
- * accounts ("3 of 5") and "Add an account" are the Accounts row's control, and nothing is said under a label; cases
+ * accounts was beside "Add an account", now on the title's line, and nothing is said under a label; cases
  * 4 and 6 read them there. Case 2 is gone: its two sentences ("Each account signs in through Claude Code itself...",
  * "Each account must be your own, and its limits are Anthropic's.", Audit B4) left the window by the owner's decision
  * of 18 December (B: nothing under the switch), so its test proves nothing wanted any more.
@@ -106,6 +106,7 @@ let mods: {
   Section: typeof import('../../src/components/Settings/ClaudeAccountsSection');
   Row: typeof import('../../src/components/Settings/ClaudeAccountRow');
   SettingsRow: typeof import('../../src/components/Settings/SettingsRow');
+  Block: typeof import('../../src/components/Settings/SettingsBlock');
   Toggle: typeof import('../../src/components/ui/Toggle');
   Login: typeof import('../../src/components/Settings/ClaudeAccountLoginModal');
   ui: typeof import('../../src/components/ui');
@@ -119,6 +120,7 @@ beforeEach(async () => {
     Section: await import('../../src/components/Settings/ClaudeAccountsSection'),
     Row: await import('../../src/components/Settings/ClaudeAccountRow'),
     SettingsRow: await import('../../src/components/Settings/SettingsRow'),
+    Block: await import('../../src/components/Settings/SettingsBlock'),
     Toggle: await import('../../src/components/ui/Toggle'),
     Login: await import('../../src/components/Settings/ClaudeAccountLoginModal'),
     ui: await import('../../src/components/ui'),
@@ -143,14 +145,15 @@ async function open(view: ClaudeAccountsView, fail: Record<string, string> = {})
     return found[0];
   };
   const accountRows = () => ofType(page!.result, mods.Row.ClaudeAccountRow) as unknown as El[];
-  return { ...b, rows, row, accountRows };
+  const section = () => (ofType(page!.result, mods.Block.PageSection) as unknown as El[])[0];
+  return { ...b, rows, row, accountRows, section };
 }
 
-/** "Add an account", in the Accounts row's control beside the count since series 2 (QA's port of 18/12). */
+/** "Add an account", at the right of the section's title (15.194 of design/b/settings.pen). */
 function addButton(s: Awaited<ReturnType<typeof open>>): El {
-  const found = (ofType(s.row('Accounts').props.control, mods.ui.Button) as unknown as El[])
+  const found = (ofType((s.section().props.action), mods.ui.Button) as unknown as El[])
     .filter(b => textOf(b.props.children as never).trim() === 'Add an account');
-  expect(found, 'an "Add an account" button in the Accounts row').toHaveLength(1);
+  expect(found, 'an "Add an account" button on the line of the title').toHaveLength(1);
   return found[0];
 }
 
@@ -187,13 +190,10 @@ describe('the list (4, 5)', () => {
     const s = await open(mkView(true, [SECOND, MAIN, third], { fiveHourThreshold: 80, weeklyThreshold: 97 }));
     const rows = s.accountRows();
     expect(rows.map(r => (r.props.account as ClaudeAccountState).id)).toEqual(['acct-000002', 'default', 'acct-000003']);
-    expect(rows.map(r => [r.props.position, r.props.first, r.props.last])).toEqual([[1, true, false], [2, false, false], [3, false, true]]);
+    expect(rows.map(r => [r.props.first, r.props.last])).toEqual([[true, false], [false, false], [false, true]]);
     expect(rows.every(r => r.props.fiveHourThreshold === 80 && r.props.weeklyThreshold === 97)).toBe(true);
     expect(rows[1].props.onRemove).toBeUndefined();
     expect(typeof rows[0].props.onRemove).toBe('function');
-    // Series 2 (one label per row, nothing under it): how many of five is said beside the add button, in the row's
-    // control (QA's port of 18/12).
-    expect(textOf(s.row('Accounts').props.control as never)).toContain('3 of 5');
   });
 
   it('sends the order on screen with the two rows swapped', async () => {
@@ -239,9 +239,8 @@ describe('adding and signing in (6)', () => {
   it('opens the sign-in terminal to add an account, or on the account whose sign in was pressed', async () => {
     const third = acct({ id: 'acct-000003', label: 'Third', signedIn: false });
     const s = await open(mkView(true, [MAIN, SECOND, third]));
-    // Series 2: the button sits in the row's control beside the count.
     const add = addButton(s);
-    expect(add.props.disabled).toBeFalsy();
+    expect(add.props.disabledReason).toBeFalsy();
     (add.props.onClick as () => void)();
     let modals = ofType(page!.result, mods.Login.ClaudeAccountLoginModal) as unknown as El[];
     expect(modals).toHaveLength(1);
@@ -258,9 +257,7 @@ describe('adding and signing in (6)', () => {
   it('turns add an account off at five accounts, and says why', async () => {
     const five = [MAIN, SECOND, ...[3, 4, 5].map(n => acct({ id: `acct-00000${n}`, label: `A${n}` }))];
     const s = await open(mkView(true, five));
-    expect(addButton(s).props.disabled).toBe(true);
-    // Series 2: why is the count beside it, nothing under the label.
-    expect(textOf(s.row('Accounts').props.control as never)).toContain('5 of 5');
+    expect(addButton(s).props.disabledReason).toBe('Five accounts at most');
   });
 });
 

@@ -239,6 +239,7 @@ function SettingsPageInner() {
             onUpdateLocalSettings={updateLocalAppSettings}
             onSecretChanged={setSecretState}
             hermes={page.blocks.filter(b => AGENT_PAGE_OF[b.id] === 'hermes').map(drawBlock)}
+            claude={page.blocks.filter(b => ['permissions-allow', 'permissions-deny', 'git'].includes(b.id)).map(drawBlock)}
             after={blocks.filter(b => b.id !== 'ai-providers' && b.id !== 'permissions-supervisor').map(drawBlock)}
           />
         );

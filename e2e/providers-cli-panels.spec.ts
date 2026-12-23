@@ -102,7 +102,7 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     await stepShot(page, '02-codex-no-key');
     if (await field.count()) {
       await field.fill(KEY);
-      await codex.getByRole('button', { name: 'set', exact: true }).click();
+      await codex.getByRole('button', { name: 'Set', exact: true }).click();
     }
     await expect.soft(codex.getByText('a key is set'), 'the row says a key is set').toBeVisible({ timeout: 10_000 });
     await expect.poll(async () => (await keys()).find((k) => k.id === 'codex')?.hasKey ?? false, { timeout: 10_000 }).toBe(true);
@@ -115,11 +115,11 @@ test(`providers: one panel per CLI from one list, a key set and cleared and neve
     expect.soft(shown, 'the key is never shown back').toEqual({ inText: false, inFields: false });
     await stepShot(page, '03-codex-key-set');
 
-    // 3. Clear asks once.
-    if (await codex.count()) await codex.getByRole('button', { name: 'clear', exact: true }).first().click();
-    const ask = page.getByRole('alertdialog', { name: "Clear Codex's key" });
-    await expect.soft(ask, 'clear asks once').toBeVisible({ timeout: 10_000 });
-    if (await ask.count()) await ask.getByRole('button', { name: 'clear', exact: true }).click();
+    // 3. Remove asks once.
+    if (await codex.count()) await codex.getByRole('button', { name: 'Remove', exact: true }).first().click();
+    const ask = page.getByRole('alertdialog', { name: "Remove Codex's key" });
+    await expect.soft(ask, 'Remove asks once').toBeVisible({ timeout: 10_000 });
+    if (await ask.count()) await ask.getByRole('button', { name: 'Remove', exact: true }).click();
     await expect.poll(async () => (await keys()).find((k) => k.id === 'codex')?.hasKey ?? true, { timeout: 10_000 }).toBe(false);
     await expect.soft(codex.getByLabel('Codex API key'), 'no key again: the field asks for one').toBeVisible({ timeout: 10_000 });
     keep({ afterClear: await keys() });

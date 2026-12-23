@@ -34,26 +34,15 @@ interface AIProvidersSectionProps {
   onSecretChanged: (field: string, set: boolean) => void;
   /** Hermes's page: where it runs, and the Hermes connections. */
   hermes: ReactNode;
-  /** What the Agents tab draws under its list: when an agent asks, what is always and never allowed, Git. */
+  /** What Claude Code's page ends with: what is always and never allowed, Git. */
+  claude: ReactNode;
+  /** What the Agents tab draws under its list: when an agent asks. */
   after: ReactNode;
 }
 
 
-/** A group of a provider's page: its title in the muted ink, then one card of rows. */
-const Group = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => (
-  <section className="space-y-1.5" data-provider-group={title}>
-    {title && (
-      <div className="flex items-end justify-between gap-3">
-        <h2 className="text-[13px] leading-tight text-muted-foreground">{title}</h2>
-        {action}
-      </div>
-    )}
-    <div className="border border-border bg-card divide-y divide-border">{children}</div>
-  </section>
-);
-
-/** A section of the list (15.184 of design/b/settings.pen). */
-const ListSection = ({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) => (
+/** A section of the list, or of a program's page (15.184, 15.194, 15.197 of design/b/settings.pen). */
+const ListSection = ({ title, action, children }: { title?: string; action?: ReactNode; children: ReactNode }) => (
   <section data-provider-group={title}><PageSection title={title} action={action}>{children}</PageSection></section>
 );
 
@@ -126,7 +115,7 @@ const TOOL_PATHS: { key: 'gws' | 'gcloud' | 'gh' | 'node' | 'minimax'; label: st
 
 const OLLAMA_DEFAULT_BASE_URL = 'http://localhost:11434';
 
-export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, hermes, after }: AIProvidersSectionProps) => {
+export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLocalSettings, onSecretChanged, hermes, claude, after }: AIProvidersSectionProps) => {
   // Not on a Windows build, which has no Claude accounts yet (lib/claude-accounts-offered.ts): read after hydration, as the bridge is.
   const [accountsOffered, setAccountsOffered] = useState(true);
   useEffect(() => setAccountsOffered(settingsSectionOffered('claude-accounts')), []);
@@ -339,14 +328,14 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
     const api = apiProviders.find((p) => p.id === page);
     const title = cli?.name ?? api?.name ?? ({ hermes: 'Hermes', ollama: 'Ollama', tasmania: 'Tasmania', 'custom-openai': 'Custom (OpenAI-compatible)', 'previous-custom': 'Claude Code on one address' } as Record<string, string>)[page] ?? page;
     return (
-      <div data-provider-page={page} className="space-y-4">
+      <div data-provider-page={page} className="flex flex-col gap-[26px] max-[692px]:gap-5">
         <SettingsCrumb tab="Agents" title={title} onBack={() => setPage(null)} />
 
-        {page === 'hermes' && <div className="flex flex-col gap-5">{hermes}</div>}
+        {page === 'hermes' && <div className="flex flex-col gap-[26px] max-[692px]:gap-5">{hermes}</div>}
 
         {cli && (
           <>
-            <Group title={cli.id === 'claude' ? 'Defaults' : undefined}>
+            <ListSection title={cli.id === 'claude' ? 'Defaults' : undefined}>
               <CliDetail
                 cli={cli}
                 version={cliVersions[cli.id]}
@@ -358,7 +347,7 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                       label="Default model"
                       control={
                         <Dropdown
-                          className="w-[300px]"
+                          className="w-[220px]"
                           ariaLabel="Default Claude model"
                           value={appSettings.defaultClaudeModel || 'sonnet'}
                           onChange={(v) => onSaveAppSettings({ defaultClaudeModel: v })}
@@ -385,17 +374,16 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                   </>
                 ) : undefined}
               />
-            </Group>
+            </ListSection>
             {cli.id === 'claude' && accountsOffered && (
-              <Group title="Accounts">
-                <div id="settings-block-claude-accounts" className="scroll-mt-4"><ClaudeAccountsSection /></div>
-              </Group>
+              <section id="settings-block-claude-accounts" data-settings-block="claude-accounts" className="scroll-mt-4"><ClaudeAccountsSection /></section>
             )}
+            {cli.id === 'claude' && claude}
           </>
         )}
 
         {page === 'ollama' && (
-          <Group>
+          <ListSection>
             <SettingsRow
               label="Address"
               control={
@@ -419,15 +407,15 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                 </div>
               }
             />
-          </Group>
+          </ListSection>
         )}
 
         {page === 'tasmania' && (
-          <Group>
-            <div id="settings-block-tasmania" className="scroll-mt-4 divide-y divide-border">
+          <ListSection>
+            <div id="settings-block-tasmania" className="scroll-mt-4">
               <TasmaniaSection appSettings={appSettings} onSaveAppSettings={onSaveAppSettings} onUpdateLocalSettings={onUpdateLocalSettings} />
             </div>
-          </Group>
+          </ListSection>
         )}
 
         {page === 'custom-openai' && (
@@ -437,8 +425,8 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
         )}
 
         {page === 'previous-custom' && previousSetting && (
-          <Group>
-            <div data-previous-setting="custom-openai" className="divide-y divide-border">
+          <ListSection>
+            <div data-previous-setting="custom-openai">
               <SettingsRow
                 label="Claude Code on one address"
                 control={<Toggle label="Claude Code on one address" enabled={!!appSettings.customOpenAIEnabled} onChange={() => onSaveAppSettings({ customOpenAIEnabled: !appSettings.customOpenAIEnabled })} />}
@@ -473,15 +461,15 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
                 label="Key"
                 set={secretIsSet(appSettings, 'customOpenAIApiKey')}
                 placeholder="sk-... (optional)"
-                clearWarning="Clear this key? Claude Code on this address goes without it from its next start."
+                clearWarning="Remove this key? Claude Code on this address goes without it from its next start."
                 onChanged={onSecretChanged}
               />
             </div>
-          </Group>
+          </ListSection>
         )}
 
         {api && (
-          <Group>
+          <ListSection>
             <SettingsRow
               label={`Use ${api.name}`}
               control={<Toggle label={`Use ${api.name}`} enabled={api.enabled} onChange={api.onToggle} />}
@@ -491,15 +479,15 @@ export const AIProvidersSection = ({ appSettings, onSaveAppSettings, onUpdateLoc
               label="API key"
               set={secretIsSet(appSettings, api.keyField)}
               placeholder={api.placeholder}
-              clearWarning={`Clear ${api.name}'s key? Its agents go without it from their next start.`}
+              clearWarning={`Remove ${api.name}'s key? Its agents go without it from their next start.`}
               onChanged={onSecretChanged}
             />
-            <div data-settings-row className="h-[52px] px-4 flex items-center gap-1.5 overflow-hidden">
+            <div data-settings-row className="min-h-[68px] flex items-center gap-1.5 overflow-hidden border-t border-border">
               {api.models.map((m) => <MetaChip key={m}>{m}</MetaChip>)}
               <span className="flex-1" />
               <a href={api.docsUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 font-mono text-[10.5px] text-muted-foreground hover:text-foreground underline">get a key</a>
             </div>
-          </Group>
+          </ListSection>
         )}
       </div>
     );

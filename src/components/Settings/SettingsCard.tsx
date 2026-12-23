@@ -22,6 +22,9 @@ export const OnPage = createContext(false);
  */
 export const SettingsCard = ({ children, className = '' }: SettingsCardProps) => {
   const inBlock = useContext(InBlock);
+  const onPage = useContext(OnPage);
+  // Its rows draw their own hairline there.
+  if (onPage) return <div className={className}>{children}</div>;
   if (inBlock) return <div className={`divide-y divide-border ${className}`}>{children}</div>;
   return (
     <div className={`flex-1 min-h-0 overflow-y-auto border border-border bg-card divide-y divide-border ${className}`}>

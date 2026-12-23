@@ -32,11 +32,15 @@ import { SETTINGS_BLOCK_PAGE } from './settings-pages.mjs';
  * 13. Extensions with no tool server counts none, says so in other words than « No tool server yet. », or not where its
  *    first row would be; its tabs are not one of three chosen.
  * 14. Remote access is blank, or offers to link a machine or pair a device, which nothing does yet.
+ * 15. A program's page still lies in cards; Claude Code's leaves out one of Defaults, Always allowed, Never allowed and
+ *    Git, or the Agents tab still shows one of the last three; Codex's shows them, or has other rows than its key and its
+ *    program's location; a rule is not 52 high.
  *
  * Red on the column of nine pages (5ce0f7a22e: the first step finds eight entries, General first and AI providers
  * third, and no search at their right). 9, 10 and 11 are red on ecec2fb00a: its search is under the tabs
  * when narrow, it has no « Your answers » and no NVIDIA NIM. 12 is red on 112cbb6d29, whose rows are 52 in cards.
  * 13 is red on a2311fd6c9: « No tool servers yet », in the middle. 14 is red on 4c77e6bbf3, blank.
+ * 15 is red on a4a00c0f7a, whose rules and Git are under the list of agents.
  * The artefact: values.json (the tabs, their boxes and where each link landed), the screenshots and the trace.
  * Reproduce: npx playwright test e2e/settings-tabs.spec.ts
  */
@@ -218,6 +222,36 @@ test('settings: seven tabs, a search at their right, and every setting of 2.1.0 
     await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
     await expect(page.locator('[data-provider-page="list"]')).toBeVisible();
     await stepShot(page, '05-agents');
+
+    // 15.
+    const titles = (id: string) => page.locator(`[data-provider-page="${id}"] h2`).allTextContents();
+    expect(await titles('list'), 'the rules and Git left the list').not.toEqual(expect.arrayContaining(['Always allowed']));
+    for (const gone of ['permissions-allow', 'permissions-deny', 'git']) await expect(page.locator(`#settings-block-${gone}`)).toHaveCount(0);
+    await page.locator('[data-provider-row="claude"]').click();
+    const claude = page.locator('[data-provider-page="claude"]');
+    await expect(claude).toBeVisible();
+    const accounts = process.platform === 'win32' ? [] : ['Accounts'];
+    await expect.poll(() => titles('claude')).toEqual(['Defaults', ...accounts, 'Always allowed', 'Never allowed', 'Git']);
+    await expect(claude.getByText('Program location', { exact: true })).toBeVisible();
+    await expect(claude.getByRole('switch', { name: 'Add Claude as co-author', exact: true })).toHaveCount(1);
+    const rules = await claude.locator('[data-settings-block="permissions-allow"] [data-settings-row]').evaluateAll(rows => rows.map(r => Math.round(r.getBoundingClientRect().height)));
+    expect(new Set(rules), 'each rule, or none, is 52 high').toEqual(new Set([52]));
+    const cards = await claude.locator('.bg-card').evaluateAll(all => all.filter(e => !e.hasAttribute('data-commit-preview')).length);
+    expect(cards, 'no card but the commit').toBe(0);
+    await stepShot(page, '05-claude-code');
+    await claude.locator('#settings-block-git').scrollIntoViewIfNeeded();
+    await stepShot(page, '05-claude-code-git');
+    keep({ claudeTitles: await titles('claude'), rules });
+    await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
+    const folded = page.locator('[data-provider-row="not-installed"]');
+    await expect(page.locator('[data-provider-group="Coding agents"]')).not.toContainText('checking', { timeout: 30_000 });
+    if (await folded.count() && (await folded.getAttribute('aria-expanded')) !== 'true') await folded.click();
+    await page.locator('[data-provider-row="codex"]').click();
+    const codex = page.locator('[data-provider-page="codex"]');
+    await expect(codex.locator('[data-settings-label]')).toHaveText(['API key', 'Program location']);
+    expect(await titles('codex')).toEqual([]);
+    await stepShot(page, '05-codex');
+    await page.getByRole('button', { name: 'Back to Agents', exact: true }).click();
 
     // 10.
     const asks = page.locator('[data-settings-block="permissions-supervisor"] [data-settings-row]');

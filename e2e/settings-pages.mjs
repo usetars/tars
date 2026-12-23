@@ -39,7 +39,7 @@ export const SETTINGS_BLOCK_PAGE = {
 };
 
 /** The blocks a tab does not draw as it opens: their link opens the page they are on (AGENT_PAGE_OF, Extensions). */
-export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania', 'hermes', 'hermes-gateways', 'memory']);
+export const SETTINGS_INLINE_BLOCKS = new Set(['claude-accounts', 'inference-endpoints', 'cli', 'tasmania', 'hermes', 'hermes-gateways', 'permissions-allow', 'permissions-deny', 'git', 'memory']);
 
 /**
  * The blocks a page draws alone, with no block of its own around them (src/app/settings/page.tsx renders the Agents
