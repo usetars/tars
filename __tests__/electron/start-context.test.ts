@@ -111,6 +111,35 @@ import {
  *      it. One it does read is missing: a CLAUDE.md that imports it, the option on Tars's own line, a version not known.
  * C27. A label holds a folder name the user chose for a CLI's folder: a folder set by a variable is named by the
  *      variable whenever it is set (`user:$CODEX_HOME/AGENTS.md`), under the home or not.
+ * Kilo's list (BAC-1075), measured on Kilo 7.9.0 with one word per file (kilo-2212/, the project's folder). Until then a
+ * Kilo session listed no file at all, whatever its agent had read. The ways its list can be wrong:
+ * K1. A project's file is missing, or one that is not read is listed: AGENTS.md, else CLAUDE.md, else CONTEXT.md, every
+ *     one of the first name found from the session's folder to the repository's root (outside a repository, only the
+ *     session's folder), never one above the repository, nor one below the session's folder.
+ * K2. The user's file is the wrong one: with KILO_CONFIG_DIR set, its AGENTS.md then ~/.claude/CLAUDE.md; otherwise its
+ *     config folder's AGENTS.md then ~/.claude/CLAUDE.md. ~/.kilo/AGENTS.md is not read.
+ * K3. A legacy rule is missing: the .md files right under ~/.kilo/rules and ~/.kilocode/rules, and under .kilo/rules,
+ *     .kilocode/rules and rules-<mode> of the session's folder (not above it), with .kilocoderules and
+ *     .kilocoderules-<mode>. One name in both folders is read once, .kilo's; a sub-folder's file is not read.
+ * K4. A skill is missing: .claude/skills and .agents/skills, skills and skill under .kilo and .kilocode, in each folder
+ *     to the repository's root; the same in the home, its config folder and $KILO_CONFIG_DIR, at any depth.
+ * K5. A file its configs name is left out without a word: `instructions`, `skills.paths`, `skills.urls`, `unresolved`
+ *     under the config's label, in each place it reads one: its config folder (config.json too), .kilo and .kilocode,
+ *     the project, $KILO_CONFIG_DIR, $KILO_CONFIG. opencode's own folders are not read.
+ * K6. A linked worktree's session, which is where Tars's agents work, misses what Kilo reads in the main worktree: the
+ *     skills of its .kilo, .kilocode, .claude and .agents folders. Its AGENTS.md, rules and configs are not read.
+ *     Named `repo:{main-worktree}/`, never by the main worktree's path or folder name.
+ * K7. An agent's own prompt is missing or another agent's is listed: the .md under agent, agents, mode and modes of its
+ *     config folders, which replace or add an agent's prompt, a linked file or folder inside the project too (a link
+ *     leaving it is neither listed nor opened); a file under agent or agents is named by its path below that folder
+ *     (team/code), so only code.md and mode/code.md name the agent code; mode and modes are read one level deep; a
+ *     project's file replaces the one of the user's config folder (~/.config/kilo) of the same name, and no other of the
+ *     user's; an agent's `prompt` in a config is `unresolved`. An agent's name never leads out of its folder.
+ * K8. Kilo's memory of the project is missing when it is on, or listed when it is off (its default): its three files,
+ *     under `{project}`, never the folder made of the project's name.
+ * K9. Tars's own rules, ~/.tars/AGENTS.md or CLAUDE.md, are listed: Kilo does not read them.
+ * K10. With KILO_DISABLE_PROJECT_CONFIG set, its project AGENTS.md, configs, skills and agent files are left out,
+ *      while its project legacy rules and user files are still read.
  */
 
 const sha = (b: string | Buffer) => createHash('sha256').update(b).digest('hex');
@@ -264,7 +293,7 @@ describe('no folder of the owner in a label (C4)', () => {
     write(instructions, 'z');
     const all = [
       ctxOf('claude', project, { CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: '1' }, `claude --append-system-prompt-file '${instructions}'`),
-      ctxOf('codex', project, { CODEX_HOME: outside }), ctxOf('gemini'), ctxOf('qwen'), ctxOf('pi'), ctxOf('opencode'),
+      ctxOf('codex', project, { CODEX_HOME: outside }), ctxOf('gemini'), ctxOf('qwen'), ctxOf('pi'), ctxOf('opencode'), ctxOf('kilo'),
     ];
     for (const ctx of all) {
       for (const f of ctx.files) {
@@ -639,7 +668,7 @@ describe('absent or unreadable (C19)', () => {
     skill(path.join(home, '.agents', 'skills'), 's');
     write(path.join(home, '.qwen', 'rules', 'r.md'), 'r');
     fs.mkdirSync(path.join(project, 'CLAUDE.md'));
-    for (const binary of ['claude', 'codex', 'gemini', 'qwen', 'pi', 'opencode']) {
+    for (const binary of ['claude', 'codex', 'gemini', 'qwen', 'pi', 'opencode', 'kilo']) {
       for (const f of ctxOf(binary).files) {
         expect(f.sha256 === null || /^[0-9a-f]{64}$/.test(f.sha256) || f.sha256 === UNREADABLE || f.sha256 === UNRESOLVED, `${binary} ${f.path} ${f.sha256}`).toBe(true);
         expect(f.path, f.path).toMatch(/^(repo:(\.\.\/)*[^/\\~$][^\\]*|user:(~\/|\$[A-Z_]+[/#])[^\\]+|tars:[a-z-]+(\.md)?|tars:CLAUDE\.md)$/);
@@ -851,9 +880,9 @@ describe('a folder set by a variable is named by it (C27)', () => {
     const chosen = (cli: string) => path.join(home, 'work', 'acme-client', cli);
     const env = {
       CODEX_HOME: chosen('codex'), QWEN_HOME: chosen('qwen'), PI_CODING_AGENT_DIR: chosen('pi'),
-      XDG_CONFIG_HOME: chosen('xdg'), CLAUDE_CONFIG_DIR: chosen('claude'), OPENCODE_CONFIG_DIR: chosen('oc'),
+      XDG_CONFIG_HOME: chosen('xdg'), CLAUDE_CONFIG_DIR: chosen('claude'), OPENCODE_CONFIG_DIR: chosen('oc'), KILO_CONFIG_DIR: chosen('kilo'),
     };
-    for (const binary of ['claude', 'codex', 'qwen', 'pi', 'opencode']) {
+    for (const binary of ['claude', 'codex', 'qwen', 'pi', 'opencode', 'kilo']) {
       const listed = ctxOf(binary, project, env).files.map(f => f.path);
       for (const l of listed) expect(l.includes('acme'), l).toBe(false);
     }
@@ -862,5 +891,281 @@ describe('a folder set by a variable is named by it (C27)', () => {
     expect(labels('pi', project, env)).toContain('user:$PI_CODING_AGENT_DIR/AGENTS.md');
     expect(labels('claude', project, env)).toContain('user:$CLAUDE_CONFIG_DIR/CLAUDE.md');
     expect(labels('opencode', project, env)).toContain('user:$OPENCODE_CONFIG_DIR/AGENTS.md');
+  });
+});
+
+describe('kilo (BAC-1075)', () => {
+  /** The labels of the files that are there: an absent one is listed null. */
+  const there = (cwd = project, env: Record<string, string | undefined> = {}, args?: string) =>
+    ctxOf('kilo', cwd, env, args).files.filter(f => f.sha256 !== null).map(f => f.path);
+
+  it('reads every AGENTS.md up to the repository\'s root, else every CLAUDE.md, else every CONTEXT.md (K1)', () => {
+    const sub = path.join(project, 'pkg');
+    write(path.join(home, 'code', 'AGENTS.md'), 'above the repository');
+    write(path.join(sub, 'deep', 'AGENTS.md'), 'below the session');
+    expect(labels('kilo').slice(0, 3)).toEqual(['repo:AGENTS.md', 'repo:CLAUDE.md', 'repo:CONTEXT.md']);
+    expect(there()).toEqual([]);
+    write(path.join(project, 'CONTEXT.md'), 'ctx');
+    expect(there()).toEqual(['repo:CONTEXT.md']);
+    write(path.join(project, 'CLAUDE.md'), 'root c');
+    write(path.join(sub, 'CLAUDE.md'), 'sub c');
+    expect(there(sub)).toEqual(['repo:CLAUDE.md', 'repo:../CLAUDE.md']);
+    write(path.join(project, 'AGENTS.md'), 'root a');
+    expect(there(sub)).toEqual(['repo:../AGENTS.md']);
+    expect(ctxOf('kilo', sub).files).toContainEqual({ path: 'repo:../AGENTS.md', sha256: sha('root a') });
+    expect(there()).toEqual(['repo:AGENTS.md']);
+  });
+
+  it('outside a repository, reads no AGENTS.md above the session\'s folder (K1)', () => {
+    const plain = path.join(home, 'plain', 'app');
+    fs.mkdirSync(plain, { recursive: true });
+    write(path.join(home, 'plain', 'AGENTS.md'), 'above');
+    expect(there(plain)).toEqual([]);
+    write(path.join(plain, 'AGENTS.md'), 'here');
+    expect(there(plain)).toEqual(['repo:AGENTS.md']);
+  });
+
+  it('reads one user file, the first there: $KILO_CONFIG_DIR\'s, its config folder\'s, Claude Code\'s (K2)', () => {
+    const dir = path.join(root, 'kdir');
+    fs.mkdirSync(dir);
+    write(path.join(home, '.kilo', 'AGENTS.md'), 'not read');
+    write(path.join(home, '.claude', 'CLAUDE.md'), 'uc');
+    expect(there()).toEqual(['user:~/.claude/CLAUDE.md']);
+    write(path.join(home, '.config', 'kilo', 'AGENTS.md'), 'uk');
+    expect(there()).toEqual(['user:~/.config/kilo/AGENTS.md']);
+    expect(there(project, { KILO_CONFIG_DIR: dir })).toEqual(['user:~/.claude/CLAUDE.md']);
+    write(path.join(dir, 'AGENTS.md'), 'ud');
+    expect(there(project, { KILO_CONFIG_DIR: dir })).toEqual(['user:$KILO_CONFIG_DIR/AGENTS.md']);
+    write(path.join(root, 'xdg', 'kilo', 'AGENTS.md'), 'ux');
+    expect(there(project, { XDG_CONFIG_HOME: path.join(root, 'xdg') })).toEqual(['user:$XDG_CONFIG_HOME/kilo/AGENTS.md']);
+  });
+
+  it('reads its legacy rules, one per name, right under their folder, in the session\'s folder only (K3)', () => {
+    for (const [f, t] of [
+      ['.kilo/rules/a.md', 'a'], ['.kilocode/rules/a.md', 'shadowed'], ['.kilocode/rules/b.md', 'b'], ['.kilo/rules/sub/c.md', 'sub'], ['.kilo/rules/d.txt', 'txt'],
+    ]) {
+      write(path.join(home, f), `home ${t}`);
+      write(path.join(project, f), `project ${t}`);
+    }
+    write(path.join(project, '.kilocoderules'), 'legacy');
+    write(path.join(project, '.kilo', 'rules-code', 'm.md'), 'code');
+    write(path.join(project, '.kilocode', 'rules-code', 'm.md'), 'shadowed');
+    write(path.join(project, '.kilocoderules-ask'), 'ask');
+    write(path.join(project, '.kilo', 'rules-mine', 'z.md'), 'no such mode');
+    expect(there()).toEqual([
+      'user:~/.kilo/rules/a.md', 'user:~/.kilocode/rules/b.md', 'repo:.kilo/rules/a.md', 'repo:.kilocode/rules/b.md', 'repo:.kilocoderules',
+      'repo:.kilo/rules-code/m.md', 'repo:.kilocoderules-ask',
+    ]);
+    const sub = path.join(project, 'pkg');
+    fs.mkdirSync(sub);
+    expect(there(sub)).toEqual(['user:~/.kilo/rules/a.md', 'user:~/.kilocode/rules/b.md']);
+  });
+
+  it('reads the skills of its own folders and of Claude Code\'s, up to the repository\'s root and in the home (K4)', () => {
+    const sub = path.join(project, 'pkg');
+    const dir = path.join(root, 'kdir');
+    const at = (base: string, folder: string, name: string) => skill(path.join(base, ...folder.split('/')), name);
+    at(sub, '.kilo/skills', 's1'); at(project, '.kilo/skill', 's2'); at(project, '.kilocode/skills/g', 's3'); at(project, '.claude/skills', 's4'); at(project, '.agents/skills/g', 's5');
+    at(home, '.kilo/skills', 's6'); at(home, '.kilocode/skill', 's7'); at(home, '.config/kilo/skills/g', 's8'); at(home, '.claude/skills', 's9'); at(home, '.agents/skills', 's10');
+    at(dir, 'skills', 's11'); at(home, 'code/.kilo/skills', 'above-the-repository'); at(project, '.opencode/skills', 'opencode-s');
+    expect(there(sub, { KILO_CONFIG_DIR: dir }).sort()).toEqual([
+      'repo:.kilo/skills/s1/SKILL.md', 'repo:../.kilo/skill/s2/SKILL.md', 'repo:../.kilocode/skills/g/s3/SKILL.md', 'repo:../.claude/skills/s4/SKILL.md',
+      'repo:../.agents/skills/g/s5/SKILL.md', 'user:~/.kilo/skills/s6/SKILL.md', 'user:~/.kilocode/skill/s7/SKILL.md', 'user:~/.config/kilo/skills/g/s8/SKILL.md',
+      'user:~/.claude/skills/s9/SKILL.md', 'user:~/.agents/skills/s10/SKILL.md', 'user:$KILO_CONFIG_DIR/skills/s11/SKILL.md',
+    ].sort());
+  });
+
+  it('says what its configs name and Tars does not follow, in each place it reads one (K5)', () => {
+    const dir = path.join(root, 'kdir');
+    const mine = path.join(root, 'elsewhere', 'mine.json');
+    const names = JSON.stringify({ instructions: ['x.md'] });
+    for (const f of [
+      path.join(home, '.config', 'kilo', 'config.json'), path.join(home, '.config', 'kilo', 'kilo.jsonc'), path.join(home, '.kilo', 'kilo.json'),
+      path.join(project, 'kilo.json'), path.join(project, 'opencode.jsonc'), path.join(project, '.kilocode', 'opencode.json'), path.join(dir, 'kilo.json'), mine,
+      path.join(home, '.config', 'opencode', 'opencode.json'), path.join(project, '.opencode', 'opencode.json'),
+    ]) write(f, names);
+    const files = ctxOf('kilo', project, { KILO_CONFIG: mine, KILO_CONFIG_DIR: dir }).files.filter(f => f.sha256 !== null);
+    expect(files.map(f => f.path).sort()).toEqual([
+      'user:~/.config/kilo/config.json#instructions', 'user:~/.config/kilo/kilo.jsonc#instructions', 'user:~/.kilo/kilo.json#instructions', 'repo:kilo.json#instructions',
+      'repo:opencode.jsonc#instructions', 'repo:.kilocode/opencode.json#instructions', 'user:$KILO_CONFIG_DIR/kilo.json#instructions', 'user:$KILO_CONFIG#instructions',
+    ].sort());
+    expect(new Set(files.map(f => f.sha256))).toEqual(new Set([UNRESOLVED]));
+    write(path.join(project, 'kilo.json'), JSON.stringify({ skills: { paths: ['more'], urls: ['https://example.invalid/'] } }));
+    expect(there()).toEqual(expect.arrayContaining(['repo:kilo.json#skills.paths', 'repo:kilo.json#skills.urls']));
+  });
+
+  it('in a linked worktree, reads the main one\'s skills, not its AGENTS.md, rules or configs, and never names it (K6)', () => {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { stdio: 'ignore' });
+    const main = path.join(home, 'work', 'acme-client');
+    const linked = path.join(home, 'work', 'wt-7');
+    fs.mkdirSync(main, { recursive: true });
+    git('init', '-q', main);
+    git('-C', main, 'commit', '-q', '--allow-empty', '-m', 'x');
+    git('-C', main, 'worktree', 'add', '-q', linked);
+    fs.mkdirSync(path.join(linked, 'pkg'));
+    write(path.join(main, 'AGENTS.md'), 'main a');
+    write(path.join(main, '.kilo', 'rules', 'a.md'), 'main rule');
+    write(path.join(main, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    write(path.join(main, '.kilocode', 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    skill(path.join(main, '.kilo', 'skills'), 's1');
+    skill(path.join(main, '.claude', 'skills'), 's2');
+    skill(path.join(main, 'pkg', '.agents', 'skills'), 's3');
+    write(path.join(linked, 'AGENTS.md'), 'linked a');
+    const root0 = ['repo:AGENTS.md', 'repo:{main-worktree}/.claude/skills/s2/SKILL.md', 'repo:{main-worktree}/.kilo/skills/s1/SKILL.md'];
+    expect(there(linked).sort()).toEqual(root0.sort());
+    expect(there(path.join(linked, 'pkg'))).toContain('repo:{main-worktree}/pkg/.agents/skills/s3/SKILL.md');
+    expect(there(linked).some(l => l.includes('acme'))).toBe(false);
+    const linkedLabels = ctxOf('kilo', linked).files.map(f => f.path);
+    expect(linkedLabels).not.toContain('repo:{main-worktree}/kilo.json#instructions');
+    expect(linkedLabels).not.toContain('repo:{main-worktree}/.kilocode/kilo.json#instructions');
+    // The main worktree's own session lists its files once, by their own place.
+    expect(there(main)).toContain('repo:.kilo/skills/s1/SKILL.md');
+    expect(there(main).some(l => l.includes('{main-worktree}'))).toBe(false);
+  });
+
+  it('reads the active agent\'s prompt, in a file or in a config, and no other agent\'s (K7)', () => {
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'my code agent');
+    write(path.join(project, '.kilo', 'agents', 'team', 'review.md'), 'review');
+    write(path.join(project, '.kilo', 'mode', 'ask.md'), 'ask');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { prompt: 'Be brief.' } } }));
+    expect(there()).toEqual(expect.arrayContaining(['user:~/.config/kilo/agent/code.md', 'repo:kilo.json#agent.prompt']));
+    expect(there()).not.toContain('repo:.kilo/agents/team/review.md');
+    expect(there()).not.toContain('repo:.kilo/mode/ask.md');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { model: 'x/y' } } }));
+    expect(there()).not.toContain('repo:kilo.json#agent.prompt');
+  });
+
+  it('reads only the agent named by --agent, code by default (K7)', () => {
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'code');
+    write(path.join(home, '.config', 'kilo', 'agent', 'plan.md'), 'plan');
+    write(path.join(project, '.kilo', 'mode', 'plan.md'), 'project plan');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ agent: { code: { prompt: 'code prompt' }, plan: { prompt: 'plan prompt' } } }));
+    expect(there()).toEqual(expect.arrayContaining(['user:~/.config/kilo/agent/code.md', 'repo:kilo.json#agent.prompt']));
+    expect(there()).not.toContain('user:~/.config/kilo/agent/plan.md');
+    expect(there(project, {}, "kilo --agent 'plan'")).toEqual(expect.arrayContaining([
+      'user:~/.config/kilo/agent/plan.md', 'repo:.kilo/mode/plan.md', 'repo:kilo.json#agent.prompt',
+    ]));
+    expect(there(project, {}, "kilo --agent 'plan'")).not.toContain('user:~/.config/kilo/agent/code.md');
+  });
+
+  it('skips its project files but still reads its project legacy rules when KILO_DISABLE_PROJECT_CONFIG is set (K10)', () => {
+    write(path.join(project, 'AGENTS.md'), 'project');
+    write(path.join(project, '.kilo', 'rules', 'r.md'), 'rule');
+    write(path.join(project, '.kilocode', 'rules', 'r2.md'), 'rule 2');
+    write(path.join(project, '.kilocoderules'), 'legacy');
+    write(path.join(project, '.kilo', 'rules-code', 'rc.md'), 'mode rule');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'agent');
+    skill(path.join(project, '.kilo', 'skills'), 's1');
+    write(path.join(project, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    write(path.join(home, '.config', 'kilo', 'AGENTS.md'), 'user');
+    write(path.join(home, '.kilo', 'rules', 'u.md'), 'user rule');
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'user agent');
+    expect(there(project, { KILO_DISABLE_PROJECT_CONFIG: '1' }).sort()).toEqual([
+      'repo:.kilo/rules-code/rc.md', 'repo:.kilo/rules/r.md', 'repo:.kilocode/rules/r2.md', 'repo:.kilocoderules',
+      'user:~/.config/kilo/AGENTS.md', 'user:~/.config/kilo/agent/code.md', 'user:~/.kilo/rules/u.md',
+    ].sort());
+  });
+
+  it('keeps only the project\'s agent when the project and the user have one of the same name (K7)', () => {
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'user code');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'project code');
+    expect(there()).toEqual(['repo:.kilo/agent/code.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('project code') });
+  });
+
+  it('names an agent by its path below agent/ or agents/, so a subfolder is not the agent code (K7)', () => {
+    write(path.join(project, '.kilo', 'agents', 'code.md'), 'top-level agents');
+    write(path.join(project, '.kilo', 'agents', 'team', 'code.md'), 'nested');
+    expect(there()).toEqual(['repo:.kilo/agents/code.md']);
+  });
+
+  it('names the agent of a subfolder when it is the one that runs, and none from a name that leads elsewhere (K7)', () => {
+    write(path.join(project, '.kilo', 'agents', 'team', 'code.md'), 'nested');
+    write(path.join(project, '.kilo', 'secret.md'), 'not an agent');
+    expect(there(project, {}, 'kilo --agent team/code')).toEqual(['repo:.kilo/agents/team/code.md']);
+    expect(there(project, {}, 'kilo --agent ../secret')).toEqual([]);
+  });
+
+  it('keeps the user\'s other agent files beside the project\'s, since only ~/.config/kilo was seen replaced (K7)', () => {
+    const dir = path.join(root, 'kdir');
+    write(path.join(project, '.kilo', 'agent', 'code.md'), 'project');
+    write(path.join(home, '.config', 'kilo', 'agent', 'code.md'), 'config folder');
+    write(path.join(home, '.kilo', 'agent', 'code.md'), 'home folder');
+    write(path.join(dir, 'agent', 'code.md'), 'KILO_CONFIG_DIR');
+    expect(there(project, { KILO_CONFIG_DIR: dir }).sort()).toEqual([
+      'repo:.kilo/agent/code.md', 'user:$KILO_CONFIG_DIR/agent/code.md', 'user:~/.kilo/agent/code.md',
+    ].sort());
+  });
+
+  it('takes a project file whose link leaves the project for absent, and lists the next name (K1)', () => {
+    write(path.join(root, 'outside', 'AGENTS.md'), 'outside');
+    fs.symlinkSync(path.join(root, 'outside', 'AGENTS.md'), path.join(project, 'AGENTS.md'));
+    write(path.join(project, 'CLAUDE.md'), 'inside');
+    expect(there()).toEqual(['repo:CLAUDE.md']);
+  });
+
+  it('does not list or open a project link that leaves the project, and follows one inside it (K1, K4, K7)', () => {
+    const outside = path.join(root, 'outside');
+    write(path.join(outside, 'AGENTS.md'), 'outside agents');
+    write(path.join(outside, 'sk', 'SKILL.md'), 'outside skill');
+    write(path.join(outside, 'code.md'), 'outside agent');
+    write(path.join(outside, 'legacy'), 'outside legacy');
+    write(path.join(outside, 'kilo.json'), JSON.stringify({ instructions: ['x.md'] }));
+    write(path.join(project, '.kilo', 'inside', 'sk', 'SKILL.md'), 'inside skill');
+    write(path.join(project, '.kilo', 'inside', 'code.md'), 'inside agent');
+    fs.symlinkSync(path.join(outside, 'AGENTS.md'), path.join(project, 'AGENTS.md'));
+    fs.mkdirSync(path.join(project, '.kilo', 'skills'), { recursive: true });
+    fs.symlinkSync(path.join(outside, 'sk'), path.join(project, '.kilo', 'skills', 'sk'));
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(outside, 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.symlinkSync(path.join(outside, 'legacy'), path.join(project, '.kilocoderules'));
+    fs.symlinkSync(path.join(outside, 'kilo.json'), path.join(project, 'kilo.json'));
+    expect(there()).toEqual([]);
+    fs.rmSync(path.join(project, 'AGENTS.md'));
+    fs.rmSync(path.join(project, '.kilo', 'skills', 'sk'), { recursive: true, force: true });
+    fs.rmSync(path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.rmSync(path.join(project, '.kilocoderules'));
+    fs.rmSync(path.join(project, 'kilo.json'));
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'sk'), path.join(project, '.kilo', 'skills', 'sk'));
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    expect(there().sort()).toEqual(['repo:.kilo/agent/code.md', 'repo:.kilo/skills/sk/SKILL.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('inside agent') });
+  });
+
+  it('follows the links of its agents\' folders inside the project, and reads mode and modes one level deep (K7)', () => {
+    const shared = path.join(root, 'shared');
+    write(path.join(shared, 'code.md'), 'shared code agent');
+    write(path.join(shared, 'team', 'review.md'), 'shared review');
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(shared, 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    fs.symlinkSync(path.join(shared, 'team'), path.join(project, '.kilo', 'agent', 'team'));
+    fs.symlinkSync(path.join(project, '.kilo', 'agent'), path.join(shared, 'team', 'loop'));
+    write(path.join(project, '.kilo', 'modes', 'sub', 'ask.md'), 'too deep');
+    expect(there()).toEqual([]);
+    expect(ctxOf('kilo').files).not.toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('shared code agent') });
+    fs.rmSync(path.join(project, '.kilo', 'agent'), { recursive: true, force: true });
+    write(path.join(project, '.kilo', 'inside', 'code.md'), 'inside code agent');
+    fs.mkdirSync(path.join(project, '.kilo', 'agent'), { recursive: true });
+    fs.symlinkSync(path.join(project, '.kilo', 'inside', 'code.md'), path.join(project, '.kilo', 'agent', 'code.md'));
+    expect(there()).toEqual(['repo:.kilo/agent/code.md']);
+    expect(ctxOf('kilo').files).toContainEqual({ path: 'repo:.kilo/agent/code.md', sha256: sha('inside code agent') });
+  });
+
+  it('reads its memory of the project when it is on, under a label that does not name the project (K8)', () => {
+    const memory = path.join(home, '.local', 'share', 'kilo', 'memory', `app-${createHash('sha1').update(project).digest('hex').slice(0, 12)}`);
+    for (const f of ['project.md', 'environment.md', 'corrections.md']) write(path.join(memory, f), f);
+    expect(there()).toEqual([]);
+    write(path.join(memory, 'state.json'), JSON.stringify({ version: 1, enabled: false }));
+    expect(there()).toEqual([]);
+    write(path.join(memory, 'state.json'), JSON.stringify({ version: 1, enabled: true }));
+    expect(there()).toEqual(['project.md', 'environment.md', 'corrections.md'].map(f => `user:~/.local/share/kilo/memory/{project}/${f}`));
+    fs.mkdirSync(path.join(project, 'pkg'));
+    expect(there(path.join(project, 'pkg'))).toContain('user:~/.local/share/kilo/memory/{project}/project.md');
+  });
+
+  it('does not list Tars\'s own rules (K9)', () => {
+    write(path.join(home, '.tars', 'AGENTS.md'), 'tars');
+    write(path.join(home, '.tars', 'CLAUDE.md'), 'tars');
+    expect(there()).toEqual([]);
   });
 });

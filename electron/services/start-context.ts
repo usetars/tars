@@ -57,6 +57,20 @@
  *   ~/.opencode and in OPENCODE_CONFIG_DIR, ~/.agents/skills, ~/.claude/skills, each at any depth; the skills of a
  *   config's skills.paths. Not ~/.opencode/AGENTS.md. A config's `instructions`, `skills.paths` and `skills.urls` are
  *   listed `unresolved`.
+ * - kilo 7.9.0 (measured on 22/12, BAC-1075, kilo-2212/ in the project's folder; a fork of opencode, with its own
+ *   rules): every AGENTS.md from the session's folder to the repository's root (outside a repository, only its own
+ *   folder), or every CLAUDE.md there when there is none, or every CONTEXT.md; its user file: when KILO_CONFIG_DIR is
+ *   set, its AGENTS.md then ~/.claude/CLAUDE.md, otherwise its config folder's (~/.config/kilo) AGENTS.md then
+ *   ~/.claude/CLAUDE.md; its legacy rules (kiloRules); skills and skill in its config folders (.kilo and .kilocode up
+ *   to the root and in the home, its config folder, KILO_CONFIG_DIR), .claude/skills and .agents/skills up to the root
+ *   and in the home, each at any depth; the prompt of the active agent (--agent, else code) in its config folders,
+ *   named by its path there, the project's in place of the one of ~/.config/kilo; its memory of the project, off unless
+ *   the user turns it on. KILO_DISABLE_PROJECT_CONFIG skips its project's files, agents, skills and configs, and the
+ *   main worktree's folders, keeping its project's legacy rules and the user's files. A link in the project is followed
+ *   inside the project and not read when it leaves it. In a linked worktree, the
+ *   skills of the main worktree's folders too, named `repo:{main-worktree}/`, not its AGENTS.md, rules or configs.
+ *   Not ~/.tars, opencode's folders, nor ~/.kilo/AGENTS.md. A config's `instructions`, `skills.paths`, `skills.urls`
+ *   and the active agent's `prompt` are listed `unresolved`.
  * Read from the CLIs' own code, not measured: codex's AGENTS.override.md and its experimental_instructions_file and
  * instructions keys; pi's CLAUDE.md fallback; qwen's QWEN_CODE_MEMORY_BASE_DIR and QWEN_RUNTIME_DIR (and, not listed,
  * QWEN_CODE_MEMORY_LOCAL, its project-scope switch and its team memory); a rules folder that is itself a link (read,
@@ -219,6 +233,23 @@ function entriesOf(dir: string): fs.Dirent[] | null | typeof UNREADABLE {
 
 const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } };
 
+/** Whether a path's real place is outside the project it is found in. */
+type Leaves = (file: string) => boolean;
+const staysAlways: Leaves = () => false;
+
+/** Links out of these folders, by their real paths; a path that is not there, or cannot be followed, leaves nothing. */
+function leavesFolders(folders: string[]): Leaves {
+  const real = (p: string) => { try { return fs.realpathSync(p); } catch { return null; } };
+  const tops = folders.map(f => real(f) ?? f);
+  return file => {
+    const at = real(file);
+    return at !== null && !tops.some(top => {
+      const rel = path.relative(top, at);
+      return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+    });
+  };
+}
+
 /**
  * A walk of a rules or skills folder, on the main process at a terminal's spawn:
  * - `rules`: every regular .md file, in folders at any depth; a link, to a file or a folder, is neither read nor
@@ -228,10 +259,12 @@ const isDir = (p: string) => { try { return fs.statSync(p).isDirectory(); } catc
  *   any depth (codex, pi, opencode); a link to a folder gives its SKILL.md, and is walked below only when its real
  *   path stays inside the skills folder.
  * - `skills-one-level`: each folder's SKILL.md, a linked one's too, nothing below (qwen).
+ * `leaves` (kilo's project folders) says which paths are links out of the project: none of those is listed or opened.
  * Past WALK_LIMITS' entries or rows it stops, and past its depth it leaves that branch: the rows found are kept, and
  * one `unreadable` row under the folder's label says the rest was not read. A folder below that cannot be listed is one `unreadable` row under its own label.
  */
-function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skills-one-level'): Named[] {
+function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skills-one-level', leaves: Leaves = staysAlways): Named[] {
+  if (leaves(top)) return [];
   const first = entriesOf(top);
   if (first === null) return [];
   if (first === UNREADABLE) return [{ label, state: UNREADABLE }];
@@ -262,9 +295,10 @@ function walkFolder(top: string, label: string, kind: 'rules' | 'skills' | 'skil
         continue;
       }
       const linked = e.isSymbolicLink();
+      if (linked && leaves(file)) continue;
       if (!e.isDirectory() && !(linked && isDir(file))) continue;
       const skill = path.join(file, 'SKILL.md');
-      if (presence(skill) !== 'absent') add({ file: skill, label: `${fileLabel}/SKILL.md` });
+      if (presence(skill) !== 'absent' && !leaves(skill)) add({ file: skill, label: `${fileLabel}/SKILL.md` });
       if (kind === 'skills' && (!linked || staysInside(file))) descend(file, fileLabel, depth + 1);
     }
   };
@@ -458,6 +492,11 @@ function opencodeConfigs(cwd: string, stop: string | null, config: Root, others:
   }
   const set = env.OPENCODE_CONFIG?.trim();
   if (set) candidates.push({ file: path.resolve(set), label: 'user:$OPENCODE_CONFIG' });
+  return configNames(candidates);
+}
+
+/** What these configs of opencode or kilo name, each `unresolved` under the config's label; `unreadable` for one not read. */
+function configNames(candidates: Array<{ file: string; label: string }>): Named[] {
   const out: Named[] = [];
   for (const c of candidates) {
     const text = textOf(c.file);
@@ -473,6 +512,152 @@ function opencodeConfigs(cwd: string, stop: string | null, config: Root, others:
     }
   }
   return out;
+}
+
+/** The project's file as opencode and kilo choose it: each of the first name found from the session's folder to `stop`. */
+function firstNameUp(cwd: string, names: string[], stop: string | null | 'root', leaves: Leaves = staysAlways): Named[] {
+  const out: Named[] = [];
+  for (const name of names) {
+    const files = projectFiles(cwd, [name], stop).filter(n => !leaves(n.file!));
+    out.push(...files);
+    if (files.some(n => presence(n.file!) !== 'absent')) break;
+  }
+  return out;
+}
+
+/** A linked worktree's main one, from its `.git` file; null for a main worktree, a bare repository or a submodule. */
+function mainWorktreeOf(top: string | null): string | null {
+  if (!top) return null;
+  const at = textOf(path.join(top, '.git'));
+  const gitDir = typeof at === 'string' ? /^gitdir:\s*(.+?)\s*$/m.exec(at)?.[1] : undefined;
+  if (!gitDir) return null;
+  const dir = path.resolve(top, gitDir);
+  const common = textOf(path.join(dir, 'commondir'));
+  if (typeof common !== 'string') return null;
+  const git = path.resolve(dir, common.trim());
+  return path.basename(git) === '.git' ? path.dirname(git) : null;
+}
+
+const KILO_CONFIGS = ['kilo.jsonc', 'kilo.json', 'opencode.jsonc', 'opencode.json'];
+const KILO_MODES = ['code', 'architect', 'ask', 'debug', 'orchestrator'];
+
+/**
+ * kilo's legacy rules, which it adds to its config's instructions: one per name where two folders hold it, .kilo's. The
+ * project's are read under KILO_DISABLE_PROJECT_CONFIG too (measured).
+ */
+function kiloRules(cwd: string, home: string, leaves: Leaves): Named[] {
+  const pair = (base: string, prefix: string, folder: string, out: Leaves = staysAlways): Named[] => {
+    const seen = new Set<string>();
+    return ['.kilo', '.kilocode'].flatMap((k): Named[] => {
+      const dir = path.join(base, k, folder);
+      const label = `${prefix}${k}/${folder}`;
+      if (out(dir)) return [];
+      const entries = entriesOf(dir);
+      if (entries === null) return [];
+      if (entries === UNREADABLE) return [{ label, state: UNREADABLE }];
+      const mine = entries.filter(e => e.isFile() && e.name.endsWith('.md') && !seen.has(e.name));
+      mine.forEach(e => seen.add(e.name));
+      return mine.map(e => ({ file: path.join(dir, e.name), label: `${label}/${e.name}` }));
+    });
+  };
+  const legacy = (name: string): Named[] => {
+    const file = path.join(cwd, name);
+    return presence(file) === 'absent' || leaves(file) ? [] : [{ file, label: `repo:${name}` }];
+  };
+  return [
+    ...pair(home, 'user:~/', 'rules'),
+    ...pair(cwd, 'repo:', 'rules', leaves), ...legacy('.kilocoderules'),
+    ...KILO_MODES.flatMap(m => [...pair(cwd, 'repo:', `rules-${m}`, leaves), ...legacy(`.kilocoderules-${m}`)]),
+  ];
+}
+
+/** kilo's memory of the project, when the user turned it on: named `{project}`, never by the folder made of its name. */
+function kiloMemory(project: string, home: string, env: StartPlaces['env']): Named[] {
+  const data = cliRoot('XDG_DATA_HOME', ['.local', 'share'], home, env);
+  let real = project;
+  try { real = fs.realpathSync(project); } catch { /* the folder as given */ }
+  const name = path.basename(real).normalize('NFKC').replace(/[^\p{L}\p{N}_.-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 96) || 'project';
+  const dir = path.join(data.dir, 'kilo', 'memory', `${name}-${createHash('sha1').update(real).digest('hex').slice(0, 12)}`);
+  const state = textOf(path.join(dir, 'state.json'));
+  const on = typeof state === 'string' && (parseJsonc(state) as { enabled?: unknown } | undefined)?.enabled === true;
+  return on ? ['project.md', 'environment.md', 'corrections.md'].map(n => ({ file: path.join(dir, n), label: `user:${data.label}/kilo/memory/{project}/${n}` })) : [];
+}
+
+/** The agent kilo runs: `--agent`'s name on its command line, else `code`. */
+function activeKiloAgent(args: StartPlaces['args']): string {
+  const line = (Array.isArray(args) ? args.join(' ') : args ?? '').split(/\s--prompt(?:\s|=)/)[0];
+  const m = /(?:^|\s)--agent(?:\s+|=)(?:'([^']+)'|"([^"]+)"|(\S+))/.exec(line);
+  return m?.[1] ?? m?.[2] ?? m?.[3] ?? 'code';
+}
+
+/** What kilo reads at its start (BAC-1075); see the header. */
+function kiloFiles({ cwd, home, env, args }: StartPlaces): Named[] {
+  const top = repoRoot(cwd);
+  const projectOff = Boolean(env.KILO_DISABLE_PROJECT_CONFIG?.trim());
+  const agent = activeKiloAgent(args);
+  const xdg = cliRoot('XDG_CONFIG_HOME', ['.config'], home, env);
+  const config: Root = { dir: path.join(xdg.dir, 'kilo'), label: `${xdg.label}/kilo` };
+  const configDir = setRoot(['KILO_CONFIG_DIR'], env);
+  const set = configDir ? [configDir] : [];
+  // The project's folders, nearest first, then the main worktree's skills when the session is in a linked one.
+  // What a project's folder links to outside the project is not read; the user's own folders may link anywhere.
+  type At = { dir: string; label: string; leaves?: Leaves };
+  const main = mainWorktreeOf(top);
+  const inProject = leavesFolders(main && top ? [top, main] : [top ?? cwd]);
+  const at = (d: string, name: string): At => ({ dir: path.join(d, name), label: repoLabel(cwd, path.join(d, name)), leaves: top ? inProject : leavesFolders([d]) });
+  const inMain: At[] = main && top
+    ? foldersUp(cwd, top).map(d => path.relative(top, d)).map(rel => ({ dir: path.join(main, rel), label: `repo:${slashed(path.join('{main-worktree}', rel))}` }))
+    : [];
+  const mainAt = (name: string): At[] => inMain.map(m => ({ dir: path.join(m.dir, name), label: `${m.label}/${name}`, leaves: inProject }));
+  // Its own folders are looked for up to the filesystem's root outside a repository; the home's are the user's.
+  const above = projectOff ? [] : foldersUp(cwd, top ?? 'root').filter(d => d !== home);
+  const own = ['.kilocode', '.kilo'];
+  const user: At[] = [config, ...own.map(k => homeRoot(home, k)), ...set].map(r => ({ dir: r.dir, label: `user:${r.label}` }));
+  const mainOwn: At[] = projectOff ? [] : own.flatMap(mainAt);
+  const configFolders: At[] = [...above.flatMap(d => own.map(k => at(d, k))), ...user];
+  const skillFolders: At[] = projectOff ? [] : [
+    ...foldersUp(cwd, top).flatMap(d => ['.claude', '.agents'].map(k => at(d, k))), ...['.claude', '.agents'].flatMap(mainAt),
+  ];
+  const skills = (folders: At[], names: string[]) =>
+    folders.flatMap(f => names.flatMap(n => walkFolder(path.join(f.dir, n), `${f.label}/${n}`, 'skills', f.leaves)));
+  const configs = [
+    { file: path.join(config.dir, 'config.json'), label: `user:${config.label}/config.json` },
+    ...(projectOff ? [] : above.flatMap(d => KILO_CONFIGS.map(n => ({ file: path.join(d, n), label: repoLabel(cwd, path.join(d, n)), leaves: top ? inProject : leavesFolders([d]) })))),
+    ...configFolders.flatMap(f => KILO_CONFIGS.map(n => ({ file: path.join(f.dir, n), label: `${f.label}/${n}`, leaves: f.leaves }))),
+    ...(env.KILO_CONFIG?.trim() ? [{ file: path.resolve(env.KILO_CONFIG.trim()), label: 'user:$KILO_CONFIG' }] : []),
+  ].filter(c => !('leaves' in c && c.leaves?.(c.file)));
+  // Only the agent kilo runs has its prompt read. Its name is its file's path below agent or agents (team/review), and
+  // a file's name right under mode or modes.
+  const named = (names: string[]): Array<Named & { from: At }> => (agent.split(/[\\/]/).includes('..') ? [] : configFolders.flatMap(f => names.map(n => ({
+    file: path.join(f.dir, n, `${agent}.md`), label: `${f.label}/${n}/${agent}.md`, from: f,
+  }))).filter(r => presence(r.file) !== 'absent' && !r.from.leaves?.(r.file)));
+  const agents = named(['agent', 'agents']);
+  // The project's replaces the one of the user's config folder (measured); any other user's is kept, not measured.
+  const replaced = agents.some(r => r.label.startsWith('repo:') && presence(r.file!) === 'file');
+  const agentFiles = [...agents.filter(r => !(replaced && r.from.dir === config.dir)), ...(agent.includes('/') ? [] : named(['mode', 'modes']))];
+  const userAgentRoots = set.length ? set : [config];
+  return [
+    ...(projectOff ? [] : firstNameUp(cwd, ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md'], top, inProject)),
+    ...upToFirst([...userAgentRoots.flatMap(r => under(r, ['AGENTS.md'])), ...under(homeRoot(home, '.claude'), ['CLAUDE.md'])]),
+    ...kiloRules(cwd, home, inProject),
+    ...skills(configFolders, ['skills', 'skill']),
+    ...skills(skillFolders, ['skills']),
+    ...skills(mainOwn, ['skills', 'skill']),
+    ...userSkills(homeRoot(home, '.claude')),
+    ...userSkills(homeRoot(home, '.agents')),
+    ...agentFiles.map(({ file, label }): Named => ({ file, label })),
+    ...kiloMemory(main ?? top ?? cwd, home, env),
+    ...configNames(configs),
+    // An agent's prompt written in a config, which replaces the agent's own.
+    ...configs.flatMap((c): Named[] => {
+      const text = textOf(c.file);
+      const parsed = typeof text === 'string'
+        ? parseJsonc(text) as { agent?: Record<string, { prompt?: unknown }>; mode?: Record<string, { prompt?: unknown }> } | undefined
+        : undefined;
+      const prompt = parsed?.agent?.[agent]?.prompt ?? parsed?.mode?.[agent]?.prompt;
+      return prompt !== undefined ? [{ label: `${c.label}#agent.prompt`, state: UNRESOLVED }] : [];
+    }),
+  ];
 }
 
 /** The files a CLAUDE.md imports with @, each by its path. */
@@ -580,12 +765,7 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
       const configDir = setRoot(['OPENCODE_CONFIG_DIR'], env);
       const dotOpencode = homeRoot(home, '.opencode');
       // AGENTS.md in each folder up to the repository's root, else CLAUDE.md, else CONTEXT.md.
-      const project: Named[] = [];
-      for (const name of ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md']) {
-        const files = projectFiles(cwd, [name], upToRepo);
-        project.push(...files);
-        if (files.some(n => presence(n.file!) !== 'absent')) break;
-      }
+      const project = firstNameUp(cwd, ['AGENTS.md', 'CLAUDE.md', 'CONTEXT.md'], upToRepo);
       // OPENCODE_CONFIG_DIR's AGENTS.md replaces its config folder's (measured), else ~/.claude/CLAUDE.md.
       const globalAgents: Named = configDir
         ? { file: path.join(configDir.dir, 'AGENTS.md'), label: `user:${configDir.label}/AGENTS.md` }
@@ -602,6 +782,8 @@ export function instructionFilesOf(p: StartPlaces): Named[] {
         ...opencodeConfigs(cwd, upToRepo, config, [dotOpencode, ...(configDir ? [configDir] : [])], env),
       ];
     }
+    case 'kilo':
+      return kiloFiles(p);
     default:
       return [];
   }
