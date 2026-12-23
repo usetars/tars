@@ -60,10 +60,10 @@ export function ago(iso: string | undefined, now: number): string {
 
 type Named = Pick<AgentStatus, 'provider' | 'model' | 'sessionModel' | 'localModel'>;
 
-/** The model by its name, `Opus 5.5` or `DeepSeek R1`; its id when Tars has no name for it. */
+/** The model by its name, `Opus 5.5` or `DeepSeek R1`; its id when Tars has no name for it; nothing for an agent with none. */
 function modelWord(agent: Named): string {
   const id = agent.sessionModel || agent.model || agent.localModel;
-  if (!id) return 'Default';
+  if (!id) return '';
   const known = getProviderDef(agent.provider ?? 'claude')?.models.find(model => model.id === id)?.name;
   if (known) return known;
   const family = shortModel({ ...agent, provider: 'claude' });
@@ -106,7 +106,7 @@ export function sidebarList({ chats, agents, added, now }: {
       title: isMain && chat.title === 'Main' && chat.runner?.name ? chat.runner.name : chat.title,
       sub: elsewhere ? `${projectNameOf(chat.projectPath)} #${chat.number}`
         : isMain && agent ? agentLine(agent)
-          : agent ? `chat · ${modelWord(agent)}` : 'chat',
+          : ['chat', agent && modelWord(agent)].filter(Boolean).join(' · '),
       state,
       word: place === 'Snoozed' && state === 'rest' ? snoozeLabel(chat.snoozedUntil, new Date(now)) ?? '' : said(state, chat.lastActivityAt, now),
     };

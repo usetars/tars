@@ -19,6 +19,7 @@ import { DEV_URL, apiPort } from './ports.mjs';
  * 8. at 200 % the agents stay beside the conversation, or cannot be scrolled to; the sidebar covers the page, or its
  *    drawer does not open, or stays open once a link of it was followed, on esc, or on a press outside;
  * 9. a project with no agent, or no project at all, shows an empty page with nothing to do.
+ * 10. the buttons of one view end on several right edges, at 1200, 1600, 2560 or 200 %, or not on the one the frames draw.
  * Red on the build before (feat/v3-machine-alerts): there is no /home.
  * The artefact: values.json (the words of each state, the answers the agents got) and a screenshot per step.
  * Reproduce: npx playwright test e2e/home.spec.ts --retries=0
@@ -159,6 +160,21 @@ test('home: who asks is answered from its card, once the call is read whole; the
     await expect(card('docs')).toHaveCount(0);
     seen.other = await words(other);
     await stepShot(page, '04-another-project');
+
+    // 10. New chat, the last answer of each card and the other project's button end on one line, as far from the edge as
+    // in 5.07 and 4.60. Measured from the page's own width, which a scrollbar takes from.
+    const fromRight = () => page.locator('[data-home]').evaluate(root => {
+      const right = root.getBoundingClientRect().left + root.clientWidth;
+      const parts = [root.querySelector('header')!, ...root.querySelectorAll('[data-home-ask], [data-home-other]')];
+      return parts.map(part => Math.round(right - [...part.querySelectorAll('button')].at(-1)!.getBoundingClientRect().right));
+    });
+    const ends: Record<string, number[]> = {};
+    for (const [width, height, margin] of [[1200, 800, 64], [1600, 1000, 64], [2560, 1440, 96], [600, 400, 24]]) {
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => (ends[width] = await fromRight()), { message: `the right edge at ${width}` }).toEqual([margin, margin, margin, margin]);
+    }
+    seen.ends = ends;
+    await page.setViewportSize({ width: 1200, height: 800 });
 
     // 2, 3. Shown whole, it can be allowed; the other is declined.
     await card('fe').getByRole('button', { name: 'Show all' }).click();
