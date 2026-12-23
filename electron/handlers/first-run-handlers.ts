@@ -1,4 +1,4 @@
-import { ipcMain } from 'electron';
+import { host } from '../host/host';
 import * as fs from 'fs';
 import * as path from 'path';
 import { resolveWorktreePath } from '../utils/worktree-path';
@@ -112,16 +112,16 @@ export function registerFirstRunHandlers(deps: FirstRunDeps): void {
     return deps.projectPaths().some(known => typeof known === 'string' && known && path.resolve(known) === wanted);
   };
 
-  ipcMain.handle('project:git-init', async (_event, projectPath: unknown) =>
+  host().handle('project:git-init', async (_event, projectPath: unknown) =>
     gitInit(typeof projectPath === 'string' ? projectPath : '', { isProject }));
 
   // gh as Settings names it (CLI paths), as the sign-in and the repository run it.
-  ipcMain.handle('project:readiness', async (_event, projectPath: unknown) =>
+  host().handle('project:readiness', async (_event, projectPath: unknown) =>
     projectReadiness(typeof projectPath === 'string' ? projectPath : '', { isProject, ...ghRun(deps.getAppSettings()) }));
 
   registerGithubHandlers({ getAppSettings: deps.getAppSettings, isProject });
 
-  ipcMain.handle('teams:deploy', async (_event, params: TeamDeployParams) => deployTeam(params, {
+  host().handle('teams:deploy', async (_event, params: TeamDeployParams) => deployTeam(params, {
     isProject,
     takenNames: projectPath => new Set([...agents.values()]
       .filter(a => a.projectPath && path.resolve(a.projectPath) === path.resolve(projectPath))

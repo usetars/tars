@@ -1,3 +1,31 @@
+declare const caller: unique symbol;
+/** Who sent a request, as the host knows them. The engine reads nothing in it: it hands it back to the host (fromOwner). */
+export interface Caller { readonly [caller]: true }
+
+/** What answers a request: its caller, then what was sent. `never`, so that each names the types it takes. */
+export type Answer = (caller: Caller, ...args: never[]) => unknown;
+
+/** What a file dialog offers: one file, unless told several or a folder. */
+export interface FilesToPick {
+  readonly title?: string;
+  readonly folder?: boolean;
+  readonly several?: boolean;
+  readonly filters?: readonly { readonly name: string; readonly extensions: readonly string[] }[];
+}
+
+/** What Tars uses of Sentry's SDK (services/error-reports/index.ts), whichever one the host runs on. */
+export interface ErrorReportsSdk {
+  init(options: never): void;
+  captureException(error: unknown, hint?: never): string;
+  captureEvent(event: never, hint?: never): string;
+  flush(timeoutMs?: number): PromiseLike<boolean>;
+  onUncaughtExceptionIntegration(): unknown;
+  onUnhandledRejectionIntegration(): unknown;
+  linkedErrorsIntegration(): unknown;
+  readonly IPCMode: { readonly Classic: unknown };
+  readonly makeElectronTransport: unknown;
+}
+
 /**
  * What the engine asks the program it runs in (3.0.0, E1): everything it used to ask Electron.
  *
@@ -40,4 +68,32 @@ export interface EngineHost {
   onQuit(fn: () => void | Promise<void>): void;
   /** Quits Tars, its agents ended first. */
   quit(): void;
+
+  /** Answers what a client asks on `channel`. A channel has one answer: a second throws. */
+  handle(channel: string, answer: Answer): void;
+  /** Whether a request is the owner's own click: it comes from the main window's page, not another window nor a frame. */
+  fromOwner(caller: Caller): boolean;
+
+  // What is asked of the person at Tars, over its main window. With nobody there, or a dialog they close: null.
+  /** The files, or the folder, they choose. Never empty. */
+  pickFiles(what: FilesToPick): Promise<string[] | null>;
+  /** Where they choose to write a file, `suggested` its first name. */
+  pickSaveFile(suggested: string): Promise<string | null>;
+  /** Which button they press, from 0. The first is Enter's, the last is what closing it means. */
+  showMessage(what: { message: string; detail: string; buttons: readonly string[] }): Promise<number | null>;
+
+  // What is asked of their desktop. A program with none says so, as each says, and never that it is done.
+  /** Puts it on their clipboard: false when there is none. */
+  copyText(text: string): boolean;
+  /** Opens a web page. For utils/external-url.ts alone, which decides what may be opened. Rejects when it did not. */
+  openInBrowser(href: string): Promise<void>;
+  /** Opens a folder, or a file with its application: '' once done, else why not. */
+  openPath(path: string): Promise<string>;
+  /** Shows a file in its folder: '' once done, else why not. */
+  showInFolder(path: string): Promise<string>;
+  /** Moves it to the Trash. Rejects when it is not there. */
+  trash(path: string): Promise<void>;
+
+  /** Sentry's SDK for this program, loaded when asked; undefined where error reports have none. */
+  errorReportsSdk(): Promise<ErrorReportsSdk | undefined>;
 }

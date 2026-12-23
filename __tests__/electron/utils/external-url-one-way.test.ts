@@ -4,7 +4,8 @@ import * as path from 'node:path';
 
 /**
  * One way out: no file of the main process but `electron/utils/external-url.ts` hands the system a URL to open, so
- * every URL meets its rule (external-url.test.ts). A file another branch brings with a call of its own fails here
+ * every URL meets its rule (external-url.test.ts). It asks the host for it (openInBrowser), whose Electron side is the
+ * one place that calls shell's openExternal (electron/host/electron-host.ts). A file another branch brings with a call of its own fails here
  * until it goes through openExternalUrl. Written before the code; the ways it can fail:
  *
  * O1  a file of the main process names shell's openExternal, to call it, pass it on or take it apart, outside the
@@ -12,11 +13,14 @@ import * as path from 'node:path';
  * O2  a spelling slips past the scan: `shell?.openExternal`, spaces around the dot, `shell['openExternal']`, a name
  *     taken out of shell (`const { openExternal } = shell`), `electron.shell.openExternal`, another name for shell.
  * O3  the scan reads nothing (a wrong folder, the compiled output instead of the source, no file found) and passes.
+ * O5  a file asks the host itself, `host().openInBrowser(url)`, and its URL meets no rule.
  * O4  the window's channel, named 'app:openExternal', or the preload's key for it, is taken for a call.
  */
 
 const ROOT = path.resolve(__dirname, '../../../electron');
 const RULE = path.join('utils', 'external-url.ts');
+/** The one call of shell's openExternal. */
+const HOST = path.join('host', 'electron-host.ts');
 
 /** The main process's TypeScript, its compiled output left out. */
 function sources(dir: string, rel = ''): string[] {
@@ -48,7 +52,7 @@ describe('one way out', () => {
       expect(files, f).toContain(f);
     }
     expect(files.some(f => f.startsWith(`dist${path.sep}`))).toBe(false);
-    expect(namesOpenExternal(fs.readFileSync(path.join(ROOT, RULE), 'utf8')).length).toBeGreaterThan(0);
+    expect(namesOpenExternal(fs.readFileSync(path.join(ROOT, HOST), 'utf8'))).toHaveLength(1);
   });
 
   it('O2: every spelling is seen', () => {
@@ -70,9 +74,14 @@ describe('one way out', () => {
     expect(namesOpenExternal('success: openExternalUrl(url, OPENS_HTTPS, \'app:openExternal\'),')).toEqual([]);
   });
 
-  it('O1: no file but the rule\'s names it', () => {
+  it('O5: only the rule\'s file asks the host for it', () => {
+    const askers = sources(ROOT).filter(f => /\.\s*openInBrowser\b|\bopenInBrowser\s*[}\]'"]/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+    expect(askers).toEqual([RULE]);
+  });
+
+  it('O1: no file but the host\'s names it, the rule\'s own words aside', () => {
     const offenders = sources(ROOT)
-      .filter(f => f !== RULE)
+      .filter(f => f !== HOST && f !== RULE)
       .flatMap(f => namesOpenExternal(fs.readFileSync(path.join(ROOT, f), 'utf8')).map(n => `electron/${f}:${n}`));
     expect(offenders, 'hand a URL to the system through openExternalUrl (electron/utils/external-url.ts)').toEqual([]);
   });

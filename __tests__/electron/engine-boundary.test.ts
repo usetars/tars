@@ -12,10 +12,9 @@ import { describe, expect, it } from 'vitest';
  *     `import('electron').X` in a type. electron-updater and @sentry/electron load Electron too.
  *  2. An engine file reaches it through a file of the window's.
  *  3. A new file imports Electron and nobody notices, because no walk starts from it: every file is read.
- *  4. A file still to move takes one more thing from Electron while it waits (ipc-handlers.ts reading `app` again):
- *     STILL_TO_MOVE holds names, not only files.
- *  5. A file has moved and stays on the list, which would let it go back: the list must match what is found.
- *  6. The list grows: STILL_TO_MOVE_AT_MOST only goes down.
+ *  4. The window's side grows without anyone deciding it: how many files it holds is written here too.
+ *  5. The window's list names a file that is gone, or one that takes nothing from Electron and so is the engine's.
+ *  6. An engine file names one of Electron's types through the global `Electron` namespace, with no import to show.
  *  7. An engine file reads Electron without importing it: `process.resourcesPath`, ELECTRON_RUN_AS_NODE.
  *  8. An engine file sends to a window it was handed, with no import to show for it: what happens is announced through
  *     host/events.ts, which every client hears, and never sent to one window.
@@ -25,70 +24,8 @@ import { describe, expect, it } from 'vitest';
 
 const ROOT = path.resolve(__dirname, '../../electron');
 
-/** The window's side: the only files that may import Electron. */
-const WINDOW_SIDE = new Set([
-  'main.ts',
-  'preload.ts',
-  'uncaught.ts',
-  'host/desktop-events.ts',
-  'host/electron-host.ts',
-  'host/install.ts',
-  'core/agents-load-notice.ts',
-  'core/compile-cache.ts',
-  'core/desktop-lifecycle.ts',
-  'core/devtools-policy.ts',
-  'core/edit-context-menu.ts',
-  'core/packaged-guard.ts',
-  'core/sandbox-guard.ts',
-  'core/tray-manager.ts',
-  'core/tray-panel-manager.ts',
-  'core/window-manager.ts',
-  'core/window-permissions.ts',
-  'services/error-reports/window-bridge.ts',
-  'services/update-checker.ts',
-]);
-
-/**
- * Engine files not moved yet, with what each still takes: the dialogs, the requests of the window and the rest of what
- * is E1c's. Never add to it: a new need goes through the host, an event through host/events.ts.
- */
-const STILL_TO_MOVE: Record<string, string[]> = {
-  'core/agent-remove.ts': ['Notification'],
-  'handlers/agent-queue-handlers.ts': ['ipcMain'],
-  'handlers/bus-handlers.ts': ['ipcMain'],
-  'handlers/chat-handlers.ts': ['ipcMain'],
-  'handlers/claude-accounts-handlers.ts': ['ipcMain', 'shell'],
-  'handlers/cli-paths-handlers.ts': ['ipcMain'],
-  'handlers/desktop-shell-handlers.ts': ['BrowserWindow', 'ipcMain'],
-  'handlers/diagnostic-handlers.ts': ['ipcMain'],
-  'handlers/discord-handlers.ts': ['ipcMain'],
-  'handlers/first-run-handlers.ts': ['ipcMain'],
-  'handlers/github-handlers.ts': ['ipcMain'],
-  'handlers/gws-handlers.ts': ['ipcMain'],
-  'handlers/hermes-handlers.ts': ['ipcMain'],
-  'handlers/ipc-handlers.ts': ['dialog', 'import(electron)', 'ipcMain', 'services/update-checker.ts'],
-  'handlers/lessons-handlers.ts': ['ipcMain'],
-  'handlers/load-handlers.ts': ['BrowserWindow', 'IpcMainInvokeEvent', 'ipcMain'],
-  'handlers/mcp-config-handlers.ts': ['ipcMain'],
-  'handlers/memory-handlers.ts': ['ipcMain'],
-  'handlers/obsidian-handlers.ts': ['ipcMain'],
-  'handlers/overseer-handlers.ts': ['core/window-manager.ts', 'dialog', 'ipcMain'],
-  'handlers/project-setup-handlers.ts': ['ipcMain'],
-  'handlers/review-handlers.ts': ['ipcMain'],
-  'handlers/team-template-handlers.ts': ['ipcMain'],
-  'handlers/template-handlers.ts': ['ipcMain'],
-  'handlers/traces-handlers.ts': ['BrowserWindow', 'dialog', 'ipcMain'],
-  'handlers/vault-handlers.ts': ['ipcMain'],
-  'handlers/vault-project-files-handlers.ts': ['ipcMain', 'shell'],
-  // Sentry's SDK for Electron, loaded only when the reports are on.
-  'services/error-reports/index.ts': ['import(@sentry/electron/main)'],
-  'services/mcp-orchestrator.ts': ['ipcMain'],
-  'services/secret-handoff.ts': ['BrowserWindow', 'MessageBoxOptions', 'clipboard', 'dialog'],
-  'utils/external-url.ts': ['shell'],
-};
-
-/** How many names STILL_TO_MOVE holds. Lower it with the list; never raise it. */
-const STILL_TO_MOVE_AT_MOST = 46;
+/** The window's side: the only files that may import Electron. eslint.config.mjs reads the same list. */
+const WINDOW_SIDE = new Set(JSON.parse(fs.readFileSync(path.join(ROOT, 'host/window-side.json'), 'utf8')) as string[]);
 
 /**
  * The one engine file whose text may name ELECTRON_RUN_AS_NODE: the two shims it writes set the variable for whatever
@@ -96,7 +33,10 @@ const STILL_TO_MOVE_AT_MOST = 46;
  */
 const RUN_AS_NODE_TEXT = new Set(['services/heavy-slot-cli.ts']);
 
-/** The vault's routes still send through the window's shape their context has, which api-server.ts turns into emit: E1c. */
+/**
+ * The one exception, named in eslint.config.mjs too, and removed once BAC-990 is in: the vault's routes still send
+ * through the window's shape their context has, which api-server.ts turns into emit.
+ */
 const SENDS_TO_A_WINDOW = ['services/api-routes/vault-routes.ts'];
 
 const ELECTRON = /^(electron(\/.*)?|electron-updater|@sentry\/electron(\/.*)?)$/;
@@ -136,6 +76,8 @@ function read(text: string, name = 'file.ts'): Reading {
         || (ts.isPropertyAccessExpression(called) && called.name.text === 'require');
       const from = literal(node.arguments[0]);
       if (loads && from) out.modules.push({ from, names: [`import(${from})`] });
+    } else if (ts.isQualifiedName(node) && ts.isIdentifier(node.left) && node.left.text === 'Electron') {
+      out.modules.push({ from: 'electron', names: [`Electron.${node.right.text}`] });
     } else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
       const from = literal(node.argument.literal);
       if (from) out.modules.push({ from, names: [`import(${from})`] });
@@ -185,14 +127,17 @@ function taken(file: string): string[] {
 const engine = files.filter(f => !WINDOW_SIDE.has(f));
 
 describe('the engine does not import Electron', () => {
-  it('1, 2, 3, 4, 5: only the files still to move do, and each takes exactly what the list says', () => {
+  it('1, 2, 3, 6: no engine file takes anything from it, directly or through a file of the window\'s', () => {
     const found = Object.fromEntries(engine.map(f => [f, taken(f)] as const).filter(([, names]) => names.length));
-    const listed = Object.fromEntries(Object.entries(STILL_TO_MOVE).map(([f, names]) => [f, [...names].sort()]));
-    expect(found).toEqual(listed);
+    expect(found).toEqual({});
   });
 
-  it('6: the list only gets shorter', () => {
-    expect(Object.values(STILL_TO_MOVE).flat().length).toBeLessThanOrEqual(STILL_TO_MOVE_AT_MOST);
+  it('4, 5: the window\'s side is the files it was, each of them there and taking something from Electron', () => {
+    expect(WINDOW_SIDE.size).toBe(20);
+    expect([...WINDOW_SIDE].filter(f => !readings.has(f))).toEqual([]);
+    // Or, for install.ts, from the file that does.
+    const reaches = (f: string) => readings.get(f)!.modules.some(({ from }) => ELECTRON.test(from) || WINDOW_SIDE.has(targetOf(f, from) ?? ''));
+    expect([...WINDOW_SIDE].filter(f => !reaches(f))).toEqual([]);
   });
 
   it('7: no engine file reads process.resourcesPath, or runs the app as Node by itself', () => {
@@ -204,8 +149,7 @@ describe('the engine does not import Electron', () => {
     expect(engine.filter(f => readings.get(f)!.sendsToWindow)).toEqual(SENDS_TO_A_WINDOW);
   });
 
-  it('3: the window side names files that exist, and the scan read the engine', () => {
-    expect([...WINDOW_SIDE].filter(f => !readings.has(f))).toEqual([]);
+  it('3: the scan read the engine', () => {
     expect(engine).toEqual(expect.arrayContaining(['core/agent-manager.ts', 'services/api-server.ts', 'host/host.ts', 'host/engine-host.ts', 'host/events.ts']));
   });
 });
@@ -226,6 +170,7 @@ describe('9: the reader', () => {
     ["const { app } = module.require('electron');", ['import(electron)']],
     ["const { app } = await import('electron');", ['import(electron)']],
     ["let w: import('electron').BrowserWindow;", ['import(electron)']],
+    ["let w: Electron.BrowserWindow | null;", ['Electron.BrowserWindow']],
     ["import { autoUpdater } from 'electron-updater';", ['autoUpdater']],
     ["await import('@sentry/electron/main');", ['import(@sentry/electron/main)']],
   ])('sees %s', (text, names) => {

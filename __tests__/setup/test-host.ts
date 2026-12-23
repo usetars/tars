@@ -1,12 +1,13 @@
 import * as path from 'node:path';
-import type { EngineHost } from '../../electron/host/engine-host';
+import type { Answer, Caller, EngineHost } from '../../electron/host/engine-host';
 
 /**
  * An engine host with no Electron at all, for a test that gives the engine its own values:
  *
  *   setHost(new TestHost(tmp, { isPackaged: true }));   // setHost from electron/host/host
  *
- * Everything it names is under `root`. It seals nothing unless told to, and then refuses, as a host must.
+ * Everything it names is under `root`. It seals nothing unless told to, and then refuses, as a host must. It has no
+ * window: nobody is there to choose a file, read a message or open a page, and each of these says so.
  */
 export class TestHost implements EngineHost {
   readonly paths: { userData: string; app: string; resources: string };
@@ -17,6 +18,8 @@ export class TestHost implements EngineHost {
   seals = false;
   /** Whether quit() was called. */
   quitAsked = false;
+  /** What the engine registered to answer, by channel. */
+  readonly answers = new Map<string, Answer>();
   private readonly quitWaits: (() => void | Promise<void>)[] = [];
 
   constructor(root: string, values: Partial<Pick<TestHost, 'version' | 'isPackaged' | 'nodeForChildren' | 'seals'>> = {}) {
@@ -45,6 +48,56 @@ export class TestHost implements EngineHost {
 
   quit(): void {
     this.quitAsked = true;
+  }
+
+  handle(channel: string, answer: Answer): void {
+    if (this.answers.has(channel)) throw new Error(`a second answer for ${channel}`);
+    this.answers.set(channel, answer);
+  }
+
+  /** Sends a request as a client would. */
+  async request(channel: string, ...args: unknown[]): Promise<unknown> {
+    return (this.answers.get(channel) as (caller: Caller, ...args: unknown[]) => unknown)({} as Caller, ...args);
+  }
+
+  fromOwner(): boolean {
+    return false;
+  }
+
+  async pickFiles(): Promise<null> {
+    return null;
+  }
+
+  async pickSaveFile(): Promise<null> {
+    return null;
+  }
+
+  async showMessage(): Promise<null> {
+    return null;
+  }
+
+  copyText(): boolean {
+    return false;
+  }
+
+  async openInBrowser(): Promise<void> {
+    throw new Error('no desktop to open it on');
+  }
+
+  async openPath(): Promise<string> {
+    return 'no desktop to open it on';
+  }
+
+  async showInFolder(): Promise<string> {
+    return 'no desktop to show it on';
+  }
+
+  async trash(): Promise<void> {
+    throw new Error('no Trash here');
+  }
+
+  async errorReportsSdk(): Promise<undefined> {
+    return undefined;
   }
 
   /** Quits as the app would: resolved once everything registered with onQuit is done. */

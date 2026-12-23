@@ -18,7 +18,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
  *  7. A subscriber that is slow (its promise takes time) holds the engine or the others back.
  *  8. The tray panel starts to receive what was sent to the main window alone: every byte of every terminal.
  *  9. A notification changes: its text, whether it is silent, or its click, which opens the window on the agent; the
- *     click after the window was closed throws. Or one is raised with the notifications off in Settings.
+ *     click after the window was closed throws; or one that opened nothing now does. Or one is raised with the
+ *     notifications off in Settings.
  * 10. main.ts does not subscribe, and every page stops moving; or does it twice, or once the window is already open.
  */
 
@@ -260,6 +261,15 @@ describe('the desktop app shows it', () => {
     expect(() => electron.notifications[0].click!()).not.toThrow();
     main = null;
     expect(() => electron.notifications[0].click!()).not.toThrow();
+  });
+
+  it('9: one whose click opens nothing leaves the window where it is', () => {
+    const main = fakeWindow();
+    leave.push(showEngineEvents(() => main as never));
+    notify({ title: 'Tars: a worktree was kept', body: 'b', silent: false, opens: false });
+    expect(electron.notifications).toMatchObject([{ options: { title: 'Tars: a worktree was kept', body: 'b', silent: false }, shown: true }]);
+    electron.notifications[0].click?.();
+    expect(main.calls).toEqual([]);
   });
 
   it('9: sendNotification announces it, with the system\'s sound unless the user has one, and not when they are off', () => {
