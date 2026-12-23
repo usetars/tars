@@ -52,6 +52,7 @@ import { reportAgentToolError, reportHandledError, taskNeverStarted } from '../s
 import { UNKNOWN_TOOL } from '../services/error-reports/report';
 import { trustSpellings, trustsTooMuch } from '../utils/trust-too-much';
 import { readProgramStatus, forgetProgramStatus } from '../services/program-status';
+import { readRemoteLink, forgetRemoteLink } from '../services/remote-link';
 
 /**
  * When each agent's current status began (`statusSince`), stamped where the
@@ -300,6 +301,7 @@ export function killStalePty(agent: AgentStatus): boolean {
     ? `Killed stale PTY for agent ${agent.id}: its CLI's key changed since it was spawned`
     : `Killed stale PTY for agent ${agent.id}: ptyCwd=${agent.ptyCwd} expected=${expectedCwd}`);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.ptyCwd = undefined;
   return true;
 }
@@ -588,6 +590,8 @@ function persistable(agent: AgentStatus): AgentStatus {
     // A wake belongs to its launch, which a restart of Tars does not carry.
     waking: undefined,
     hooksHeard: undefined,
+    // The link is read from the live terminal (services/remote-link.ts), not carried over a restart.
+    remoteLink: undefined,
     // Typed as an agent for the file's shape, its output left out (the loader gives every agent one back).
   } as unknown as AgentStatus;
 }
@@ -954,6 +958,7 @@ export function loadAgents() {
       // and the first message wakes it on it (core/agent-asleep.ts).
       if (agent.status !== 'stopped' && agent.status !== 'asleep') agent.status = 'idle';
       agent.waking = undefined;
+      agent.remoteLink = undefined;
       agent.ptyId = undefined;
       agent.ptyCwd = undefined;
       agent.pendingDelivery = undefined;
@@ -1538,6 +1543,7 @@ export async function startCliInTerminal(
   const shell = shellId ? deps.ptyProcesses.get(shellId) : undefined;
   if (shellId) deps.ptyProcesses.delete(shellId);
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   if (shell) killPty(shell);
 
   cliToStart.set(agent, launch);
@@ -1642,6 +1648,11 @@ async function initAgentPtyLocked(
   // Re-check under the lock: the caller's check happened before it queued here,
   // and the call it was queued behind may have just created the PTY it wanted.
   if (agent.ptyId && ptyProcesses.has(agent.ptyId)) return agent.ptyId;
+  // A worker placed on a remote host (2.0.7, services/remote-agents.ts) starts there, through spawnAgentSession,
+  // never in a shell of this computer, where a typed launch would run its CLI on the wrong machine.
+  if (agent.remote) {
+    throw new Error(`${agent.name || agent.id} runs on a remote host: Tars starts its CLI there with a task (start_agent, a message, its queue), never in a terminal of this computer.`);
+  }
 
   const cli = cliToStart.get(agent);
   cliToStart.delete(agent);
@@ -1779,6 +1790,20 @@ function attachAgentTerminal(
       emitAgentStatus(agentData.id);
       broadcastToAllWindows('agent:status', { agentId: agentData.id, status: agentData.status, waitingReason: agentData.waitingReason });
     }
+    // OSC 7502: the remote supervisor says the link went down or came back (services/remote-link.ts).
+    const link = readRemoteLink(ptyId, data);
+    if (link && agentData?.remote && agentData.remoteLink !== link) {
+      agentData.remoteLink = link;
+      emitAgentStatus(agentData.id);
+      broadcastToAllWindows('agent:status', {
+        type: 'status',
+        agentId: agentData.id,
+        status: agentData.status,
+        timestamp: agentData.lastActivity,
+        waitingReason: agentData.waitingReason,
+        remoteLink: link,
+      });
+    }
     broadcastToAllWindows('agent:output', {
       type: 'output',
       agentId: agent.id,
@@ -1793,6 +1818,7 @@ function attachAgentTerminal(
     console.log(`Agent ${agent.id} PTY exited with code ${exitCode}`);
     ptyProcesses.delete(ptyId);
     forgetProgramStatus(ptyId);
+    forgetRemoteLink(ptyId);
     // Ended by the quit: neither the agent's completion nor its error, and
     // the closing window is not told it was (the Audit's gate of #235).
     const newStatus = agentStatusOnExit(exitCode);
@@ -1805,6 +1831,7 @@ function attachAgentTerminal(
     // window reads who stopped an agent on the stop's own status event (#329).
     if (!agentData || agentData.ptyId !== ptyId) return;
     agentData.status = newStatus;
+    agentData.remoteLink = undefined;
     agentData.lastActivity = new Date().toISOString();
     handleStatusChangeNotificationCallback(agentData, newStatus);
     saveAgentsCallback();

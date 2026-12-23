@@ -22,6 +22,9 @@ import { settleWorktree, type SettledWorktree, type WorktreeRefusalCode } from '
 import { samePath } from '../platform/path-compare';
 import { worktreeFolderOf } from '../utils/worktree-path';
 import type { AgentStatus, AppSettings, WorktreeConfig, AgentCharacter, AgentProvider, AgentPermissionMode, AgentEffort, AgentRole } from '../types';
+import { parseAgentRemote, type AgentRemote } from './remote-launch';
+import { remoteHosts } from '../services/remote-hosts';
+import { endRemoteSession, type RemoteEnd } from '../services/remote-agents';
 
 /**
  * An agent's settings changed: the one way in, for the window (agent:update)
@@ -72,6 +75,8 @@ export interface AgentUpdate {
   endpointId?: string | null;
   /** An earlier 2.1.0 build's own trace switch: kept, decides nothing since the two switches (services/trace-gate.ts). */
   traces?: boolean;
+  /** 2.0.7: a remote host of the owner's and a folder under its work root (core/remote-launch.ts), or null for this computer. */
+  remote?: { hostId: string; folder?: string } | null;
 }
 
 export interface AgentUpdateOptions {
@@ -94,6 +99,8 @@ export type AgentUpdateResult =
     restart?: RestartOutcome;
     /** Its worktree, when this changed it: a folder taken as it is, a new one made, or none any more. */
     worktree?: SettledWorktree | { outcome: 'removed' };
+    /** A move away from a host: whether its session there was ended (the Audit's M1 on #600), and if not, why. */
+    formerPlace?: RemoteEnd;
   };
 
 /**
@@ -113,6 +120,8 @@ const FIELDS = [
   'name', 'character', 'provider', 'model', 'localModel', 'effort', 'permissionMode', 'cliPath', 'skills',
   'projectPath', 'secondaryProjectPath', 'obsidianVaultPaths', 'savedPrompt', 'worktreePath', 'branchName', 'role',
   'endpointId', 'traces',
+  'projectPath', 'secondaryProjectPath', 'obsidianVaultPaths', 'savedPrompt', 'worktreePath', 'branchName', 'role',
+  'endpointId', 'traces', 'remote',
 ] as const;
 
 export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions = {}): Promise<AgentUpdateResult> {
@@ -194,11 +203,30 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   // The folder it has already: nothing to change.
   const settingWorktree = !!named && (moving || !agent.worktreePath || !samePath(agent.worktreePath, named.folder));
   const removingWorktree = !!(wt && !wt.enabled && agent.worktreePath && !moving);
+  // Where its CLI runs (2.0.7): a remote host of the owner's, checked against the hosts the owner added.
+  let remote: AgentRemote | null | undefined;
+  if (params.remote !== undefined) {
+    const asked = parseAgentRemote(params.remote, remoteHosts().list(), params.projectPath ?? agent.projectPath);
+    if (!asked.ok) return { success: false, error: `Not saved: ${asked.error}` };
+    remote = asked.remote;
+  }
+  const placing = remote !== undefined && JSON.stringify(remote ?? undefined) !== JSON.stringify(agent.remote);
+  // A move while a CLI works, whoever asks, the window too (the Audit's M1 on #600): ending the terminal here would
+  // leave a turn on a host going on there, out of every stop's reach.
+  if (placing && !opts.endsNoCli && cliAtWork(agent)) {
+    return {
+      success: false,
+      code: 'cli_running',
+      error: `A CLI works in the terminal of "${agent.name || agent.id}": stop the agent before moving it to another place, `
+        + 'or its turn would go on where it runs now, out of Tars\'s reach. Nothing was changed.',
+    };
+  }
   // Last of the checks, before the one that writes: what would end the terminal, while a CLI is at work in it.
   const ending = [
     ...(opts.endsNoCli && params.provider !== undefined && params.provider !== agent.provider ? ['provider'] : []),
     ...(opts.endsNoCli && params.cliPath !== undefined && (params.cliPath ?? undefined) !== agent.cliPath ? ['CLI path'] : []),
     ...(opts.endsNoCli && endpointTerminalChanges(agent, params) ? ['endpoint'] : []),
+    ...(opts.endsNoCli && placing ? ['remote host'] : []),
     ...(opts.endsNoCli && moving ? ['project'] : []),
     // The window too: its save ended the CLI at work, which went on in a folder the agent no longer had.
     ...((settingWorktree && !moving) || removingWorktree ? ['worktree'] : []),
@@ -279,6 +307,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
       ptyProcesses.delete(agent.ptyId);
     }
     agent.ptyId = undefined;
+    agent.remoteLink = undefined;
     agent.ptyCwd = undefined;
     agent.status = 'idle';
     agent.currentTask = undefined;
@@ -299,6 +328,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ptyProcesses.delete(agent.ptyId);
       }
       agent.ptyId = undefined;
+      agent.remoteLink = undefined;
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;
@@ -314,6 +344,26 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   if (params.obsidianVaultPaths !== undefined) {
     agent.obsidianVaultPaths = params.obsidianVaultPaths;
   }
+  let formerPlace: RemoteEnd | undefined;
+  if (placing) {
+    // A terminal started here, or on the former host, is not where its CLI must run now: ended, as for a new binary.
+    if (agent.ptyId) {
+      const stale = ptyProcesses.get(agent.ptyId);
+      if (stale) {
+        killPty(stale);
+        ptyProcesses.delete(agent.ptyId);
+      }
+      agent.ptyId = undefined;
+      agent.remoteLink = undefined;
+      agent.ptyCwd = undefined;
+      agent.status = 'idle';
+      agent.currentTask = undefined;
+    }
+    // And its session on the former host (the Audit's M1 on #600): once the place changes, no stop reaches it there.
+    const former = agent.remote;
+    agent.remote = remote ?? undefined;
+    if (former) formerPlace = await endRemoteSession(agent, former);
+  }
   if (params.cliPath !== undefined) {
     const newCliPath = params.cliPath === null ? undefined : params.cliPath;
     if (newCliPath !== agent.cliPath && agent.ptyId) {
@@ -325,6 +375,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
         ptyProcesses.delete(agent.ptyId);
       }
       agent.ptyId = undefined;
+      agent.remoteLink = undefined;
       agent.ptyCwd = undefined;
       agent.status = 'idle';
       agent.currentTask = undefined;
@@ -373,6 +424,7 @@ export async function updateAgent(params: AgentUpdate, opts: AgentUpdateOptions 
   return {
     success: true, agent, changed, changedAtLaunch, ...(restart ? { restart } : {}),
     ...(worktree ? { worktree } : removingWorktree ? { worktree: { outcome: 'removed' as const } } : {}),
+    ...(formerPlace ? { formerPlace } : {}),
   };
 }
 

@@ -37,6 +37,7 @@ export function fallAsleep(agent: AgentStatus, screen: string | undefined, now: 
   agent.asleepSince = new Date(now).toISOString();
   agent.waking = undefined;
   agent.ptyId = undefined;
+  agent.remoteLink = undefined;
   agent.currentTask = undefined;
   agent.waitingReason = undefined;
   if (agent.currentSessionId) {
