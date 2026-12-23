@@ -26,6 +26,7 @@ export interface RequestedMove {
 }
 
 const auth = new Map<string, AuthState>();
+const authListeners = new Set<() => void>();
 const blocked = new Map<string, number>();
 const moves = new Map<string, { accountId: string; at: number }>();
 const requested = new Map<string, RequestedMove>();
@@ -43,7 +44,15 @@ export function hasAuth(id: string): boolean {
 }
 
 export function setAuth(id: string, state: AuthState): void {
+  const before = auth.get(id);
   auth.set(id, state);
+  if (before && (before.signedIn !== state.signedIn || before.subscriptionType !== state.subscriptionType)) for (const hear of [...authListeners]) hear();
+}
+
+/** Hears each sign-in that changed, or its plan, never the first answer about one; until the function returned is called. */
+export function onAuthChanged(hear: () => void): () => void {
+  authListeners.add(hear);
+  return () => { authListeners.delete(hear); };
 }
 
 export function deleteAuth(id: string): void {

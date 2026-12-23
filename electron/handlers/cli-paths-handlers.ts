@@ -16,6 +16,8 @@ export interface CLIPathsHandlerDependencies {
   getAppSettings: () => AppSettings;
   setAppSettings: (settings: AppSettings) => void;
   saveAppSettings: (settings: AppSettings) => void;
+  /** The CLIs were looked for again, or a path was set: one may be there that was not. */
+  onPathsRead?: () => void;
 }
 
 type DetectedPaths = { amp: string; antigravity: string; claude: string; codex: string; gemini: string; grok: string; qwencode: string; opencode: string; kilo: string; pi: string; gws: string; gcloud: string; gh: string; node: string; minimax: string };
@@ -516,7 +518,9 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
   // saved path), from the last detection unless asked to look again.
   host().handle('cliPaths:detect', async (_event, options?: { refresh?: boolean }) => {
     const settings = getAppSettings();
-    return detectCLIPathsCached(settings.cliPaths, options?.refresh === true);
+    const found = await detectCLIPathsCached(settings.cliPaths, options?.refresh === true);
+    if (options?.refresh === true) deps.onPathsRead?.();
+    return found;
   });
 
   // Get CLI paths from app settings
@@ -532,6 +536,7 @@ export function registerCLIPathsHandlers(deps: CLIPathsHandlerDependencies): voi
       const updatedSettings = { ...settings, cliPaths: paths };
       setAppSettings(updatedSettings);
       saveAppSettings(updatedSettings);
+      deps.onPathsRead?.();
 
       return { success: true };
     } catch (error) {

@@ -1,4 +1,5 @@
 import { KEY_PROVIDERS } from '@/lib/key-providers';
+import type { ProgramSignIn } from '@/types/electron';
 
 /**
  * The programs of the assistant's Agents step (3.0.0; frames 1.28 to 1.66 of design/b/first-launch.pen), and the one state
@@ -103,6 +104,13 @@ const TONES = {
 } as const;
 
 export const stateTone = ({ kind }: Pick<ProgramState, 'kind'>) => TONES[kind];
+
+/** What main says of a program's sign-in (electronAPI.programs), as its facts: no word yet, and it is being asked. */
+export function signInFacts(is: ProgramSignIn | undefined): Pick<ProgramFacts, 'connected' | 'asking' | 'who'> {
+  if (!is) return { connected: null, asking: true };
+  if (is.state === 'ready') return { connected: true, who: is.plan ?? (is.by === 'key' ? 'key set' : undefined) };
+  return { connected: is.state === 'not-signed-in' ? false : null };
+}
 
 /** Hermes, on this computer or another: signed in, or one that asks for no sign-in and gave its version. */
 export function hermesFacts({ installed, version, session, sessionVersion }: {

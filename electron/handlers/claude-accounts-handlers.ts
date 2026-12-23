@@ -103,7 +103,10 @@ function failure(err: unknown): { success: false; error: string } {
  */
 export const ACCOUNT_STATUS_FRESH_MS = 60_000;
 
-export function registerClaudeAccountsHandlers(deps: ClaudeAccountsHandlerDeps): { idle: () => Promise<void>; refreshAll: () => Promise<void>; whenShown: () => void } {
+export function registerClaudeAccountsHandlers(deps: ClaudeAccountsHandlerDeps): {
+  idle: () => Promise<void>; refreshAll: () => Promise<void>; whenShown: () => void;
+  programSignIn: (afresh: boolean) => Promise<{ signedIn: boolean | null; plan: string | null }>;
+} {
   const { getAppSettings, agents, saveAgents, loginPtys, onAgentAccountChanged } = deps;
 
   const background = new Set<Promise<unknown>>();
@@ -560,6 +563,22 @@ export function registerClaudeAccountsHandlers(deps: ClaudeAccountsHandlerDeps):
   return {
     idle,
     refreshAll: () => checkAll(),
+    /**
+     * Claude Code's sign-in for the list of programs (services/program-sign-ins.ts), over the accounts its agents may start
+     * on: account 1 alone while the option is off. Asked again when `afresh`, or when an answer is a minute old.
+     */
+    programSignIn: async (afresh) => {
+      const settings = readAccountsSettings();
+      const usable = settings.accounts.filter(a => (settings.enabled ? a.enabled : a.id === DEFAULT_ACCOUNT_ID));
+      await Promise.all(usable.map(a => {
+        const at = askedAt.get(a.id);
+        return afresh || checking.has(a.id) || at === undefined || now() - at >= ACCOUNT_STATUS_FRESH_MS ? check(a) : undefined;
+      }));
+      const said = usable.map(a => getAuth(a.id));
+      const on = said.find(a => a?.signedIn === true);
+      const out = said.length > 0 && said.every(a => a?.signedIn === false);
+      return { signedIn: on ? true : out ? false : null, plan: on?.subscriptionType ?? null };
+    },
     /** The window came back to the front: an answer a minute old is asked again, while the option is on. */
     whenShown: () => {
       if (readAccountsSettings().enabled) inBackground(refreshStale());

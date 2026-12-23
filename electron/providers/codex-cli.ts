@@ -61,22 +61,31 @@ function codexFile(binaryPath: string, cliDirs: string[]): string {
 }
 
 /**
- * Whether codex is signed in in this home (the Audit's L7 on #465): its auth.json, where codex keeps a login by
- * default, else codex's own `codex login status` run on that home, which reads its keyring too (measured on 0.163:
- * exit 0 "Logged in using ChatGPT", exit 1 "Not logged in"). undefined when codex could not say: not there, hung past
- * its time, or ended otherwise, a config it cannot read among them. Signed in, its answer names the account: it is
- * looked at for "Not logged in" only, never kept or logged. Run so that the quit ends it (probeCli, BAC-670), and
- * not started during the quit.
+ * What codex says of its login in this home, by its own `codex login status`, which reads its keyring too (measured on
+ * 0.163: exit 0 "Logged in using ChatGPT", exit 1 "Not logged in"): an account, a key of its own, or none. undefined when
+ * it could not say: not there, hung past its time, or ended otherwise, a config it cannot read among them. Signed in, its
+ * answer names the account or shows a piece of the key: it is matched here, never kept or logged. Run so that the quit
+ * ends it (probeCli, BAC-670), and not started during the quit.
  */
-export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<boolean | undefined> {
-  if (fs.existsSync(path.join(home, 'auth.json'))) return true;
+export async function codexLoginStatus(binaryPath: string, home: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<'account' | 'key' | 'none' | undefined> {
   try {
-    const { code, stdout, stderr } = await probeCli(binaryPath, ['login', 'status'], { ...askedIn(cliDirs), CODEX_HOME: home }, timeoutMs, 'codex login status');
-    if (code === 0) return true;
-    return code === 1 && /not logged in/i.test(`${stdout}${stderr}`) ? false : undefined;
+    const { code, stdout, stderr } = await probeCli(binaryPath, ['login', 'status'], { ...env, CODEX_HOME: home }, timeoutMs, 'codex login status');
+    const said = `${stdout}${stderr}`;
+    if (code === 0) return /using an api key/i.test(said) ? 'key' : 'account';
+    return code === 1 && /not logged in/i.test(said) ? 'none' : undefined;
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether codex is signed in in this home (the Audit's L7 on #465): its auth.json, where codex keeps a login by
+ * default, else what codex says of it (codexLoginStatus). undefined when codex could not say.
+ */
+export async function codexSignedIn(binaryPath: string, home: string, timeoutMs = 10_000, cliDirs: string[] = []): Promise<boolean | undefined> {
+  if (fs.existsSync(path.join(home, 'auth.json'))) return true;
+  const login = await codexLoginStatus(binaryPath, home, askedIn(cliDirs), timeoutMs);
+  return login === undefined ? undefined : login !== 'none';
 }
 
 /** The line a login shell prints its CODEX_HOME on, among whatever its rc files print. */

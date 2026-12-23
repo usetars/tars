@@ -98,6 +98,10 @@ import { setAccountEnvResolver } from './core/account-env';
 import { claudeAccountEnvFor } from './services/claude-accounts/launch';
 import { movedLaunch } from './services/claude-accounts/switching';
 import { readAccountsSettings } from './services/claude-accounts/registry';
+import { onAuthChanged } from './services/claude-accounts/state';
+import { createProgramSignIns, programSignIns, setProgramSignIns } from './services/program-sign-ins';
+import { hermesSessionWatch } from './services/hermes-session-watch';
+import { buildFullPath } from './utils/path-builder';
 import { restartForSettings } from './core/agent-restart';
 import { prewarmClaudeStats } from './services/claude-service';
 import { configureStatusHooks, removeLegacyHookLogs } from './services/hooks-manager';
@@ -109,7 +113,8 @@ import { setupMcpOrchestrator, setupMemoryBackends, registerMcpOrchestratorHandl
 // Handlers
 import { registerIpcHandlers } from './handlers/ipc-handlers';
 import { startLoadWatch } from './handlers/load-handlers';
-import { registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
+import { detectCLIPathsCached, registerCLIPathsHandlers } from './handlers/cli-paths-handlers';
+import { registerProgramSignInsHandlers } from './handlers/program-sign-ins-handlers';
 import { registerBusHandlers } from './handlers/bus-handlers';
 import { registerChatHandlers } from './handlers/chat-handlers';
 import { flushBus } from './services/bus-store';
@@ -181,7 +186,7 @@ import { host } from './host/host';
 import { sendNotification } from './utils';
 import { endVersionProbes } from './core/version-probe';
 import { endAuthCommands } from './services/claude-accounts/auth';
-import { cliEnv, currentFolderLookupsOff, nodeMissing } from './platform';
+import { cliEnv, currentFolderLookupsOff, nodeMissing, withPath } from './platform';
 
 // ============== App Settings Management ==============
 
@@ -279,6 +284,7 @@ app.whenReady().then(async () => {
     getAppSettings,
     setAppSettings,
     saveAppSettings,
+    onPathsRead: () => programSignIns()?.installed(),
   });
 
   // Register agent template handlers (no deps, self-contained)
@@ -301,6 +307,21 @@ app.whenReady().then(async () => {
   // Back from a terminal where a login may have changed a sign-in: Settings
   // shows what Claude Code says now (handlers/claude-accounts-handlers.ts).
   host().onForeground(() => claudeAccounts.whenShown());
+  // Each program's sign-in, for the window's list of them (services/program-sign-ins.ts).
+  const programs = createProgramSignIns({
+    paths: afresh => detectCLIPathsCached(getAppSettings().cliPaths, afresh),
+    env: () => withPath(process.env, buildFullPath(cliPathDirs(getAppSettings().cliPaths)), process.platform) as NodeJS.ProcessEnv,
+    home: () => homedir(),
+    codexHome: () => codexHome(),
+    settings: getAppSettings,
+    claude: claudeAccounts.programSignIn,
+    hermes: () => hermesSessionWatch()?.state(),
+    announce: program => broadcastToAllWindows('programs:changed', program),
+  });
+  setProgramSignIns(programs);
+  registerProgramSignInsHandlers(programs);
+  onAuthChanged(() => programs.changed('claude'));
+  host().onForeground(() => programs.whenShown());
   // Every agent process asks which Claude account it starts on. With the
   // option off the answer is null and nothing changes (core/account-env.ts).
   setAccountEnvResolver((agentId, cwd, purpose) => {

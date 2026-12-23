@@ -507,6 +507,25 @@ export interface CliKeyState {
   withoutKey: string;
 }
 
+/** A program of the list the window shows (services/program-sign-ins.ts): the ones Tars starts, the ones to come, and Hermes. */
+export type ProgramSignInId =
+  | 'claude' | 'codex' | 'antigravity' | 'qwen-code' | 'opencode' | 'kilo' | 'pi' | 'grok' | 'amp'
+  | 'cursor' | 'copilot' | 'devin' | 'vibe' | 'hermes';
+
+/** Whether a program can work here, in the one shape all of them have. Never a key, an address, an account's name or a path. */
+export interface ProgramSignIn {
+  id: ProgramSignInId;
+  /** ready: installed, and signed in or with a key Tars hands it; not-signed-in: on its own word; unknown: Tars cannot tell. */
+  state: 'ready' | 'not-signed-in' | 'not-installed' | 'unknown';
+  version: string | null;
+  /** What it is ready by, when it is and says it. */
+  by?: 'account' | 'key';
+  /** The account's plan, when the program says it: "Max". */
+  plan?: string;
+  /** Only beside `unknown`: the program is not on this computer, and the machine it is linked on does not answer. */
+  noAnswer?: true;
+}
+
 /** When Tars keeps the computer awake (services/keep-awake.ts): while an agent is running (the default), always, never. */
 export type KeepAwakeMode = 'while-working' | 'always' | 'never';
 

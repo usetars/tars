@@ -87,6 +87,7 @@ import { sweepRunTokenFolders } from '../services/acp/run-token-file';
 import { ensureSecretFileMode, narrowDataDir, closeSecretsToOtherAccounts } from '../utils/secret-file';
 import { HERMES_CONNECTION_FILE, configuredHermesConnection } from '../services/hermes-config';
 import { createHermesSessionWatch, setHermesSessionWatch } from '../services/hermes-session-watch';
+import { programSignIns } from '../services/program-sign-ins';
 import { probeHermes } from '../services/hermes-client';
 
 import { emit } from './events';
@@ -377,7 +378,10 @@ export function startHermesSessionWatch() {
       return { configured: true, reachable: p.reachable, authRequired: p.authRequired, signedIn: p.signedIn, version: p.version };
     },
     everyMs: hermesSessionEveryMs(),
-    onChange: state => broadcastToAllWindows('hermes:session:state', state),
+    onChange: state => {
+      broadcastToAllWindows('hermes:session:state', state);
+      programSignIns()?.changed('hermes');
+    },
   });
   setHermesSessionWatch(watch);
   watch.start();

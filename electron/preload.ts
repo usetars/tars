@@ -512,6 +512,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
       ipcRenderer.invoke('cliKeys:set', id, patch),
   },
 
+  // Whether each program is ready, not signed in, not installed or not known (3.0.0, services/program-sign-ins.ts).
+  programs: {
+    signIns: () =>
+      ipcRenderer.invoke('programs:signIns'),
+    refresh: (id?: string) =>
+      ipcRenderer.invoke('programs:refresh', id),
+    onChanged: (callback: (program: unknown) => void) => {
+      const listener = (_: unknown, program: unknown) => callback(program);
+      ipcRenderer.on('programs:changed', listener);
+      return () => ipcRenderer.removeListener('programs:changed', listener);
+    },
+  },
+
   // A secret of the settings (2.0.4, services/settings-secrets.ts): set or
   // cleared here, kept in ~/.tars-private, never sent back.
   secrets: {

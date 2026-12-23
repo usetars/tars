@@ -180,16 +180,16 @@ test('any one ready program opens the way on, whichever it is, and none says why
     await shot(page, '1-33-claude-signed-out');
     expect(await app.evaluate(() => (globalThis as unknown as { opened: string[] }).opened)).toEqual([]);
 
-    // 3, 13. Codex alone, with a sign-in of its own that Tars cannot read; then with a key.
+    // 3, 13. Codex alone, signed in on its own word; then with a key.
     await on({ paths: { codex } });
     await expect(row('claude').locator('[data-agent-state]')).toHaveText('not installed');
-    await expect(row('codex').locator('[data-agent-state]')).toHaveText('installed · 0.163.0');
+    await expect(row('codex').locator('[data-agent-state]')).toHaveText('ready · 0.163.0');
     await expect(next).toBeEnabled();
     await expect(next).not.toHaveAttribute('aria-disabled', 'true');
     await row('codex').getByRole('button', { name: 'Details' }).click();
     await agents.getByLabel('Codex API key').fill('not-a-real-key');
     await agents.getByRole('button', { name: 'Save' }).click();
-    await expect(agents.locator('[data-program-step]').nth(1)).toHaveAttribute('data-mark', 'done', { timeout: 30_000 });
+    await expect(agents.locator('[data-program-step]').nth(1).locator('[data-step-text]')).toHaveText('key set', { timeout: 30_000 });
     await shot(page, '1-39-codex-key');
     await agents.getByRole('button', { name: 'All agents' }).click();
     await expect(row('codex').locator('[data-agent-state]')).toHaveText('ready · 0.163.0 · key set');
@@ -250,7 +250,8 @@ test('every program has the same row and the same page, and one Tars cannot star
     const rows = values.rows as Array<[string, string, string | null]>;
     expect(rows.map(([id]) => id)).toEqual(PROGRAMS.map(p => p.id));
     // 11. One word for one fact, Hermes included; 12. none of the four has a button.
-    for (const c of driven.filter(d => d.id !== 'claude')) expect(rows.find(([id]) => id === c.id)?.slice(1), c.id).toEqual(['installed · 0.163.0', 'Details']);
+    const signedIn = (id: string) => id === 'claude' || id === 'codex';
+    for (const c of driven.filter(d => d.id !== 'claude')) expect(rows.find(([id]) => id === c.id)?.slice(1), c.id).toEqual([`${signedIn(c.id) ? 'ready' : 'installed'} · 0.163.0`, 'Details']);
     expect(rows.find(([id]) => id === 'hermes')?.slice(1)).toEqual(['installed · 0.23.4', 'Details']);
     expect(rows.filter(([id]) => ['cursor', 'copilot', 'devin', 'vibe'].includes(id))).toEqual([
       ['cursor', 'not installed', null], ['copilot', 'not installed', null], ['devin', 'not installed', null], ['vibe', 'installed · 1.1.0', null],
@@ -268,10 +269,10 @@ test('every program has the same row and the same page, and one Tars cannot star
       await row(id).getByRole('button', { name: 'Details' }).click();
       const said = await detail(page);
       pages[id] = said;
-      expect(said.map(s => s.mark), id).toEqual(['done', id === 'claude' ? 'done' : 'now']);
+      expect(said.map(s => s.mark), id).toEqual(['done', signedIn(id) ? 'done' : 'now']);
       expect(said[0].title, id).toBe('1  Install');
       expect(said[1].title, id).toMatch(/^2 {2}/);
-      expect(said[1].aside, id).toBe(id === 'claude' ? '' : 'sign-in unknown');
+      expect(said[1].aside, id).toBe(signedIn(id) ? '' : 'sign-in unknown');
       await agents.getByRole('button', { name: 'All agents' }).click();
     }
     values.pages = pages;
@@ -321,7 +322,7 @@ test('on a Tars that has agents, it is a list: Change opens a step and comes bac
     const ids = (values.programs as string[][]).map(([id]) => id);
     expect(ids).toEqual(PROGRAMS.map(p => p.id));
     for (const id of (values.settings as string[]).filter(s => CLIS.some(c => c.id === s))) expect(ids, id).toContain(id);
-    expect((values.programs as string[][]).find(([id]) => id === 'codex')?.[1]).toBe('installed · 0.163.0');
+    expect((values.programs as string[][]).find(([id]) => id === 'codex')?.[1]).toBe('ready · 0.163.0');
     await shot(page, 'agents-list');
     await region(page, 'Agents').getByRole('button', { name: 'Continue' }).click({ timeout: 60_000 });
     await expect(list).toBeVisible();
